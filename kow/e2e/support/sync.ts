@@ -18,7 +18,11 @@ export interface SyncResult { samples: Sample[]; medianMs: number; maxMs: number
 
 /** The host presses Play. Both positions are read every 500 ms for 20 s, from the click, with nothing left out. */
 export async function playAndMeasure(host: Peer, guest: Peer, info: TestInfo): Promise<SyncResult> {
-  const clickedAt = await pressAt(host.page, 'Play')
+  return measureFrom(await pressAt(host.page, 'Play'), host, guest, info)
+}
+
+/** The same for a room that plays by itself since `clickedAt` (a new title in a playing room). */
+export async function measureFrom(clickedAt: number, host: Peer, guest: Peer, info: TestInfo): Promise<SyncResult> {
   const samples = await sampleSync(host.page, guest.page, 20, 500)
   const d = diffs(samples)
   const result = { samples, medianMs: median(d), maxMs: Math.max(...d), clickedAt }

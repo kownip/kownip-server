@@ -27,8 +27,9 @@ test('sign-out ends the room on this tab: another user who signs in sees no room
   await expect(host.page.locator('video')).toHaveCount(0)
   expect(sockets.every((s) => s.closed), 'no room socket stays open').toBe(true)
   await host.page.getByRole('button', { name: /^Watch Party/ }).first().click()
-  await expect(host.page.getByRole('button', { name: 'Start a room' })).toBeVisible()
-  await expect(host.page.getByRole('button', { name: 'End room' })).toHaveCount(0)
+  // The header menu of a person in no room: the way to the Watch Party page, not to a room.
+  await expect(host.page.getByRole('button', { name: 'Open Watch Party' })).toBeVisible()
+  await expect(host.page.getByRole('button', { name: 'Open room' })).toHaveCount(0)
 })
 
 test('seeks: the host seeks 10 times in 30 s and the guest gets no drift prompt', async ({ peer, movie }) => {

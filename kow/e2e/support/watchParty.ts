@@ -32,22 +32,27 @@ export async function press(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name, exact: true }).click()
 }
 
-/** The host starts a room from the title page. Returns the room's id and join code. */
-export async function startRoom(host: Peer, movie: Movie): Promise<{ id: string; code: string }> {
+/** The host starts a room with no title, on the Watch Party page (the header menu only opens it). Returns the room's id and join code. */
+export async function createRoom(host: Peer): Promise<{ id: string; code: string }> {
   const { page } = host
-  // A room starts from the Watch Party dropdown with no title; the host's Play on the title gives it one.
-  await page.goto(appUrl(`/title/${movie.id}`))
-  await openWidget(page)
-  await page.getByRole('button', { name: 'Start a room' }).click()
-  await page.getByRole('button', { name: 'Start room' }).click()
+  await page.goto(appUrl('/watch-party'))
+  await page.getByRole('button', { name: 'Create room' }).click()
+  await page.getByRole('button', { name: 'Create room' }).click()
   await expect(page.getByRole('button', { name: /^Watch Party, / }).first()).toBeVisible()
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: /^Play/ }).first().click()
-  await waitForPlayer(page)
   const res = await host.context.request.get(`${servers().appUrl}/api/v1/watch-party/rooms/current`)
   expect(res.ok()).toBeTruthy()
   const room = (await res.json()) as { id: string; code: string }
   return { id: room.id, code: room.code }
+}
+
+/** The host starts a room, then plays the title: that gives the room its title. Returns the room's id and join code. */
+export async function startRoom(host: Peer, movie: Movie): Promise<{ id: string; code: string }> {
+  const { page } = host
+  const room = await createRoom(host)
+  await page.goto(appUrl(`/title/${movie.id}`))
+  await page.getByRole('button', { name: /^Play/ }).first().click()
+  await waitForPlayer(page)
+  return room
 }
 
 export async function waitForPlayer(page: Page): Promise<void> {
@@ -55,7 +60,7 @@ export async function waitForPlayer(page: Page): Promise<void> {
   await expect(page.locator('.pl[data-failed]'), 'the player reports a playback error').toHaveCount(0, { timeout: 4000 })
 }
 
-/** The clock needs about five pings before the driver sends ready; measure after this. */
+/** The clock takes its last samples a second apart for five seconds after it is set; measure after this. */
 export const CLOCK_SETTLE_MS = 9000
 
 /** The guest opens the room's link and presses "Join room". The player opens on its own. */
@@ -65,18 +70,37 @@ export async function joinByCode(guest: Peer, code: string): Promise<void> {
   await waitForPlayer(guest.page)
 }
 
-/** The guest picks the room from the Watch Party list on the home page. */
+/** The guest picks the room from the list on the Watch Party page. */
 export async function joinFromList(guest: Peer, host: Peer): Promise<void> {
   const { page } = guest
-  await page.goto(appUrl('/'))
-  await page.getByRole('button', { name: /^Watch Party/ }).first().click()
-  await page.locator('.wp-room').filter({ hasText: host.user.username }).click()
+  await page.goto(appUrl('/watch-party'))
+  // The list names a room by its own name, and the server picks that name.
+  const res = await guest.context.request.get(`${servers().appUrl}/api/v1/watch-party/rooms`)
+  const { items } = (await res.json()) as { items: { name: string; host: { name: string } }[] }
+  const room = items.find((r) => r.host.name === host.user.username)
+  expect(room, "the host's room is in the list").toBeTruthy()
+  await page.getByRole('region', { name: 'Rooms You Can Join' }).getByRole('button', { name: `Join ${room!.name}`, exact: true }).click()
   await waitForPlayer(page)
 }
 
-/** The names in the player's member strip. */
+/** A member with no player open joins the room's title from the header pill. */
+export async function joinFromPill(guest: Peer): Promise<void> {
+  await guest.page.locator('.wp-pill').getByRole('button', { name: 'Join' }).click()
+  await waitForPlayer(guest.page)
+}
+
+/** The members, from the room's panel: the name, and ", <mark>" for any mark but In sync. The panel opens for the read, if it is closed. */
 export async function strip(page: Page): Promise<string[]> {
-  return page.locator('.pl-members li').evaluateAll((els) => els.map((e) => (e as HTMLElement).title))
+  const list = page.getByRole('list', { name: 'Members' })
+  const wasOpen = (await list.count()) > 0
+  if (!wasOpen) await openWidget(page)
+  const rows = await list.locator('.wp-member').evaluateAll((els) => els.map((e) => {
+    const name = e.querySelector('.wp-name')?.textContent ?? ''
+    const mark = e.querySelector('.wp-state-text')?.textContent ?? ''
+    return mark && mark !== 'In sync' ? `${name}, ${mark}` : name
+  }))
+  if (!wasOpen) await closeRoom(page)
+  return rows
 }
 
 export async function openWidget(page: Page): Promise<void> {
@@ -84,15 +108,29 @@ export async function openWidget(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^Watch Party/ }).first().click()
 }
 
+/** Opens Room Settings in the room's panel. The name is exact: the player has a "Playback settings" button. */
+export async function openRoomSettings(page: Page): Promise<void> {
+  await openWidget(page)
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+}
+
+/** Closes the room's panel from any of its pages: Escape goes up one page, then closes. */
+export async function closeRoom(page: Page): Promise<void> {
+  const queue = page.getByRole('region', { name: 'Queue' })
+  while (await page.getByRole('button', { name: 'Back', exact: true }).and(page.locator('.wp-pop button, .drawer button')).count()) await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(queue).toHaveCount(0)
+}
+
 /** The host sets "Who Controls Playback" in the room settings: a value row that opens a menu of the choices. */
 export async function setControl(page: Page, who: 'Everyone' | 'Host only'): Promise<void> {
-  await openWidget(page)
-  await page.getByRole('button', { name: 'Settings' }).first().click()
-  const settings = page.getByRole('region', { name: 'Room Settings' })
+  await openRoomSettings(page)
+  await page.getByRole('button', { name: 'Playback', exact: true }).click()
+  const settings = page.getByRole('region', { name: 'Playback' })
   await settings.getByRole('button', { name: /^Who Controls Playback: / }).click()
   await page.getByRole('menuitemradio', { name: who }).click()
   await expect(settings.getByRole('button', { name: `Who Controls Playback: ${who}` })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await closeRoom(page)
 }
 
 /** Presses a player button and returns the time of the click (the controls are revealed first, so that wait is not counted). */

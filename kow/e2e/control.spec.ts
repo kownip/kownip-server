@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures'
 import { diffMs, readPair, readPosition } from './support/measure'
-import { openWidget, press, reveal, roomOfTwo, seekTo, setControl } from './support/watchParty'
+import { closeRoom, openRoomSettings, openWidget, press, reveal, roomOfTwo, seekTo, setControl } from './support/watchParty'
 
 const MID = '.pl-mid button'
 
@@ -13,10 +13,10 @@ test('host-only: the setting reaches the room, the guest is locked out, the host
 
   await setControl(host.page, 'Host only')
   // The host's own settings show it, and the room told the guest.
-  await openWidget(host.page)
-  await host.page.getByRole('button', { name: 'Settings' }).first().click()
+  await openRoomSettings(host.page)
+  await host.page.getByRole('button', { name: 'Playback', exact: true }).click()
   await expect(host.page.getByRole('button', { name: 'Who Controls Playback: Host only' })).toBeVisible()
-  await host.page.keyboard.press('Escape')
+  await closeRoom(host.page)
 
   await reveal(guest.page)
   const buttons = guest.page.locator(MID)
@@ -63,12 +63,12 @@ test('room settings apply: a new name reaches the guest', async ({ peer, movie }
   const host = await peer()
   const guest = await peer()
   await roomOfTwo(host, guest, movie)
-  await openWidget(host.page)
-  await host.page.getByRole('button', { name: 'Settings' }).first().click()
+  await openRoomSettings(host.page)
+  await host.page.getByRole('button', { name: 'Room', exact: true }).click()
   const name = host.page.getByRole('textbox', { name: 'Name' })
   await name.fill('Friday night')
   await name.press('Enter')
-  await host.page.keyboard.press('Escape')
+  await closeRoom(host.page)
 
   await openWidget(guest.page)
   await expect(guest.page.getByRole('region', { name: 'Friday night' })).toBeVisible() // the panel is named after the room

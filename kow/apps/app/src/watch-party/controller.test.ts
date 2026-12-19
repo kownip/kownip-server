@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BUFFERED_LEAD, DRIFT_CONFIRM, HARD_SEEK, MAX_LEAD, NUDGE_LIMIT, PLAY_GRACE, RELAND_CONFIRM, START_TOL,
+  BUFFERED_LEAD, DRIFT_CONFIRM, HARD_SEEK, MAX_LEAD, NUDGE_LIMIT, OFFSET_REST, PLAY_GRACE, READY_TOL, RELAND_CONFIRM, START_TOL,
   expectedPosition, initialState, step,
   type Effect, type Input, type State,
 } from './controller'
@@ -107,6 +107,12 @@ describe('joining', () => {
     expect(r.step(playing(0), 3000)).toEqual([])
     expect(r.step(playing(1999), 4999)).toEqual([])
     expect(kinds(r.step(playing(2000), 5000))).toEqual(['send'])
+  })
+  it('confirms in_sync in whole milliseconds: moss refuses a fraction, and the member would stay `joining`', () => {
+    const r = new Run()
+    const playing = (t: number) => join({ serverNow: 21_000.5 + t, local: { positionMs: 30_000.906 + t } })
+    r.step(playing(0), 0)
+    expect(r.step(playing(2000), 2000)).toEqual([{ kind: 'send', msg: { t: 'in_sync', position_ms: 32_001, at: 23_001 } }])
   })
   it('resets inSyncSent across room key changes so a joining client can retry after a pause', () => {
     const r = new Run()
@@ -254,6 +260,77 @@ describe('drift hardening', () => {
     expect(r.step(input({ canRate: true, local: { ...withDrift(140), rate: 1.05 } }), 500)).toEqual([])
     expect(r.step(input({ canRate: true, local: { ...withDrift(80), rate: 1.05 } }), 1000)).toEqual([])
     expect(r.step(input({ canRate: true, local: { ...withDrift(15), rate: 1.05 } }), 1500)).toEqual([{ kind: 'rate', rate: 1 }])
+  })
+})
+
+describe('an offset between READY_TOL and HARD_SEEK', () => {
+  // The element `ms` behind the room, `now` ms after the start of the run.
+  const off = (ms: number, now: number, o: Over = {}) => input({ serverNow: 21_000 + now, ...o, local: { positionMs: 30_000 + now - ms, ...o.local } })
+  const land = (r: Run, from: number) => {
+    const seen: string[][] = []
+    for (let t = 0; t <= RELAND_CONFIRM; t += 500) seen.push(kinds(r.step(off(1100, from + t), from + t)))
+    return seen
+  }
+  // The landing plays and ends `ms` behind the room. Returns the time after it.
+  const landed = (r: Run, now: number, ms: number): number => {
+    const l = r.state.landing!
+    const at = { positionMs: l.targetMs, paused: true }
+    expect(kinds(r.step(input({ serverNow: 21_000 + now, local: at }), now))).toEqual(['playAt'])
+    const then = now + l.leadMs + 1000
+    expect(r.step(off(ms, then, { measuring: true }), then)).toEqual([])
+    expect(r.step(off(ms, then + 500), then + 500)).toEqual([])
+    return then + 500
+  }
+
+  it.each(['normal', 'catch_up'] as const)('a device that cannot change its rate lands after RELAND_CONFIRM (%s gate)', (gate) => {
+    const r = new Run()
+    expect(r.step(off(1100, 0, { gate }), 0)).toEqual([])
+    expect(r.step(off(1100, 500, { gate }), 500)).toEqual([])
+    expect(kinds(r.step(off(1100, RELAND_CONFIRM, { gate }), RELAND_CONFIRM))).toEqual(['pause', 'seek'])
+  })
+  it('a device that can change its rate is nudged, with no seek', () => {
+    const r = new Run()
+    const seen = new Set<string>()
+    for (let t = 0; t <= 5000; t += 500) for (const k of kinds(r.step(off(1100, t, { canRate: true }), t))) seen.add(k)
+    expect([...seen]).toEqual(['rate'])
+  })
+  it('an offset that is gone within RELAND_CONFIRM, or is within READY_TOL, moves nothing', () => {
+    const r = new Run()
+    for (const [t, ms] of [[0, 1100], [500, 1100], [900, 0], [1400, 1100], [1900, READY_TOL], [2400, -READY_TOL], [9000, READY_TOL]] as const) {
+      expect(r.step(off(ms, t), t), `at ${t}`).toEqual([])
+    }
+  })
+  it('waits while a start error is measured: the start check decides', () => {
+    const r = new Run()
+    for (let t = 0; t <= 3000; t += 500) expect(r.step(off(1100, t, { measuring: true }), t)).toEqual([])
+  })
+  it('a sole watcher is left alone: moss moves the room to it', () => {
+    const r = new Run()
+    for (let t = 0; t <= 3000; t += 500) expect(r.step(off(1100, t, { solo: true }), t)).toEqual([])
+  })
+  it('a landing that misses is not repeated', () => {
+    const r = new Run()
+    expect(land(r, 0).at(-1)).toEqual(['pause', 'seek'])
+    const t = landed(r, RELAND_CONFIRM, 1100)
+    for (let i = 0; i < 400; i++) expect(r.step(off(1100, t + i * 500), t + i * 500)).toEqual([])
+  })
+  it('a landing that worked allows the next one after OFFSET_REST, and no sooner', () => {
+    const r = new Run()
+    expect(land(r, 0).at(-1)).toEqual(['pause', 'seek'])
+    const t = landed(r, RELAND_CONFIRM, 0)
+    expect(land(r, t + 500).flat()).toEqual([]) // pushed off again at once: it waits for the rest
+    expect(r.step(off(1100, t + OFFSET_REST - 1), t + OFFSET_REST - 1)).toEqual([])
+    expect(kinds(r.step(off(1100, t + OFFSET_REST), t + OFFSET_REST))).toEqual(['pause', 'seek'])
+  })
+  it('a device that loses its rate control after a landing that worked still lands', () => {
+    const r = new Run()
+    expect(land(r, 0).at(-1)).toEqual(['pause', 'seek'])
+    const l = r.state.landing!
+    r.step(input({ serverNow: 22_000, local: { positionMs: l.targetMs, paused: true } }), 1000)
+    const t = 1000 + l.leadMs + 1500
+    r.step(off(0, t, { canRate: true }), t) // in the room, and nudged
+    const later = t + OFFSET_REST
+    expect(land(r, later).at(-1)).toEqual(['pause', 'seek']) // its clock jumped at a change of the rate
   })
 })
 

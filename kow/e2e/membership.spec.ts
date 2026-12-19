@@ -1,14 +1,15 @@
 import { expect, test } from './fixtures'
 import { readPosition } from './support/measure'
-import { CLOCK_SETTLE_MS, joinByCode, openWidget, press, reveal, roomOfTwo, startRoom, strip } from './support/watchParty'
+import { CLOCK_SETTLE_MS, joinByCode, openRoomSettings, press, reveal, roomOfTwo, startRoom, strip } from './support/watchParty'
 
 test('leave and rejoin: one strip entry per user', async ({ peer, movie }) => {
   const host = await peer()
   const guest = await peer()
   const room = await roomOfTwo(host, guest, movie)
 
-  await openWidget(guest.page)
-  await guest.page.getByRole('button', { name: 'Leave room' }).click()
+  await openRoomSettings(guest.page)
+  await guest.page.getByRole('button', { name: 'Leave Room' }).click()
+  await guest.page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click()
   await expect.poll(() => strip(host.page), { message: 'the host sees the guest leave' }).toHaveLength(1)
 
   await joinByCode(guest, room.code)
@@ -16,6 +17,8 @@ test('leave and rejoin: one strip entry per user', async ({ peer, movie }) => {
   await expect.poll(() => strip(host.page), { message: 'the host sees the guest return' }).toHaveLength(2)
   const names = await strip(host.page)
   expect(new Set(names.map((n) => n.split(',')[0])).size, 'one entry per user').toBe(2)
+  // The guest kept the title open after Leave, so the player is in the corner now: open it full.
+  await guest.page.getByRole('button', { name: 'Open player' }).click()
   await expect.poll(() => strip(guest.page)).toHaveLength(2)
   await reveal(guest.page)
   await expect(guest.page.getByRole('button', { name: /^Watch Party, 2 members/ }).first()).toBeVisible()

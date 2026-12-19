@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   socks = []
   msgs = []
-  clock = new Clock(() => 1000)
+  clock = new Clock(() => Date.now())
   sock = new WatchPartySocket({
     url: 'ws://x',
     clock,
@@ -85,6 +85,29 @@ describe('WatchPartySocket', () => {
     at(2).drop()
     vi.advanceTimersByTime(500)
     expect(socks.length).toBe(4)
+  })
+
+  it.each([20, 400])('sets the clock in five round trips (%i ms each), then takes five more samples a second apart', (rtt) => {
+    sock.connect()
+    const ws = at(0)
+    const opened = Date.now()
+    const pings: number[] = [] // ms after the socket opened
+    const send = ws.send.bind(ws)
+    ws.send = (d) => {
+      send(d)
+      const frame = JSON.parse(d) as { t: string; c0: number }
+      if (frame.t !== 'ping') return
+      pings.push(Date.now() - opened)
+      const s1 = frame.c0 + rtt / 2 + 7000
+      setTimeout(() => ws.recv({ t: 'pong', c0: frame.c0, s1, s2: s1 }), rtt)
+    }
+    ws.open()
+    vi.advanceTimersByTime(5 * rtt)
+    expect(clock.ready).toBe(true)
+    expect(clock.offset).toBe(7000)
+    vi.advanceTimersByTime(20_000)
+    const burst = [0, 1, 2, 3, 4].map((n) => n * rtt)
+    expect(pings).toEqual([...burst, ...[1, 2, 3, 4, 5].map((n) => 4 * rtt + n * 1000)])
   })
 
   it('close stops reconnecting and pings', () => {
