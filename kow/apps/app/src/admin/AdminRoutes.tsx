@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate as AppNavigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router'
 import { RequireAuth, useAcquisition, useServerInfo } from '@kow/shared'
 import { useAdminRoot } from './adminRoot'
@@ -140,6 +141,16 @@ function FromDeveloper() {
   return <Navigate to={`/settings?area=${area}`} replace />
 }
 
+/** The bug reports for testers: not in a release, so loaded apart from the portal. */
+const BugReports = __BUG_REPORTS__ ? lazy(() => import('./pages/BugReports')) : null
+const BugReport = __BUG_REPORTS__ ? lazy(() => import('./pages/BugReport')) : null
+const BUG_REPORT_ROUTES = BugReports && BugReport && (
+  <>
+    <Route path="bug-reports" element={<Suspense><BugReports /></Suspense>} />
+    <Route path="bug-reports/:id" element={<Suspense><BugReport /></Suspense>} />
+  </>
+)
+
 /** The pages that find and download new media. */
 const ACQUISITION_ROUTES = (
   <>
@@ -215,6 +226,7 @@ export function AdminPages() {
           <Route path="requests/issues" element={<Issues />} />
           <Route path="issues/*" element={<FromIssues />} />
           <Route path="logs" element={<Logs />} />
+          {__BUG_REPORTS__ && BUG_REPORT_ROUTES}
           {/* The Developer page's tabs are tabs of Settings now. */}
           <Route path="developer" element={<FromDeveloper />} />
           <Route path="more" element={<More />} />

@@ -23,6 +23,7 @@ import { AuthorizeErrorPage } from './oidc/AuthorizeErrorPage'
 import { LogoutPage } from './oidc/LogoutPage'
 import { SignedOutPage } from './oidc/SignedOutPage'
 import { KeyboardTip } from './help/KeyboardTip'
+import { BugButton } from './bug-reports/load'
 import { MorePage, MorePreferencesPage, MoreSystemPage } from './phone/MorePage'
 import { WatchPartyInvitePage, WatchPartyPage, WatchPartySettingsPage, WatchPartySettingsSectionPage } from './watch-party/WatchPartyPage'
 import { TitleSheet } from './title/TitleSheet'
@@ -189,6 +190,8 @@ export function App() {
                 {/* The phone top bar's right slot (the account menu; on a phone Watch Party is on the More page) and the header's middle and actions, for the app and the admin portal alike. */}
                 <PhoneBarActions.Provider value={PHONE_BAR_ACTIONS}><ShellBar.Provider value={SYSTEM_BAR}><WatchPartyBridge><AppRoutes /></WatchPartyBridge></ShellBar.Provider></PhoneBarActions.Provider>
                 <KeyboardTip />
+                {/* After KeyboardTip: its place depends on the `?` button (BugReports.css). */}
+                {__BUG_REPORTS__ && BugButton && <ErrorBoundary fallback={() => null}><Suspense><BugButton /></Suspense></ErrorBoundary>}
               </PlayerProvider>
             </WatchPartyRoot>
           </HashRouter>

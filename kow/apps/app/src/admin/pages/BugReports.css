@@ -1,0 +1,44 @@
+:where(html[data-app="admin"]) {
+/* Bug reports for testers: the list of tickets, and one ticket as a thread. The composer and the images are in
+   bug-reports/BugReports.css. */
+.bug-head-tools { display: flex; align-items: center; gap: 14px 20px; flex-wrap: wrap; }
+.bug-head-tools .btn svg { flex: none; width: var(--icon); height: var(--icon); }
+.bug-list { margin: 0; padding: 0; list-style: none; }
+.bug-list > li + li { border-top: 1px solid var(--surface-line); }
+.bug-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 2px 16px; padding: 12px 16px; border-radius: var(--radius-nested); color: var(--text); text-decoration: none; transition: background-color var(--dur-fast) var(--ease-soft); }
+.bug-row:hover { background: var(--glass-row-hover); }
+.bug-thumb { display: grid; grid-row: span 2; place-items: center; width: 72px; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--surface-line); border-radius: var(--radius-item); background: var(--well); color: var(--faint); }
+.bug-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.bug-thumb svg { width: var(--icon); height: var(--icon); }
+.bug-name { align-self: end; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: var(--fs-md); font-weight: 500; overflow-wrap: anywhere; }
+.bug-name b { margin-right: 8px; color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
+.bug-facts { align-self: start; overflow: hidden; color: var(--muted); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+.bug-loading { display: grid; gap: 22px; padding: 20px 16px; }
+
+/* One ticket: a column of text, so no wider than is easy to read. */
+.bug-page { max-width: var(--modal-w-form-nav); }
+.bug-page .kow-page-title { flex-wrap: wrap; align-items: flex-end; gap: 14px 24px; }
+.bug-page .title-stack { flex: 1 1 320px; }
+.bug-page .crumb { white-space: nowrap; }
+/* A long title breaks in itself; its status and the pencil stay on its side. */
+.bug-title { display: flex; align-items: center; gap: 4px 12px; min-width: 0; }
+.bug-title > :is(.pill, .icon-btn) { flex: none; }
+.bug-title .icon-btn { margin: 0; }
+.bug-title form { display: flex; flex: 1; flex-wrap: wrap; gap: 10px; }
+.bug-title:has(form) { justify-self: stretch; }
+.bug-title .kow-input { flex: 1 1 240px; height: var(--field-h); }
+@media (max-width: 760px) {
+  .bug-title h1 { font-size: var(--fs-title); line-height: 32px; }
+  .bug-title .kow-input { flex-basis: 100%; }
+}
+.bug-where { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 21px; overflow-wrap: anywhere; }
+.bug-where a { color: var(--text); }
+.bug-thread { display: grid; gap: 18px; margin: 0 0 24px; padding: 0; list-style: none; }
+.bug-message { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px 12px; }
+.bug-message .avatar-disc { grid-row: span 2; width: 36px; height: 36px; font-size: var(--fs-xs); }
+.bug-by { margin: 0; color: var(--faint); font-size: var(--fs-sm); line-height: 21px; }
+.bug-by b { margin-right: 8px; color: var(--text); font-weight: 600; }
+.bug-said { display: grid; gap: 12px; padding: 12px 16px; }
+.bug-said p { margin: 0; font-size: var(--fs-md); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bug-said .bug-shots li { width: 168px; }
+}

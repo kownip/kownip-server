@@ -22,6 +22,7 @@ const TEXT_FIELDS: { file: string; before: string }[] = [
   { file: 'apps/app/src/admin/components/ListPage.css', before: '.folder-path-input' },
   { file: 'apps/app/src/admin/components/AcquisitionForms.css', before: '.acq-name-input' },
   { file: 'apps/app/src/admin/pages/Apps.css', before: '.app-drawer textarea' },
+  { file: 'apps/app/src/bug-reports/BugReports.css', before: '.bug-text' },
 ]
 
 function stylesheets(dir: string): string[] {
