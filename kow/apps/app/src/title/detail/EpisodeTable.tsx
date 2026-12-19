@@ -28,7 +28,7 @@ const SUBS_SHOWN = 3
 /** The compact episode list, for an administrator's work on many episodes at once. One line per episode (two on a
     phone). A click anywhere on a line marks it, shift marks a range, and a double click opens the details (its two clicks
     mark and unmark the line first, so the marks end as they were). A tap does the same: the row has no hover look on a touch
-    screen, so the first tap is a click, not a hover. The number turns into a check box on hover, and every number shows its box while any episode is marked. The Status column says
+    screen, so the first tap is a click, not a hover. The number turns into a check box on hover, and every number shows its box while any episode is marked (not on a phone: the row's fill is enough there). The Status column says
     where the episode is (EpisodeState.tsx): its quality when it is here, a download or search that runs, not aired,
     missing (search wants it), or a dash (search does not). The Monitored column has a filled bookmark for an episode that
     search wants and a crossed one for an episode it leaves out; a click turns it over. The column after it has a Search
@@ -129,7 +129,10 @@ function TableRow({ ep, marked, onMark, progress, eyebrow, play, monitor, adminE
         </span>
       </td>
       <td className="td-tc-title">
-        <span className="td-ttl">{label}</span>
+        {/* A plain click opens the details; with shift, cmd or ctrl it marks the row, as on the rest of it. */}
+        <button type="button" className="td-ttl" aria-haspopup="dialog"
+          onClick={(event) => { if (event.shiftKey || event.metaKey || event.ctrlKey) return; event.stopPropagation(); onDetails() }}
+          onDoubleClick={(event) => event.stopPropagation()}>{label}</button>
       </td>
       <td className="td-tc-date"><span>{airDate(ep.air_date) || none}</span></td>
       <td className="td-tc-run"><span>{minutes(ep.runtime_s) || none}</span></td>

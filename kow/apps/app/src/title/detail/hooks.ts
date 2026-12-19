@@ -144,7 +144,7 @@ export function useFoldedLabels(active: boolean, labels: string) {
 }
 
 /** The element that scrolls the page around `el`: the nearest scrolling ancestor (the drawer body of a sheet), else the document. */
-function pageScroller(el: HTMLElement): HTMLElement {
+function pageScroller(el: Element): HTMLElement {
   for (let up = el.parentElement; up; up = up.parentElement) {
     const { overflowY } = getComputedStyle(up)
     if ((overflowY === 'auto' || overflowY === 'scroll') && up.scrollHeight > up.clientHeight) return up
@@ -152,30 +152,51 @@ function pageScroller(el: HTMLElement): HTMLElement {
   return (document.scrollingElement as HTMLElement | null) ?? document.documentElement
 }
 
-/** The ultrawide layout of the title page (TitleDetail.css): the list is in view from the start, over the art. */
-const ULTRAWIDE = '(min-width: 821px) and (min-aspect-ratio: 21 / 9)'
-
 /**
- * Wheel scrolling over the episode list moves the page first. Down: the list scrolls only after the page is at its
- * end. Up: the list goes back to its top before the page moves. What one wheel event does not use on the first goes
- * to the second. Off while `on` is false (the list fills the window, or a phone, where the page alone scrolls), and on
- * an ultrawide window outside the title sheet: there the list is in view from the start, so it scrolls first and the
- * browser gives the rest to the page. `key` is the list element's React key: a new key is a new element to listen on.
+ * The episode list scrolls only while the page is at its end. Everywhere else the list is held (`data-held`: the browser
+ * cannot scroll it by wheel, touch or key), so the scroll moves the page.
+ *
+ * Wheel: down moves the page to its end, then the list. Up moves the list back to its top, then the page, also when the
+ * pointer is beside the list. What one wheel event does not use on the first goes to the second.
+ *
+ * A page that was at its end stays there when its size changes: a resized window, the other view, another season, text
+ * that unfolds. Without this the page would stop part way with the list part way too.
+ *
+ * Off while `on` is false: a folded header, where the list fills the window, or a phone, where the page alone scrolls.
+ * `key` is the list element's React key: a new key is a new element to hold.
  */
 export function useListAfterPage(list: RefObject<HTMLElement | null>, on: boolean, key: Key) {
+  /** The page is at its end, and was scrolled to get there. It outlives a change of the list's element. */
+  const ended = useRef(false)
+  const size = useRef('')
   useLayoutEffect(() => {
     const el = list.current
-    if (!el || !on) return
-    const wheel = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
-      if (!el.closest('.td--sheet') && window.matchMedia?.(ULTRAWIDE).matches) return
+    const root = el?.closest<HTMLElement>('.td')
+    if (!el || !root || !on) return
+    const roomOf = (page: HTMLElement) => page.scrollHeight - page.clientHeight - page.scrollTop
+    const check = () => {
       const page = pageScroller(el)
+      // A scroll event can come from the change of size itself, so a new size is looked for first.
+      const now = `${page.scrollHeight} ${page.clientHeight}`
+      if (now !== size.current && ended.current && roomOf(page) > 1) page.scrollBy({ top: roomOf(page), behavior: 'instant' })
+      size.current = now
+      const atEnd = roomOf(page) <= 1
+      ended.current = atEnd && page.scrollTop > 0
+      el.toggleAttribute('data-held', !atEnd)
+    }
+    const wheel = (event: WheelEvent) => {
+      // The browser has this gesture already when it cannot be cancelled: to scroll here too would move things twice.
+      if (!event.cancelable || event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
+      const page = pageScroller(el)
+      // A menu or a dialog over the page scrolls on its own.
+      if (!(event.target instanceof HTMLElement || event.target instanceof SVGElement)) return
+      if (!el.contains(event.target) && pageScroller(event.target) !== page) return
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? page.clientHeight : 1
       const delta = event.deltaY * unit
-      const pageRoom = page.scrollHeight - page.clientHeight - page.scrollTop
-      if (delta > 0 && pageRoom > 1) {
+      const room = roomOf(page)
+      if (delta > 0 && room > 1) {
         event.preventDefault()
-        const used = Math.min(delta, pageRoom)
+        const used = Math.min(delta, room)
         page.scrollBy({ top: used, behavior: 'instant' })
         if (delta > used) el.scrollBy({ top: delta - used, behavior: 'instant' })
       } else if (delta < 0 && el.scrollTop > 0) {
@@ -185,9 +206,24 @@ export function useListAfterPage(list: RefObject<HTMLElement | null>, on: boolea
         if (-delta > used) page.scrollBy({ top: delta + used, behavior: 'instant' })
       }
     }
-    el.addEventListener('wheel', wheel, { passive: false })
-    return () => el.removeEventListener('wheel', wheel)
+    check()
+    root.addEventListener('wheel', wheel, { passive: false })
+    // Captured on the document: the page is the window, or the body of a title sheet.
+    document.addEventListener('scroll', check, { capture: true, passive: true })
+    window.addEventListener('resize', check)
+    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(check)
+    watch?.observe(el)
+    watch?.observe(root)
+    return () => {
+      root.removeEventListener('wheel', wheel)
+      document.removeEventListener('scroll', check, { capture: true })
+      window.removeEventListener('resize', check)
+      watch?.disconnect()
+      el.removeAttribute('data-held')
+    }
   }, [list, on, key])
+  // A folded header or a phone has no end to keep.
+  useLayoutEffect(() => { if (!on) ended.current = false }, [on])
 }
 
 /** The dialog behind "File info": what is on disk, for the person who asks. */

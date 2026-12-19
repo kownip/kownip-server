@@ -37,7 +37,7 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
   const libraryName = (id: string) => librariesQ.data?.items.find((l) => l.id === id)?.name ?? ''
 
   const columns: DataTableColumn<TitleRequest, RequestColumn>[] = [
-    { id: 'what', header: 'Title', render: (r) => <RequestTitleLink r={r} className="acq-title-link" text={requestTitle(r)} />, sortValue: requestTitle, minWidth: 200 },
+    { id: 'what', header: 'Title', render: (r) => <RequestTitleLink r={r} text={requestTitle(r)} />, sortValue: requestTitle, minWidth: 200 },
     { id: 'by', header: 'Requested by', defaultWidth: 150, minWidth: 110, render: (r) => r.requested_by ?? '', sortValue: (r) => r.requested_by ?? '' },
     { id: 'library', header: 'Library', defaultWidth: 160, minWidth: 110, render: (r) => libraryName(r.library_id), sortValue: (r) => libraryName(r.library_id) },
     ...(waiting

@@ -72,7 +72,7 @@ const groupsFor = (nav: NavItem[][], pathname: string, openIssues: number, waiti
     })),
   )
 const MORE = adminPath(MORE_PATH)
-/** A settings view's tabs are routes, but one page: moving between them slides the tab strip's capsule instead of remounting. */
+/** A settings view's tabs are routes, but one page: moving between them keeps the tab strip, so its glass fades from tab to tab. */
 const settingsPrefixes = [LIBRARY_SETTINGS, SECURITY_PATH].map(adminPath)
 /** Pages that share one tab strip, one route per tab (Downloads' pages, and the release rules of Requests): kept as one
     page for the same reason. */

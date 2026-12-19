@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarIcon, CheckIcon, DotsIcon, HeroActions, HeroButton, HeroDivider, HeroIconButton, HeroMenu, PlayIcon, RefreshIcon, useAuth, useOriginName, useStored, ViewSwitch } from '@kow/shared'
+import { CalendarIcon, CheckIcon, DotsIcon, HeroActions, HeroButton, HeroDivider, HeroIconButton, HeroMenu, PlayIcon, RefreshIcon, useAuth, useOriginName, ViewSwitch } from '@kow/shared'
 import { TopBar } from '../home/page/TopBar'
 import { useHomeScopes } from '../home/homeScopes'
 import { ChromeProvider } from '../home/chrome'
@@ -28,7 +28,6 @@ import { MovieMenus, MovieSelectors } from './detail/MovieMenus'
 import { MoreTitles, MovieDetails, PhoneTitleHeader, TitleHero } from './detail/TitleHeader'
 import { SeasonList } from './detail/SeasonList'
 import { Tip } from './detail/pieces'
-import { EPISODE_VIEW } from '../storageKeys'
 
 /** Play, My list, watched and more, then (for a movie) the Video, Audio and Subtitles choices on the same row. */
 export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; startCollapsed: boolean }) {
@@ -93,7 +92,9 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   const watchedLabel = title.kind === 'movie' ? setWatchedLabel(watched) : setShowWatchedLabel(watched)
   const { state: auth } = useAuth()
   const admin = auth.status === 'signedIn' && auth.user.is_admin
-  const [episodeView, setEpisodeView] = useStored(EPISODE_VIEW)
+  // The list is the default each time the page opens (TitlePages keys it by title), so an arrival at one episode, from the
+  // calendar, shows it selected. The table opens only when the administrator switches to it.
+  const [episodeView, setEpisodeView] = useState<'list' | 'table'>('list')
   // The table is an administrator's view: everyone else sees the list.
   const viewSwitch = title.kind === 'series' && admin ? <ViewSwitch label="Episode view" views={['list', 'table']} value={episodeView} onChange={setEpisodeView} /> : undefined
   // More: the admin title actions first, then the general items (titleMore.tsx). Download saves the version picked in

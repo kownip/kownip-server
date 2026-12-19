@@ -27,7 +27,7 @@ button.ph-search:active { scale: 0.98; }
    nothing (0fr): the width follows the curve from the first frame, with no dead time and no snap at the end. */
 .ph-tools { display: grid; grid-template-columns: 1fr; flex: none; transition: grid-template-columns var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), margin var(--dur-slow) var(--ease-in-out); }
 .ph-tools-in { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.ph-brand { transition: width var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), margin var(--dur-slow) var(--ease-in-out); }
+.ph-brand { transition: scale var(--dur-slow) var(--ease-press), width var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), margin var(--dur-slow) var(--ease-in-out); }
 
 /* Open search: the field takes the bar's width, and the mark and the buttons at the right step aside. Its X closes it. */
 .ph-bar[data-searching] .ph-brand { width: 0; margin-right: -10px; overflow: hidden; opacity: 0; pointer-events: none; }

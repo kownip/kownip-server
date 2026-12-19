@@ -198,7 +198,6 @@ test('the table view counts each season on its chip and says how many are in the
   fireEvent.click(await screen.findByRole('radio', { name: 'Table' }))
   expect(await screen.findByRole('button', { name: 'Season 1, 1 of 3' })).toHaveTextContent('1/3')
   await waitFor(() => expect(document.querySelector('.td-count')).toHaveTextContent('1 of 3 in the library · 1 on the way'))
-  localStorage.removeItem('kow.episodes.view')
 })
 
 test('when a grab goes away the episodes are read again, and the imported row says Added just now', async () => {

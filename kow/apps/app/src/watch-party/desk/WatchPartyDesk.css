@@ -53,7 +53,7 @@
 
 /* ---- in a room: the head and the screen ---- */
 .dk-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
-.dk-room-name { overflow: hidden; max-width: 100%; font-size: var(--fs-title); font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; text-overflow: ellipsis; }
+.dk-room-name { overflow: hidden; max-width: 100%; font-size: var(--fs-title); line-height: 1.3; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; text-overflow: ellipsis; }
 .dk-stage { border-radius: var(--radius-panel); }
 .dk-stage-in { position: absolute; inset: 0; }
 .dk-stage-in[data-material="pending"] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
@@ -106,21 +106,24 @@ button.dk-person-in:hover, button.dk-person-in[aria-expanded="true"] { backgroun
 
 /* ---- in a room: the sizes ---- */
 /* The page is one window high, with no scrolling. Under the head, .dk-body is the box the sizes come from: the screen is the
-   widest 16:9 that leaves the rail --rail and the queue --queue (the queue bar's fixed height: its head and one row of cards);
-   the rail takes the rest of the width, up to --rail-max, and the full height, beside the screen and the queue. */
+   widest 16:9 that leaves the rail --rail and the queue --queue (its head, one row of cards and the scrollbar's room);
+   the rail takes the rest of the width, up to --rail-max. The screen and the queue set the height, and the rail has the same
+   height: in a window taller than that, the three stay together in the middle. */
 .dk[data-room] { display: flex; flex-direction: column; box-sizing: border-box; height: 100dvh; min-height: 0; padding-bottom: var(--pad); }
 .dk[data-room] .dk-main { flex: 1; grid-template-rows: minmax(0, 1fr); min-height: 0; width: 100%; max-width: none; }
 .dk-room { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .dk-body { flex: 1; min-height: 0; container-type: size; }
 .dk-layout {
-  --rail: 300px; --rail-max: 460px; --queue: 118px; --gap-x: var(--space-md);
-  --w: max(320px, min(100cqw - var(--rail) - var(--gap-x), (100cqh - var(--queue)) * 16 / 9));
-  display: grid; grid-template-columns: var(--w) minmax(var(--rail), var(--rail-max)); grid-template-rows: calc(var(--w) * 9 / 16) minmax(var(--queue), 1fr);
-  column-gap: var(--gap-x); justify-content: center; height: 100cqh;
+  --rail: 300px; --rail-max: 460px; --queue: 130px; --gap-x: var(--space-md);
+  /* --cq-fix: a container unit is multiplied by it, because this sits inside the zoom (see installHeroScale). */
+  --w: max(320px, min(100cqw * var(--cq-fix, 1) - var(--rail) - var(--gap-x), (100cqh * var(--cq-fix, 1) - var(--queue)) * 16 / 9));
+  display: grid; grid-template-columns: var(--w) minmax(var(--rail), var(--rail-max)); grid-template-rows: calc(var(--w) * 9 / 16) auto;
+  column-gap: var(--gap-x); justify-content: center; align-content: center; height: calc(100cqh * var(--cq-fix, 1));
 }
 .dk-screen { min-width: 0; }
 .dk-screen .dk-stage { width: 100%; }
-.dk-layout > .dk-rail { grid-column: 2; grid-row: 1 / -1; }
+/* Its own content does not count for the rows' height: a long list scrolls inside it. */
+.dk-layout > .dk-rail { grid-column: 2; grid-row: 1 / -1; contain: size; }
 .dk-layout > .qb { grid-column: 1; grid-row: 2; align-self: start; }
 
 /* Above the phone layout the lobby and the room grow with the window by --hero-scale, as every page does (the header bar

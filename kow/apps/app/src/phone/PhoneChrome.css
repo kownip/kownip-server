@@ -20,6 +20,13 @@ html:has(.pl[data-mode="full"]) .ph-rail { display: none; }
 .ph-live { position: absolute; top: 8px; left: calc(50% + 6px); width: 7px; height: 7px; border-radius: 50%; background: var(--positive); pointer-events: none; animation: ph-live var(--dur-loop) var(--ease-in-out) infinite alternate; }
 @keyframes ph-live { to { opacity: 0.35; } }
 
+/* The account button takes taps in the bar's whole corner: to the screen's edge, the bar's height, and half the gap beside
+   it. Only the round part inside is drawn and pressed in, so the area stays whole under the finger. */
+.ph-account { --tap: calc((var(--phone-bar-h) - var(--control-height)) / 2); flex: none; margin: calc(-1 * var(--tap)) -12px calc(-1 * var(--tap)) -5px; padding: var(--tap) 12px var(--tap) 5px; border: 0; background: none; color: inherit; cursor: pointer; }
+.ph-account:active .account-btn { scale: 0.9; transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
+.ph-account:focus-visible:where([data-input-mode="keyboard"] *) { outline: 0; }
+.ph-account:focus-visible:where([data-input-mode="keyboard"] *) .account-btn { outline: 2px solid var(--text); outline-offset: 2px; }
+
 /* The Watch Party button in the top bar: the account button's box, holding an icon. Its live dot sits on the icon's top right. */
 .ph-watch-party-btn { position: relative; justify-content: center; padding: 0; }
 .ph-watch-party-btn svg { width: 18px; height: 18px; }

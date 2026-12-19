@@ -157,19 +157,20 @@
   --ease-in-out: cubic-bezier(0.32, 0.72, 0, 1);     /* things travelling between two places */
   --ease-soft: cubic-bezier(0.33, 1, 0.68, 1);       /* gentle settle, small hover and exit changes */
   --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1); /* a little pop past the target, then back */
-  --ease-elastic: cubic-bezier(0.32, 1.4, 0.5, 1);   /* lively scale and lens effects */
+  --ease-elastic: cubic-bezier(0.32, 1.4, 0.5, 1);   /* lively scale: icon growth, press release */
+  --ease-press: cubic-bezier(0.34, 1.8, 0.5, 1);     /* a pressed button springs back past its size: brand, tabs, profile */
   --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.9%, 1.077 22.7%, 1.121 25.5%, 1.149 28.5%, 1.159 31.8%, 1.15 35.2%, 1.043 49%, 1.002 56.7%, 0.992 64.6%, 0.998 80%, 1); /* true spring with several settles; sparing use */
   --dur-fast: 150ms;   /* colour, opacity, hover */
   --dur-stagger: 30ms; /* the delay between items of a row that unfolds one by one (the title actions) */
   --dur-base: 220ms;   /* small movement, tips, toggles */
-  --dur-slow: 380ms;   /* travelling pills, layout shifts */
+  --dur-slow: 380ms;   /* things that travel a distance, layout shifts */
   --dur-swing: 260ms;  /* half a swing of a widget that wiggles in edit mode (with --ease-drift) */
   --dur-drift: 40s;    /* one slow pass of the sign-in posters along their strip; they go back and forth */
   --dur-morph: 700ms;  /* a picture travelling between two layouts: a card growing into a hero and back */
   --dur-wash: 900ms;   /* a colour change across the whole screen: the backdrop moving to a new scheme */
   --dur-loop: 1100ms;  /* one turn of a loading indicator, which loops while something is awaited (with --ease-in-out) */
   --dur-loop-slow: 1800ms; /* one pass of a slow sweep across a bar that fills (with --ease-in-out) */
-  --dur-instant: 70ms;     /* a hover box clearing before something else moves (the side rail, after a click) */
+  --dur-instant: 70ms;     /* an answer to a press, before anything else moves */
   --stagger-step: 120ms;   /* the delay between rows of a loading list that pulse one after another */
   /* Reduced motion (styles/base.css): the one time of every change, and the animations that can replace a component's own. */
   --dur-reduced: 150ms;

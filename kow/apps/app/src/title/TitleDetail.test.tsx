@@ -72,6 +72,12 @@ test("on the room's title the host's primary button is a plain Play and opens th
 
 /* ---- the admin actions in More ---- */
 
+/** Switches the episodes to the table, as an administrator does, and gives the table. */
+const openTable = async () => {
+  fireEvent.click(await screen.findByRole('radio', { name: 'Table' }))
+  return screen.findByRole('table')
+}
+
 const signedInAs = (is_admin: boolean) => vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url).endsWith('/auth/me')
   ? new Response(JSON.stringify({ id: 'u1', username: 'ada', display_name: 'Ada', is_admin }), { status: 200 })
   : new Response(JSON.stringify({ error: { code: 'not_found', message: 'no' } }), { status: 404 })))
@@ -174,7 +180,7 @@ const fullPilot = {
   crew: [credit('Dee Rector', { department: 'Directing', job: 'Director' }), credit('Wren Writer', { department: 'Writing', job: 'Writer' })],
 }
 
-test('wide: the selected row\'s title opens the details panel with the credits; Next steps to the next episode; the row has no description toggle', async () => {
+test('wide: a title opens the details panel with the credits; Next steps to the next episode; the row has no description toggle', async () => {
   vi.mocked(loadSeriesEpisodes).mockResolvedValue(guide as never)
   vi.mocked(loadEpisode).mockImplementation(async (id) => (id === 'e1' ? fullPilot : { ...fullPilot, id, title: 'Second', cast: [], crew: [] }) as never)
   mount(twoSeasons, null)
@@ -241,8 +247,8 @@ test('wide: a missing episode fetches its full details, shows the air date and N
   vi.mocked(loadEpisode).mockImplementation(async (id) => ({ ...fullPilot, id, title: 'Lost', external_ids: { imdb: 'tt999' } }) as never)
   mount(twoSeasons, null)
   const row = await waitFor(() => { const r = document.querySelector<HTMLElement>('[data-ep="1-9"]'); expect(r).toBeInTheDocument(); return r! })
-  // A click on an unselected row's title selects the row; on the selected row it opens the details.
-  fireEvent.click(row.querySelector('.td-title')!)
+  // A click beside the title selects the row.
+  fireEvent.click(row.querySelector('.td-pick')!)
   await waitFor(() => expect(row).toHaveClass('is-sel'))
   expect(within(row).getAllByText('Not downloaded')).toHaveLength(1)
   fireEvent.click(row.querySelector('.td-title')!)
@@ -440,11 +446,9 @@ test("an administrator's episode menu ends with Delete, which asks first and the
 
 test('table: Monitored shows a filled bookmark or a crossed one, a left-out row is greyed out, and a click on Intro/Credits opens that dialog', async () => {
   monitoringServer()
-  onTestFinished(() => localStorage.removeItem('kow.episodes.view'))
-  localStorage.setItem('kow.episodes.view', '"table"')
   vi.mocked(loadSeriesEpisodes).mockResolvedValue(guide as never)
   mount(twoSeasons, null)
-  const table = await screen.findByRole('table')
+  const table = await openTable()
   expect(await within(table).findByRole('columnheader', { name: 'Monitored' })).toBeInTheDocument()
   const pilot = within(table).getByRole('row', { name: /Pilot/ })
   const second = within(table).getByRole('row', { name: /Second/ })
@@ -462,11 +466,9 @@ test('table: Monitored shows a filled bookmark or a crossed one, a left-out row 
 
 test('table: a click on the bookmark turns the episode over, and on in a season that is off turns the season on', async () => {
   const moss = monitoringServer()
-  onTestFinished(() => localStorage.removeItem('kow.episodes.view'))
-  localStorage.setItem('kow.episodes.view', '"table"')
   vi.mocked(loadSeriesEpisodes).mockResolvedValue(guide as never)
   mount(twoSeasons, null)
-  const table = await screen.findByRole('table')
+  const table = await openTable()
   const pilot = await within(table).findByRole('button', { name: 'Monitor Pilot', pressed: true })
   // Search sits beside a filled bookmark, and is gone (inert, faded out) beside a crossed one.
   expect(within(table).getByRole('button', { name: 'Search for Pilot' })).toHaveAttribute('data-shown')
@@ -489,11 +491,9 @@ test('table: a click on the bookmark turns the episode over, and on in a season 
 
 test('table: the strip of marked episodes turns their monitoring on, then off', async () => {
   const moss = monitoringServer()
-  onTestFinished(() => localStorage.removeItem('kow.episodes.view'))
-  localStorage.setItem('kow.episodes.view', '"table"')
   vi.mocked(loadSeriesEpisodes).mockResolvedValue(guide as never)
   mount(twoSeasons, null)
-  const table = await screen.findByRole('table')
+  const table = await openTable()
   await within(table).findByRole('button', { name: 'Monitor Pilot', pressed: true })
   fireEvent.click(within(table).getByRole('checkbox', { name: 'Select all episodes' }))
   const bar = await screen.findByRole('toolbar', { name: 'Actions for the selected episodes' })
@@ -510,11 +510,9 @@ test('table: the strip of marked episodes turns their monitoring on, then off', 
 
 test('table: with the series not monitored there is no Monitored column and no row is greyed out', async () => {
   monitoringServer({ series: false })
-  onTestFinished(() => localStorage.removeItem('kow.episodes.view'))
-  localStorage.setItem('kow.episodes.view', '"table"')
   vi.mocked(loadSeriesEpisodes).mockResolvedValue(guide as never)
   mount(twoSeasons, null)
-  const table = await screen.findByRole('table')
+  const table = await openTable()
   await within(table).findByRole('button', { name: /^Intro\/Credits for Pilot/ })
   expect(within(table).queryByRole('columnheader', { name: 'Monitored' })).toBeNull()
   expect(within(table).queryByRole('button', { name: /^Monitor / })).toBeNull()
@@ -603,9 +601,8 @@ test('wide: cmd and shift clicks mark episodes, the strip counts them and Escape
   expect(document.querySelectorAll('.td-ep.is-marked')).toHaveLength(0)
 })
 
-test('wide: the table view lists the episodes with check boxes that mark them, and the choice is kept', async () => {
+test('wide: the table view lists the episodes with check boxes that mark them, and the choice is not kept', async () => {
   signedInAs(true)
-  onTestFinished(() => localStorage.removeItem('kow.episodes.view'))
   threeEpisodes()
   mount(series, null)
   await screen.findByRole('button', { name: 'Part 3' })
@@ -618,12 +615,63 @@ test('wide: the table view lists the episodes with check boxes that mark them, a
   expect(within(bar).getByRole('status')).toHaveTextContent('3 selected')
   fireEvent.click(within(table).getByRole('checkbox', { name: 'Select all episodes' }))
   await waitFor(() => expect(within(bar).getByRole('status')).toHaveTextContent('4 selected'))
-  expect(localStorage.getItem('kow.episodes.view')).toBe('"table"')
   // The table has no Play button: the row's menu starts with Play, and Play from beginning is left out of an unstarted episode.
   fireEvent.click(within(table).getByRole('button', { name: 'Actions for Part 2' }))
   const menu = await screen.findByRole('menu', { name: 'Actions for Part 2' })
   expect(itemLabels(menu)[0]).toBe('Play')
   expect(itemLabels(menu)).not.toContain('Play from beginning')
+  // The switch is for this visit only: the page opens again with the list.
+  cleanup()
+  mount(series, null)
+  await screen.findByRole('button', { name: 'Part 3' })
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(screen.getByRole('radio', { name: 'List' })).toBeChecked()
+})
+
+test('wide: the list is the default and the episode in the address is selected in it, whatever view was kept before', async () => {
+  signedInAs(true)
+  onTestFinished(() => localStorage.removeItem('kow.episodes.view'))
+  // A table choice that an earlier version kept for every title.
+  localStorage.setItem('kow.episodes.view', '"table"')
+  vi.mocked(loadEpisode).mockResolvedValueOnce({ id: 'e2', series_id: 's1', season_id: 'se1', number: 2, title: 'Part 2' } as never)
+  threeEpisodes()
+  mount(series, null, vi.fn(), { startCollapsed: true, path: '/?episode=e2' })
+  await screen.findByRole('button', { name: 'Part 3' })
+  expect(screen.queryByRole('table')).toBeNull()
+  await waitFor(() => expect(document.querySelector('[data-ep="e2"]')).toHaveClass('is-sel'))
+})
+
+test('wide: a click on the title of any episode opens its details and selects the row; with cmd it marks the row', async () => {
+  threeEpisodes()
+  mount(series, null)
+  await screen.findByRole('button', { name: 'Part 3' })
+  const row = (n: number) => document.querySelector<HTMLElement>(`[data-ep="e${n}"]`)!
+  const title = (n: number) => row(n).querySelector('.td-title')!
+  // The press does not focus the row: the list would move under the pointer before the release.
+  expect(fireEvent.mouseDown(title(3))).toBe(false)
+  fireEvent.click(title(3))
+  expect(await screen.findByRole('dialog', { name: /Part 3/ })).toBeInTheDocument()
+  expect(row(3)).toHaveClass('is-sel')
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(fireEvent.mouseDown(title(2), { metaKey: true })).toBe(true)
+  fireEvent.click(title(2), { metaKey: true })
+  expect(row(2)).toHaveClass('is-marked')
+  expect(screen.queryByRole('dialog', { name: /Part 2/ })).toBeNull()
+})
+
+test('wide: in the table view a click on the title opens the details and does not mark the row; with shift or cmd it marks', async () => {
+  signedInAs(true)
+  threeEpisodes()
+  mount(series, null)
+  const table = await openTable()
+  const title = (n: number) => within(table).getByRole('button', { name: `Part ${n}` })
+  fireEvent.click(title(2))
+  expect(await screen.findByRole('dialog', { name: /Part 2/ })).toBeInTheDocument()
+  expect(title(2).closest('tr')).not.toHaveClass('is-marked')
+  fireEvent.click(title(3), { metaKey: true })
+  fireEvent.click(title(4), { shiftKey: true })
+  expect(title(3).closest('tr')).toHaveClass('is-marked')
+  expect(title(4).closest('tr')).toHaveClass('is-marked')
 })
 
 test('wide: in the table view a click on a row marks it, and a double click opens the details and leaves the marks as they were', async () => {
@@ -658,10 +706,7 @@ test('wide: a wheel over the episodes moves the page first after each change of 
   Object.defineProperty(page, 'scrollHeight', { configurable: true, value: 1500 })
   Object.defineProperty(page, 'clientHeight', { configurable: true, value: 1000 })
   Object.defineProperty(page, 'scrollBy', { configurable: true, value: scrollBy })
-  onTestFinished(() => {
-    localStorage.removeItem('kow.episodes.view')
-    for (const name of ['scrollHeight', 'clientHeight', 'scrollBy']) Reflect.deleteProperty(page, name)
-  })
+  onTestFinished(() => { for (const name of ['scrollHeight', 'clientHeight', 'scrollBy']) Reflect.deleteProperty(page, name) })
   threeEpisodes()
   mount(series, null)
   await screen.findByRole('button', { name: 'Part 3' })
@@ -680,7 +725,7 @@ test('wide: a wheel over the episodes moves the page first after each change of 
   wheelMovesPage()
 })
 
-test('wide: the table view is an administrator\'s: a viewer gets no switch and the list, whatever was kept', async () => {
+test('wide: the table view is an administrator\'s: a viewer gets no switch and the list, whatever was kept before', async () => {
   signedInAs(false)
   onTestFinished(() => localStorage.removeItem('kow.episodes.view'))
   localStorage.setItem('kow.episodes.view', '"table"')

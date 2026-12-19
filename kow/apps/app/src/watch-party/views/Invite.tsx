@@ -4,19 +4,9 @@ import { useCurrentWatchPartyRoom, useInvitable, type WatchPartyInvitable } from
 import { isHostLike, findMe } from '../roster'
 import { useWatchPartySession } from '../session'
 import { useWatchParty } from '../useWatchParty'
-import { Head } from './sheetHead'
 import { IconAct } from './NowPlaying'
 
 /* ---- invite ---- */
-
-export function InviteView({ onBack }: { onBack: () => void }) {
-  return (
-    <section className="wp-view" aria-label="Invite">
-      <Head title="Invite" onBack={onBack} />
-      <InviteBody />
-    </section>
-  )
-}
 
 /** Find people to invite (the host or acting host; moss refuses anyone else), then the code with Copy invite link and
     Copy code. A guest sees the field turned off, and shares the link or the code. */

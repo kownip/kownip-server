@@ -7,6 +7,7 @@ import { useUsers } from '../../api/queries/users'
 import { Rows } from '../../components/Rows'
 import { DOWNLOAD_PATH, REQUESTS_PATH, grabDownloadsPath } from '../../components/navItems'
 import { episodeLabel, progressPercent, queueSummary, statusTone, statusWord, targetTitle, type StatusTone } from '../acquisition/queueModel'
+import { RequestTitleLink } from '../acquisition/RequestCells'
 import { requestScope } from '../acquisition/requestModel'
 import { Item } from '../insights/InsightsParts'
 import { plural } from '../insights/insightsModel'
@@ -38,7 +39,7 @@ export function RequestsWidget({ size }: { size: WidgetSize }) {
             {items.slice(0, ROWS).map((r) => (
               <Item
                 key={r.id}
-                name={r.title ? `${r.title}${r.year ? ` (${r.year})` : ''}` : r.metadata_id}
+                name={<RequestTitleLink r={r} />}
                 desc={[requestScope(r), r.requested_by].filter(Boolean).join(' · ')}
                 end={<time className="ins-muted ins-value" dateTime={r.created_at} title={when(r.created_at)}>{ago(r.created_at, now)}</time>}
               />

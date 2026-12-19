@@ -4,12 +4,10 @@ import { reducedMotion } from './reducedMotion'
     when it stops without passing its place, and less when it passes it a little. */
 export interface Spring { response: number; damping: number }
 
-/** The springs of KOW (MOTION.md). `travel`: a thing that makes room for another one. `settle`: a thing that was let go.
-    `lens`: the capsule of a segmented control, which stretches on the way. */
+/** The springs of KOW (MOTION.md). `travel`: a thing that makes room for another one. `settle`: a thing that was let go. */
 export const SPRING = {
   travel: { response: 0.42, damping: 0.88 },
   settle: { response: 0.36, damping: 0.8 },
-  lens: { response: 0.46, damping: 0.8 },
 } as const satisfies Record<string, Spring>
 
 /** Where a spring is after `t` seconds, and its speed, when it starts `x` away from its place with the speed `v` (per second). */

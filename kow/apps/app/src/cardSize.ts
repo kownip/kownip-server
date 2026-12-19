@@ -36,10 +36,42 @@ export const heroScale = (cardScale: number) => Math.min(1.2, 1 + (cardScale - 1
 /** The window's hero scale now. */
 export const readHeroScale = () => heroScale(readWindowScale())
 
+/** Whether this engine counts a container unit (`cqw`, `cqh`, `cqi`) twice inside a `zoom`. Safari (WebKit) gives the
+    container's size already multiplied by the zoom, and the zoom multiplies it again; Chrome does not. It is measured with
+    a hidden box, not read from the user agent, so a fixed Safari needs no change. Without layout (jsdom) every size is 0,
+    and the answer is no. */
+export function containerUnitsDoubleZoom(): boolean {
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;pointer-events:none;zoom:2'
+  const box = document.createElement('div')
+  box.style.cssText = 'container-type:size;width:100px;height:100px'
+  const probe = document.createElement('div')
+  probe.style.cssText = 'width:100cqw;height:1px'
+  box.append(probe)
+  host.append(box)
+  document.body.append(host)
+  const ratio = probe.getBoundingClientRect().width / box.getBoundingClientRect().width
+  host.remove()
+  return doublesZoom(ratio)
+}
+/** The probe's width over its container's: 1 in an engine that is right, the zoom (2) in one that counts it twice. */
+export const doublesZoom = (ratio: number) => ratio > 1.5
+
+/** What to multiply a container unit by, where `--hero-scale` zooms the page: 1, or 1 / the scale in an engine that counts
+    the zoom twice (`containerUnitsDoubleZoom`). It is `--cq-fix` in CSS: `calc(100cqw * var(--cq-fix, 1))`. */
+export const containerUnitFix = (doubles: boolean, heroScale: number) => (doubles ? 1 / heroScale : 1)
+
 /** Keeps `--hero-scale` on the root, the hero scale as a number, for CSS that cannot get a number from a length (Home's
-    and the title page's hero text is zoomed by it). It is set on each resize, outside React. */
+    and the title page's hero text is zoomed by it), and `--cq-fix` beside it (see `containerUnitFix`). They are set on
+    each resize, outside React. */
 export function installHeroScale() {
-  const set = () => document.documentElement.style.setProperty('--hero-scale', String(readHeroScale()))
+  const doubles = containerUnitsDoubleZoom()
+  const set = () => {
+    const scale = readHeroScale()
+    const root = document.documentElement.style
+    root.setProperty('--hero-scale', String(scale))
+    root.setProperty('--cq-fix', String(containerUnitFix(doubles, scale)))
+  }
   set()
   window.addEventListener('resize', set)
 }

@@ -63,7 +63,7 @@ export function WatchPartyDesk() {
   return (
     <ChromeProvider value={tokensChrome}>
       <div className="hm dk" data-room={room ? '' : undefined}>
-        <TopBar />
+        <TopBar current={null} />
         <main className="dk-main">
           {room ? <Room /> : (
             <>

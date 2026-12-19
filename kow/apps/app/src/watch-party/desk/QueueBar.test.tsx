@@ -39,18 +39,43 @@ test('on the wide page the title that plays comes first, marked Now playing, in 
   expect(screen.getByText('Now playing')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Title m1/ })).toBeNull()
   expect(screen.queryByText('Nothing queued.')).toBeNull()
-  expect(screen.queryByRole('separator')).toBeNull()
 })
 
-test('an empty queue says so, and shows no suggestions divider: with no title, or on a page with its own Now Playing card', () => {
+test('a queue with no cards at all says so: with no title, or on a page with its own Now Playing card', async () => {
   mount({ me: 'host', now: true, room: { item_id: null, file_id: null, phase: 'idle' } })
   expect(screen.getByText('Nothing queued.')).toBeTruthy()
   expect(screen.queryByText('Now playing')).toBeNull()
-  expect(screen.queryByRole('separator')).toBeNull()
   cleanup()
   mount({ me: 'host' })
   expect(screen.getByText('Nothing queued.')).toBeTruthy()
   expect(screen.queryByText('Now playing')).toBeNull()
+  cleanup()
+  mount({ me: 'host', room: { suggested: [{ item_id: 's1', reason: 'next_episode' }] } })
+  expect(await screen.findByText('Next episode')).toBeTruthy()
+  expect(screen.queryByText('Nothing queued.')).toBeNull()
+})
+
+test('the scrollbar shows while the row scrolls and goes after; the arrows move the row by what it shows', () => {
+  vi.useFakeTimers()
+  try {
+    mount({ me: 'host', now: true, room: { suggested: [{ item_id: 's1', reason: 'next_episode' }, { item_id: 's2', reason: 'next_episode' }] } })
+    const bar = screen.getByRole('region', { name: 'Queue' })
+    const row = bar.querySelector<HTMLElement>('.qb-row')!
+    Object.defineProperties(row, { clientWidth: { value: 200 }, scrollWidth: { value: 600 } })
+    row.scrollBy = vi.fn()
+    expect(row.dataset.scrolling).toBeUndefined()
+    row.scrollLeft = 200
+    fireEvent.scroll(row)
+    expect(row.dataset.scrolling).toBe('')
+    expect([bar.hasAttribute('data-before'), bar.hasAttribute('data-after')]).toEqual([true, true])
+    vi.advanceTimersByTime(800)
+    expect(row.dataset.scrolling).toBeUndefined()
+    row.scrollLeft = 400
+    fireEvent.scroll(row)
+    expect(bar.hasAttribute('data-after')).toBe(false)
+    fireEvent.click(bar.querySelector('[title="Earlier"]')!)
+    expect(row.scrollBy).toHaveBeenCalledWith({ left: -200, behavior: expect.any(String) })
+  } finally { vi.useRealTimers() }
 })
 
 test('the first queued title is marked Next, and the host moves, removes and starts titles from a menu', async () => {

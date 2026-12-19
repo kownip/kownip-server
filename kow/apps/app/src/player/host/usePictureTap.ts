@@ -25,7 +25,7 @@ export interface PictureTapOptions {
   onSeek: (side: TapSide, wasUp: boolean) => void
 }
 
-/** Handles single-tap vs double-tap/double-click on the full player picture. In a side zone, a touch tap acts after
+/** Handles single-tap vs double-tap/double-click on the picture of the full player and the stage. In a side zone, a touch tap acts after
     TAP_ACT_MS and a mouse click (which only brings the buttons back during a load) after DOUBLE_TAP_MS. A second tap or click on the same side within DOUBLE_TAP_MS seeks,
     also after the single-tap action ran. */
 export function usePictureTap(opts: PictureTapOptions) {

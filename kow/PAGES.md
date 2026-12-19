@@ -51,15 +51,14 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   (Settings' Advanced switch) sit at the right of the lead on a wide screen and move to the title row on a phone,
   before `phoneActions`. The admin leads are data in `PAGE_LEADS` (`components/PageLead.tsx`, `pageLead(id)`);
   Preferences keeps its leads with its sections.
-- `SettingsTabs {label, tabs, tab, sub?, onChange(tab, sub?), onPreview?, end?, children?(panel)}`: the tab bar of
+- `SettingsTabs {label, tabs, tab, sub?, onChange(tab, sub?), end?, children?(panel)}`: the tab bar of
   every settings page (Preferences Appearance and Player, admin Settings, Security, Developer, Logs, the Library and
   Playback settings). It is controlled: the page keeps the open tab, mostly in the address with
   `useQueryTabs(key, subKey?)` (writes with replace, keeps other params, drops the sub key when a main tab is chosen).
-  A tab with `sub` has sub tabs and no body of its own. `children` draws the body for a tab panel id (the previewed
-  tab, else the chosen one); put a `SettingsArea` in it. `end` sits at the far right of the bar. The bar and body are one block (`.kow-set-tabs`,
+  A tab with `sub` has sub tabs and no body of its own. `children` draws the body for a tab panel id (the open
+  tab's); put a `SettingsArea` in it. `end` sits at the far right of the bar. The bar and body are one block (`.kow-set-tabs`,
   `min-width: 0`) so a grid page sees one item; the body starts 12px under the bar on every page.
-  - Wide screen: one glass strip; a tab with sub tabs opens a second slider after a divider and the strip widens.
-    Dragging over either level previews the body; letting go chooses.
+  - Wide screen: one glass strip; a tab with sub tabs opens them after a divider and the strip widens.
   - Phone (760px and below): with two levels, the main tabs take the full width in equal shares and the open tab's
     sub tabs are a sticky row of `Chips` under them (a tab without sub tabs has no row). With one level the tabs are
     the sticky chips.
@@ -184,8 +183,8 @@ the end) and each settings tab (General `SettingsIcon`, Metadata `MetadataIcon`,
 `LayersIcon`, Formats `RosetteIcon`, Quality `RulerIcon`). No two icons in the side rail are the same or look alike. The settings tabs line up under Settings' label. While its tabs are unfolded, Settings takes the current page's colour (`--accent`). Settings
 opens the settings view, and its tabs unfold under it (a chevron turns down, `Collapse`) while the view is open; a page
 tab folds them again. A settings view's tabs (`settingsPrefixes`, Security's tabs too) and the pages that share a tab strip (History ·
-Blocklist · Indexers · Clients, and Profiles · Formats · Quality, `tabGroups`) count as one page in `SystemShell`, so the strip's capsule slides between
-them. At phone width the tab strip is hidden and the page selector
+Blocklist · Indexers · Clients, and Profiles · Formats · Quality, `tabGroups`) count as one page in `SystemShell`, so the strip stays and its glass fades
+from tab to tab. At phone width the tab strip is hidden and the page selector
 under the title (`SectionNav`) lists every page of the section.
 The old `/acquisition?area=…` links open the page that has the tab now, and the old `/download/settings/<tab>` links
 open the matching page. The Releases page is gone (its release search too; a title page has its own): `/releases`
@@ -204,7 +203,7 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   count as a badge (the same query as Waiting). Its other page is **Issues** (`/requests/issues`, see Issues).
   A request's cells that more than one place shows are in `pages/acquisition/RequestCells.tsx`: the stage pill
   (`RequestStatePill`, tone from `requestTone`), the title linked to its page when a library holds it
-  (`RequestTitleLink`, from the stored record's `library_items`) and View job / View downloads (`RequestLinks`).
+  (else a button that opens its request card; `RequestTitleLink`, by `title_id`) and View job / View downloads (`RequestLinks`).
 - **Requests settings** (`pages/RequestSettings.tsx`, `/requests/settings`): one settings page without tabs, as Jobs
   settings. `pages/acquisition/RequestSettingsPanel.tsx` is three `SettingsSection`s of `SettingsRow`s: Approval
   (the "Requests need approval" switch, the server setting `KOWNIP_ACQUISITION_REQUIRE_APPROVAL`, kept off the
@@ -1100,33 +1099,30 @@ Dashboard all use it:
 - A new job kind needs an entry in `KIND_WORD`, `KIND_ABOUT` and (when its key is not a library) `KIND_TARGET`,
   and its result a case in `resultSummary`. If moss does not report what a job did, add that to moss.
 
-## Side rail, tab bar and the magnifier
+## Side rail, tab bars and the chosen item
 
-Any bar of navigation items (the side rail, the phone tab bar, a page's tabs) uses the magnifier, so it behaves the
-same everywhere. Do not write another one: call `hooks/useMagnifier.ts`.
+A bar of items is the side rail, the phone tab bar, the top nav of Home, `Tabs`, `LineTabs`, `Segmented` or `Swatches`.
+They all show the chosen item in the same way:
 
-**The effect.** Press and drag across the bar (a phone also takes a press and hold) and the current-item
-capsule becomes a lens, centred on the pointer. It follows on an underdamped spring, so a quick drag
-overshoots and stretches along its motion. Each item is magnified and tinted with `--accent` by how close the
-lens is (`--mag`, continuous, so the size never snaps between items). Letting go picks the item under the lens;
-a plain click or tap is untouched. Do not navigate while scrubbing.
+- **Each item has its own glass.** It is a `::before` under the icon and label (`isolation: isolate` on the item,
+  `z-index: -1` on the glass). In `Tabs` it is the tab's own background, in `LineTabs` a line (`::after`) under the tab, in
+  `Swatches` a ring. Nothing measures the items, and no glass moves from one item to another.
+- **The state decides, in CSS.** `aria-current="page"` (links), `aria-selected` (tabs) or `:checked` (radios) sets the
+  opacity of the glass to 1; the others have 0. Do not keep a second "chosen" state in a script.
+- **After a click** the new glass fades in and the old one fades out (`--dur-base`, `--ease-soft`; a ring at
+  `--dur-fast`). It is the same under reduced motion. On the first load the glass is just there.
+- **A bar that the next page draws again** (the top nav, the phone tab bar) has no old glass to fade from.
+  `useArrival(bar, item)` (`apps/app/src/useArrival.ts`) says that it took the place of one with another chosen item; put
+  the answer on the bar as `data-arrived`, and the glass fades in there (`glass-in`, `Shell.css`).
+- A drag along a bar does nothing: it selects no text and drags no link.
+- **One lit item in the side rail.** While the list under a destination shows and has the current page in it, the
+  destination keeps only its colour, and the page in the list has the glass. When the list folds or the side rail is narrow,
+  the destination has the glass. The rule is in `Shell.css`.
+- **One lit item in the top nav.** While the search is open its button has the glass, not the current page's.
+- A bar that scrolls (a low side rail, the library tree, `LineTabs`, `Chips`) brings the chosen item into view.
 
-**Using it.**
-
-- `useMagnifier(ref, { items, current, gesture, prefix, stretchMax, onPick, onCancel })` returns the pointer
-  handlers to spread on the bar. `gesture` says how a pointer scrubs (axis, slop, optional hold) or `null` to ignore
-  it. `onPick` receives the item to open; the page decides what that means (navigate, change tab).
-- It writes `--p-x --p-y --p-w --p-h` (the capsule's box), `--p-sx --p-sy` (stretch, only while scrubbing), `--p-on`,
-  `data-scrub` on the bar, `data-pick` on the item under the lens and `--mag` on every item, with `p` the prefix.
-  `placeOn(bar, prefix, el)` rests the capsule on an item.
-- The bar's CSS owns the look. Position the capsule with the `translate` property, never `transform: translate`:
-  the scrub rule scales the capsule with `transform`, and `scale` runs after `translate`, so a translating
-  transform would multiply the offset and make the lens drift from the pointer. Measure items by
-  `offsetLeft`/`offsetWidth`, never `getBoundingClientRect`, because a magnified item is scaled.
-- Examples: `Shell` in `packages/shared/src/shell/` (the frame the admin portal and user preferences share; vertical on a wide screen, horizontal on a phone) and `components/Tabs.tsx`.
-
-**The side rail.** On a wide screen the current page is one capsule that slides down the side rail and its width comes
-from layout (the side rail minus its margins), so it follows the side rail as it widens. The side rail is wide by default and does not react to the pointer. The
+**The side rail.** On a wide screen the glass of the current page is as wide as its link, so it follows the side
+rail as it widens. The side rail is wide by default and does not react to the pointer. The
 icon-only double-chevron toggle at the bottom collapses it to icons and expands it again: the chevrons point
 left while it is wide and turn half a turn to point right when it is narrow, and hovering it names the action: "Collapse" fades in beside the icon while the side rail is wide, an "Expand sidebar"
 tooltip shows while it is narrow (persisted as `kow.rail`).
@@ -1188,8 +1184,7 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
 - A one-time tip on an element: `Spotlight` (`components/Spotlight.tsx`). It takes a stable `target` finder, a title and a
   body, and calls `onClose` (`mark` also gives the target the keyboard-focus outline). On a
   phone it scrolls the page so the card does not lie over the target, and gives a short page more room until it closes. Keep the "seen" flag in the caller (see `home/SlashTip.tsx`).
-- Hooks: `useRowSelection` (click, shift range, prune on filter), `useNow` (a ticking clock), `useMagnifier`
-  (the scrub lens for any bar of items, see above).
+- Hooks: `useRowSelection` (click, shift range, prune on filter), `useNow` (a ticking clock).
 
 ## Tokens, not values
 
@@ -1230,20 +1225,31 @@ arithmetic of their own.
 `WatchPartyWidget` sits in the Shell `actions` slot (and the Home top bar). Not in a room it lists rooms (a locked room asks for
 its code in place), takes a code, and says "Start a room from a title's page." On a phone the panel is a bottom sheet
 (`Drawer variant="bottom"`): each view hands its title, Back and Settings to the sheet's header (`SheetHeadContext`).
-**The phone drawer in a room** (`RoomSheet` in `WatchPartyViews.tsx`, `views/RoomHome.tsx`), from the top: the members on a panel with the
-"+ Invite" chip under the last one; what plays (the Now Playing card, also over the player, which the drawer covers; with Join while a title waits for this person) or, with no
-title, the note "No title yet" and who stopped the video, centred in the free space; the room clock; the queue at the foot.
-Settings is in the header. It opens a list laid out as More (`SettingsList`, `MoreGroup`): a row for each section, then Leave Room in
-the danger colour. A row opens a page with that section alone. Back and Escape go up one page (`Drawer` `onEscape`); the X, the
-backdrop and a drag down close the drawer. Going in puts the focus at the start of the page, going back puts it on the row or button
+**The room in the phone drawer and in the player's dropdown** (`RoomSheet` in `WatchPartyViews.tsx`, `views/RoomHome.tsx`) is one view.
+The dropdown (the player's button on a wide window) is the drawer in small: its own header (`.wp-pop-head`: Close or Back on the left,
+the room's name in the middle, Settings on the right) and a body that scrolls under it. From the top: the members on a panel, then the
+"+ Invite" chip centred under it (not in the panel); what plays; the room clock; the queue at the foot.
+- *What plays.* A Now Playing card shows what the room plays (with Join while a title waits for this person), or, with no title, the
+  note "No title yet" and who stopped the video, centred in the free space (the dropdown has no free space: it shows only "<name> stopped
+  the video"). Over the player, while the player already shows the room's title, there is no Now Playing card: the person is watching
+  it. The queue then starts with that title as its first card, "Now playing" (`QueueBar` `now`). The phone's Watch Party page
+  (`place="page"`) puts the Now Playing card first, above the members.
+- *The queue.* Whole cards, never cut: tiles (the picture over the text), two to a row, three where the row is 640px wide or more. The row
+  stops on a card's edge (`scroll-snap`), has no fade, and shows its scrollbar (`--control`) only while it scrolls (`useScrollMark`).
+  With a mouse, two arrows in the queue's head move the row when there is more than fits. A card with a menu (the host's own cards)
+  sits in the Menu's wrapper, so the CSS gives that wrapper the tile's size (`.menu-wrap` in `QueueBar.css`).
+Settings opens a list laid out as More (`SettingsList`, `MoreGroup`): a row for each section, then Leave Room in
+the danger colour. A row opens a page with that section alone. Back and Escape go up one page (`Drawer` `onEscape`; in the dropdown the
+same through `escape` in the widget); the X, the backdrop and a drag down close the drawer, and Escape on the first page closes the
+dropdown. Going in puts the focus at the start of the page, going back puts it on the row or button
 that opened the page. A page comes in from the right, and from the left on the way back.
-**Leave Room** (`views/Exit.tsx`) is the one way out of a room, on every screen: the phone's settings list, the player's menu and the
-wide page. It opens one dialog. The host reads who becomes the host and chooses Leave or End room; everyone else, the acting host
+**Leave Room** (`views/Exit.tsx`) is the one way out of a room, on every screen: the settings list (the phone drawer, the player's
+dropdown and the phone page) and the wide page's rail. It opens one dialog. The host reads who becomes the host and chooses Leave or End room; everyone else, the acting host
 too, gets Leave and Cancel. Enter means Leave, never End room.
 Tests: `WatchPartyWidget.test.tsx`.
 On a wide window the header menu is information and one way to the Watch Party page (`views/Launcher.tsx`). Out of a room: up to three
 open rooms to read, then Open Watch Party. In a room: the host, what plays, who is here and who needs attention, then Open room. It
-does no room work: Create room, Join, Invite, Play or Pause, Leave and the settings player's menu keep the full views.
+does no room work: Create room, Join, Invite, Leave and the settings are in the player's dropdown, the phone drawer and the Watch Party page.
 
 ### The Watch Party page on a wide window
 
@@ -1253,17 +1259,19 @@ and a rail at their right, the full height. The screen is the one player docked 
 `StageSlot` registers a box, the player draws itself over it with `data-mode="stage"`; leaving the page puts it back in the corner).
 The room's title loads there by itself (`desk/Stage.tsx`): when the page opens, and when the room starts a title. Only a title the
 person stopped on the page shows its still with Watch here and Open player.
-The page is one window high and does not scroll: the screen is the widest 16:9 in the page's body (`--page-w`) that leaves the rail 300px and the queue its height,
-and the rail takes the rest of the width, up to 460px (CSS only, from container units, `WatchPartyDesk.css`). The rail shows the people
+The page is one window high and the body never scrolls. Under the head, `.dk-body` is the box that the sizes come from (CSS only, container
+units, `WatchPartyDesk.css`): the screen is the widest 16:9 (`--w`) that leaves the rail 300px and the queue 130px (its head, one row of cards and the
+scrollbar's room); the rail takes the rest of the width, up to 460px. The screen with the queue sets the height, and the rail spans both
+rows, so it is as high as the screen and the queue together. In a window taller (or narrower) than that, the three stay together and
+centre vertically in the space under the head. The rail shows the people
 (`desk/People.tsx`: a row each with name and status, the host's actions on a row, then Invite) or, while Room settings is on (a
 toggle button, `aria-pressed`; the rail's close button turns it off), the room's settings in tabs (`desk/RoomPanel.tsx`): Room (the
 code, the name, Joining) and Playback (the playback rules, Waiting) for the host and the acting host, and Device (Smooth Catch-Up,
 Debug) for everyone. A member gets no setting they cannot change: they see Device alone, with no tabs. Leave Room
 stays at the rail's foot. The Watch Party page's setting labels and headers are Title Case ("Who Can Join", "Room
-Settings", "Queue"), not uppercase: an exception to the sentence case rule in `TOKENS.md`. **The queue** is a slim horizontal bar (`desk/QueueBar.tsx`) under the screen, and under Now playing on the phone page
-and in the in-room view. The cards share the row's width so that part of one more card
-shows past the last whole one, and the row fades out at its right edge: both say it scrolls. On the wide page the title that plays comes first, marked "Now playing" (the other two have their own
-Now Playing card). Then queued titles (the first marked "Next"), a divider, then up to five dimmer suggestions with a reason
+Settings", "Queue"), not uppercase: an exception to the sentence case rule in `TOKENS.md`. **The queue** is a slim horizontal bar (`desk/QueueBar.tsx`) under the screen on the wide page, and at the foot of the room view
+(drawer, dropdown and phone page, where its cards are whole tiles: see the widget section above). On the wide page the cards share the row's width so that part of one more card
+shows past the last whole one, and the row fades out at its right edge: both say it scrolls, so the scrollbar stays hidden until the row scrolls (then it shows in `--control`). The title that plays comes first, marked "Now playing" (the room view's own Now Playing card, or the player behind it, shows it there). Then queued titles (the first marked "Next"), a divider, then up to five dimmer suggestions with a reason
 ("Next episode", "Continue watching", "Pick for you"...); "Nothing queued." when empty. The host's card menu: Play now, Move earlier,
 Move later, Remove; a member removes only their own. A suggestion adds to the queue (host, or the room's "anyone" rule) or asks the
 host (rule "ask"); under "host" it is not clickable. The host's "Requests · N" menu accepts or declines requests; a member sees "Waiting
@@ -1287,15 +1295,15 @@ When the room starts a title that this device does not show, a join notice drops
 person joins or the title changes. The player opens or switches by itself only for the host or acting host, for a device
 that already shows the room's player, for the first title after a join or a resume, and on the wide Watch Party page (its screen).
 
-The player's menu on a wide window has no header. A Now Playing card comes first: the still, "Now playing · Paused", the show,
+The room view's parts, in the drawer, the player's dropdown and the phone page. The Now Playing card: the still, "Now playing · Paused", the show,
 "S1 · E4 · <episode title>", a progress bar with the time played and the time left, and Open player (the whole card
-opens it). With no title: an empty frame, "No title yet", and "<host> picks what to watch." (the host reads "Play any
-title to watch it here."), with "<name> stopped the video" after a stop. Then the members (a status dot on the avatar:
+opens it; over the player it only shows). With no title: an empty frame, "No title yet", and "<host> picks what to watch." (the host reads "Play any
+title to watch it here."), with "<name> stopped the video" after a stop. The members (a status dot on the avatar:
 green in sync, grey idle or offline, amber for attention; the mark on the right). For the host and the acting host
 each member they may act on is one button that opens a menu: Make host (the host), Make acting host (the acting host,
 not for the host) and Remove from room (danger colour, asks first; the acting host cannot remove the host). Other
-people's rows do nothing. Then an icon row: Invite on the left, Settings (the shared `SlidersIcon`, as every settings
-button) in the middle, Leave Room on the right. Room settings is a grouped list
+people's rows do nothing. Invite is a chip under the members' panel; Settings (the shared `SlidersIcon`, as every settings
+button) is in the header, and Leave Room is the last row of the settings list. Room settings is a grouped list
 (`SettingGroup`, `SettingValueRow`, `SettingSwitchRow`, `SettingStepperRow` in shared) in three sections: Room (the name,
 then Joining: Who Can Join, Member Limit as a stepper, 2 to 16), Playback (Who Controls Playback, When Someone Stalls, Play
 the next episode, Who Can Add Titles, then Waiting: Wait for Slow Members, 3, 5, 10, 20 or 30 s) and Device (Smooth
@@ -1383,7 +1391,7 @@ change. The admin portal keeps its own frame.
   the header's search, with no change of page. It has the layout of the episode details (art, title, facts and actions
   at the top, then the overview, cast, key crew, seasons, facts with the links, and the whole crew folded) in a narrower
   panel: a modal, or a bottom sheet on a phone. The order is the same at every width; a wide panel puts the facts beside
-  the first four. A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
+  the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a series in the library, its poster, how much of it is here and its cast. A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
   actions follow the state: in your library (Open), requested (the status), or not requested (Quick request and
   Request…). Quick request sends only `metadata_id`. `#/discover/:id` is a link to the card: it opens over the Search
@@ -1428,8 +1436,8 @@ change. The admin portal keeps its own frame.
   with no scroll. Admin lists and the client's Home and Library use it (the admin keeps its wide-screen looks through
   the `empty`, `live-none` and `acq-empty` classes).
 - **Watch Party** (`#/watch-party`): the page form of the Watch Party drawer, from the same parts (`views/RoomHome.tsx`,
-  `SettingsList`). In a room: the room's name with Settings at the right end of its row, what plays, the members with "+ Invite",
-  then the queue at the foot. Invite and Room Settings (a list, a page for each section, then Leave Room) are pages of their own.
+  `SettingsList`). In a room: the room's name with Settings at the right end of its row, what plays, the members with the
+  "+ Invite" chip centred under their panel, then the queue at the foot (whole tiles, two to a row). Invite and Room Settings (a list, a page for each section, then Leave Room) are pages of their own.
 - **Player at phone width**: the Watch Party button opens the same bottom sheet as elsewhere, over the player. The cast
   button (AirPlay on Safari, else Cast) sits at the top right on the row of Back and the title, only when a screen is
   found, and shows and hides with the other controls; the bottom row does not have it. Full screen uses the element

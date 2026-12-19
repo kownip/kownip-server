@@ -14,7 +14,7 @@ import { SettingsToggle } from '../components/SettingsToggle'
 import { Link, Navigate } from '../router'
 import { ago } from '../../title/acquisition'
 import { requestScope, requestTitle, STATE_LABEL } from './acquisition/requestModel'
-import { RequestStatePill } from './acquisition/RequestCells'
+import { RequestedCard, RequestStatePill, RequestTitleLink, titlePath } from './acquisition/RequestCells'
 import { RequestsPanel } from './acquisition/RequestsPanel'
 import { useRequestActions } from './acquisition/useRequestActions'
 import './pages.css'
@@ -101,6 +101,8 @@ function Triage() {
   const closed = useRequests(CLOSED)
   const actions = useRequestActions()
   const now = useNow(60_000).getTime()
+  // The card of a title that no library holds. It is kept as it was opened: the request can leave its section meanwhile.
+  const [card, setCard] = useState<TitleRequest>()
   const queries = [pending, progress, added, closed]
 
   const failed = queries.find((q) => q.isError && !q.data)
@@ -126,7 +128,7 @@ function Triage() {
             <Section id="rq-waiting" title="Waiting for approval" total={waiting} states={PENDING_REQUESTS.states ?? []}>
               <ul className="rq-cards">
                 {pending.data.items.map((r) => (
-                  <WaitingCard key={r.id} r={r} now={now} busy={actions.busy === r.id} onApprove={() => actions.approve(r)} onDecline={() => actions.decline(r)} />
+                  <WaitingCard key={r.id} r={r} now={now} onOpen={setCard} busy={actions.busy === r.id} onApprove={() => actions.approve(r)} onDecline={() => actions.decline(r)} />
                 ))}
               </ul>
             </Section>
@@ -138,7 +140,7 @@ function Triage() {
               <Surface className="rq-rows">
                 <Rows>
                   {progress.data.items.map((r) => (
-                    <ProgressRow key={r.id} r={r} busy={actions.busy === r.id} onSearch={() => actions.search(r)} />
+                    <ProgressRow key={r.id} r={r} onOpen={setCard} busy={actions.busy === r.id} onSearch={() => actions.search(r)} />
                   ))}
                 </Rows>
               </Surface>
@@ -150,11 +152,12 @@ function Triage() {
       )}
       {added.data.total > 0 && (
         <Section id="rq-added" title="Recently added" total={added.data.total} states={ADDED.states}>
-          <PosterStrip label="Recently added" focusable items={added.data.items.map((r) => addedItem(r, now))} />
+          <PosterStrip label="Recently added" items={added.data.items.map((r) => addedItem(r, now, setCard))} />
         </Section>
       )}
-      {closed.data.total > 0 && <ClosedSection items={closed.data.items} total={closed.data.total} now={now} />}
+      {closed.data.total > 0 && <ClosedSection items={closed.data.items} total={closed.data.total} now={now} onOpen={setCard} />}
       {actions.dialog}
+      {card && <RequestedCard r={card} onClose={() => setCard(undefined)} />}
     </div>
   )
 }
@@ -189,7 +192,7 @@ const art = (url: string | undefined, width?: number) => posterSrc(url, getConfi
 
 /** One request that waits for approval: the backdrop with the logo (or the title) on it, what was asked, who asked and
     when, then Decline and Approve. With no backdrop, a plain block; with no logo, the title as text. */
-function WaitingCard({ r, now, busy, onApprove, onDecline }: { r: TitleRequest; now: number; busy: boolean; onApprove: () => void; onDecline: () => void }) {
+function WaitingCard({ r, now, busy, onOpen, onApprove, onDecline }: { r: TitleRequest; now: number; onOpen: (r: TitleRequest) => void; busy: boolean; onApprove: () => void; onDecline: () => void }) {
   const backdrop = art(r.backdrop_url)
   const logo = art(r.logo_url, imageWidthFor(220))
   const name = nameOf(r)
@@ -202,7 +205,7 @@ function WaitingCard({ r, now, busy, onApprove, onDecline }: { r: TitleRequest; 
             sizes="(max-width: 640px) 100vw, 400px" alt="" loading="lazy" decoding="async" />
         )}
         <h3 className="rq-card-name">
-          {logo ? <img className="rq-card-logo" src={logo} alt={name} loading="lazy" decoding="async" /> : name}
+          <RequestTitleLink r={r} className="rq-open" onOpen={onOpen}>{logo ? <img className="rq-card-logo" src={logo} alt={name} loading="lazy" decoding="async" /> : name}</RequestTitleLink>
         </h3>
       </div>
       <div className="rq-card-body">
@@ -219,7 +222,7 @@ function WaitingCard({ r, now, busy, onApprove, onDecline }: { r: TitleRequest; 
 
 /** One request kownip is getting: poster, name, what part and who asked, the episodes that are here (a series), its
     stage, and Search now (not found yet), the downloads and the job. */
-function ProgressRow({ r, busy, onSearch }: { r: TitleRequest; busy: boolean; onSearch: () => void }) {
+function ProgressRow({ r, busy, onOpen, onSearch }: { r: TitleRequest; onOpen: (r: TitleRequest) => void; busy: boolean; onSearch: () => void }) {
   const poster = art(r.poster_url, imageWidthFor(36))
   const name = nameOf(r)
   const total = r.episodes_total ?? 0
@@ -230,7 +233,7 @@ function ProgressRow({ r, busy, onSearch }: { r: TitleRequest; busy: boolean; on
         {poster ? <img src={poster} alt="" loading="lazy" decoding="async" /> : name.trim().charAt(0).toUpperCase()}
       </span>
       <span className="rq-row-main">
-        <b>{name}</b>
+        <b><RequestTitleLink r={r} className="rq-open" text={name} onOpen={onOpen} /></b>
         <span className="rq-row-sub">{[scopeLine(r), r.requested_by].filter(Boolean).join(' · ')}</span>
       </span>
       {total > 1 && (
@@ -250,18 +253,20 @@ function ProgressRow({ r, busy, onSearch }: { r: TitleRequest; busy: boolean; on
   )
 }
 
-/** A request that was added, as a poster card: who asked, and when it was added. */
-function addedItem(r: TitleRequest, now: number): PosterItem {
+/** A request that was added, as a poster card: who asked, and when it was added. It opens the title's page, or its card
+    when the library does not hold it any more. */
+function addedItem(r: TitleRequest, now: number, onOpen: (r: TitleRequest) => void): PosterItem {
   return {
     id: r.id,
     title: nameOf(r),
     detail: [r.requested_by, ago(r.updated_at, now)].filter(Boolean).join(' · '),
     posterUrl: withImageWidth(r.poster_url ?? undefined, imageWidthFor(110)),
+    ...(r.title_id ? { href: titlePath(r.title_id) } : { onOpen: () => onOpen(r) }),
   }
 }
 
 /** The declined and cancelled requests: one folded line with their count; unfolded, the newest of them. */
-function ClosedSection({ items, total, now }: { items: TitleRequest[]; total: number; now: number }) {
+function ClosedSection({ items, total, now, onOpen }: { items: TitleRequest[]; total: number; now: number; onOpen: (r: TitleRequest) => void }) {
   const [open, setOpen] = useState(false)
   return (
     <Surface as="section" className="rq-closed" aria-labelledby="rq-closed">
@@ -276,7 +281,7 @@ function ClosedSection({ items, total, now }: { items: TitleRequest[]; total: nu
         <Rows className="rq-closed-rows">
           {items.map((r) => (
             <li key={r.id}>
-              <b>{requestTitle(r)}</b>
+              <b><RequestTitleLink r={r} className="rq-open" text={requestTitle(r)} onOpen={onOpen} /></b>
               <span className="rq-row-sub">{[STATE_LABEL[r.state], r.reason, r.requested_by, ago(r.updated_at, now)].filter(Boolean).join(' · ')}</span>
             </li>
           ))}

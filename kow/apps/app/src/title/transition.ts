@@ -10,12 +10,20 @@ export interface Origin { shelf: string; id: string }
 
 /** What the opening card already shows of a title: the title page's skeleton uses it, so the sheet opens on the card's
     own poster and name instead of empty bars. `poster` only when the card's picture is on screen (in the cache). */
-export interface Peek { id: string; title: string; year?: number; poster?: string }
+export interface Peek {
+  id: string; title: string; year?: number; poster?: string
+  /** Phone only: the episode whose sheet opens over the title's (a Continue watching card). */
+  episode?: string
+}
 
 let opened: Origin | null = null
 let peek: Peek | null = null
 /** The peek of the last opened title, when it is title `id`. */
 export const titlePeek = (id: string) => (peek?.id === id ? peek : undefined)
+/** Forget the episode that the card asked for, once title `id` has read it. */
+export function dropPeekEpisode(id: string) {
+  if (peek?.id === id) peek = { ...peek, episode: undefined }
+}
 let focusOrigin: Origin | null = null
 /** Phone only: the card a title was opened from, while Back shrinks the title's header into it. */
 let shrinkTo: Origin | null = null

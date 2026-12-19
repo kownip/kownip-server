@@ -1,6 +1,7 @@
+import { useRef } from 'react'
 import type { NavigateFunction } from 'react-router'
 import { useLocation, useNavigate } from 'react-router'
-import { Avatar, revealFrom, useAuth } from '@kow/shared'
+import { Avatar, revealFrom, useAuth, usePressSpring } from '@kow/shared'
 
 /** Router state of a More screen that the account button opened over another page: closing it goes back to that page. */
 interface MoreArrival { over?: boolean }
@@ -21,6 +22,8 @@ export function PhoneAccount() {
   const navigate = useNavigate()
   const { pathname, state: arrival } = useLocation()
   const { state } = useAuth()
+  const button = useRef<HTMLButtonElement>(null)
+  usePressSpring(button, () => 'account', undefined, '.account-btn')
   const here = pathname === '/more'
   const user = state.status === 'signedIn' ? state.user : null
   const press = () => {
@@ -30,9 +33,9 @@ export function PhoneAccount() {
   }
   const name = user ? user.display_name || user.username : 'Account'
   return (
-    <button type="button" className="account-btn" data-material="control" aria-label="Account" aria-current={here ? 'page' : undefined}
+    <button ref={button} type="button" className="ph-account" aria-label="Account" aria-current={here ? 'page' : undefined}
       onClick={press}>
-      <Avatar name={name} />
+      <span className="account-btn" data-material="control"><Avatar name={name} /></span>
     </button>
   )
 }

@@ -41,7 +41,7 @@ function SubPage({ title, backTo, children }: { title: string; backTo: string; c
   return (
     <ChromeProvider value={tokensChrome}>
       <div className="hm lgp">
-        <TopBar onBack={back} />
+        <TopBar onBack={back} current={null} />
         <main className="wpp-main">
           <div className="wpp-subhead">
             {!phone && (
@@ -83,7 +83,7 @@ function PhonePage() {
   return (
     <ChromeProvider value={tokensChrome}>
       <div className="hm lgp">
-        <TopBar onBack={place === 'top' ? () => closeWatchParty(navigate) : undefined} />
+        <TopBar onBack={place === 'top' ? () => closeWatchParty(navigate) : undefined} current={null} />
         <main className="wpp-main">
           <div className="wpp-subhead">
             <h1 className="wpp-title">{inRoom ? watchParty.room!.name : 'Watch Party'}</h1>

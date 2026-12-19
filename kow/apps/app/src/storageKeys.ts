@@ -11,9 +11,6 @@ export const PINS = defineKey<string[]>('kow.pins', [], (raw) =>
 /** How the search results show: a list or cards. */
 export const SEARCH_VIEW = defineKey<'list' | 'cards'>('kow.search.view', 'list', (raw) => (raw === 'list' || raw === 'cards' ? raw : undefined))
 
-/** How a series page lists its episodes: with pictures and descriptions, or as a compact table. */
-export const EPISODE_VIEW = defineKey<'list' | 'table'>('kow.episodes.view', 'list', (raw) => (raw === 'list' || raw === 'table' ? raw : undefined))
-
 const onOff = (raw: unknown) => (typeof raw === 'boolean' ? raw : undefined)
 
 /** The calendar's settings, as this browser last knew them. moss holds them for the user (`preferences/follow/docs.ts`), and

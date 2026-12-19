@@ -1,28 +1,16 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
-import { useMagnifier, placeOn } from '../hooks/useMagnifier'
 import { usePhone } from '../hooks/usePhone'
 import { Keycap, shortcutModifier } from '../components/KeyboardShortcut'
 import { BackIcon } from '../icons/BackIcon'
 import { CollapseIcon } from '../icons/CollapseIcon'
 import { MoreIcon } from '../icons/MoreIcon'
+import { usePressSpring } from '../motion/press'
 import { reducedMotion, scrollBehavior } from '../motion/reducedMotion'
 import { slideTo } from './slide'
 import { type ShellItem, type ShellProps, visibleRailLinks } from './railTypes'
 
-/** Before a swipe the capsule does not glide: it is on the clicked item at once, so the swipe starts straight away and
-    photographs it in its new place. */
-function jumpCapsule(bar: HTMLElement, link: HTMLElement) {
-  const pill = bar.querySelector<HTMLElement>('.side-rail-pill')
-  if (!pill || link.offsetWidth === 0) return
-  pill.style.transition = 'none'
-  placeOn(bar, 'pill', link)
-  bar.style.setProperty('--pill-on', '1')
-  void getComputedStyle(pill).translate
-  pill.style.transition = ''
-}
-
-/** The innermost current link: a page in a destination's own list, not the destination itself, which keeps only its colour.
+/** The link that has the glass (Shell.css): a page in a destination's own list, not the destination itself, which keeps only its colour.
     A tab hidden on the phone keeps its aria-current but has no box, and a link in a folded list (the side rail's own, or a
     fold inside it) is hidden even while it keeps one: then it is the first current link that shows. */
 function currentLink(bar: HTMLElement): HTMLElement | undefined {
@@ -32,9 +20,9 @@ function currentLink(bar: HTMLElement): HTMLElement | undefined {
 }
 
 /** What the side rail looked like on the page before. Some pages mount their own Shell, so a move between them rebuilds
-    the side rail; remembering this lets the new one start where the old one was and then glide (capsule) or unfold
-    (a sub-list) to where it should be, instead of appearing there. */
-export const before: { current?: string; folded: Record<string, boolean | undefined>; left: number } = { folded: {}, left: 0 }
+    the side rail; remembering this lets a sub-list of the new one start as it was and then fold or unfold to where it
+    should be, instead of appearing there. */
+export const before: { folded: Record<string, boolean | undefined>; left: number } = { folded: {}, left: 0 }
 
 /** True when the last side rail went away a moment ago (a move between two pages), not after a visit elsewhere. */
 const rebuilt = () => Date.now() - before.left < 1000
@@ -83,41 +71,17 @@ function SubList({ item }: { item: ShellItem }) {
   return <div className="side-rail-sub" data-folded={folded || undefined} inert={folded}><div className="side-rail-sub-in">{item.sub}</div></div>
 }
 
-/** A press this long on a tab, or a drag past SLOP, starts the magnifier. */
-const HOLD_MS = 200
-
-const SLOP = 8
-
 export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pick<ShellProps, 'groups' | 'exit' | 'primary' | 'morePath'> & { open: boolean; onToggle: () => void }) {
   const { pathname, search, key: visit } = useLocation()
   const navigate = useNavigate()
   const phone = usePhone()
-  const place = useRef<() => void>(() => undefined)
-  const first = useRef(true)
   // Pressing the destination you are on (or a page inside it) folds its list, and pressing it again unfolds it. The fold
   // lasts for this visit only: any navigation resets it, so coming back to the page (even to the same path) unfolds it.
   const [fold, setFold] = useState<{ visit: string; set: ReadonlySet<string> }>({ visit, set: new Set() })
   const collapsed = fold.visit === visit ? fold.set : new Set<string>()
 
-  // Picking a tab under the pointer: its hover box clears first (CSS fades it), then the capsule moves to it.
-  // The link stays "picked" until the pointer leaves, so the hover box does not come back under the capsule.
-  const pickTimer = useRef(0)
-  const picked = (link: HTMLElement, wait: boolean) => {
-    const bar = nav.current
-    link.setAttribute('data-picked', '')
-    link.addEventListener('pointerleave', () => link.removeAttribute('data-picked'), { once: true })
-    if (!bar || !wait || reducedMotion()) return
-    bar.setAttribute('data-picked', '')
-    window.clearTimeout(pickTimer.current)
-    pickTimer.current = window.setTimeout(() => bar.removeAttribute('data-picked'), 700)
-  }
-  useEffect(() => () => window.clearTimeout(pickTimer.current), [])
-
-  // The magnifier (see useMagnifier): a phone scrubs after a press and hold, or a sideways drag, along the
-  // bottom bar; a wide screen has a mouse, and a drag down the side rail from any tab scrubs, with no hold.
-  const tabs = (bar: HTMLElement) =>
-    Array.from(bar.querySelectorAll<HTMLAnchorElement>('.side-rail-list a[data-to]')).filter((a) => a.offsetWidth > 0)
   const nav = useRef<HTMLElement>(null)
+  usePressSpring(nav, (el) => el.dataset.to, 'a[data-to]')
   const destinations = useRef({ groups, exit })
   useLayoutEffect(() => { destinations.current = { groups, exit } }, [groups, exit])
   const [keyHints, setKeyHints] = useState<Record<string, number>>({})
@@ -260,140 +224,21 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
     window.addEventListener('blur', clear)
     return () => { cancelAnimationFrame(focusFrame); document.removeEventListener('kow:go-hints', goHint); document.removeEventListener('kow:go-rail', goRail); window.removeEventListener('keydown', startRailNavigation, true); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); bar.removeAttribute('data-key-hints') }
   }, [navigate, pathname])
-  const origin = useRef<string | null>(null)
-  const magnifier = useMagnifier(nav, {
-    items: tabs,
-    prefix: 'pill',
-    stretchMax: 0.12,
-    current: (bar) => tabs(bar).find((a) => a.getAttribute('aria-current') === 'page'),
-    gesture: (event) => {
-      const phone = !!window.matchMedia?.('(max-width: 860px)').matches
-      if (!phone && event.pointerType === 'touch') return null
-      return { vertical: !phone, slop: SLOP, hold: phone ? HOLD_MS : undefined }
-    },
-    // Dragging the lens over a page opens it behind the lens; letting go over nothing puts back the page it began on.
-    onPreview: (tab) => {
-      if (!tab) return
-      origin.current ??= pathname
-      const to = tab.dataset.to
-      if (to && to !== pathname && !groups.flat().find((i) => i.to === to)?.onSelect) navigate(to)
-    },
-    onPick: (tab) => {
-      origin.current = null
-      const to = tab.dataset.to
-      if (!to || to === pathname) place.current()
-      else {
-        // Released from a scrub: the lens is already there, so the hover box clears but the capsule does not wait.
-        picked(tab, false)
-        const custom = groups.flat().find((i) => i.to === to)?.onSelect
-        if (custom) custom(); else void slideTo(navigate, to, 'fade')
-      }
-    },
-    onCancel: () => {
-      const back = origin.current
-      origin.current = null
-      if (back && back !== pathname) navigate(back)
-      place.current()
-    },
-  })
-  // The phone tab bar draws its current-page capsule as one element that slides to the active link,
-  // so it is measured here and handed to CSS as variables. Hidden destinations have no box, and the
-  // capsule fades out for them.
+  // In a low window the list scrolls: a new page brings its link into view, at once and again when its list is unfolded.
   useLayoutEffect(() => {
     const bar = nav.current
-    if (!bar) return
-    const placeCapsule = () => {
-      if (bar.hasAttribute('data-scrub')) return // the lens is being dragged: it rests on the page when it is let go
-      const current = currentLink(bar)
-      if (current) bar.toggleAttribute('data-sub', !!current.closest('.side-rail-sub'))
-      // A list that draws its own capsule (marked data-own-capsule, as the library tree is) shows the selection itself.
-      if (!current || current.closest('[data-own-capsule]')) {
-        bar.style.setProperty('--pill-on', '0')
-        return
-      }
-      const to = current.dataset.to
-      // A rebuilt side rail: the capsule starts on the item the last page had selected, then glides to this one.
-      const from = !reducedMotion() && first.current && rebuilt() && before.current && before.current !== to
-        ? Array.from(bar.querySelectorAll<HTMLElement>('a[data-to]')).find((el) => el.dataset.to === before.current && el.offsetWidth > 0)
-        : undefined
-      first.current = false
-      if (to) before.current = to
-      if (from) {
-        placeOn(bar, 'pill', from)
-        bar.style.setProperty('--pill-on', '1')
-        requestAnimationFrame(() => {
-          bar.setAttribute('data-ready', '')
-          requestAnimationFrame(() => placeOn(bar, 'pill', current))
-        })
-        return
-      }
-      placeOn(bar, 'pill', current)
-      bar.style.setProperty('--pill-on', '1')
-      // Skip the slide for the first placement and for resizes, so the capsule never sweeps in.
-      requestAnimationFrame(() => bar.setAttribute('data-ready', ''))
-    }
-    place.current = placeCapsule
-    placeCapsule()
-    window.addEventListener('resize', placeCapsule)
-    const list = bar.querySelector<HTMLElement>('.side-rail-list')
-    let scrollTimer = 0
-    const onListScroll = () => {
-      bar.setAttribute('data-scrolling', '')
-      placeCapsule()
-      window.clearTimeout(scrollTimer)
-      scrollTimer = window.setTimeout(() => bar.removeAttribute('data-scrolling'), 120)
-    }
-    list?.addEventListener('scroll', onListScroll, { passive: true })
-    // In a low window the list scrolls: a new page brings its link into view, at once and again when its list is unfolded.
+    const list = bar?.querySelector<HTMLElement>('.side-rail-list')
+    if (!bar || !list) return
     const reveal = () => {
-      if (list && list.scrollHeight > list.clientHeight) currentLink(bar)?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'nearest' })
+      if (list.scrollHeight > list.clientHeight) currentLink(bar)?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'nearest' })
     }
     const revealing = requestAnimationFrame(reveal)
-    // Layout can change without a route change or a window resize: web fonts arriving, tabs being
-    // shown or hidden, the browser's own toolbar. Watch the bar and its tabs so the capsule follows.
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(placeCapsule)
-    observer?.observe(bar)
-    const watched = new WeakSet<Element>()
-    const watchAll = () => bar.querySelectorAll('a, .side-rail-sub, .kow-collapse').forEach((element) => {
-      if (watched.has(element)) return
-      watched.add(element)
-      observer?.observe(element)
-    })
-    watchAll()
-    // The current link can change without a route change (a page's own tabs live in the query) and a list can fold
-    // without a resize event: follow the current-page and fold marks, and watch links that are added later.
-    const marks = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver((records) => {
-      if (records.some((r) => r.type === 'childList')) watchAll()
-      placeCapsule()
-    })
-    marks?.observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current', 'data-folded', 'data-open'] })
-    // Follow a moving row directly while its sublist folds; otherwise each resize restarts the capsule's slide.
-    const folding = (event: TransitionEvent) => {
+    const unfolded = (event: TransitionEvent) => {
       const target = event.target
-      if (!(target instanceof HTMLElement) || event.propertyName !== 'grid-template-rows') return
-      if (!target.classList.contains('side-rail-sub') && !target.classList.contains('kow-collapse')) return
-      if (event.type === 'transitionrun') bar.setAttribute('data-folding', '')
-      else bar.removeAttribute('data-folding')
-      placeCapsule()
-      if (event.type === 'transitionend') reveal()
+      if (event.propertyName === 'grid-template-rows' && target instanceof HTMLElement && target.matches('.side-rail-sub, .kow-collapse')) reveal()
     }
-    bar.addEventListener('transitionrun', folding)
-    bar.addEventListener('transitionend', folding)
-    bar.addEventListener('transitioncancel', folding)
-    void document.fonts?.ready.then(placeCapsule)
-    return () => {
-      window.removeEventListener('resize', placeCapsule)
-      cancelAnimationFrame(revealing)
-      list?.removeEventListener('scroll', onListScroll)
-      window.clearTimeout(scrollTimer)
-      bar.removeAttribute('data-scrolling')
-      observer?.disconnect()
-      marks?.disconnect()
-      bar.removeEventListener('transitionrun', folding)
-      bar.removeEventListener('transitionend', folding)
-      bar.removeEventListener('transitioncancel', folding)
-      bar.removeAttribute('data-folding')
-    }
+    bar.addEventListener('transitionend', unfolded)
+    return () => { cancelAnimationFrame(revealing); bar.removeEventListener('transitionend', unfolded) }
   }, [pathname, search, primary])
 
   const isMore = (pathname: string) =>
@@ -405,20 +250,19 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
       id="main-nav"
       aria-label="Main"
       data-material="side-rail"
+      data-lists={(open && !phone) || undefined}
+      // A drag that starts on a link would start the browser's own drag of it.
+      onDragStart={(event) => event.preventDefault()}
       ref={nav}
-      {...magnifier}
     >
-      <span className="side-rail-pill" aria-hidden="true" />
       <ul className="side-rail-list">
-        {/* Leaves this area for the rest of the app. Not a destination, so the capsule and magnifier skip it. */}
+        {/* Leaves this area for the rest of the app. Not a destination, so it is never the current one. */}
         {exit && (
           <>
             <li className="exit">
               <a href={exit.href} aria-label={exit.label} onClick={(e) => {
                 if (exit.onSelect && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
                   e.preventDefault()
-                  // The capsule goes up to the exit first; the swipe then starts at once.
-                  if (nav.current) jumpCapsule(nav.current, e.currentTarget)
                   exit.onSelect()
                 }
               }}>
@@ -449,20 +293,8 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
                       if (item.sub) { const next = new Set(collapsed); if (!next.delete(item.to)) next.add(item.to); setFold({ visit, set: next }) }
                       return
                     }
-                    picked(event.currentTarget, true)
                     if (event.metaKey || event.ctrlKey || event.shiftKey) return
                     event.preventDefault()
-                    // The route changes after a fade, a swipe or a chunk load, so the capsule is sent now rather than when it does.
-                    // For a swipe it rides out with the old side rail, and the new side rail's capsule arrives at its own item.
-                    if (nav.current) {
-                      if (item.onSelect) jumpCapsule(nav.current, event.currentTarget)
-                      else {
-                        // A preceding expanded list will fold on navigation, moving this destination upwards.
-                        const shifting = Array.from(nav.current.querySelectorAll<HTMLElement>('.side-rail-sub:not([data-folded])')).some((sub) =>
-                          sub.offsetHeight > 0 && !!(sub.compareDocumentPosition(event.currentTarget) & Node.DOCUMENT_POSITION_FOLLOWING))
-                        if (!shifting) placeOn(nav.current, 'pill', event.currentTarget)
-                      }
-                    }
                     if (item.onSelect) item.onSelect(); else void slideTo(navigate, item.to, 'fade')
                   }}
                 >

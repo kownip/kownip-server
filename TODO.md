@@ -5,6 +5,83 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **KF. kow fixes from the owner, live list** (owner, from 2026-12-19). One sub-item for each ask, added as it arrives;
+  subagents implement, the parent session reviews. Gate: each sub-item's own gate, then the kow checks before the commit.
+  Branch: kow/nav-bar-active-pill, worktree: /Users/littlerandom/.worktrees/kownip-server/t3-2595f315-239054380879e092
+  - [x] KF1. Top nav: the capsule rests beside its button in Safari. The zoomed `<nav>` had `display: contents`, so WebKit
+    gave the buttons' offsets in screen pixels. Gate: the capsule is on its button in Chrome, WebKit and Firefox in a window
+    that scales the bar. Done, not committed.
+  - [x] KF2. An episode in the calendar opens its title page with that episode selected in the episode list. The link is right;
+    a kept Table view hides the selection (KF3). Gate: a test that a calendar arrival shows the list with the episode selected
+    for an administrator who used the table before, and that a search for another episode on the open page selects it. Done, not committed.
+  - [x] KF3. The episode list is the view that a title page opens with. The table shows only after the user switches to it on that
+    page; it is no longer kept in storage. Gate: tests for the switch, and for a new page that opens with the list. Done, not committed.
+  - [x] KF4. Watch Party page, wide: Leave Room is at the foot of the right sidebar and the page never scrolls. In WebKit a
+    container unit (`cqh`, `cqw`, `cqi`) inside `zoom` is too large by the zoom, so the room was higher than the window; the same
+    units in the title dialogs and the request card get the same correction. Gate: at 1440x900, 2000x755, 2560x1300 and 3440x1440
+    in WebKit and Chrome the document is as high as the window and Leave Room is inside the sidebar. Done, not committed.
+  - [x] KF5. Watch Party queue: no scrollbar at rest; the faded last card shows that the row scrolls, and the scrollbar shows
+    only while it scrolls. Gate: a test for the scrolling state, screenshots in Chrome. Done, not committed. Owed: a look in real Safari, because
+    Playwright's WebKit draws no scrollbar.
+  - [x] KF6. Home hero in Safari: after a change of title, scrolling showed the previous title's backdrop through the new one.
+    The covered layer stayed under the new one, and the scroll dims each picture on its own. Gate: in WebKit a scrolled hero
+    shows only the current art after each change. Done, not committed.
+  - [x] KF7. A click on an episode's title opens its information at once, in the list and in the table; the rest of the row
+    keeps its click (select, mark) and the double click. Gate: tests for both views, also with shift and cmd. Done, not committed.
+  - [x] KF8. Watch Party room view: the player's dropdown is like the phone drawer, no Now Playing card while the room's video
+    is open, whole queue cards, Invite under the people card. Came from thread 9259c5da, coded and merged here. Gate: the
+    verify-watch-party check and a look in WebKit. Done, not committed.
+  - [x] KF9. Previous and Next episode show their preview at once on hover. Came from thread 9259c5da, with a test. Not committed.
+  - [x] KF10. Watch Party page, wide: player and queue set the height, the sidebar has the same height, and the three are centred.
+    Came from thread 9259c5da, coded. Gate: the KF4 check again in WebKit and Chrome. Done, not committed.
+  - [x] KF11. The room page's player has the regular player's controls: Back, Play and Forward in the middle, and Cast. Full screen
+    opens the full player, then full screen. Gate: stage tests in PlayerHost.test.tsx, a check in WebKit and Chrome. Done, not committed.
+  - [x] KF12. Title page, wide: the episode list scrolls only while the page is at its end, for wheel, touch and keys, and on
+    ultrawide too (asked for on 2026-12-17). A page at its end stays there after a resize, a change of view or season, and a
+    list does not stay part way down when the header unfolds. Gate: tests for each, and a drive in WebKit and Chrome. Done, not committed.
+  - [x] KF13. Title information: the directors and writers come right after the row of people. The Cast fold that was over them is
+    gone with KF14. Gate: a test of the order. Done, not committed.
+  - [x] KF14. Cast and guest stars are one row that scrolls sideways: the main cast first, then the guest stars under their own
+    label, which starts at the first guest star. Gate: tests, and a look in Chrome and WebKit at phone and desktop width. Done, not committed.
+  - [x] KF15. Title information: each season in the list unfolds and shows more about it. Gate: tests, and a look in Chrome and WebKit. Done, not committed.
+  - [x] KF16. The glass of the selected item no longer slides or turns into a lens, in any bar (side rail, top nav, phone tab bar,
+    tabs, line tabs, segmented controls, swatches). After a click it fades in on the chosen item, as that item's own
+    background. `useMagnifier` is deleted. Gate: tests, the kow checks, a look in WebKit and Chrome at 390, 1400 and 3440. Done, not committed.
+  - [x] KF17. Dashboard, Now playing with no stream: the hint no longer lies over the title. It took all the height from the
+    section with the title; it is now inside that section. Gate: a test, a look in WebKit and Chrome. Done, not committed.
+  - [x] KF18. The brand in every top bar squeezes while pressed and springs back. Gate: a look in WebKit and Chrome. Done, not committed.
+  - [x] KF19. Top nav: no item is marked on the Watch Party page, and Home works on every page but Home (its button did nothing
+    where Home was marked: Watch Party and title pages). Gate: a test. Done, not committed.
+  - [x] KF20. Admin, requests: every title opens its page, or its card when no library holds it (the Requests page's sections and
+    table, the Dashboard widget, a user's requests). Gate: tests, a look in WebKit and Chrome. Done, not committed.
+  - [x] KF21. Profiles and Formats: the view switch is the last tool and stays at one place when the view changes. Gate: a
+    test, a measurement in both views. Done, not committed.
+  - [x] KF23. Import dialogs (rules and the Dashboard layout): an example of the JSON shows in the empty box and goes away when the
+    box has focus. Gate: tests, a look in WebKit and Chrome. Done, not committed.
+  - [x] KF24. Search: a common word ("from", "the", "in") must not find a title by its description. It still finds titles that
+    have it in their name (the show "From"). Root cause in moss's search. Gate: tests on SQLite and Postgres.
+    Done, not committed; `make check` runs before the commit. The search index rebuilds itself once at the next start.
+  - [x] KF22. WebKit: no more 15 s "Getting in sync with the room…" when the player page opens. WebKit loses 250-300 ms at each
+    change of the playback rate, so it gets no nudge, and a device with no nudge that stays 0.5-2 s off seeks once. `in_sync` sends
+    whole milliseconds (moss refused fractions). Stale e2e specs and the dead `MemberStrip` too. Done, not committed.
+  - [x] KF25. Watch Party, moss: a member who joins while a title starts is set aside as "Catching up on your own", because a new
+    device needs about 4 s for its clock and the room waits 5 s; a member alone in that state never becomes the room's reference.
+    With the stale `presence.spec.ts`. Gate: tests, the verify-watch-party check. Done, not committed.
+  - [x] KF26. Phone: a tap on a Continue watching card opens the title's sheet and, for a series, the episode's sheet over it.
+    Coming back from the player does not open it again. Gate: a Home test, the tap checked at 390px in Chrome and WebKit.
+  - [x] KF27. moss: the settings check of the `.strm` folder refused the export's own marker when the job claimed the folder
+    during the check (`spec_gate::exports` failed on it). Gate: a test that checks while the job claims, `make check`.
+  - [x] KF28. Phone: text stays large after a turn to landscape and back (iOS text autosizing; `text-size-adjust` was never set).
+    Set once for every page. Gate: text sizes the same before and after a turn on ten pages; the owner's iPhone.
+  - [x] KF29. iPhone, app on the Home Screen: the bottom bar sits too low, because the insets are 0 without `viewport-fit=cover`.
+    Only the installed app asks for them; Safari's own window does not change. Gate: a unit test; the owner's iPhone.
+  - [x] KF30. Phone: a tap on a bottom bar tab, and on the profile button at the top right, presses it in and springs it back, as the
+    brand does. Gate: the scale recorded through a short tap, with the page change, in Chrome and WebKit.
+  - [x] KF31. Phone: the profile button takes taps in the whole corner of the top bar, larger than it looks. Gate: hit test.
+  - [x] KF32. Phone: two quick taps do not zoom the page; a pinch still does. Gate: the computed style; the owner's iPhone.
+  - [x] KF33. Phone, episode table: no check boxes on the rows (the fill shows the selection), and more room between the fill's edge
+    and the menu button. Gate: a screenshot at 390px with rows marked; a tap still marks.
+
 - [ ] **LW. Add library: more options, and a status column that fits** (owner, 2026-12-15). (1) The Options step of the
   wizard gets checkboxes: scan right away (single libraries too; now only a folder of libraries), look up metadata
   (`auto_metadata`), detect intros and outros (the library's segment scope, `off` when unchecked); applied to each library

@@ -49,43 +49,32 @@ function navigateFromTabs(event: KeyboardEvent<HTMLDivElement>) {
     tab is chosen: the page opens that tab's first sub tab).
     - Arrow keys move the focus along the tabs and do not choose; Enter or Space chooses. See navigateFromTabs for the
       keys at the edges.
-    - Holding the pointer down and dragging over the tabs previews what is under it before anything is chosen; letting go
-      chooses it. `onPreview` hears the previewed tab and sub tab (both undefined when the drag ends).
-    - `children` draws the body for a tab panel id: the previewed tab or sub tab, else the chosen one. A sub tab's body
-      sits in its main tab's panel. Pages put a SettingsArea in it, so the body fades between tabs. Without `children`
-      the page draws the tab panel itself.
+    - `children` draws the body for the tab panel id of the open tab or sub tab. A sub tab's body sits in its main tab's
+      panel. Pages put a SettingsArea in it, so the body fades between tabs. Without `children` the page draws the tab
+      panel itself.
     - One tab with no sub tabs and no `end`: no bar, only the panel.
     - `end` sits at the far right of the bar (a page's own button).
-    Wide screen: one strip; a tab with sub tabs opens a second slider in the same strip, after a divider, and the strip
+    Wide screen: one strip; a tab with sub tabs opens a second tab list in the same strip, after a divider, and the strip
     widens to make room. Phone: with sub tabs, the main tabs share the width and the open tab's sub tabs are a row of
     chips under them; with none, the tabs are a row of chips. */
-export function SettingsTabs({ label, tabs, tab, sub, onChange, onPreview, end, children }: {
+export function SettingsTabs({ label, tabs, tab, sub, onChange, end, children }: {
   label: string
   tabs: SettingsTabItem[]
   tab: string
   sub?: string
   onChange: (tab: string, sub?: string) => void
-  onPreview?: (tab: string | undefined, sub: string | undefined) => void
   end?: ReactNode
   children?: (panel: string) => ReactNode
 }) {
   const phone = usePhoneLayout()
   const open = tabs.find((t) => t.id === tab) ?? tabs[0]!
-  const [over, setOver] = useState<string>()
-  const [overSub, setOverSub] = useState<string>()
-  const shown = (over ? tabs.find((t) => t.id === over) : undefined) ?? open
-  const subs = shown.sub
-  // What the slider rests on is what was chosen, not what is previewed: releasing on the previewed tab must still read as a change.
-  const rest = subs?.find((t) => t.id === (shown === open ? sub : undefined)) ?? subs?.[0]
-  const panel = (subs?.find((t) => t.id === overSub && shown === open) ?? rest ?? shown).id
-  // The sub slider stays drawn while the strip narrows, so it can slide shut instead of vanishing.
-  const [last, setLast] = useState(subs && { owner: shown.label, tabs: subs })
-  if (subs && subs !== last?.tabs) setLast({ owner: shown.label, tabs: subs })
-  const [settled, setSettled] = useState(false)
+  const subs = open.sub
+  const openSub = subs?.find((t) => t.id === sub) ?? subs?.[0]
+  // The sub tabs stay drawn while the strip narrows, so they can slide shut instead of vanishing.
+  const [last, setLast] = useState(subs && { owner: open.label, tabs: subs })
+  if (subs && subs !== last?.tabs) setLast({ owner: open.label, tabs: subs })
   const twoLevels = tabs.some((t) => t.sub)
 
-  const previewTab = (id: string | undefined) => { setOver(id); onPreview?.(id, undefined) }
-  const previewSub = (id: string | undefined) => { setOverSub(id); onPreview?.(id ? open.id : undefined, id) }
   const chooseTab = (id: string) => onChange(id)
   const chooseSub = (id: string) => onChange(open.id, id)
   const main = { label, tabs: tabs.map((t) => ({ id: t.id, label: t.label, icon: t.icon, count: t.count })), value: open.id }
@@ -99,21 +88,21 @@ export function SettingsTabs({ label, tabs, tab, sub, onChange, onPreview, end, 
   } else if (phone) {
     bar = (
       <>
-        <Tabs {...main} onChange={chooseTab} onPreview={previewTab} />
-        {subs && rest && <Chips sticky label={`${shown.label} pages`} tabs={subs} value={rest.id} onChange={chooseSub} />}
+        <Tabs {...main} onChange={chooseTab} />
+        {subs && openSub && <Chips sticky label={`${open.label} pages`} tabs={subs} value={openSub.id} onChange={chooseSub} />}
       </>
     )
   } else if (!twoLevels) {
-    bar = <Tabs {...main} onChange={chooseTab} onPreview={previewTab} />
+    bar = <Tabs {...main} onChange={chooseTab} />
   } else {
     bar = (
-      <div className="kow-set-tabstrip" data-material={last ? 'control' : undefined} data-open={subs ? '' : undefined} data-settled={subs && settled ? '' : undefined}>
-        <Tabs {...main} onChange={chooseTab} onPreview={previewTab} bare={!!last} />
+      <div className="kow-set-tabstrip" data-material={last ? 'control' : undefined} data-open={subs ? '' : undefined}>
+        <Tabs {...main} onChange={chooseTab} bare={!!last} />
         {last && (
-          <div className="kow-set-tabstrip-sub" inert={!subs} onTransitionEnd={(e) => { if (e.target === e.currentTarget) setSettled(!!subs) }}>
-            <div className="kow-set-tabstrip-in" onTransitionStart={() => setSettled(false)}>
+          <div className="kow-set-tabstrip-sub" inert={!subs}>
+            <div className="kow-set-tabstrip-in">
               <span className="kow-set-tabstrip-div" aria-hidden="true" />
-              <Tabs label={`${last.owner} pages`} tabs={last.tabs} value={rest?.id ?? last.tabs[0]!.id} onChange={chooseSub} onPreview={previewSub} bare />
+              <Tabs label={`${last.owner} pages`} tabs={last.tabs} value={openSub?.id ?? last.tabs[0]!.id} onChange={chooseSub} bare />
             </div>
           </div>
         )}
@@ -121,7 +110,7 @@ export function SettingsTabs({ label, tabs, tab, sub, onChange, onPreview, end, 
     )
   }
 
-  const body = children?.(panel)
+  const body = children?.((openSub ?? open).id)
   // The bar and the body are one block: on a phone the bar steps aside so its chips can stick (Chips), and in a page laid out
   // as a grid its parts would otherwise each be a grid item, with the grid's gap between them and the chips' width
   // setting the column's.

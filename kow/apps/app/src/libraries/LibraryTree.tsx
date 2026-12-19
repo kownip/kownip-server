@@ -1,8 +1,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
-import { Collapse, LibrariesIcon, PinIcon, placeOn, ServerIcon, slideTo, StateTriangleIcon } from '@kow/shared'
+import { Collapse, LibrariesIcon, PinIcon, ServerIcon, slideTo, StateTriangleIcon } from '@kow/shared'
 import { byName, scopePath, serverOf, useLibraries, usePins, useServers } from './model'
 import './LibraryTree.css'
+
+/** The fade at an edge of a server's list (LibraryTree.css). */
+const FADE = 28
 
 /** A server's libraries: at most eight and a half rows tall, the half row showing there is more. Past that it scrolls,
     and an edge fades only while there is something beyond it. */
@@ -56,53 +59,21 @@ export function LibraryTree() {
     }}>{children}</Link>
   )
   const lib = (id: string, name: string) => <li key={id}>{row(`/library/${id}`, id === inLibrary, <span className="rt-name">{name}</span>)}</li>
-  // One glass capsule rests under the chosen row and glides to the next, as the side rail's does under its pages.
   const nav = useRef<HTMLElement>(null)
-  const { search, pathname } = useLocation()
+  const { pathname } = useLocation()
   const navigate = useNavigate()
-  useLayoutEffect(() => {
-    const el = nav.current
-    if (!el) return
-    const settle = () => {
-      const at = el.querySelector<HTMLElement>('a.rt-row[aria-current="page"]')
-      const shown = !!at && at.offsetWidth > 0 // a folded branch has no room for it
-      if (shown) {
-        placeOn(el, 'rt', at)
-        // A row scrolled partly out of its list takes the capsule's cut edge with it.
-        const box = at.closest<HTMLElement>('.rt-scroll')?.getBoundingClientRect()
-        const row = at.getBoundingClientRect()
-        el.style.setProperty('--rt-cut-t', `${box ? Math.max(0, box.top - row.top) : 0}px`)
-        el.style.setProperty('--rt-cut-b', `${box ? Math.max(0, row.bottom - box.bottom) : 0}px`)
-      }
-      el.style.setProperty('--rt-on', shown ? '1' : '0')
-      requestAnimationFrame(() => el.setAttribute('data-ready', ''))
-    }
-    settle()
-    let quiet: number | undefined
-    const onScroll = () => { // the capsule follows the scrolling row at once, with no glide
-      el.setAttribute('data-scrolling', '')
-      settle()
-      clearTimeout(quiet)
-      quiet = window.setTimeout(() => el.removeAttribute('data-scrolling'), 120)
-    }
-    el.addEventListener('scroll', onScroll, true)
-    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(settle) // folding a server moves the rows under it
-    watch?.observe(el)
-    return () => { watch?.disconnect(); el.removeEventListener('scroll', onScroll, true); clearTimeout(quiet) }
-  }, [scope, inLibrary, search, chosen, libs.length, servers.length, pins.length])
-  // The chosen library is brought into view when its server's list scrolls.
+  // The chosen library is brought into view when its server's list scrolls, clear of the fade at the list's edge.
   useLayoutEffect(() => {
     const at = nav.current?.querySelector<HTMLElement>('a.rt-row[aria-current="page"]')
     const list = at?.closest<HTMLElement>('.rt-scroll')
     if (!at || !list) return
     const row = at.getBoundingClientRect()
     const box = list.getBoundingClientRect()
-    if (row.top < box.top) list.scrollTop += row.top - box.top - 3
-    else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom + 3
+    if (row.top < box.top) list.scrollTop += row.top - box.top - FADE
+    else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom + FADE
   }, [inLibrary, libs.length])
   return (
-    <nav ref={nav} className="rt" aria-label="Libraries" data-own-capsule="">
-      <span className="rt-pill" aria-hidden="true" />
+    <nav ref={nav} className="rt" aria-label="Libraries">
       <ul>
         <li>{row(scopePath('pinned'), scope === 'pinned', <><PinIcon /><span className="rt-name">Pinned</span><span className="rt-n">{pinned.length}</span></>)}
           {pinned.length > 0 && <ul>{pinned.map((l) => lib(l.id, l.name))}</ul>}</li>

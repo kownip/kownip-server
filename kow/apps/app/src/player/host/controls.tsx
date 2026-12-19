@@ -5,7 +5,6 @@ import { fraction, stamp } from '../time'
 import type { EpisodeTarget } from '../upNext'
 import { thumbSrc } from '../../title/titleImages'
 import { RoomClock } from '../../watch-party/RoomClock'
-import { EP_HOVER_MS } from './constants'
 
 /** `disabled`: why the button is off; its tooltip says it. */
 export function Btn({ label, onClick, className = '', ping, tip, disabled, on, children }: { label: string; onClick: () => void; className?: string; ping?: number; tip?: boolean; disabled?: string | false; on?: boolean; children: ReactNode }) {
@@ -33,19 +32,16 @@ export function EpisodeHoverCard({ placeLong, title, thumbUrl }: { placeLong: st
   )
 }
 
-/** Previous / Next episode button with a delayed hover card showing the target episode's thumbnail and number. */
+/** Previous / Next episode button. With a mouse on it, a card shows the target episode's thumbnail and number at once. */
 export function EpisodeStepBtn({ label, onClick, className = '', disabled, target, children }: {
   label: string; onClick: () => void; className?: string; disabled?: string | false; target?: EpisodeTarget; children: ReactNode
 }) {
   const [preview, setPreview] = useState(false)
-  const timer = useRef<number>(0)
-  const clear = () => { window.clearTimeout(timer.current); timer.current = 0; setPreview(false) }
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const onEnter = (e: ReactPointerEvent<HTMLSpanElement>) => {
-    if (e.pointerType === 'touch' || disabled || !target) return
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setPreview(true), EP_HOVER_MS)
-  }
+  const clear = () => setPreview(false)
+  const onEnter = (e: ReactPointerEvent<HTMLSpanElement>) => { if (e.pointerType !== 'touch') setPreview(true) }
+  // The card has no wait, so its picture is fetched before the first hover.
+  const thumb = disabled ? undefined : thumbSrc(target?.thumbUrl)
+  useEffect(() => { if (thumb && window.matchMedia?.('(hover: hover)').matches) new Image().src = thumb }, [thumb])
   const show = preview && !disabled && !!target
   return (
     <span className="pl-ep-wrap" onPointerEnter={onEnter} onPointerLeave={clear}>

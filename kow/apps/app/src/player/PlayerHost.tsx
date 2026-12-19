@@ -1,9 +1,9 @@
 import { trackNote } from './trackNote'
-import { lazy, Suspense, useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import type { ErrorDescription } from '@kow/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { readStored, writeStored, useStored, AudioIcon, BackIcon, CastIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, NextEpisodeIcon, OpenPlayerIcon, PauseIcon, PlayIcon, PrevEpisodeIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider } from '@kow/shared'
+import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider } from '@kow/shared'
 import { KeyList } from '../help/KeyList'
 import { PROFILE, QUALITIES, audioPickFor, fileOfPick, reportPlayback, requestPlayback, saveProgress, stopPlayback, saveSubtitle, saveItemAudio, type AudioPick, type Quality, type SavedPick, type SubtitlePick } from '../title/playback'
 import { audioChoices, heightClass, resolution, subtitleChoices, type AudioChoice } from '../title/specs'
@@ -37,7 +37,8 @@ import { useMiniBox } from './host/useMiniBox'
 import { useStageBox } from './host/useStageBox'
 import { StageContext, type StageSlotInfo } from './stage'
 import { usePictureTap } from './host/usePictureTap'
-import { Btn, CornerLine, EpisodeStepBtn, SeekBar } from './host/controls'
+import { Btn, CornerLine, SeekBar } from './host/controls'
+import { CastButton, EpisodeNav, MidControls, SideHop, VolumeControl, type Hop } from './host/PlayerControls'
 import { DebugInfo } from './host/DebugInfo'
 import { PlaybackMenu, type PlaybackMenuHandle, type PlaybackTab } from './host/PlaybackMenu'
 
@@ -283,9 +284,8 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
   const farewell = useWatchPartySession().farewell
   const [shownFarewell, setShownFarewell] = useState(farewell)
   if (farewell !== shownFarewell) { setShownFarewell(farewell); if (farewell) setToast(farewell) }
-  // The last skip: which way, how many taps, how many seconds in all (taps in one direction add up), and whether the
-  // total is on its way out. The icon replays its hop on every tap; the total shows beside the button.
-  const [hop, setHop] = useState<{ dir: -1 | 1; n: number; total: number; done?: boolean }>()
+  // The last skip. Taps in one direction add up. The icon replays its hop on every tap; the total shows beside the button.
+  const [hop, setHop] = useState<Hop>()
   const tally = useRef(0)
   // The volume readout that the volume keys and M raise, and a press on the button a shortcut stands for.
   const [hud, setHud] = useState<{ n: number; level: number; off: boolean; done?: boolean }>()
@@ -340,8 +340,14 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
   }, [toast])
 
   const mode = full ? 'full' : stage ? 'stage' : 'mini'
+  // The stage shows, hides and wakes its controls as the full player does.
+  const large = mode !== 'mini'
   const mini = useMiniBox(root, mode === 'mini')
   useStageBox(root, stage)
+  // Full screen belongs to the player page. The app's own Back leaves it, but the browser's Back does not.
+  useEffect(() => {
+    if (!full && root.current && document.fullscreenElement === root.current) void document.exitFullscreen().catch(() => {})
+  }, [full])
   // Entering the player page puts focus on the player, so the keys work without a click first.
   useEffect(() => { if (full) root.current?.focus({ preventScroll: true }) }, [full])
   // Block Safari/iOS pull-to-refresh and viewport rubber-banding (touch swipe and trackpad wheel) while allowing menus/sliders to scroll.
@@ -349,7 +355,7 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
     if (!full) return
     const el = root.current
     if (!el) return
-    const scrollable = '.pm-scroll, .pl-debug-scroll, .wp-glass, .wp-set-scroll, .wp-list, .wp-people, .preview-body, .drawer-body, input[type="range"]'
+    const scrollable = '.pm-scroll, .pl-debug-scroll, .wp-glass, .wp-list, .wp-people, .preview-body, .drawer-body, input[type="range"]'
     const block = (e: Event) => {
       const target = e.target as Element | null
       if (target?.closest(scrollable)) return
@@ -363,9 +369,9 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
     }
   }, [full])
   // The panes behind the buttons follow the picture while the controls show.
-  const shaded = full && up
+  const shaded = large && up
   useEffect(() => { controller.scrim(shaded ? root.current : null) }, [controller, shaded])
-  useZoomCompensation(root)
+  useZoomCompensation(root, stage)
 
   // Mouse, touch and keys keep the controls up and refresh the idle hide timer across loading and opening.
   // A menu reports its first state when it mounts: only a change is the viewer's.
@@ -435,7 +441,7 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
     }, TALLY_MS)
   }
   const pictureTap = usePictureTap({
-    enabled: full,
+    enabled: large,
     canSeek: !booting && !locked && !hostOnly && !failed,
     up,
     onSingle: (touch, wasUp) => {
@@ -461,6 +467,10 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
   const fullscreen = () => {
     ping('full')
     if (document.fullscreenElement) void document.exitFullscreen(); else enterFullscreen(root.current, video.current) }
+  const openPage = () => onExpand(controller.timeline().time * 1000)
+  // The stage's Full screen opens the player page, so that is what shows when full screen ends. Both are in the one click:
+  // a browser gives full screen only to a click. The player element stays, so the page opens under the full screen.
+  const openPageFullscreen = () => { openPage(); enterFullscreen(root.current, video.current) }
   const stop = () => {
     controller.save()
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -536,10 +546,23 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
     wake()
   }
 
+  // The stage is a part of a page, so it takes no shortcuts: a key on one of its controls only keeps the controls up.
+  const onKeyDown = full ? key : stage ? wake : undefined
+  // Focus on a control shows the controls. Focus on the player itself is a click on the picture, which decides for itself.
+  const onFocus = (e: FocusEvent) => { if (e.target !== e.currentTarget) wake() }
+
   // A button presses on the key's release; Space was already spent on pausing, so it must not press the focused button too.
   const spaceUp = (e: KeyboardEvent) => { if (e.key === ' ' && !isTextEntry(e.target) && !(e.target as HTMLElement).closest('[role="menu"], [role="dialog"], dialog')) e.preventDefault() }
 
-  // The menu of quality, audio and subtitles: in the player page's tools and in the stage's.
+  // The controls that the player page and the stage share.
+  const showPause = playing && !opening
+  const midEl = <MidControls disabled={hostOff} pause={showPause} seconds={skipSeconds} hop={hop} onToggle={toggle} onSkip={skip} />
+  const sideHopEl = hop && !shaded && <SideHop hop={hop} />
+  const castEl = <CastButton cast={cast} disabled={bootOff} />
+  const volumeEl = <VolumeControl muted={muted} volume={snap.volume} disabled={bootOff} ping={pings.mute ?? 0} onMute={() => mute()}
+    onVolume={(x) => { setVolume(x); if (x > 0 && muted) controller.setMuted(false) }} />
+  const episodeNavEl = showEpisodeNav && <EpisodeNav prev={prevTarget} next={nextTarget} disabled={roomStepOff} onStep={stepEpisode} />
+  // The menu of quality, audio and subtitles.
   const playbackMenuEl = (
     <PlaybackMenu
       ref={playbackMenu}
@@ -589,11 +612,11 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- it holds the controls and is not one itself: the handlers wake them, take the shortcuts and drag the corner card
     <div ref={root} className="pl" data-mode={mode} data-up={!!failed || up || opening || undefined} data-opening={opening || undefined} data-locked={locked || undefined} data-hush={hush || undefined} data-late={late || undefined} data-boot={booting ? '' : undefined} data-pour={pouring ? '' : undefined} data-failed={failed ? '' : undefined}
       style={mode === 'mini' ? mini.style : undefined} onPointerDown={mode === 'mini' ? mini.start : undefined}
-      onPointerMove={full ? (e) => { if (e.pointerType === 'mouse') wake() } : undefined} onKeyDown={full ? key : undefined} onKeyUp={full ? spaceUp : undefined} tabIndex={-1} aria-label="Player">
+      onPointerMove={large ? (e) => { if (e.pointerType === 'mouse') wake() } : undefined} onFocus={large ? onFocus : undefined} onKeyDown={onKeyDown} onKeyUp={full ? spaceUp : undefined} tabIndex={-1} aria-label="Player">
       {/* eslint-disable-next-line jsx-a11y/media-has-caption -- the page draws the subtitles in its own layer */}
       <video ref={video} className="pl-video" playsInline preload="auto"
-        onPointerDown={full ? pictureTap.onPointerDown : undefined}
-        onClick={full ? pictureTap.onClick : stage ? () => { if (!hostOff) toggle() } : () => { if (!mini.moved.current) onExpand(controller.timeline().time * 1000) }} />
+        onPointerDown={large ? pictureTap.onPointerDown : undefined}
+        onClick={large ? pictureTap.onClick : () => { if (!mini.moved.current) openPage() }} />
 
       <ManifestSubtitles video={video} segments={subtitle?.format === 'vtt' ? subtitle.segments : undefined} away={away}
         onFail={() => setToast("Couldn't load the subtitles")} />
@@ -651,7 +674,7 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
             <Btn label="Back" tip onClick={back}><BackIcon /></Btn>
             <div className="pl-name"><b>{session.title || 'Playing'}</b>{session.sub && <span>{session.sub}</span>}</div>
             <WatchPartyWidget variant="player" onOpenChange={menuOpen} />
-            {cast.can && <Btn label={cast.airplay ? 'AirPlay' : 'Cast'} className="pl-cast" disabled={bootOff} on={cast.wireless} onClick={cast.open}><CastIcon /></Btn>}
+            {castEl}
           </div>
           {driven && (
             <PlayerWatchParty
@@ -682,18 +705,9 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
             </div>
           )}
           {toast && <div className="kow-glass kow-glass--toast pl-toast" data-material="toast" role="status">{toast}</div>}
-          {hop && !shaded && (
-            <div key={hop.dir} className="pl-side-hop" data-dir={hop.dir} data-done={hop.done || undefined} aria-hidden="true">
-              <span key={hop.n}>{hop.dir < 0 ? '−' : '+'}{hop.total}s</span>
-            </div>
-          )}
+          {sideHopEl}
 
-          <div className="pl-mid">
-            <Btn disabled={hostOff} label={`Back ${skipSeconds} seconds`} onClick={() => skip(-skipSeconds)}><span key={hop?.dir === -1 ? hop.n : 0} className="pl-hop" data-dir={hop?.dir === -1 ? -1 : undefined}><SkipBackIcon seconds={skipSeconds} /></span></Btn>
-            <Btn disabled={hostOff} label={playing && !opening ? 'Pause' : 'Play'} onClick={toggle} className="pl-big"><span className="pl-swap" data-icon={playing && !opening ? 'pause' : 'play'}><PlayIcon /><PauseIcon /></span></Btn>
-            <Btn disabled={hostOff} label={`Forward ${skipSeconds} seconds`} onClick={() => skip(skipSeconds)}><span key={hop?.dir === 1 ? hop.n : 0} className="pl-hop" data-dir={hop?.dir === 1 ? 1 : undefined}><SkipForwardIcon seconds={skipSeconds} /></span></Btn>
-            {hop && <div className="pl-tally" data-dir={hop.dir} data-done={hop.done || undefined} aria-hidden="true"><span key={hop.n}>{hop.dir < 0 ? '−' : '+'}{hop.total}s</span></div>}
-          </div>
+          {midEl}
 
           <div className="pl-foot">
             <SeekBar controller={controller} disabled={hostOff || bootOff} room={driven} />
@@ -701,33 +715,9 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
               <Btn label="Minimise to a small window" onClick={minimize}><MiniPlayerIcon /></Btn>
               {/* In a Watch Party room the room owns the speed (small changes keep the devices in sync). */}
               {!(driven && watchParty?.room) && <Btn label="Playback speed" disabled={bootOff} onClick={() => { const s = nextSpeed(speed); setSpeed(s); controller.setRate(s) }} className="pl-text">{speed}×</Btn>}
-              <div className="pl-vol">
-                <Btn label={muted ? 'Unmute' : 'Mute'} disabled={bootOff} onClick={() => mute()} ping={pings.mute ?? 0}><span className="pl-swap" data-icon={muted ? 'muted' : 'volume'}><VolumeIcon /><MutedIcon /></span></Btn>
-                <input type="range" min={0} max={1} step={0.01} aria-label="Volume" disabled={booting} value={muted ? 0 : snap.volume} style={{ '--v': `${(muted ? 0 : snap.volume) * 100}%` } as CSSProperties}
-                  onChange={(e) => { const x = Number(e.target.value); setVolume(x); if (x > 0 && muted) controller.setMuted(false) }} />
-              </div>
+              {volumeEl}
               <span className="pl-sp" />
-              {showEpisodeNav && (
-                <>
-                  <EpisodeStepBtn
-                    label={prevTarget ? `Previous episode: ${prevTarget.place} · ${prevTarget.title}` : 'Previous episode'}
-                    disabled={roomStepOff || (!prevTarget && 'First episode')}
-                    target={prevTarget}
-                    onClick={() => stepEpisode(prevTarget)}
-                  >
-                    <PrevEpisodeIcon />
-                  </EpisodeStepBtn>
-                  <EpisodeStepBtn
-                    label={nextTarget ? `Next episode: ${nextTarget.place} · ${nextTarget.title}` : 'Next episode'}
-                    className="pl-text pl-next-pill"
-                    disabled={roomStepOff || (!nextTarget && 'Last episode')}
-                    target={nextTarget}
-                    onClick={() => stepEpisode(nextTarget)}
-                  >
-                    <NextEpisodeIcon /><span className="pl-next-label">Next</span>
-                  </EpisodeStepBtn>
-                </>
-              )}
+              {episodeNavEl}
               {playbackMenuEl}
               <Btn label="Fullscreen" onClick={fullscreen} ping={pings.full ?? 0}><FullscreenIcon /></Btn>
             </div>
@@ -735,20 +725,19 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
         </ToastProvider>
       ) : stage ? (
         <>
-          <div className="pl-fade pl-bottom" />
+          <div className="pl-fade pl-top" /><div className="pl-fade pl-bottom" />
+          <div className="pl-head"><span className="pl-sp" />{castEl}</div>
+          {sideHopEl}
+          {midEl}
           <div className="pl-foot">
             <SeekBar controller={controller} disabled={hostOff || bootOff} room={driven} />
             <div className="pl-tools">
-              <Btn label={playing && !opening ? 'Pause' : 'Play'} disabled={hostOff} onClick={toggle}>{playing && !opening ? <PauseIcon /> : <PlayIcon />}</Btn>
-              <div className="pl-vol">
-                <Btn label={muted ? 'Unmute' : 'Mute'} disabled={bootOff} onClick={() => mute()} ping={pings.mute ?? 0}><span className="pl-swap" data-icon={muted ? 'muted' : 'volume'}><VolumeIcon /><MutedIcon /></span></Btn>
-                <input type="range" min={0} max={1} step={0.01} aria-label="Volume" disabled={booting} value={muted ? 0 : snap.volume} style={{ '--v': `${(muted ? 0 : snap.volume) * 100}%` } as CSSProperties}
-                  onChange={(e) => { const x = Number(e.target.value); setVolume(x); if (x > 0 && muted) controller.setMuted(false) }} />
-              </div>
+              {volumeEl}
               <span className="pl-sp" />
+              {episodeNavEl}
               {playbackMenuEl}
-              <Btn label="Fullscreen" onClick={fullscreen} ping={pings.full ?? 0}><FullscreenIcon /></Btn>
-              <Btn label="Open player" onClick={() => onExpand(controller.timeline().time * 1000)}><OpenPlayerIcon /></Btn>
+              <Btn label="Fullscreen" onClick={openPageFullscreen}><FullscreenIcon /></Btn>
+              <Btn label="Open player" onClick={openPage}><OpenPlayerIcon /></Btn>
             </div>
           </div>
           {toast && <div className="kow-glass kow-glass--toast pl-toast" data-material="toast" role="status">{toast}</div>}
@@ -763,11 +752,11 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
           </div>
           <div className="pl-corner-mid">
             <Btn label={`Back ${skipSeconds} seconds`} onClick={() => skip(-skipSeconds)} className="pl-more"><SkipBackIcon seconds={skipSeconds} /></Btn>
-            <Btn label={playing && !opening ? 'Pause' : 'Play'} onClick={toggle} className="pl-play">{playing && !opening ? <PauseIcon /> : <PlayIcon />}</Btn>
+            <Btn label={showPause ? 'Pause' : 'Play'} onClick={toggle} className="pl-play">{showPause ? <PauseIcon /> : <PlayIcon />}</Btn>
             <Btn label={`Forward ${skipSeconds} seconds`} onClick={() => skip(skipSeconds)} className="pl-more"><SkipForwardIcon seconds={skipSeconds} /></Btn>
           </div>
           <div className="pl-corner-title">{session.title}</div>
-          <div className="pl-corner-open"><Btn label="Open player" onClick={() => onExpand(controller.timeline().time * 1000)}><OpenPlayerIcon /></Btn></div>
+          <div className="pl-corner-open"><Btn label="Open player" onClick={openPage}><OpenPlayerIcon /></Btn></div>
           <CornerLine controller={controller} />
         </div>
       )}

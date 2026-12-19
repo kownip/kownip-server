@@ -115,7 +115,7 @@ test.each([true, false])('the phone top bar has no Downloads button (acquisition
 
 /* The Library settings button: on the Library page's title row; the rail's Library item unfolds its tabs. */
 
-test('choosing a tab in the side rail keeps the page tab strip, so its capsule slides to the tab', async () => {
+test('choosing a tab in the side rail keeps the page tab strip, so its glass fades to the tab', async () => {
   for (const [path, item, target] of [
     ['/download/history', 'Downloads', 'Blocklist'],
     ['/library/settings/defaults', 'Library', 'Naming'],

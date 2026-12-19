@@ -1,12 +1,9 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { placeOn, scrollBehavior, useMagnifier } from '@kow/shared'
+import { scrollBehavior } from '@kow/shared'
 import './LineTabs.css'
 
 /** `count`: a number after the label while it is above zero (the open warnings of a downloader), as the shared Tabs show it. */
 export interface LineTab { id: string; label: string; count?: number }
-
-/** Dragging across the bar with a mouse scrubs the magnifier (see useMagnifier). */
-const SLOP = 4
 
 /** The width of the fade at an edge that hides tabs (--space-lg in LineTabs.css). */
 const FADE = 24
@@ -19,8 +16,6 @@ export const lineTabIds = (prefix: string, id: string) => ({ tab: `${prefix}-tab
     They are not the capsule tabs of a settings page, so the page does not read as settings.
     - Arrows, Home and End move the focus and do not choose (manual activation, as in the shared Tabs); Enter or Space
       chooses.
-    - Press and drag across the bar with a mouse and the line becomes the magnifier's lens (useMagnifier); letting go
-      chooses the tab under it.
     - When the tabs do not fit, the bar scrolls sideways, the edges that hide tabs fade out, and the open tab is kept
       in view. */
 export function LineTabs({ label, prefix, tabs, value, onChange, end }: {
@@ -35,23 +30,8 @@ export function LineTabs({ label, prefix, tabs, value, onChange, end }: {
   end?: ReactNode
 }) {
   const bar = useRef<HTMLDivElement>(null)
-  const place = useRef<() => void>(() => undefined)
-  const tabEls = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]'))
-  const magnifier = useMagnifier(bar, {
-    items: tabEls,
-    prefix: 'lt',
-    stretchMax: 0.1,
-    current: (el) => el.querySelector<HTMLElement>('[aria-selected="true"]') ?? undefined,
-    gesture: (event) => (event.pointerType === 'touch' ? null : { vertical: false, slop: SLOP }),
-    onPick: (tab) => {
-      if (tab.dataset.tab && tab.dataset.tab !== value) onChange(tab.dataset.tab)
-      else place.current()
-    },
-    onCancel: () => place.current(),
-  })
 
-  // The line rests under the open tab. It is measured, so it follows fonts and resizes; the first placement does not
-  // slide. The edges that hide tabs are marked for the fade, and the open tab is scrolled into view.
+  // The edges that hide tabs are marked for the fade, and the open tab is scrolled into view.
   useLayoutEffect(() => {
     const el = bar.current
     if (!el) return
@@ -61,24 +41,16 @@ export function LineTabs({ label, prefix, tabs, value, onChange, end }: {
       el.toggleAttribute('data-edge-start', start)
       el.toggleAttribute('data-edge-end', end)
     }
-    place.current = () => {
-      const tab = el.querySelector<HTMLElement>('[aria-selected="true"]')
-      if (!tab || el.hasAttribute('data-scrub')) return
-      placeOn(el, 'lt', tab)
-      edges()
-    }
-    place.current()
+    edges()
     const tab = el.querySelector<HTMLElement>('[aria-selected="true"]')
     if (tab && (tab.offsetLeft < el.scrollLeft + FADE || tab.offsetLeft + tab.offsetWidth > el.scrollLeft + el.clientWidth - FADE)) {
       el.scrollTo?.({ left: tab.offsetLeft - (el.clientWidth - tab.offsetWidth) / 2, behavior: scrollBehavior() })
     }
-    const ready = requestAnimationFrame(() => el.setAttribute('data-ready', ''))
     el.addEventListener('scroll', edges, { passive: true })
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => place.current())
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(edges)
     observer?.observe(el)
-    void document.fonts?.ready.then(() => place.current())
+    void document.fonts?.ready.then(edges)
     return () => {
-      cancelAnimationFrame(ready)
       el.removeEventListener('scroll', edges)
       observer?.disconnect()
     }
@@ -94,7 +66,7 @@ export function LineTabs({ label, prefix, tabs, value, onChange, end }: {
   }
 
   const strip = (
-    <div className="line-tabs" role="tablist" aria-label={label} ref={bar} {...magnifier}>
+    <div className="line-tabs" role="tablist" aria-label={label} ref={bar}>
       {tabs.map((tab) => {
         const ids = lineTabIds(prefix, tab.id)
         return (
@@ -115,10 +87,9 @@ export function LineTabs({ label, prefix, tabs, value, onChange, end }: {
           </button>
         )
       })}
-      <span className="line-tabs-mark" aria-hidden="true" />
     </div>
   )
   // A page that passes `end` always gets the row, even while its control is not there yet, so the bar is not drawn
-  // again (and its line does not jump) when the control appears.
+  // again when the control appears.
   return end !== undefined ? <div className="line-tabs-row">{strip}<div className="line-tabs-end">{end}</div></div> : strip
 }

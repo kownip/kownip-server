@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { BackIcon, MoreGroup, WatchPartyIcon, PlayIcon, SettingGroup, SettingRow, SettingStepperRow, SettingSwitchRow, SettingValueRow, SyncIcon, TextInput, isCommitEnter } from '@kow/shared'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { MoreGroup, WatchPartyIcon, PlayIcon, SettingGroup, SettingRow, SettingStepperRow, SettingSwitchRow, SettingValueRow, SyncIcon, TextInput, isCommitEnter } from '@kow/shared'
 import { isHostLike, findMe } from '../roster'
 import type { Settings } from '../protocol'
 import { useWatchParty } from '../useWatchParty'
@@ -158,7 +158,7 @@ export function useSettingsTabs(): readonly SectionTab[] {
   return editableSettingsTabs(!!watchParty?.room && isHostLike(watchParty.room, findMe(watchParty.members, watchParty.memberId)))
 }
 
-/** Room Settings on a phone, laid out as More: a row for each section that opens its page, then Leave Room. `done` runs after
+/** Room Settings in the phone drawer, the player's dropdown and the phone page, laid out as More: a row for each section that opens its page, then Leave Room. `done` runs after
     the person leaves or ends the room. */
 export function SettingsList({ onPick, done }: { onPick: (section: SettingsSection) => void; done: () => void }) {
   return (
@@ -170,60 +170,5 @@ export function SettingsList({ onPick, done }: { onPick: (section: SettingsSecti
       }} />
       <LeaveRoom form="row" done={done} />
     </div>
-  )
-}
-
-/** Rail-tabbed settings panel of the player's menu on a wide window, matching its PlaybackMenu: left icon rail selects a section, body scrolls its settings. */
-export function SettingsView({ onBack }: { onBack: () => void }) {
-  const [tab, setTab] = useState<SettingsSection>('room')
-  const rail = useRef<HTMLDivElement>(null)
-  const tabs = useSettingsTabs()
-  const active = tabs.find((t) => t.id === tab) ?? tabs[0]!
-
-  const onRailKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-    event.preventDefault()
-    const idx = tabs.findIndex((t) => t.id === active.id)
-    const step = event.key === 'ArrowDown' ? 1 : -1
-    const next = tabs[(idx + step + tabs.length) % tabs.length]!
-    setTab(next.id)
-    rail.current?.querySelector<HTMLButtonElement>(`.wp-set-tab[data-tab="${next.id}"]`)?.focus()
-  }
-
-  return (
-    <section className="wp-set-panel" aria-label="Room Settings">
-      <div className="wp-set-rail">
-        <button type="button" className="wp-set-tab wp-set-back" aria-label="Back" title="Back" onClick={onBack}>
-          <BackIcon />
-        </button>
-        <span className="wp-set-rule" aria-hidden="true" />
-        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- focus lives on the tab buttons inside the rail */}
-        <div ref={rail} className="wp-set-tabs" role="tablist" aria-orientation="vertical" aria-label="Room Settings sections" onKeyDown={onRailKeyDown}>
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              data-tab={item.id}
-              className="wp-set-tab"
-              aria-selected={active.id === item.id}
-              aria-label={item.label}
-              title={item.label}
-              onClick={() => setTab(item.id)}
-            >
-              {item.icon}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="wp-set-body" role="tabpanel" aria-label={active.label}>
-        <div className="wp-set-head">
-          <span className="wp-set-title">{active.label}</span>
-        </div>
-        <div className="wp-set-scroll">
-          <SettingsFields section={active.id} />
-        </div>
-      </div>
-    </section>
   )
 }

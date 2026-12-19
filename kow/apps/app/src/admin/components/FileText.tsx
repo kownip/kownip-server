@@ -47,9 +47,11 @@ export function ExportText({ title, note, text, name, fileName, waiting, onClose
 }
 
 /** Text to paste, or a file to choose. Continue, or a chosen file, gives the text to `onRead`. */
-export function ImportText({ title, note, text, maxBytes, tooLarge, error, reading = false, blocked = false, children, onText, onError, onRead, onClose }: {
+export function ImportText({ title, note, example, text, maxBytes, tooLarge, error, reading = false, blocked = false, children, onText, onError, onRead, onClose }: {
   title: string
   note: ReactNode
+  /** What such a file looks like. It shows in the empty box until the box has focus. */
+  example: string
   text: string
   /** The largest file it opens, and what it says about a larger one. */
   maxBytes: number
@@ -92,7 +94,7 @@ export function ImportText({ title, note, text, maxBytes, tooLarge, error, readi
         <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="File to import"
           onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = '' }} />
         <label className="sr" htmlFor={textId}>File as JSON</label>
-        <textarea id={textId} className="kow-input rule-json" value={text} rows={16} spellCheck={false} data-autofocus="" aria-invalid={error ? true : undefined}
+        <textarea id={textId} className="kow-input rule-json" value={text} rows={16} spellCheck={false} placeholder={example} aria-invalid={error ? true : undefined}
           onChange={(e) => onText(e.target.value)} />
         {children}
         {error && <p className="form-error" role="alert">{error}</p>}
