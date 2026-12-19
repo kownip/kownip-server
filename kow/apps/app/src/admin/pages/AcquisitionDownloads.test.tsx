@@ -692,7 +692,7 @@ describe('the Requests page', () => {
     expect(added.querySelector('img')!.getAttribute('src')).toMatch(/\/images\/requests\/r4\/poster\?w=640$/) // 110px
   })
 
-  test('the request table links a title that a library holds to its page; one that no library holds is text', async () => {
+  test('the request table links a title that a library holds to its page; one that no library holds opens its card', async () => {
     useServer([
       { id: 'r2', title: 'Ashfall', state: 'wanted', title_id: 'm2' },
       { id: 'r3', title: 'Quay', state: 'wanted' },
@@ -701,8 +701,33 @@ describe('the Requests page', () => {
     const table = await screen.findByRole('table', { name: 'In progress' })
     expect(await within(table).findByRole('link', { name: 'Ashfall (2021)' })).toHaveAttribute('href', '/title/m2')
     expect(within(table).queryByRole('link', { name: 'Quay (2021)' })).toBeNull()
-    expect(within(table).getByText('Quay (2021)')).toBeTruthy()
+    const title = within(table).getByRole('button', { name: 'Quay (2021)' })
     expect(server.calls.filter((c) => c.path.startsWith('/api/v1/metadata/'))).toEqual([])
+    fireEvent.click(title)
+    expect(await screen.findByRole('dialog', { name: 'Quay' })).toBeInTheDocument()
+  })
+
+  test('every section opens a title: its page when a library holds it, else its card', async () => {
+    useServer([
+      { id: 'r2', title: 'Ashfall', state: 'wanted', title_id: 'm2' },
+      { id: 'r3', title: 'Quay', state: 'pending' },
+      { id: 'r4', title: 'Harbor', state: 'available', title_id: 'm4', updated_at: at(1) },
+      { id: 'r5', title: 'Pier', state: 'available', updated_at: at(2) },
+      { id: 'r6', title: 'Paths', state: 'cancelled', reason: 'the film was deleted' },
+    ], true)
+    renderPage('/requests')
+    expect(within(await section('In progress')).getByRole('link', { name: 'Ashfall' })).toHaveAttribute('href', '/title/m2')
+    const added = within(await section('Recently added'))
+    expect(added.getByRole('link', { name: /Harbor/ })).toHaveAttribute('href', '/title/m4')
+    const cards = [within(await section('Waiting for approval')).getByRole('button', { name: 'Quay' }), added.getByRole('button', { name: /Pier/ })]
+    fireEvent.click(screen.getByRole('button', { name: 'Show closed requests' }))
+    cards.push(screen.getByRole('button', { name: 'Paths (2021)' }))
+    for (const [i, name] of ['Quay', 'Pier', 'Paths'].entries()) {
+      fireEvent.click(cards[i]!)
+      const card = await screen.findByRole('dialog', { name })
+      fireEvent.click(within(card).getByRole('button', { name: 'Close' }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name })).toBeNull())
+    }
   })
 
   test('nothing waiting while a request is in progress: Waiting is one quiet line', async () => {

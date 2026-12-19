@@ -8,26 +8,46 @@ html:has(.pl[data-mode="full"]) body { overflow: hidden; overscroll-behavior: no
 .pl { position: fixed; z-index: 60; background: var(--ground); color: var(--text); overflow: hidden; outline: none; user-select: none; }
 .pl[data-mode="full"] { inset: 0; cursor: default; overscroll-behavior: none; touch-action: none; animation: pl-open var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); }
 @keyframes pl-open { from { opacity: 0; transform: scale(.985); } }
-.pl[data-mode="full"]:not([data-up]) { cursor: none; }
+.pl:not([data-mode="mini"]):not([data-up]) { cursor: none; }
 .pl[data-mode="mini"] {
   right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
   width: min(340px, calc(100vw - 32px)); aspect-ratio: 16 / 9; border-radius: var(--radius-panel); box-shadow: var(--shadow-float);
   animation: pl-in var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); container-type: inline-size; cursor: grab; touch-action: none;
 }
 /* On the stage: docked over the Watch Party page's screen (stage.tsx). useStageBox keeps --stage-* on the slot's box; the top bar
-   covers the part of the picture that scrolls under it (--stage-clip). Fullscreen is the browser's own, for the whole card. */
+   covers the part of the picture that scrolls under it (--stage-clip). Its controls are the full player's, closer to the edges. */
 .pl[data-mode="stage"] {
   left: var(--stage-x, 0px); top: var(--stage-y, 0px); width: var(--stage-w, 0px); height: var(--stage-h, 0px); z-index: 2;
   border-radius: var(--radius-panel); clip-path: inset(var(--stage-clip, 0px) 0 0 0 round var(--radius-panel)); container-type: inline-size;
   animation: pl-in var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); --pl-big: 64px;
 }
+/* Full screen opens the player page: for a frame or two on the way in, and on the way out, the stage is the full screen. */
 .pl[data-mode="stage"]:fullscreen { border-radius: 0; clip-path: none; }
-.pl[data-mode="stage"] .pl-video { cursor: pointer; }
-.pl[data-mode="stage"] .pl-fade { opacity: 1; }
+/* The page scrolls under a finger here, so only the browser's own double-tap zoom is off: two taps seek. */
+.pl[data-mode="stage"] .pl-video { touch-action: manipulation; }
+.pl[data-mode="stage"] .pl-head { top: 16px; left: 16px; right: 16px; }
 .pl[data-mode="stage"] .pl-foot { padding: 8px 16px 12px; }
 .pl[data-mode="stage"] .pl-times { margin-bottom: 6px; }
+/* A small stage (a tablet held upright): the middle and the bottom controls shrink, so that they stay apart. */
+@container (max-width: 560px) {
+  .pl[data-mode="stage"] :is(.pl-mid, .pl-load) { --pl-big: 48px; }
+  .pl[data-mode="stage"] .pl-mid > :not(.pl-big) { width: 38px; height: 38px; }
+  .pl[data-mode="stage"] .pl-foot { padding-block: 4px 8px; }
+  .pl[data-mode="stage"] .pl-tools .pl-btn { height: 34px; min-width: 34px; }
+  .pl[data-mode="stage"] .pl-tools .pl-btn:not(.pl-text) { width: 34px; }
+  .pl[data-mode="stage"] .pl-times { margin-bottom: 2px; }
+}
+@container (max-width: 440px) {
+  .pl[data-mode="stage"] :is(.pl-mid, .pl-load) { --pl-big: 44px; }
+  .pl[data-mode="stage"] .pl-times { display: none; }
+}
+/* The room's Up Next countdown has its own Play: where it would meet the middle controls, it takes their place. */
+@container (max-width: 680px) {
+  .pl[data-mode="stage"]:has(.pl-upnext) .pl-mid { visibility: hidden; }
+}
 /* The room's Up Next countdown sits over the stage's bottom right, above its controls. */
 .pl[data-mode="stage"] .pl-upnext { right: var(--space-md); bottom: 112px; }
+.pl[data-mode="stage"]:not([data-up]) .pl-upnext { translate: 0 calc(112px - var(--space-md)); }
 @keyframes pl-in { from { opacity: 0; transform: translateY(12px) scale(.96); } }
 
 .pl-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--ground);  transition: opacity var(--dur-base) var(--ease-out); }
@@ -36,7 +56,7 @@ html:has(.pl[data-mode="full"]) body { overflow: hidden; overscroll-behavior: no
 .pl-pgs { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .pl[data-boot] .pl-pgs { opacity: 0; }
 .pl[data-mode="full"] .pl-video { touch-action: none; }
-.pl[data-mode="full"] :is(.pm-scroll, .pl-debug-scroll, .wp-glass, .wp-set-scroll, .wp-list, .wp-people, .preview-body, .drawer-body) { touch-action: pan-y; }
+.pl[data-mode="full"] :is(.pm-scroll, .pl-debug-scroll, .wp-glass, .wp-list, .wp-people, .preview-body, .drawer-body) { touch-action: pan-y; }
 .pl[data-mode="full"] .pl-vol input { touch-action: pan-x; }
 .pl[data-mode="mini"] .pl-video { cursor: inherit; }
 
@@ -69,22 +89,22 @@ html:has(.pl[data-mode="full"]) body { overflow: hidden; overscroll-behavior: no
 .pl-text { width: auto; min-width: 40px; padding: 0 12px; font-variant-numeric: tabular-nums; }
 .pl-btn:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 3px; }
 
-/* ---- full window ---- */
+/* ---- full window and stage ---- */
 .pl-fade { position: absolute; left: 0; right: 0; height: 32%; pointer-events: none; opacity: 0; transition: opacity var(--dur-base) var(--ease-soft); }
 .pl-top { top: 0; background: linear-gradient(color-mix(in srgb, var(--ground) 65%, transparent), transparent); }
 .pl-bottom { bottom: 0; background: linear-gradient(transparent, color-mix(in srgb, var(--ground) 72%, transparent)); }
 .pl[data-up] .pl-fade { opacity: 1; }
-.pl[data-mode="full"]:not([data-up]) :is(.pl-head, .pl-mid, .pl-foot) { --pl-shown: 0; pointer-events: none; }
+.pl:not([data-mode="mini"]):not([data-up]) :is(.pl-head, .pl-mid, .pl-foot) { --pl-shown: 0; pointer-events: none; }
 /* Hidden controls take no taps either (their buttons set pointer-events back on): a tap on the picture then reaches the
    video, which shows the controls on a touch screen instead of pressing an unseen button. */
-.pl[data-mode="full"]:not([data-up]) :is(.pl-head, .pl-mid, .pl-foot) * { pointer-events: none; }
+.pl:not([data-mode="mini"]):not([data-up]) :is(.pl-head, .pl-mid, .pl-foot) * { pointer-events: none; }
 /* Before the first picture the centre buttons have nothing to control, and the title card sits where they are. */
 .pl[data-boot]:not([data-pour]) .pl-mid { pointer-events: none; }
 /* The loading screen keeps the top and bottom controls: the viewer can leave a stream that never starts, or choose another
    one. An open menu keeps them until it closes. The title is already on the screen. */
-.pl[data-mode="full"][data-boot]:not([data-pour]) :is(.pl-head, .pl-foot),
-.pl[data-mode="full"]:has(.pl-head [aria-expanded="true"]) .pl-head,
-.pl[data-mode="full"]:has(.pl-foot [aria-expanded="true"]) .pl-foot { --pl-shown: 1; pointer-events: auto; }
+.pl:not([data-mode="mini"])[data-boot]:not([data-pour]) :is(.pl-head, .pl-foot),
+.pl:not([data-mode="mini"]):has(.pl-head [aria-expanded="true"]) .pl-head,
+.pl:not([data-mode="mini"]):has(.pl-foot [aria-expanded="true"]) .pl-foot { --pl-shown: 1; pointer-events: auto; }
 .pl[data-mode="full"][data-boot]:not([data-pour]) .pl-toast { opacity: 1; }
 .pl[data-mode="full"][data-boot]:not([data-pour]) .pl-name { visibility: hidden; }
 .pl-mid > .pl-btn[data-material="control"] { transition: --pl-scrim var(--dur-slow) var(--ease-soft), transform var(--dur-base) var(--ease-overshoot), opacity var(--dur-base) var(--ease-out), scale var(--dur-base) var(--ease-overshoot); }
@@ -227,10 +247,10 @@ html[data-reduced-motion] .pl-ring:not([data-closing]) .pl-ring-arc { stroke-das
 .pl-corner-line { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--text) 25%, transparent); }
 .pl-corner-line i { display: block; height: 100%; width: var(--played); background: var(--text); }
 
-/* The controls keep their physical size at any browser zoom, and in the full player they grow with the window
-   (useZoomCompensation in host/hooks.ts). */
+/* The controls keep their physical size at any browser zoom. In the full player they grow with the window, and on
+   the stage with the stage (useZoomCompensation in host/hooks.ts). */
 .pl { --pl-ui: var(--pl-zoom, 1); }
-.pl[data-mode="full"] { --pl-ui: calc(var(--pl-zoom, 1) * var(--pl-window, 1)); }
+.pl:not([data-mode="mini"]) { --pl-ui: calc(var(--pl-zoom, 1) * var(--pl-window, 1)); }
 .pl-head, .pl-mid, .pl-foot, .pl-toast, .pl-side-hop, .pl-debug, .pl-hud, .pl-error-card, .pm-panel { zoom: var(--pl-ui, 1); }
 /* The keyboard shortcuts sheet keeps its place on the screen; its contents grow. */
 .pl-keys > * { zoom: var(--pl-ui, 1); }
@@ -305,7 +325,7 @@ html[data-reduced-motion] .pl-ring:not([data-closing]) .pl-ring-arc { stroke-das
 
 /* Hiding the controls: the centre buttons shrink and turn away as they fade, and coming back they pop up again through the
    buttons' own overshoot. */
-.pl[data-mode="full"]:not([data-up]) .pl-mid > .pl-btn { opacity: 0; transform: scale(.6) rotate(-30deg); transition: --pl-scrim var(--dur-slow) var(--ease-soft), transform var(--dur-base) var(--ease-in-out), opacity var(--dur-base) var(--ease-in-out), scale var(--dur-base) var(--ease-overshoot); }
+.pl:not([data-mode="mini"]):not([data-up]) .pl-mid > .pl-btn { opacity: 0; transform: scale(.6) rotate(-30deg); transition: --pl-scrim var(--dur-slow) var(--ease-soft), transform var(--dur-base) var(--ease-in-out), opacity var(--dur-base) var(--ease-in-out), scale var(--dur-base) var(--ease-overshoot); }
 
 /* Hovering a button swells it with a bounce. */
 @media (hover: hover) {

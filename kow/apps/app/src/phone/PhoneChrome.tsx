@@ -2,9 +2,10 @@
 // buttons at the right) and the bottom tab bar (Home, Library, Calendar while it is on, and Watch Party while it is on and placed in the bottom bar). More opens from the avatar in the top bar. Home, a title, More and the Shell pages (Library, Search, Preferences) all use it.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { BrowseIcon, CalendarIcon, HomeIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, placeOn, usePhoneLayout, slideTo, useHideOnScroll, useMagnifier, scrollBehavior } from '@kow/shared'
+import { BrowseIcon, CalendarIcon, HomeIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, usePhoneLayout, slideTo, useHideOnScroll, usePressSpring, scrollBehavior } from '@kow/shared'
 import { useCalendarEnabled } from '../calendar/settings'
 import { useWatchPartyEnabled, useWatchPartyPlace } from '../watch-party/enabled'
+import { useArrival } from '../useArrival'
 import { useWatchParty } from '../watch-party/useWatchParty'
 import { PhoneAccount } from './PhoneAccount'
 import { PhoneWatchPartyButton } from './PhoneWatchParty'
@@ -49,22 +50,22 @@ function scrollToTop() {
   target.scrollTo?.({ top: 0, behavior: scrollBehavior() })
 }
 
-const HOLD_MS = 200
-const SLOP = 8
-
 /** The bottom tab bar: Home, Library, and Calendar and Watch Party while they are on. It is the settings pages' phone tab bar (the Shell's side rail CSS): a floating
-    rounded bar with the current tab in one sliding capsule; press and hold, or drag along it, to scrub with the magnifier. */
+    rounded bar in which the current tab has a glass. */
 export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const bar = useRef<HTMLElement>(null)
   const current = currentTab(pathname)
+  const arrived = useArrival('phone tabs', current)
   const [calendarOn] = useCalendarEnabled()
   const enabled = useWatchPartyEnabled()
   const placement = useWatchPartyPlace()
   const watchPartyOn = enabled && placement === 'bottom'
   const inRoom = !!useWatchParty()?.room
   const tabs = [...TABS, ...(calendarOn ? [CALENDAR_TAB] : []), ...(watchPartyOn ? [WATCH_PARTY_TAB] : [])]
+
+  const nav = useRef<HTMLElement>(null)
+  usePressSpring(nav, (el) => el.dataset.to, 'a[data-to]')
 
   // The mini player and the toasts read this mark to sit above the strip.
   useLayoutEffect(() => {
@@ -78,47 +79,10 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
     void slideTo(navigate, to, 'fade')
   }
 
-  const links = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLAnchorElement>('a[data-to]'))
-  const place = useRef<() => void>(() => undefined)
-  const magnifier = useMagnifier(bar, {
-    items: links,
-    prefix: 'pill',
-    stretchMax: 0.12,
-    current: (el) => links(el).find((a) => a.getAttribute('aria-current') === 'page'),
-    gesture: (event) => (event.pointerType === 'mouse' ? null : { vertical: false, slop: SLOP, hold: HOLD_MS }),
-    onPick: (tab) => {
-      const to = tab.dataset.to
-      if (to && to !== pathname) go(to)
-      else place.current()
-    },
-    onCancel: () => place.current(),
-  })
-
-  useLayoutEffect(() => {
-    const el = bar.current
-    if (!el) return
-    const rest = () => {
-      if (el.hasAttribute('data-scrub')) return
-      const link = links(el).find((a) => a.getAttribute('aria-current') === 'page')
-      if (!link) { el.style.setProperty('--pill-on', '0'); return }
-      placeOn(el, 'pill', link)
-      el.style.setProperty('--pill-on', '1')
-    }
-    place.current = rest
-    rest()
-    // The first placement does not slide in; later ones do.
-    const frame = requestAnimationFrame(() => el.setAttribute('data-ready', ''))
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(rest)
-    observer?.observe(el)
-    void document.fonts?.ready.then(rest)
-    return () => { cancelAnimationFrame(frame); observer?.disconnect() }
-  }, [pathname, calendarOn, watchPartyOn])
-
   // The same bar as the settings pages: the Shell's phone side rail (Shell.css), in a `.ph-rail` box.
   return (
     <div className="ph-rail" data-hidden={hidden || undefined}>
-      <nav ref={bar} className="side-rail" aria-label="Main" data-material="side-rail" {...magnifier}>
-        <span className="side-rail-pill" aria-hidden="true" />
+      <nav ref={nav} className="side-rail" aria-label="Main" data-material="side-rail" data-arrived={arrived || undefined} onDragStart={(event) => event.preventDefault()}>
         <ul className="side-rail-list">
           {tabs.map((tab) => (
             <li key={tab.key}>
@@ -126,7 +90,6 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey) return
                   event.preventDefault()
-                  if (current !== tab.key && bar.current) placeOn(bar.current, 'pill', event.currentTarget)
                   go(tab.to)
                 }}>
                 {tab.icon}

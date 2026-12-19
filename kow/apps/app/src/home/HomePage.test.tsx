@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { titlePeek } from '../title/transition'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router'
@@ -662,6 +663,18 @@ test('at phone width the title page has no hero: a header, then the season chips
   const sheet = screen.getByRole('dialog', { name: 'Ashfall Tapes' })
   expect(within(sheet).getByRole('button', { name: 'Close' })).toBeInTheDocument()
   expect(shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/, hidden: true })).toBeInTheDocument()
+})
+
+test('at phone width a Continue watching tap opens the title sheet and the episode sheet over it, once', async () => {
+  phoneWidth()
+  const shelf = await home()
+  fireEvent.click(await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Ashfall Tapes/ })))
+  const episode = await screen.findByRole('dialog', { name: 'S2 · E4' })
+  expect(screen.getByRole('dialog', { name: 'Ashfall Tapes', hidden: true })).toBeInTheDocument()
+  fireEvent.click(within(episode).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'S2 · E4' })).toBeNull())
+  expect(screen.getByRole('dialog', { name: 'Ashfall Tapes' })).toBeInTheDocument()
+  expect(titlePeek('t1')?.episode).toBeUndefined() // coming back to the title does not ask for it again
 })
 
 test('a title moss refuses to delete comes back, with a toast', async () => {

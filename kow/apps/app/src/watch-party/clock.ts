@@ -1,4 +1,6 @@
-// Estimates the offset between the client clock and the moss clock.
+// Estimates the offset between the client clock and the moss clock. The first READY_SAMPLES pings follow each other with
+// no pause (socket.ts), so a new member is ready within some round trips. As many again, a second apart, then find a
+// faster round trip if the first ones met a busy network (the page loads at the same time).
 
 const KEEP = 8
 const READY_SAMPLES = 5
@@ -33,7 +35,7 @@ export class Clock {
     if (this.samples.length > KEEP) this.samples.shift()
     const prev = this.best
     this.best = this.samples.reduce((a, b) => (b.delay < a.delay ? b : a))
-    if (this.fastLeft > 0) this.fastLeft -= 1
+    if (wasReady && this.fastLeft > 0) this.fastLeft -= 1
     if (wasReady && prev && Math.abs(this.best.offset - prev.offset) > JUMP_MS) {
       this.fastLeft = READY_SAMPLES
     }

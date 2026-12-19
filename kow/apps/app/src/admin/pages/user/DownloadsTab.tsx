@@ -71,7 +71,7 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
   const columns = useMemo<DataTableColumn<TitleRequest, RequestColumn>[]>(() => [
     {
       id: 'title', header: 'Title', hideable: false, minWidth: 180,
-      render: (r) => <RequestTitleLink r={r} className="ins-link" />,
+      render: (r) => <RequestTitleLink r={r} />,
       cellTitle: requestTitle,
       sortValue: (r) => (r.title ?? r.metadata_id).toLowerCase(),
     },

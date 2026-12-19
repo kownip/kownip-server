@@ -48,9 +48,9 @@ export function MorePage() {
   const name = user ? user.display_name || user.username : 'Account'
   const groups = moreGroups({
     admin,
-    // The tab bar does not change inside More (its lists and their pages), so these moves do not animate.
-    openPreferences: () => void navigate(MORE_PREFERENCES),
-    openSystem: () => void navigate(MORE_SYSTEM),
+    // Each step in comes from the right and each step back leaves to the right, as More itself does.
+    openPreferences: () => revealFrom(navigate, MORE_PREFERENCES, 'open'),
+    openSystem: () => revealFrom(navigate, MORE_SYSTEM, 'open'),
     // As the account menu does: no question first.
     signOut: leave.signOut,
     signingOut: leave.busy,
@@ -75,13 +75,13 @@ export function MorePreferencesPage() {
   const phone = usePhoneLayout()
   const navigate = useNavigate()
   if (!phone) return <Navigate to="/preferences" replace />
-  const back = () => void navigate('/more')
+  const back = () => revealFrom(navigate, '/more', 'close')
   return (
     <div className="mo">
       <WindowPhoneChrome onBack={back} />
       <main className="mo-main">
         <MoreScreen title="Preferences">
-          {preferenceGroups((to) => void navigate(to)).map((group) => <MoreGroup key={group.label} group={group} />)}
+          {preferenceGroups((to) => revealFrom(navigate, to, 'open')).map((group) => <MoreGroup key={group.label} group={group} />)}
         </MoreScreen>
       </main>
     </div>
@@ -97,13 +97,13 @@ export function MoreSystemPage() {
   const acquisition = useAcquisition()
   if (!phone) return <Navigate to="/admin/dashboard" replace />
   if (state.status === 'signedIn' && !state.user.is_admin) return <Navigate to="/more" replace />
-  const back = () => void navigate('/more')
+  const back = () => revealFrom(navigate, '/more', 'close')
   return (
     <div className="mo">
       <WindowPhoneChrome onBack={back} />
       <main className="mo-main">
         <MoreScreen title="System">
-          {systemGroups(acquisition, (to) => void loadAdmin().catch(() => undefined).then(() => navigate(to))).map((group) => <MoreGroup key={group.label} group={group} />)}
+          {systemGroups(acquisition, (to) => void loadAdmin().catch(() => undefined).then(() => revealFrom(navigate, to, 'open'))).map((group) => <MoreGroup key={group.label} group={group} />)}
         </MoreScreen>
       </main>
     </div>

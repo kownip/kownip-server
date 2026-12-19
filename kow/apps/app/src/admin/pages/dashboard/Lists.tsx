@@ -40,6 +40,7 @@ export function NowPlaying({ streams }: { streams: DashboardData['streams'] }) {
         </span>
         <Link className="dash-w-link" to="/insights">Insights <span aria-hidden="true">›</span></Link>
       </header>
+      {streams?.active === 0 && <p className="dash-idle">Each open stream shows here, with who watches and how it is sent.</p>}
       {items.length > 0 && (
         <ul className="dash-streams" aria-label="Open streams">
           {items.map((s) => (

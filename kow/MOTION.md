@@ -14,21 +14,22 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
    element. A new animation is still by default: let it fade instead when it shows something that
    arrives or leaves (see Reduced motion). Never write the `prefers-reduced-motion` media query.
 4. **Animate `transform`, `translate`, `scale`, `opacity` and colours.** Not `width`, `height`,
-   `top`, `left`, except where a component already does (grid columns in `AppShell`, pill width in
-   `Tabs` and the Watch Party header pill; the Home search panel eases its width, result height and poster size through registered custom properties).
+   `top`, `left`, except where a component already does (grid columns in `AppShell`, the width of the
+   `Tabs` bar when tabs come or go and of the Watch Party header pill; the Home search panel eases its width, result height and poster size through registered custom properties).
 5. Motion marks change: something arriving, leaving, moving or being toggled. Nothing animates at
    rest, except in two places. The swipe preview in Preferences (`SwipeDemo`) repeats in view, and has a pause button. The
-   widgets of the Dashboard wiggle in edit mode, which says that they can be moved (see Wiggle). Hover must not restyle, only expand (see `Magnifier`).
+   widgets of the Dashboard wiggle in edit mode, which says that they can be moved (see Wiggle). Hover must not restyle, only expand.
 
 ## Tokens
 
 | Token | Curve | Use for |
 |---|---|---|
 | `--ease-out` | `0.22, 1, 0.36, 1` | **Default.** Things arriving: drawers, pages, menus, fades in |
-| `--ease-in-out` | `0.32, 0.72, 0, 1` | Things travelling between two places: sliding pills, header hide/show, layout shifts |
+| `--ease-in-out` | `0.32, 0.72, 0, 1` | Things travelling between two places: a bar that changes its width, header hide/show, layout shifts |
 | `--ease-soft` | `0.33, 1, 0.68, 1` | Quiet changes: tooltips, hover colour, exits |
 | `--ease-overshoot` | `0.34, 1.56, 0.64, 1` | A small pop: toggles snapping on, a lock closing, badges appearing |
-| `--ease-elastic` | `0.32, 1.4, 0.5, 1` | Lively scale: magnifier lens, icon growth, press release |
+| `--ease-elastic` | `0.32, 1.4, 0.5, 1` | Lively scale: icon growth, press release |
+| `--ease-press` | `0.34, 1.8, 0.5, 1` | The release of a press that squeezes a whole button: the brand, the bottom tabs, the profile button |
 | `--ease-spring` | `linear()` spring | Rare hero moments that should visibly wobble. Max one per screen |
 
 | Token | Value | Use for |
@@ -36,12 +37,12 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
 | `--dur-fast` | 150ms | Colour, opacity, hover |
 | `--dur-stagger` | 30ms | The step between items that arrive one after another (a `transition-delay`, not a duration): the title actions row |
 | `--dur-base` | 220ms | Small movement, tooltips, toggles |
-| `--dur-slow` | 380ms | Pills and layout shifts that travel a distance |
+| `--dur-slow` | 380ms | Things that travel a distance, layout shifts |
 | `--dur-morph` | 700ms | A picture travelling between two layouts (a card growing into the title hero, and back), with `--ease-in-out` |
 | `--dur-swing` | 260ms | Half a swing of a widget that wiggles in edit mode, with `--ease-drift` |
 | `--dur-loop` | 1100ms | One turn of a loading indicator that repeats while something is awaited, with `--ease-in-out` so it surges and settles instead of spinning at one speed |
 | `--dur-loop-slow` | 1800ms | One pass of a slow sweep across a progress bar (the highlight on a running job), with `--ease-in-out` |
-| `--dur-instant` | 70ms | A hover box clearing before something else moves (the side rail, after a click on the tab under the pointer) |
+| `--dur-instant` | 70ms | An answer to a press, before anything else moves (the logo that is pressed in) |
 | `--stagger-step` | 120ms | The step between rows of a loading list that pulse one after another (a delay, written `calc(var(--stagger-step) * n)`) |
 | `--dur-wash` | 900ms | A colour change across the whole screen (the backdrop moving to a new scheme), with `--ease-soft` |
 
@@ -63,7 +64,9 @@ put a Bézier fallback on the line before it.
   in. It runs once, when the chart appears; new figures in a chart on screen do not move. The column under the pointer gets a
   wash behind it and keeps its colour.
 - A choice that makes the page render a lot (`ViewSwitch`): show the choice first and tell the page after that frame is
-  painted. The glide uses `transform` and `opacity` only, so the browser goes on with it while the page renders.
+  painted. The glass fades with `opacity` only, so the browser goes on with it while the page renders.
+- The chosen item of a bar (the side rail, tabs, a `Segmented`): each item has its own glass, and it fades in and out with
+  `--dur-base` and `--ease-soft`. No glass moves between items (see PAGES.md).
 - Turning a page of a table (`DataTable`): the new rows slide in from the side the page lies on; the pressed arrow is
   squeezed and its chevron pushed that way, and both spring back (`Pagination.css`).
 - Keep overshoot to roughly 10% past the target (scale 1 → 1.1 at most for UI). More reads as a toy.
@@ -88,7 +91,6 @@ layout. Do not write another spring, and do not add a library for one.
 |---|---|---|
 | `travel` | 0.42 s, 0.88 | A thing that makes room for another one (the widgets of the Dashboard) |
 | `settle` | 0.36 s, 0.8 | A thing that was let go |
-| `lens` | 0.46 s, 0.8 | The lens of a `Segmented`: it stretches toward the next option, then settles. A second tap or the end of a drag goes on from its place and speed |
 
 `glide(el, { from, speed, spring, frame })` lets an element glide to its place. To interrupt it, give what `glideAt(el)` says to the
 next `glide`: it goes on from where it is, as fast as it moves. Under reduced motion the element is in its place at once.

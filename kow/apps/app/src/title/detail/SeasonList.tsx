@@ -12,6 +12,7 @@ import { usePhoneLayout } from '../../phone/PhoneChrome'
 import { mainFile } from '../titleMore'
 import { setWatchedLabel } from '../watchedLabel'
 import { SegmentsDialog } from '../SegmentsDialog'
+import { dropPeekEpisode, titlePeek } from '../transition'
 import { type SwipeChoices } from '../SwipeRow'
 import { useSwipes, type SwipeSlot } from '../swipeActions'
 import { type Episode, type EpisodeListItem, type OwnedEpisode, type Play, type RowMonitor, type Season, type Series, episodeEyebrow, episodeKey, episodePlace, isOwned, seasonLabel } from './model'
@@ -118,7 +119,11 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   /** The row that a press (before its focus) found open: a click on it closes it again. */
   const pressed = useRef<{ key: string; openId?: string }>(undefined)
   const markWatched = useEpisodesWatched()
-  const [sheet, setSheet] = useState<EpisodeListItem>()
+  /** The episode whose sheet is open. An id is one that a Continue watching card asked for: its sheet opens once the list
+      holds the episode. */
+  const [sheet, setSheet] = useState<EpisodeListItem | string | undefined>(() => titlePeek(series.id)?.episode)
+  // The request is used once: coming back from the player opens the title alone.
+  useEffect(() => dropPeekEpisode(series.id), [series.id])
   const scroller = useRef<HTMLElement>(null)
   const stopFollowing = useRef<() => void>(() => {})
   const placed = useRef<number | undefined>(undefined)
@@ -270,6 +275,16 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     follow(el, row, () => Math.min(restTop(row), el.scrollHeight - el.clientHeight) - el.scrollTop, instant)
   }
 
+  // The header unfolds: the page is at its top again, so the list goes back to where it starts when the page opens.
+  const wasFolded = useRef(fillViewport)
+  useLayoutEffect(() => {
+    if (wasFolded.current && !fillViewport && !phone && scroller.current) {
+      const row = scroller.current.querySelector<HTMLElement>('.td-ep.is-sel')
+      scroller.current.scrollTop = row ? restTop(row) : 0
+    }
+    wasFolded.current = fillViewport
+  }, [fillViewport, phone])
+
   useEffect(() => { if (settled && current && season) onCurrent(current, season) }, [settled, current, season, onCurrent])
 
   useLayoutEffect(() => {
@@ -320,6 +335,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   const chooseSeason = (n: number) => {
     if (n === season.number) return
     setMarks(noMarks)
+    setSheet(undefined)
     setHeld(scroller.current?.offsetHeight ?? 0); setSeasonDirection(n < season.number ? -1 : 1); setChosen(n)
   }
   const markedItems = items.filter((e) => marked.has(episodeKey(e)))
@@ -341,7 +357,8 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     ...(ownedMarked.length ? [{ key: 'watched', label: setWatchedLabel(allWatched), icon: <CheckIcon />, onSelect: () => void markWatched(ownedMarked, !allWatched, progress) }] : []),
   ]
   // The sheet follows the list: an episode that arrives while its sheet is open turns into the owned one.
-  const sheetEp = sheet && ((guide.data?.items ?? []).find((e) => e.season_number === sheet.season_number && e.number === sheet.number) ?? sheet)
+  const opened = typeof sheet === 'string' ? (settled && focus?.id === sheet ? focused : undefined) : sheet
+  const sheetEp = opened && ((guide.data?.items ?? []).find((e) => e.season_number === opened.season_number && e.number === opened.number) ?? opened)
   return (
     <section className="td-list" aria-label="Episodes">
       <div className="td-lhead">

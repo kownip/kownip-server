@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { WatchPartyContext, type WatchParty } from './useWatchParty'
-import { MemberStrip, PlayerWatchParty, PromptQueue, StageUpNext } from './PlayerWatchParty'
+import { PlayerWatchParty, PromptQueue, StageUpNext } from './PlayerWatchParty'
 import { diffNotices, resolveJoinPrompt } from './roster'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expectWire, makeWatchParty, makeMember, makeRoom } from './testing'
@@ -83,16 +83,6 @@ test('waiting screen names who the room waits for; the host can resume now; hide
   cleanup()
   show(room({}, { phase: 'waiting', waiting_on: ['u1:d1'] }))
   expect(screen.queryByText(/waiting for you/i)).toBeNull()
-})
-
-test('member strip: four faces, the rest as +N, and marks in the label', () => {
-  const many = Array.from({ length: 7 }, (_, i) => makeMember({ id: `u${i}:d`, user_id: `u${i}`, name: `P${i}`, connected: i !== 1, stalled: i === 2 }))
-  render(<MemberStrip members={many} room={makeRoom()} />)
-  expect(screen.getAllByRole('listitem')).toHaveLength(5)
-  expect(screen.getByText('+3')).toBeTruthy()
-  expect(screen.getByText('P1, Offline')).toBeTruthy()
-  expect(screen.getByText('P2, Behind')).toBeTruthy()
-  expect(screen.getByText('P0')).toBeTruthy()
 })
 
 const snap = (members = [me, sam], r = {}) => ({ members, room: makeRoom({ rev: 1, phase: 'playing', ...r }) })

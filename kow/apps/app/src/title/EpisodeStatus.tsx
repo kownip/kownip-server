@@ -217,7 +217,12 @@ function summaryOf(a: EpisodeActivity, named: boolean): [title: string, sub: str
     it (or the action moss waits for: Search now, Approve), the labelled actions (More holds an administrator's
     searches), then a short summary. The pill and the summary open the status in a sheet of its own on top. An upgrade
     shows only the summary: Play has the place of the pill. */
-export function SheetAcquisition({ a, title, admin, actions, onChoose, searches = [] }: { a: EpisodeActivity; /** What the status is about. */ title: string; admin: boolean; actions: AcquisitionActions; onChoose?: () => void; searches?: MenuEntry[] }) {
+export function SheetAcquisition({ a, title, admin, actions, onChoose, searches = [], others }: {
+  a: EpisodeActivity; /** What the status is about. */ title: string; admin: boolean; actions: AcquisitionActions; onChoose?: () => void; searches?: MenuEntry[]
+  /** The title's own actions, in the same row after the download's. `links` go first in their More menu: the link to the
+      download or the job, when the row has no room for it. */
+  others?: (links: MenuEntry[]) => ReactNode
+}) {
   const { controls, onStatus, dialogs } = useEpisodeStatus({ a, admin, actions, onChoose, searches, title, phone: true })
   const navigate = useNavigate()
   const lead = controls.find((c) => c.lead)
@@ -238,7 +243,11 @@ export function SheetAcquisition({ a, title, admin, actions, onChoose, searches 
       <ChevronIcon className="acq-pchev" />
     </button>
   )
-  if (a.upgrading) return <>{summary}{dialogs}</>
+  if (a.upgrading && !others) return <>{summary}{dialogs}</>
+  const link = grab ? { label: 'Downloads', name: 'Open in Downloads', go: () => void navigate(grabDownloadsPath(grab.id)) }
+    : job ? { label: 'Job', name: 'View job', go: () => void navigate(jobPath(job)) } : undefined
+  // Five round buttons fit a phone: three of the download's and the title's two leave no room for the link.
+  const tucked = !!others && row.length >= 3
   return (
     <>
       <div className="acq-sheet-main">
@@ -246,12 +255,12 @@ export function SheetAcquisition({ a, title, admin, actions, onChoose, searches 
           ? <button type="button" className="btn acq-primary is-wide primary" onClick={lead.run}>{lead.icon}{lead.label}</button>
           : <StatusPill a={a} onOpen={onStatus} wide />}
       </div>
-      {(row.length > 0 || grab || job || more.length > 0) && (
-        <ActionRow label="Download actions">
+      {(row.length > 0 || link || more.length > 0 || others) && (
+        <ActionRow label={others ? 'Title actions' : 'Download actions'}>
           {row.map((c) => <LabelledAction key={c.key} label={c.short} name={c.label} icon={c.icon} onClick={c.run} />)}
-          {grab && <LabelledAction label="Downloads" name="Open in Downloads" icon={<ExternalIcon />} onClick={() => void navigate(grabDownloadsPath(grab.id))} />}
-          {job && <LabelledAction label="Job" name="View job" icon={<ExternalIcon />} onClick={() => void navigate(jobPath(job))} />}
+          {link && !tucked && <LabelledAction label={link.label} name={link.name} icon={<ExternalIcon />} onClick={link.go} />}
           {more.length > 0 && <LabelledMenu label="More" menuLabel="More for this episode" items={more} icon={<DotsIcon />} />}
+          {others?.(link && tucked ? [{ label: link.name, icon: <ExternalIcon />, onSelect: link.go }] : [])}
         </ActionRow>
       )}
       {summary}

@@ -323,3 +323,26 @@ async fn run_now_after_the_pass_ended_answers_with_a_job() {
     token.cancel();
     run.await.expect("join");
 }
+
+/// A settings check that runs while the job claims the folder must not take
+/// the job's own marker for another program's file.
+#[test]
+fn a_folder_the_export_is_claiming_is_claimable() {
+    let base = tempfile::tempdir().expect("tempdir");
+    for i in 0..500 {
+        let dir = base.path().join(i.to_string());
+        std::fs::create_dir(&dir).expect("folder");
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            let job = s.spawn(|| {
+                start.wait();
+                claim(&dir)
+            });
+            start.wait();
+            while !job.is_finished() {
+                check_claimable(&dir).expect("check during the claim");
+            }
+            job.join().expect("job").expect("claim");
+        });
+    }
+}

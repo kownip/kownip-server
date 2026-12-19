@@ -34,16 +34,21 @@
   .hm-brand .brand-name { display: none; }
   .hm-brand .brand-mark { display: block; }
 }
-.hm-nav-wrap { display: contents; }
+.hm-nav-wrap { justify-self: start; }
 /* The page fades to the ground as it scrolls up under the bar, so content never meets the bar's edge hard. */
 .hm::before { content: ''; position: fixed; inset: 0 0 auto 0; z-index: 10; height: calc(var(--bar-h) + var(--gap) * 2); background: linear-gradient(180deg, var(--ground) 45%, transparent); pointer-events: none; }
-.hm-nav { position: relative; justify-self: start; display: flex; align-items: center; gap: 6px; user-select: none; -webkit-user-select: none; }
+.hm-nav { position: relative; display: flex; align-items: center; gap: 6px; user-select: none; -webkit-user-select: none; }
 .hm-nav .hm-pop { display: flex; }
-/* No box round the items: one lit capsule rests under the current page and slides to it, as in the Settings tab bar. */
-.hm-nav-pill { position: absolute; top: 0; left: 0; width: var(--pill-w, 0); height: var(--pill-h, 0); border: 1px solid var(--mat-control-edge); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 var(--mat-control-edge); translate: var(--pill-x, 0) var(--pill-y, 0); opacity: var(--pill-on, 0); scale: 1; pointer-events: none; }
-:root[data-slide] .hm-nav-pill { view-transition-name: app-nav-pill; }
-::view-transition-group(app-nav-pill) { animation-duration: var(--dur-base); animation-timing-function: var(--ease-soft); }
-.hm-nav[data-ready] .hm-nav-pill { transition: translate var(--dur-slow) var(--ease-in-out), width var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), scale var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-soft), box-shadow var(--dur-base) var(--ease-soft); }
+/* Each item has its own glass under its icon, and only the chosen item's shows: the open search's, else the current page's. It
+   fades in and out, and takes the place of the item's hover box. */
+.hm-nav-btn { isolation: isolate; }
+.hm-nav-btn::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 1px solid var(--mat-control-edge); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 var(--mat-control-edge); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-soft); }
+.hm-nav .hm-nav-btn:is([aria-expanded='true'], .hm-nav:not(:has([aria-expanded='true'])) [aria-current='page']) {
+  background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  &::before { opacity: 1; }
+}
+/* The page has drawn a new bar (`useArrival`): the glass fades in there. */
+[data-arrived] .hm-nav-btn[aria-current='page']::before { animation: glass-in var(--dur-base) var(--ease-soft); --reduced-animation: var(--reduced-fade); } /* glass-in is in Shell.css */
 .hm-nav .hm-nav-btn { position: relative; width: auto; min-width: 44px; height: var(--control-height); margin: 0; padding: 0 14px; border-radius: var(--radius-control); font: inherit; font-size: var(--fs-sm); white-space: nowrap; transition: color var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic), background-color var(--dur-fast) var(--ease-soft); }
 .hm-nav-btn[aria-current="page"] .browse-icon-box, .hm-nav-btn[aria-expanded="true"] .browse-icon-box { fill: currentColor; }
 .hm-nav-btn[aria-current="page"] .browse-icon-play, .hm-nav-btn[aria-expanded="true"] .browse-icon-play { display: none; }
@@ -53,7 +58,7 @@
 :root[data-go-hints] .hm-go-hint { display: block; }
 :root[data-go-hints] .hm-nav-btn .tip { visibility: hidden; }
 :root:not([data-input-mode="keyboard"]) .hm-nav-btn:hover .tip, .hm-nav-btn:focus-visible:where([data-input-mode="keyboard"] *) .tip { opacity: 1; visibility: visible; }
-.hm-nav-btn[aria-expanded='true'] .tip, .hm-nav[data-scrub] .tip { visibility: hidden; }
+.hm-nav-btn[aria-expanded='true'] .tip { visibility: hidden; }
 .hm-nav-btn:hover, .hm-nav-btn[aria-expanded='true'], .hm-nav-btn[aria-current='page'] { color: var(--text); }
 .hm-tools { justify-self: end; display: flex; align-items: center; gap: var(--gap); }
 .hm-round { position: relative; background: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; color: var(--text); cursor: pointer; }
@@ -117,7 +122,7 @@ a.hm-item { text-decoration: none; }
 /* Enlarged, the list ends half way down a result (see LARGE_LIST), to show it scrolls, and its scrollbar is there only
    while it scrolls. */
 .hm-finder[data-large] .hm-results { scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color var(--dur-base) var(--ease-soft); }
-.hm-finder[data-large] .hm-results[data-scrolling] { scrollbar-color: var(--rule) transparent; }
+.hm-finder[data-large] .hm-results[data-scrolling] { scrollbar-color: var(--control) transparent; }
 .hm-lab { margin: 10px 4px 2px; color: var(--muted); font-size: var(--fs-xs); }
 .hm-lab span { margin-left: 4px; color: var(--faint); }
 .hm-hit { display: flex; align-items: center; gap: 12px; padding: 8px; border: 0; border-radius: var(--radius-item); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -223,8 +228,12 @@ button.hm-hit:hover, button.hm-hit:focus-visible:where([data-input-mode="keyboar
     .hm:not(.hm--embedded) .hm-main .hero-fill > .hero-picture { display: none; }
     .hm:not(.hm--embedded) .hm-main .hero-safari-layer { display: block; position: absolute; inset: 0; }
     .hm:not(.hm--embedded) .hm-main .hero-safari-layer.is-entering { animation: hero-in var(--dur-base) var(--ease-soft); --reduced-animation: var(--reduced-fade); }
+    /* The covered layer goes when the new one is fully in. The scroll dims each picture on its own, so a layer left there
+       would show through the dimmed one. */
+    .hm:not(.hm--embedded) .hm-main .hero-safari-layer:has(+ .hero-safari-layer.is-entering) { animation: hero-covered var(--dur-base) step-end forwards; --reduced-animation: hero-covered var(--dur-base) step-end forwards; }
   }
 }
+@keyframes hero-covered { to { visibility: hidden; } }
 /* The backdrop scrolls as the details modal's hero does (phone/backdropScroll.css): it lags the page and dims, and both
    end after a fixed --bd-h of scroll, so further down the page it simply scrolls with the rest. The art layers carry it
    (.hero-art, the leaves), since every layer above them has an animation of its own: the fill's slide and fade-in, the
@@ -360,12 +369,6 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
 .hm-sk-btn { width: 180px; height: var(--hero-btn-h); border-radius: var(--hero-radius); }
 .hm-sk-btn--details { width: 144px; }
 .hm-sk-btn--icon { width: var(--hero-btn-h); }
-
-/* Dragging along the strip with a mouse: the lit capsule becomes a lens (see NavStrip), placed per frame so it does
-   not ease, with each item magnified and tinted by --mag, as in the Settings tab bar. */
-.hm-nav[data-scrub] { cursor: grabbing; }
-.hm-nav[data-scrub] .hm-nav-pill { transition: none; transform: scale(var(--pill-sx, 1), var(--pill-sy, 1)); scale: 1.1 1.18; background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.4); -webkit-backdrop-filter: blur(1px) saturate(1.7) brightness(1.25); backdrop-filter: blur(1px) saturate(1.7) brightness(1.25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 2px 6px rgba(255, 255, 255, 0.35), inset 0 -2px 6px rgba(255, 255, 255, 0.16), 0 12px 26px -10px rgba(0, 0, 0, 0.65); } /* material-allow: the scrub lens, a lens over the bar, not a material role */
-.hm-nav[data-scrub] .hm-nav-btn { color: color-mix(in srgb, var(--accent) calc(var(--mag, 0) * 100%), var(--muted)); scale: calc(1 + var(--mag, 0) * 0.16); transition: none; }
 
 @media (max-width: 760px) {
   .hm { padding: 0 var(--gap) 96px; }

@@ -18,6 +18,8 @@ the header, the text and the rows also keep further from the window's edges.
   text and buttons are zoomed by a smaller scale, `--hero-scale` on the root: 60% of the card scale's growth, at most
   1.2 (1.12 at 1920x1080, 1.2 at 3440x1440).
 - `home-resize` after many fast resizes the page is the same as a fresh load at that size.
+- `home-nav-capsule` in a scaled header bar, only the button of the current page shows its glass, inside its own box. Run
+  it with `--webkit` too.
 
 ## How to get to it (user POV)
 

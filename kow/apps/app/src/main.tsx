@@ -4,6 +4,7 @@ import { animateHistory, ErrorBoundary, installInputModality, installKeyboardIns
 import { loadAdmin } from './adminChunk'
 import { App } from './App'
 import { installHeroScale } from './cardSize'
+import { fitInstalledViewport } from './phone/installedViewport'
 import { installStaleBuildReload } from './staleBuild'
 import './styles.css'
 
@@ -11,6 +12,7 @@ const root = document.getElementById('root')
 if (!root) throw new Error('missing #root')
 
 installStaleBuildReload()
+fitInstalledViewport()
 installSheen()
 installInputModality()
 installScheme()

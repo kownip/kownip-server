@@ -1,8 +1,7 @@
 /* Swatches (Swatches.tsx): round colour dots with a name under each, one column per option across the row, equal where
    the names fit, else as wide as each name. The dot's gradient reads its own `[data-swatch]` element's --logo stops
-   (schemes.css). The chosen dot has a neutral ring; while scrubbing, the ring follows the dot under the pointer and the
-   dots near it grow (`--mag`, from useMagnifier). */
-.kow-swatches { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); column-gap: 4px; width: 100%; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+   (schemes.css). The chosen dot has a neutral ring. */
+.kow-swatches { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); column-gap: 4px; width: 100%; user-select: none; -webkit-user-select: none; }
 .kow-swatches-option { display: grid; justify-items: center; gap: var(--space-2xs); min-width: 0; padding: 6px 0 4px; border: 0; border-radius: var(--radius-item); background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; transition: color var(--dur-fast) var(--ease-soft); }
 .kow-swatches-option:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 2px; }
 .kow-swatches-dot { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, var(--logo-1), var(--logo-2) 55%, var(--logo-3)); outline: 2px solid transparent; outline-offset: 3px; transition: outline-color var(--dur-fast) var(--ease-soft), scale var(--dur-base) var(--ease-elastic); }
@@ -10,7 +9,3 @@
 .kow-swatches-option[aria-checked='true'] { color: var(--text); font-weight: 600; }
 .kow-swatches-option[aria-checked='true'] .kow-swatches-dot { outline-color: var(--text); }
 .kow-swatches-option:active .kow-swatches-dot { scale: 0.92; }
-.kow-swatches[data-scrub] .kow-swatches-option { cursor: grabbing; }
-.kow-swatches[data-scrub] .kow-swatches-dot { scale: calc(1 + var(--mag, 0) * 0.18); transition: outline-color var(--dur-fast) var(--ease-soft); }
-.kow-swatches[data-scrub] .kow-swatches-option[aria-checked='true']:not([data-pick]) .kow-swatches-dot { outline-color: transparent; }
-.kow-swatches[data-scrub] .kow-swatches-option[data-pick] .kow-swatches-dot { outline-color: var(--text); }

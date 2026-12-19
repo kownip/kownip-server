@@ -29,8 +29,8 @@
 .side-rail-list li.gap { flex: none; height: 1px; width: 20px; margin: 10px auto; background: var(--glass-line); }
 .side-rail-list a { position: relative; display: grid; place-items: center; height: 44px; margin: 0 12px 0 var(--pad); border: 1px solid transparent; border-radius: var(--radius-chrome); color: var(--muted); transition: color var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic); }
 .side-rail-list a:hover { color: var(--text); background: var(--mat-chrome-live, var(--mat-control-fill)) var(--mat-chrome-solid, var(--mat-control-fallback)); -webkit-backdrop-filter: var(--mat-chrome-live, var(--mat-control-blur)) var(--mat-chrome-solid, none); backdrop-filter: var(--mat-chrome-live, var(--mat-control-blur)) var(--mat-chrome-solid, none); border-color: var(--mat-control-line); box-shadow: inset 0 1px 0 var(--mat-control-edge); } /* material-allow: control's lit state, MATERIALS.md keeps it with the component */
-/* Press the glass in, then let it spring back on release. Scrubbing owns scale while dragging. */
-.side-rail:not([data-scrub]) .side-rail-list a:active { scale: 0.96; transition: scale var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft); }
+/* Press the glass in, then let it spring back on release. */
+.side-rail-list a:active { scale: 0.96; transition: scale var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft); }
 .side-rail-key-hint { position: absolute; right: 6px; top: 50%; translate: 0 -50%; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; z-index: 2; }
 .side-rail-go-hint { display: none; position: absolute; right: 6px; top: 50%; translate: 0 -50%; pointer-events: none; z-index: 2; }
 &[data-go-hints] .side-rail-go-hint { display: block; }
@@ -39,17 +39,22 @@
 .side-rail-list a[aria-current="page"] { color: var(--accent); }
 .side-rail-list a[aria-current="page"] .browse-icon-box { fill: currentColor; }
 .side-rail-list a[aria-current="page"] .browse-icon-play { display: none; }
-/* A drag down the side rail scrubs the lens, so it must not select text or start dragging a link. */
+/* A drag along the bar selects no text, and a long press opens no link preview. */
 .side-rail { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.side-rail-list a { -webkit-user-drag: none; }
-/* The current page is one capsule that slides down the side rail to the chosen tab, as the phone bar's slides across. */
-.side-rail-pill { display: block; position: absolute; top: 0; left: 0; width: calc(100% - var(--pad) - 12px); height: var(--pill-h, 0); border: 1px solid var(--mat-side-rail-line); border-radius: var(--mat-side-rail-radius); background: var(--mat-chrome-live, rgba(255, 255, 255, 0.14)) var(--mat-chrome-solid, var(--mat-side-rail-fallback)); box-shadow: inset 0 1px 0 var(--mat-side-rail-edge); translate: var(--pad) var(--pill-y, 0); opacity: var(--pill-on, 0); scale: 1; pointer-events: none; }
-/* On a page in a destination's list the capsule takes that link's own box (set by the shell), not the full width of a destination. */
-.side-rail[data-sub] .side-rail-pill { width: var(--pill-w); translate: var(--pill-x) var(--pill-y, 0); }
-.side-rail[data-ready] .side-rail-pill { transition: translate var(--dur-slow) var(--ease-in-out), width var(--dur-slow) var(--ease-in-out), height var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), scale var(--dur-base) var(--ease-elastic), background-color var(--dur-base) var(--ease-soft), box-shadow var(--dur-base) var(--ease-soft); }
-.side-rail[data-scrolling] .side-rail-pill { transition: none !important; }
-.side-rail[data-ready][data-folding] .side-rail-pill { transition: height var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), scale var(--dur-base) var(--ease-elastic), background-color var(--dur-base) var(--ease-soft), box-shadow var(--dur-base) var(--ease-soft); }
-.side-rail:not([data-scrub]):has(a[data-to][aria-current="page"]:active) .side-rail-pill { scale: 0.96; }
+/* The glass of the current page: each link has its own, under its icon and label, and only the current link's shows. It fades in
+   and out, and is pressed in with the link. It is as large as the link: outside a destination's 1px border, and on the edge
+   of a link in a destination's own list, which has none. */
+.side-rail-list a { isolation: isolate; }
+.side-rail-list a::before { content: ''; position: absolute; inset: -1px; z-index: -1; border: 1px solid var(--mat-side-rail-line); border-radius: var(--mat-side-rail-radius); background: var(--mat-chrome-live, rgba(255, 255, 255, 0.14)) var(--mat-chrome-solid, var(--mat-side-rail-fallback)); box-shadow: inset 0 1px 0 var(--mat-side-rail-edge); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-soft); }
+.side-rail-sub a::before { inset: 0; }
+/* While a destination's own list shows (`data-lists`) and has the current page in it, the destination keeps only its colour. The
+   glass takes the place of the hover box. */
+.side-rail-list a[aria-current="page"]:not(:where(.side-rail[data-lists] :has(+ .side-rail-sub:not([data-folded]) a[aria-current="page"]:not(.kow-collapse:not([data-open]) a)))) {
+  background: none; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  &::before { opacity: 1; }
+}
+/* A bar that is drawn again on the new page (`useArrival`) has no old glass to fade from: there it fades in as the page opens. */
+[data-arrived] a[aria-current="page"]::before { animation: glass-in var(--dur-base) var(--ease-soft); --reduced-animation: var(--reduced-fade); }
 .side-rail-list svg { width: var(--icon); height: var(--icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .side-rail-list .lbl { display: none; }
 .side-rail-list li.more { display: none; }
@@ -73,17 +78,6 @@
 /* A folded sub-list closes upward to nothing, taking its margins with it. */
 .app[data-side-rail="open"] .side-rail-sub[data-folded] { grid-template-rows: 0fr; margin-top: 0; margin-bottom: 0; opacity: 0; }
 .app[data-side-rail="open"] .side-rail-list li.gap { width: calc(100% - var(--pad) - 12px); margin-left: var(--pad); margin-right: 12px; }
-
-/* Dragging down the side rail with a mouse: the capsule is a lens (see Sidebar.tsx), placed per frame so it does
-   not ease, with each tab magnified and tinted by --mag, as on the phone. */
-@media (min-width: 861px) {
-  .side-rail { -webkit-user-select: none; user-select: none; }
-  .side-rail[data-scrub] { cursor: grabbing; }
-  .side-rail[data-scrub] .side-rail-pill { scale: 1.1 1.14; transform: scale(var(--pill-sx, 1), var(--pill-sy, 1)); transition: scale var(--dur-slow) var(--ease-elastic), background-color var(--dur-base) var(--ease-soft), box-shadow var(--dur-base) var(--ease-soft); background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.4); -webkit-backdrop-filter: blur(1px) saturate(1.7) brightness(1.25); backdrop-filter: blur(1px) saturate(1.7) brightness(1.25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 2px 6px rgba(255, 255, 255, 0.35), inset 0 -2px 6px rgba(255, 255, 255, 0.16), 0 12px 26px -10px rgba(0, 0, 0, 0.65); } /* material-allow: the scrub lens, a lens over the side rail, not a material role */
-  .side-rail[data-scrub] .side-rail-list a { color: color-mix(in srgb, var(--accent) calc(var(--mag, 0) * 100%), var(--muted)); scale: calc(1 + var(--mag, 0) * 0.14); transition: none; background: none; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .side-rail[data-scrub] .side-rail-list svg { scale: calc(1 + var(--mag, 0) * 0.16); }
-  .side-rail-list svg { transition: scale var(--dur-base) var(--ease-elastic); }
-}
 
 /* The toggle sits at the foot of the side rail, in the same box as a destination. */
 @media (min-width: 861px) {
@@ -123,35 +117,13 @@
   .side-rail-list li.more { display: block; }
   .app .side-rail-list a, .app[data-side-rail="open"] .side-rail-list a, .ph-rail .side-rail-list a { display: grid; grid-template-columns: minmax(0, 1fr); place-items: initial; align-content: center; gap: 3px; width: 100%; height: 54px; margin: 0; padding: 0 0 3px; border: 1px solid transparent; border-radius: 27px; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
   .app .side-rail-list a .side-rail-badge, .app[data-side-rail="open"] .side-rail-list a .side-rail-badge, .ph-rail .side-rail-list a .side-rail-badge { position: absolute; top: 4px; left: calc(50% + 4px); margin: 0; }
-  /* The capsule is the .side-rail-pill, which Sidebar slides under the active link; the link itself only
-     brightens. */
   .app .side-rail-list a[aria-current="page"], .app[data-side-rail="open"] .side-rail-list a[aria-current="page"], .ph-rail .side-rail-list a[aria-current="page"] { color: var(--accent); }
-  .side-rail-pill { display: block; position: absolute; top: 6px; left: 0; width: var(--pill-w, 0); height: 54px; border: 1px solid var(--mat-control-edge); border-radius: 27px; background: var(--mat-chrome-live, rgba(255, 255, 255, 0.16)) var(--mat-chrome-solid, var(--mat-side-rail-fallback)); box-shadow: inset 0 1px 0 var(--mat-control-edge); translate: var(--pill-x, 0) 0; opacity: var(--pill-on, 0); pointer-events: none; }
-  .side-rail[data-ready] .side-rail-pill { transition: translate var(--dur-slow) var(--ease-in-out), width var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft); }
-  .side-rail-list a { transition: color var(--dur-base) var(--ease-soft); }
-  /* Scrubbing: the capsule becomes a lens. It rises out of the bar, follows the finger without easing
-     (only its size is animated), and the tab under it is magnified and the rest quiet down. */
-  .side-rail { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-  .side-rail-list a { -webkit-touch-callout: none; -webkit-user-drag: none; }
-  .side-rail-pill { scale: 1; }
-  .side-rail[data-ready] .side-rail-pill { transition: translate var(--dur-slow) var(--ease-in-out), width var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), scale var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-soft), box-shadow var(--dur-base) var(--ease-soft); }
-  .side-rail[data-scrub] .side-rail-pill {
-    scale: 1.32 1.5;
-    transform: scale(var(--pill-sx, 1), var(--pill-sy, 1));
-    transition: scale var(--dur-slow) var(--ease-elastic), background-color var(--dur-base) var(--ease-soft), box-shadow var(--dur-base) var(--ease-soft);
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.4);
-    -webkit-backdrop-filter: blur(1px) saturate(1.7) brightness(1.25); /* material-allow: the scrub lens, a lens over the bar, not a material role */
-    backdrop-filter: blur(1px) saturate(1.7) brightness(1.25); /* material-allow: the scrub lens, a lens over the bar, not a material role */
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 2px 6px rgba(255, 255, 255, 0.35), inset 0 -2px 6px rgba(255, 255, 255, 0.16), 0 14px 32px -10px rgba(0, 0, 0, 0.65);
-  }
-  .side-rail-list svg { transition: scale var(--dur-base) var(--ease-elastic); }
-  .side-rail-list a { transition: color var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic); }
-  /* While scrubbing, each tab is magnified and tinted by --mag (0 to 1, set per frame from how near the lens
-     is), so the size follows the lens smoothly instead of switching tab by tab. Letting go eases it back
-     with the same bounce. */
-  .side-rail[data-scrub] .side-rail-list a { color: color-mix(in srgb, var(--accent) calc(var(--mag, 0) * 100%), var(--muted)); scale: calc(1 + var(--mag, 0) * 0.32); transition: none; }
-  .side-rail[data-scrub] .side-rail-list a svg { scale: calc(1 + var(--mag, 0) * 0.12); transition: none; }
+  .side-rail-list a::before { border-color: var(--mat-control-edge); border-radius: inherit; background: var(--mat-chrome-live, rgba(255, 255, 255, 0.16)) var(--mat-chrome-solid, var(--mat-side-rail-fallback)); box-shadow: inset 0 1px 0 var(--mat-control-edge); }
+  .side-rail-list a { transition: color var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-press); }
+  /* A tap is short: the tab is pressed in at once and springs back, as the brand does (controls.css). */
+  .side-rail-list a:active { scale: 0.9; transition: color var(--dur-base) var(--ease-soft), scale var(--dur-instant) var(--ease-out); }
+  /* The bar floats over the page: a finger that moves on it does not scroll the page under it. */
+  .side-rail { touch-action: none; }
   .side-rail-list svg { width: 24px; height: 24px; margin: 0 auto; }
   .side-rail-list .lbl, .app[data-side-rail="open"] .side-rail-list .lbl { display: block; font-size: 13px; line-height: 12px; font-weight: 500; text-align: center; }
   .side-rail-list .tip, .app[data-side-rail="open"] .side-rail-list .tip { display: none; }
@@ -170,7 +142,6 @@
   .side-rail { left: 10px; right: 10px; bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 12px)); height: 60px; padding: 5px; }
   .side-rail[data-material="side-rail"] { border-radius: 30px; }
   .app .side-rail-list a, .app[data-side-rail="open"] .side-rail-list a, .ph-rail .side-rail-list a { height: 48px; padding-bottom: 2px; border-radius: 24px; gap: 2px; }
-  .side-rail-pill { top: 5px; height: 48px; border-radius: 24px; }
   .side-rail-list svg { width: 21px; height: 21px; }
   .side-rail-list .lbl, .app[data-side-rail="open"] .side-rail-list .lbl { font-size: 11.5px; line-height: 12px; }
 }
@@ -179,20 +150,9 @@
    tabs fit without clipping "Dashboard". */
 @media (max-width: 360px) {
   .side-rail { left: 6px; right: 6px; padding: 4px; }
-  .side-rail-pill { top: 4px; }
   .side-rail-list svg { width: 20px; height: 20px; }
   .side-rail-list .lbl, .app[data-side-rail="open"] .side-rail-list .lbl { font-size: 10.5px; letter-spacing: -0.01em; }
 }
-
-/* Wide side rail: click a tab under the pointer and its hover box clears first (a quick fade); the capsule then waits
-   for that fade before it travels. Only translate and height wait (the first two of the capsule's transitions). */
-@media (min-width: 861px) {
-  .side-rail-list a[data-picked]:hover { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; box-shadow: none; transition-duration: var(--dur-instant), var(--dur-instant), var(--dur-slow); }
-  .side-rail[data-picked] .side-rail-pill { transition-delay: var(--dur-instant), var(--dur-instant), 0s, 0s, 0s, 0s; }
-}
-
-/* While scrubbing, the page you are on gives up its green: only the tab under the lens is lit (--mag). */
-:is(.app, .ph-rail) .side-rail[data-scrub] .side-rail-list a[aria-current="page"] { color: color-mix(in srgb, var(--accent) calc(var(--mag, 0) * 100%), var(--muted)); }
 
 /* The wide side rail is a flush column: only its inner edge is a visible border, so the sheen stays off the
    top and bottom (and the viewport side) and lights that edge alone. */
@@ -272,6 +232,7 @@
 }
 
 @keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes glass-in { from { opacity: 0; } }
 
 
 /* ---- between pages in the shell (preferences and the admin portal, see slide.ts): a swipe of the side rail and
@@ -283,9 +244,8 @@
 ::view-transition-group(*), ::view-transition-image-pair(*), ::view-transition-old(*), ::view-transition-new(*) { pointer-events: none; }
 /* The page and side rail contents swipe; the side rail box (and its divider) stays put. */
 .canvas > .page { view-transition-name: shell-page; }
-/* Only for a swipe: in a fade the side rail stays live, so its pill still glides to the new item. */
+/* Only for a swipe: in a fade the side rail stays live, so its glass fades to the new item. */
 :root:is([data-slide='forward'], [data-slide='back']) .side-rail-list { view-transition-name: shell-rail; }
-:root:is([data-slide='forward'], [data-slide='back']) .side-rail-pill { view-transition-name: shell-pill; }
 /* The page's own fade-in would play on top of the crossfade, so it is made instant. Only its duration changes (never
    `animation: none`), so clearing `data-slide` afterwards does not restart it as a flicker. */
 :root[data-slide] .page { animation-duration: 0s; }
@@ -294,10 +254,10 @@
 :root[data-slide]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-group(shell-bar) { animation-duration: 0s; }
 ::view-transition-group(shell-page) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-soft); }
-::view-transition-group(shell-page), ::view-transition-group(shell-rail), ::view-transition-group(shell-pill) { overflow: hidden; animation-duration: var(--dur-slow); animation-timing-function: var(--ease-in-out); }
-::view-transition-image-pair(shell-rail), ::view-transition-image-pair(shell-pill) { isolation: auto; }
-:root:is([data-slide='forward'], [data-slide='back'])::view-transition-old(shell-page), :root:is([data-slide='forward'], [data-slide='back'])::view-transition-old(shell-rail), :root:is([data-slide='forward'], [data-slide='back'])::view-transition-old(shell-pill) { animation: swipe-out var(--dur-slow) var(--ease-in-out) both; mix-blend-mode: normal; opacity: 1; }
-:root:is([data-slide='forward'], [data-slide='back'])::view-transition-new(shell-page), :root:is([data-slide='forward'], [data-slide='back'])::view-transition-new(shell-rail), :root:is([data-slide='forward'], [data-slide='back'])::view-transition-new(shell-pill) { animation: swipe-in var(--dur-slow) var(--ease-in-out) both; mix-blend-mode: normal; opacity: 1; }
+::view-transition-group(shell-page), ::view-transition-group(shell-rail) { overflow: hidden; animation-duration: var(--dur-slow); animation-timing-function: var(--ease-in-out); }
+::view-transition-image-pair(shell-rail) { isolation: auto; }
+:root:is([data-slide='forward'], [data-slide='back'])::view-transition-old(shell-page), :root:is([data-slide='forward'], [data-slide='back'])::view-transition-old(shell-rail) { animation: swipe-out var(--dur-slow) var(--ease-in-out) both; mix-blend-mode: normal; opacity: 1; }
+:root:is([data-slide='forward'], [data-slide='back'])::view-transition-new(shell-page), :root:is([data-slide='forward'], [data-slide='back'])::view-transition-new(shell-rail) { animation: swipe-in var(--dur-slow) var(--ease-in-out) both; mix-blend-mode: normal; opacity: 1; }
 @keyframes swipe-out { to { transform: translateX(calc(var(--slide, 1) * -100%)); } }
 @keyframes swipe-in { from { transform: translateX(calc(var(--slide, 1) * 100%)); } }
 :root[data-slide='back'] { --slide: -1; } /* forward pushes the side rail left (into Administration), back pushes it right */
@@ -309,6 +269,15 @@
 :root[data-reveal] :is(.topbar, .canvas > .page, .hero) { view-transition-name: none !important; }
 :root[data-reveal] .ph-bar { view-transition-name: reveal-bar; }
 :root[data-reveal] .side-rail { view-transition-name: reveal-rail; }
+/* The screen that slides in does not play its own entrance as well. */
+:root[data-reveal] .page { animation-duration: 0s; }
+/* The bar is a still picture while the screen slides, so the pressed account button is a part of its own: photographed
+   at its pressed size, it springs back over the bar. */
+:root[data-reveal] .ph-account[data-reveal-press] .account-btn { view-transition-name: reveal-account; scale: 0.9 !important; transition: none; }
+:root[data-reveal]::view-transition-group(reveal-account) { z-index: 3; animation: none; }
+:root[data-reveal]::view-transition-old(reveal-account) { opacity: 1; animation: press-back var(--dur-slow) var(--ease-press) both; }
+:root[data-reveal]::view-transition-new(reveal-account) { opacity: 0; animation: none; }
+@keyframes press-back { to { scale: 1.1111; } }
 :root[data-reveal]::view-transition-group(reveal-bar), :root[data-reveal]::view-transition-group(reveal-rail) { z-index: 2; animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
 /* No crossfade (two half-faded copies of the same bar look dim): the old bar stays until the end, when the live one
    takes over. Not the new one: WebKit leaves the new image of a fixed bar empty. */

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { GlobeIcon, Keycap, LibrariesIcon, LibraryIcon, SearchIcon, SettingsIcon, RECENT_SEARCHES, clearRecentSearches, getConfig, imageWidthFor, posterSrc, rememberSearch, searchHitPath, settingSuggestions, useAcquisition, useAuth, useStored, type SearchHit } from '@kow/shared'
+import { GlobeIcon, Keycap, LibrariesIcon, LibraryIcon, SearchIcon, SettingsIcon, RECENT_SEARCHES, clearRecentSearches, getConfig, imageWidthFor, posterSrc, rememberSearch, searchHitPath, settingSuggestions, useAcquisition, useAuth, useScrollMark, useStored, type SearchHit } from '@kow/shared'
 import { useChrome } from '../chrome'
 import { useCatalogSearch } from '../useCatalogSearch'
 import { adminHitPath, useAdminSearch } from '../adminHits'
@@ -127,14 +127,7 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
     if (needle) list?.querySelector('.hm-hit')?.setAttribute('data-pick', '')
   })
   // The scrollbar of an enlarged panel shows only while the list is scrolling.
-  const scrolling = useRef(0)
-  useEffect(() => () => window.clearTimeout(scrolling.current), [])
-  const scrolled = (e: React.UIEvent<HTMLElement>) => {
-    const list = e.currentTarget
-    list.dataset.scrolling = ''
-    window.clearTimeout(scrolling.current)
-    scrolling.current = window.setTimeout(() => { delete list.dataset.scrolling }, 800)
-  }
+  const scrolled = useScrollMark()
   // The panel can be dragged by its grip (or moved with the arrow keys); the spot is kept in memory (finderSpot).
   const spot = useSpot()
   const large = useLarge()

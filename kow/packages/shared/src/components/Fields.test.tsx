@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { useState } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Segmented } from './Fields'
 
@@ -17,4 +18,18 @@ test('Segmented with icons names each option by its label and shows the icon onl
   expect(container.querySelector('label[data-option="cards"]')?.getAttribute('title')).toBe('Cards')
   fireEvent.click(screen.getByRole('radio', { name: 'Cards' }))
   expect(onChange).toHaveBeenCalledWith('cards')
+})
+
+test('a click moves the choice of a Segmented; a disabled option cannot be chosen', () => {
+  function Field() {
+    const [value, setValue] = useState('Soft')
+    return <Segmented label="Corners" options={['Sharp', 'Soft', 'Round']} disabledOptions={['Round']} value={value} onChange={setValue} />
+  }
+  render(<Field />)
+  const chosen = () => screen.getAllByRole<HTMLInputElement>('radio').filter((radio) => radio.checked).map((radio) => radio.value)
+  expect(chosen()).toEqual(['Soft'])
+  fireEvent.click(screen.getByText('Sharp'))
+  expect(chosen()).toEqual(['Sharp'])
+  fireEvent.click(screen.getByText('Round'))
+  expect(chosen()).toEqual(['Sharp'])
 })

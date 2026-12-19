@@ -1,7 +1,8 @@
-// The room's queue: one slim row under the player. The title that plays now first (on the wide page), then the queued titles (the first is
+// The room's queue: one row of cards that scrolls sideways. The title that plays now first (where no Now Playing card shows it), then the queued titles (the first is
 // marked Next), then, dimmer, what plays when the queue is empty. The host moves, removes and starts titles, and answers requests; a member removes only
 // their own and adds or asks as the room's rule allows.
-import { Menu, useToast } from '@kow/shared'
+import { useEffect, useRef } from 'react'
+import { BackIcon, Menu, scrollBehavior, useScrollMark, useToast } from '@kow/shared'
 import { useQueueCard, useQueueCards } from '../../queries/watchParty'
 import type { QueueEntry, SuggestReason, Suggested } from '../protocol'
 import { addMode, findMe, noTitle, sameId } from '../roster'
@@ -106,23 +107,49 @@ function MyRequests() {
   return <p className="qb-wait">Waiting for the host · {mine.length}</p>
 }
 
-/** The queue bar. Mount it in a room, under the player. `now`: the title that plays comes first, for a page with no Now
-    Playing card of its own (the wide Watch Party page). */
+/** The queue bar. Mount it in a room. `now`: the title that plays comes first, where nothing else shows it (over the player
+    and on the wide Watch Party page). In the room's own view (`.wp-home`), with a mouse,
+    two arrows in the head move the row when it holds more than fits. */
 export function QueueBar({ now = false }: { now?: boolean }) {
   const watchParty = useWatchParty()
   const room = watchParty?.room
+  const bar = useRef<HTMLElement>(null)
+  const row = useRef<HTMLUListElement>(null)
+  const scrolled = useScrollMark()
+  const count = room ? room.queue.length + room.suggested.length : 0
+  // Whether the row has more on each side, for the arrows. Written to the DOM: a scroll draws nothing again.
+  const ends = () => {
+    const el = row.current
+    if (!el) return
+    bar.current?.toggleAttribute('data-before', el.scrollLeft > 1)
+    bar.current?.toggleAttribute('data-after', el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+  }
+  useEffect(() => {
+    ends()
+    if (!row.current || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(ends)
+    ro.observe(row.current)
+    return () => ro.disconnect()
+  }, [count, now])
   if (!watchParty || !room) return null
+  const step = (way: 1 | -1) => row.current?.scrollBy({ left: way * row.current.clientWidth, behavior: scrollBehavior() })
+  const playing = now && !noTitle(room)
   const host = addMode(room, findMe(watchParty.members, watchParty.memberId)) === 'host'
   return (
-    <section className="qb" aria-label="Queue">
+    <section ref={bar} className="qb" aria-label="Queue">
       <div className="qb-head">
         <h2 className="qb-h">Queue</h2>
         {host ? <Requests /> : <MyRequests />}
+        {/* A shortcut for the mouse: touch and trackpads scroll the row, and Tab moves through its cards. */}
+        <span className="qb-steps" aria-hidden="true">
+          <button type="button" className="icon-btn" tabIndex={-1} title="Earlier" onClick={() => step(-1)}><BackIcon /></button>
+          <button type="button" className="icon-btn" tabIndex={-1} title="More" onClick={() => step(1)}><BackIcon /></button>
+        </span>
       </div>
-      <ul className="qb-row">
-        {now && !noTitle(room) && <li className="qb-card" data-now><CardFace id={room.item_id!} mark="Now playing" /></li>}
+      <ul ref={row} className="qb-row" onScroll={(e) => { scrolled(e); ends() }}>
+        {playing && <li className="qb-card" data-now><CardFace id={room.item_id!} mark="Now playing" /></li>}
         {room.queue.map((e, i) => <EntryCard key={e.id} entry={e} index={i} last={i === room.queue.length - 1} />)}
-        {!(now && !noTitle(room)) && room.queue.length === 0 && <li className="qb-empty">Nothing queued.</li>}
+        {!playing && count === 0 && <li className="qb-empty">Nothing queued.</li>}
         {room.suggested.length > 0 && <li className="qb-divider" role="separator" aria-hidden="true" />}
         {room.suggested.map((s) => <SuggestedCard key={s.item_id} s={s} />)}
       </ul>

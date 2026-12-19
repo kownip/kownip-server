@@ -32,7 +32,6 @@ export const BODIES: Record<WidgetId, ComponentType<BodyProps>> = {
   'now-playing': ({ data }) => (
     <Surface variant="data" className="dash-w" data-cell="">
       <NowPlaying streams={data.streams} />
-      {data.streams?.active === 0 && <p className="dash-idle">Each open stream shows here, with who watches and how it is sent.</p>}
     </Surface>
   ),
   playback: ({ option, onOption }) => <PlaybackWidget range={option} onRange={onOption} />,

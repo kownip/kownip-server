@@ -208,6 +208,7 @@ test('now playing with no stream says nothing is playing', async () => {
   renderDashboard()
   const now = await screen.findByRole('region', { name: 'Now playing' })
   expect(within(now).getByText('Nothing playing right now')).toBeInTheDocument()
+  expect(within(now).getByText(/^Each open stream shows here/)).toBeInTheDocument() // in the section, under its title
   expect(within(now).getByRole('link', { name: /Insights/ })).toHaveAttribute('href', '/admin/insights')
 })
 

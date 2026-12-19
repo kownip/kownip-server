@@ -58,7 +58,9 @@ export class WatchPartySocket {
       if (!msg) return
       if (msg.t === 'pong') {
         this.opts.clock.sample(msg.c0, msg.s1, msg.s2, this.opts.clock.now())
-        if (this.opts.clock.pingIntervalMs() !== this.pingEvery) this.schedulePing()
+        // The clock is not set yet: the next ping goes now, not a second later.
+        if (!this.opts.clock.ready) this.ping()
+        else if (this.opts.clock.pingIntervalMs() !== this.pingEvery) this.schedulePing()
         return
       }
       if (msg.t === 'welcome') this.attempt = 0

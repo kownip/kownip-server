@@ -66,11 +66,14 @@ export default async function reduceMotion({ page, app, expect, step, evidence, 
     return group
   }
   const reduced = () => page.evaluate(() => document.documentElement.hasAttribute('data-reduced-motion'))
-  /** Waits until `link` is the current page in `rail` and the glass has stood still for 300 ms. A change of the hash
-      keeps the old page's rail for a moment, and its glass then moves to the new link. */
-  const settle = async (p, rail, link) => {
-    await expect(rail.getByRole('link', { name: link, exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect.poll(async () => (await p.evaluate(() => window.__motion.track('.side-rail-pill', 300))).length, { timeout: 5000 }).toBe(1)
+  /** Waits until `link` is the current page in `rail` and its glass (the link's ::before) is the only one that shows.
+      A link that is not drawn at this width (the phone's More) does not count. */
+  const settle = async (rail, link) => {
+    const current = rail.getByRole('link', { name: link, exact: true })
+    await expect(current).toHaveAttribute('aria-current', 'page')
+    await expect.poll(() => current.evaluate((el) => [...el.closest('nav').querySelectorAll('.side-rail-list a')].filter((a) => a.getClientRects().length)
+      .filter((a) => a === el || getComputedStyle(a, '::before').opacity !== '0')
+      .map((a) => [a === el, getComputedStyle(a, '::before').opacity])), { timeout: 5000 }).toEqual([[true, '1']])
   }
 
   try {
@@ -109,31 +112,32 @@ export default async function reduceMotion({ page, app, expect, step, evidence, 
   }
 
   async function desktop() {
-    const pill = '.side-rail-pill' // the rail's glass capsule has no role: it is decoration under the current link
+    const lit = '.side-rail a[aria-current="page"]' // the rail's glass is the ::before of this link
     const rail = page.getByRole('navigation', { name: 'Main' })
 
-    step('rm-rail: in Preferences, the rail glass jumps to the chosen link, without sliding')
+    step('rm-rail: in Preferences, the rail glass fades to the chosen link')
     await page.goto(app('/preferences/general'))
-    await settle(page, rail, 'General')
-    let r = await measure('rm-rail', pill, () => rail.getByRole('link', { name: 'Player', exact: true }).click())
+    await settle(rail, 'General')
+    let r = await measure('rm-rail', lit, () => rail.getByRole('link', { name: 'Player', exact: true }).click())
     await expect(page).toHaveURL(/#\/preferences\/player/)
     expect(r.moving, 'only fades run').toEqual([])
     expect(r.boxes.length, `the glass takes at most 2 places (from, to): ${JSON.stringify(r.boxes)}`).toBeLessThanOrEqual(2)
+    await settle(rail, 'Player')
     await evidence(page, 'rm-rail')
 
-    step('rm-rail-admin: in the admin portal, the rail glass jumps too')
+    step('rm-rail-admin: in the admin portal, the rail glass fades too')
     const admin = await open('admin')
     await admin.addInitScript(probe)
     await setMotion('On', admin)
     await admin.goto(app('/admin/users'))
     const adminRail = admin.getByRole('navigation', { name: 'Main' })
     // Jobs is low in the rail and partly hidden: scroll it into view first, as a user does, or the click scrolls the
-    // rail and the glass moves with the list.
+    // rail and the link moves with the list.
     const jobs = adminRail.getByRole('link', { name: 'Jobs', exact: true })
     await jobs.scrollIntoViewIfNeeded()
-    await settle(admin, adminRail, 'Users')
+    await settle(adminRail, 'Users')
     await admin.evaluate(() => window.__motion.take())
-    const adminBoxes = admin.evaluate((s) => window.__motion.track(s, 700), pill)
+    const adminBoxes = admin.evaluate((s) => window.__motion.track(s, 700), lit)
     await jobs.click()
     const adminLog = await admin.evaluate(() => window.__motion.take())
     const adminMoving = [...new Set(adminLog.filter((e) => !FADE.test(`${e} `)))]
@@ -141,6 +145,7 @@ export default async function reduceMotion({ page, app, expect, step, evidence, 
     await expect(admin).toHaveURL(/#\/admin\/jobs/)
     expect(adminMoving, 'only fades run').toEqual([])
     expect(found['rm-rail-admin'].boxes.length).toBeLessThanOrEqual(2)
+    await settle(adminRail, 'Jobs')
     await evidence(admin, 'rm-rail-admin')
     await admin.context().close()
 
@@ -192,14 +197,15 @@ export default async function reduceMotion({ page, app, expect, step, evidence, 
     expect(titleMoving, 'only fades run').toEqual([])
     await evidence(page, 'rm-title')
 
-    step('rm-control: with Reduce motion Off, the same rail click slides the glass (the probe sees motion)')
+    step('rm-control: with Reduce motion Off, the same account menu moves as it opens (the probe sees motion)')
     await setMotion('Off')
     expect(await reduced()).toBe(false)
     await page.goto(app('/preferences/general'))
-    await settle(page, rail, 'General')
-    r = await measure('rm-control', pill, () => rail.getByRole('link', { name: 'Player', exact: true }).click())
+    await settle(rail, 'General')
+    r = await measure('rm-control', '[role=menu]', () => page.getByRole('button', { name: 'Account menu' }).click())
     expect(r.moving.length, 'the control sees a non-fade transition').toBeGreaterThan(0)
-    expect(r.boxes.length, 'the control sees the glass glide').toBeGreaterThanOrEqual(4)
+    expect(r.boxes.length, 'the control sees the menu move').toBeGreaterThanOrEqual(3)
+    await page.keyboard.press('Escape')
   }
 
   async function phoneJourney() {

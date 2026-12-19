@@ -91,6 +91,15 @@ test('the bar has Home, Library, Calendar and Watch Party in that order, and Wat
 
 const signedIn = <RequireAuth><PhoneChrome hidden={false} /></RequireAuth>
 
+test('a tap on a tab makes it the only current one', async () => {
+  mount('/', signedIn)
+  const bar = await screen.findByRole('navigation', { name: 'Main' })
+  const current = () => within(bar).getAllByRole('link').filter((tab) => tab.getAttribute('aria-current') === 'page').map((tab) => tab.textContent)
+  expect(current()).toEqual(['Home'])
+  fireEvent.click(within(bar).getByRole('link', { name: 'Library' }))
+  await waitFor(() => expect(current()).toEqual(['Library']))
+})
+
 test('place top: the bottom bar has Home, Library and Calendar, and the top bar has Watch Party left of Account', async () => {
   setWatchPartyPlace('u2', 'top')
   mount('/', signedIn)

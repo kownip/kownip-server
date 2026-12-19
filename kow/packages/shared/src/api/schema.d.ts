@@ -4934,7 +4934,10 @@ export interface paths {
          *     Matching is by word prefix, folded for case and accents (`amelie`
          *     finds Amélie, `bat` finds Batman but `atma` does not), and a title's
          *     hyphenated or dotted words also match written together (`spiderman`
-         *     finds Spider-Man). Every word of `q` must match. Text is plain: no
+         *     finds Spider-Man). Every word of `q` must match. A common English
+         *     word (`from`, `the`, `in`) matches in titles only, never in a
+         *     description, and is not required beside another word when the match
+         *     is outside the title. Text is plain: no
          *     operators, and quotes or symbols are ignored. `S02E03` (any case,
          *     optional space) restricts the hits to that episode number, and the
          *     remaining words then also match the series title. A 4-digit year in
@@ -5511,7 +5514,13 @@ export interface paths {
          *     prompts. `here` in a room with a title makes the device a late joiner
          *     (gate `joining`; the host gets `join_prompt` while the room plays,
          *     except for a device that was watching and reconnected within 30 s);
-         *     in an `idle` room it only sets the flag. `away` stops any gate from
+         *     in an `idle` room it only sets the flag. A gate (`waiting`) counts a
+         *     device that sends `here` while it runs. At the `deadline` the room goes
+         *     on: a device that is not ready and had the whole `gate_timeout_ms`
+         *     since its `here` is `catch_up`, one that came later is `joining`. While
+         *     only one device watches and can play, the room waits for it past the
+         *     `deadline` (which starts again), follows its `report`, and never sets
+         *     it to `catch_up`. `away` stops any gate from
          *     waiting on the device. When the last watching device stops watching
          *     (by `away` or a disconnect) while the room plays, the room pauses at
          *     its current position. The acting-host handoff follows the connection

@@ -6,17 +6,20 @@
 (* Promise: after the room pauses and plays again, the device does not     *)
 (* jump around. It seeks only while the room is paused and the picture has *)
 (* stopped (PAUSE_SETTLE), at most once to start, and never while it is    *)
-(* steady and playing.                                                     *)
+(* steady and playing, with one exception: a device that cannot change its *)
+(* rate and stays more than READY_TOL off lands once for it. A landing     *)
+(* that misses is not repeated.                                            *)
 (*                                                                         *)
 (* Models kow/apps/app/src/watch-party/controller.ts `step`: `pausedAt` *)
 (* and `holdAtRoomPosition` (PAUSE_SETTLE, SETTLE), the                    *)
 (* `serverNow < anchor` branch, `startLanding`, the                        *)
 (* `startResidualMs > NUDGE_LIMIT` re-land with `relanded`, the            *)
 (* paused-player recovery (`playAt` within READY_TOL), and the steady      *)
-(* `abs < HARD_SEEK` branch (`nudge` only, no seek).                       *)
+(* `abs < HARD_SEEK` branch (`follow`: the nudge, or the offset landing    *)
+(* with `landAfter`).                                                      *)
 (*                                                                         *)
 (* Offset classes (|device position - room position|):                     *)
-(*   zero  <= SETTLE (100 ms)        small <= NUDGE_LIMIT (500 ms)         *)
+(*   zero  <= SETTLE (100 ms)   small <= NUDGE_LIMIT, READY_TOL (500 ms)   *)
 (*   mid   < HARD_SEEK (2000 ms)     big   >= HARD_SEEK                    *)
 (***************************************************************************)
 EXTENDS Naturals
@@ -37,14 +40,17 @@ VARIABLES
     resPending,  \* a playAt start whose residual is not measured yet
     seeksPlay,   \* seeks the device made since the room last started playing
     seekFresh,   \* BAD: a seek ran while the pause was still fresh
-    steadySeek,  \* BAD: a seek ran while steady and playing with offset below HARD_SEEK
+    steadySeek,  \* BAD: a seek ran while steady and playing, below HARD_SEEK, and not for an offset above
+                 \*      READY_TOL on a device that cannot change its rate
+    landAfter,   \* State.landAfter: "open" | "away" (the last landing has not brought it back) | "rest"
+    missedSeek,  \* BAD: an offset landing straight after a landing that missed
     clean,       \* no mid start residual and no drift spike since the room played
     settledAtPlay, \* the device was at the room position (zero) when the room played
     cycles,
     steps
 
 vars == <<room, settle, anchored, dev, off, canRate, landing, relanded, resPending,
-          seeksPlay, seekFresh, steadySeek, clean, settledAtPlay, cycles, steps>>
+          seeksPlay, seekFresh, steadySeek, landAfter, missedSeek, clean, settledAtPlay, cycles, steps>>
 
 Init ==
     /\ room = "paused"
@@ -59,6 +65,8 @@ Init ==
     /\ seeksPlay = 0
     /\ seekFresh = FALSE
     /\ steadySeek = FALSE
+    /\ landAfter = "open"
+    /\ missedSeek = FALSE
     /\ clean = TRUE
     /\ settledAtPlay = FALSE
     /\ cycles = 0
@@ -78,6 +86,7 @@ RoomPause ==
     /\ anchored' = FALSE
     /\ off' \in {"zero", "small", "mid"}   \* where the device stopped against the room's pause position
     /\ UNCHANGED <<dev, canRate, seeksPlay, seekFresh, steadySeek, clean, settledAtPlay, cycles>>
+    /\ UNCHANGED <<landAfter, missedSeek>>
 
 \* PAUSE_SETTLE elapses.
 SettleElapses ==
@@ -86,6 +95,7 @@ SettleElapses ==
     /\ settle' = "settled"
     /\ UNCHANGED <<room, anchored, dev, off, canRate, landing, relanded, resPending,
                    seeksPlay, seekFresh, steadySeek, clean, settledAtPlay, cycles>>
+    /\ UNCHANGED <<landAfter, missedSeek>>
 
 \* step(), room not playing: holdAtRoomPosition. Pause; seek only when the settle wait is over.
 PausedStep ==
@@ -99,6 +109,7 @@ PausedStep ==
     /\ seekFresh' = (seekFresh \/ (off # "zero" /\ settle = "fresh" /\ off' = "zero"))
     /\ UNCHANGED <<room, settle, anchored, canRate, landing, relanded, resPending,
                    seeksPlay, steadySeek, clean, settledAtPlay, cycles>>
+    /\ UNCHANGED <<landAfter, missedSeek>>
 
 \* Room: Pause -> Play with a future anchor. A new key clears pausedAt.
 RoomPlay ==
@@ -116,6 +127,8 @@ RoomPlay ==
     /\ settledAtPlay' = (off = "zero")
     /\ cycles' = cycles + 1
     /\ UNCHANGED <<dev, off, canRate, seekFresh, steadySeek>>
+    /\ landAfter' = "open"
+    /\ UNCHANGED missedSeek
 
 \* step(), serverNow < anchor: holdAtRoomPosition (no wait: pausedAt is null), then playAt when settled.
 PreAnchorStep ==
@@ -130,6 +143,7 @@ PreAnchorStep ==
             /\ UNCHANGED <<off, seeksPlay>>
     /\ UNCHANGED <<room, settle, anchored, canRate, landing, relanded, seekFresh,
                    steadySeek, clean, settledAtPlay, cycles>>
+    /\ UNCHANGED <<landAfter, missedSeek>>
 
 AnchorPasses ==
     /\ Tick
@@ -137,6 +151,7 @@ AnchorPasses ==
     /\ anchored' = TRUE
     /\ UNCHANGED <<room, settle, dev, off, canRate, landing, relanded, resPending,
                    seeksPlay, seekFresh, steadySeek, clean, settledAtPlay, cycles>>
+    /\ UNCHANGED <<landAfter, missedSeek>>
 
 \* step(), anchor passed, local.paused, no landing: playAt within READY_TOL, otherwise startLanding.
 PausedAfterAnchor ==
@@ -151,6 +166,8 @@ PausedAfterAnchor ==
             /\ UNCHANGED <<dev, resPending>>
     /\ UNCHANGED <<room, settle, anchored, off, canRate, relanded, seekFresh,
                    steadySeek, clean, settledAtPlay, cycles>>
+    /\ landAfter' = IF landing' = "seeking" THEN "away" ELSE landAfter
+    /\ UNCHANGED missedSeek
 
 \* The landing seek finished and playAt fired: the device is at its target, its start is measured next.
 LandingDone ==
@@ -162,6 +179,7 @@ LandingDone ==
     /\ resPending' = TRUE
     /\ UNCHANGED <<room, settle, anchored, canRate, relanded, seeksPlay, seekFresh,
                    steadySeek, clean, settledAtPlay, cycles>>
+    /\ UNCHANGED <<landAfter, missedSeek>>
 
 \* Driver.readStart -> Input.startResidualMs, evaluated once per start.
 StartMeasured(r) ==
@@ -179,34 +197,49 @@ StartMeasured(r) ==
             /\ clean' = (clean /\ r # "mid")
             /\ UNCHANGED <<landing, dev, relanded, seeksPlay>>
     /\ UNCHANGED <<room, settle, anchored, canRate, seekFresh, steadySeek, settledAtPlay, cycles>>
+    /\ landAfter' = IF landing' = "seeking" THEN "away" ELSE landAfter
+    /\ UNCHANGED missedSeek
 
-\* step(), normal gate, playing, steady: abs < HARD_SEEK only nudges (rate), abs >= HARD_SEEK prompts
-\* or, after our own landing (relanded), lands again.
+\* step(), normal gate, playing, steady: abs < HARD_SEEK nudges, or lands a device that cannot change its rate and is
+\* more than READY_TOL off (the RELAND_CONFIRM wait is abstract); abs >= HARD_SEEK prompts or, after our own landing
+\* (relanded), lands again.
+OffsetLands == off = "mid" /\ ~canRate /\ landAfter = "open"
+
 SteadyStep ==
     /\ Tick
     /\ room = "playing" /\ anchored /\ dev = "playing" /\ landing = "none" /\ ~resPending
-    /\ IF off = "big"
-       THEN IF relanded
-            THEN /\ landing' = "seeking"
-                 /\ dev' = "paused"
-                 /\ seeksPlay' = seeksPlay + 1
-                 /\ UNCHANGED off
-            ELSE UNCHANGED <<landing, dev, seeksPlay, off>>   \* DriftPrompt, no seek
-       ELSE /\ off' = IF canRate /\ off \in {"small", "mid"} THEN "zero" ELSE off   \* nudge converges
+    /\ IF OffsetLands \/ (off = "big" /\ relanded)
+       THEN /\ landing' = "seeking"
+            /\ dev' = "paused"
+            /\ seeksPlay' = seeksPlay + 1
+            /\ landAfter' = "away"
+            /\ UNCHANGED off
+       ELSE /\ off' = IF canRate /\ off \in {"small", "mid"} THEN "zero" ELSE off   \* nudge converges; big: DriftPrompt
+            /\ landAfter' = IF off \in {"zero", "small"} /\ landAfter = "away" THEN "rest" ELSE landAfter
             /\ UNCHANGED <<landing, dev, seeksPlay>>
-    /\ steadySeek' = (steadySeek \/ (landing' = "seeking" /\ off # "big"))
+    /\ steadySeek' = (steadySeek \/ (landing' = "seeking" /\ off # "big" /\ ~(off = "mid" /\ ~canRate)))
+    /\ missedSeek' = (missedSeek \/ (landing' = "seeking" /\ off # "big" /\ landAfter = "away"))
     /\ UNCHANGED <<room, settle, anchored, canRate, relanded, resPending, seekFresh,
                    clean, settledAtPlay, cycles>>
+
+\* OFFSET_REST runs out.
+OffsetRestOver ==
+    /\ Tick
+    /\ room = "playing" /\ landAfter = "rest"
+    /\ landAfter' = "open"
+    /\ UNCHANGED <<room, settle, anchored, dev, off, canRate, landing, relanded, resPending,
+                   seeksPlay, seekFresh, steadySeek, missedSeek, clean, settledAtPlay, cycles>>
 
 \* A network stall or decode hiccup moves a steady device far from the room.
 DriftSpike ==
     /\ Tick
     /\ room = "playing" /\ anchored /\ dev = "playing" /\ landing = "none" /\ ~resPending
     /\ off # "big"
-    /\ off' = "big"
+    /\ off' \in {"mid", "big"}
     /\ clean' = FALSE
     /\ UNCHANGED <<room, settle, anchored, dev, canRate, landing, relanded, resPending,
                    seeksPlay, seekFresh, steadySeek, settledAtPlay, cycles>>
+    /\ UNCHANGED <<landAfter, missedSeek>>
 
 Done == UNCHANGED vars
 
@@ -214,7 +247,7 @@ Next ==
     \/ RoomPause \/ SettleElapses \/ PausedStep \/ RoomPlay
     \/ PreAnchorStep \/ AnchorPasses \/ PausedAfterAnchor \/ LandingDone
     \/ StartMeasured("zero") \/ StartMeasured("small") \/ StartMeasured("mid")
-    \/ SteadyStep \/ DriftSpike
+    \/ SteadyStep \/ OffsetRestOver \/ DriftSpike
     \/ Done
 
 Spec == Init /\ [][Next]_vars
@@ -226,12 +259,17 @@ TypeOK ==
     /\ off \in Offsets
     /\ landing \in {"none", "seeking"}
     /\ seeksPlay \in 0..4
+    /\ landAfter \in {"open", "away", "rest"}
 
 \* 1. A seek never runs while the pause is fresh: a quick pause and play moves nothing.
 NoSeekWhilePauseFresh == ~seekFresh
 
-\* 2. A steady, playing device below HARD_SEEK never seeks (only the rate may change).
+\* 2. A steady, playing device below HARD_SEEK never seeks (only the rate may change), except one that cannot change
+\*    its rate and is more than READY_TOL off.
 NoSteadySeek == ~steadySeek
+
+\* 2b. A landing that misses is not repeated for the offset it left.
+NoSeekAfterMissedLanding == ~missedSeek
 
 \* 3. Without a big start error or a drift spike, a play costs at most one seek.
 CleanPlayAtMostOneSeek == clean => seeksPlay <= 1

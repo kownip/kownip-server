@@ -89,9 +89,8 @@ test('the recipe selects every role and reads its fill, blur, radius and fallbac
 })
 
 test('only the recipe declares a backdrop-filter (or a state marked material-allow)', () => {  // Backdrop blur is the recipe's job: a component selects a role, and a state that paints the same
-  // blur itself says so with a `material-allow: <why>` comment on the declaration's line. Two kinds
-  // are allowed: the magnifier lenses (they warp what is under them, they are not a material) and the
-  // control role's lit state, which MATERIALS.md keeps with its component.
+  // blur itself says so with a `material-allow: <why>` comment on the declaration's line. Only the
+  // control role's lit state, which MATERIALS.md keeps with its component, is allowed.
   const offenders: string[] = []
   for (const file of SCAN_DIRS.flatMap(cssFiles)) {
     if (file === RECIPE) continue

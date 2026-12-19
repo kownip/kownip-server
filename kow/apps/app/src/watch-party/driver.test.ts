@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Clock } from './clock'
 import { Driver, type DriverSocket } from './driver'
-import { HLSJS_PLAY_DELAY, NATIVE_PLAY_DELAY } from './driverTiming'
+import { BUFFERED_LEAD, RELAND_CONFIRM } from './controller'
+import { HLSJS_PLAY_DELAY, NATIVE_PLAY_DELAY, RESIDUAL_WAIT, STEP_MS } from './driverTiming'
 import { PlayerController } from '../player/controller/PlayerController'
 import type { ClientMsg, Member, Room } from './protocol'
 import { registerTimelineOffset } from '../player/timelineOffset'
@@ -107,6 +108,30 @@ describe('Driver with no title', () => {
   })
 })
 
+describe('Driver before its clock is set', () => {
+  const unset = () => {
+    setup([member(), member({ id: 2, user_id: 8, name: 'b' })])
+    clock.reset()
+  }
+
+  it.each(['waiting', 'paused'] as const)('goes to the position of a %s room and says it is ready: that needs no clock', (phase) => {
+    unset()
+    welcome(room({ phase }))
+    expect(vid.currentTime).toBe(10)
+    vi.advanceTimersByTime(STEP_MS)
+    expect(sock.of('ready')).toEqual([{ t: 'ready', rev: 3, position_ms: 10_000 }])
+  })
+
+  it('leaves the element alone in a playing room: where the room is depends on the clock', () => {
+    unset()
+    welcome(room({ phase: 'playing', anchor: Date.now() }))
+    vi.advanceTimersByTime(10_000)
+    expect(vid.currentTime).toBe(0)
+    expect(vid.play).not.toHaveBeenCalled()
+    expect(sock.sent).toEqual([])
+  })
+})
+
 describe('Driver on a reused element', () => {
   it('a new title on the same element: silent until the new source loads, then ready for the new rev', () => {
     setup()
@@ -145,6 +170,7 @@ describe('Driver effects', () => {
 class SlowVideo extends FakeVideo {
   delays: number[] = [100]
   rateJumpSec = 0
+  rateSets: number[] = []
   private base = 0
   private since: number | null = null
   private r = 1
@@ -158,6 +184,7 @@ class SlowVideo extends FakeVideo {
     Object.defineProperty(this, 'playbackRate', {
       get: () => this.r,
       set: (v: number) => {
+        this.rateSets.push(v)
         if (this.fixedRate) return
         const prev = this.r
         this.base = this.currentTime + (this.since !== null && v !== prev ? this.rateJumpSec : 0)
@@ -196,19 +223,24 @@ describe('Driver start error', () => {
     return anchor
   }
 
-  it('learns the real start error without re-landing for small delays: the next playAt calls play() earlier', () => {
+  it('learns the real start error of a warm start without re-landing for small delays: the next playAt calls play() earlier', () => {
     const anchor = start([200])
     vi.advanceTimersByTime(2000 + 8000)
     expect(vid.playCalls[0]! - anchor).toBeGreaterThanOrEqual(-5)
     expect(vid.play).toHaveBeenCalledTimes(1)
     expect(vid.pause).not.toHaveBeenCalled()
+    const again = (rev: number) => {
+      state(room({ rev, phase: 'paused', position_ms: 10_000 }))
+      vi.advanceTimersByTime(1500)
+      const at = Date.now() + 2000
+      state(room({ rev: rev + 1, phase: 'playing', position_ms: 10_000, anchor: at }))
+      vi.advanceTimersByTime(2000 + 8000)
+      return at
+    }
+    again(5)
     expect(driver.playDelayMs).toBeGreaterThan(150)
     expect(driver.playDelayMs).toBeLessThan(260)
-    state(room({ rev: 5, phase: 'paused', position_ms: 10_000 }))
-    vi.advanceTimersByTime(1500)
-    const next = Date.now() + 2000
-    state(room({ rev: 6, phase: 'playing', position_ms: 10_000, anchor: next }))
-    vi.advanceTimersByTime(2500)
+    const next = again(7)
     const last = vid.playCalls[vid.playCalls.length - 1]!
     expect(next - last).toBeGreaterThan(150)
     expect(next - last).toBeLessThan(260)
@@ -316,8 +348,10 @@ describe('Driver tap start', () => {
 
   it('lands once more when the offset after the tap is over NUDGE_LIMIT', async () => {
     playingBehind(4)
+    const d = driver as unknown as { state: { landAfter: number | null } }
+    d.state = { ...d.state, landAfter: Infinity } // its last landing missed: only a new start lands it again
     vi.advanceTimersByTime(4000)
-    expect(vid.pause).not.toHaveBeenCalled() // 600 ms is below HARD_SEEK
+    expect(vid.pause).not.toHaveBeenCalled()
     await driver.userGesture()
     vi.advanceTimersByTime(4000)
     expect(vid.pause).toHaveBeenCalled()
@@ -345,6 +379,24 @@ describe('Driver tap start', () => {
 })
 
 describe('Driver cold start learning', () => {
+  // Measured in Chrome after 9 s paused: the first start 430 ms late, the next one (a landing) 56 ms.
+  it('does not take the delay of a cold start for the next one', () => {
+    setup([member(), member({ id: 2, user_id: 8, name: 'b' })])
+    const v = new SlowVideo()
+    v.delays = [430, 56]
+    vid = v
+    driver.attach(() => vid as unknown as HTMLVideoElement)
+    vid.currentTime = 10
+    welcome(room({ phase: 'playing', anchor: Date.now() + 2000, rev: 4 }))
+    vi.advanceTimersByTime(2000 + 10_000)
+    state(room({ rev: 5, phase: 'paused', position_ms: 60_000 }))
+    vi.advanceTimersByTime(1500)
+    const anchor = Date.now() + 2000
+    state(room({ rev: 6, phase: 'playing', position_ms: 60_000, anchor }))
+    vi.advanceTimersByTime(3000)
+    expect(Math.abs(vid.currentTime * 1000 - (60_000 + Date.now() - anchor))).toBeLessThan(100)
+  })
+
   it('does not learn a large cold start spike (> NUDGE_LIMIT): the re-land teaches', () => {
     setup([member(), member({ id: 2, user_id: 8, name: 'b' })])
     const v = new SlowVideo()
@@ -889,10 +941,10 @@ describe('the player in a room', () => {
     expect(vid.play).toHaveBeenCalledTimes(1)
   })
 
-  it('disables rate nudging when changing playbackRate causes a media clock jump (Safari native HLS)', () => {
+  it('disables rate nudging when changing playbackRate causes a media clock jump', () => {
     const v = new SlowVideo()
     v.delays = [0]
-    v.rateJumpSec = -0.5 // simulate Safari AVPlayer flushing its pipeline and jumping backward 500 ms on rate change
+    v.rateJumpSec = -0.5 // an engine that flushes its pipeline and jumps backward 500 ms on a rate change
     setup([member(), member({ id: 2, user_id: 8, name: 'b' })])
     vid = v
     driver.attach(() => vid as unknown as HTMLVideoElement)
@@ -908,6 +960,49 @@ describe('the player in a room', () => {
     // Rate nudging engaged once, triggered the -500 ms jump, and driver immediately disabled rate nudging for the rest of the session.
     expect(rates.some((r) => r > 1)).toBe(true)
     expect(rates.slice(-10).every((r) => r === 1)).toBe(true)
+  })
+})
+
+// Each change of the rate costs WebKit a part of the picture, with its own HLS and with hls.js.
+describe('Driver in WebKit', () => {
+  const peer = member({ id: 2, user_id: 8, name: 'b' })
+  const behind = (sec: number, members: Member[]) => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15' })
+    setup(members)
+    const v = new SlowVideo()
+    v.delays = [0]
+    v.rateJumpSec = -0.27 // measured in WebKit
+    vid = v
+    const places: boolean[] = []
+    driver.listeners.onInPlace = (p) => { places.push(p) }
+    v.currentTime = 10 - sec
+    void v.play()
+    vi.advanceTimersByTime(5)
+    driver.attach(() => vid as unknown as HTMLVideoElement)
+    welcome(room({ phase: 'playing', anchor: Date.now(), rev: 4 }))
+    return { v, places }
+  }
+
+  it.each([
+    { label: 'with another member', members: [member(), peer] },
+    { label: 'set aside by the room', members: [member({ gate: 'catch_up' }), peer] },
+  ])('1.1 s behind the room ($label): one landing brings it in place, and the rate stays at 1', ({ members }) => {
+    const { v, places } = behind(1.1, members)
+    expect(places).toEqual([false])
+    vi.advanceTimersByTime(RELAND_CONFIRM + BUFFERED_LEAD + RESIDUAL_WAIT + 2 * STEP_MS) // then the start is measured
+    expect(places.at(-1)).toBe(true)
+    vi.advanceTimersByTime(60_000)
+    expect(places.at(-1)).toBe(true)
+    expect(v.pause).toHaveBeenCalledTimes(1)
+    expect(v.rateSets).toEqual([])
+  })
+
+  it('keeps a small offset: no seek and no change of the rate', () => {
+    const { v, places } = behind(0.4, [member(), peer])
+    vi.advanceTimersByTime(60_000)
+    expect(places).toEqual([true])
+    expect(v.pause).not.toHaveBeenCalled()
+    expect(v.rateSets).toEqual([])
   })
 })
 

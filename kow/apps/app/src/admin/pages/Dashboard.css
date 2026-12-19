@@ -107,7 +107,7 @@
 /* The widgets wiggle in edit mode (MOTION.md): the content and the veil over it turn together, the buttons stay still. The
    angle comes from the size, so the corner of every widget moves the same distance. useWiggle.ts says which ones move now. */
 .dash-grid[data-editing] .dash-cell:not([data-held]) :is(.dash-cell-body, .dash-edit-cover) {
-  --swing: atan2(1.3px, hypot(50cqw, 50cqh)); --swing-time: calc(var(--dur-swing) * var(--swing-pace));
+  --swing: atan2(1.3px, hypot(50cqw * var(--cq-fix, 1), 50cqh * var(--cq-fix, 1))); --swing-time: calc(var(--dur-swing) * var(--swing-pace));
   animation: dash-wiggle var(--swing-time) var(--ease-drift) calc(-2 * var(--swing-phase) * var(--swing-time)) infinite alternate paused;
 }
 .dash-grid[data-editing]:not(:has(.dash-edit-tools [aria-expanded='true'])) .dash-cell[data-wiggle] :is(.dash-cell-body, .dash-edit-cover) { animation-play-state: running; }
@@ -195,7 +195,7 @@
 .dash-stream-meta > .kow-pill { grid-area: 2 / 2; padding-block: 0; line-height: inherit; }
 .dash-stream > .live-bar { grid-column: 1 / -1; }
 .dash-page .live-bar .bar { margin-block-start: var(--chart-gap); }
-.dash-idle { flex: 100 1 0; min-block-size: 0; margin: 0; color: var(--faint); font-size: var(--fs-sm); }
+.dash-idle { margin: 0; color: var(--faint); font-size: var(--fs-sm); }
 
 /* a widget: a small bold title with the range in it at the left of its head; its figures, the Insights link and the range
    picker at the right */

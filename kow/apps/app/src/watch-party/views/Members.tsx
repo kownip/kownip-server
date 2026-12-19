@@ -71,11 +71,11 @@ export function MemberList() {
   )
 }
 
-/** The people on a phone: the members on one panel, with the Invite chip under the last one. */
+/** The people in the room: the members on one panel, with the Invite chip centred under it. */
 export function RoomPeople({ onInvite }: { onInvite: () => void }) {
   return (
-    <div className="wp-folk" data-material="panel">
-      <MemberList />
+    <div className="wp-folk">
+      <div className="wp-folk-list" data-material="panel"><MemberList /></div>
       <button type="button" className="btn wp-invite" data-material="control" data-key="invite" onClick={onInvite}><AddIcon />Invite</button>
     </div>
   )

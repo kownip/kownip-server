@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { PlayerProvider } from './PlayerHost'
 import { attachPlayback } from './engine'
 import { loadItemAudio, loadSubtitle, reportPlayback, requestPlayback, stopPlayback, type SavedAudio } from '../title/playback'
@@ -14,7 +14,7 @@ import { SyncContext, type RoomSync } from './transport'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
 import type { PlaybackSegment } from './segments'
-import { DOUBLE_TAP_MS, EP_HOVER_MS, TALLY_MS, TAP_ACT_MS } from './host/constants'
+import { DOUBLE_TAP_MS, TALLY_MS, TAP_ACT_MS } from './host/constants'
 
 const NO_SEGMENTS: PlaybackSegment[] = []
 
@@ -1318,17 +1318,18 @@ describe('previous and next episode controls', () => {
     vi.mocked(loadSeriesEpisodes).mockReset().mockResolvedValue({ seasons: [], items: [] } as never)
   })
 
-  it('shows disabled bounds at first/last episode, steps via click or Shift+N/P, and opens a hover card after 900ms', async () => {
+  it('shows disabled bounds at first/last episode, steps via click or Shift+N/P, and opens a hover card at once', async () => {
     await opened('/watch/e2?title=Middle')
     const prevBtn = screen.getByRole('button', { name: 'Previous episode: S1 E1 · Pilot' })
     const nextBtn = screen.getByRole('button', { name: 'Next episode: S1 E3 · Finale' })
     expect(prevBtn).toBeEnabled()
     expect(nextBtn).toBeEnabled()
 
-    // Hovering Next for EP_HOVER_MS reveals the episode preview card with thumbnail and Season X · Episode Y.
-    fireEvent.pointerEnter(nextBtn, { pointerType: 'mouse' })
+    // A touch opens no card. A mouse on Next shows it at once, with the thumbnail and Season X · Episode Y.
+    fireEvent.pointerEnter(nextBtn, { pointerType: 'touch' })
     expect(root().querySelector('.pl-ep-card')).toBeNull()
-    await advance(EP_HOVER_MS)
+    fireEvent.pointerLeave(nextBtn)
+    fireEvent.pointerEnter(nextBtn, { pointerType: 'mouse' })
     const card = root().querySelector<HTMLElement>('.pl-ep-card')!
     expect(card).toBeInTheDocument()
     expect(card).toHaveTextContent('Season 1 · Episode 3')
@@ -1471,23 +1472,46 @@ describe('the stage', () => {
   function Page({ item }: { item: string | null }) {
     const [shown, setShown] = useState(true)
     const play = useRawPlay()
+    const navigate = useNavigate()
     return (
       <>
         <button type="button" onClick={() => play({ id: 'm1', title: 'Movie' })}>Watch here</button>
         <button type="button" onClick={() => play({ id: 'm1', title: 'Movie', page: true })}>Open player</button>
         <button type="button" onClick={() => setShown(false)}>Leave page</button>
+        <button type="button" onClick={() => void navigate(-1)}>Browser back</button>
         {shown && <StageSlot item={item}>{<span>Nothing yet</span>}</StageSlot>}
       </>
     )
   }
-  async function onPage(item: string | null = 'm1') {
+  async function onPage(item: string | null = 'm1', watchParty: WatchParty | null = null, sync: RoomSync | null = null) {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={['/watch-party']}><PlayerProvider><Where /><Page item={item} /></PlayerProvider></MemoryRouter>
+        <WatchPartyContext.Provider value={watchParty}>
+          <SyncContext.Provider value={sync}>
+            <MemoryRouter initialEntries={['/watch-party']}><PlayerProvider><Where /><Page item={item} /></PlayerProvider></MemoryRouter>
+          </SyncContext.Provider>
+        </WatchPartyContext.Provider>
       </QueryClientProvider>,
     )
     await advance(0)
   }
+  /** On the page, with `m1` playing on the stage and the opening over. */
+  async function playing(watchParty: WatchParty | null = null, sync: RoomSync | null = null) {
+    await onPage('m1', watchParty, sync)
+    fireEvent.click(screen.getByRole('button', { name: 'Watch here' }))
+    await advance(0)
+    fake(video()).readyState = 4
+    await fire(video(), 'loadeddata')
+    if (sync) await act(() => video().play()) // the room starts the picture
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    expect(root()).toHaveAttribute('data-mode', 'stage')
+  }
+  const inRoom = (me: string) => makeWatchParty({
+    room: makeRoom({ settings: { ...makeRoom().settings, control: 'host' }, host: 'u1' }),
+    memberId: me,
+    members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })],
+  })
+  const middle = () => within(root().querySelector<HTMLElement>('.pl-mid')!)
 
   it('Watch here starts the stream on the page, in the stage, without the player page', async () => {
     await onPage()
@@ -1536,5 +1560,157 @@ describe('the stage', () => {
     expect(screen.getByTestId('where').textContent).toBe('/watch/m1')
     expect(root()).toHaveAttribute('data-mode', 'full')
     expect(video()).toBe(el)
+  })
+
+  it('has the middle controls of the full player, and they work for the host', async () => {
+    await playing(inRoom('u1:d1'))
+    setTime(video(), 100)
+    fireEvent.click(middle().getByRole('button', { name: 'Forward 10 seconds' }))
+    expect(video().currentTime).toBe(110)
+    expect(root().querySelector('.pl-mid .pl-tally')).toHaveTextContent('+10s')
+    fireEvent.click(middle().getByRole('button', { name: 'Back 10 seconds' }))
+    expect(video().currentTime).toBe(100)
+    fireEvent.click(middle().getByRole('button', { name: 'Pause' }))
+    expect(video().paused).toBe(true)
+    fireEvent.click(middle().getByRole('button', { name: 'Play' }))
+    expect(video().paused).toBe(false)
+    // There is one Play or Pause: the one in the middle.
+    expect(screen.getAllByRole('button', { name: /^(Play|Pause)$/ })).toHaveLength(1)
+  })
+
+  it('refuses a member without control of the room, as the full player does', async () => {
+    await playing(inRoom('u2:d2'))
+    for (const name of ['Back 10 seconds', 'Pause', 'Forward 10 seconds']) {
+      expect(middle().getByRole('button', { name })).toBeDisabled()
+      expect(middle().getByRole('button', { name })).toHaveAttribute('title', 'Only the host can do this')
+    }
+    expect(screen.getByRole('slider', { name: 'Seek' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('button', { name: 'Mute' })).toBeEnabled()
+    mockVideoRect()
+    setTime(video(), 100)
+    for (const pointer of ['mouse', 'touch'] as const) {
+      tapVideo(pointer, 800)
+      await advance(50)
+      tapVideo(pointer, 800)
+      await advance(DOUBLE_TAP_MS + 10)
+    }
+    expect(video().currentTime).toBe(100)
+    expect(video().paused).toBe(false)
+  })
+
+  it('a click on the picture does not pause, and a double click on a side seeks, as in the full player', async () => {
+    await playing()
+    mockVideoRect()
+    setTime(video(), 100)
+    tapVideo('mouse', 500)
+    await advance(DOUBLE_TAP_MS + 10)
+    expect(video().paused).toBe(false)
+    tapVideo('mouse', 800)
+    await advance(100)
+    tapVideo('mouse', 800)
+    expect(video().currentTime).toBe(110)
+  })
+
+  it('has the Cast button at the top right, while there is a screen to cast to', async () => {
+    let found: (can: boolean) => void = () => {}
+    const prompt = vi.fn(() => Promise.resolve())
+    const remote = { watchAvailability: (cb: typeof found) => { found = cb; return Promise.resolve(1) }, cancelWatchAvailability: () => Promise.resolve(), prompt }
+    Object.defineProperty(HTMLMediaElement.prototype, 'remote', { configurable: true, get: () => remote })
+    try {
+      await playing()
+      expect(screen.queryByRole('button', { name: 'Cast' })).toBeNull()
+      act(() => found(true))
+      fireEvent.click(within(root().querySelector<HTMLElement>('.pl-head')!).getByRole('button', { name: 'Cast' }))
+      expect(prompt).toHaveBeenCalledOnce()
+    } finally { delete (HTMLMediaElement.prototype as unknown as { remote?: unknown }).remote }
+  })
+
+  it('hides the controls after the idle time; a mouse move, a key and focus on a control bring them back', async () => {
+    await playing()
+    const hidden = async () => { await advance(IDLE_WAIT); expect(root()).not.toHaveAttribute('data-up') }
+    expect(root()).toHaveAttribute('data-up')
+    await hidden()
+    fireEvent.pointerMove(root(), { pointerType: 'mouse' })
+    expect(root()).toHaveAttribute('data-up')
+    await hidden()
+    act(() => within(root()).getByRole('button', { name: 'Open player' }).focus())
+    expect(root()).toHaveAttribute('data-up')
+    await hidden()
+    fireEvent.keyDown(within(root()).getByRole('button', { name: 'Open player' }), { key: 'Tab' })
+    expect(root()).toHaveAttribute('data-up')
+  })
+
+  it('takes none of the keyboard shortcuts of the full player', async () => {
+    await playing()
+    setTime(video(), 100)
+    for (const k of [' ', 'k', 'j', 'l', 'ArrowRight', 'm', 'f', 'i', '?', 'Escape']) key(k)
+    await advance(0)
+    expect(video().paused).toBe(false)
+    expect(video().muted).toBe(false)
+    expect(video().currentTime).toBe(100)
+    expect(root()).toHaveAttribute('data-mode', 'stage')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('Open player while the room plays: the room never stops the picture, and the opening still ends in Pause', async () => {
+    const sync: RoomSync = { attach: vi.fn(), userPlay: vi.fn(() => Promise.resolve()), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 0) }
+    await playing(inRoom('u1:d1'), sync)
+    fireEvent.click(within(root()).getByRole('button', { name: 'Open player' }))
+    await advance(OPENING_MS)
+    expect(root()).toHaveAttribute('data-mode', 'full')
+    expect(video().paused).toBe(false)
+    expect(root()).not.toHaveAttribute('data-opening')
+    expect(middle().getByRole('button', { name: 'Pause' })).toBeEnabled()
+    expect(sync.userPause).not.toHaveBeenCalled()
+  })
+
+  describe('full screen', () => {
+    let inFull: Element | null = null
+    const leave = vi.fn(() => { inFull = null; return Promise.resolve() })
+    const enter = vi.fn((): Promise<void> => { inFull = enter.mock.contexts.at(-1) as Element; return Promise.resolve() })
+    const doc = document as unknown as Record<string, unknown>
+    beforeEach(() => {
+      inFull = null
+      leave.mockClear()
+      enter.mockClear()
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => inFull })
+      Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true })
+      doc.exitFullscreen = leave
+      HTMLElement.prototype.requestFullscreen = enter
+    })
+    afterEach(() => {
+      for (const name of ['fullscreenElement', 'fullscreenEnabled', 'exitFullscreen']) delete doc[name]
+      delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen
+    })
+
+    it('one click opens the player page and then enters full screen; leaving full screen shows the player page', async () => {
+      await playing()
+      const el = video()
+      fireEvent.click(screen.getByRole('button', { name: 'Fullscreen' }))
+      // In the click itself: a browser refuses full screen later.
+      expect(enter).toHaveBeenCalledOnce()
+      expect(inFull).toBe(root())
+      await advance(0)
+      expect(screen.getByTestId('where').textContent).toBe('/watch/m1')
+      expect(root()).toHaveAttribute('data-mode', 'full')
+      expect(video()).toBe(el)
+      expect(leave).not.toHaveBeenCalled()
+      inFull = null
+      await fire(document.documentElement, 'fullscreenchange')
+      expect(root()).toHaveAttribute('data-mode', 'full')
+    })
+
+    it("the browser's own Back from a full screen player leaves full screen, and the stream goes on on the stage", async () => {
+      await playing()
+      const el = video()
+      fireEvent.click(screen.getByRole('button', { name: 'Fullscreen' }))
+      await advance(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Browser back' }))
+      await advance(0)
+      expect(screen.getByTestId('where').textContent).toBe('/watch-party')
+      expect(leave).toHaveBeenCalledOnce()
+      expect(root()).toHaveAttribute('data-mode', 'stage')
+      expect(video()).toBe(el)
+    })
   })
 })

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getConfig, imageWidthFor, posterSrc } from '@kow/shared'
 import { episodeQuery, filesQuery, titleQuery } from '../../queries/titles'
 import { isStreamSubtitle, streamTrackIndex } from '../subtitles/streamTrack'
 import { CONTROLS_SCALE } from './constants'
 
-/** How much the window enlarges the full player's controls (CONTROLS_SCALE). */
+/** How much a picture of this size enlarges its controls (CONTROLS_SCALE). */
 export const controlsScale = (width: number, height: number) => {
   const { width: w, height: h, max } = CONTROLS_SCALE
   return Math.min(max, Math.max(1, Math.min(width / w, height / h)))
@@ -14,20 +14,24 @@ export const controlsScale = (width: number, height: number) => {
 /** Sets the controls' size. `--pl-zoom` keeps them the same physical size when the browser zoom changes: it is the pixel
     density the page opened with over the density now, and the controls' CSS `zoom` cancels the difference. A page that
     was already zoomed on arrival counts as its own 100%, since the browser does not say what zoom is. `--pl-window` is
-    `controlsScale` of the window's size in the pixels of that 100%, so a browser zoom does not change it either.
-    PlayerHost.css applies `--pl-window` in the full player only. */
-export function useZoomCompensation(root: RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const base = window.devicePixelRatio
+    `controlsScale` of the player's box: the window, or the `stage` while the player is docked on it. The box is in the
+    pixels of that 100%, so a browser zoom does not change it either. PlayerHost.css applies `--pl-window` in the full
+    player and on the stage, not in the corner. */
+export function useZoomCompensation(root: RefObject<HTMLDivElement | null>, stage: HTMLElement | null) {
+  const [base] = useState(() => window.devicePixelRatio)
+  useLayoutEffect(() => {
     const set = () => {
       const zoom = base / window.devicePixelRatio
+      const box = stage?.getBoundingClientRect() ?? { width: window.innerWidth, height: window.innerHeight }
       root.current?.style.setProperty('--pl-zoom', String(zoom))
-      root.current?.style.setProperty('--pl-window', String(controlsScale(window.innerWidth / zoom, window.innerHeight / zoom)))
+      root.current?.style.setProperty('--pl-window', String(controlsScale(box.width / zoom, box.height / zoom)))
     }
     set()
     window.addEventListener('resize', set)
-    return () => window.removeEventListener('resize', set)
-  }, [root])
+    const observer = stage && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : undefined
+    if (stage) observer?.observe(stage)
+    return () => { window.removeEventListener('resize', set); observer?.disconnect() }
+  }, [root, stage, base])
 }
 
 /** Whether the browser knows a screen to send this video to, and the call that opens its picker: the Remote Playback API

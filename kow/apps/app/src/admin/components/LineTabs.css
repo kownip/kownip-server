@@ -19,18 +19,15 @@
 .line-tabs [role='tab'] {
   position: relative; flex: none; height: calc(var(--control-height) + var(--gap)); padding: 0 var(--space-2xs);
   border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-base); font-weight: 500; white-space: nowrap; cursor: pointer;
-  transition: color var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic);
+  transition: color var(--dur-base) var(--ease-soft);
 }
 .line-tabs [role='tab']:hover, .line-tabs [role='tab'][aria-selected='true'] { color: var(--text); }
 .line-tabs [role='tab']:focus-visible:where([data-input-mode="keyboard"] *) { outline: 0; box-shadow: inset 0 0 0 2px var(--text); border-radius: var(--radius-item); }
 
-/* The line under the open tab. It slides to a new tab; while a mouse drags across the bar it is the lens, placed every
-   frame, so it does not ease, and it stretches along its motion. */
-.line-tabs-mark {
-  position: absolute; bottom: 0; left: 0; width: var(--lt-w, 0); height: var(--chart-gap); border-radius: var(--radius-control);
-  background: var(--text); translate: var(--lt-x, 0) 0; pointer-events: none;
+/* The line under the open tab. Each tab has its own, and it fades in and out. */
+.line-tabs [role='tab']::after {
+  content: ''; position: absolute; inset: auto 0 0; height: var(--chart-gap); border-radius: var(--radius-control);
+  background: var(--text); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-soft);
 }
-.line-tabs[data-ready] .line-tabs-mark { transition: translate var(--dur-slow) var(--ease-in-out), width var(--dur-slow) var(--ease-in-out); }
-.line-tabs[data-scrub] .line-tabs-mark { transition: none; transform: scale(var(--lt-sx, 1), 1); background: var(--accent); }
-.line-tabs[data-scrub] [role='tab'] { color: color-mix(in srgb, var(--accent) calc(var(--mag, 0) * 100%), var(--muted)); scale: calc(1 + var(--mag, 0) * 0.08); transition: none; cursor: grabbing; }
+.line-tabs [role='tab'][aria-selected='true']::after { opacity: 1; }
 }

@@ -16,7 +16,7 @@ test('start a room and join by code: the player opens for both', async ({ peer, 
   await expect.poll(() => strip(host.page)).toHaveLength(2)
 })
 
-test('join from the room list on the home page', async ({ peer, movie }) => {
+test('join from the room list on the Watch Party page', async ({ peer, movie }) => {
   const host = await peer()
   const guest = await peer()
   const room = await startRoom(host, movie)

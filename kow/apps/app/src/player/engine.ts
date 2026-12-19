@@ -4,11 +4,17 @@ import { registerTimelineOffset, trackHlsOffset } from './timelineOffset'
 
 export type PlaybackEngine = 'hlsjs' | 'native'
 
-/** Safari and iOS keep native HLS; other browsers use HLS.js when MSE is supported. */
-export function playbackEngine(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): PlaybackEngine {
-  const safari = /iPad|iPhone|iPod/.test(userAgent)
+const ownUserAgent = () => (typeof navigator === 'undefined' ? '' : navigator.userAgent)
+
+/** Safari, and every browser on iOS. */
+export function isWebKit(userAgent = ownUserAgent()): boolean {
+  return /iPad|iPhone|iPod/.test(userAgent)
     || (/Safari\//.test(userAgent) && !/Chrome\/|Chromium\/|Edg\/|OPR\/|Android/.test(userAgent))
-  return !safari && Hls.isSupported() ? 'hlsjs' : 'native'
+}
+
+/** Safari and iOS keep native HLS; other browsers use HLS.js when MSE is supported. */
+export function playbackEngine(userAgent = ownUserAgent()): PlaybackEngine {
+  return !isWebKit(userAgent) && Hls.isSupported() ? 'hlsjs' : 'native'
 }
 
 /**

@@ -4,7 +4,7 @@ import { Avatar, useCountdown, usePhone } from '@kow/shared'
 import { useItemTitle } from '../queries/watchParty'
 import { UP_NEXT_SECS, UpNextPill } from '../player/UpNextPrompt'
 import type { EpisodeTarget } from '../player/upNext'
-import { canControl, diffNotices, roomErrorText, type Snapshot, findMe, isHostLike, upNextSeconds, markOf, MARK_LABEL, namesOf, promptQueue, joinNames, sameId, type PromptKind } from './roster'
+import { canControl, diffNotices, roomErrorText, type Snapshot, findMe, isHostLike, upNextSeconds, markOf, namesOf, promptQueue, joinNames, sameId, type PromptKind } from './roster'
 import type { Member } from './protocol'
 import { useWatchParty, type WatchParty } from './useWatchParty'
 import './PlayerWatchParty.css'
@@ -29,26 +29,6 @@ export function MemberFaces({ members, room }: { members: Member[]; room: NonNul
       })}
       {more > 0 && <span className="pl-member pl-more">+{more}</span>}
     </span>
-  )
-}
-
-/** The members in a row: four faces, then "+N". A mark shows as a dot with the reason in the label. */
-export function MemberStrip({ members, room }: { members: Member[]; room: NonNullable<WatchParty['room']> }) {
-  const shown = members.slice(0, SHOWN)
-  const more = members.length - shown.length
-  return (
-    <ul className="pl-members" aria-label="Members">
-      {shown.map((m) => {
-        const mark = markOf(m, room)
-        return (
-          <li key={String(m.id)} className="pl-member" data-mark={mark === 'sync' ? undefined : mark} title={`${m.name}${mark === 'sync' ? '' : `, ${MARK_LABEL[mark]}`}`}>
-            <Avatar name={m.name} />
-            <span className="pl-sr">{m.name}{mark === 'sync' ? '' : `, ${MARK_LABEL[mark]}`}</span>
-          </li>
-        )
-      })}
-      {more > 0 && <li className="pl-member pl-more" aria-label={`${more} more`}>+{more}</li>}
-    </ul>
   )
 }
 

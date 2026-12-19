@@ -17,7 +17,10 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { color-scheme: dark; }
+/* Text keeps its size when a phone turns: iOS otherwise enlarges it in landscape, and it stays large after. */
+html { color-scheme: dark; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Two quick taps do not zoom the page; a pinch still does. */
+html { touch-action: manipulation; }
 
 body {
   margin: 0;

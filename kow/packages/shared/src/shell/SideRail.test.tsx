@@ -1,17 +1,14 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter, useLocation } from 'react-router'
 import { Shell } from './Shell'
 
-/* jsdom has no layout: every element gets a width, and its top is its `data-y`. */
-beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(36)
-  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-    return Number(this.dataset.y ?? 0)
-  })
-})
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+beforeEach(() => { vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100) }) // jsdom has no layout
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks() })
 
 /** A destination's own list whose links live in the query, as the Download page's tabs do. */
 function Tabs() {
@@ -19,8 +16,8 @@ function Tabs() {
   const on = (tab: string) => (new URLSearchParams(search).get('tab') === tab ? 'page' : undefined)
   return (
     <ul>
-      <li><Link to="/download?tab=history" data-y="80" aria-current={on('history')}>History</Link></li>
-      <li><Link to="/download?tab=blocklist" data-y="120" aria-current={on('blocklist')}>Blocklist</Link></li>
+      <li><Link to="/download?tab=history" aria-current={on('history')}>History</Link></li>
+      <li><Link to="/download?tab=blocklist" aria-current={on('blocklist')}>Blocklist</Link></li>
     </ul>
   )
 }
@@ -39,33 +36,51 @@ function renderAt(path: string) {
       />
     </MemoryRouter>,
   )
-  const rail = screen.getByRole('navigation', { name: 'Main' })
-  // The destinations sit at 40 and 200.
-  screen.getByRole('link', { name: 'Download' }).dataset.y = '40'
-  screen.getByRole('link', { name: 'Library' }).dataset.y = '200'
-  return rail
+  return screen.getByRole('navigation', { name: 'Main' })
 }
 
-const pillY = (rail: HTMLElement) => rail.style.getPropertyValue('--pill-y')
+// Read from disk because vitest blanks imported CSS.
+const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'Shell.css'), 'utf8')
+/** The links that show their glass: what the rule in Shell.css selects. */
+const lit = (rail: HTMLElement) => {
+  const selector = /^(\.side-rail-list a\[aria-current="page"\]:not\(:where\(.+) \{$/m.exec(css)![1]!
+  return Array.from(rail.ownerDocument.querySelectorAll(selector), (link) => link.textContent)
+}
 
-test('the capsule follows a link that changes only the query', async () => {
-  const rail = renderAt('/download')
-  act(() => { window.dispatchEvent(new Event('resize')) })
-  expect(pillY(rail)).toBe('40px')
-  fireEvent.click(screen.getByRole('link', { name: 'History' }))
-  await waitFor(() => expect(pillY(rail)).toBe('80px'))
-  fireEvent.click(screen.getByRole('link', { name: 'Blocklist' }))
-  await waitFor(() => expect(pillY(rail)).toBe('120px'))
+test('a click on a destination moves the glass to it', async () => {
+  const rail = renderAt('/library')
+  expect(lit(rail)).toEqual([expect.stringContaining('Library')])
+  fireEvent.click(screen.getByRole('link', { name: 'Download' }))
+  await waitFor(() => expect(lit(rail)).toEqual([expect.stringContaining('Download')]))
+  expect(screen.getByRole('link', { name: 'Library' })).not.toHaveAttribute('aria-current')
 })
 
-test('the capsule goes back to the destination when its list folds', async () => {
+test('a page in the list of a destination takes the glass from it, also when only the query changes', async () => {
+  const rail = renderAt('/download')
+  fireEvent.click(screen.getByRole('link', { name: 'History' }))
+  await waitFor(() => expect(lit(rail)).toEqual(['History']))
+  fireEvent.click(screen.getByRole('link', { name: 'Blocklist' }))
+  await waitFor(() => expect(lit(rail)).toEqual(['Blocklist']))
+  // The destination keeps its colour.
+  expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('the glass goes back to the destination when its list folds, and when the side rail is narrow', async () => {
   const rail = renderAt('/download?tab=history')
-  act(() => { window.dispatchEvent(new Event('resize')) })
-  await waitFor(() => expect(pillY(rail)).toBe('80px'))
+  await waitFor(() => expect(lit(rail)).toEqual(['History']))
   // Pressing the destination while on it folds its list.
   fireEvent.click(screen.getByRole('link', { name: 'Download' }))
   await waitFor(() => expect(rail.querySelector('.side-rail-sub')).toHaveAttribute('data-folded'))
-  await waitFor(() => expect(pillY(rail)).toBe('40px'))
+  expect(lit(rail)).toContainEqual(expect.stringContaining('Download'))
+  fireEvent.click(screen.getByRole('link', { name: 'Download' }))
+  await waitFor(() => expect(lit(rail)).toEqual(['History']))
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+  expect(lit(rail)).toContainEqual(expect.stringContaining('Download'))
+})
+
+test('a drag of a link is not the drag of the browser', () => {
+  renderAt('/download')
+  expect(fireEvent.dragStart(screen.getByRole('link', { name: 'Library' }))).toBe(false)
 })
 
 test('a list folded by hand unfolds again when you come back to its page', async () => {
@@ -81,21 +96,6 @@ test('a list folded by hand unfolds again when you come back to its page', async
   fireEvent.click(screen.getByRole('link', { name: 'Download' }))
   await waitFor(() => expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('aria-current', 'page'))
   await waitFor(() => expect(sub()).not.toHaveAttribute('data-folded'))
-})
-
-test.each([
-  ['starts on the old page', false, '40px'],
-  ['under reduced motion is at the new page at once', true, '200px'],
-])('after a move that rebuilds the side rail, the capsule %s', (_, reduced, y) => {
-  // Here each destination knows its place from the first frame.
-  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-    return { '/download': 40, '/library': 200 }[this.dataset.to ?? ''] ?? Number(this.dataset.y ?? 0)
-  })
-  document.documentElement.toggleAttribute('data-reduced-motion', reduced)
-  renderAt('/download')
-  cleanup()
-  const rail = renderAt('/library')
-  expect(pillY(rail)).toBe(y)
 })
 
 test('in a low window a new page brings its link into view', async () => {

@@ -40,6 +40,10 @@ export const RATE_STEP = 0.01
 export const DRIFT_SMOOTH = 0.3
 // A start error up to this is nudged away on a device that can change the rate, instead of a re-land (pause and seek).
 export const NUDGE_LIMIT = 500
+// A device that cannot change its rate (WebKit, some TVs, or the nudge is turned off) lands when it stays more than
+// READY_TOL off for RELAND_CONFIRM: nothing else brings it back. After any landing it must first be in the room again,
+// and then this long: a device whose landing misses stays where it is and does not seek again and again.
+export const OFFSET_REST = 30_000
 
 export interface LocalPlayer {
   positionMs: number
@@ -64,6 +68,7 @@ export interface Input {
   startResidualMs?: number // set once per start: expected room position minus local, after a playAt start
   startTolMs?: number // the residual that is too large to keep; START_TOL when unset
   canRate?: boolean // the element follows a playback rate, and no start error is being measured now
+  measuring?: boolean // a start error is being measured: its result comes as startResidualMs
   solo?: boolean // this device is the sole playable watching member in the room
 }
 
@@ -98,6 +103,8 @@ export interface State {
   syncSince: number | null
   inSyncSent: boolean
   relanded: boolean // this landing already re-landed after a late start
+  offSince: number | null // local time since a device that cannot change its rate is more than READY_TOL off
+  landAfter: number | null // it lands for that after this local time (null: at once). Infinity: its last landing has not brought it back yet
   pausedAt: number | null // local time when the room paused from play; the seek to its position waits PAUSE_SETTLE
   nudge: Nudge
 }
@@ -123,6 +130,8 @@ export const initialState: State = {
   syncSince: null,
   inSyncSent: false,
   relanded: false,
+  offSince: null,
+  landAfter: null,
   pausedAt: null,
   nudge: NO_NUDGE,
 }
@@ -151,7 +160,7 @@ export function step(
   if (key !== s.key) {
     // The settle is for a picture that played: a device that was still landing seeks at once.
     const fromPlay = (s.key?.startsWith('playing|') ?? false) && s.landing === null
-    s = { ...s, key, landing: null, driftSince: null, stayBase: null, syncSince: null, inSyncSent: false, relanded: false, nudge: NO_NUDGE }
+    s = { ...s, key, landing: null, driftSince: null, stayBase: null, syncSince: null, inSyncSent: false, relanded: false, offSince: null, landAfter: null, nudge: NO_NUDGE }
     s.pausedAt = room.phase === 'paused' && fromPlay ? now : null
     if (s.prompt) effects.push({ kind: 'closePrompt' })
     s.prompt = null
@@ -275,9 +284,24 @@ export function step(
     effects.push({ kind: 'pause' }, { kind: 'seek', toMs: targetMs })
     s.landing = { targetMs, leadMs, played: false }
     s.driftSince = null
+    s.offSince = null
+    s.landAfter = Infinity
     s.syncSince = null
     s.nudge = NO_NUDGE
     s.relanded = relanding
+  }
+
+  // Playing, and less than HARD_SEEK off. The nudge carries the device to the room. A device without it keeps a small
+  // offset, and lands for one above READY_TOL: that is not in sync, and it would stay so to the end of the title.
+  const follow = (drift: number): void => {
+    nudge(drift)
+    if (Math.abs(drift) <= READY_TOL) return
+    if (input.canRate || input.measuring) {
+      s.offSince = null
+      return
+    }
+    s.offSince ??= now
+    if (now - s.offSince >= RELAND_CONFIRM && (s.landAfter === null || now >= s.landAfter)) startLanding(1, s.relanded)
   }
 
   if (s.landing) {
@@ -316,10 +340,9 @@ export function step(
     }
   }
 
-  // A start that came far late or early (> NUDGE_LIMIT): land once more, alone, with the delay the driver has now
-  // learned. Smaller start errors (<= NUDGE_LIMIT) never trigger a disruptive pause-and-seek re-land: devices that
-  // can change the rate nudge them away silently, and devices without rate control accept them and learn the play
-  // delay for the next start. A sole watcher does neither: moss re-anchors to it.
+  // A start that came far late or early (> NUDGE_LIMIT): land once more, alone. Smaller start errors
+  // (<= NUDGE_LIMIT) never trigger a disruptive pause-and-seek re-land: devices that can change the rate nudge them
+  // away silently, and devices without rate control accept them. A sole watcher does neither: moss re-anchors to it.
   if (!(input.solo && input.gate === 'normal')) {
     if (
       input.startResidualMs !== undefined &&
@@ -336,6 +359,10 @@ export function step(
 
   const drift = expected - local.positionMs
   const abs = Math.abs(drift)
+  if (abs <= READY_TOL) {
+    s.offSince = null
+    if (!input.measuring && s.landAfter === Infinity) s.landAfter = now + OFFSET_REST // the landing brought it back
+  }
 
   // The media ended before moss's end of the title (its duration comes from the file and can be a little longer):
   // the room is past the end of what this element can play. Stay on the last frame until the room ends. A play() or
@@ -358,7 +385,8 @@ export function step(
     nudge(drift)
     if (s.syncSince === null) s.syncSince = now
     if (!s.inSyncSent && now - s.syncSince >= SYNC_CONFIRM) {
-      effects.push({ kind: 'send', msg: { t: 'in_sync', position_ms: local.positionMs, at: serverNow } })
+      // Whole milliseconds: moss refuses a fraction, and the member then stays `joining`.
+      effects.push({ kind: 'send', msg: { t: 'in_sync', position_ms: Math.round(local.positionMs), at: Math.round(serverNow) } })
       s.inSyncSent = true
     }
     return { state: s, effects }
@@ -378,7 +406,7 @@ export function step(
     } else if (abs >= HARD_SEEK) {
       startLanding(1)
     } else {
-      nudge(drift)
+      follow(drift)
     }
     return { state: s, effects }
   }
@@ -403,6 +431,7 @@ export function step(
   if (input.solo) {
     setRate(1)
     s.driftSince = null
+    s.offSince = null
     s.stayBase = null
     s.nudge = NO_NUDGE
     return { state: s, effects }
@@ -432,7 +461,7 @@ export function step(
   if (abs < HARD_SEEK) {
     s.driftSince = null
     s.stayBase = null
-    nudge(drift)
+    follow(drift)
     return { state: s, effects }
   }
   setRate(1)

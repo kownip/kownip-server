@@ -1,4 +1,8 @@
+/// <reference types="node" />
 // The main navigation: the Calendar button, and what picking a result of the search does.
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -18,7 +22,7 @@ const HITS = [
 
 const Where = () => <output data-testid="where">{useLocation().pathname}</output>
 
-function mount(current?: 'calendar') {
+function mount(current?: 'calendar' | null, path = '/') {
   vi.stubGlobal('scrollTo', vi.fn())
   vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL) => {
     const path = String(url)
@@ -30,7 +34,7 @@ function mount(current?: 'calendar') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AuthProvider>
-        <MemoryRouter><ToastProvider><ChromeProvider value={tokensChrome}><TopNav current={current} /><Where /></ChromeProvider></ToastProvider></MemoryRouter>
+        <MemoryRouter initialEntries={[path]}><ToastProvider><ChromeProvider value={tokensChrome}><TopNav current={current} /><Where /></ChromeProvider></ToastProvider></MemoryRouter>
       </AuthProvider>
     </QueryClientProvider>,
   )
@@ -76,8 +80,33 @@ test('Calendar is right of Search and opens the calendar; it is gone while the c
   expect(names()).toEqual(['Home', 'Browse libraries', 'Search'])
 })
 
+test('on a page that no item stands for, no item is current and Home goes to Home', () => {
+  mount(null, '/watch-party')
+  for (const name of names()) expect(screen.getByRole('button', { name: name! })).not.toHaveAttribute('aria-current')
+  fireEvent.click(screen.getByRole('button', { name: 'Home' }))
+  expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
+})
+
 test('on the calendar its button is the current page', () => {
   mount('calendar')
   expect(screen.getByRole('button', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('button', { name: 'Home' })).not.toHaveAttribute('aria-current')
+})
+
+// Read from disk because vitest blanks imported CSS.
+const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'HomePage.css'), 'utf8')
+/** The buttons that show their glass: what the rule in HomePage.css selects. */
+const lit = () => {
+  const selector = /^(\.hm-nav \.hm-nav-btn:is\(.+\)) \{$/m.exec(css)![1]!
+  return Array.from(document.querySelectorAll(selector), (button) => button.getAttribute('aria-label'))
+}
+
+test('the open search has the glass, and gives it back to the current page when it closes', async () => {
+  mount()
+  expect(lit()).toEqual(['Home'])
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  await screen.findByRole('searchbox', { name: 'Search' })
+  expect(lit()).toEqual(['Search'])
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  await waitFor(() => expect(lit()).toEqual(['Home']))
 })

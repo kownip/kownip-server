@@ -7,6 +7,8 @@
 .rule-text-box { display: grid; gap: var(--space-md); }
 .rule-text-box .drawer-note, .rule-review .drawer-note { margin: 0; }
 .rule-text-box .rule-json { width: 100%; min-height: 240px; font-family: var(--mono); font-size: var(--fs-sm); }
+.rule-json::placeholder { color: var(--faint); opacity: 0.6; }
+.rule-json:focus::placeholder { color: transparent; }
 .rule-app { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius-nested); background: var(--well); box-shadow: inset 0 0 0 1px var(--surface-line); }
 .rule-app p { flex: 1 1 240px; margin: 0; color: var(--text); font-size: var(--fs-md); }
 

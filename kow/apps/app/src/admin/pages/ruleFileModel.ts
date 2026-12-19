@@ -11,6 +11,49 @@ export const WORDS: Record<RuleFileKind, { one: string; many: string }> = {
   'quality-definitions': { one: 'quality', many: 'qualities' },
 }
 
+/** A short file of each kind, as kownip writes it (`RuleFile` in the API), for the empty box of the import. */
+export const EXAMPLES: Record<RuleFileKind, string> = {
+  'custom-formats': `{
+  "kownip": "custom-formats",
+  "version": 1,
+  "formats": [
+    {
+      "name": "Remux",
+      "conditions": [
+        { "type": "title", "pattern": "remux" }
+      ]
+    }
+  ]
+}`,
+  'quality-profiles': `{
+  "kownip": "quality-profiles",
+  "version": 1,
+  "profiles": [
+    {
+      "name": "HD",
+      "items": [
+        { "qualities": ["webdl-1080p"], "allowed": true }
+      ],
+      "cutoff": 0,
+      "upgrade_allowed": true
+    }
+  ]
+}`,
+  'quality-definitions': `{
+  "kownip": "quality-definitions",
+  "version": 1,
+  "qualities": [
+    {
+      "quality": "webdl-1080p",
+      "title": "WEBDL-1080p",
+      "min": 4,
+      "preferred": 30,
+      "max": 120
+    }
+  ]
+}`,
+}
+
 export const plural = (n: number, kind: RuleFileKind) => `${n} ${n === 1 ? WORDS[kind].one : WORDS[kind].many}`
 
 /** What happens with a format of the file: it is added, the one here with its name is used, or it is left out. */

@@ -26,3 +26,7 @@
 
 /* Keyboard shortcut key, shared by the shortcut list and navigation hints. */
 .keycap { display: inline-block; min-width: 24px; padding: 3px 8px; border: 1px solid var(--glass-edge); border-radius: var(--radius-item); font: 500 var(--fs-xs)/1 var(--font); color: var(--text); text-align: center; }
+/* The brand in each top bar (the app's, the settings pages', the phone's): a press squeezes it fast, and the release
+   springs it back past its size, as the season chips do. */
+.hm-brand, .brand { transition: scale var(--dur-slow) var(--ease-press); }
+:is(.hm-brand, .brand, .ph-brand):active { scale: 0.9; transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
