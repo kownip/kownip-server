@@ -7,6 +7,8 @@ mod admin_tests;
 pub mod accessadmin;
 pub mod acquisition;
 pub mod adminsearch;
+#[cfg(feature = "bug-reports")]
+pub mod bug_reports;
 pub mod codes;
 pub mod dashboard;
 pub mod diagnostics;

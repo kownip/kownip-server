@@ -1,12 +1,13 @@
 /* The keyboard shortcuts preview and the round button that opens it. Tokens only. */
-.kb-help { position: fixed; right: var(--pad); bottom: var(--pad); z-index: 40; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--muted); transition: color var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic); }
+/* Both classes: the shared .icon-btn (a 42px square) comes later in the built stylesheet. */
+.icon-btn.kb-help { position: fixed; right: var(--pad); bottom: var(--pad); z-index: 40; width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 50%; color: var(--muted); transition: color var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic); }
 .kb-help:hover, .kb-help:focus-visible:where([data-input-mode="keyboard"] *) { color: var(--text); scale: 1.06; }
 html[data-reduced-motion] .kb-help { scale: none !important; }
 .kb-help svg { width: var(--icon); height: var(--icon); }
 .kb-help .tip { position: absolute; right: 0; bottom: calc(100% + 10px); padding: 4px 8px; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
 .kb-help:hover .tip, .kb-help:focus-visible:where([data-input-mode="keyboard"] *) .tip { opacity: 1; visibility: visible; }
 .kb-error { margin: 0 0 12px; color: var(--pill-negative-ink); font-size: var(--fs-md); }
-@media (max-width: 760px) { .kb-help { right: var(--gap); bottom: var(--gap); } }
+@media (max-width: 760px) { .icon-btn.kb-help { right: var(--gap); bottom: var(--gap); } }
 @media (hover: none) { .kb-help .tip { display: none; } } /* a phone has no `?` key, and no hover for a tip */
 
 .kb-keys { margin: 0; display: grid; gap: 10px; }

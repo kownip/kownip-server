@@ -640,6 +640,26 @@ async fn routes() {
     .iter()
     .map(|route| (*route).to_string())
     .collect();
+    // Outside the spec: a release is built without them.
+    #[cfg(feature = "bug-reports")]
+    want.extend(
+        [
+            "GET /api/v1/admin/bug-reports",
+            "POST /api/v1/admin/bug-reports",
+            "GET /api/v1/admin/bug-reports/{id}",
+            "PATCH /api/v1/admin/bug-reports/{id}",
+            "DELETE /api/v1/admin/bug-reports/{id}",
+            "POST /api/v1/admin/bug-reports/{id}/messages",
+            "GET /api/v1/admin/bug-reports/{id}/images/{name}",
+            "GET /api/v1/admin/bug-reports/drafts/{slot}",
+            "PUT /api/v1/admin/bug-reports/drafts/{slot}",
+            "DELETE /api/v1/admin/bug-reports/drafts/{slot}",
+            "POST /api/v1/admin/bug-reports/drafts/{slot}/images",
+            "GET /api/v1/admin/bug-reports/drafts/{slot}/images/{name}",
+            "DELETE /api/v1/admin/bug-reports/drafts/{slot}/images/{name}",
+        ]
+        .map(String::from),
+    );
     want.sort();
     let got = server_from_app(&env.app).await.routes();
     assert_eq!(

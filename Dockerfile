@@ -13,6 +13,9 @@
 ARG RUST_VERSION=1.100.0
 ARG NODE_VERSION=22
 ARG DEBIAN=trixie
+# 1 builds the bug reports for testers into moss and kow: for the dev images
+# only. A release is built without it.
+ARG KOWNIP_BUG_REPORTS=0
 
 # --- kow: the web app, plain static files ------------------------------------
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-${DEBIAN}-slim AS web
@@ -22,7 +25,8 @@ COPY kow/apps/app/package.json apps/app/
 COPY kow/packages/shared/package.json packages/shared/
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY kow/ ./
-RUN npm run build -w @kow/app
+ARG KOWNIP_BUG_REPORTS
+RUN KOWNIP_BUG_REPORTS="$KOWNIP_BUG_REPORTS" npm run build -w @kow/app
 
 # --- moss: the server --------------------------------------------------------
 # cargo-chef splits the build in two layers: the dependencies (rebuilt only
@@ -78,8 +82,11 @@ RUN set -eu; . /cross-env; \
 # this layer cached.
 COPY --exclude=kow --exclude=docs --exclude=docker --exclude=.github --exclude=Dockerfile \
      --exclude=.dockerignore --exclude=*.md . .
+ARG KOWNIP_BUG_REPORTS
 RUN set -eu; . /cross-env; triple=$(cat /rust-target); \
-    cargo build --release --locked --features fuse --bin moss --target "$triple"; \
+    features=fuse; \
+    if [ "$KOWNIP_BUG_REPORTS" = 1 ]; then features=fuse,bug-reports; fi; \
+    cargo build --release --locked --features "$features" --bin moss --target "$triple"; \
     install -D "target/$triple/release/moss" /out/moss
 
 # --- runtime -----------------------------------------------------------------

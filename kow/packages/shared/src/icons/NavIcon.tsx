@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { AcquisitionIcon } from './AcquisitionIcon'
 import { ApiDocsIcon } from './ApiDocsIcon'
 import { AppsIcon } from './AppsIcon'
+import { BugIcon } from './BugIcon'
 import { DashboardIcon } from './DashboardIcon'
 import { GlobeIcon } from './GlobeIcon'
 import type { IconProps } from './Icon'
@@ -37,6 +38,7 @@ const NAV_ICONS = {
   download: AcquisitionIcon,
   logs: LogsIcon,
   issues: IssuesIcon,
+  bug: BugIcon,
   apidocs: ApiDocsIcon,
   more: MoreIcon,
   settings: SettingsIcon,

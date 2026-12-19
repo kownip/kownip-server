@@ -1,0 +1,76 @@
+/* The bug reports for testers: the floating button, the composer and the images. Tokens only. */
+
+/* ---- the button: the twin of the `?` button (KeyboardTip.css) ---- */
+.icon-btn.bug-btn { position: fixed; right: var(--bug-right, var(--pad)); bottom: var(--bug-bottom, var(--pad)); z-index: 40; width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 50%; color: var(--muted); transition: color var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic), translate var(--dur-base) var(--ease-out); }
+.bug-btn:hover, .bug-btn:focus-visible:where([data-input-mode="keyboard"] *) { color: var(--text); scale: 1.06; }
+html[data-reduced-motion] .bug-btn { scale: none !important; }
+.bug-btn svg { width: var(--icon); height: var(--icon); }
+.bug-btn .tip { position: absolute; right: 0; bottom: calc(100% + 10px); padding: 4px 8px; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
+.bug-btn:hover .tip, .bug-btn:focus-visible:where([data-input-mode="keyboard"] *) .tip { opacity: 1; visibility: visible; }
+@media (hover: none) { .bug-btn .tip { display: none; } }
+/* A draft waits. */
+.bug-dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* Left of the `?` button while that is on the page, else in its place. The keyboard tip then starts left of both. */
+.kb-help ~ .bug-btn { --bug-right: calc(var(--pad) + 52px); }
+.kb-poster-hint:has(~ .bug-btn) { right: calc(var(--pad) + 104px); max-width: calc(100vw - 2 * var(--pad) - 104px); }
+.kb-poster-hint--standalone:has(~ .bug-btn) { right: calc(var(--pad) + 52px); }
+
+/* Above the small player, which is 16:9. */
+html { --bug-mini: calc(min(340px, 100vw - 32px) * 9 / 16 + 28px); }
+html:has(.pl[data-mode="mini"]) .bug-btn { --bug-bottom: var(--bug-mini); }
+
+/* Above the buttons that a Watch Party page keeps in that corner: Leave Room at the foot of the room's rail, and on a
+   phone the row over the tab bar. Their place follows the window and what they hold, so the button is anchored to them. */
+.dk-rail-foot, .wpp-foot { anchor-name: --bug-corner; }
+html:has(.dk-rail-foot, .wpp-foot):not(:has(.pl[data-mode="mini"])) .icon-btn.bug-btn { position-anchor: --bug-corner; bottom: calc(anchor(top) + 12px); }
+
+/* Over the player it would cover the video's own controls. */
+html:has(.pl[data-mode="full"]) .bug-btn { display: none; }
+
+@media (max-width: 760px) {
+  .bug-btn { --bug-right: var(--gap); --bug-bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px)); }
+  .kb-help ~ .bug-btn { --bug-right: calc(var(--gap) + 52px); }
+  /* Above the tab bar. When scrolling hides the bar, the button moves down into its place, and back up with it. */
+  html[data-phone-tabs] .bug-btn { --bug-bottom: calc(var(--phone-tabs-h) + env(safe-area-inset-bottom, 0px) + 12px); }
+  html[data-phone-tabs]:has(.ph-rail[data-hidden] .side-rail:not(:focus-within)) .bug-btn { translate: 0 var(--phone-tabs-h); }
+  /* Above the small player. */
+  html[data-phone-tabs]:has(.pl[data-mode="mini"]) .bug-btn { --bug-bottom: calc(var(--phone-tabs-h) + env(safe-area-inset-bottom, 0px) + var(--bug-mini) - 4px); }
+  /* The title sheet covers the tab bar. */
+  html dialog.modal-layer > .bug-btn.icon-btn { --bug-bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px)); z-index: 52; translate: none; }
+  html:has(.pl[data-mode="mini"]) dialog.modal-layer > .bug-btn.icon-btn { --bug-bottom: calc(var(--bug-mini) + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ---- the form ---- */
+.drawer.bug-dialog { --modal-w: var(--modal-w-form); }
+.bug-note { margin: 12px 4px 0; color: var(--faint); font-size: var(--fs-sm); line-height: 21px; overflow-wrap: anywhere; }
+.bug-note span { color: var(--muted); }
+
+.bug-box { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--control); border-radius: var(--radius-panel); background: var(--well); transition: border-color var(--dur-fast) var(--ease-soft); }
+.bug-box:hover { border-color: var(--faint); }
+.bug-box:has(.bug-text:focus-visible), .bug-box[data-over] { border-color: var(--text); }
+/* It grows with its text. A browser without `field-sizing` keeps the rows and scrolls. */
+.bug-text { field-sizing: content; box-sizing: border-box; width: 100%; height: auto; min-height: 4lh; max-height: 45svh; padding: 4px; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); line-height: 1.5; resize: none; overflow-wrap: anywhere; }
+.bug-text::placeholder { color: var(--faint); }
+@media (hover: none) and (pointer: coarse) { .bug-text { font-size: max(var(--fs-input-touch), var(--fs-md)); } }
+@media (max-width: 760px) { .bug-text { max-height: 30svh; } }
+.bug-tools { display: flex; align-items: center; gap: 10px; }
+.bug-tools .icon-btn { margin: 0; }
+.bug-saved { flex: 1; min-width: 0; color: var(--faint); font-size: var(--fs-sm); text-align: right; }
+.bug-saved:is([data-state="retrying"], [data-state="refused"]) { color: var(--warning); }
+.bug-problem { margin: 10px 4px 0; color: var(--pill-negative-ink); font-size: var(--fs-md); }
+
+/* ---- images ---- */
+.bug-shots { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.bug-shots li { position: relative; width: 112px; aspect-ratio: 4 / 3; }
+.bug-shot { display: block; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 1px solid var(--surface-line); border-radius: var(--radius-item); background: var(--well); cursor: zoom-in; }
+.bug-shot img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity var(--dur-base) var(--ease-soft); }
+.bug-shots li[data-busy] img { opacity: 0.5; }
+.bug-shot-bar { position: absolute; right: 8px; bottom: 8px; left: 8px; height: var(--chart-bar-h-dense); overflow: hidden; border-radius: var(--radius-control); background: var(--chart-track); pointer-events: none; }
+.bug-shot-bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: scale var(--dur-base) var(--ease-out); }
+.bug-shot-x { position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; color: var(--text); cursor: pointer; }
+.bug-shot-x svg { width: 14px; height: 14px; }
+/* The target of a finger is larger than the drawn button. */
+.bug-shot-x::before { content: ''; position: absolute; inset: -8px; }
+.bug-large .preview-body { display: grid; place-items: center; }
+.bug-large .preview-body img { display: block; max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: var(--radius-item); }

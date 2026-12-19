@@ -5,13 +5,6 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
-- [ ] BR1. Bug reports for testers, only in the `:dev` images (an official release image is built without them; there the Issues
-  feature, refined, covers problems with files and titles). An admin writes a report as in a chat: text and pasted screenshots,
-  saved as they type. A ticket keeps its messages, and an agent can read the list and turn it into tasks. A round bug button opens
-  it from every page: bottom right, above the tab bar on a phone, left of the keyboard shortcuts button on a computer (in its
-  place where a page has none). The Bug reports page in the admin shell has a switch that hides the button. Kept as files in the
-  data folder, so the release database has no table for it. Gate: cargo and kow tests; a build without the feature has no route,
-  page or button; write, paste, reload and go back in a browser at 390px and 1440px with nothing lost. Branch: feat/bug-reports.
 - [ ] **LW. Add library: more options, and a status column that fits** (owner, 2026-12-15). (1) The Options step of the
   wizard gets checkboxes: scan right away (single libraries too; now only a folder of libraries), look up metadata
   (`auto_metadata`), detect intros and outros (the library's segment scope, `off` when unchecked); applied to each library

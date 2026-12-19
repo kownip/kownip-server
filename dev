@@ -700,9 +700,12 @@ async function main() {
     if (!process.env.KOWNIP_SERVER_PUBLIC_URL && !flags.lan) {
       mossEnv.KOWNIP_SERVER_PUBLIC_URL = `http://localhost:${preset.preview ? PREVIEW_PORT : KOW_PORT}`
     }
-    // Offline: a fake TMDB on :18090. Both binaries are built with the `mock` feature so cargo
+    // Offline: a fake TMDB on :18090. Both binaries are built with the same features so cargo
     // compiles the library once. The throwaway data copy (preset.fresh) keeps stub metadata out of .data.
-    const cargoArgs = preset.stub ? ['--features', 'mock', '--bin', 'moss'] : undefined
+    // The bug reports for testers are on here, as in the :dev image; a release has none.
+    const cargoArgs = preset.stub
+      ? ['--features', 'mock,bug-reports', '--bin', 'moss']
+      : ['-p', 'moss', '--features', 'bug-reports']
     if (preset.stub) {
       const stubPort = 18090
       mossEnv.KOWNIP_METADATA_TMDB_BASE_URL = `http://127.0.0.1:${stubPort}/3`
@@ -711,7 +714,7 @@ async function main() {
       mossEnv.KOWNIP_METADATA_TVDB_API_KEY = 'offline-stub-key'
       plan.push({
         name: 'tmdb-stub', pkg: 'moss', binName: 'tmdb-stub', cwd: mossDir, cargo: true,
-        cargoArgs: ['--features', 'mock', '--bin', 'tmdb-stub'],
+        cargoArgs: ['--features', 'mock,bug-reports', '--bin', 'tmdb-stub'],
         port: stubPort, ready: { port: stubPort }, env: {}, args: ['-addr', `127.0.0.1:${stubPort}`],
       })
     }
@@ -740,12 +743,12 @@ async function main() {
         args: ['preview', '--host', '0.0.0.0', '--port', String(PREVIEW_PORT), '--strictPort'],
         build: { cmd: 'npm', args: ['run', 'build', '-w', '@kow/app'], cwd: KOW_DIR },
         port: PREVIEW_PORT, ready: { port: PREVIEW_PORT },
-        env: { KOW_API_TARGET: `http://127.0.0.1:${target}`, FORCE_COLOR: '0' },
+        env: { KOW_API_TARGET: `http://127.0.0.1:${target}`, KOWNIP_BUG_REPORTS: '1', FORCE_COLOR: '0' },
       })
     } else plan.push({
       name: 'kow', cwd: KOW_DIR, cmd: 'npm', args: ['run', 'dev'], port: KOW_PORT,
       ready: { port: KOW_PORT },
-      env: { KOW_API_TARGET: `http://127.0.0.1:${target}`, ...(https ? { KOW_HTTPS: '1' } : {}), FORCE_COLOR: '0' },
+      env: { KOW_API_TARGET: `http://127.0.0.1:${target}`, KOWNIP_BUG_REPORTS: '1', ...(https ? { KOW_HTTPS: '1' } : {}), FORCE_COLOR: '0' },
     })
   }
 
