@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarIcon, CheckIcon, DotsIcon, HeroActions, HeroButton, HeroDivider, HeroIconButton, HeroMenu, PlayIcon, RefreshIcon, useAuth, useOriginName, ViewSwitch } from '@kow/shared'
+import { CalendarIcon, CheckIcon, DotsIcon, HeroActions, HeroButton, HeroDivider, HeroIconButton, HeroMenu, PlayIcon, RefreshIcon, useAuth, useOriginName, ViewSwitch, type MenuEntry } from '@kow/shared'
 import { TopBar } from '../home/page/TopBar'
 import { useHomeScopes } from '../home/homeScopes'
 import { ChromeProvider } from '../home/chrome'
@@ -121,9 +121,18 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
     {calendar && <HeroIconButton label={calendarLabel} tip aria-pressed={calendar.on} onClick={calendar.toggle}><CalendarIcon /></HeroIconButton>}
   </>
   const moreAction = more.length > 0 ? <HeroMenu label="More actions" items={more}><DotsIcon /></HeroMenu> : null
+  /** A film that is not here yet, while moss fetches it: its download's actions and its own share one row. */
+  const fetching = !playable ? filmAcq : null
+  const ownActions = (links: MenuEntry[]) => <>
+      {playable && itemId && isPartial(progress) && <LabelledAction label="From start" name="Play from beginning" icon={<RefreshIcon />} onClick={() => playFrom(0)} />}
+      {canToggleWatched && <LabelledAction label={setWatchedLabel(watched)} name={watchedLabel} icon={<CheckIcon />} pressed={watched} onClick={toggleHeroWatched} />}
+      {calendar && <LabelledAction label="Calendar" name={calendarLabel} icon={<CalendarIcon />} pressed={calendar.on} onClick={calendar.toggle} />}
+      {title.kind === 'movie' && <MovieMenus movie={title.movie} fileId={fileId} onFile={setFileId} audio={audio} onAudio={setAudio} subtitle={burn} onSubtitle={setBurn} more={[...links, ...more]} />}
+      {title.kind === 'series' && more.length > 0 && <LabelledMenu label="More" menuLabel="More actions" items={more} icon={<DotsIcon />} />}
+  </>
   // The phone's header: the Play row, then the labelled icon row (From start when part watched, Watched, a series' Calendar, a movie's Subtitles and Audio, More).
   const phoneActions = <>
-    {filmAcq && !playable && <SheetAcquisition a={filmAcq} title={info.title} admin={admin} actions={acqActions} />}
+    {fetching && <SheetAcquisition a={fetching} title={info.title} admin={admin} actions={acqActions} others={ownActions} />}
     {playable && itemId && (
       <PlayRow>
         <button type="button" className="btn primary td-ph-play" onClick={() => playFrom(resumeAt(progress ?? null))}>
@@ -131,13 +140,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
         </button>
       </PlayRow>
     )}
-    <ActionRow label="Title actions">
-      {playable && itemId && isPartial(progress) && <LabelledAction label="From start" name="Play from beginning" icon={<RefreshIcon />} onClick={() => playFrom(0)} />}
-      {canToggleWatched && <LabelledAction label={setWatchedLabel(watched)} name={watchedLabel} icon={<CheckIcon />} pressed={watched} onClick={toggleHeroWatched} />}
-      {calendar && <LabelledAction label="Calendar" name={calendarLabel} icon={<CalendarIcon />} pressed={calendar.on} onClick={calendar.toggle} />}
-      {title.kind === 'movie' && <MovieMenus movie={title.movie} fileId={fileId} onFile={setFileId} audio={audio} onAudio={setAudio} subtitle={burn} onSubtitle={setBurn} more={more} />}
-      {title.kind === 'series' && more.length > 0 && <LabelledMenu label="More" menuLabel="More actions" items={more} icon={<DotsIcon />} />}
-    </ActionRow>
+    {!fetching && <ActionRow label="Title actions">{ownActions([])}</ActionRow>}
     {filmAcq && playable && <SheetAcquisition a={filmAcq} title={info.title} admin={admin} actions={acqActions} />}
   </>
 

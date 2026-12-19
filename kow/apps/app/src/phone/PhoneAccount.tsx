@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type MouseEvent } from 'react'
 import type { NavigateFunction } from 'react-router'
 import { useLocation, useNavigate } from 'react-router'
 import { Avatar, revealFrom, useAuth, usePressSpring } from '@kow/shared'
@@ -8,8 +8,8 @@ interface MoreArrival { over?: boolean }
 
 /** Close More: back in history when it was opened over a page (so the browser Back does not return to it), else to Home,
     as More's own Back does. More slides out to the right. */
-function closeMore(navigate: NavigateFunction, arrival: MoreArrival | null) {
-  revealFrom(navigate, arrival?.over ? -1 : '/', 'close')
+function closeMore(navigate: NavigateFunction, arrival: MoreArrival | null, pressed: Element | null) {
+  revealFrom(navigate, arrival?.over ? -1 : '/', 'close', undefined, pressed)
 }
 
 /** The pages one step or more in from More: its Preferences and System lists, and the pages those open. */
@@ -26,10 +26,12 @@ export function PhoneAccount() {
   usePressSpring(button, () => 'account', undefined, '.account-btn')
   const here = pathname === '/more'
   const user = state.status === 'signedIn' ? state.user : null
-  const press = () => {
-    if (here) closeMore(navigate, arrival as MoreArrival | null)
-    else if (underMore(pathname)) revealFrom(navigate, '/more', 'close')
-    else revealFrom(navigate, '/more', 'open', { over: true } satisfies MoreArrival)
+  const press = (event: MouseEvent) => {
+    // A key press is a click too, with no press to spring back from.
+    const pressed = event.detail > 0 ? button.current : null
+    if (here) closeMore(navigate, arrival as MoreArrival | null, pressed)
+    else if (underMore(pathname)) revealFrom(navigate, '/more', 'close', undefined, pressed)
+    else revealFrom(navigate, '/more', 'open', { over: true } satisfies MoreArrival, pressed)
   }
   const name = user ? user.display_name || user.username : 'Account'
   return (

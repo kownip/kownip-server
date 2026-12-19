@@ -5,6 +5,13 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] BR1. Bug reports for testers, only in the `:dev` images (an official release image is built without them; there the Issues
+  feature, refined, covers problems with files and titles). An admin writes a report as in a chat: text and pasted screenshots,
+  saved as they type. A ticket keeps its messages, and an agent can read the list and turn it into tasks. A round bug button opens
+  it from every page: bottom right, above the tab bar on a phone, left of the keyboard shortcuts button on a computer (in its
+  place where a page has none). The Bug reports page in the admin shell has a switch that hides the button. Kept as files in the
+  data folder, so the release database has no table for it. Gate: cargo and kow tests; a build without the feature has no route,
+  page or button; write, paste, reload and go back in a browser at 390px and 1440px with nothing lost. Branch: feat/bug-reports.
 - [ ] **KF. kow fixes from the owner, live list** (owner, from 2026-12-19). One sub-item for each ask, added as it arrives;
   subagents implement, the parent session reviews. Gate: each sub-item's own gate, then the kow checks before the commit.
   Branch: kow/nav-bar-active-pill, worktree: /Users/littlerandom/.worktrees/kownip-server/t3-2595f315-239054380879e092
@@ -81,6 +88,12 @@ file**. Nothing here is history; `git log` is. Not-yet-important work lives in
   - [x] KF32. Phone: two quick taps do not zoom the page; a pinch still does. Gate: the computed style; the owner's iPhone.
   - [x] KF33. Phone, episode table: no check boxes on the rows (the fill shows the selection), and more room between the fill's edge
     and the menu button. Gate: a screenshot at 390px with rows marked; a tap still marks.
+  - [x] KF34. Phone, Home hero: it stayed part way between two pages when the end of a touch never came. Every sign that the touch
+    is over now settles it. Gate: tests with each lost ending; a swipe cut off in a browser.
+  - [x] KF35. Phone, More: Preferences, System and the rows in them slide in from the right, and Back slides out, as the profile
+    button does. The profile button springs back during its slide. Gate: pictures taken during the slide, Chrome and WebKit.
+  - [x] KF36. Phone, a film on the way: one row of actions, with the status under it; no "★ 0.0" for a film nobody rated.
+    Gate: tests; a picture at 390px.
 
 - [ ] **LW. Add library: more options, and a status column that fits** (owner, 2026-12-15). (1) The Options step of the
   wizard gets checkboxes: scan right away (single libraries too; now only a folder of libraries), look up metadata

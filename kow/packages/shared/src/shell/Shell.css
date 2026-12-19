@@ -269,6 +269,15 @@
 :root[data-reveal] :is(.topbar, .canvas > .page, .hero) { view-transition-name: none !important; }
 :root[data-reveal] .ph-bar { view-transition-name: reveal-bar; }
 :root[data-reveal] .side-rail { view-transition-name: reveal-rail; }
+/* The screen that slides in does not play its own entrance as well. */
+:root[data-reveal] .page { animation-duration: 0s; }
+/* The bar is a still picture while the screen slides, so the pressed account button is a part of its own: photographed
+   at its pressed size, it springs back over the bar. */
+:root[data-reveal] .ph-account[data-reveal-press] .account-btn { view-transition-name: reveal-account; scale: 0.9 !important; transition: none; }
+:root[data-reveal]::view-transition-group(reveal-account) { z-index: 3; animation: none; }
+:root[data-reveal]::view-transition-old(reveal-account) { opacity: 1; animation: press-back var(--dur-slow) var(--ease-press) both; }
+:root[data-reveal]::view-transition-new(reveal-account) { opacity: 0; animation: none; }
+@keyframes press-back { to { scale: 1.1111; } }
 :root[data-reveal]::view-transition-group(reveal-bar), :root[data-reveal]::view-transition-group(reveal-rail) { z-index: 2; animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
 /* No crossfade (two half-faded copies of the same bar look dim): the old bar stays until the end, when the live one
    takes over. Not the new one: WebKit leaves the new image of a fixed bar empty. */

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { useNavigate as useAppNavigate } from 'react-router'
-import { AccountMenu, NavIcon, PhoneTopBar, Shell, usePhoneLayout, ToastProvider, originLabel, originPath, originTarget, goToOrigin, slideTo, useAcquisition, type ShellItem } from '@kow/shared'
+import { AccountMenu, NavIcon, PhoneTopBar, Shell, usePhoneLayout, ToastProvider, originLabel, originPath, originTarget, goToOrigin, revealFrom, slideTo, useAcquisition, type ShellItem } from '@kow/shared'
 import { PENDING_REQUESTS, useRequests } from '../api/queries/requests'
 import { useIssueSummary } from '../api/queries/issues'
 import { useSignInApprovals } from '../api/queries/signInProviders'
@@ -119,7 +119,7 @@ function Frame() {
     ? { label: `Back to ${parent.label}`, go: () => navigate(parent.to) }
     : page && !ownView
     ? { label: `Back to ${page.label}`, go: () => navigate(page.to) }
-    : { label: 'Back to System', go: () => void appNavigate(MORE_SYSTEM) }
+    : { label: 'Back to System', go: () => revealFrom(appNavigate, MORE_SYSTEM, 'close') }
   return (
     <Shell
       groups={groups}
