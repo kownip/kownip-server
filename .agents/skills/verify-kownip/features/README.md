@@ -57,6 +57,8 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | Player subtitle size against the picture when the window changes shape | [player-subtitle-size.md](./player-subtitle-size.md) | `player-subtitle-size` | passes (2026-12-17) |
 | Player quality names (4K, Original tag) and PGS subtitles drawn in the browser | [player-quality-pgs.md](./player-quality-pgs.md) | `player-quality-pgs` | passes (2026-12-17) |
 | Player debug info: the Other settings tab and the panel, desktop and phone | [player-debug-info.md](./player-debug-info.md) | `player-debug-info`, and `player-debug-info --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-17, after `Direct stream` was allowed) |
+| Page tabs of Requests, Downloads and Jobs on a phone (line tabs) | (in the journey) | `section-nav --phone` | passes (2026-12-19) |
+| Folder tabs of Preferences, Player on a phone | (in the journey) | `folder-tabs --phone` | passes (2026-12-19) |
 | Settings pages at ultrawide, desktop and phone: layout, width, no errors | [settings-pages.md](./settings-pages.md) | `settings-pages` | passes (2026-12-17, after the page cap was scaled by the page zoom) |
 | Ultrawide: Home and title heroes as the page backdrop, 2560x1080 and 3440x1440 | [ultrawide.md](./ultrawide.md) | `ultrawide`, `ultrawide --webkit`, then the Safari pass in the file | passes in Chrome and WebKit (2026-12-17, after the Home blur area and the card click were fixed); Safari pass done by hand (2026-12-14) |
 | Segments tab of the Library settings, desktop and phone | [segments.md](./segments.md) | `segments`, and `segments --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-17) |

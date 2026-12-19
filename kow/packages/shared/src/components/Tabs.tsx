@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
-import { usePhoneLayout } from '../hooks/usePhoneLayout'
 import type { IconProps } from '../icons/Icon'
-import { Chips } from './Chips'
 import { flushSync } from 'react-dom'
 import { useMagnifier } from '../hooks/useMagnifier'
 import { reducedMotion } from '../motion/reducedMotion'
@@ -24,10 +22,8 @@ export const tabPanelId = (id: string) => `tabpanel-${id}`
 
 /** `onPreview`: while the capsule is dragged across the bar (press and hold, then move), the id of the tab it is over, and
     `undefined` when the gesture ends, just before `onChange` for the tab it was released on.
-    `bare`: no capsule of its own (fill, border, margin), for a bar that sits inside a tab strip someone else draws.
-    `phoneMenu`: at 760px and below the strip becomes a row of chips that scrolls sideways (see Chips). */
-export function Tabs({ label, tabs, value, onChange, onPreview, bare, phoneMenu = false }: { label: string; tabs: TabItem[]; value: string; onChange: (id: string) => void; onPreview?: (id: string | undefined) => void; bare?: boolean; phoneMenu?: boolean }) {
-  const phone = usePhoneLayout()
+    `bare`: no capsule of its own (fill, border, margin), for a bar that sits inside a tab strip someone else draws. */
+export function Tabs({ label, tabs, value, onChange, onPreview, bare }: { label: string; tabs: TabItem[]; value: string; onChange: (id: string) => void; onPreview?: (id: string | undefined) => void; bare?: boolean }) {
   const place = useRef<() => void>(() => undefined)
   const tabEls = (bar: HTMLElement) => Array.from(bar.querySelectorAll<HTMLElement>('[role="tab"]'))
   const list = useRef<HTMLDivElement>(null)
@@ -140,7 +136,6 @@ export function Tabs({ label, tabs, value, onChange, onPreview, bare, phoneMenu 
     list.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(next.id)}"]`)?.focus()
   }
 
-  if (phoneMenu && phone) return <Chips sticky label={label} tabs={tabs} value={value} onChange={onChange} />
   return (
     <div className="kow-tabs" role="tablist" aria-label={label} ref={list} data-material={bare ? undefined : 'control'} data-bare={bare || undefined}
       {...magnifier}

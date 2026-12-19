@@ -8,7 +8,7 @@ import { join } from 'node:path'
 /** The admin's settings pages. Each is a .kow-set-page; its tabs are found and clicked by the journey. */
 const ADMIN_PAGES = [
   ['settings', '/admin/settings'], ['playback', '/admin/playback/settings/playback'], ['library-settings', '/admin/library/settings/defaults'],
-  ['jobs-settings', '/admin/jobs/settings'], ['developer', '/admin/developer'],
+  ['jobs-settings', '/admin/jobs/settings'], ['developer', '/admin/developer'], ['security', '/admin/security/signin'],
 ]
 /** The widths. The page width (--set-page-w, 1200px) shows only where the content column is wider than it. */
 const VIEWPORTS = [['ultrawide', { width: 2560, height: 1080 }], ['desktop', { width: 1440, height: 900 }], ['phone', null]]
@@ -23,6 +23,9 @@ export default async function settingsPages({ open, app, expect, step, evidence,
   const session = async (who, device, size) => {
     const page = await open(who, { phone: device === 'phone' })
     if (size) await page.setViewportSize(size)
+    // A copy of the data can hold a live Watch Party; its invite covers a phone's tabs. Close it, as a person would.
+    const invite = page.locator('.wp-mob-notice')
+    await page.addLocatorHandler(invite, () => invite.getByRole('button').filter({ hasNotText: 'Join' }).first().click())
     page.problems = []
     page.on('pageerror', (e) => page.problems.push(`script error: ${String(e).split('\n')[0]}`))
     page.on('response', (r) => { if (r.status() >= 500 && r.url().includes('/api/')) page.problems.push(`${r.status()} ${new URL(r.url()).pathname}`) })

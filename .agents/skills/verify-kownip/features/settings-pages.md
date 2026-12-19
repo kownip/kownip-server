@@ -1,6 +1,6 @@
 # Settings pages at every width
 
-Every settings page (the admin's Settings, Playback, Library settings, Jobs settings and Developer, and the viewer's Preferences) shows rows of a setting's name and its control. Each tab lays out cleanly at
+Every settings page (the admin's Settings, Playback, Library settings, Jobs settings, Developer and Security, and the viewer's Preferences) shows rows of a setting's name and its control. Each tab lays out cleanly at
 ultrawide, desktop and phone width. On a wide screen the page keeps its width (`--set-page-w`, 1200px, times the page zoom `--hero-scale` since #77: 1344px at 2560) and sits in the
 middle, so a control stays near its name. A Preferences section marked narrow (Sign-in & security) keeps 720px.
 
