@@ -152,6 +152,10 @@ mock = ["dep:moss-mock"]
 # The Linux library mount over FUSE (moss-files' `fuse` feature). Off by
 # default; it does nothing on other platforms.
 fuse = ["moss-files/fuse"]
+# Bug reports for testers (moss-admin's `bug-reports` feature). Off by default:
+# only the `:dev` images, `./dev` and the checks turn it on. A release is built
+# without it.
+bug-reports = ["moss-admin/bug-reports"]
 
 [[bin]]
 name = "moss"

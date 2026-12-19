@@ -39,7 +39,7 @@ nc -z 127.0.0.1 "$MOSS_PORT" 2>/dev/null || { echo "moss is not running on :$MOS
 
 echo "building kow..."
 echo "kow: $KOW"
-(cd "$KOW" && npm run build -w @kow/app >"$STATE/build.log" 2>&1) \
+(cd "$KOW" && KOWNIP_BUG_REPORTS=1 npm run build -w @kow/app >"$STATE/build.log" 2>&1) \
   || { tail -30 "$STATE/build.log"; echo "build failed; preview left as it was"; exit 1; }
 
 stop_preview
