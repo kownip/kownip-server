@@ -73,7 +73,7 @@ export function PhoneHero({ row, index, sectionRef, onIndex, onPlay }: {
       if (reducedMotion()) return
       const direction = autoDirection(row.length, index)
       if (direction === 1 && index === row.length - 1) sectionRef.current?.setAttribute('data-wrapping', '')
-      turn(direction)
+      if (!turn(direction)) sectionRef.current?.removeAttribute('data-wrapping')
     }, HERO_AUTO_MS)
     return () => window.clearTimeout(timer)
   }, [swipeable, held, reading, index, row.length, turn, sectionRef])

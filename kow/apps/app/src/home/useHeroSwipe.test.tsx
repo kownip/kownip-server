@@ -1,11 +1,12 @@
-import { useRef } from 'react'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { useEffect, useRef } from 'react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useHeroSwipe } from './heroSwipe'
 
 const onStep = vi.fn()
 const open = vi.fn()
 let duration = '0.38s'
+let turnNow: (direction: number) => boolean
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   onStep.mockClear()
@@ -17,7 +18,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 function Track({ page }: { page: string }) {
   const hero = useRef<HTMLElement>(null)
-  useHeroSwipe(hero, { enabled: true, hasPrevious: true, hasNext: true, pageKey: page, onStep })
+  const turn = useHeroSwipe(hero, { enabled: true, hasPrevious: true, hasNext: true, pageKey: page, onStep })
+  useEffect(() => { turnNow = turn }, [turn])
   return <section ref={hero}><div className="ph-track"><button type="button" onClick={open}>Title</button></div></section>
 }
 
@@ -79,4 +81,65 @@ test('with no slide the page changes at once, and the click that ends the drag s
   rerender(<Track page="2" />)
   fireEvent.click(button)
   expect(open).not.toHaveBeenCalled()
+})
+
+const finger = (clientX: number, pointerId = 1) => ({ pointerId, isPrimary: true, pointerType: 'touch', clientX, clientY: 100 })
+const drag = (hero: HTMLElement) => hero.style.getPropertyValue('--hero-drag')
+
+test.each([
+  ['the last finger leaves the screen', () => fireEvent.touchEnd(window, { touches: [] })],
+  ['iOS takes the touch', () => fireEvent.touchCancel(window, { touches: [] })],
+  ['the capture is lost', (hero: HTMLElement) => fireEvent.lostPointerCapture(hero)],
+  ['the app loses the focus', () => fireEvent.blur(window)],
+])('a drag whose release never comes goes back when %s, and the next swipe works', (_, end) => {
+  const { hero, button, swipe } = setup()
+  fireEvent.pointerDown(button, finger(100))
+  fireEvent.pointerMove(button, finger(154))
+  expect(drag(hero)).toBe('54px')
+  end(hero)
+  expect(drag(hero)).toBe('')
+  expect(hero).not.toHaveAttribute('data-hero-dragging')
+  swipe()
+  vi.advanceTimersByTime(2000)
+  expect(onStep).toHaveBeenCalledTimes(1)
+})
+
+test('a new touch ends a drag that never ended', () => {
+  const { hero, button } = setup()
+  fireEvent.pointerDown(button, finger(100))
+  fireEvent.pointerMove(button, finger(154))
+  fireEvent.pointerDown(button, finger(300, 2))
+  expect(drag(hero)).toBe('')
+  fireEvent.pointerMove(button, finger(100, 2))
+  fireEvent.pointerUp(button, finger(100, 2))
+  vi.advanceTimersByTime(2000)
+  expect(onStep).toHaveBeenCalledTimes(1)
+})
+
+test('a turn that shows the same page again leaves the page in its place', () => {
+  const { hero, swipe } = setup()
+  swipe()
+  expect(drag(hero)).toBe('-400px')
+  act(() => { vi.advanceTimersByTime(2000) })
+  expect(onStep).toHaveBeenCalledTimes(1)
+  expect(drag(hero)).toBe('')
+  expect(hero).not.toHaveAttribute('data-hero-turning')
+})
+
+test('the page does not turn by itself under a finger', () => {
+  const { hero, button } = setup()
+  fireEvent.pointerDown(button, finger(100))
+  expect(turnNow(1)).toBe(false)
+  expect(drag(hero)).toBe('')
+  fireEvent.pointerUp(button, finger(100))
+  expect(turnNow(1)).toBe(true)
+})
+
+test('a drag goes on when the hero takes the touch from the button under the finger', () => {
+  const { hero, button } = setup()
+  fireEvent.pointerDown(button, finger(100))
+  fireEvent.pointerMove(button, finger(130))
+  fireEvent.lostPointerCapture(button)
+  fireEvent.pointerMove(button, finger(154))
+  expect(drag(hero)).toBe('54px')
 })
