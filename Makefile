@@ -25,9 +25,12 @@ vod-corpus:
 check: vod-corpus
 	cargo fmt -- --check
 	# Lints and builds everything once (scripts/lint-rustc.sh). `mock` is for
-	# tmdb-stub (not --all-features: that also turns on fuse).
-	$(LINT) cargo test --locked --features mock --all-targets --no-run
-	VOD_TEST_CORPUS="$(VOD_CORPUS)" $(LINT) cargo test --locked --features mock --tests
+	# tmdb-stub (not --all-features: that also turns on fuse), `bug-reports` is in
+	# the dev images only.
+	$(LINT) cargo test --locked --features mock,bug-reports --all-targets --no-run
+	VOD_TEST_CORPUS="$(VOD_CORPUS)" $(LINT) cargo test --locked --features mock,bug-reports --tests
+	# A release has no bug reports: it must compile without them, and answer 404.
+	$(LINT) cargo test --locked --features mock --lib bug_reports_tests
 	bash scripts/check-vod-boundary.sh
 	bash scripts/check-mock-boundary.sh
 	bash scripts/check-usenet-boundary.sh

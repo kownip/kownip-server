@@ -17,12 +17,11 @@ export const HOLD_MS = 300 // how long the play button stays over the picture on
 export const TALLY_MS = 900 // taps closer together than this add up in the skipped total
 export const TALLY_FADE_MS = 220 // the total's fade-out (`--dur-base`)
 export const DOUBLE_TAP_MS = 400 // two taps or clicks on the same side within this window seek
-/** The full player's controls grow with the window: by the smaller of its width over `width` and its height over
-    `height`, from 1x up to `max`. A short, wide window grows by its height, so the controls keep their share of it. */
+/** The controls grow with the player's box (the window, or the stage): by the smaller of its width over `width` and its height over
+    `height`, from 1x up to `max`. A short, wide box grows by its height, so the controls keep their share of it. */
 export const CONTROLS_SCALE = { width: 1440, height: 900, max: 1.9 }
 export const TAP_ACT_MS = 200 // a single touch tap in a side zone acts after this long; a second tap until DOUBLE_TAP_MS still seeks
 export const LATE_MS = 700 // how long a shortcut's animations wait for the controls to come up (`--dur-base`), plus their own time
-export const EP_HOVER_MS = 900 // hover delay before showing the target episode preview card on Previous / Next
 
 /** A round glass button: its own pane floating over the picture, never inside another glass. */
 /** Keys that answer with an animation on the controls. */

@@ -6,11 +6,13 @@
 .qb-h { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
 .qb-requests { height: 28px; font-size: var(--fs-xs); }
 .qb-wait { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
-.qb-row { display: flex; align-items: stretch; gap: var(--qb-gap); margin: 0; padding: 0 var(--qb-fade) 4px 0; list-style: none; overflow-x: auto; scrollbar-width: thin;
+.qb-row { display: flex; align-items: stretch; gap: var(--qb-gap); margin: 0; padding: 0 var(--qb-fade) 4px 0; list-style: none; overflow-x: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color var(--dur-base) var(--ease-soft);
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--qb-fade)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--qb-fade)), transparent); }
+/* The fade at the right edge says that the row scrolls, so the scrollbar shows only while it scrolls (useScrollMark). */
+.qb-row[data-scrolling] { scrollbar-color: var(--control) transparent; }
 .qb-item { display: flex; flex: none; }
-.qb-card { --n: max(1, round(down, (100cqw + var(--qb-gap)) / 250px)); display: flex; flex: none; align-items: center; gap: 10px; box-sizing: border-box;
-  width: 240px; width: max(200px, (100cqw - var(--n) * var(--qb-gap)) / (var(--n) + .45)); height: 64px; padding: 6px 14px 6px 6px; border: 0; border-radius: var(--radius-item); color: var(--text); text-align: left; background: var(--surface-fill); cursor: default; }
+.qb-card { --n: max(1, round(down, (100cqw * var(--cq-fix, 1) + var(--qb-gap)) / 250px)); display: flex; flex: none; align-items: center; gap: 10px; box-sizing: border-box;
+  width: 240px; width: max(200px, (100cqw * var(--cq-fix, 1) - var(--n) * var(--qb-gap)) / (var(--n) + .45)); height: 64px; padding: 6px 14px 6px 6px; border: 0; border-radius: var(--radius-item); color: var(--text); text-align: left; background: var(--surface-fill); cursor: default; }
 .qb-item > button.qb-card { cursor: pointer; }
 .qb-item button.qb-card:hover, .qb-item button.qb-card:focus-visible:where([data-input-mode="keyboard"] *) { background: color-mix(in srgb, var(--text) 14%, var(--surface-fill)); }
 [data-suggested] > .qb-card, li.qb-card[data-suggested] { opacity: .72; }
@@ -24,3 +26,27 @@
 .qb-sub { overflow: hidden; color: var(--muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 .qb-empty { align-self: center; flex: none; color: var(--muted); font-size: var(--fs-sm); }
 .qb-divider { flex: none; align-self: stretch; width: 1px; margin: 4px 2px; background: var(--surface-line); }
+
+/* The room's own view (the phone drawer and page, the player's dropdown): whole cards only, no fade, and the row stops on a card's edge.
+   A card is a tile, the picture over the text, two to a row (three where it is wide). Its width is a share of the row and not a
+   container unit: the dropdown sits inside the player's own zoom, which --cq-fix does not correct. */
+.wp-home .qb { --qb-n: 2; }
+.wp-home .qb-h { margin-right: auto; }
+.wp-home .qb-row { padding-right: 0; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; -webkit-mask-image: none; mask-image: none; }
+.wp-home .qb-row > li:not(.qb-empty, .qb-divider) { flex: none; width: calc((100% - (var(--qb-n) - 1) * var(--qb-gap)) / var(--qb-n)); scroll-snap-align: start; }
+/* A card with a menu sits in the Menu's own wrapper: the wrapper takes the tile's width and height, and the card fills it. */
+.wp-home .qb-item > .menu-wrap { display: flex; flex: 1; min-width: 0; }
+.wp-home .qb-item .qb-card { width: 100%; }
+.wp-home .qb-card { flex-direction: column; align-items: stretch; gap: 8px; height: auto; padding: 6px 6px 10px; }
+.wp-home .qb-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.wp-home .qb-text { align-content: start; padding: 0 4px; }
+.wp-home .qb-divider { display: none; }
+@container (min-width: 640px) { .wp-home .qb-row { --qb-n: 3; } }
+/* The arrows in the head are for a mouse, which has no sideways scroll. */
+.qb-steps { display: none; }
+.qb-steps .icon-btn { width: 28px; height: 28px; margin: 0; }
+.qb-steps .icon-btn:last-child svg { rotate: 180deg; }
+@media (hover: hover) and (pointer: fine) {
+  .wp-home .qb:is([data-before], [data-after]) .qb-steps { display: flex; gap: 2px; }
+  .qb:not([data-before]) .qb-steps .icon-btn:first-child, .qb:not([data-after]) .qb-steps .icon-btn:last-child { opacity: .35; pointer-events: none; }
+}

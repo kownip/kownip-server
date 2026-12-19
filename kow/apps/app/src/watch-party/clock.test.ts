@@ -23,7 +23,10 @@ describe('Clock', () => {
 
   it('refresh keeps samples and wants fast pings', () => {
     const c = new Clock()
-    for (let i = 0; i < 6; i++) feed(c, 100)
+    for (let i = 0; i < 5; i++) feed(c, 100)
+    expect(c.ready).toBe(true)
+    expect(c.wantsFastPings()).toBe(true) // the first samples came in one burst: check them
+    for (let i = 0; i < 5; i++) feed(c, 100)
     expect(c.wantsFastPings()).toBe(false)
     c.refresh()
     expect(c.ready).toBe(true)

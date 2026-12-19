@@ -24,6 +24,9 @@ export function ShareLayout({ list, onClose }: { list: readonly SavedWidget[]; o
   )
 }
 
+/** A short layout, for the empty box. */
+const EXAMPLE = layoutFile([{ id: 'egress', size: 'large', option: '7d' }, { id: 'users', size: 'large' }])
+
 /** A layout from somebody else: the text, then what it looks like here. `onUse` gets the widgets; nothing is saved. */
 export function UseLayout({ columns, onUse, onClose }: { columns: number; onUse: (widgets: SavedWidget[]) => void; onClose: () => void }) {
   const [text, setText] = useState('')
@@ -39,6 +42,7 @@ export function UseLayout({ columns, onUse, onClose }: { columns: number; onUse:
       <ImportText
         title="Use a shared layout"
         note={`Paste the text of a layout, or choose its file. You see it before anything changes. A layout holds at most ${MAX_WIDGETS} widgets.`}
+        example={EXAMPLE}
         text={text}
         maxBytes={MAX_LAYOUT_BYTES}
         tooLarge="This file is too large for a Dashboard layout."

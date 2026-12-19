@@ -79,7 +79,8 @@ pub enum Control {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StallPolicy {
-    /// Pause the room once, then the member catches up alone.
+    /// Pause the room, until a member stalls too often and catches up alone.
+    /// A member who watches alone is always waited for.
     PauseOnce,
     /// Never pause the room.
     Never,
@@ -382,6 +383,8 @@ pub struct Member {
     /// The device shows the room's player (`here`). Only a connected,
     /// watching device takes part in gates.
     pub watching: bool,
+    /// When the device last started watching. The gate waits for it from here.
+    here_at: Timestamp,
     /// The device was watching when it dropped and came back within
     /// `AWAY_GRACE`: its next `here` opens no join prompt.
     quiet_return: bool,
@@ -1396,6 +1399,7 @@ impl Room {
                         since: saved.last_active_at,
                     },
                     watching: false,
+                    here_at: now,
                     quiet_return: false,
                     rtt: Duration::ZERO,
                     gate: Gate::Joining,
@@ -1686,8 +1690,17 @@ impl Room {
     }
 
     /// After a device stopped watching: a gate waiting only on it passes,
-    /// and a playing room nobody watches any more pauses where it is.
+    /// and a playing room nobody watches any more pauses where it is. A
+    /// CatchUp member left alone is Normal again: no other member goes on
+    /// without it, and the room must follow it (`report`).
     fn presence_changed(&mut self, now: Timestamp) {
+        if let Some(m) = self
+            .sole_watcher()
+            .and_then(|id| self.members.get_mut(&id))
+            .filter(|m| m.gate == Gate::CatchUp)
+        {
+            m.gate = Gate::Normal;
+        }
         if matches!(self.phase, Phase::Waiting { .. }) && self.gate_satisfied() {
             self.pass_gate(now);
         }
@@ -1710,17 +1723,18 @@ impl Room {
         })
     }
 
-    /// Moves every gate member that is Normal and not ready to `to`.
-    fn demote_laggards(&mut self, to: Gate) {
+    /// Moves every gate member that is Normal and not ready to the gate that
+    /// `to` gives it.
+    fn demote_laggards(&mut self, to: impl Fn(&Member) -> Gate) {
         let rev = self.rev;
-        let ids: Vec<MemberId> = self
+        let gates: Vec<(MemberId, Gate)> = self
             .gate_members()
             .filter(|m| m.gate == Gate::Normal && m.ready_rev != Some(rev))
-            .map(|m| m.id.clone())
+            .map(|m| (m.id.clone(), to(m)))
             .collect();
-        for id in ids {
+        for (id, gate) in gates {
             if let Some(m) = self.members.get_mut(&id) {
-                m.gate = to;
+                m.gate = gate;
             }
         }
     }
@@ -1785,10 +1799,22 @@ impl Room {
         }
     }
 
-    fn has_playable_watcher(&self) -> bool {
+    fn playable_watchers(&self) -> impl Iterator<Item = &Member> {
         self.members
             .values()
-            .any(|m| m.is_watching() && m.cant_play.is_none())
+            .filter(|m| m.is_watching() && m.cant_play.is_none())
+    }
+
+    fn has_playable_watcher(&self) -> bool {
+        self.playable_watchers().next().is_some()
+    }
+
+    /// The only member who watches and can play, if there is exactly one.
+    /// The room follows it, and never sets it aside.
+    fn sole_watcher(&self) -> Option<MemberId> {
+        let mut watchers = self.playable_watchers();
+        let only = watchers.next()?;
+        watchers.next().is_none().then(|| only.id.clone())
     }
 
     /// Leaves Waiting: plays (with a lead) when `resume` and at least one
@@ -1931,6 +1957,7 @@ impl Room {
                         caps,
                         conn: Conn::Connected,
                         watching: false,
+                        here_at: now,
                         quiet_return: false,
                         rtt: Duration::ZERO,
                         gate: entry_gate,
@@ -1967,6 +1994,7 @@ impl Room {
             return Vec::new();
         }
         m.watching = true;
+        m.here_at = now;
         let quiet = std::mem::take(&mut m.quiet_return);
         if idle {
             return Vec::new();
@@ -2485,18 +2513,9 @@ impl Room {
         if (at.0 - now.0).abs() > SOLO_REPORT_MAX_AGE_MS {
             return Vec::new();
         }
-        let playable_watchers = self
-            .members
-            .values()
-            .filter(|m| m.is_watching() && m.cant_play.is_none())
-            .count();
-        if playable_watchers != 1 {
-            return Vec::new();
-        }
-        let Some(m) = self.members.get(id) else {
-            return Vec::new();
-        };
-        if !m.is_watching() || m.cant_play.is_some() || m.gate != Gate::Normal {
+        let follows = self.sole_watcher().as_deref() == Some(id)
+            && self.members.get(id).is_some_and(|m| m.gate == Gate::Normal);
+        if !follows {
             return Vec::new();
         }
         let clamped = position_ms.clamp(0, self.duration_ms.max(0));
@@ -2513,12 +2532,7 @@ impl Room {
             return;
         }
         let policy = self.settings.stall_policy;
-        let solo = self
-            .members
-            .values()
-            .filter(|m| m.is_watching() && m.cant_play.is_none())
-            .count()
-            == 1;
+        let solo = self.sole_watcher().is_some();
         let mut pause = false;
         let mut solo_pause_pos: Option<i64> = None;
         for m in self.members.values_mut() {
@@ -2538,7 +2552,7 @@ impl Room {
                         solo_pause_pos = m.stalled_pos;
                     }
                 }
-                StallPolicy::PauseOnce if m.long_stalls.len() >= REPEAT_STALLS => {
+                StallPolicy::PauseOnce if !solo && m.long_stalls.len() >= REPEAT_STALLS => {
                     m.gate = Gate::CatchUp;
                     m.stalled_since = None;
                     m.stalled_pos = None;
@@ -3117,13 +3131,31 @@ impl Room {
     }
 
     fn tick_gate(&mut self, now: Timestamp) -> Vec<Out> {
-        let Phase::Waiting { deadline, .. } = self.phase else {
+        let Phase::Waiting { deadline, resume } = self.phase else {
             return Vec::new();
         };
         if now < deadline {
             return Vec::new();
         }
-        self.demote_laggards(Gate::CatchUp);
+        let timeout = self.gate_timeout_ms();
+        // The deadline lets the others go on. Alone there are none, and a
+        // start would only skip what the member has not seen: wait on.
+        if self.sole_watcher().is_some() && !self.gate_satisfied() {
+            self.phase = Phase::Waiting {
+                resume,
+                deadline: Timestamp(now.0 + timeout),
+            };
+            return Vec::new();
+        }
+        // Only a member who had the whole timeout is too slow. One who came
+        // while the gate ran goes on as a late joiner.
+        self.demote_laggards(|m| {
+            if now.0 - m.here_at.0 < timeout {
+                Gate::Joining
+            } else {
+                Gate::CatchUp
+            }
+        });
         self.pass_gate(now);
         Vec::new()
     }
@@ -3196,7 +3228,7 @@ impl Room {
         let Phase::Waiting { resume, .. } = self.phase else {
             return Vec::new();
         };
-        self.demote_laggards(Gate::Joining);
+        self.demote_laggards(|_| Gate::Joining);
         self.start_or_hold(now, resume);
         Vec::new()
     }

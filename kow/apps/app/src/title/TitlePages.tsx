@@ -1,4 +1,4 @@
-import { useLocation, useParams } from 'react-router'
+import { useLocation, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Frame } from '../search/SearchPages'
 import { TitleDetail } from './TitleDetail'
@@ -11,8 +11,10 @@ export function TitlePage() {
   const { id = '' } = useParams()
   const arrival = useLocation().state as { collapseHero?: boolean } | null
   const startCollapsed = arrival?.collapseHero === true
+  // A link to another episode of the same series (from the search in the top bar) opens the page anew, on that episode.
+  const episode = useSearchParams()[0].get('episode') ?? ''
   const res = useQuery(titleQuery(id))
-  if (res.data) return <TitleDetail key={id} title={res.data} startCollapsed={startCollapsed && res.data.kind === 'series'} />
+  if (res.data) return <TitleDetail key={`${id}/${episode}`} title={res.data} startCollapsed={startCollapsed && res.data.kind === 'series'} />
   if (!res.isError) return <TitleLoading id={id} collapsed={startCollapsed} />
   return (
     <Frame title="Title">

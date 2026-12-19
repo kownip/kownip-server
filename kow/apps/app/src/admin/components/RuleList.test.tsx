@@ -106,3 +106,11 @@ test('without an action for the selected items there is no select mode', () => {
   page()
   expect(screen.queryByRole('button', { name: 'Select mode' })).not.toBeInTheDocument()
 })
+
+test('the view switch is the last tool in both views, so it does not move when the view changes', async () => {
+  page()
+  const last = () => [...screen.getByRole('toolbar', { name: 'Actions for rules' }).querySelectorAll('button, input')].at(-1)
+  expect(last()).toBe(screen.getByRole('radio', { name: 'Table' }))
+  await show('Table')
+  expect(last()).toBe(screen.getByRole('radio', { name: 'Table' }))
+})

@@ -639,6 +639,8 @@ impl Server {
         if let Some(issues) = deps.issues.clone() {
             moss_admin::issues::http::Handler::new(issues).routes(&mut mux);
         }
+        #[cfg(feature = "bug-reports")]
+        moss_admin::bug_reports::http::Handler::new(&deps.data_dir).routes(&mut mux);
         if let Some(segments) = deps.segments.clone() {
             segments.routes(&mut mux);
         }
@@ -2141,6 +2143,8 @@ mod app_tests_online;
 mod app_tests_watch_party;
 #[cfg(test)]
 mod app_tests_watch_party_socket;
+#[cfg(test)]
+mod bug_reports_tests;
 #[cfg(test)]
 mod hardening_tests;
 #[cfg(test)]

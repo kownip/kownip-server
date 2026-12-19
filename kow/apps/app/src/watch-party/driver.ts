@@ -1,8 +1,9 @@
 // Binds the sync controller to one video element and one Watch Party socket.
 // The driver is the only code that changes play state or position inside a room.
 import type { Clock } from './clock'
-import { END_MARGIN, LAND_BUFFER, NUDGE_LIMIT, READY_TOL, expectedPosition, initialState, step, type Effect, type LocalPlayer, type State } from './controller'
+import { END_MARGIN, LAND_BUFFER, READY_TOL, expectedPosition, initialState, step, type Effect, type LocalPlayer, type State } from './controller'
 import type { ClientMsg, GateState, Id, Member, Room, ServerMsg } from './protocol'
+import { isWebKit } from '../player/engine'
 import { mediaFailure } from '../player/mediaError'
 import { writeStored } from '@kow/shared'
 import { watchPartyPrefs } from './prefs'
@@ -96,8 +97,9 @@ export class Driver implements EventListenerObject {
   private lastItem: Id | null | undefined // the room's title at the last message; undefined before the first
   private staleEl: HTMLVideoElement | null = null // the element of the title the room has left: it answers nothing
   private inPlace: boolean | null = null // the last value told to onInPlace
-  private rateOk = false // the element takes a playback rate; without it drift is corrected by landing only
-  // Watches for engines (Safari native HLS AVPlayer) whose clock jumps backward by ~300-500 ms on playbackRate changes.
+  // The element takes a playback rate; null until it is tried (followsRate).
+  private rateOk: boolean | null = null
+  // Watches for other engines whose clock jumps like that on a change of the rate.
   private rateCheck: { pos: number; at: number; rate: number } | null = null
 
   constructor(private readonly socket: DriverSocket, private readonly clock: Clock) {
@@ -226,7 +228,10 @@ export class Driver implements EventListenerObject {
   private runStep(): void {
     const el = this.element()
     const room = this.room
-    if (this.disposed || !el || !room || !this.clock.ready || el === this.staleEl) return
+    if (this.disposed || !el || !room || el === this.staleEl) return
+    // Only a playing room has a position that depends on the time. A room that waits or is paused counts on this
+    // device's `ready`, so that does not wait for the clock.
+    if (room.phase === 'playing' && !this.clock.ready) return
     this.measure()
     this.readStart(el)
     this.checkRateJump(el)
@@ -263,7 +268,8 @@ export class Driver implements EventListenerObject {
         startTolMs,
         // No nudge while a start error is measured: it would change the error.
         // The person can turn the nudge off for this device.
-        canRate: this.rateOk && watchPartyPrefs().nudge && this.startCheck === null,
+        canRate: this.startCheck === null && watchPartyPrefs().nudge && this.followsRate(el),
+        measuring: this.startCheck !== null,
         solo,
       },
       this.clock.now(),
@@ -470,7 +476,7 @@ export class Driver implements EventListenerObject {
     this.noDataSince = null
     this.samples = []
     this.rateCheck = null
-    this.rateOk = !!el && takesRate(el)
+    this.rateOk = null
     if (el) {
       for (const t of EVENTS) el.addEventListener(t, this)
       this.watchFrames(el)
@@ -706,9 +712,9 @@ export class Driver implements EventListenerObject {
     const expected = c.positionMs + (this.clock.serverNow() - c.serverMs)
     const residual = expected - this.position(el)
     this.startCheck = null
-    // A large cold-start spike (> NUDGE_LIMIT) triggers a re-land and that warm start teaches the delay instead;
-    // smaller starts (<= NUDGE_LIMIT) do not re-land, so learn from them directly so future starts land tighter.
-    if (c.timed && (this.warm || Math.abs(residual) <= NUDGE_LIMIT)) {
+    // A cold start says nothing about the next one: the browser wakes its audio output and decoder (measured in Chrome:
+    // 430 ms late, then 56 ms warm). Learned from, it made the next landing start that much too early.
+    if (c.timed && this.warm) {
       this.playDelay.add(Math.min(MAX_PLAY_DELAY, Math.max(MIN_PLAY_DELAY, c.leadMs + residual)))
       this.delayLearned = true
     }
@@ -722,8 +728,17 @@ export class Driver implements EventListenerObject {
     this.startCheck = null
   }
 
-  // Detects engines (e.g. Safari native HLS AVPlayer) whose media clock jumps by hundreds of ms whenever
-  // playbackRate changes, which would otherwise cause an endless catch-up -> reset -> jump-back sawtooth.
+  // True when a nudge can close drift on this element. Not in WebKit: its media clock loses 250 to 300 ms at each change
+  // of the rate (measured with hls.js: to 1.05, to 1.02 and back to 1; Chrome loses less than 30), so a nudge there, or
+  // only the try, puts the device further from the room.
+  private followsRate(el: HTMLVideoElement): boolean {
+    if (isWebKit()) return false
+    this.rateOk ??= takesRate(el)
+    return this.rateOk
+  }
+
+  // Detects engines whose media clock jumps by hundreds of ms whenever playbackRate changes, which would otherwise
+  // cause an endless catch-up -> reset -> jump-back sawtooth.
   private checkRateJump(el: HTMLVideoElement): void {
     const rc = this.rateCheck
     if (!rc) return

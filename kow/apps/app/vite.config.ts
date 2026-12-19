@@ -11,9 +11,14 @@ const target = process.env.KOW_API_TARGET
 // KOW_HTTPS=1 serves dev and preview over HTTPS with a self-signed certificate, for a phone whose
 // browser refuses plain HTTP. The browser asks once to trust it.
 const https = process.env.KOW_HTTPS === '1'
+// KOWNIP_BUG_REPORTS=1 builds in the bug reports for testers (src/bug-reports/), as `./dev` and the :dev image do. A
+// release is built without it, and then holds nothing of them.
+const bugReports = process.env.KOWNIP_BUG_REPORTS === '1'
 
 export default defineConfig({
   base: './',
+  // False in tests too, so they see the release; a test of the bug reports turns it on.
+  define: { __BUG_REPORTS__: JSON.stringify(bugReports && !process.env.VITEST) },
   build: { outDir: '../../dist/app', emptyOutDir: true },
   plugins: [react(), ...(https ? [basicSsl()] : [])],
   server: {

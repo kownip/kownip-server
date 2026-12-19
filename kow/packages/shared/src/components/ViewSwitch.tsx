@@ -10,8 +10,8 @@ const ICONS: Record<ViewKind, ReactNode> = { list: <ViewListIcon />, cards: <Vie
 /** The switch between the ways to show the same items: a `Segmented` capsule of icons. The search page, the episodes of
     a series and the release rules use it; each keeps its own choice.
 
-    Another view means a render of the whole list, which can hold the page for longer than the lens travels. So the switch
-    shows the choice and its glide starts first, and `onChange` runs after that frame is painted (also when the switch is gone
+    Another view means a render of the whole list, which can hold the page for longer than the glass takes to fade in. So the switch
+    shows the choice first, and `onChange` runs after that frame is painted (also when the switch is gone
     by then, so that no choice is lost). */
 export function ViewSwitch<V extends ViewKind>({ label, views, value, onChange }: { label: string; views: readonly V[]; value: V; onChange: (view: V) => void }) {
   /** The view that was chosen and is not yet reported. */

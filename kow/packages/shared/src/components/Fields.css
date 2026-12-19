@@ -7,42 +7,31 @@
 /* More than one line: the corners of a nested box (a pill cuts the text) and space above and below the text. */
 textarea.kow-input { display: block; height: auto; min-height: calc(var(--control-height) * 2); padding-block: 10px; border-radius: var(--radius-nested); line-height: 1.4; resize: vertical; }
 
-/* The segmented control is the tab capsule's material (role `control`): glass, with one lens that slides under
-   the chosen option and can be dragged (see Fields.tsx). Only the parts that move with an option live here. */
-.kow-segmented { position: relative; display: inline-flex; padding: 3px; overflow: clip; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
-/* Dragging: the lens rises past the track, so the clip comes off. */
-.kow-segmented[data-scrub] { overflow: visible; }
-.kow-segmented label { position: relative; display: block; transition: scale var(--dur-slow) var(--ease-elastic); }
+/* The segmented control is the tab capsule's material (role `control`): glass, in which the chosen option has its own lit
+   capsule, tinted by the accent. Each option has one under its text, and only the chosen option's shows. */
+.kow-segmented { position: relative; display: inline-flex; padding: 3px; user-select: none; -webkit-user-select: none; }
+.kow-segmented label { position: relative; display: block; isolation: isolate; }
+.kow-segmented label::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 1px solid var(--mat-control-edge); border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 90%, rgba(255, 255, 255, 0.12)); box-shadow: inset 0 1px 0 var(--mat-control-edge); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-soft); }
+.kow-segmented label:has(input:checked)::before { opacity: 1; }
 .kow-segmented input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.kow-segmented span { display: flex; align-items: center; height: calc(var(--control-height) - 8px); padding: 0 14px; border-radius: var(--radius-control); color: var(--muted); font-size: var(--fs-sm); font-weight: 500; transition: color var(--dur-base) var(--ease-in-out); }
+.kow-segmented span { display: flex; align-items: center; height: calc(var(--control-height) - 8px); padding: 0 14px; border-radius: var(--radius-control); color: var(--muted); font-size: var(--fs-sm); font-weight: 500; transition: color var(--dur-base) var(--ease-soft); }
 .kow-segmented input:hover + span { color: var(--text); }
 .kow-segmented input:checked + span { color: var(--ground); font-weight: 600; }
 .kow-segmented input:focus-visible:where([data-input-mode="keyboard"] *) + span { box-shadow: 0 0 0 2px var(--text); }
 .kow-segmented input:disabled { cursor: default; }
 .kow-segmented input:disabled + span { opacity: 0.5; }
-/* The lit capsule under the chosen option, tinted by the accent. It rests here; the glide to another option is a spring in
-   Fields.tsx that writes its transform. What changes when a drag starts or ends eases here. */
-.kow-segmented-pill { position: absolute; top: 3px; bottom: 3px; left: 0; width: var(--seg-w, 0); translate: var(--seg-x, 0) 0; border: 1px solid var(--mat-control-edge); border-radius: var(--radius-control); background: color-mix(in srgb, var(--accent) 90%, rgba(255, 255, 255, 0.12)); box-shadow: inset 0 1px 0 var(--mat-control-edge); pointer-events: none; }
-.kow-segmented-pill { transition: scale var(--dur-slow) var(--ease-elastic), border-color var(--dur-base) var(--ease-soft), box-shadow var(--dur-base) var(--ease-soft), background-color var(--dur-slow) var(--ease-soft); }
-/* Scrubbing: the capsule is a lens, placed every frame, so its place does not ease. */
-.kow-segmented[data-scrub] .kow-segmented-pill { transform: scale(var(--seg-sx, 1), var(--seg-sy, 1)); scale: 1.08 1.16; background: color-mix(in srgb, var(--accent) 22%, rgba(255, 255, 255, 0.1)); border-color: rgba(255, 255, 255, 0.4); -webkit-backdrop-filter: blur(1px) saturate(1.7) brightness(1.25); backdrop-filter: blur(1px) saturate(1.7) brightness(1.25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 2px 6px rgba(255, 255, 255, 0.35), inset 0 -2px 6px rgba(255, 255, 255, 0.16), 0 12px 26px -10px rgba(0, 0, 0, 0.65); } /* material-allow: the scrub lens, a lens over the bar, not a material role */
-.kow-segmented[data-scrub] label { scale: calc(1 + var(--mag, 0) * 0.14); transition: none; cursor: grabbing; }
-.kow-segmented[data-scrub] label span { color: color-mix(in srgb, var(--accent) calc(var(--mag, 0) * 100%), var(--muted)); transition: none; }
 /* Icon segments: square, and as tall as a 44px field with the track's padding. The track is a rounded square, not a
-   pill, and the lens is neutral (a light wash with --text ink), not the accent: it shows a view, not a setting. The
-   lens radius is the track's less the 3px inset and the 1px line. */
-.kow-segmented-icons { --mat-control-radius: var(--radius-chrome); --seg-ink-rest: 0.65; }
+   pill, and the chosen option's glass is neutral (a light wash with --text ink), not the accent: it shows a view, not a
+   setting. The radius of that glass is the track's less the 3px inset and the 1px line. */
+.kow-segmented-icons { --mat-control-radius: var(--radius-chrome); }
 .kow-segmented-icons span { justify-content: center; width: 38px; height: 38px; padding: 0; border-radius: var(--radius-item); color: var(--text); }
-/* The ink is --text, and the icons that are not chosen are faded. An opacity goes on with the lens while the page renders the
+/* The ink is --text, and the icons that are not chosen are faded. An opacity goes on with the glass while the page renders the
    other view; a colour would wait for it. */
-.kow-segmented-icons svg { width: 20px; height: 20px; overflow: visible; opacity: var(--seg-ink-rest); transition: opacity var(--dur-slow) var(--ease-in-out), scale var(--dur-slow) var(--ease-elastic); }
+.kow-segmented-icons svg { width: 20px; height: 20px; opacity: 0.65; transition: opacity var(--dur-base) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic); }
 .kow-segmented-icons input:is(:hover, :checked) + span svg { opacity: 1; }
-.kow-segmented-icons:not([data-scrub]) label:active svg { scale: 0.88; }
+.kow-segmented-icons label:active svg { scale: 0.88; }
 .kow-segmented-icons input:checked + span { color: var(--text); }
-.kow-segmented-icons .kow-segmented-pill { border-radius: var(--radius-item); background: color-mix(in srgb, var(--text) 16%, transparent); }
-.kow-segmented-icons[data-scrub] .kow-segmented-pill { background: color-mix(in srgb, var(--text) 10%, transparent); }
-.kow-segmented-icons[data-scrub] label span { color: var(--text); }
-.kow-segmented-icons[data-scrub] label input + span svg { opacity: calc(var(--seg-ink-rest) + var(--mag, 0) * (1 - var(--seg-ink-rest))); transition: none; }
+.kow-segmented-icons label::before { border-radius: var(--radius-item); background: color-mix(in srgb, var(--text) 16%, transparent); }
 
 .kow-switch { display: inline-flex; align-items: center; gap: 10px; height: var(--control-height); padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; text-align: start; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
 .kow-switch:hover:not(:disabled) { color: var(--text); }
@@ -161,7 +150,7 @@ html[data-reduced-motion] .kow-dial-dot { scale: none !important; }
 .kow-check-row { display: inline-flex; align-items: center; gap: 10px; min-height: var(--control-height); color: var(--text); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
 .kow-check-row:has(input:disabled) { color: var(--faint); cursor: default; }
 
-/* A disabled control is inert: no hover wash, no lens, and none of the material's pointer light on its edge. */
+/* A disabled control is inert: no hover wash, and none of the material's pointer light on its edge. */
 .kow-segmented[data-disabled] { pointer-events: none; }
 :root[data-sheen] .kow-segmented[data-disabled][data-material]::after { display: none; }
 .kow-check:has(input:disabled) { pointer-events: none; }

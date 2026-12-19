@@ -348,7 +348,7 @@ impl Handler {
                 hit.tier = "word_prefix".to_string();
             }
             if m.matched == registry::FIELD_DESCRIPTION {
-                hit.snippet = Some(snippet(&m.entry.description, &words(&fold(text))));
+                hit.snippet = Some(snippet(&m.entry.description, &words(&fold(text)), false));
             }
             out.push(hit);
         }

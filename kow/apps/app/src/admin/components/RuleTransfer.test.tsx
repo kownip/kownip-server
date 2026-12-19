@@ -101,3 +101,17 @@ test('a chosen file is read at once', async () => {
   expect(await screen.findByText('A')).toBeInTheDocument()
   expect(sent.at(-1)!.body).toEqual({ kind: 'custom-formats', text: '{"a":1}' })
 })
+
+test.each(['custom-formats', 'quality-profiles', 'quality-definitions'] as const)('the empty box shows an example of %s and does not take the focus', (kind) => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ImportDialog kind={kind} onClose={() => {}} onSaved={() => {}} />
+    </QueryClientProvider>,
+  )
+  const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'File as JSON' })
+  expect(box).toHaveValue('')
+  expect(JSON.parse(box.placeholder)).toMatchObject({ kownip: kind, version: 1 })
+  // The example goes away with the focus, so the dialog must not open with it there.
+  expect(box).not.toHaveFocus()
+  expect(button('Continue')).toBeDisabled()
+})

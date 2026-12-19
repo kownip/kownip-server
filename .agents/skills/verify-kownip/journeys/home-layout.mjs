@@ -75,5 +75,19 @@ export default async function homeLayout({ page, app, expect, step, evidence, sa
     expect(after.title.w).toBeGreaterThan(0)
   }
   await evidence(page, 'home-resize')
+
+  step('home-nav-capsule: in a scaled bar only the button of the current page shows its glass, inside its own box')
+  await page.setViewportSize({ width: 3440, height: 1440 })
+  for (const name of ['Browse libraries', 'Calendar', 'Home']) {
+    await page.locator('.hm-nav').getByRole('button', { name, exact: true }).click()
+    await expect(page.locator('.hm-nav [aria-current="page"]')).toHaveAttribute('aria-label', name)
+    // Each button draws its own glass (::before). Poll, because the glass fades in and out.
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.hm-nav .hm-nav-btn')].flatMap((button) => {
+      const glass = getComputedStyle(button, '::before')
+      if (glass.opacity === '0') return []
+      const fits = [glass.left, glass.top, glass.right, glass.bottom].every((edge) => edge === '0px')
+      return [`${button.getAttribute('aria-label')} ${glass.opacity}${fits ? '' : ' outside its button'}`]
+    })), { message: `the glass is on ${name}` }).toEqual([`${name} 1`])
+  }
   expect(errors).toEqual([])
 }

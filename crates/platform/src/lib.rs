@@ -7,6 +7,7 @@
 pub mod api;
 pub mod background;
 pub mod changes;
+pub mod common_words;
 pub mod config;
 pub mod db;
 #[cfg(any(test, feature = "testing"))]

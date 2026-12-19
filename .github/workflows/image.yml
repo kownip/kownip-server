@@ -70,6 +70,10 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
+          # The bug reports for testers are in the :dev images only. A release
+          # workflow must not pass this.
+          build-args: |
+            KOWNIP_BUG_REPORTS=1
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # The first run, and a run after the cache tag is deleted, finds

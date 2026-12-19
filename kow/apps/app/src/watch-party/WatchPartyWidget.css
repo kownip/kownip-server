@@ -3,8 +3,6 @@
 
 .wp-btn { position: relative; }
 .wp-btn svg { width: var(--icon); height: var(--icon); }
-.wp-badge { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-control); background: var(--accent); color: var(--ground); font-size: var(--fs-2xs); font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; animation: wp-pop-in var(--dur-base) var(--ease-overshoot); --reduced-animation: var(--reduced-fade); }
-@keyframes wp-pop-in { from { transform: scale(0.5); opacity: 0; } }
 /* A prompt waits for this person: the button breathes until it is answered. */
 .wp-btn[data-pulse] :is(svg, .wp-state-icon) { animation: wp-pulse var(--dur-loop) var(--ease-in-out) infinite alternate; }
 .wp-btn[data-pulse]::after { content: ''; position: absolute; top: 4px; left: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
@@ -105,8 +103,6 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
   .wp-pill[data-material] { height: 38px; }
 }
 
-.wp-btn--player .wp-badge { top: -4px; right: -4px; }
-
 /* The open fade runs on the glass itself, not on .wp-pop. Opacity below 1 on an ancestor turns off the glass blur (the
    ancestor becomes the backdrop root), so the panel would show clear and then snap to frosted at the end of the fade. */
 .wp-pop { position: fixed; z-index: 52; width: min(380px, calc(100vw - 24px)); max-height: min(72vh, 560px); }
@@ -119,11 +115,18 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 }
 .wp-glass { max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding: 10px; scrollbar-width: thin; scrollbar-color: var(--control) transparent; animation: wp-open var(--dur-fast) var(--ease-out); --reduced-animation: var(--reduced-fade); }
 @keyframes wp-open { from { opacity: 0; translate: 0 -4px; } }
+/* The player's dropdown in a room is the phone drawer in small: its header (Close or Back, the title in the middle, Settings),
+   then the page, which scrolls under it. */
+.wp-glass--room { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.wp-pop-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; flex: none; gap: 4px; min-height: 48px; padding: 4px; }
+.wp-pop-head h2 { margin: 0; overflow: hidden; color: var(--text); font-size: var(--fs-md); font-weight: 600; line-height: 1.3; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+.wp-pop-head .icon-btn { width: 40px; height: 40px; margin: 0; }
+.wp-pop-body { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 4px 12px 12px; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
 .wp-drawer .wp-view { padding: 0; }
 /* The phone sheet is the bottom Drawer: its grab bar on top, its close button at the top right. */
 .wp-drawer .drawer-body { display: flex; flex-direction: column; padding-top: 4px; overflow-x: hidden; }
 
-/* A page of the room in the phone sheet (RoomSheet in WatchPartyViews.tsx). It comes in from the right, and Back from the left. */
+/* A page of the room in the phone drawer and the dropdown (RoomSheet in WatchPartyViews.tsx). It comes in from the right, and Back from the left. */
 .wp-view.wp-page { display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; }
 .wp-page:focus { outline: 0; }
 .wp-page[data-moved] { --reduced-animation: var(--reduced-fade); }
@@ -132,19 +135,21 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 @keyframes wp-page-forward { from { opacity: 0; translate: 32px 0; } }
 @keyframes wp-page-back { from { opacity: 0; translate: -32px 0; } }
 
-/* The room on a phone (views/RoomHome.tsx), in the sheet and on the page: the queue is at the foot. */
+/* The room (views/RoomHome.tsx), in the drawer, in the dropdown and on the phone's page: the queue is at the foot. */
 .wp-home { display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--gap); min-width: 0; font-size: var(--fs-sm); }
-.wp-folk { display: grid; gap: 4px; padding: 6px 12px 12px; }
-.btn.wp-invite { justify-self: start; margin-inline-start: 4px; gap: 6px; height: 36px; padding: 0 16px 0 12px; font-size: var(--fs-sm); }
+.wp-folk { display: grid; gap: 12px; }
+.wp-folk-list { padding: 6px 12px; }
+.btn.wp-invite { justify-self: center; gap: 6px; height: 36px; padding: 0 16px 0 12px; font-size: var(--fs-sm); }
 .btn.wp-invite svg { width: 16px; height: 16px; }
 .wp-home-now { display: grid; gap: 10px; }
 /* In the drawer the empty note fills the room between the people and the queue; on the page it keeps its frame under the title. */
 .wp-home:not([data-place="page"]) .wp-empty { border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .wp-home:not([data-place="page"]) > .wp-home-now[data-empty] { flex: 1 0 auto; align-content: center; }
 .wp-home-join { height: 44px; }
+.wp-home-stopped { margin: 0; text-align: center; }
 .wp-home > .qb { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--surface-line); }
 
-/* Room Settings on a phone: More's grouped rows, then Leave Room. */
+/* Room Settings: More's grouped rows, then Leave Room. */
 .wp-more { display: grid; gap: 22px; }
 /* The Leave dialog's two choices, one line each. */
 .wp-leave-how { display: grid; gap: 8px; }
@@ -155,7 +160,6 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-head h2 { flex: 1; min-width: 0; margin: 0; padding-left: 4px; font-size: var(--fs-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wp-back { width: var(--control-height); height: var(--control-height); }
 .wp-title { margin: 0; color: var(--muted); }
-.wp-state { margin: 0; font-variant-numeric: tabular-nums; }
 .wp-note { margin: 0; padding: 0 4px; color: var(--muted); }
 .wp-hint { margin: 0; padding: 0 4px; color: var(--faint); font-size: var(--fs-xs); }
 .wp-sub { margin: 4px 4px 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
@@ -276,11 +280,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-join h2 { margin: 0; font-size: var(--fs-md); }
 /* Above the player (z-index 60): after a reload on the watch page the card must still be reachable. */
 
-/* Room title header when nothing is playing (replaces the empty placeholder box in the dropdown). */
-.wp-room-header { display: grid; gap: 2px; padding: 4px 4px 10px; border-bottom: 1px solid var(--surface-line); }
-.wp-room-name { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* The in-room panel: the Now Playing card (or the room title), the members, then the icon row. */
+/* The Now Playing card. */
 .wp-now { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 10px; align-items: center; padding: 10px; border-radius: var(--radius-nested); }
 .wp-now[data-open] { cursor: pointer; transition: background-color var(--dur-fast) var(--ease-soft); }
 .wp-now[data-open]:hover { background: var(--glass-row-hover); }
@@ -318,17 +318,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-state-text[data-mark="sync"] { color: var(--positive); }
 .wp-state-text[data-mark="cant_play"] { color: var(--warning); }
 
-/* Invite at the left, Settings in the middle, Leave at the right. */
-.wp-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; padding-top: 6px; border-top: 1px solid var(--surface-line); }
-.wp-bar-side { display: flex; align-items: center; gap: 4px; grid-column: 1; }
-.wp-bar-end { justify-content: flex-end; grid-column: 3; }
-.wp-bar-settings { grid-column: 2; height: var(--control-height-sm); gap: 6px; padding: 0 12px; font-size: var(--fs-xs); }
-/* The icon is as tall as the text: 1em of the button's font size. */
-.wp-bar-settings svg { width: 1em; height: 1em; flex: none; }
 .wp-code .wp-act { flex: none; }
-
-
-@keyframes wp-pop-in { from { opacity: 0; scale: 0.8; } }
 
 /* On a phone, simplify the room card to room name + profile icons on the left and a large icon-only Join button on the right. */
 @media (max-width: 860px) {
@@ -340,90 +330,6 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
   .btn.wp-room-join svg { width: 22px; height: 22px; }
   .wp-room-code { grid-column: 1 / -1; grid-row: 3; }
 }
-
-/* Rail-tabbed Room settings view, matching PlaybackMenu's left icon rail + scrollable body layout. */
-.wp-glass:has(> .wp-set-panel) { padding: 0; overflow: hidden; }
-.wp-set-panel {
-  display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
-  height: min(360px, 68vh);
-  min-height: 260px;
-  color: var(--text);
-  font-size: var(--fs-sm);
-}
-.wp-set-rail {
-  padding: 8px 6px;
-  border-right: 1px solid var(--glass-line);
-  background: color-mix(in srgb, var(--ground) 22%, transparent);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-.wp-set-tabs {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-.wp-set-rule {
-  width: 24px;
-  height: 1px;
-  background: var(--glass-line);
-  margin: 2px 0;
-}
-.wp-set-tab {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-item);
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft);
-}
-.wp-set-tab svg { width: 19px; height: 19px; }
-.wp-set-tab:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
-.wp-set-tab[aria-selected="true"] { background: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); }
-.wp-set-tab:focus-visible:where([data-input-mode="keyboard"] *) {
-  outline: 0;
-  box-shadow: inset 0 0 0 2px var(--text);
-}
-.wp-set-body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.wp-set-head {
-  display: flex;
-  align-items: center;
-  min-height: 56px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--glass-line);
-  flex: none;
-}
-.wp-set-title {
-  color: var(--text);
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  line-height: 1.2;
-}
-.wp-set-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 12px 10px 10px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--control) transparent;
-}
-/* Compact setting rows inside the popover panel. */
-.wp-set-panel .kow-sgroup + .kow-sgroup { margin-top: 14px; }
 
 /* ---- the header menu on a wide window: a launcher (views/Launcher.tsx) ---- */
 .wp-launch-lede { margin: -4px 4px 2px; color: var(--muted); font-size: var(--fs-xs); line-height: 1.45; }

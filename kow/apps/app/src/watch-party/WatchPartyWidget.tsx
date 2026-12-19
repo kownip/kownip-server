@@ -2,7 +2,7 @@
 // pill that shows what the room plays.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Avatar, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, usePhone, usePhoneLayout } from '@kow/shared'
+import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, usePhone, usePhoneLayout } from '@kow/shared'
 import { useJoinNotice } from './WatchPartyBridge'
 import { readHeroScale } from '../cardSize'
 import { WatchPartyPanel } from './WatchPartyViews'
@@ -68,6 +68,18 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
     return () => window.removeEventListener('resize', place)
   }, [open, sheet, variant])
 
+  // The room's header, in the phone drawer and in the player's dropdown: each view hands up its title, Back and Settings
+  // (WatchPartyViews, useSheetHead).
+  const [head, setHead] = useState<SheetHead>({ title: 'Watch Party' })
+  const roomPop = variant === 'player' && inRoom
+  const close = () => setOpen(false)
+  // Escape goes up one page in the room's dropdown, as in the drawer, then closes it.
+  const escape = useEffectEvent(() => {
+    if (roomPop && head.back) return head.back()
+    setOpen(false)
+    trigger.current?.focus()
+  })
+
   useEffect(() => {
     if (!open || sheet) return
     const away = (e: PointerEvent) => {
@@ -80,8 +92,7 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
       if (e.key !== 'Escape' || document.querySelector('.confirm-layer, [role="menu"]')) return // Escape closes the menu first
       if ((e.target as Element | null)?.closest?.('[data-own-escape]')) return // a field that uses Escape to cancel (Join with code)
       e.stopPropagation()
-      setOpen(false)
-      trigger.current?.focus()
+      escape()
     }
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', esc, true)
@@ -91,16 +102,29 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
     }
   }, [open, sheet])
 
-  const close = () => setOpen(false)
-  // The phone drawer's header: each view hands up its title, Back and Settings (WatchPartyViews, useSheetHead).
-  const [head, setHead] = useState<SheetHead>({ title: 'Watch Party' })
-  const content = <WatchPartyPanel onClose={close} variant={variant} />
-  const pop = <div ref={panel} className="wp-pop" style={at}><Glass role="menu" className="wp-glass" aria-label="Watch Party">{content}</Glass></div>
+  const content = <WatchPartyPanel onClose={close} variant={variant} sheet={sheet} />
+  const settings = head.settings && <SettingsButton onClick={head.settings} focus={head.focusSettings} />
+  const pop = (
+    <div ref={panel} className="wp-pop" style={at}>
+      {roomPop ? (
+        <Glass role="menu" className="wp-glass wp-glass--room" aria-label="Watch Party">
+          <header className="wp-pop-head">
+            {head.back
+              ? <button type="button" className="icon-btn" aria-label="Back" onClick={head.back}><BackIcon /></button>
+              : <button type="button" className="icon-btn" aria-label="Close" onClick={() => { close(); trigger.current?.focus() }}><CloseIcon /></button>}
+            <h2>{head.title}</h2>
+            <span>{settings}</span>
+          </header>
+          <div className="wp-pop-body"><SheetHeadContext.Provider value={setHead}>{content}</SheetHeadContext.Provider></div>
+        </Glass>
+      ) : <Glass role="menu" className="wp-glass" aria-label="Watch Party">{content}</Glass>}
+    </div>
+  )
   const body = !open ? null : sheet
     ? (
       <Drawer variant="bottom" title={head.title} onClose={close} onEscape={head.back} className="wp-drawer"
         back={head.back ? { label: 'Back', onBack: head.back } : undefined}
-        actions={head.settings && <SettingsButton onClick={head.settings} focus={head.focusSettings} />}>
+        actions={settings}>
         <SheetHeadContext.Provider value={setHead}>{content}</SheetHeadContext.Provider>
       </Drawer>
     )
@@ -139,7 +163,7 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
   )
 }
 
-/** Settings in the phone drawer's header. `focus`: the person came back from the settings, so it takes the focus as it appears. */
+/** Settings in the room's header. `focus`: the person came back from the settings, so it takes the focus as it appears. */
 function SettingsButton({ onClick, focus }: { onClick: () => void; focus?: boolean }) {
   const button = useRef<HTMLButtonElement>(null)
   const take = useEffectEvent(() => { if (focus) button.current?.focus() })

@@ -161,6 +161,50 @@ test("card: the provider's details fill in the cast, the crew and the links", as
   expect(screen.getByRole('link', { name: /TMDB/ })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/77')
 })
 
+test('card: the cast comes first in the row of people, then the guest stars under their own label, then the key crew', async () => {
+  const row = meta('m1', 'movie')
+  const cast = [person('Gus Guest', { character: 'The Guest', order: 500 }), person('Ana Lead', { character: 'The Guard', order: 0 })]
+  server({ 'GET /api/v1/metadata/m1': [200, row], 'GET /api/v1/metadata/m1/details': [200, details(row, { cast })] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  const main = await screen.findByRole('region', { name: 'Cast' })
+  const guests = screen.getByRole('region', { name: 'Guest stars' })
+  expect(within(main).getAllByRole('listitem').map((li) => li.querySelector('b')!.textContent)).toEqual(['Ana Lead'])
+  expect(within(guests).getByText('Gus Guest')).toBeInTheDocument()
+  expect(main.parentElement).toBe(guests.parentElement) // one row that scrolls
+  expect(main.compareDocumentPosition(guests) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(guests.compareDocumentPosition(screen.getByLabelText('Key crew')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Show cast' })).toBeNull()
+})
+
+test('card: a season unfolds to its first air date and overview; one with nothing more to say does not', async () => {
+  const row = meta('s1', 'series')
+  const seasons = [{ number: 0, name: 'Specials', episode_count: 2 }, { number: 1, name: 'Season 1', episode_count: 10, air_date: '2019-04-01', overview: 'The line opens.' }]
+  server({ 'GET /api/v1/metadata/s1': [200, row], 'GET /api/v1/metadata/s1/details': [200, details(row, { seasons })] })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  const toggle = await screen.findByRole('button', { name: 'Show Season 1' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(toggle)
+  const season = screen.getByRole('button', { name: 'Hide Season 1' }).closest('li')!
+  expect(within(season).getByText('The line opens.')).toBeInTheDocument()
+  expect(within(season).getByText('First aired').nextElementSibling).toHaveTextContent('April 1, 2019')
+  expect(screen.queryByRole('button', { name: 'Show Specials' })).toBeNull()
+  expect(screen.getByText('Specials')).toBeInTheDocument()
+})
+
+test('card: a season of a series in the library also shows how much of it is here and its cast, read when it unfolds', async () => {
+  const row = meta('s1', 'series', [{ id: 'lib1', kind: 'series', library_id: 'tv' }])
+  const read = vi.fn()
+  const stored = { id: 'se1', series_id: 'lib1', number: 1, title: 'Season 1', overview: '', air_date: '', episode_count: 10, available_count: 4, added_at: '', updated_at: '', cast: [person('Sia Season', { order: 0 })], crew: [] }
+  server({ 'GET /api/v1/metadata/s1': [200, row], 'GET /api/v1/metadata/s1/details': [200, details(row, { seasons: GUIDE_SEASONS })],
+    'GET /api/v1/series/lib1/seasons/1': () => { read(); return [200, stored] } })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  const toggle = await screen.findByRole('button', { name: 'Show Season 1' })
+  expect(read).not.toHaveBeenCalled()
+  fireEvent.click(toggle)
+  expect((await screen.findByText('In your library')).nextElementSibling).toHaveTextContent('4 of 10')
+  expect(within(toggle.closest('li')!).getByText('Sia Season')).toBeInTheDocument()
+})
+
 test('card on a phone: the cast is right after the overview, then the key crew, seasons, facts and links, and the crew fold', async () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 760px'), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   const row = { ...meta('s1', 'series'), status: 'Ended' }
@@ -261,7 +305,7 @@ test('card, a series: its seasons, and no directors or writers on top', async ()
   server({ 'GET /api/v1/metadata/s1/details': [200, details({ ...meta('s1', 'series'), networks: ['Moss TV'] }, { seasons: GUIDE_SEASONS.map((s) => ({ ...s, air_date: s.air_date ?? undefined })) })] })
   mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
   const seasons = within(await screen.findByRole('region', { name: 'Seasons' })).getAllByRole('listitem')
-  expect(seasons.map((li) => [...li.children].map((c) => c.textContent))).toEqual([['Specials', '2 episodes'], ['Season 1', '10 episodes · 2019'], ['Season 2', '8 episodes · 2021']])
+  expect(seasons.map((li) => [...li.querySelectorAll('.rqc-season > :is(b, span)')].map((c) => c.textContent))).toEqual([['Specials', '2 episodes'], ['Season 1', '10 episodes · 2019'], ['Season 2', '8 episodes · 2021']])
   expect([...document.querySelectorAll('.rqc-line span')].map((s) => s.textContent)).toEqual(['PG-13', '2 seasons', 'Drama, Mystery']) // the specials do not count
   expect(screen.getByText('Network').nextElementSibling).toHaveTextContent('Moss TV')
   expect(screen.queryByText('Directed by')).toBeNull()

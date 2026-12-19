@@ -968,6 +968,114 @@ fn solo_watcher_stall_pauses_at_stalled_position_instead_of_skipping_ahead() {
     assert_eq!(sim.snap().position_ms, 10_000);
 }
 
+/// A member who opens the player while the room waits for a title.
+#[test]
+fn the_gate_sets_aside_only_a_member_who_had_the_whole_timeout() {
+    let timeout = ms(Settings::default().gate_timeout);
+    let mut sim = Sim::idle_with(&["a", "slow"]);
+    sim.set_item("a", next_item(&[], true));
+    sim.ready("a");
+    sim.advance(timeout - 1_000);
+    sim.join("late");
+    assert_eq!(sim.gate_of("late"), Gate::Normal);
+    sim.advance(1_000);
+    sim.event(Event::Tick);
+    assert_eq!(sim.snap().phase, Phase::Paused);
+    assert_eq!(sim.gate_of("slow"), Gate::CatchUp);
+    // One second is no proof of a slow device: it goes on as a late joiner and is back with its own ready.
+    assert_eq!(sim.gate_of("late"), Gate::Joining);
+    sim.ready("late");
+    assert_eq!(sim.gate_of("late"), Gate::Normal);
+}
+
+impl Sim {
+    /// "b" watches with "a" in a playing room that has set "b" aside.
+    fn playing_with_b_set_aside() -> Sim {
+        let mut sim = Sim::playing_with(&["a", "b"]);
+        sim.seek("a", 60_000);
+        sim.ready("a");
+        sim.advance(ms(Settings::default().gate_timeout));
+        sim.event(Event::Tick);
+        assert_eq!(sim.snap().phase, Phase::Playing);
+        assert_eq!(sim.gate_of("b"), Gate::CatchUp);
+        sim.advance(2_000);
+        sim
+    }
+
+    /// `member` reports that it plays `behind` ms behind the room; the room's position after it.
+    fn report_behind(&mut self, member: &str, behind: i64) -> i64 {
+        let at = self.now;
+        let position_ms = self.room.position_at(at) - behind;
+        self.cmd(member, Command::Report { position_ms, at });
+        self.room.position_at(at) - position_ms
+    }
+}
+
+#[test]
+fn a_member_left_alone_is_no_longer_set_aside_and_the_room_follows_it() {
+    let ways: [fn(&mut Sim); 5] = [
+        |sim| drop(sim.cmd("a", Command::Away)),
+        |sim| sim.drop_member("a"),
+        |sim| drop(sim.cmd("a", Command::CantPlay { reason: "x".into() })),
+        |sim| drop(sim.cmd("a", Command::Leave)),
+        |sim| {
+            drop(sim.event(Event::UserDeleted {
+                user_id: "u-host".into(),
+            }))
+        },
+    ];
+    for (i, leave) in ways.into_iter().enumerate() {
+        let mut sim = Sim::playing_with_b_set_aside();
+        assert_eq!(
+            sim.report_behind("b", 900),
+            900,
+            "with a there, b is no reference"
+        );
+        leave(&mut sim);
+        assert_eq!(sim.gate_of("b"), Gate::Normal, "way {i}");
+        assert_eq!(sim.report_behind("b", 900), 0, "way {i}");
+    }
+}
+
+#[test]
+fn a_room_waits_for_the_set_aside_member_who_is_left_alone() {
+    let mut sim = Sim::playing_with_b_set_aside();
+    sim.seek("a", 90_000);
+    sim.cmd("a", Command::Away);
+    assert!(is_waiting_resume(&sim));
+    assert_eq!(sim.snap().waiting_on, vec!["b".to_string()]);
+    sim.ready("b");
+    assert_eq!(sim.snap().phase, Phase::Playing);
+}
+
+#[test]
+fn a_room_never_starts_without_its_only_watcher() {
+    let timeout = ms(Settings::default().gate_timeout);
+    let mut sim = Sim::playing_with(&["a"]);
+    sim.seek("a", 60_000);
+    for _ in 0..3 {
+        sim.advance(timeout);
+        sim.event(Event::Tick);
+        assert!(is_waiting_resume(&sim));
+        assert_eq!(sim.gate_of("a"), Gate::Normal);
+        assert!(sim.room.next_wake().is_some_and(|t| t.0 > sim.now.0));
+    }
+    sim.ready("a");
+    assert_eq!(sim.snap().phase, Phase::Playing);
+    assert_eq!(sim.room.position_at(sim.now), 60_000);
+}
+
+#[test]
+fn an_only_watcher_that_stalls_often_is_waited_for_each_time() {
+    let mut sim = Sim::playing_with(&["a"]);
+    for _ in 0..REPEAT_STALLS + 1 {
+        sim.long_stall("a");
+        assert!(is_waiting_resume(&sim));
+        assert_eq!(sim.gate_of("a"), Gate::Normal);
+        sim.resume(&["a"]);
+    }
+}
+
 #[test]
 fn next_episode_waits_for_every_watching_member_including_joining_and_here_during_wait() {
     // Member b joined mid-episode (Gate::Joining) and is watching alongside a.

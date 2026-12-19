@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { useNavigate as useAppNavigate } from 'react-router'
-import { AccountMenu, NavIcon, PhoneTopBar, Shell, usePhoneLayout, ToastProvider, originLabel, originPath, originTarget, goToOrigin, slideTo, useAcquisition, type ShellItem } from '@kow/shared'
+import { AccountMenu, NavIcon, PhoneTopBar, Shell, usePhoneLayout, ToastProvider, originLabel, originPath, originTarget, goToOrigin, revealFrom, slideTo, useAcquisition, type ShellItem } from '@kow/shared'
 import { PENDING_REQUESTS, useRequests } from '../api/queries/requests'
 import { useIssueSummary } from '../api/queries/issues'
 import { useSignInApprovals } from '../api/queries/signInProviders'
@@ -72,7 +72,7 @@ const groupsFor = (nav: NavItem[][], pathname: string, openIssues: number, waiti
     })),
   )
 const MORE = adminPath(MORE_PATH)
-/** A settings view's tabs are routes, but one page: moving between them slides the tab strip's capsule instead of remounting. */
+/** A settings view's tabs are routes, but one page: moving between them keeps the tab strip, so its glass fades from tab to tab. */
 const settingsPrefixes = [LIBRARY_SETTINGS, SECURITY_PATH].map(adminPath)
 /** Pages that share one tab strip, one route per tab (Downloads' pages, and the release rules of Requests): kept as one
     page for the same reason. */
@@ -119,7 +119,7 @@ function Frame() {
     ? { label: `Back to ${parent.label}`, go: () => navigate(parent.to) }
     : page && !ownView
     ? { label: `Back to ${page.label}`, go: () => navigate(page.to) }
-    : { label: 'Back to System', go: () => void appNavigate(MORE_SYSTEM) }
+    : { label: 'Back to System', go: () => revealFrom(appNavigate, MORE_SYSTEM, 'close') }
   return (
     <Shell
       groups={groups}

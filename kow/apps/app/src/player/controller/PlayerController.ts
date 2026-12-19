@@ -621,11 +621,16 @@ export class PlayerController implements EventListenerObject {
   /** True when the end of the hold plays the picture again. */
   get resumes(): boolean { return this.resumeAfterHold }
 
-  /** Ends the hold. Calls `held` when the play resolves but the picture stays paused (a paused room decides). A browser
-      that will not start the sound unasked starts the picture muted. */
+  /** Ends the hold. Calls `held` when no `playing` event will follow: the play resolves but the picture stays paused (a
+      paused room decides), or a room kept it playing. A browser that will not start the sound unasked starts the picture muted. */
   resume(held: () => void): void {
     const el = this.el
-    if (!el || !el.paused || !this.resumeAfterHold) return
+    if (!el || !this.resumeAfterHold) return
+    if (!el.paused) {
+      // A room drives the picture, so the hold did not stop it: it plays already, and no `playing` event will say so.
+      if (this.sync) held()
+      return
+    }
     this.play('auto').then(() => { if (el.paused) held() }, (err: unknown) => {
       // A new stream (a quality picked at that moment) ends the play too, and starts by itself.
       if (!(err instanceof DOMException) || err.name !== 'NotAllowedError') return

@@ -2,7 +2,7 @@
 
 Preferences → Appearance → Effects has a **Reduce motion** choice: Follow system (the default), On, or Off. With
 motion reduced, nothing in kow slides, zooms or scales. Panels, menus, pages and the hero only fade (about 150 ms),
-the side rail's glass jumps to the current link, a title page from Home opens without a skeleton, and a dragged
+the side rail's glass fades to the current link, a title page from Home opens without a skeleton, and a dragged
 phone hero or sheet snaps into place when the finger lifts. The choice is kept per browser (`localStorage`
 `kow-look`), and it sets `data-reduced-motion` on `<html>`, which CSS and scripts read.
 
@@ -12,7 +12,7 @@ phone hero or sheet snaps into place when the finger lifts. The choice is kept p
   and the choice is kept after a reload.
 - `rm-system` Follow system uses the device's `prefers-reduced-motion`, and follows a change while the app runs.
 - `rm-override` On and Off win over the device setting.
-- `rm-rail` in Preferences, the rail glass jumps from the old link to the new one: two places, no glide.
+- `rm-rail` in Preferences, the rail glass fades out on the old link and in on the new one.
 - `rm-rail-admin` the same in the admin portal.
 - `rm-menu` the account menu fades in; it does not scale or slide.
 - `rm-hero` the desktop Home hero changes title with a fade, not a slide.
@@ -52,9 +52,10 @@ The steps:
 - **Setting.** Go to `app('/preferences/appearance?tab=effects')`. In radiogroup `Reduce motion` choose radio `On`.
   It is checked, `<html>` has `data-reduced-motion`, and `kow-look` holds `reduceMotion: "on"`. Reload: still On.
 - **Rail.** Go to `/preferences/general`; wait until link `General` in navigation `Main` is `aria-current="page"`
-  and the glass stands still. Choose link `Player`. Only fades run, and `.side-rail-pill` takes at most two boxes.
+  and has the only glass that shows (the link's `::before`). Choose link `Player`. Only fades run, the current link takes
+  at most two boxes, and then `Player` has the only glass.
 - **Admin rail.** In a new admin page, set On there too (the choice is per browser), go to `/admin/users`, scroll
-  link `Jobs` into view, wait for the glass, choose `Jobs`. The same two checks.
+  link `Jobs` into view, wait for the glass, choose `Jobs`. The same checks.
 - **Menu.** Choose button `Account menu`. The `menu` shows, only fades run, and its box never changes.
 - **Hero.** On `/`, point at the hero, choose button `Next: <title>`. Only fades run, and the hero shows that title.
 - **Title.** Choose the first poster of a shelf. The URL becomes `#/title/<id>`. Each frame of the title page from
@@ -62,8 +63,8 @@ The steps:
 - **Phone hero.** On `/`, drag `.ph-track` 140 px left with a finger, then lift. In the 600 ms after the lift, only
   fades run, and the strip takes at most two boxes.
 - **Phone sheet.** Tap the first poster: `.drawer` shows. Drag its top 90 px down, then lift. The same two checks.
-- **Control.** Choose `Off`, then repeat the rail click (desktop) or the hero swipe (phone). The probe must log a
-  non-fade transition, and the glass or strip must take at least four boxes. If the control fails, the probe is
+- **Control.** Choose `Off`, then open the account menu again (desktop) or repeat the hero swipe (phone). The probe must
+  log a non-fade transition, and the menu must take at least three boxes, or the strip at least four. If the control fails, the probe is
   broken and the other steps prove nothing.
 - **System.** Choose `Follow system`. Emulated `prefers-reduced-motion: reduce` sets the attribute and
   `no-preference` clears it, with no reload. Then `Off` under `reduce` clears it, and `On` under `no-preference` sets it.
@@ -76,9 +77,9 @@ The steps:
 - The rail glass, the phone hero strip (`.ph-track`) and the title sheet (`.drawer`) have no role or name: they are
   decoration or a container. The poster is found as `.hm-row .hm-open`: its button's name is the title and year,
   which changes with the data.
-- After a change of the hash, the old page's rail shows for a moment, and its glass then moves to the new link.
-  Measure only after `settle` (current link set, glass still for 300 ms), or that move counts against the step.
-- A Playwright click scrolls a partly hidden rail link into view, and the glass moves with the list. Scroll the link
+- After a change of the hash, the old page's rail shows for a moment, and the glass then fades to the new link.
+  Measure only after `settle` (current link set, its glass the only one), or that change counts against the step.
+- A Playwright click scrolls a partly hidden rail link into view, and the link moves with the list. Scroll the link
   into view before you measure.
 - The hero arrows show only while the pointer is on the hero, and the first shelf's heading overlaps their lower edge.
 - `rm-title` fails if the title's data or picture takes longer than 0.6 s: Home then switches and shows the

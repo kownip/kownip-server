@@ -98,17 +98,27 @@
 .rqc-cast-sk .avatar-disc { border-radius: 50%; background: var(--skeleton); }
 .rqc-cast-sk b, .rqc-cast-sk span:not(.sk) { width: 100%; }
 
-/* The seasons: a row each, the name, then its facts at the right. */
+/* The seasons: a row each, the name, then its facts at the right. A row unfolds: the poster, the overview and the facts. */
 .rqc-sec h4 { margin: 0 0 10px; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
 .rqc-seasons { margin: 0; padding: 0; list-style: none; }
-.rqc-seasons li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid var(--surface-line); }
+.rqc-seasons li { border-top: 1px solid var(--surface-line); }
 .rqc-seasons li:last-child { border-bottom: 1px solid var(--surface-line); }
-.rqc-seasons b { overflow: hidden; font-size: var(--fs-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.rqc-seasons span { flex: none; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.rqc-season { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0; padding: 4px 0 4px 2px; border-radius: 0; }
+p.rqc-season { padding-left: 26px; } /* in line with the names that have a chevron */
+.rqc-season b { flex: 1; min-width: 0; overflow: hidden; font-size: var(--fs-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.rqc-season span { flex: none; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.rqc-season-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 16px; align-content: start; padding: 6px 0 18px 26px; font-size: var(--fs-sm); }
+.rqc-season-in:has(> img) { grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.rqc-season-in img { grid-row: 1 / span 2; width: 100%; height: auto; aspect-ratio: 2 / 3; border-radius: var(--radius-nested); object-fit: cover; }
+.rqc-season-in p { margin: 0; color: var(--meta); line-height: 1.55; }
+.rqc-season-in dl { display: grid; align-content: start; gap: 6px; margin: 0; }
+.rqc-season-in dl div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
+.rqc-season-in dt { color: var(--muted); }
+.rqc-season-in dd { margin: 0; }
 
 @container (min-width: 600px) {
   .rqc-body {
-    grid-template-columns: minmax(0, 1fr) clamp(280px, 30cqi, 400px); column-gap: 36px;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, calc(30cqi * var(--cq-fix, 1)), 400px); column-gap: 36px;
     grid-template-areas: "main side" "crew crew";
   }
   .rqc-main { grid-area: main; --ef-bleed: 0px; } /* the cast's row stops at the column's edge, not the panel's */
@@ -127,4 +137,6 @@
   .rqc-acts-row .td-hero-acts { display: grid; grid-template-columns: 1fr 1fr; }
   .rqc-acts-row .td-hero-acts > .btn.hero-btn { width: auto; min-width: 0; padding: 0 12px; }
   .rqc-crew { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rqc-season-in img { grid-row: 1; }
+  .rqc-season-in:has(> img) > dl { grid-column: 1 / -1; } /* the facts take the full width under the poster */
 }

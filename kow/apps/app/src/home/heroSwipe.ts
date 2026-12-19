@@ -1,6 +1,6 @@
 // Swiping the Home hero at phone width: the page follows the finger, snaps to the next or previous page past a quarter of
 // the width or on a fast flick, and stretches like a rubber band at the first and last page.
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { afterTransition, swallowNextClick } from '@kow/shared'
 
 /** Past this share of the width a release turns the page. */
@@ -58,24 +58,28 @@ interface Options extends Neighbours {
 
 /** Drives `--hero-drag` (and `data-hero-dragging` while the finger is down) on the hero, which PhoneHero.css turns into the
     track of pages (`.ph-track`) following the finger. Returns `turn(direction)`, which slides a page out the same way, for the
-    auto-advance. */
+    auto-advance; it answers false, and does nothing, while a finger holds the page or the page already turns. */
 export function useHeroSwipe(heroRef: RefObject<HTMLElement | null>, { enabled, hasPrevious, hasNext, pageKey, onStep, onHold }: Options) {
   const live = useRef({ hasPrevious, hasNext, onStep, onHold })
   useLayoutEffect(() => { live.current = { hasPrevious, hasNext, onStep, onHold } })
   const turning = useRef(false)
+  const holding = useRef(false)
+  /** Counts the finished turns: the page goes back to 0 after each one, also when the step showed the same page again. */
+  const [turns, setTurns] = useState(0)
   const cancelTurn = useRef(() => {})
   const cancelSwallow = useRef(() => {})
 
   const turn = useCallback((direction: number) => {
     const el = heroRef.current
-    if (!el || turning.current) return
+    if (!el || turning.current || holding.current) return false
     const track = el.querySelector<HTMLElement>('.ph-track')
-    if (!track) return
+    if (!track) return false
     turning.current = true
     el.removeAttribute('data-hero-dragging')
     el.setAttribute('data-hero-turning', '')
     el.style.setProperty('--hero-drag', `${-direction * el.offsetWidth}px`)
-    cancelTurn.current = afterTransition(track, 'translate', () => live.current.onStep(direction))
+    cancelTurn.current = afterTransition(track, 'translate', () => { live.current.onStep(direction); setTurns((n) => n + 1) })
+    return true
   }, [heroRef])
 
   // A new page has taken the place of the one that slid out: put it back at 0 with no slide.
@@ -88,8 +92,8 @@ export function useHeroSwipe(heroRef: RefObject<HTMLElement | null>, { enabled, 
     el.style.removeProperty('--hero-drag')
     void el.offsetWidth
     const frame = requestAnimationFrame(() => el.removeAttribute('data-hero-dragging'))
-    return () => cancelAnimationFrame(frame)
-  }, [heroRef, pageKey])
+    return () => { cancelAnimationFrame(frame); el.removeAttribute('data-hero-dragging') }
+  }, [heroRef, pageKey, turns])
 
   useEffect(() => {
     const el = heroRef.current
@@ -103,13 +107,26 @@ export function useHeroSwipe(heroRef: RefObject<HTMLElement | null>, { enabled, 
       if (start) live.current.onHold?.(false)
       start = null
       axis = null
+      holding.current = false
+    }
+    /** The drag is over with no release that says where to: the page goes back to its place. iOS can take a touch away
+        (a system gesture, another app) and send no `pointerup` and no `pointercancel`. */
+    const drop = () => {
+      const dragged = axis === 'x'
+      reset()
+      if (!dragged) return
+      el.removeAttribute('data-hero-dragging')
+      el.style.removeProperty('--hero-drag')
     }
     const down = (event: PointerEvent) => {
+      // One primary pointer at a time: a new one says that the last one is gone.
+      if (start && event.isPrimary) drop()
       if (start || turning.current || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return
       start = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp }
       last = { x: event.clientX, t: event.timeStamp }
       velocity = 0
       axis = null
+      holding.current = true
       live.current.onHold?.(true)
     }
     const move = (event: PointerEvent) => {
@@ -144,21 +161,38 @@ export function useHeroSwipe(heroRef: RefObject<HTMLElement | null>, { enabled, 
       else el.style.removeProperty('--hero-drag')
     }
     const nativeDrag = (event: DragEvent) => event.preventDefault()
+    // The last finger left the screen. After a normal release there is nothing left to drop.
+    const lifted = (event: TouchEvent) => { if (event.touches.length === 0) drop() }
+    // A touch starts captured by what is under the finger, which loses it when the drag takes it: not the end of the drag.
+    const uncaptured = (event: PointerEvent) => { if (event.target === el) drop() }
+    const hidden = () => { if (document.hidden) drop() }
     el.addEventListener('pointerdown', down)
     el.addEventListener('pointermove', move)
-    el.addEventListener('pointerup', up)
-    el.addEventListener('pointercancel', up)
+    // On the window: a mouse may let go outside the hero before the drag captures it.
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    el.addEventListener('lostpointercapture', uncaptured)
+    window.addEventListener('touchend', lifted)
+    window.addEventListener('touchcancel', lifted)
+    window.addEventListener('blur', drop)
+    document.addEventListener('visibilitychange', hidden)
     el.addEventListener('dragstart', nativeDrag)
     return () => {
       el.removeEventListener('pointerdown', down)
       el.removeEventListener('pointermove', move)
-      el.removeEventListener('pointerup', up)
-      el.removeEventListener('pointercancel', up)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      el.removeEventListener('lostpointercapture', uncaptured)
+      window.removeEventListener('touchend', lifted)
+      window.removeEventListener('touchcancel', lifted)
+      window.removeEventListener('blur', drop)
+      document.removeEventListener('visibilitychange', hidden)
       el.removeEventListener('dragstart', nativeDrag)
       el.removeAttribute('data-hero-dragging')
       el.style.removeProperty('--hero-drag')
       cancelTurn.current()
       turning.current = false
+      holding.current = false
       el.removeAttribute('data-hero-turning')
       if (start) live.current.onHold?.(false)
     }

@@ -115,7 +115,7 @@ flips. They flip in three places: the unsupported-backdrop query (chrome only),
 when the browser has no `backdrop-filter`; every role does under reduced transparency. A component
 that needs a fallback uses the same pair form and never its own media query. A test fails if any
 other CSS under `packages/shared/src` and `apps/*/src` declares a `backdrop-filter`, unless the line is `none` or carries a
-`material-allow:` comment (the two scrub lenses, and `control`'s lit state).
+`material-allow:` comment (for example `control`'s lit state).
 
 ## Fading glass
 

@@ -70,6 +70,7 @@ export function RuleList<Row extends { id: string; name: string }, Id extends st
             <ToolDivider />
           </>
         )}
+        {/* The view switch is last, at the right edge: what only the table has comes before it, so the switch does not move. */}
         {(view === 'table' || tools) && (
           <>
             <ToolGroup>
@@ -80,6 +81,7 @@ export function RuleList<Row extends { id: string; name: string }, Id extends st
                 </button>
               )}
               {tools}
+              {view === 'table' && <TableSettingsMenu columns={columns} prefs={prefs} />}
             </ToolGroup>
             {wide && <ToolDivider />}
           </>
@@ -87,7 +89,6 @@ export function RuleList<Row extends { id: string; name: string }, Id extends st
         {wide && (
           <ToolGroup>
             <ViewSwitch label={`Show ${many} as`} views={['cards', 'table']} value={view} onChange={setView} />
-            {view === 'table' && <TableSettingsMenu columns={columns} prefs={prefs} />}
           </ToolGroup>
         )}
       </Toolbar>

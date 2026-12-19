@@ -55,6 +55,8 @@ VARIABLES
     nonHostControlLeak, \* BOOLEAN: non-host command altered playback while control = "host"
     justSwitchedItem,   \* BOOLEAN: TRUE immediately after SwitchToNewItem
     sameRev,            \* [Members -> BOOLEAN]: a State with the current rev is on its way to m
+    cameLate,           \* subset of Members: came (`here`) while this gate ran, so less than its timeout ago (Member.here_at)
+    lateSetAside,       \* BOOLEAN: a member of cameLate was moved to catch_up
     steps               \* 0..MaxSteps (bounds model depth)
 
 vars == <<
@@ -63,10 +65,13 @@ vars == <<
     watching, gate, readyRev, cantPlay, longStalls,
     waitedFor, pendingPrompt, clientRev, clientPos, clientHold,
     inFlightCmd, inFlightCmdRev, inFlightReady, sameUserFreshDrop, holdClobbered,
-    staleReadyAccepted, nonHostControlLeak, justSwitchedItem, sameRev, steps
+    staleReadyAccepted, nonHostControlLeak, justSwitchedItem, sameRev, cameLate, lateSetAside, steps
 >>
 
 HasPlayableWatcher == \E m \in Members : watching[m] /\ ~cantPlay[m]
+
+\* Room::sole_watcher: m is the only one who watches and can play, when `w` says who watches
+Sole(m, w) == {x \in Members : w[x] /\ ~cantPlay[x]} = {m}
 
 GateMembers ==
     {m \in Members :
@@ -126,6 +131,8 @@ Init ==
     /\ nonHostControlLeak = FALSE
     /\ justSwitchedItem = FALSE
     /\ sameRev = [m \in Members |-> FALSE]
+    /\ cameLate = {}
+    /\ lateSetAside = FALSE
     /\ steps = 0
 
 ClientSendSeek(m, target) ==
@@ -378,11 +385,14 @@ ServerHandleReady(m) ==
                                        clientHold, inFlightCmd, inFlightCmdRev,
                                        sameUserFreshDrop, holdClobbered, nonHostControlLeak>>
 
+\* Room::tick_gate at the deadline. The only watcher is waited for (TickGateAlone). A member who had the whole timeout
+\* is set aside; one who came while the gate ran goes on as a late joiner.
 TickGate ==
     /\ rev < MaxRev
     /\ phase = "waiting"
+    /\ (GateSatisfied \/ ~\E m \in Members : Sole(m, watching))
     /\ LET laggards == {m \in GateMembers : gate[m] = "normal" /\ readyRev[m] # rev}
-           newGate == [m \in Members |-> IF m \in laggards THEN "catch_up" ELSE gate[m]]
+           newGate == [m \in Members |-> IF m \in laggards THEN (IF m \in cameLate THEN "joining" ELSE "catch_up") ELSE gate[m]]
            newR == NextRev(rev)
        IN /\ gate' = newGate
           /\ phase' = IF waitResume /\ HasPlayableWatcher THEN "playing" ELSE "paused"
@@ -397,6 +407,20 @@ TickGate ==
                          longStalls, pendingPrompt, clientRev, clientPos,
                          clientHold, inFlightCmd, inFlightCmdRev,
                          inFlightReady, sameUserFreshDrop, holdClobbered, staleReadyAccepted, nonHostControlLeak>>
+
+\* Room::tick_gate with one watcher who is not ready: the deadline starts again, with a State that keeps the rev.
+TickGateAlone ==
+    /\ phase = "waiting"
+    /\ ~GateSatisfied
+    /\ \E m \in Members : Sole(m, watching)
+    /\ sameRev' = [m \in Members |-> TRUE]
+    /\ cameLate' = {}
+    /\ UNCHANGED <<host, phase, pos, rev, waitResume, changedBy, control, stallPolicy,
+                   seekDebounce, toggleDebounce, lastTogglePlay, lastToggleMember, lastToggleRev,
+                   watching, gate, readyRev, cantPlay, longStalls,
+                   waitedFor, pendingPrompt, clientRev, clientPos, clientHold,
+                   inFlightCmd, inFlightCmdRev, inFlightReady, sameUserFreshDrop, holdClobbered,
+                   staleReadyAccepted, nonHostControlLeak, lateSetAside>>
 
 ResumeNow ==
     /\ rev < MaxRev
@@ -428,7 +452,7 @@ MemberStallGrace(m) ==
        IN /\ longStalls' = [longStalls EXCEPT ![m] = newCount]
           /\ IF stallPolicy = "never"
              THEN UNCHANGED <<phase, waitResume, changedBy, rev, readyRev, seekDebounce, gate>>
-             ELSE IF stallPolicy = "pause_once" /\ newCount >= 3
+             ELSE IF stallPolicy = "pause_once" /\ newCount >= 3 /\ ~Sole(m, watching)
                   THEN /\ gate' = [gate EXCEPT ![m] = "catch_up"]
                        /\ UNCHANGED <<phase, waitResume, changedBy, rev, readyRev, seekDebounce>>
                   ELSE LET newR == NextRev(rev)
@@ -493,12 +517,15 @@ GoAway(m) ==
     /\ LET newWatch == [watching EXCEPT ![m] = FALSE]
            newWaited == waitedFor \ {m}
            newPrompt == pendingPrompt \ {m}
+           \* Room::presence_changed: a catch_up member left alone is normal again, before the gate is read
+           newGate == [x \in Members |-> IF gate[x] = "catch_up" /\ Sole(x, newWatch) THEN "normal" ELSE gate[x]]
            remGate == {x \in Members :
                newWatch[x] /\ ~cantPlay[x]
-               /\ (gate[x] = "normal" \/ (gate[x] = "joining" /\ x \in newWaited))}
+               /\ (newGate[x] = "normal" \/ (newGate[x] = "joining" /\ x \in newWaited))}
            gateSat == \A x \in remGate : readyRev[x] = rev
            anyPlayable == \E x \in Members : newWatch[x] /\ ~cantPlay[x]
        IN /\ watching' = newWatch
+          /\ gate' = newGate
           /\ waitedFor' = newWaited
           /\ pendingPrompt' = newPrompt
           /\ IF phase = "waiting" /\ gateSat
@@ -518,7 +545,7 @@ GoAway(m) ==
                        /\ UNCHANGED waitResume
                   ELSE UNCHANGED <<phase, waitResume, changedBy, rev, readyRev, seekDebounce>>
           /\ UNCHANGED <<host, pos, control, stallPolicy, toggleDebounce, lastTogglePlay,
-                         lastToggleMember, lastToggleRev, gate, cantPlay,
+                         lastToggleMember, lastToggleRev, cantPlay,
                          longStalls, clientRev, clientPos, clientHold,
                          inFlightCmd, inFlightCmdRev, inFlightReady, sameUserFreshDrop, holdClobbered, staleReadyAccepted, nonHostControlLeak>>
 
@@ -613,49 +640,59 @@ TrackSameRev ==
                ELSE IF SnapView' # SnapView THEN [m \in Members |-> TRUE]
                ELSE sameRev
 
+\* Who came while this gate ran. A gate that opens now (a new deadline) gives every member the whole timeout.
+OpensGate ==
+    /\ phase' = "waiting"
+    /\ (phase # "waiting" \/ justSwitchedItem' \/ (seekDebounce' /\ ~seekDebounce))
+TrackLate ==
+    /\ cameLate' = IF phase' # "waiting" \/ OpensGate THEN {}
+                   ELSE {m \in Members : watching'[m] /\ (m \in cameLate \/ ~watching[m])}
+    /\ lateSetAside' = (lateSetAside \/ \E m \in cameLate : gate[m] # "catch_up" /\ gate'[m] = "catch_up")
+
 Done ==
     /\ steps = MaxSteps
     /\ UNCHANGED vars
 
-StepSeekU1_10 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendSeek("u1", 10) /\ TrackSameRev
-StepSeekU1_20 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendSeek("u1", 20) /\ TrackSameRev
-StepSeekU2_10 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendSeek("u2", 10) /\ TrackSameRev
-StepSeekU2_20 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendSeek("u2", 20) /\ TrackSameRev
-StepPlayU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendPlay("u1") /\ TrackSameRev
-StepPlayU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendPlay("u2") /\ TrackSameRev
-StepNativePlayU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendNativePlay("u1") /\ TrackSameRev
-StepNativePlayU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendNativePlay("u2") /\ TrackSameRev
-StepPauseU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendPause("u1") /\ TrackSameRev
-StepPauseU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendPause("u2") /\ TrackSameRev
-StepHandleCmdU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ServerHandleCmd("u1") /\ TrackSameRev
-StepHandleCmdU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ServerHandleCmd("u2") /\ TrackSameRev
-StepDeliverU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ DeliverState("u1")
-StepDeliverU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ DeliverState("u2")
-StepSendReadyU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendReady("u1") /\ TrackSameRev
-StepSendReadyU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendReady("u2") /\ TrackSameRev
-StepHandleReadyU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ServerHandleReady("u1") /\ TrackSameRev
-StepHandleReadyU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ServerHandleReady("u2") /\ TrackSameRev
-StepStallU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ MemberStallGrace("u1") /\ TrackSameRev
-StepStallU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ MemberStallGrace("u2") /\ TrackSameRev
-StepRejoinU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ RejoinGate("u1") /\ TrackSameRev
-StepRejoinU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ RejoinGate("u2") /\ TrackSameRev
-StepWaitForU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ WaitFor("u1") /\ TrackSameRev
-StepWaitForU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ WaitFor("u2") /\ TrackSameRev
-StepInSyncU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ InSync("u1") /\ TrackSameRev
-StepInSyncU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ InSync("u2") /\ TrackSameRev
-StepGoAwayU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ GoAway("u1") /\ TrackSameRev
-StepGoAwayU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ GoAway("u2") /\ TrackSameRev
-StepComeHereU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ComeHere("u1") /\ TrackSameRev
-StepComeHereU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ComeHere("u2") /\ TrackSameRev
-StepTickGate == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ TickGate /\ TrackSameRev
-StepResumeNow == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ResumeNow /\ TrackSameRev
-StepSwitchItem == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = TRUE /\ SwitchToNewItem /\ TrackSameRev
-StepChangeControl == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ChangeControl /\ TrackSameRev
-StepStallPauseOnce == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ChangeStallPolicy("pause_once") /\ TrackSameRev
-StepStallNever == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ChangeStallPolicy("never") /\ TrackSameRev
-StepStallAlways == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ChangeStallPolicy("always") /\ TrackSameRev
-StepDebounceExpire == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ DebounceExpire /\ TrackSameRev
-StepQueueChange == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ QueueChange
+StepSeekU1_10 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendSeek("u1", 10) /\ TrackSameRev /\ TrackLate
+StepSeekU1_20 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendSeek("u1", 20) /\ TrackSameRev /\ TrackLate
+StepSeekU2_10 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendSeek("u2", 10) /\ TrackSameRev /\ TrackLate
+StepSeekU2_20 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendSeek("u2", 20) /\ TrackSameRev /\ TrackLate
+StepPlayU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendPlay("u1") /\ TrackSameRev /\ TrackLate
+StepPlayU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendPlay("u2") /\ TrackSameRev /\ TrackLate
+StepNativePlayU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendNativePlay("u1") /\ TrackSameRev /\ TrackLate
+StepNativePlayU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendNativePlay("u2") /\ TrackSameRev /\ TrackLate
+StepPauseU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendPause("u1") /\ TrackSameRev /\ TrackLate
+StepPauseU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendPause("u2") /\ TrackSameRev /\ TrackLate
+StepHandleCmdU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ServerHandleCmd("u1") /\ TrackSameRev /\ TrackLate
+StepHandleCmdU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ServerHandleCmd("u2") /\ TrackSameRev /\ TrackLate
+StepDeliverU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ DeliverState("u1") /\ TrackLate
+StepDeliverU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ DeliverState("u2") /\ TrackLate
+StepSendReadyU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendReady("u1") /\ TrackSameRev /\ TrackLate
+StepSendReadyU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ClientSendReady("u2") /\ TrackSameRev /\ TrackLate
+StepHandleReadyU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ServerHandleReady("u1") /\ TrackSameRev /\ TrackLate
+StepHandleReadyU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ServerHandleReady("u2") /\ TrackSameRev /\ TrackLate
+StepStallU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ MemberStallGrace("u1") /\ TrackSameRev /\ TrackLate
+StepStallU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ MemberStallGrace("u2") /\ TrackSameRev /\ TrackLate
+StepRejoinU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ RejoinGate("u1") /\ TrackSameRev /\ TrackLate
+StepRejoinU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ RejoinGate("u2") /\ TrackSameRev /\ TrackLate
+StepWaitForU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ WaitFor("u1") /\ TrackSameRev /\ TrackLate
+StepWaitForU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ WaitFor("u2") /\ TrackSameRev /\ TrackLate
+StepInSyncU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ InSync("u1") /\ TrackSameRev /\ TrackLate
+StepInSyncU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ InSync("u2") /\ TrackSameRev /\ TrackLate
+StepGoAwayU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ GoAway("u1") /\ TrackSameRev /\ TrackLate
+StepGoAwayU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ GoAway("u2") /\ TrackSameRev /\ TrackLate
+StepComeHereU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ComeHere("u1") /\ TrackSameRev /\ TrackLate
+StepComeHereU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ComeHere("u2") /\ TrackSameRev /\ TrackLate
+StepTickGate == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ TickGate /\ TrackSameRev /\ TrackLate
+StepTickGateAlone == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ TickGateAlone
+StepResumeNow == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ResumeNow /\ TrackSameRev /\ TrackLate
+StepSwitchItem == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = TRUE /\ SwitchToNewItem /\ TrackSameRev /\ TrackLate
+StepChangeControl == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ChangeControl /\ TrackSameRev /\ TrackLate
+StepStallPauseOnce == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ChangeStallPolicy("pause_once") /\ TrackSameRev /\ TrackLate
+StepStallNever == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ChangeStallPolicy("never") /\ TrackSameRev /\ TrackLate
+StepStallAlways == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ChangeStallPolicy("always") /\ TrackSameRev /\ TrackLate
+StepDebounceExpire == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ DebounceExpire /\ TrackSameRev /\ TrackLate
+StepQueueChange == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ QueueChange /\ TrackLate
 
 Next ==
     \/ StepSeekU1_10 \/ StepSeekU1_20 \/ StepSeekU2_10 \/ StepSeekU2_20
@@ -671,7 +708,7 @@ Next ==
     \/ StepInSyncU1 \/ StepInSyncU2
     \/ StepGoAwayU1 \/ StepGoAwayU2
     \/ StepComeHereU1 \/ StepComeHereU2
-    \/ StepTickGate \/ StepResumeNow \/ StepSwitchItem \/ StepChangeControl
+    \/ StepTickGate \/ StepTickGateAlone \/ StepResumeNow \/ StepSwitchItem \/ StepChangeControl
     \/ StepStallPauseOnce \/ StepStallNever \/ StepStallAlways
     \/ StepDebounceExpire
     \/ StepQueueChange
@@ -701,6 +738,13 @@ NewItemResetsCatchUp ==
     justSwitchedItem =>
         /\ (\A m \in Members : gate[m] # "catch_up")
         /\ (\A m \in Members : watching[m] => (gate[m] = "normal" /\ m \in WaitingOn))
+
+\* The room follows its only watcher (Room::report), so it never sets that member aside.
+SoleWatcherNeverSetAside ==
+    \A m \in Members : Sole(m, watching) => gate[m] # "catch_up"
+
+LateComerNotSetAside ==
+    ~lateSetAside
 
 ClientHoldNotClobbered ==
     ~holdClobbered

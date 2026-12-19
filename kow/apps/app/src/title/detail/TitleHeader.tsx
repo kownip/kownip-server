@@ -110,7 +110,7 @@ export function TitleHero({ info, kind, library, collapsed, onToggle, more, onIn
   const navigate = useNavigate()
   const backdrop = heroSrc(info.backdrop_url ?? info.poster_url)
   const logo = logoSrc(info.logo_url)
-  const rating = info.ratings[0]?.value
+  const rating = ratingText(info)
   const [open, setOpen] = useState(false)
   const disclosure = useRef<HTMLButtonElement>(null)
   const [changedLayout, setChangedLayout] = useState(false)
@@ -164,7 +164,7 @@ export function TitleHero({ info, kind, library, collapsed, onToggle, more, onIn
   const facts: Array<[ReactNode, string?]> = [
     [info.year || undefined],
     [info.content_rating && <span className="td-rated">{info.content_rating}</span>],
-    [rating !== undefined && rating <= 10 ? `★ ${rating.toFixed(1)}` : undefined],
+    [rating],
     [kind === 'series' ? seasons : minutes((info as Movie).runtime_s)],
     [info.status || undefined, 'td-status'],
     [info.genres.join(', ') || undefined, 'td-genre'],
@@ -195,6 +195,9 @@ export function TitleHero({ info, kind, library, collapsed, onToggle, more, onIn
   )
 }
 
+/** The score as a fact. 0 is a title that nobody has rated yet. */
+const ratingText = ({ ratings }: Movie | Series) => { const value = ratings[0]?.value; return value && value <= 10 ? `★ ${value.toFixed(1)}` : undefined }
+
 /** The phone's title header, in place of the hero (as the Plex phone app): the backdrop across the top, blending into
     the ground, with the clear art (or the title) centred near its foot; then, centred, the facts, the genres and the
     actions; then the overview cut to three lines (a tap opens the rest). The backdrop lags and dims as the page scrolls,
@@ -202,7 +205,7 @@ export function TitleHero({ info, kind, library, collapsed, onToggle, more, onIn
 export function PhoneTitleHeader({ info, kind, onInfo, children }: { info: Movie | Series; kind: 'movie' | 'series'; onInfo?: () => void; children: ReactNode }) {
   const backdrop = heroSrc(info.backdrop_url ?? info.poster_url)
   const logo = logoSrc(info.logo_url)
-  const rating = info.ratings[0]?.value
+  const rating = ratingText(info)
   const [open, setOpen] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
   const top = useRef<HTMLDivElement>(null)
@@ -217,7 +220,7 @@ export function PhoneTitleHeader({ info, kind, onInfo, children }: { info: Movie
     info.year ? String(info.year) : undefined,
     info.content_rating || undefined,
     kind === 'series' ? `${seasonCount} ${seasonCount === 1 ? 'season' : 'seasons'}` : minutes((info as Movie).runtime_s) || undefined,
-    rating !== undefined && rating <= 10 ? `★ ${rating.toFixed(1)}` : undefined,
+    rating,
   ].filter(Boolean)
   return (
     <header className="td-ph" aria-label={info.title}>

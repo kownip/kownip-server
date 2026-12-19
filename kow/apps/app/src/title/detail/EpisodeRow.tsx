@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { CheckIcon, DotsIcon, DownloadIcon, InfoIcon, Menu, PlayIcon, RefreshIcon, TrashIcon, WarningIcon, scrollBehavior, type MenuEntry } from '@kow/shared'
 import { ReportProblemDialog } from '../ReportProblemDialog'
 import { thumbSrc } from '../titleImages'
@@ -84,7 +84,7 @@ export function EpisodeRow({ ep, progress, eyebrow, selected, marked = false, on
         <button type="button" className="td-disc" data-material="control" aria-label={`Play ${label}`} onClick={(e) => { e.stopPropagation(); playEp(from) }}><PlayIcon filled /></button>
       </div>
       <div className="td-txt">
-        <button type="button" className="td-pick" aria-expanded={selected} onClick={(event) => (selected && onTitle(event) ? onDetails() : onSelect(event))} onFocus={onFocus} onKeyDown={(event) => {
+        <button type="button" className="td-pick" aria-expanded={selected} onMouseDown={holdOnTitle} onClick={(event) => titleClick(event, onSelect, onDetails)} onFocus={onFocus} onKeyDown={(event) => {
           if (event.key === ' ' && selected) {
             event.preventDefault()
             onDetails()
@@ -158,7 +158,7 @@ export function MissingRow({ ep, eyebrow, selected, marked = false, onSelect, on
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the title button beside it is the keyboard way to select */}
       <div className="td-th" data-material="tile" style={{ background: art(`${ep.season_number}-${ep.number}`, thumbSrc(ep.thumb_url)) }} onClick={onSelect} />
       <div className="td-txt">
-        <button type="button" className="td-pick" aria-expanded={selected} onClick={(event) => (selected && onTitle(event) ? onDetails() : onSelect(event))} onFocus={onFocus} onKeyDown={(event) => { if (event.key === ' ' && selected) { event.preventDefault(); onDetails() } }}>
+        <button type="button" className="td-pick" aria-expanded={selected} onMouseDown={holdOnTitle} onClick={(event) => titleClick(event, onSelect, onDetails)} onFocus={onFocus} onKeyDown={(event) => { if (event.key === ' ' && selected) { event.preventDefault(); onDetails() } }}>
           {aired && <span className="td-eyebrow">{ep.availability === 'unaired' ? 'Airs' : 'Aired'} {aired}</span>}
           <b className="td-title">{ep.title || `Episode ${ep.number}`}</b>
           {ep.overview && <span className="td-d">{ep.overview}</span>}
@@ -187,8 +187,21 @@ export function MissingRow({ ep, eyebrow, selected, marked = false, onSelect, on
   )
 }
 
-/** Whether a click on a selected row's text landed on the episode's title, which opens the details. */
-const onTitle = (event: { target: EventTarget }) => event.target instanceof Element && !!event.target.closest('.td-title')
+/** Whether a plain click (no key that marks episodes) landed on the episode's title. */
+const onTitle = (event: ClickMods & { target: EventTarget }) =>
+  !event.shiftKey && !event.metaKey && !event.ctrlKey && event.target instanceof Element && !!event.target.closest('.td-title')
+
+/** A press focuses the row, which opens it and closes the one above: the title would move away from under the pointer before
+    the release. A press on the title waits for the click (titleClick). */
+const holdOnTitle = (event: MouseEvent) => { if (onTitle(event)) event.preventDefault() }
+
+/** A click on the title opens the episode's details, on any row. The row takes the focus, so it is the selected one when the
+    details close. A click on the rest of the row selects it. */
+function titleClick(event: MouseEvent<HTMLElement>, onSelect: (ev: ClickMods) => void, onDetails: () => void) {
+  if (!onTitle(event)) return onSelect(event)
+  event.currentTarget.focus({ preventScroll: true })
+  onDetails()
+}
 
 /** Scrolls an episode row into view. In the title sheet only the sheet's body moves: the page under the sheet keeps its
     place (scrollIntoView would also scroll the window). */

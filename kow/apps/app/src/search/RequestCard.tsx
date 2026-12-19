@@ -11,14 +11,15 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Drawer, HeroActions, HeroButton, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, type SearchHit, type components } from '@kow/shared'
+import { Collapse, Drawer, FoldToggle, HeroActions, HeroButton, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, type SearchHit, type components } from '@kow/shared'
 import { CrewFolds, EpisodeFacts, Fold } from '../title/EpisodeFacts'
+import { episodeCredits } from '../title/episodeCredits'
 import { heroSrc } from '../title/titleImages'
 import { usePosterTintState } from '../title/posterTint'
 import { RequestDialog } from './RequestDialog'
 import { openRequest, requestRefusal, requestStateText, seasonFacts, seasonName, useCreateRequest, useRequestInFlight } from './requests'
 import { cancelRequest, myRequestsQuery } from '../queries/requests'
-import { titleQuery } from '../queries/titles'
+import { seasonQuery, titleQuery } from '../queries/titles'
 // The hero's own CSS (TitleDetail.css) is always loaded: App.tsx imports the title page.
 import './RequestCard.css'
 
@@ -32,6 +33,8 @@ const MAX_NAMES = 4
 const MAX_SEASONS = 12
 /** The poster's widest drawn width (px): 168 on a desktop. */
 const POSTER_W = 168
+/** A season's poster, in its unfolded details (px). */
+const SEASON_POSTER_W = 92
 /** The most people the key crew names. */
 const MAX_CREW = 6
 /** The jobs the key crew shows, the first first. */
@@ -109,19 +112,59 @@ function CastSkeleton({ what }: { what: string }) {
   return (
     <div className="ef" aria-busy="true" aria-label={`Loading ${what} details`}>
       <div className="ef-sec ef-strip-sec" aria-hidden="true">
-        <h4><SkeletonBar width="36px" /></h4>
-        <ul className="ef-strip rqc-cast-sk">
-          {Array.from({ length: 7 }, (_, i) => <li key={i}><i className="avatar-disc" /><b><SkeletonBar width="70%" /></b><span><SkeletonBar width="50%" /></span></li>)}
-        </ul>
+        <div className="ef-strip rqc-cast-sk">
+          <section>
+            <h4><SkeletonBar width="36px" /></h4>
+            <ul>{Array.from({ length: 7 }, (_, i) => <li key={i}><i className="avatar-disc" /><b><SkeletonBar width="70%" /></b><span><SkeletonBar width="50%" /></span></li>)}</ul>
+          </section>
+        </div>
       </div>
     </div>
   )
 }
 
-function Seasons({ seasons }: { seasons: Season[] }) {
+/** The most of a season's cast that its details name. */
+const MAX_SEASON_CAST = 6
+
+/** One season: its name and facts, and under them, unfolded, when it started, its overview and, for a series in the
+    library (`seriesId`), its poster, how much of it is here and its cast. They are asked for at the first unfold. A
+    season with nothing more to say does not unfold. */
+function SeasonRow({ season, seriesId }: { season: Season; seriesId?: string }) {
+  const [open, setOpen] = useState(false)
+  const [opened, setOpened] = useState(false)
+  const stored = useQuery({ ...seasonQuery(seriesId ?? '', season.number), enabled: opened && !!seriesId }).data
+  const name = seasonName(season)
+  const head = <><b>{name}</b><span>{seasonFacts(season)}</span></>
+  const overview = season.overview || stored?.overview
+  const airDate = season.air_date || stored?.air_date
+  if (!overview && !airDate && !seriesId) return <li><p className="rqc-season">{head}</p></li>
+  const total = season.episode_count ?? stored?.episode_count
+  const cast = stored ? episodeCredits(stored.cast).cast.slice(0, MAX_SEASON_CAST).map((p) => p.name).join(', ') : ''
+  const poster = posterSrc(stored?.poster_url, getConfig().apiBase, imageWidthFor(SEASON_POSTER_W))
+  const rows = [
+    ['First aired', longDate(airDate)],
+    ['Episodes', total ? String(total) : undefined],
+    ['In your library', stored ? `${stored.available_count} of ${stored.episode_count}` : undefined],
+    ['Cast', cast],
+  ].filter((row): row is [string, string] => !!row[1])
+  return (
+    <li>
+      <FoldToggle open={open} label={`${open ? 'Hide' : 'Show'} ${name}`} onToggle={() => { setOpen(!open); setOpened(true) }} className="rqc-season">{head}</FoldToggle>
+      <Collapse open={open}>
+        <div className="rqc-season-in">
+          {poster && <img src={poster} alt="" width={SEASON_POSTER_W} />}
+          {overview && <p>{overview}</p>}
+          <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        </div>
+      </Collapse>
+    </li>
+  )
+}
+
+function Seasons({ seasons, seriesId }: { seasons: Season[]; seriesId?: string }) {
   const list = (
     <ul className="rqc-seasons">
-      {seasons.map((s) => <li key={s.number}><b>{seasonName(s)}</b><span>{seasonFacts(s)}</span></li>)}
+      {seasons.map((s) => <SeasonRow key={s.number} season={s} seriesId={seriesId} />)}
     </ul>
   )
   if (seasons.length > MAX_SEASONS) return <div className="ef-folds"><Fold title="Seasons" summary={String(seasons.length)}>{list}</Fold></div>
@@ -267,7 +310,7 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
                 {crew.map(([job, names]) => <div key={job}><dt>{job}</dt><dd>{names}</dd></div>)}
               </dl>
             )}
-            {seasons.length > 0 && <Seasons seasons={seasons} />}
+            {seasons.length > 0 && <Seasons seasons={seasons} seriesId={owned?.id} />}
           </div>
           {(facts.length > 0 || links.length > 0) && (
             <div className="rqc-side">

@@ -141,7 +141,8 @@ test('Leave Room in the player menu: the host chooses Leave or End room in a dia
   const session = mount(<WatchPartyWidget variant="player" />, { watchParty })
   open()
   expect(screen.queryByRole('button', { name: 'End room' })).toBeNull()
-  fireEvent.click(await screen.findByRole('button', { name: 'Leave Room' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Leave Room' }))
   const dialog = screen.getByRole('alertdialog', { name: 'Leave or end the room?' })
   expect(dialog).toHaveTextContent('Leave: Sam becomes the host.')
   expect(dialog).toHaveTextContent('End room: the room closes for everyone.')
@@ -157,7 +158,8 @@ test('the Leave dialog: Enter means Leave, and with nobody else who can be the h
   watchParty.send = vi.fn(expectWire)
   mount(<WatchPartyWidget variant="player" />, { watchParty })
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Leave Room' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Leave Room' }))
   expect(screen.getByRole('alertdialog')).toHaveTextContent('nobody else here can be the host, so the room closes.')
   fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
   expect(watchParty.send).toHaveBeenCalledTimes(1)
@@ -233,11 +235,12 @@ test('every setting sends a flat set_settings with only its own field: value men
   const send = vi.fn(expectWire)
   watchParty.send = send
   await openSettings(watchParty)
+  const page = (name: string) => { const back = screen.queryByRole('heading', { name: 'Room Settings' }) ? null : screen.getByRole('button', { name: 'Back' }); if (back) fireEvent.click(back); fireEvent.click(screen.getByRole('button', { name })) }
+  page('Room')
   const choose = (row: RegExp, item: string) => {
     fireEvent.click(screen.getByRole('button', { name: row }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: item }))
   }
-  // Room tab is active by default (Room name, Who Can Join, Member Limit).
   choose(/^Who Can Join: Open$/, 'Hidden')
   expect(send).toHaveBeenLastCalledWith({ t: 'set_settings', access: 'hidden' })
   const name = screen.getByRole('textbox', { name: 'Name' })
@@ -249,13 +252,11 @@ test('every setting sends a flat set_settings with only its own field: value men
   fireEvent.click(within(limit).getByRole('button', { name: 'Increase member limit' }))
   expect(limit).toHaveTextContent('10')
   await waitFor(() => expect(send).toHaveBeenLastCalledWith({ t: 'set_settings', max_members: 10 }))
-  // Room tab does not repeat the "Room" heading inside the body; Joining keeps its subheading.
-  expect(screen.queryByRole('heading', { name: 'Room' })).toBeNull()
+  // The page is named once, in the header; Joining keeps its subheading.
+  expect(screen.getAllByRole('heading', { name: 'Room' })).toHaveLength(1)
   expect(screen.getByRole('region', { name: 'Joining' })).toHaveTextContent('Anyone with access can join.')
 
-  // Switch to Playback tab on the left icon rail (no duplicate "Playback" heading).
-  fireEvent.click(screen.getByRole('tab', { name: 'Playback' }))
-  expect(screen.queryByRole('heading', { name: 'Playback' })).toBeNull()
+  page('Playback')
   choose(/^Who Controls Playback: Everyone$/, 'Host only')
   expect(send).toHaveBeenLastCalledWith({ t: 'set_settings', control: 'host' })
   choose(/^When Someone Stalls: Pause once$/, 'Never pause')
@@ -268,10 +269,8 @@ test('every setting sends a flat set_settings with only its own field: value men
   expect(send).toHaveBeenLastCalledWith({ t: 'set_settings', gate_timeout_ms: 20_000 })
   for (const [frame] of send.mock.calls) expect(frame).not.toHaveProperty('settings')
 
-  // Keyboard arrow moves from Playback to Device: this device's own settings, with Debug in it.
-  const tablist = screen.getByRole('tablist', { name: 'Room Settings sections' })
-  fireEvent.keyDown(tablist, { key: 'ArrowDown' })
-  expect(screen.getByRole('tab', { name: 'Device' })).toHaveAttribute('aria-selected', 'true')
+  // This device's own settings, with Debug in it.
+  page('Device')
   fireEvent.click(screen.getByRole('switch', { name: 'Smooth Catch-Up' }))
   expect(watchPartyPrefs().nudge).toBe(false)
   setWatchPartyPrefs({ nudge: true })
@@ -337,7 +336,8 @@ test('the host can cancel the Leave dialog, or end the room for everyone', async
   watchParty.send = send
   mount(<WatchPartyWidget variant="player" />, { watchParty })
   open()
-  const leave = await screen.findByRole('button', { name: 'Leave Room' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+  const leave = screen.getByRole('button', { name: 'Leave Room' })
   leave.focus()
   fireEvent.click(leave)
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -347,7 +347,7 @@ test('the host can cancel the Leave dialog, or end the room for everyone', async
   fireEvent.click(leave)
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(screen.queryByRole('alertdialog')).toBeNull()
-  expect(screen.getByRole('button', { name: 'Invite' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Room Settings' })).toBeTruthy()
   expect(send).not.toHaveBeenCalled()
   fireEvent.click(leave)
   fireEvent.click(screen.getByRole('button', { name: 'End room' }))
@@ -355,7 +355,41 @@ test('the host can cancel the Leave dialog, or end the room for everyone', async
   expect(send).toHaveBeenCalledWith({ t: 'end' })
 })
 
+test('the player dropdown is the phone drawer in small: the name and Settings on top, people, Invite, queue; Escape goes up a page, then closes', async () => {
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref }, '/watch-party/rooms/r1/invitable': people })
+  mount(<WatchPartyWidget variant="player" />, { watchParty: inRoom(), session: { entered: { id: 'r1' } }, openItem: 'm1' })
+  open()
+  const parts = [
+    await screen.findByRole('button', { name: 'Close' }),
+    screen.getByRole('heading', { name: 'Movie night' }),
+    screen.getByRole('button', { name: 'Settings' }),
+    screen.getByRole('list', { name: 'Members' }),
+    screen.getByRole('button', { name: 'Invite' }),
+    screen.getByRole('region', { name: 'Queue' }),
+  ]
+  for (let i = 1; i < parts.length; i++) expect(before(parts[i - 1]!, parts[i]!)).toBe(true)
+  // Invite is under the people's card, not in it.
+  expect(parts[4]!.closest('[data-material="panel"]')).toBeNull()
+  fireEvent.click(parts[4]!)
+  expect(screen.getByRole('heading', { name: 'Invite' })).toBeTruthy()
+  key('Escape')
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite' }))
+  key('Escape')
+  expect(screen.queryByRole('region', { name: 'Queue' })).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Watch Party/ }))
+})
+
 /* ---- the phone drawer ---- */
+
+test('phone drawer over the player that shows the room title: no Now Playing card, the queue starts with it', async () => {
+  phoneWidth()
+  api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
+  mount(<WatchPartyWidget variant="player" />, { watchParty: inRoom(), openItem: 'm1' })
+  open()
+  const sheet = await screen.findByRole('dialog', { name: 'Movie night' })
+  expect(sheet.querySelector('.wp-now')).toBeNull()
+  expect(within(within(sheet).getByRole('region', { name: 'Queue' })).getByText('Now playing')).toBeTruthy()
+})
 
 const phoneWidth = () => vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
 
@@ -585,6 +619,8 @@ test('player variant: renders member faces pill and hides now-playing card when 
   fireEvent.click(trigger)
   await screen.findByRole('list', { name: 'Members' })
   expect(document.querySelector('.wp-now')).toBeNull()
+  // The queue starts with the title that plays instead.
+  expect(within(screen.getByRole('region', { name: 'Queue' })).getByText('Now playing')).toBeTruthy()
 
   cleanup()
   mount(<WatchPartyWidget variant="player" />, { watchParty, openItem: 'other-movie' })

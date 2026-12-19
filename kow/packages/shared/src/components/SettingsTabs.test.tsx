@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import { LogsIcon } from '../icons'
 import { SettingsArea, SettingsSection } from './Settings'
 import { SettingsTabs, type SettingsTabItem } from './SettingsTabs'
@@ -15,23 +16,12 @@ const ONE: SettingsTabItem[] = [{ id: 'log', label: 'Log' }, { id: 'files', labe
 const screenIs = (phone: boolean) =>
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: phone && query.includes('max-width: 760px'), addEventListener: vi.fn(), removeEventListener: vi.fn() })))
 
-/** jsdom has no layout: every tab is drawn 100px wide, one after the other in its list, and every element is on screen. */
-const offsetLeft = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft')!
-const offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')!
+/** jsdom has no layout: every element is on screen. */
 beforeEach(() => {
   screenIs(false)
-  const place = (el: HTMLElement) => (el.getAttribute('role') === 'tab' && el.parentElement ? Array.from(el.parentElement.querySelectorAll('[role="tab"]')).indexOf(el) : -1)
-  Object.defineProperty(HTMLElement.prototype, 'offsetLeft', { configurable: true, get(this: HTMLElement) { return Math.max(place(this), 0) * 100 } })
-  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return place(this) >= 0 ? 100 : 0 } })
   vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 100, 40)] as unknown as DOMRectList)
 })
-afterEach(() => {
-  cleanup()
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-  Object.defineProperty(HTMLElement.prototype, 'offsetLeft', offsetLeft)
-  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offsetWidth)
-})
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const body = (panel: string) => <button type="button">Control in {panel}</button>
 
@@ -74,36 +64,31 @@ test('Arrow Down goes from a tab into the open tab panel', () => {
   expect(screen.getByRole('button', { name: 'Control in layout-home' })).toHaveFocus()
 })
 
-test('dragging across the tabs previews what is under the pointer; letting go chooses it', () => {
-  const onChange = vi.fn()
-  const onPreview = vi.fn()
-  const panels: string[] = []
-  render(<SettingsTabs label="Appearance areas" tabs={TWO} tab="layout" onChange={onChange} onPreview={onPreview}>{(panel) => { panels.push(panel); return body(panel) }}</SettingsTabs>)
-  const main = screen.getByRole('tablist', { name: 'Appearance areas' })
-  act(() => {
-    fireEvent.pointerDown(screen.getByRole('tab', { name: 'Layout' }), { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50 })
-    // Past the slop, over the middle of the second tab (100 to 200).
-    fireEvent.pointerMove(main, { pointerId: 1, pointerType: 'mouse', clientX: 150 })
-  })
-  expect(onPreview).toHaveBeenLastCalledWith('theme', undefined)
-  expect(screen.getByRole('button', { name: 'Control in theme' })).toBeTruthy()
-  expect(onChange).not.toHaveBeenCalled()
-  act(() => { fireEvent.pointerUp(main, { pointerId: 1, pointerType: 'mouse' }) })
-  expect(onPreview).toHaveBeenLastCalledWith(undefined, undefined)
-  expect(onChange).toHaveBeenCalledExactlyOnceWith('theme')
-
-  // The sub tabs preview too, inside their main tab's panel.
-  onPreview.mockClear()
-  const pages = screen.getByRole('tablist', { name: 'Layout pages' })
-  act(() => {
-    fireEvent.pointerDown(within(pages).getByRole('tab', { name: 'Home' }), { pointerId: 2, pointerType: 'mouse', button: 0, clientX: 50 })
-    fireEvent.pointerMove(pages, { pointerId: 2, pointerType: 'mouse', clientX: 150 })
-  })
-  expect(onPreview).toHaveBeenLastCalledWith('layout', 'layout-title')
+test('a click chooses a tab or a sub tab, and the chosen one carries the state', () => {
+  function Page() {
+    const [at, setAt] = useState<[string, string?]>(['theme'])
+    return <SettingsTabs label="Appearance areas" tabs={TWO} tab={at[0]} sub={at[1]} onChange={(tab, sub) => setAt([tab, sub])}>{body}</SettingsTabs>
+  }
+  render(<Page />)
+  const chosen = () => screen.getAllByRole('tab', { selected: true }).map((tab) => tab.textContent)
+  expect(chosen()).toEqual(['Theme'])
+  fireEvent.click(screen.getByRole('tab', { name: 'Layout' }))
+  expect(chosen()).toEqual(['Layout', 'Home'])
+  fireEvent.click(screen.getByRole('tab', { name: 'Title' }))
+  expect(chosen()).toEqual(['Layout', 'Title'])
+  expect(screen.getByRole('button', { name: 'Control in layout-title' })).toBeTruthy()
   expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'tabpanel-layout')
-  expect(panels.at(-1)).toBe('layout-title')
-  act(() => { fireEvent.pointerUp(pages, { pointerId: 2, pointerType: 'mouse' }) })
-  expect(onChange).toHaveBeenLastCalledWith('layout', 'layout-title')
+})
+
+test('a drag across the tabs chooses nothing', () => {
+  const onChange = vi.fn()
+  render(<SettingsTabs label="Appearance areas" tabs={TWO} tab="layout" onChange={onChange}>{body}</SettingsTabs>)
+  const main = screen.getByRole('tablist', { name: 'Appearance areas' })
+  fireEvent.pointerDown(screen.getByRole('tab', { name: 'Layout' }), { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50 })
+  fireEvent.pointerMove(main, { pointerId: 1, pointerType: 'mouse', clientX: 150 })
+  fireEvent.pointerUp(main, { pointerId: 1, pointerType: 'mouse' })
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Control in layout-home' })).toBeTruthy()
 })
 
 test('phone, two levels: the main tabs share the width and the open tab sub tabs are a row of chips under them', () => {

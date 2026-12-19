@@ -1,0 +1,4 @@
+/* A request's title (RequestCells.tsx): a link to its page, or a button that opens its card. Both look the same. */
+.request-title { color: var(--text); text-align: inherit; text-decoration: none; }
+button.request-title { display: inline; margin: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.request-title:hover { text-decoration: underline; text-underline-offset: 3px; }

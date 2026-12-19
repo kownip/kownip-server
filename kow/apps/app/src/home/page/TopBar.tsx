@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { AccountMenu, BrowseIcon, CalendarIcon, HomeIcon, Keycap, KownipMark, KownipWordmark, SearchIcon, placeOn, useAuth, useMagnifier, type SearchHit } from '@kow/shared'
+import { AccountMenu, BrowseIcon, CalendarIcon, HomeIcon, Keycap, KownipMark, KownipWordmark, SearchIcon, useAuth, type SearchHit } from '@kow/shared'
 import { useChrome } from '../chrome'
 import { Popover } from '../Popover'
 import { FINDER_SCALE, LARGE_LIST, useLarge, useSpot } from '../finderSpot'
@@ -8,47 +8,17 @@ import { WatchPartyWidget } from '../../watch-party/WatchPartyWidget'
 import { WindowPhoneChrome, usePhoneLayout } from '../../phone/PhoneChrome'
 import { RequestCard } from '../../search/RequestCard'
 import { useCalendarEnabled } from '../../calendar/settings'
+import { useArrival } from '../../useArrival'
 import { Finder, isTyping } from './Finder'
 
-/** The main navigation: items sit straight on the bar with no box of their own. One glass capsule rests under
-    the current page (or the open search's item) and slides to it; dragging along the strip with a mouse turns it
-    into a lens that magnifies the item under it, and letting go picks that item (see useMagnifier). */
-function NavStrip({ children }: { children: ReactNode }) {
-  const bar = useRef<HTMLDivElement>(null)
-  const place = useRef<() => void>(() => undefined)
-  const resting = (b: HTMLElement) =>
-    b.querySelector<HTMLElement>('.hm-nav-btn[aria-expanded="true"]') ?? b.querySelector<HTMLElement>('[aria-current="page"]') ?? undefined
-  const items = (b: HTMLElement) => Array.from(b.querySelectorAll<HTMLElement>('.hm-nav-btn'))
-  const magnifier = useMagnifier(bar, {
-    items,
-    prefix: 'pill',
-    stretchMax: 0.1,
-    current: resting,
-    gesture: (event) => (event.pointerType === 'touch' ? null : { vertical: false, slop: 4 }),
-    onPick: (item) => (item === resting(bar.current!) ? place.current() : item.click()),
-    onCancel: () => place.current(),
-  })
-  useLayoutEffect(() => {
-    const el = bar.current
-    if (!el) return
-    const settle = () => {
-      const at = resting(el)
-      if (at) placeOn(el, 'pill', at)
-      el.style.setProperty('--pill-on', at ? '1' : '0')
-      requestAnimationFrame(() => el.setAttribute('data-ready', ''))
-    }
-    place.current = settle
-    settle()
-    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(settle)
-    watch?.observe(el)
-    const opened = new MutationObserver(settle) // Menu and route changes move or hide the capsule
-    opened.observe(el, { attributes: true, attributeFilter: ['aria-expanded', 'aria-current'], subtree: true })
-    return () => { watch?.disconnect(); opened.disconnect() }
-  }, [])
-  const onKeyDown = (event: KeyboardEvent) => {
+/** The main navigation: items sit straight on the bar. Only the chosen one (the open search, else the current page) has a glass
+    (HomePage.css). */
+function NavStrip({ current, children }: { current: NavPage | null; children: ReactNode }) {
+  const arrived = useArrival('top nav', current)
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-    if (!step || !bar.current) return
-    const all = items(bar.current)
+    if (!step) return
+    const all = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('.hm-nav-btn'))
     const at = all.indexOf(document.activeElement as HTMLElement)
     if (at < 0) return
     event.preventDefault()
@@ -56,10 +26,7 @@ function NavStrip({ children }: { children: ReactNode }) {
   }
   return (
     <nav className="hm-nav-wrap" aria-label="Main">
-      <div ref={bar} className="hm-nav" role="toolbar" aria-label="Main" onKeyDown={onKeyDown} {...magnifier}>
-      <span className="hm-nav-pill" aria-hidden="true" />
-      {children}
-      </div>
+      <div className="hm-nav" role="toolbar" aria-label="Main" data-arrived={arrived || undefined} onKeyDown={onKeyDown}>{children}</div>
     </nav>
   )
 }
@@ -78,8 +45,8 @@ function NavBtn({ label, icon, goKey, ...rest }: { label: string; icon?: ReactNo
 /** The page that a nav item stands for. */
 export type NavPage = 'home' | 'browse' | 'search' | 'calendar'
 
-/** The nav strip: Home, Browse, Search, and Calendar while it is on. `current` is the page it is on: the capsule rests under that
-    item (Home on the front page, the others when the browse frame is showing their page). */
+/** The nav strip: Home, Browse, Search, and Calendar while it is on. `current` is the page it is on: that item has the glass
+    (Home on the front page, the others when the browse frame is showing their page). */
 export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
   const navigate = useNavigate()
   const spot = useSpot()
@@ -107,8 +74,8 @@ export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
   }, [])
   return (
     <>
-      <NavStrip>
-        <NavBtn label="Home" icon={<HomeIcon />} goKey="H" aria-current={current === 'home' ? 'page' : undefined} onClick={current === 'home' ? undefined : () => navigate('/')} />
+      <NavStrip current={current}>
+        <NavBtn label="Home" icon={<HomeIcon />} goKey="H" aria-current={current === 'home' ? 'page' : undefined} onClick={pathname === '/' ? undefined : () => navigate('/')} />
         <NavBtn label="Browse libraries" icon={<BrowseIcon />} goKey="L" aria-current={current === 'browse' ? 'page' : undefined} onClick={pathname === '/library' ? undefined : () => navigate('/library')} />
         <Popover anchor="screen" open={searching} onOpenChange={setSearching} panelStyle={{ '--dx': `${spot.x}px`, '--dy': `${spot.y}px`, '--finder-w': large ? '880px' : '620px', '--finder-h': large ? `${LARGE_LIST}px` : '52vh', '--finder-s': large ? FINDER_SCALE : 1 } as CSSProperties} trigger={({ toggle, open }) => <NavBtn label="Search" icon={<SearchIcon />} aria-haspopup="dialog" aria-expanded={open} aria-current={current === 'search' ? 'page' : undefined} onClick={toggle} />}>
           {(close) => <Finder close={close} onRequest={openCard} />}
@@ -122,8 +89,9 @@ export function TopNav({ current = 'home' }: { current?: NavPage | null }) {
 
 /** The page's top bar. At phone width it is the phone chrome instead (a flush top bar and the bottom tab strip); the
     page's own padding leaves room for it (HomePage.css). `onBack` puts a Back button in the phone bar's left slot
-    instead of the mark. `current` is the nav item of the page (TopNav). */
-export function TopBar({ onBack, current }: { onBack?: () => void; current?: NavPage } = {}) {
+    instead of the mark. `current` is the nav item of the page (TopNav); null for a page that none of
+    them stands for (Watch Party). */
+export function TopBar({ onBack, current }: { onBack?: () => void; current?: NavPage | null } = {}) {
   const { Bar } = useChrome()
   const { state } = useAuth()
   const navigate = useNavigate()

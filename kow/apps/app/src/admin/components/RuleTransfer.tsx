@@ -8,7 +8,7 @@ import {
   type RuleFileApp, type RuleFileFormat, type RuleFileKind, type RuleFileNote, type RuleFileReading,
 } from '../api/queries/ruleFiles'
 import {
-  WORDS, fileName, formatChoices, formatToAdd, importBody, isPlain, plural, qualityChanges, refusalText, saveLabel, singleFormat, startChoices, storedText, undecided,
+  EXAMPLES, WORDS, fileName, formatChoices, formatToAdd, importBody, isPlain, plural, qualityChanges, refusalText, saveLabel, singleFormat, startChoices, storedText, undecided,
   type Choices,
 } from '../pages/ruleFileModel'
 import './ListPage.css'
@@ -120,6 +120,7 @@ export function ImportDialog({ kind, onClose, onSaved, onFormat }: ImportDialogP
     <ImportText
       title={`Import ${WORDS[kind].many}`}
       note="Paste an export from kownip, Sonarr or Radarr, or the JSON of the TRaSH Guides. You see what it holds before anything is saved."
+      example={EXAMPLES[kind]}
       text={text}
       maxBytes={MAX_FILE_BYTES}
       tooLarge="This file is too large. Import it in smaller parts."

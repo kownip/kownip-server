@@ -234,7 +234,7 @@ Components on top:
   `--control-height` tall), `Segmented` (a short row of exclusive choices in one pill, the chosen one
   on `--accent` with `--ground` ink; the optional `labels` map shows other text for a stored value, e.g. `tmdb` as "TMDB"; with `icons` it shows icons only, in square 38px segments, so the
   track is 44px tall like a search field, and each label becomes that option's name and tooltip; the icon version is a
-  `--radius-chrome` rounded square, not a pill, and its lens is a neutral `--text` wash (`--radius-item`) with `--text` ink, not the accent; its icons are 20px and the ones that are not chosen are faded), `Checkbox` (a native checkbox under a drawn 20px box: `--well` with a `--control`
+  `--radius-chrome` rounded square, not a pill, and the glass of the chosen option is a neutral `--text` wash (`--radius-item`) with `--text` ink, not the accent; its icons are 20px and the ones that are not chosen are faded), `Checkbox` (a native checkbox under a drawn 20px box: `--well` with a `--control`
   hairline, `--accent` with a `--ground` tick when on, a dash when mixed; the tick draws in with
   `--dur-base`; pass `label` for a row, or `aria-label` for a bare box in a table or tile), `Switch` (a `role="switch"` button; the track
   is `--well` with a `--control` hairline and turns `--accent` when on, the thumb
@@ -370,13 +370,17 @@ surfaces with a hairline and a lit top edge, and chrome is glass, not 8px flat
   different size: the shell's header, side rail and page (`Shell.css`), the Home and title page header bar, hero text and
   buttons, season chips and episode list, the Watch Party pages and the sign-in column. A menu or dropdown takes the
   zoom of the button that opened it (`Menu`). Code that measures the screen inside a zoomed part divides by
-  `currentCSSZoom` (the magnifier, the sheen). A size that already grows with `--card-px` inside a zoomed page is divided
+  `currentCSSZoom` (the sheen, a drag of a widget). A size that already grows with `--card-px` inside a zoomed page is divided
   by `--hero-scale` (the library grid), or it grows twice. The Home play disc grows with its card (`--card-px * --cs`).
   Overlays grow by it too: a drawer or modal (`Drawer`), a confirm dialog, the preview and the Watch Party panel get a
   width (and a fixed height, when they have one) times `--hero-scale` and zoom their children, so the box keeps its
   `100vw`/`100vh` limits and its corners. An information modal (`.td-details-panel`: a title's, an episode's or a season's
   information) keeps its share of the window instead (`--modal-w-title`, `--modal-h-title`), and only its contents zoom.
   The player is left out (it has its own scaling).
+- Container units (`cqw`, `cqh`, `cqi`) inside such a zoom: Safari counts the zoom twice, Chrome once. `installHeroScale`
+  measures this once with a hidden box and sets `--cq-fix` on the root next to `--hero-scale`: 1, or 1 / `--hero-scale` in
+  an engine that counts twice. Multiply each container unit that is read inside a `--hero-scale` zoom by it
+  (`calc(100cqw * var(--cq-fix, 1))`). Do not use it outside such a zoom (the subtitle layer's `cqh` in the player).
 - Content width: every admin page's body caps at `--admin-page-w` (1560px) and is centred (`SystemShell.css`), so a
   table or a page of figures (Insights, the Dashboard) does not run across an ultrawide window. Inside that, tables use
   the full width; forms and prose cap at 720px. A settings page (`.kow-set-page`: admin
@@ -448,7 +452,7 @@ whether the accent stays `#5e6ad2`.
 
 `SettingsTabs` (`components/SettingsTabs.tsx`, see PAGES.md) and `useQueryTabs`. Classes: `.kow-set-tabs` (the bar and
 body as one block), `.kow-set-tabbar` (12px under it; `data-levels` 1 or 2) and `.kow-set-tabbar-end`, and the wide
-two-level strip `.kow-set-tabstrip` (`-sub`, `-in`, `-div`; the sub slider opens on `--dur-slow`/`--ease-in-out`).
+two-level strip `.kow-set-tabstrip` (`-sub`, `-in`, `-div`; the sub tabs open on `--dur-slow`/`--ease-in-out`).
 They replace `.pf-tab-strip*`, `.set-tabbar`, `.logs-tabbar` and `.acq-tabbar`. `Tabs` and `Chips` use manual
 activation (no `manual` prop).
 
@@ -712,8 +716,7 @@ DataTable with the `dl-table` class:
 - `.btn.ghost` (`styles/controls.css`): a text button with no line at rest and `--muted` ink, `--text` and the
   `--raised` wash on hover. It sits beside an outlined `.btn` for the quieter action (Reset beside Refresh).
 - `LineTabs` (`admin/components/LineTabs.tsx`): text tabs at `--fs-md` on a `--surface-line` hairline, `--muted` ink,
-  `--text` for the open tab, with a `--chart-gap` line in `--text` under it that slides (`--dur-slow`, `--ease-in-out`).
-  While a mouse drags across the bar the line is the magnifier's lens in `--accent`. The bar scrolls sideways when the
+  `--text` for the open tab, with a `--chart-gap` line in `--text` under it that fades in (`--dur-base`, `--ease-soft`). The bar scrolls sideways when the
   tabs do not fit, and an edge that hides tabs fades out over `--space-lg` (a mask). For a page of data; a settings
   page keeps `SettingsTabs`.
 - `PresetGroup` (`admin/components/PresetGroup.tsx`): a row of preset buttons (`aria-pressed`) in one `--control`

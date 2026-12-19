@@ -8,8 +8,6 @@
     .acq-view .dt.dt-flat thead th { height: 32px; padding-bottom: var(--space-2xs); }
     .acq-requests { display: grid; gap: var(--gap); }
     /* A request's title links to its title page when a library holds it. */
-    .acq-requests a.acq-title-link { color: var(--text); text-decoration: none; }
-    .acq-requests a.acq-title-link:hover { text-decoration: underline; text-underline-offset: 3px; }
     .acq-row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
     .acq-card-error { color: var(--pill-negative-ink); font-size: var(--fs-sm); overflow-wrap: anywhere; }
     .acq-view { display: grid; gap: var(--gap); }

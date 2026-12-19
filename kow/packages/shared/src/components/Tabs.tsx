@@ -1,17 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
 import type { IconProps } from '../icons/Icon'
 import { flushSync } from 'react-dom'
-import { useMagnifier } from '../hooks/useMagnifier'
 import { reducedMotion } from '../motion/reducedMotion'
 import './Tabs.css'
 
 /** `count`: a number after the label while it is above zero (the open warnings of a page). */
 export interface TabItem { id: string; label: string; icon?: ComponentType<IconProps>; count?: number }
 
-/** Dragging across the bar with a mouse scrubs the magnifier (see useMagnifier). */
-const SLOP = 4
-
-/** How long the capsule takes to widen or narrow when tabs come or go. */
+/** How long the bar takes to widen or narrow when tabs come or go. */
 const GLIDE_MS = 560
 
 /** Tabs for the areas of one page: a row of text tabs that scrolls sideways when it is too wide. The page
@@ -20,53 +16,16 @@ const GLIDE_MS = 560
     so a bar around the tabs can take the focus on (SettingsTabs). */
 export const tabPanelId = (id: string) => `tabpanel-${id}`
 
-/** `onPreview`: while the capsule is dragged across the bar (press and hold, then move), the id of the tab it is over, and
-    `undefined` when the gesture ends, just before `onChange` for the tab it was released on.
-    `bare`: no capsule of its own (fill, border, margin), for a bar that sits inside a tab strip someone else draws. */
-export function Tabs({ label, tabs, value, onChange, onPreview, bare }: { label: string; tabs: TabItem[]; value: string; onChange: (id: string) => void; onPreview?: (id: string | undefined) => void; bare?: boolean }) {
-  const place = useRef<() => void>(() => undefined)
+/** `bare`: no glass of its own (fill, border, margin), for a bar that sits inside a tab strip someone else draws. */
+export function Tabs({ label, tabs, value, onChange, bare }: { label: string; tabs: TabItem[]; value: string; onChange: (id: string) => void; bare?: boolean }) {
   const tabEls = (bar: HTMLElement) => Array.from(bar.querySelectorAll<HTMLElement>('[role="tab"]'))
   const list = useRef<HTMLDivElement>(null)
-  const magnifier = useMagnifier(list, {
-    items: tabEls,
-    prefix: 'tab',
-    stretchMax: 0.1,
-    current: (bar) => bar.querySelector<HTMLElement>('[aria-selected="true"]') ?? undefined,
-    gesture: (event) => (event.pointerType === 'touch' ? null : { vertical: false, slop: SLOP }),
-    onPreview: (tab) => onPreview?.(tab?.dataset.tab),
-    onPick: (tab) => {
-      if (tab.dataset.tab && tab.dataset.tab !== value) onChange(tab.dataset.tab)
-      else place.current()
-    },
-    onCancel: () => place.current(),
-  })
-  // One capsule slides under the chosen tab, as in the phone tab bar. It is measured, so it follows
-  // wrapping, fonts and resizes, and it is placed without a slide the first time.
-  useLayoutEffect(() => {
-    const bar = list.current
-    if (!bar) return
-    const place_ = () => {
-      const tab = bar.querySelector<HTMLElement>('[aria-selected="true"]')
-      // While the lens is being dragged it owns these variables (a preview re-renders the page, and this runs again).
-      if (!tab || bar.hasAttribute('data-scrub')) return
-      bar.style.setProperty('--tab-x', `${tab.offsetLeft}px`)
-      bar.style.setProperty('--tab-w', `${tab.offsetWidth}px`)
-      requestAnimationFrame(() => bar.setAttribute('data-ready', ''))
-    }
-    place.current = place_
-    place_()
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place_)
-    observer?.observe(bar)
-    void document.fonts?.ready.then(place_)
-    return () => observer?.disconnect()
-  }, [value, tabs])
-
-  // When tabs come or go (the Advanced switch on Settings), the capsule's width eases and the others glide to
-  // their new places, in step with the sliding pill. New tabs are already in place with their text; the row is
-  // clipped to the capsule while it moves, so the text is uncovered as the edge passes, like a reel pulled out.
+  // When tabs come or go (the Advanced switch on Settings), the bar's width eases and the others glide to
+  // their new places, the chosen one with its glass. New tabs are already in place with their text; the row is
+  // clipped to the bar while it moves, so the text is uncovered as the edge passes, like a reel pulled out.
   // The laid-out positions are kept per id. A second change mid-glide starts from what is on screen (laid-out
   // place plus the glide's offset, the bar's animated width), not from the earlier layout, so nothing snaps.
-  // A tab that leaves stays as a ghost where it was, for the length of the glide, so the capsule winds back over it.
+  // A tab that leaves stays as a ghost where it was, for the length of the glide, so the bar winds back over it.
   const seen = useRef<{ tabs: TabItem[]; left: Map<string, number>; widths: Map<string, number>; width: number; flight: Animation[] }>(
     { tabs: [], left: new Map(), widths: new Map(), width: 0, flight: [] },
   )
@@ -137,10 +96,7 @@ export function Tabs({ label, tabs, value, onChange, onPreview, bare }: { label:
   }
 
   return (
-    <div className="kow-tabs" role="tablist" aria-label={label} ref={list} data-material={bare ? undefined : 'control'} data-bare={bare || undefined}
-      {...magnifier}
-    >
-      <span className="kow-tab-pill" aria-hidden="true" />
+    <div className="kow-tabs" role="tablist" aria-label={label} ref={list} data-material={bare ? undefined : 'control'} data-bare={bare || undefined}>
       {tabs.map((tab) => (
         <button
           key={tab.id}

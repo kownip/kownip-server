@@ -1,12 +1,13 @@
 // A title at phone width: `#/title/:id` drawn as a near full-height bottom sheet over the page it was opened from, which
 // stays mounted underneath at its scroll position (App.tsx keeps rendering it). On a direct load Home is underneath.
-import { createContext, useContext } from 'react'
+import { createContext, Suspense, useContext } from 'react'
 import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Drawer } from '@kow/shared'
 import { TitlePage } from './TitlePages'
 import { arrivedByCard } from './transition'
 import { titleQuery } from '../queries/titles'
+import { BugButton } from '../bug-reports/load'
 import './TitleSheet.css'
 
 /** True inside the title sheet: the page draws no top bar, and leaves the scroll to the sheet. */
@@ -23,6 +24,7 @@ export function TitleSheet({ onClose }: { onClose: () => void }) {
   return (
     <Drawer variant="bottom" head="float" enter={!arrivedByCard()} title={name} onClose={onClose} className="td-sheet-page">
       <InSheet.Provider value={true}><TitlePage /></InSheet.Provider>
+      {__BUG_REPORTS__ && BugButton && <Suspense><BugButton inSheet /></Suspense>}
     </Drawer>
   )
 }

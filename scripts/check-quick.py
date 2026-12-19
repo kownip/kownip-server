@@ -107,12 +107,15 @@ def main():
     if picked:
         chosen = [arg for name in picked for arg in ("-p", name)]
         run("format", ["cargo", "fmt", "--", "--check"])
-        # tmdb-stub, in moss, needs the feature.
-        test = ["cargo", "test", "--locked", *chosen, *(["--features", "moss/mock"] if "moss" in picked else [])]
-        run("lint and build", [*test, "--all-targets", "--no-run"], **LINT)
+        # tmdb-stub, in moss, needs `mock`; `bug-reports` is in the dev images only.
+        test = ["cargo", "test", "--locked", *chosen]
+        with_bugs = [*test, *(["--features", "moss/mock,moss/bug-reports"] if "moss" in picked else [])]
+        run("lint and build", [*with_bugs, "--all-targets", "--no-run"], **LINT)
         if "vod" in picked:
             run("test media", ["make", "vod-corpus"])
-        run("tests", [*test, "--tests"], VOD_TEST_CORPUS=str(CORPUS), **LINT)
+        run("tests", [*with_bugs, "--tests"], VOD_TEST_CORPUS=str(CORPUS), **LINT)
+        if "moss" in picked:
+            run("a release, without bug reports", [*test, "--features", "moss/mock", "--lib", "bug_reports_tests"], **LINT)
         for script in sorted((ROOT / "scripts").glob("check-*.sh")):
             run(script.name, ["bash", str(script)])
     if kow:

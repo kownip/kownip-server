@@ -1,50 +1,53 @@
-// Presence: a device that does not show the room's player says `away`, and the room does not wait for it. The host's
-// Stop clears the title for everyone (`clear_item`). A new title reaches a guest with no player as a join notice.
+// Presence: a device that does not show the room's player says `away`, and the room does not wait for it. A host who
+// closes the player clears the title for everyone (`clear_item`). A new title reaches a guest with no player as a join
+// notice: "<host> started <title>" and Join in the header pill, and a banner on a phone (which has no pill).
 import type { Page } from '@playwright/test'
 import { expect, servers, test } from './fixtures'
+import type { Movie } from './support/api'
 import { diffMs, readPair, readPosition } from './support/measure'
-import { appUrl, pressAt, reveal, roomOfTwo, waitForPlayer, type Peer } from './support/watchParty'
+import { appUrl, joinFromPill, openWidget, pressAt, reveal, roomOfTwo, waitForPlayer, type Peer } from './support/watchParty'
 import { maxMedianMs } from './support/sync'
 
-/** Escape, then Enter on Close in the dialog: Stop. The player's root takes the key, so focus goes there first. */
-async function escape(page: Page): Promise<void> {
+/** Closes the room's player. Escape alone does not: it goes to the Watch Party page, and the stream goes on. Away from
+    that page the stream is in the corner, and Close there ends it. The person is on Home after it. */
+async function closePlayer(page: Page): Promise<void> {
   await reveal(page)
   await page.locator('.pl').focus()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeFocused()
-  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/watch-party$/)
+  await expect(page.locator('video'), 'the stream goes on').toHaveCount(1)
+  await page.goto(appUrl('/'))
+  const corner = page.locator('.pl[data-mode="mini"]')
+  await corner.hover()
+  await corner.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('video'), 'the player closes').toHaveCount(0)
 }
 
-/** The panel of the header pill (on a page without the full player). */
-async function openPill(page: Page): Promise<void> {
-  await page.locator('.wp-pill').getByRole('button', { name: /^Watch Party/ }).click()
-}
-
-/** The host plays `id` from its title page: the host's Play sets the room's title. The page's own Play, not the Play
-    button of the corner player (which is outside `main`). */
-async function hostPlays(host: Peer, id: string): Promise<void> {
-  await host.page.goto(appUrl(`/title/${id}`))
+/** The host, whose room has another title, plays `movie` from its title page. The page's own Play, not the Play button of
+    the corner player (which is outside `main`). */
+async function hostPlays(host: Peer, movie: Movie): Promise<void> {
+  await host.page.goto(appUrl(`/title/${movie.id}`))
   await host.page.getByRole('main').getByRole('button', { name: /^Play/ }).first().click()
+  await host.page.getByRole('alertdialog', { name: movie.title }).getByRole('button', { name: 'Play now' }).click()
   await expect.poll(async () => {
     const res = await host.context.request.get(`${servers().appUrl}/api/v1/watch-party/rooms/current`)
     return ((await res.json()) as { item?: { id: string } }).item?.id
-  }, { message: "the room's title changes" }).toBe(id)
+  }, { message: "the room's title changes" }).toBe(movie.id)
 }
 
-/** The guest, on Home, sees the join notice for the new title. */
-const notice = (guest: Peer) => guest.page.getByRole('region', { name: 'Room', exact: true })
+/** The room in the header of a page without the full player. */
+const pill = (guest: Peer) => guest.page.locator('.wp-pill')
 
-test('the host presses Escape: the guest player closes and the panel says who stopped the video', async ({ peer, movie }) => {
+test('the host closes the player: the guest player closes and the Watch Party page says who stopped the video', async ({ peer, movie }) => {
   const host = await peer()
   const guest = await peer()
   await roomOfTwo(host, guest, movie)
-  await escape(host.page)
+  await closePlayer(host.page)
   await expect(guest.page.locator('video'), "the guest's player closes").toHaveCount(0, { timeout: 10_000 })
-  await openPill(guest.page)
+  await guest.page.goto(appUrl('/watch-party'))
   await expect(guest.page.getByText(`${host.user.username} stopped the video`)).toBeVisible()
   await expect(guest.page.getByText('No title yet')).toBeVisible()
-  await openPill(host.page)
+  await host.page.goto(appUrl('/watch-party'))
   await expect(host.page.getByText('Play any title to watch it here.')).toBeVisible()
 })
 
@@ -53,14 +56,14 @@ test('the host plays another title: the guest on Home gets the notice, joins, an
   const host = await peer()
   const guest = await peer()
   await roomOfTwo(host, guest, movie)
-  await escape(guest.page) // the guest leaves the player: away
-  await hostPlays(host, otherMovie.id)
+  await closePlayer(guest.page) // the guest leaves the player: away
+  await hostPlays(host, otherMovie)
   await waitForPlayer(host.page)
-  await expect(notice(guest)).toContainText(`${host.user.username} started`)
+  await expect(pill(guest)).toContainText(`${host.user.username} started ${otherMovie.title}`)
   await expect(guest.page.locator('video'), 'no player opens by itself').toHaveCount(0)
 
   const joinedAt = Date.now()
-  await notice(guest).getByRole('button', { name: 'Join' }).click()
+  await joinFromPill(guest)
   await host.page.goto(appUrl(`/watch/${otherMovie.id}`)) // the host's player is in the corner on the title page
   await pressAt(host.page, 'Play')
   await expect.poll(async () => {
@@ -83,16 +86,19 @@ test('the host plays another title: the guest on Home gets the notice, joins, an
   expect(median, 'median |host - guest| in ms').toBeLessThanOrEqual(maxMedianMs(guest.page))
 })
 
-test('a guest who presses Not now never holds up the host', async ({ peer, movie, otherMovie }) => {
+test('a guest who dismisses the notice never holds up the host', async ({ peer, movie, otherMovie }) => {
   const host = await peer()
-  const guest = await peer()
+  const guest = await peer({ phone: true }) // the banner with Dismiss is on a phone
   await roomOfTwo(host, guest, movie)
-  await escape(guest.page)
-  await hostPlays(host, otherMovie.id)
+  await closePlayer(guest.page)
+  await hostPlays(host, otherMovie)
   await waitForPlayer(host.page)
-  await notice(guest).getByRole('button', { name: 'Not now' }).click()
-  await expect(notice(guest)).toHaveCount(0)
-  await expect(guest.page.locator('.wp-pill').getByRole('button', { name: 'Join' }), 'the pill keeps a Join button').toBeVisible()
+  const banner = guest.page.getByRole('status').filter({ hasText: `${host.user.username} started playing` })
+  await expect(banner).toContainText(otherMovie.title)
+  await banner.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(banner).toHaveCount(0)
+  await guest.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Watch Party/ }).click()
+  await expect(guest.page.getByRole('main').getByRole('button', { name: 'Join', exact: true }), 'the room keeps a Join button').toBeVisible()
 
   await host.page.goto(appUrl(`/watch/${otherMovie.id}`))
   await waitForPlayer(host.page)
@@ -115,14 +121,14 @@ test('a guest who presses Not now never holds up the host', async ({ peer, movie
   await expect(guest.page.locator('video')).toHaveCount(0)
 })
 
-test('the guest presses Escape, the host seeks, and the host plays again in under 1 s', async ({ peer, movie }) => {
+test('the guest closes the player, the host seeks, and the host plays again in under 1 s', async ({ peer, movie }) => {
   const host = await peer()
   const guest = await peer()
   await roomOfTwo(host, guest, movie)
   await pressAt(host.page, 'Play')
   await expect.poll(async () => (await readPosition(guest.page))?.paused, { timeout: 10_000 }).toBe(false)
   await host.page.waitForTimeout(2000)
-  await escape(guest.page)
+  await closePlayer(guest.page)
   await host.page.waitForTimeout(1000)
 
   const before = (await readPosition(host.page))!
@@ -151,9 +157,8 @@ test("the host's panel marks a guest whose player is closed as Idle", async ({ p
   const host = await peer()
   const guest = await peer()
   await roomOfTwo(host, guest, movie)
-  await escape(guest.page)
-  await reveal(host.page)
-  await host.page.locator('.pl').getByRole('button', { name: /^Watch Party/ }).click()
+  await closePlayer(guest.page)
+  await openWidget(host.page)
   const row = host.page.locator('.wp-member').filter({ hasText: guest.user.username })
   await expect(row).toContainText('Idle')
   await expect(row.locator('.wp-dot')).toHaveAttribute('data-dot', 'quiet')

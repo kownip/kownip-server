@@ -20,18 +20,23 @@
   /* Waiting for approval: as many cards across as fit, one on a phone. */
   .rq-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--gap); }
   .rq-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
-  .rq-card-art { position: relative; display: flex; align-items: flex-end; aspect-ratio: 16 / 7; padding: 12px 14px; background: var(--surface-base); }
-  .rq-card-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* The picture and its scrim lie under the name by a negative z-index: a positioned name would hold its link's cover. */
+  .rq-card-art { position: relative; isolation: isolate; display: flex; align-items: flex-end; aspect-ratio: 16 / 7; padding: 12px 14px; background: var(--surface-base); }
+  .rq-card-backdrop { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   /* The scrim keeps the logo or the title readable on a bright backdrop. */
-  .rq-card-art[data-art="backdrop"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, var(--scrim), transparent 70%); }
+  .rq-card-art[data-art="backdrop"]::after { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(to top, var(--scrim), transparent 70%); }
   .rq-card-name {
-    position: relative; z-index: 1; margin: 0; max-width: 100%; color: var(--text);
+    margin: 0; max-width: 100%; color: var(--text);
     font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
   .rq-card-logo { display: block; max-width: min(70%, 220px); max-height: 52px; object-fit: contain; object-position: left bottom; }
   .rq-card-body { display: grid; gap: 2px; padding: 12px 14px 0; min-width: 0; }
   .rq-card-body p { margin: 0; overflow-wrap: anywhere; }
+  /* A title's link covers its whole row, or the art of its card; the row's own buttons lie over it. */
+  .rq-row, .rq-closed-rows > li { position: relative; }
+  .rq-open::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+  .rq-row-actions { position: relative; z-index: 2; }
   .rq-card-scope { color: var(--text); font-size: var(--fs-sm); }
   .rq-card-by { color: var(--muted); font-size: var(--fs-sm); }
   .rq-card-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding: 14px; }

@@ -80,10 +80,12 @@ export function PosterStrip({ items, label, end, focusable = false }: { items: P
             {item.detail && <span className="poster-detail" title={item.detail}>{item.detail}</span>}
           </>
         )
-        return item.href
-          ? <li key={item.id} className="poster-card"><Link to={item.href} state={item.state} className="poster-link">{body}</Link></li>
+        if (item.href) return <li key={item.id} className="poster-card"><Link to={item.href} state={item.state} className="poster-link">{body}</Link></li>
+        if (item.onOpen) return <li key={item.id} className="poster-card"><button type="button" className="poster-link" aria-haspopup="dialog" onClick={item.onOpen}>{body}</button></li>
+        return (
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a card without a page is still reachable by keyboard
-          : <li key={item.id} className="poster-card" tabIndex={focusable ? 0 : undefined} aria-label={focusable ? item.title : undefined}>{body}</li>
+          <li key={item.id} className="poster-card" tabIndex={focusable ? 0 : undefined} aria-label={focusable ? item.title : undefined}>{body}</li>
+        )
       })}
       {end && <li className="poster-card poster-end">{end}</li>}
     </ul>

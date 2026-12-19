@@ -133,7 +133,7 @@
 .td-chip { flex: none; height: 32px; padding: 0 14px; white-space: nowrap; border: 1px solid transparent; color: var(--muted); font: inherit; font-size: var(--fs-sm); }
 /* The chosen chip's fill is its slot's ::before and simply fades in or out; the chip's text fades to dark with it. A press
    squeezes the slot, and on release it springs back past its size (the overshoot curve) for a small bounce. */
-.td-chip-slot { position: relative; display: flex; flex: none; isolation: isolate; transition: scale 0.38s cubic-bezier(0.34, 1.8, 0.5, 1); }
+.td-chip-slot { position: relative; display: flex; flex: none; isolation: isolate; transition: scale 0.38s var(--ease-press); }
 .td-chip-slot:has(.td-chip:active) { scale: 0.92; transition-duration: 0.1s; transition-timing-function: ease-out; }
 html[data-reduced-motion] .td-chip-slot { scale: none !important; }
 .td-chip-slot::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 999px; background: var(--text); pointer-events: none;
@@ -162,6 +162,8 @@ html:has(.td[data-hero-collapsed]) body { min-height: 0; }
   mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - var(--fb)), transparent 100%);
   transition: --ft var(--dur-fast) var(--ease-out), --fb var(--dur-fast) var(--ease-out); }
 .td-scroll::-webkit-scrollbar { display: none; }
+/* The page is not at its end yet, so the page scrolls and not the list (useListAfterPage). */
+.td-scroll[data-held] { overflow-y: hidden; }
 .td-scroll[data-season-transition] { animation: td-season-in var(--dur-slow) var(--ease-out); --reduced-animation: var(--reduced-fade); }
 .td-scroll[data-season-transition="backward"] { --season-slide-from: -12px; }
 @keyframes td-season-in { from { opacity: 0; transform: translateX(var(--season-slide-from, 12px)); } }
@@ -224,9 +226,9 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-pick:focus-visible:where([data-input-mode="keyboard"] *) { outline: none; }
 .td-pick:focus-visible:where([data-input-mode="keyboard"] *)::after { outline: 2px solid var(--text); outline-offset: 6px; }
 .td-pick b { display: block; font-weight: 600; }
-/* A selected row's title opens the episode details: it underlines on hover, and only the words take the click. */
-.td-ep.is-sel .td-title { width: fit-content; max-width: 100%; text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 4px; transition: text-decoration-color var(--dur-fast) var(--ease-soft); }
-.td-ep.is-sel .td-title:hover { text-decoration-color: color-mix(in srgb, var(--text) 60%, transparent); }
+/* An episode's title opens its details: it underlines on hover, and only the words take the click. */
+.td-ep .td-title { width: fit-content; max-width: 100%; text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 4px; transition: text-decoration-color var(--dur-fast) var(--ease-soft); }
+.td-ep .td-title:hover { text-decoration-color: color-mix(in srgb, var(--text) 60%, transparent); }
 .td-eyebrow { display: none; margin: 0 0 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
 .td-ep.is-sel .td-eyebrow { display: block; }
 .td-d { display: -webkit-box; max-width: calc(100% - 108px); -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: var(--fs-sm); }
@@ -356,10 +358,10 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-step:disabled { opacity: 0.35; cursor: default; }
 /* The hero: the still from edge to edge under the header, faded out at the bottom, the title and actions on it. */
 /* --td-hero-h is substituted where it is used (inside the body, the size container), so its cqi is the body's width. */
-.td-details-panel { --td-pad: 28px; --ef-bleed: var(--td-pad); --td-hero-h: clamp(320px, calc((100cqi + 2 * var(--td-pad)) / 2.2), 56vh); }
+.td-details-panel { --td-pad: 28px; --ef-bleed: var(--td-pad); --td-hero-h: clamp(320px, calc((100cqi * var(--cq-fix, 1) + 2 * var(--td-pad)) / 2.2), 56vh); }
 /* Inside the zoom (Drawer.css) a vh is multiplied by --hero-scale: the cap is divided by it to stay 56% of the window. */
 @media (min-width: 521px) {
-  .td-details-panel { --td-hero-h: clamp(320px, calc((100cqi + 2 * var(--td-pad)) / 2.2), 56vh / var(--hero-scale, 1)); }
+  .td-details-panel { --td-hero-h: clamp(320px, calc((100cqi * var(--cq-fix, 1) + 2 * var(--td-pad)) / 2.2), 56vh / var(--hero-scale, 1)); }
 }
 /* The episode's still fills the top of the modal edge to edge, under the floating header (as the phone sheet does), and
    fades into the panel; the episode's name and its actions sit on it, sized like a smaller Home hero. */
@@ -409,7 +411,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-season::before { transition: opacity var(--dur-slow) var(--ease-soft); }
 .td-season-num {
   position: absolute; z-index: -1; top: calc(var(--td-hero-h) - 0.5em); right: -0.04em; pointer-events: none;
-  font-size: clamp(150px, 40cqi, 300px); font-weight: 800; line-height: 1; letter-spacing: -0.06em; font-variant-numeric: tabular-nums;
+  font-size: clamp(150px, calc(40cqi * var(--cq-fix, 1)), 300px); font-weight: 800; line-height: 1; letter-spacing: -0.06em; font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--text) 15%, transparent);
 }
 .td-season-progress { display: grid; gap: 8px; margin: 18px 0 0; }
@@ -741,7 +743,9 @@ td.td-tc-lead .kow-check { opacity: 0; transition: opacity var(--dur-fast) var(-
 /* The title takes 30% and cuts off; the facts to its right share the rest, 14px apart on each side. */
 .td-table td:not(.td-tc-lead, .td-tc-act), .td-table th:not(.td-tc-lead, .td-tc-act) { padding-inline: 14px; }
 .td-tc-title { width: 30%; max-width: 0; }
-.td-ttl { display: block; min-width: 0; overflow: hidden; color: var(--text); font-size: var(--fs-md); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.td-ttl { display: block; width: fit-content; max-width: 100%; min-width: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+  text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 4px; transition: text-decoration-color var(--dur-fast) var(--ease-soft); }
+.td-ttl:hover { text-decoration-color: color-mix(in srgb, var(--text) 60%, transparent); }
 .td-tnone, .td-tmore { color: var(--faint); }
 /* "+N" after a badge: more tracks than the badge shows, in the badge's size. */
 .td-tmore { font-size: var(--fs-2xs); }
@@ -828,11 +832,14 @@ td.td-tc-lead .kow-check { opacity: 0; transition: opacity var(--dur-fast) var(-
 @media (max-width: 760px) {
   .td-table, .td-table tbody { display: block; }
   .td-table thead, .td-table-glass { display: none; }
-  .td-tr { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto auto; grid-template-areas: "lead title status mon act" "lead meta status mon act"; align-items: center; column-gap: 12px; padding: 10px 0 10px 14px; border-radius: var(--radius-item); transition: background-color var(--dur-fast) var(--ease-soft); }
+  .td-tr { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto auto; grid-template-areas: "lead title status mon act" "lead meta status mon act"; align-items: center; column-gap: 12px; padding: 10px 8px 10px 14px; border-radius: var(--radius-item); transition: background-color var(--dur-fast) var(--ease-soft); }
   .td-tr + .td-tr { border-top: 1px solid color-mix(in srgb, var(--surface-line) 50%, transparent); }
   .td-tr > td { display: block; height: auto; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; }
   .td-tr > :is(.td-tc-date, .td-tc-run, .td-tc-video, .td-tc-audio, .td-tc-subs, .td-tc-seg) { display: none; }
   .td-tr > .td-tc-lead { grid-area: lead; width: auto; }
+  /* A tap marks the row and its fill shows it: the number stays, with no check box. A keyboard still needs the box. */
+  html:not([data-input-mode="keyboard"]) .td-tr > .td-tc-lead .kow-check { opacity: 0; }
+  html:not([data-input-mode="keyboard"]) .td-tr > .td-tc-lead .td-tnum { opacity: 1; }
   .td-tr > .td-tc-title { grid-area: title; width: auto; max-width: none; }
   .td-tr > .td-tc-meta { display: flex; grid-area: meta; align-items: center; gap: 8px; min-width: 0; overflow: hidden; color: var(--faint); font-size: var(--fs-xs); }
   .td-tmeta-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

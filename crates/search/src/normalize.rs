@@ -11,6 +11,8 @@ use regex::Regex;
 use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
 
+use moss_platform::common_words::is_common_word;
+
 use super::categories::CATEGORY_RANGES;
 
 /// Go's general category of `c`: 0 separator, 1 `Mn`, 2 letter, 3 `Nd`.
@@ -105,6 +107,14 @@ pub fn joined_words(s: &str) -> Vec<String> {
         out.push(f.replace(' ', ""));
     }
     out
+}
+
+/// Folded text without its common words ("from", "the"): what a description adds
+/// to the index. A name keeps them.
+pub fn telling_text(text: &str) -> String {
+    let mut words = words(&fold(text));
+    words.retain(|w| !is_common_word(w));
+    words.join(" ")
 }
 
 /// Folded text without any separator: "spider man" -> "spiderman".

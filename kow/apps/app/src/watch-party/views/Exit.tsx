@@ -3,20 +3,18 @@ import { ConfirmDialog, MoreGroup, SignOutIcon } from '@kow/shared'
 import { leaveHandover } from '../roster'
 import { useWatchPartySession } from '../session'
 import { useWatchParty } from '../useWatchParty'
-import { IconAct } from './NowPlaying'
 
 const LEAVE = 'Leave Room'
 
-/** The one way out of a room. `form` is the danger row that ends the phone's Room Settings (as Sign out on More), the icon button
-    of the player's menu, or the wide page's button. Each opens the same dialog. `done` runs after the person leaves or ends the
+/** The one way out of a room. `form` is the danger row that ends Room Settings (as Sign out on More), or the
+    wide page's button. Each opens the same dialog. `done` runs after the person leaves or ends the
     room (the panel closes). */
-export function LeaveRoom({ form, done }: { form: 'row' | 'icon' | 'button'; done: () => void }) {
+export function LeaveRoom({ form, done }: { form: 'row' | 'button'; done: () => void }) {
   const [asking, setAsking] = useState(false)
   const ask = () => setAsking(true)
   return (
     <>
       {form === 'row' ? <MoreGroup group={{ label: 'Leave', hideLabel: true, items: [{ key: 'leave', label: LEAVE, icon: <SignOutIcon />, tone: 'danger', onSelect: ask }] }} />
-        : form === 'icon' ? <IconAct label={LEAVE} onClick={ask}><SignOutIcon /></IconAct>
         : <button type="button" className="btn wp-leave-btn" data-material="control" onClick={ask}><SignOutIcon />{LEAVE}</button>}
       {asking && <LeaveDialog onCancel={() => setAsking(false)} done={done} />}
     </>

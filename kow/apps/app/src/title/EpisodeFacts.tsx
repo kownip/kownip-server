@@ -23,10 +23,12 @@ function photoSrc(p: Person): string | undefined {
   return posterSrc(p.photo, getConfig().apiBase, 320)
 }
 
-/** One row of people that scrolls sideways: a disc with the photo (or initials), the name, then the character. Its
-    edges fade where more of the row is hidden: the right edge until the end, the left edge once it has scrolled. */
-function Strip({ title, people }: { title: string; people: Person[] }) {
-  const row = useRef<HTMLUListElement>(null)
+/** One row of people that scrolls sideways, in groups (the cast, then the guest stars): a disc with the photo (or
+    initials), the name, then the character. A group's label starts over its first person and stays in view at the left
+    until the next group's label pushes it out. The row's edges fade where more of it is hidden: the right edge until the
+    end, the left edge once it has scrolled. */
+function Strip({ groups }: { groups: { title: string; people: Person[] }[] }) {
+  const row = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = row.current
     if (!el) return
@@ -39,16 +41,22 @@ function Strip({ title, people }: { title: string; people: Person[] }) {
     const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update)
     resize?.observe(el)
     return () => { el.removeEventListener('scroll', update); resize?.disconnect() }
-  }, [people])
+  }, [groups])
   return (
-    <section className="ef-sec ef-strip-sec" aria-label={title}>
-      <h4>{title}</h4>
-      <ul ref={row} className="ef-strip">
-        {people.map((p) => (
-          <li key={p.id}><Avatar name={p.name} src={photoSrc(p)} /><b>{p.name}</b>{p.role && <span>{p.role}</span>}</li>
+    <div className="ef-sec ef-strip-sec">
+      <div ref={row} className="ef-strip">
+        {groups.map(({ title, people }) => (
+          <section key={title} aria-label={title}>
+            <h4>{title}</h4>
+            <ul>
+              {people.map((p) => (
+                <li key={p.id}><Avatar name={p.name} src={photoSrc(p)} /><b>{p.name}</b>{p.role && <span>{p.role}</span>}</li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
-    </section>
+      </div>
+    </div>
   )
 }
 
@@ -60,16 +68,6 @@ export function Fold({ title, summary, children }: { title: string; summary: str
       <FoldToggle open={open} label={`${open ? 'Hide' : 'Show'} ${title.toLowerCase()}`} onToggle={() => setOpen(!open)} className="ef-fold"><h4>{title}</h4><span>{summary}</span></FoldToggle>
       <Collapse open={open}><div className="ef-fold-in">{children}</div></Collapse>
     </section>
-  )
-}
-
-function PeopleGrid({ people }: { people: Person[] }) {
-  return (
-    <ul className="ef-people">
-      {people.map((p) => (
-        <li key={p.id}><Avatar name={p.name} src={photoSrc(p)} /><span><b>{p.name}</b>{p.role && <span>{p.role}</span>}</span></li>
-      ))}
-    </ul>
   )
 }
 
@@ -98,8 +96,8 @@ export function CrewFolds({ credits }: { credits?: { crew?: Credit[] } }) {
   return groups.length ? <div className="ef-folds"><CrewFold groups={groups} /></div> : null
 }
 
-/** What the episode details show under the overview: who made it, the guest stars (the regulars when there are no
-    guests) in a row, then the rest of the cast, the crew and the file folded, and links out. `credits` holds the cast and
+/** What the episode details show under the overview: who made it, the cast and after them the guest stars in one row,
+    then the crew and the file folded, and links out. `credits` holds the cast and
     crew from moss: the full episode's (undefined for an episode the server does not hold), or the season's (the series'
     for a season only the guide lists), or a film's or series' credits. `what` names the thing in the empty and loading
     text. A series lists no directors and writers on top: it has too many, and the crew holds them. `failed` says that
@@ -119,18 +117,16 @@ export function EpisodeFacts({ credits: from, what = 'episode', pending, failed,
   const named: [string, string[]][] = !makers ? [] : [['Directed by', credits.directors], ['Written by', credits.writers]]
   const made = named.filter(([, names]) => names.length)
   const crewCount = credits.crew.reduce((n, g) => n + g.people.length, 0)
-  const strip = credits.guests.length ? { title: 'Guest stars', people: credits.guests } : { title: 'Cast', people: credits.cast }
-  const castFolded = credits.guests.length > 0 && credits.cast.length > 0
-  const empty = !made.length && !strip.people.length && !crewCount
+  const groups = [{ title: 'Cast', people: credits.cast }, { title: 'Guest stars', people: credits.guests }].filter((g) => g.people.length)
+  const empty = !made.length && !groups.length && !crewCount
   return (
     <div className="ef">
       {made.length > 0 && <dl className="ef-made">{made.map(([k, names]) => <div key={k}><dt>{k}</dt><dd>{names.join(', ')}</dd></div>)}</dl>}
-      {strip.people.length > 0 && <Strip title={strip.title} people={strip.people} />}
+      {groups.length > 0 && <Strip groups={groups} />}
       {failed && <p className="ef-none" role="alert">The cast and crew could not be loaded.</p>}
       {from && empty && <p className="ef-none">No cast or crew is known for this {what}.</p>}
-      {(castFolded || (crew && crewCount > 0) || file) && (
+      {((crew && crewCount > 0) || file) && (
         <div className="ef-folds">
-          {castFolded && <Fold title="Cast" summary={String(credits.cast.length)}><PeopleGrid people={credits.cast} /></Fold>}
           {crew && crewCount > 0 && <CrewFold groups={credits.crew} />}
           {file && (
             <Fold title="File" summary={[file.container, file.size ? `${(file.size / 1e9).toFixed(2)} GB` : ''].filter(Boolean).join(' · ')}>

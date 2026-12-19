@@ -1,12 +1,10 @@
 /* The room over the player picture. Surfaces are material roles (toast, sheet); this file only places them. */
 
-.pl-members { display: flex; align-items: center; gap: 0; margin: 0 0 0 auto; padding: 0; list-style: none; }
 .pl-member { position: relative; display: grid; place-items: center; margin-left: -6px; border-radius: 50%; color: var(--text); font-size: var(--fs-2xs); }
 .pl-member:first-child { margin-left: 0; }
 .pl-member[data-mark]::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
 .pl-member[data-mark='offline'], .pl-member[data-mark='cant_play'] { opacity: 0.6; }
 .pl-more { min-width: 28px; height: 28px; padding: 0 6px; border-radius: var(--radius-control); background: var(--control); font-variant-numeric: tabular-nums; }
-.pl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Standardised Watch Party notification stack: drops down from the top-right Watch Party pill rather than floating in mid-frame. */
 .pl-watch-party-stack {

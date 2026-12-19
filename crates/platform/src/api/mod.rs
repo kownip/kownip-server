@@ -373,7 +373,7 @@ fn is_json(headers: &http::HeaderMap) -> bool {
 /// body carries nothing and is not checked.
 pub async fn read_json_body(request: Request) -> Result<Vec<u8>, Failure> {
     let json = is_json(request.headers());
-    let body = read_body(request.into_body()).await?;
+    let body = read_body(request.into_body(), MAX_BODY_BYTES).await?;
     if !json && !is_blank(&body) {
         return Err(Failure::Api(error(
             codes::UNSUPPORTED_MEDIA_TYPE,
@@ -396,9 +396,10 @@ pub fn unknown_field(path: String) -> Error {
     Invalid::new(path, Expected::Object, Got::Unknown).error(codes::INVALID_JSON, message)
 }
 
-/// Reads the request body, enforcing [`MAX_BODY_BYTES`] exactly as
-/// `http.MaxBytesReader` does.
-async fn read_body(body: Body) -> Result<Vec<u8>, Failure> {
+/// Reads a request body of at most `max` bytes: a longer one is a 413, and one
+/// that does not arrive in time a 408. It does not look at the content type;
+/// [`read_json_body`] does.
+pub async fn read_body(body: Body, max: usize) -> Result<Vec<u8>, Failure> {
     use http_body_util::BodyExt;
 
     let mut body = body;
@@ -406,10 +407,10 @@ async fn read_body(body: Body) -> Result<Vec<u8>, Failure> {
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(body_failure)?;
         if let Some(data) = frame.data_ref() {
-            if out.len() + data.len() > MAX_BODY_BYTES {
+            if out.len() + data.len() > max {
                 return Err(Failure::Api(error(
                     codes::BODY_TOO_LARGE,
-                    format!("request body exceeds {MAX_BODY_BYTES} bytes"),
+                    format!("request body exceeds {max} bytes"),
                 )));
             }
             out.extend_from_slice(data);
