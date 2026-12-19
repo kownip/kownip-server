@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
-import { SettingsArea } from './Settings'
+import { LogsIcon } from '../icons'
+import { SettingsArea, SettingsSection } from './Settings'
 import { SettingsTabs, type SettingsTabItem } from './SettingsTabs'
 
 const TWO: SettingsTabItem[] = [
@@ -129,4 +130,55 @@ test('wide, one level: plain tabs, and the page own button at the end of the bar
   expect(container.querySelector('.kow-set-tabstrip')).toBeNull()
   expect(screen.getByRole('tab', { name: 'Files' })).toHaveAttribute('aria-selected', 'true')
   expect(container.querySelector('.kow-set-tabbar-end')).toContainElement(screen.getByRole('button', { name: 'Reset all' }))
+})
+
+test('phone, one level: the tabs and the open body are one folder, with one shape for each tab; a wide screen keeps the strip', () => {
+  screenIs(true)
+  // The folder is measured as a block; jsdom gives it no size.
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 362 })
+  const onChange = vi.fn()
+  const tabs = <SettingsTabs label="Log areas" tabs={ONE} tab="log" onChange={onChange}>{body}</SettingsTabs>
+  const { container, unmount } = render(tabs)
+  expect(container.querySelector('.kow-chips')).toBeNull()
+  expect(container.querySelectorAll('.kow-folder-shape g')).toHaveLength(2)
+  expect(container.querySelectorAll('.kow-folder-shape g[data-open]')).toHaveLength(1)
+  expect(container.querySelector('.kow-folder-body')).toContainElement(screen.getByRole('button', { name: 'Control in log' }))
+
+  const log = screen.getByRole('tab', { name: 'Log', selected: true })
+  log.focus()
+  fireEvent.keyDown(log, { key: 'ArrowRight' })
+  const files = screen.getByRole('tab', { name: 'Files' })
+  expect(files).toHaveFocus()
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.click(files)
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('files')
+
+  unmount()
+  screenIs(false)
+  const wide = render(tabs)
+  expect(wide.container.querySelector('.kow-folder')).toBeNull()
+})
+
+test('phone, four tabs: icons in a folder when each tab has one, chips when not', () => {
+  screenIs(true)
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 358 })
+  const four = ['Log', 'Files', 'Debug', 'Old'].map((label) => ({ id: label.toLowerCase(), label }))
+  const { container, rerender } = render(<SettingsTabs label="Log areas" tabs={four} tab="log" onChange={() => {}}>{body}</SettingsTabs>)
+  expect(container.querySelector('.kow-chips')).toBeTruthy()
+  expect(container.querySelector('.kow-folder')).toBeNull()
+  rerender(<SettingsTabs label="Log areas" tabs={four.map((t) => ({ ...t, icon: LogsIcon }))} tab="log" onChange={() => {}}>{body}</SettingsTabs>)
+  expect(container.querySelector('.kow-chips')).toBeNull()
+  expect(container.querySelectorAll('.kow-folder[data-icons] [role="tab"] svg')).toHaveLength(4)
+  expect(screen.getByRole('tab', { name: 'Files' })).toBeInTheDocument()
+})
+
+test('phone: a section title that repeats a tab is for screen readers; another title shows', () => {
+  screenIs(true)
+  render(
+    <SettingsTabs label="Log areas" tabs={ONE} tab="log" onChange={() => {}}>
+      {() => <><SettingsSection title="Log" about="">a</SettingsSection><SettingsSection title="Server" about="">b</SettingsSection></>}
+    </SettingsTabs>,
+  )
+  expect(screen.getByRole('heading', { name: 'Log' })).toHaveAttribute('data-in-tab')
+  expect(screen.getByRole('heading', { name: 'Server' })).not.toHaveAttribute('data-in-tab')
 })

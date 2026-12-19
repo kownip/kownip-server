@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
-import { usePhoneLayout } from '../hooks/usePhoneLayout'
 import type { IconProps } from '../icons/Icon'
-import { Chips } from './Chips'
 import { flushSync } from 'react-dom'
 import { reducedMotion } from '../motion/reducedMotion'
 import './Tabs.css'
@@ -18,10 +16,8 @@ const GLIDE_MS = 560
     so a bar around the tabs can take the focus on (SettingsTabs). */
 export const tabPanelId = (id: string) => `tabpanel-${id}`
 
-/** `bare`: no glass of its own (fill, border, margin), for a bar that sits inside a tab strip someone else draws.
-    `phoneMenu`: at 760px and below the strip becomes a row of chips that scrolls sideways (see Chips). */
-export function Tabs({ label, tabs, value, onChange, bare, phoneMenu = false }: { label: string; tabs: TabItem[]; value: string; onChange: (id: string) => void; bare?: boolean; phoneMenu?: boolean }) {
-  const phone = usePhoneLayout()
+/** `bare`: no glass of its own (fill, border, margin), for a bar that sits inside a tab strip someone else draws. */
+export function Tabs({ label, tabs, value, onChange, bare }: { label: string; tabs: TabItem[]; value: string; onChange: (id: string) => void; bare?: boolean }) {
   const tabEls = (bar: HTMLElement) => Array.from(bar.querySelectorAll<HTMLElement>('[role="tab"]'))
   const list = useRef<HTMLDivElement>(null)
   // When tabs come or go (the Advanced switch on Settings), the bar's width eases and the others glide to
@@ -99,7 +95,6 @@ export function Tabs({ label, tabs, value, onChange, bare, phoneMenu = false }: 
     list.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(next.id)}"]`)?.focus()
   }
 
-  if (phoneMenu && phone) return <Chips sticky label={label} tabs={tabs} value={value} onChange={onChange} />
   return (
     <div className="kow-tabs" role="tablist" aria-label={label} ref={list} data-material={bare ? undefined : 'control'} data-bare={bare || undefined}>
       {tabs.map((tab) => (

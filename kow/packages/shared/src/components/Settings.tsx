@@ -1,4 +1,5 @@
-import { useEffect, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react'
+import { use, useEffect, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react'
+import { FolderLabels } from './FolderTabs'
 import { Surface } from './Surface'
 import { tabPanelId } from './Tabs'
 import './Settings.css'
@@ -41,7 +42,7 @@ export function SettingsArea({ area, tab, children }: { area: string; tab?: stri
 
 /** A section of an area: the intro (a title and what the section is for) beside its content. The intro is sticky
     inside its own section, so two intros never overlap. `lead` spans both columns above them; `note` sits in the intro
-    under `about`. */
+    under `about`. In a folder (FolderTabs) a title that repeats a tab's label is for screen readers only. */
 export function SettingsSection({ title, about, lead, note, className, children, ref, ...rest }: Omit<HTMLAttributes<HTMLElement>, 'title'> & {
   title: ReactNode
   about: ReactNode
@@ -49,11 +50,12 @@ export function SettingsSection({ title, about, lead, note, className, children,
   note?: ReactNode
   ref?: Ref<HTMLElement>
 }) {
+  const inFolder = use(FolderLabels)
   return (
     <section ref={ref} className={className ? `kow-set-section ${className}` : 'kow-set-section'} {...rest}>
       {lead && <div className="kow-set-lead">{lead}</div>}
       <div className="kow-set-intro">
-        <h2>{title}</h2>
+        <h2 data-in-tab={typeof title === 'string' && inFolder.includes(title) ? '' : undefined}>{title}</h2>
         <p>{about}</p>
         {note}
       </div>

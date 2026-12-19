@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { usePhoneLayout } from '../hooks/usePhoneLayout'
 import { Chips } from './Chips'
+import { FolderTabs, folderFits } from './FolderTabs'
 import { Tabs, tabPanelId, type TabItem } from './Tabs'
 import { scrollBehavior } from '../motion/reducedMotion'
 import './SettingsTabs.css'
@@ -56,7 +57,8 @@ function navigateFromTabs(event: KeyboardEvent<HTMLDivElement>) {
     - `end` sits at the far right of the bar (a page's own button).
     Wide screen: one strip; a tab with sub tabs opens a second tab list in the same strip, after a divider, and the strip
     widens to make room. Phone: with sub tabs, the main tabs share the width and the open tab's sub tabs are a row of
-    chips under them; with none, the tabs are a row of chips. */
+    chips under them; with none, the open tab and its body are one folder shape (FolderTabs), or the tabs are
+    a row of chips when they do not fit in a folder (folderFits) or the page gives an `end` or no `children`. */
 export function SettingsTabs({ label, tabs, tab, sub, onChange, end, children }: {
   label: string
   tabs: SettingsTabItem[]
@@ -81,6 +83,14 @@ export function SettingsTabs({ label, tabs, tab, sub, onChange, end, children }:
 
   // One tab with no sub tabs and no `end`: nothing to choose, so no bar.
   if (tabs.length === 1 && !open.sub && !end) return <div className="kow-set-tabs">{children?.(tabs[0]!.id)}</div>
+
+  if (phone && !twoLevels && !end && children && folderFits(tabs)) {
+    return (
+      <div className="kow-set-tabs">
+        <FolderTabs {...main} onChange={chooseTab} onKeyDown={navigateFromTabs}>{children(open.id)}</FolderTabs>
+      </div>
+    )
+  }
 
   let bar: ReactNode
   if (phone && !twoLevels) {

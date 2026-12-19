@@ -1,6 +1,6 @@
 :where(html[data-app="admin"]) {
 /* A section's phone selector and gear (SectionNav.tsx). */
-.section-nav { margin: -4px 0 4px; }
+.section-nav { grid-column: 1 / -1; min-width: 0; margin: -4px 0 var(--space-md); }
 /* The title row lays its buttons out as flex rows, so the icon is centred here. */
 .section-gear { justify-content: center; margin: 0; }
 .section-gear[aria-pressed="true"] { color: var(--accent); }

@@ -1,3 +1,4 @@
+import { AREA_ICONS } from '../components/areaIcons'
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { Spotlight, Switch, Panel, SettingsTabs, ErrorPanel, PageHeader, SettingsArea, SettingsEmpty, SettingsGroup, SettingsRow, SettingsSection, ConfirmDialog, useAcquisition, useSettingSpotlight, useStored } from '@kow/shared'
 import { type ServerSetting, type SettingValue, usePatchSettings, useSettings, useTranscodeHardware } from '../api/queries/settings'
@@ -534,7 +535,7 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
       ) : (
         <>
           {open && hasTabs && (
-            <SettingsTabs label={`${title} areas`} tabs={sections.map((g) => ({ id: g.id, label: g.title }))} tab={open.id} onChange={chooseArea}>
+            <SettingsTabs label={`${title} areas`} tabs={sections.map((g) => ({ id: g.id, label: g.title, icon: AREA_ICONS[g.id] }))} tab={open.id} onChange={chooseArea}>
               {(panel) => <SettingsArea area={panel} tab={panel}>{(id) => areaBody(sections.find((g) => g.id === id))}</SettingsArea>}
             </SettingsTabs>
           )}

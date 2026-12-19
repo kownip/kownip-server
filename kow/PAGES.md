@@ -60,8 +60,12 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   `min-width: 0`) so a grid page sees one item; the body starts 12px under the bar on every page.
   - Wide screen: one glass strip; a tab with sub tabs opens them after a divider and the strip widens.
   - Phone (760px and below): with two levels, the main tabs take the full width in equal shares and the open tab's
-    sub tabs are a sticky row of `Chips` under them (a tab without sub tabs has no row). With one level the tabs are
-    the sticky chips.
+    sub tabs are a sticky row of `Chips` under them (a tab without sub tabs has no row). With one level the open tab
+    and its body are one outlined shape, a folder (`FolderTabs`): up to three tabs show labels; four or five show icons,
+    with a label on the open one only (each tab needs an `icon`, in admin `AREA_ICONS`). Panels in a folder have no box
+    of their own, and a section title that repeats a tab's label is hidden. The tabs scroll with the page. More tabs, or
+    tabs without icons, are the sticky chips. Folders are for settings on a phone only: pages of data (Insights) keep
+    `LineTabs`.
   - Keys (`Tabs` and `Chips`, everywhere): arrow keys, Home and End move the focus and do not choose; Enter or Space
     chooses. At the ends there is no wrap: Arrow Left at the first tab goes to the current side rail item, Arrow Right
     at the last main tab goes on to the sub tabs, and Arrow Down goes to the nearest control in the tab panel.
@@ -426,7 +430,7 @@ network features go here. A text elsewhere that needs the public URL links to it
 A settings page (`Settings scope="security"`, `SettingsPage` with `SECURITY_AREAS`) next to Users, with one route per
 tab: `/security/signin`, `/security/apps` and `/security/keys`; `/security` opens Sign-in. The lead is the page's own
 (`security`), or the tab's (`security.apps`, `security.keys`). No Settings button and no gear: the whole page is settings.
-On a phone the tabs are chips. Old addresses keep their query: `/apps` opens Apps, `/apps/keys` Access keys, any other
+On a phone the tabs are a folder. Old addresses keep their query: `/apps` opens Apps, `/apps/keys` Access keys, any other
 `/apps/<x>` Apps (`/apps/strm|webdav|mount` open Library settings, Sharing); `/settings/signin` and
 `/settings?area=signin` open Sign-in. A link from search to a sign-in setting moves from Settings to the Sign-in tab.
 
@@ -612,7 +616,7 @@ page, or the library's own `scan_schedule`; a database snapshot has no "Manual o
 the save the list is read again, so the row shows the new interval and next run. A refusal closes the dialog and shows on
 the row. The RSS sync's setting is a number of minutes, so its dialog (`RssIntervalModal.tsx`) has a number field and
 shows a refusal under it. A schedule with no setting (missing and cutoff searches, download queue refresh, log purge, request retries) is
-plain text. It is not a settings page: no tab strip. On a phone Jobs, Activity and Scheduled are chips (`SectionNav`) and the gear opens Jobs
+plain text. It is not a settings page: no tab strip. On a phone Jobs, Activity and Scheduled are line tabs (`SectionNav`) and the gear opens Jobs
 settings. A job's page (`/jobs/<id>`) sits below Jobs; Back goes to Jobs.
 
 The Jobs page pairs a running-jobs card (`pages/RunningJobs.tsx`) with the Activity card
@@ -720,7 +724,7 @@ skip buttons use. moss resolves the times; this page only shows them and sends h
 table page: title row, toolbar (filter Open, Resolved, All; table settings), `DataTable`.
 
 - **Place:** with acquisition on, Issues is a page of Requests: listed under Requests in the side rail (`REQUEST_VIEWS`)
-  and in the phone chips under the title (with the Requests gear), not an item of its own. With acquisition off there
+  and in the phone's line tabs under the title (with the Requests gear), not an item of its own. With acquisition off there
   is no Requests, and Issues is its own side rail item (Diagnostics) at the same address (`acquisition: false` in
   `systemNav.ts`), as people report problems with titles then too. The old `/issues…` links open `/requests/issues…`
   with their query.
@@ -1454,7 +1458,8 @@ change. The admin portal keeps its own frame.
 - **Admin page headers at phone width**: header controls sit on the title row at the right; the section's settings
   button (`SectionGear`, the same `SlidersIcon` as the wide Settings button) is last. A section's other pages are one
   selector under the description (`SectionNav`), from `SECTION_PAGES` in `navItems.ts`, where `settings: true` marks
-  the settings view. Every tab strip given `phoneMenu` (`Tabs`) becomes a selector (a bottom sheet for more than six).
+  the settings view. The selector is `LineTabs`, as on Insights: line tabs switch pages,
+  and the folder (`FolderTabs`) switches settings, so the two look different.
   A page's lead is `PageHeader`'s (or `PageLead`'s where a page has its own title row): the full description on a wide
   screen, the one-sentence `summary` from `PAGE_LEADS` on a phone. Shared leads reserve two lines, or three on intermediate widths, so the next row has a consistent starting
   position. The lead can grow when text wraps further. On Settings the "Saved" stamp sits on the setting's title row at the right.
