@@ -7,8 +7,9 @@ use super::normalize::{
     compact, escape_like, fold, is_apostrophe, is_digit, is_letter, is_mn, parse_query, title_text,
     words,
 };
-use super::{Field, Index, Result, FIELD_SERIES, FIELD_TITLE};
+use super::{Field, Index, Result, FIELD_ALIAS, FIELD_ORIGINAL_TITLE, FIELD_SERIES, FIELD_TITLE};
 use moss_catalog::tables::TitleTable;
+use moss_platform::common_words::is_common_word;
 use moss_platform::db::Value;
 
 /// A movie.
@@ -188,6 +189,19 @@ pub(crate) fn ts_query(tokens: &[String], weights: &str) -> String {
         .map(|t| format!("'{}':*{weights}", t.replace('\'', "''")))
         .collect();
     terms.join(" & ")
+}
+
+/// The words a hit outside the title must have. A common word ("from") must be
+/// in a name, and counts only when the query has no other word or names an
+/// episode of a series.
+fn required(p: &super::normalize::ParsedQuery) -> (Vec<String>, Vec<String>) {
+    let (common, telling): (Vec<String>, Vec<String>) =
+        p.tokens.iter().cloned().partition(|t| is_common_word(t));
+    if telling.is_empty() || p.has_sxe {
+        (common, telling)
+    } else {
+        (Vec::new(), telling)
+    }
 }
 
 // --- phases ------------------------------------------------------------------
@@ -479,14 +493,26 @@ impl Index {
                 "h.tier = 2"
             }
             SOURCE_OTHER => {
-                let mut columns = "title alt_titles body extra".to_string();
-                let mut weights = "ABC".to_string();
-                if p.has_sxe {
-                    columns.push_str(" parent");
-                    weights = String::new();
-                }
+                let (common, telling) = required(p);
+                // The columns and the weights of the names, then of all text.
+                let (names, all) = if p.has_sxe {
+                    (
+                        ("title alt_titles parent", "ABD"),
+                        ("title alt_titles body extra parent", ""),
+                    )
+                } else {
+                    (
+                        ("title alt_titles", "AB"),
+                        ("title alt_titles body extra", "ABC"),
+                    )
+                };
+                let parts = [(common, names), (telling, all)];
+                let parts = parts.iter().filter(|(tokens, _)| !tokens.is_empty());
                 if self.is_postgres() {
-                    let tsq = ts_query(&p.tokens, &weights);
+                    let tsq = parts
+                        .map(|(tokens, (_, weights))| ts_query(tokens, weights))
+                        .collect::<Vec<_>>()
+                        .join(" & ");
                     sel.push_str(
                         ", (-ts_rank('{0.1, 0.2, 0.4, 1.0}', d.tsv, to_tsquery('simple', ?)))::float8 AS rank",
                     );
@@ -498,7 +524,11 @@ impl Index {
                     from =
                         "search_fts JOIN search_docs d ON d.doc_id = search_fts.rowid".to_string();
                     where_clauses.push("search_fts MATCH ?".to_string());
-                    args.push(Value::from(fts_match(&p.tokens, &columns)));
+                    let matches = parts
+                        .map(|(tokens, (columns, _))| fts_match(tokens, columns))
+                        .collect::<Vec<_>>()
+                        .join(" AND ");
+                    args.push(Value::from(matches));
                 }
                 "h.tier = 3"
             }
@@ -821,23 +851,27 @@ fn explain(
         // An SxxEyy-only query matched on numbers, not text.
         return (FIELD_TITLE.to_string(), None);
     }
+    let (common, telling) = required(p);
     for f in fs {
         if f.name == FIELD_SERIES && !p.has_sxe {
             continue;
         }
-        if !field_matches(f, &p.tokens) {
+        let name = [FIELD_TITLE, FIELD_ORIGINAL_TITLE, FIELD_ALIAS, FIELD_SERIES]
+            .contains(&f.name.as_str());
+        if !field_matches(f, &telling, name) && !(name && field_matches(f, &common, name)) {
             continue;
         }
         if f.name == FIELD_TITLE {
             return (FIELD_TITLE.to_string(), None);
         }
-        return (f.name.clone(), Some(snippet(&f.text, &p.tokens)));
+        return (f.name.clone(), Some(snippet(&f.text, &p.tokens, name)));
     }
     (FIELD_TITLE.to_string(), None)
 }
 
-fn field_matches(f: &Field, tokens: &[String]) -> bool {
-    let ws = words(&title_text(&f.text));
+fn field_matches(f: &Field, tokens: &[String], name: bool) -> bool {
+    let mut ws = words(&title_text(&f.text));
+    ws.retain(|w| name || !is_common_word(w));
     for t in tokens {
         for w in &ws {
             if w.starts_with(t.as_str()) {
@@ -855,8 +889,8 @@ const SNIPPET_BEFORE: usize = 6;
 const SNIPPET_WORDS: usize = 24;
 
 /// Cuts a window of text around the first matching word and marks every word
-/// that starts with a token.
-pub fn snippet(text: &str, tokens: &[String]) -> Vec<Segment> {
+/// that starts with a token. A common word is marked only in a `name`.
+pub fn snippet(text: &str, tokens: &[String], name: bool) -> Vec<Segment> {
     struct Piece {
         text: String,
         word: bool,
@@ -892,6 +926,9 @@ pub fn snippet(text: &str, tokens: &[String]) -> Vec<Segment> {
             continue;
         }
         let folded = compact(&fold(&pc.text));
+        if !name && is_common_word(&folded) {
+            continue;
+        }
         if tokens.iter().any(|t| folded.starts_with(t.as_str())) {
             pc.r#match = true;
         }

@@ -41,7 +41,7 @@ use moss_platform::db::{self, Db, Row, Tx, Value};
 pub use details::DetailsProvider;
 pub use http::Handler;
 pub use http::{Titles, DEFAULT_LIMIT, KIND_SETTING, MAX_LIMIT, MAX_QUERY_LEN, SETTINGS_GROUP};
-pub use normalize::{compact, fold, title_text, words};
+pub use normalize::{compact, fold, telling_text, title_text, words};
 pub use online::{
     Online, OnlinePolicy, OnlineProvider, OnlineResult, OnlineStore, ProviderError, ProviderStatus,
 };
@@ -54,7 +54,7 @@ pub use tasks::{Progress, Starter, JOB_KEY, JOB_KIND, KIND_REINDEX};
 /// The shape of the index tables and of what goes into them. Bump it whenever
 /// either changes: the next start drops the index and rebuilds it from the
 /// catalog.
-pub const SCHEMA_VERSION: &str = "3";
+pub const SCHEMA_VERSION: &str = "4";
 
 /// Bounds the ids in one `IN (...)` list.
 pub const CHUNK: usize = 500;
@@ -398,8 +398,8 @@ impl Doc {
                 FIELD_TITLE => self.fts_title = title_text(&f.text),
                 FIELD_ORIGINAL_TITLE | FIELD_ALIAS => alt.push(title_text(&f.text)),
                 FIELD_SERIES => self.fts_parent = title_text(&f.text),
-                FIELD_TAGLINE | FIELD_OVERVIEW => body.push(fold(&f.text)),
-                _ => extra.push(fold(&f.text)),
+                FIELD_TAGLINE | FIELD_OVERVIEW => body.push(telling_text(&f.text)),
+                _ => extra.push(telling_text(&f.text)),
             }
         }
         self.fts_alt = alt.join(" ");

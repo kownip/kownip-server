@@ -3,10 +3,13 @@
 //! `internal/platform/registry`.
 //!
 //! Names and labels match by word prefix or with a typo; descriptions match the
-//! same way but rank lower. Values are never searched.
+//! same way but rank lower, and without the common words ("from", "the").
+//! Values are never searched.
 
 use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
+
+use crate::common_words::is_common_word;
 
 /// One searchable item.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +53,8 @@ pub fn search(entries: &[Entry], query: &str) -> Vec<Match> {
     if tokens.is_empty() {
         return Vec::new();
     }
+    let telling = |word: &String| !is_common_word(word);
+    let telling_tokens: Vec<String> = tokens.iter().filter(|t| telling(t)).cloned().collect();
     let mut out = Vec::new();
     for entry in entries {
         let mut label = words(&entry.label);
@@ -64,9 +69,12 @@ pub fn search(entries: &[Entry], query: &str) -> Vec<Match> {
             });
             continue;
         }
-        let mut with_description = label.clone();
-        with_description.extend(words(&entry.description));
-        if let Some(typo) = all_match(&tokens, &with_description) {
+        if telling_tokens.is_empty() {
+            continue;
+        }
+        let mut with_description = label;
+        with_description.extend(words(&entry.description).into_iter().filter(telling));
+        if let Some(typo) = all_match(&telling_tokens, &with_description) {
             out.push(Match {
                 entry: entry.clone(),
                 score: score(2, typo),
@@ -364,6 +372,31 @@ mod tests {
                 "The log level.",
             ),
         ]
+    }
+
+    #[test]
+    fn a_common_word_matches_no_description() {
+        let all = settings();
+        for (q, want) in [
+            ("or", &[][..]),
+            (
+                "a",
+                &[
+                    "user.settings.playback.audio_language",
+                    "user.settings.appearance.scheme",
+                ][..],
+            ),
+            ("the", &[]),
+            ("light or dark", &["user.settings.appearance.scheme"]),
+            ("dark and light", &["user.settings.appearance.scheme"]),
+        ] {
+            let mut got = names(&search(&all, q));
+            let mut want: Vec<String> = want.iter().map(|s| (*s).to_string()).collect();
+            got.retain(|n| !n.starts_with("admin."));
+            got.sort();
+            want.sort();
+            assert_eq!(got, want, "search({q:?})");
+        }
     }
 
     #[test]

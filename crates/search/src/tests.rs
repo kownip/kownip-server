@@ -386,6 +386,55 @@ async fn library_title_search() {
     assert_eq!(rows[0].series.title, "Mad Men");
 }
 
+/// "from" and "the" are in almost every description. They find a title by its
+/// name and never by its description.
+#[tokio::test]
+async fn a_common_word_matches_names_only() {
+    let e = new_env().await;
+    let films = e.library("Films", KIND_MOVIES).await;
+    let about = |overview: &str| MovieUpdate {
+        overview: overview.to_string(),
+        ..MovieUpdate::default()
+    };
+    e.movie(
+        &films,
+        "Rear Window",
+        1954,
+        about("He spies from his window on the murderer."),
+    )
+    .await;
+    e.movie(
+        &films,
+        "Letters from Home",
+        1990,
+        about("A soldier writes."),
+    )
+    .await;
+    let shows = e.library("Shows", KIND_SHOWS).await;
+    e.series(&shows, "From", 2022, &["Long Day's Journey"])
+        .await;
+    e.series(&shows, "Dark", 2017, &["Secrets"]).await;
+
+    e.want_titles("from", &["From", "Letters from Home"]).await;
+    e.want_titles("fro", &["From", "Letters from Home"]).await;
+    e.want_titles("the", &[]).await;
+    e.want_titles("his on the", &[]).await;
+    // Beside a telling word it is not needed, and not marked.
+    e.want_titles("murderer he spies on", &["Rear Window"])
+        .await;
+    let page = e.search(Query::text("murderer he spies on")).await;
+    let marked: Vec<&str> = page.hits[0]
+        .snippet
+        .iter()
+        .flatten()
+        .filter(|s| s.r#match)
+        .map(|s| s.text.as_str())
+        .collect();
+    assert_eq!(marked, ["spies", "murderer"]);
+    // It still names the series of an episode.
+    e.want_titles("from s01e01", &["Long Day's Journey"]).await;
+}
+
 // --- discovery_test.go -------------------------------------------------------
 
 impl Env {
