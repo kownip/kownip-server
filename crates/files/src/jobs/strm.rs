@@ -182,12 +182,11 @@ pub fn check_claimable(dir: &Path) -> Result<(), String> {
         Err(e) => Err(format!("cannot read the folder: {e}")),
         Ok(meta) if !meta.is_dir() => Err("is not a folder".to_string()),
         Ok(_) => {
-            if dir.join(FOLDER_MARKER).exists() {
-                return Ok(());
-            }
             let mut entries =
                 std::fs::read_dir(dir).map_err(|e| format!("cannot read the folder: {e}"))?;
-            if entries.next().is_some() {
+            // The marker is read after the listing: an export that claims the
+            // folder meanwhile writes its marker before any other file.
+            if entries.next().is_some() && !dir.join(FOLDER_MARKER).exists() {
                 return Err(format!(
                     "the folder holds other files and is not a kownip export folder (no {FOLDER_MARKER}); choose an empty or new folder"
                 ));
