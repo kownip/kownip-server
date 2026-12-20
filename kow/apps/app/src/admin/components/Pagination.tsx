@@ -25,7 +25,7 @@ export function Pagination({ label, page, pages, busy = false, onPage }: {
       <span className="pager-where" aria-live="polite"><PageJump page={page} pages={pages} onPage={onPage} short={phone} /></span>
       {!single && (
         <button type="button" className="btn pager-next" aria-label={phone ? 'Next page' : undefined} disabled={page >= pages} onClick={() => onPage(page + 1)}>
-          Next<ChevronIcon />
+          <span>Next</span><ChevronIcon />
         </button>
       )}
     </nav>

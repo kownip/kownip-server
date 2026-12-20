@@ -24,7 +24,7 @@ export function LibraryActions({ lib, pinned, onPin, onInfo, open = false, manag
   ]
   return (
     <span className="lb-actions">
-      {open && <Link to={`/library/${lib.id}`} className="btn primary lb-open" aria-label={`Open ${lib.name}`}>Open<ChevronIcon /></Link>}
+      {open && <Link to={`/library/${lib.id}`} className="btn primary lb-open" aria-label={`Open ${lib.name}`}><span>Open</span><ChevronIcon /></Link>}
       <Menu label={`${lib.name} actions`} triggerLabel={`${lib.name} actions`} triggerClassName="icon-btn" alignStart={false} navigateOnArrows items={items}><DotsIcon /></Menu>
     </span>
   )

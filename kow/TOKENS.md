@@ -619,6 +619,12 @@ tokens, light gathers at the bottom (`--key-glow`), and the side shows under it 
 a panel that has one. Use `KeyboardShortcut` for more than one key: it draws a cap for each key. In the lists of shortcuts
 (`KeyList`) a key that the person holds down sinks (`pressed`); under reduced motion it does not glide there.
 
+## Buttons with an icon
+
+A `.btn` has 16px at an end with text and 12px at an end with an icon (a direct `svg` child), so that the icon looks centred in the
+round end. `controls.css` finds the end itself. Put a label that comes before an icon in a `<span>`, because CSS does not see bare
+text. A button that sets its own padding keeps it: make the icon's end 2px to 4px smaller there too.
+
 ## Not yet done
 
 - Icon set: one set, not chosen.
