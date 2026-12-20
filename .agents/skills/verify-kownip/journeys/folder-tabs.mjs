@@ -9,11 +9,11 @@ export default async function folderTabs({ page, app, expect, step, evidence, ph
     await expect(page.getByRole('tab', { name, selected: true })).toBeVisible()
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(900)
-    await expect(page.locator('.kow-folder-shape g[data-open]')).toHaveCount(phone ? 1 : 0)
+    await expect(page.locator('.kow-folder-fill')).toHaveCount(phone ? 1 : 0)
     if (phone) {
       // The outline ends where the panel ends, and the page does not scroll sideways.
       const [gap, fits] = await page.evaluate(() => {
-        const path = document.querySelector('.kow-folder-shape g[data-open] path').getBoundingClientRect()
+        const path = document.querySelector('.kow-folder-fill').getBoundingClientRect()
         const block = document.querySelector('.kow-folder').getBoundingClientRect()
         return [Math.abs(path.bottom - block.bottom), document.documentElement.scrollWidth <= innerWidth]
       })

@@ -63,7 +63,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
     sub tabs are a sticky row of `Chips` under them (a tab without sub tabs has no row). With one level the open tab
     and its body are one outlined shape, a folder (`FolderTabs`): up to three tabs show labels; four or five show icons,
     with a label on the open one only (each tab needs an `icon`, in admin `AREA_ICONS`). Panels in a folder have no box
-    of their own, and a section title that repeats a tab's label is hidden. The tabs scroll with the page. More tabs, or
+    of their own, and a section title that repeats a tab's label is hidden. The tabs scroll with the page. The open tab
+    slides along the panel to a new choice. More tabs, or
     tabs without icons, are the sticky chips. Folders are for settings on a phone only: pages of data (Insights) keep
     `LineTabs`.
   - Keys (`Tabs` and `Chips`, everywhere): arrow keys, Home and End move the focus and do not choose; Enter or Space
@@ -1109,8 +1110,12 @@ A bar of items is the side rail, the phone tab bar, the top nav of Home, `Tabs`,
 They all show the chosen item in the same way:
 
 - **Each item has its own glass.** It is a `::before` under the icon and label (`isolation: isolate` on the item,
-  `z-index: -1` on the glass). In `Tabs` it is the tab's own background, in `LineTabs` a line (`::after`) under the tab, in
+  `z-index: -1` on the glass). In `Tabs` it is the tab's own background, in `LineTabs` a line under the tab, in
   `Swatches` a ring. Nothing measures the items, and no glass moves from one item to another.
+- **Two slide:** the line of `LineTabs` and the open tab of a phone folder (`FolderTabs`) go to the new choice on the `travel`
+  spring (MOTION.md). At rest the line is still the tab's own, placed by CSS; only the slide measures. It also slides when the
+  tab opens another page that draws the bar again (`SectionNav`). There the bar stays on the screen
+  (`useArrival`) and only the rest of the page fades in. Under reduced motion they are in their place at once.
 - **The state decides, in CSS.** `aria-current="page"` (links), `aria-selected` (tabs) or `:checked` (radios) sets the
   opacity of the glass to 1; the others have 0. Do not keep a second "chosen" state in a script.
 - **After a click** the new glass fades in and the old one fades out (`--dur-base`, `--ease-soft`; a ring at

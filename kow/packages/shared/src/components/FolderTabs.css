@@ -2,13 +2,10 @@
    the `panel` material's colours. --folder-tab-h is TAB_H in FolderTabs.tsx, --folder-closed-w is CLOSED_W. */
 .kow-folder { --folder-tab-h: 48px; --folder-closed-w: 54px; position: relative; min-width: 0; }
 .kow-folder-shape { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-/* One shape for each tab; the open one shows. A new choice fades from one to the other. */
-.kow-folder-shape g { opacity: 0; transition: opacity var(--dur-base) var(--ease-soft); }
-.kow-folder-shape g[data-open] { opacity: 1; }
 .kow-folder-base { fill: var(--mat-panel-base); }
 .kow-folder-fill { fill: var(--mat-all-live, var(--mat-panel-fill)) var(--mat-all-solid, var(--mat-panel-fallback)); }
 
-.kow-folder-tabs { position: relative; display: flex; height: var(--folder-tab-h); }
+.kow-folder-tabs { position: relative; display: flex; overflow-x: clip; height: var(--folder-tab-h); }
 .kow-folder-tabs [role='tab'] { position: relative; display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: 0 10px; border: 0; border-radius: var(--radius-panel); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); font-weight: 500; cursor: pointer; transition: color var(--dur-base) var(--ease-soft); }
 .kow-folder-tabs .kow-folder-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kow-folder-tabs [role='tab']:is(:hover, [aria-selected='true']) { color: var(--text); }
@@ -19,6 +16,9 @@
 .kow-folder[data-icons] [role='tab'][aria-selected='true'] { flex: 1 1 0; }
 .kow-folder[data-icons] [role='tab'] svg { flex: none; width: 20px; height: 20px; }
 .kow-folder[data-icons] [role='tab'][aria-selected='false'] .kow-folder-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+/* The label of a tab that opens fades in when the tab is under it, not while it is still beside it. */
+.kow-folder[data-icons] [role='tab'][aria-selected='true'] .kow-folder-label { animation: kow-folder-label-in var(--dur-slow) var(--ease-out); --reduced-animation: var(--reduced-fade); }
+@keyframes kow-folder-label-in { from, 45% { opacity: 0; } }
 
 /* The folder is the panel: the panels in it lose their own box, and their content runs to the folder's padding. */
 .kow-folder-body { position: relative; min-width: 0; padding: 0 16px; }
