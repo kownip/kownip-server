@@ -5,14 +5,16 @@ export function shortcutModifier() {
   return /Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'
 }
 
-/** A single key or chord, using the same keycap throughout the app. */
-export function Keycap({ className, ...props }: ComponentProps<'kbd'>) {
-  return <kbd {...props} className={['keycap', className].filter(Boolean).join(' ')} />
+/** A single key or chord, drawn as a raised key, the same throughout the app. `pressed`: the key is held down, so it sinks. */
+export function Keycap({ className, pressed, ...props }: ComponentProps<'kbd'> & { pressed?: boolean }) {
+  return <kbd {...props} data-pressed={pressed || undefined} className={['keycap', className].filter(Boolean).join(' ')} />
 }
 
-/** Keep sequence and alternative separators outside the individual keycaps. */
-export function KeyboardShortcut({ keys }: { keys: string }) {
-  return <>{keys.split(/( then | \/ | · )/).map((part, index) =>
-    /^( then | \/ | · )$/.test(part) ? <Fragment key={index}>{part}</Fragment> : <Keycap key={index}>{part}</Keycap>,
+/** Each key is a keycap of its own; what is between them ("then", "/", "·" or a space) stays outside. The keys in `held` are
+    drawn pressed. */
+export function KeyboardShortcut({ keys, held }: { keys: string; held?: ReadonlySet<string> }) {
+  // A lone "/" is a key; one with a space on each side is a separator.
+  return <>{keys.split(/( then | \/ | · | )/).map((part, index) =>
+    index % 2 ? <Fragment key={index}>{part}</Fragment> : <Keycap key={index} pressed={held?.has(part)}>{part}</Keycap>,
   )}</>
 }

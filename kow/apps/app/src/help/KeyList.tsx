@@ -1,4 +1,5 @@
 import { KeyboardShortcut } from '@kow/shared'
+import { useHeldKeys } from './heldKeys'
 import './KeyboardTip.css'
 
 /** Every keyboard shortcut of the client, as [keys, what it does]. */
@@ -31,11 +32,13 @@ export const KEYS: [string, string][] = [
   ['Home', 'Put the search box back where it was, with its top grip focused'],
 ]
 
+/** The keys the person holds down sink in the list. */
 export function KeyList({ keys = KEYS }: { keys?: [string, string][] }) {
+  const held = useHeldKeys()
   return (
     <dl className="kb-keys">
       {keys.map(([key, what]) => (
-        <div key={`${key}:${what}`}><dt><KeyboardShortcut keys={key} /></dt><dd>{what}</dd></div>
+        <div key={`${key}:${what}`}><dt><KeyboardShortcut keys={key} held={held} /></dt><dd>{what}</dd></div>
       ))}
     </dl>
   )
