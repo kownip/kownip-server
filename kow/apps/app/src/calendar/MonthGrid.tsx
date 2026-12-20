@@ -27,7 +27,7 @@ function MoreOfDay({ day, today, releases, hidden }: { day: Day; today: Day; rel
       <button type="button" className="cal-more" aria-label={`${hidden} more on ${longDay(day)}`} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>+{hidden} more</button>
     )}>
       {() => (
-        <Glass className="cal-day-panel">
+        <Glass className="cal-day-panel kow-pop">
           <h2 className="cal-day-panel-head">{longDay(day)}</h2>
           <ReleaseRows releases={releases} past={day < today} />
         </Glass>

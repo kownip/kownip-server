@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NavigateFunction } from 'react-router'
-import { animateHistory, slideTo } from './slide'
+import { animateHistory, slideTo, switchTab } from './slide'
 
 const popped = () => new Promise<void>((resolve) => window.addEventListener('popstate', () => setTimeout(resolve, 0), { once: true }))
 
@@ -44,5 +44,20 @@ describe('slideTo under reduced motion', () => {
     expect(order).toEqual(['fade opacity', '/admin', 'cancel', 'fade opacity'])
     expect(start).not.toHaveBeenCalled()
     expect(document.documentElement).not.toHaveAttribute('data-slide')
+  })
+})
+
+describe('switchTab', () => {
+  afterEach(() => { document.documentElement.removeAttribute('data-reduced-motion'); document.body.replaceChildren(); Reflect.deleteProperty(Element.prototype, 'animate') })
+
+  it.each([[1, '32px'], [-1, '-32px']] as const)('fades the old page out, then goes, and the new page comes from side %i', async (side, from) => {
+    document.body.innerHTML = '<div class="canvas"><main class="page"></main></div>'
+    const order: string[] = []
+    Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: (frames: Keyframe | Keyframe[]) => {
+      order.push(Array.isArray(frames) ? `from ${String(frames[0]!.translate)}` : 'fade')
+      return { finished: Promise.resolve(), cancel: () => {}, currentTime: 0 }
+    } })
+    await switchTab((() => { order.push('go') }) as unknown as NavigateFunction, '/library', side)
+    expect(order).toEqual(['fade', 'go', `from ${from}`])
   })
 })

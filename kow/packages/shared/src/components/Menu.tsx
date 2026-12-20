@@ -14,6 +14,7 @@ import {
 } from 'react'
 import type { GlassRole } from '../materials/materials'
 import { CheckIcon } from '../icons/CheckIcon'
+import { growFrom, usePop } from '../motion/pop'
 import { isKeyboardFocus } from '../hooks/inputModality'
 import { KeyboardShortcut } from './KeyboardShortcut'
 import { useOverlayRoot } from './ModalLayer'
@@ -161,6 +162,7 @@ export function Menu({
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const pending = useRef<FocusTarget>(null)
+  const { present } = usePop(open, () => panel.current)
   const id = useId()
   const overlayRoot = useOverlayRoot()
 
@@ -251,6 +253,7 @@ export function Menu({
     menu.style.left = `${Math.round(left) / zoom}px`
     menu.style.top = `${Math.round(top) / zoom}px`
     menu.dataset.drop = drop
+    growFrom(menu, leader, { left, top }, zoom)
   }, [phoneAlign, alignStart])
 
   useLayoutEffect(() => {
@@ -352,17 +355,19 @@ export function Menu({
           </span>
         )}
       </button>
-      {open && createPortal(
+      {present && createPortal(
         // The panel is portalled out of the trigger's place: to <body>, or into the open modal dialog that holds the
         // menu (outside it the page is inert). No ancestor (the table's scroller or its masked cells) can clip or
         // contain it, and page CSS for the trigger's ancestors does not reach it. React events still bubble to the
         // trigger's React parents.
-        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- focus goes to the items; the panel only handles their keys
         <div
           ref={panel}
           id={id}
-          className={`menu menu-phone-${alignStart ? 'start' : phoneAlign}${panelClassName ? ` ${panelClassName}` : ''}`}
-          role="menu"
+          className={`menu kow-pop${panelClassName ? ` ${panelClassName}` : ''}`}
+          // A menu that goes away is no menu any more: it takes no key, no press and no focus.
+          role={open ? 'menu' : undefined}
+          data-closing={open ? undefined : ''}
+          inert={!open}
           aria-label={label}
           data-material="menu"
           // Manual: this component closes the panel itself (outside click, Escape, Tab), with its own rules.

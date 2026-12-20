@@ -165,7 +165,7 @@ export function FolderTabs({ label, tabs, value, onChange, onKeyDown, children }
         <div className="kow-folder-tabs" role="tablist" aria-label={label} ref={list}>
           {tabs.map((tab, i) => (
             <button key={tab.id} type="button" role="tab" id={`tab-${tab.id}`} data-tab={tab.id} aria-controls={tabPanelId(tab.id)}
-              aria-selected={tab.id === value} tabIndex={tab.id === value ? 0 : -1} onClick={() => onChange(tab.id)} onKeyDown={(e) => move(e, i)}>
+              aria-selected={tab.id === value} data-invalid={tab.invalid || undefined} aria-label={tab.invalid ? `${tab.label}, has an error` : undefined} tabIndex={tab.id === value ? 0 : -1} onClick={() => onChange(tab.id)} onKeyDown={(e) => move(e, i)}>
               {icons && tab.icon && <tab.icon />}
               <span className="kow-folder-label">{tab.label}</span>
               {!!tab.count && <span className="kow-tab-count">{tab.count}</span>}

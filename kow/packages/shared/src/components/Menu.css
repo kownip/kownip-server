@@ -28,18 +28,9 @@
   display: grid;
   gap: 2px;
   align-content: start;
-  animation: menu-pop var(--dur-fast) var(--ease-out); --reduced-animation: var(--reduced-fade);
-  transform-origin: top right;
   scrollbar-width: thin;
   scrollbar-color: var(--control) transparent;
 }
-.menu[data-drop="up"] { transform-origin: bottom right; animation-name: menu-pop-up; }
-.menu.menu-phone-start { transform-origin: top left; }
-.menu.menu-phone-start[data-drop="up"] { transform-origin: bottom left; }
-
-@keyframes menu-pop { from { opacity: 0; transform: translateY(-4px); } }
-@keyframes menu-pop-up { from { opacity: 0; transform: translateY(4px); } }
-
 /* One row height and one radius for every entry: dense, quiet, and no stock menu metrics. */
 .menu [role="menuitem"],
 .menu [role="menuitemradio"],
@@ -80,7 +71,11 @@
 .menu [role="menuitemcheckbox"]:hover {
   background: color-mix(in srgb, var(--text) 12%, transparent);
   color: var(--text);
+  /* The wash is there as soon as the pointer is, and fades behind it. */
+  transition-duration: var(--dur-instant);
 }
+/* The row under the finger answers the press before the menu goes. */
+.menu :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):active { background: color-mix(in srgb, var(--text) 22%, transparent); transition-duration: var(--dur-instant); }
 
 /* The keys land on the same row as the pointer, so they share one focus treatment. */
 .menu [role="menuitem"]:focus-visible:where([data-input-mode="keyboard"] *),

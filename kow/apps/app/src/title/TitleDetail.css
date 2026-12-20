@@ -143,6 +143,16 @@ html[data-reduced-motion] .td-chip-slot { scale: none !important; }
 .td-chip[aria-pressed='true'] { background: transparent; backdrop-filter: none; color: var(--ground); border-color: transparent; }
 .td-count { flex: none; color: var(--muted); font-size: var(--fs-sm); }
 .td-count-coming { color: var(--text); }
+/* Between the list and the table (SeasonList.tsx): the parts that only the table has open and close in place, so the chips beside
+   them move over and do not jump, and the count that changes its words comes up. */
+.td-chip-more, .td-all { display: inline-grid; grid-template-columns: 0fr; opacity: 0; transition: grid-template-columns var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), margin var(--dur-slow) var(--ease-in-out); }
+:is(.td-chip-more, .td-all) > span { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; }
+.td-chip[data-counted] .td-chip-more, .td-all[data-open] { grid-template-columns: 1fr; opacity: 1; }
+/* A closed part takes no gap of the row it is in. */
+.td-chip:not([data-counted]) .td-chip-more { margin-left: -8px; }
+.td-all:not([data-open]) { margin-right: -12px; }
+.td-count[data-moved] { animation: td-count-in var(--dur-slow) var(--ease-out); --reduced-animation: var(--reduced-fade); }
+@keyframes td-count-in { from { opacity: 0; translate: 0 6px; } }
 /* Beside the count, the strip keeps its gap on the right (no bleed there) and fades out over its last 48px, so a chip
    cut off by the scroll fades away before the count instead of running into it. */
 .td:not(.td--phone) .td-chips { margin-right: 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
@@ -644,7 +654,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
   /* One row: the box that marks all (the table only) and the count at the start, the view switch at the end. The box
      lines up with the boxes of the rows. */
   .td--phone .td-lhead-end { gap: 12px; }
-  .td--phone .td-lhead-end > .kow-check { margin-left: 14px; }
+  .td--phone .td-all[data-open] { margin-left: 14px; }
   .td--phone .td-lhead-end > .kow-segmented { margin-left: auto; }
   /* The episodes are part of the page: no inner scroller, no faded edges. */
   .td--phone .td-scroll { max-height: none; padding: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
@@ -663,6 +673,10 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-sheet-place { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; }
 .td-sheet-title { display: -webkit-box; margin: 0; overflow: hidden; font-size: var(--fs-lg); line-height: 1.25; font-weight: 600; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .td-sheet-meta { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+/* The sheet as it comes in from a card: bars as high as the words that take their place. */
+.td-sheet-title.sk { height: 25px; }
+.td-sheet-meta.sk { height: 20px; }
+.td-sheet-play-sk { flex: 1; height: var(--phone-action); border-radius: var(--radius-control); }
 .td-sheet-d { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--meta); font: inherit; font-size: var(--fs-sm); line-height: 1.45; text-align: left; cursor: pointer; }
 .td-sheet-d span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
 .td-sheet-d[data-open] span { display: block; }
@@ -803,7 +817,7 @@ td.td-tc-lead .kow-check { opacity: 0; transition: opacity var(--dur-fast) var(-
 .td-msearch:disabled { color: var(--faint); cursor: default; }
 .td-msearch svg { width: 16px; height: 16px; }
 /* Under the table: a step to the season before and the season after. */
-.td-season-steps { display: flex; justify-content: space-between; gap: 12px; padding: 16px 0 8px; }
+.td-season-steps { animation: td-count-in var(--dur-slow) var(--ease-out); --reduced-animation: var(--reduced-fade); display: flex; justify-content: space-between; gap: 12px; padding: 16px 0 8px; }
 /* The table leaves room for them, so the chips stay in view at the page's end. They keep the rows' edges. */
 .td-list:has(> .td-season-steps) { --td-steps: 56px; }
 .td:not(.td--phone) .td-season-steps { padding-inline: max(var(--td-row-inset), (100% - var(--title-list-w)) / 2 - 10px); }

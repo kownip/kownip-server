@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookmarkIcon, BookmarkOffIcon, Checkbox, DotsIcon, Menu, SearchIcon, type MenuEntry } from '@kow/shared'
+import { BookmarkIcon, BookmarkOffIcon, Checkbox, DotsIcon, Menu, SearchIcon, useStateChange, type MenuEntry } from '@kow/shared'
 import { ReportProblemDialog } from '../ReportProblemDialog'
 import { isPartial, resumeAt, type Progress } from '../playback'
 import { audioFormat, resolution, subtitleChoices, videoCodecName } from '../specs'
@@ -90,6 +90,18 @@ export function EpisodeTable({ items, marks, onMark, onMarkAll, progress, eyebro
   )
 }
 
+/** The flag of an episode: a click turns it over, and the row is not marked. */
+function MonitorToggle({ label, off, onMonitor }: { label: string; off?: MonitorOff; onMonitor: (monitored: boolean) => void }) {
+  const button = useStateChange<HTMLButtonElement>(!off)
+  return (
+    <button ref={button} type="button" className="td-mon" data-on={off ? undefined : true} aria-pressed={!off} aria-label={`Monitor ${label}`}
+      title={off ? `${OFF_TIP[off]}. Click to monitor.` : 'Monitored. Click to stop.'}
+      onClick={(event) => { event.stopPropagation(); onMonitor(!!off) }} onDoubleClick={(event) => event.stopPropagation()}>
+      {off ? <BookmarkOffIcon /> : <BookmarkIcon filled />}
+    </button>
+  )
+}
+
 function TableRow({ ep, marked, onMark, progress, eyebrow, play, monitor, adminEntries, searching, acq, quality, segments, showSegments, showMonitor, showSearch, onSegments, onMonitor, onSearch, onDelete, onDetails }: {
   ep: EpisodeListItem; marked: boolean; onMark: TableMark; progress?: Progress | null; eyebrow: string; play: Play; monitor?: RowMonitor
   adminEntries: MenuEntry[]; searching: boolean; acq: EpisodeActivity | null; quality?: ReadonlyMap<string, string>
@@ -148,12 +160,7 @@ function TableRow({ ep, marked, onMark, progress, eyebrow, play, monitor, adminE
       {showMonitor && (
         <td className="td-tc-mon">
           {monitor && (
-            // A click turns the episode's flag over; the row is not marked.
-            <button type="button" className="td-mon" data-on={off ? undefined : true} aria-pressed={!off} aria-label={`Monitor ${label}`}
-              title={off ? `${OFF_TIP[off]}. Click to monitor.` : 'Monitored. Click to stop.'}
-              onClick={(event) => { event.stopPropagation(); onMonitor(!!off) }} onDoubleClick={(event) => event.stopPropagation()}>
-              {off ? <BookmarkOffIcon /> : <BookmarkIcon filled />}
-            </button>
+            <MonitorToggle label={label} off={off} onMonitor={onMonitor} />
           )}
         </td>
       )}

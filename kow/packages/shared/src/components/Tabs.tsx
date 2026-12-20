@@ -4,8 +4,9 @@ import { flushSync } from 'react-dom'
 import { reducedMotion } from '../motion/reducedMotion'
 import './Tabs.css'
 
-/** `count`: a number after the label while it is above zero (the open warnings of a page). */
-export interface TabItem { id: string; label: string; icon?: ComponentType<IconProps>; count?: number }
+/** `count`: a number after the label while it is above zero (the open warnings of a page). `invalid`: a field of this tab has an
+    error (`FolderTabs` marks the tab). */
+export interface TabItem { id: string; label: string; icon?: ComponentType<IconProps>; count?: number; invalid?: boolean }
 
 /** How long the bar takes to widen or narrow when tabs come or go. */
 const GLIDE_MS = 560

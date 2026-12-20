@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { PortalMount } from '../testMount'
@@ -82,6 +82,7 @@ test('a signed-in viewer gets the admins-only screen and can sign out', async ()
   renderAt('/admin/dashboard')
   expect(await screen.findByRole('heading', { name: 'Admins only' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sign out' }))
   expect(await screen.findByRole('heading', { name: /^Sign in to/ })).toBeInTheDocument()
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/logout', expect.objectContaining({ method: 'POST' })))
 })

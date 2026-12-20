@@ -3,6 +3,7 @@ import { Menu, type MenuEntry } from './Menu'
 import { Select } from './Fields'
 import { ChevronIcon } from '../icons'
 import { afterTransition } from '../motion/afterTransition'
+import { useStateChange } from '../motion/stateChange'
 import './Hero.css'
 
 export interface HeroProps {
@@ -290,14 +291,19 @@ interface HeroButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
   primary?: boolean
 }
 
+/** The state of a button that turns one over: `aria-pressed`, when it has it. */
+const stateOf = (pressed: ButtonHTMLAttributes<HTMLButtonElement>['aria-pressed']) => (pressed === undefined ? undefined : String(pressed))
+
 /** A hero action with a word on it: 52px tall, radius 14. */
 export function HeroButton({ primary, children, ...rest }: HeroButtonProps) {
-  return <button type="button" className={`btn hero-btn${primary ? ' primary' : ''}`} data-material={primary ? undefined : 'control'} {...rest}>{children}</button>
+  const button = useStateChange<HTMLButtonElement>(stateOf(rest['aria-pressed']))
+  return <button ref={button} type="button" className={`btn hero-btn${primary ? ' primary' : ''}`} data-material={primary ? undefined : 'control'} {...rest}>{children}</button>
 }
 
 /** A hero action that is only an icon, as tall as `HeroButton`. `tip` is read by a page-level tooltip, if it has one. */
 export function HeroIconButton({ label, tip, children, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'aria-label'> & { label: string; tip?: boolean }) {
-  return <button type="button" className="btn hero-btn hero-icon" data-material="control" aria-label={label} data-tip={tip ? label : undefined} {...rest}>{children}</button>
+  const button = useStateChange<HTMLButtonElement>(stateOf(rest['aria-pressed']))
+  return <button ref={button} type="button" className="btn hero-btn hero-icon" data-material="control" aria-label={label} data-tip={tip ? label : undefined} {...rest}>{children}</button>
 }
 
 /** The hero's "more" menu: an icon button that opens a menu. */

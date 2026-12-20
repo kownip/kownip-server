@@ -2,7 +2,7 @@
 // buttons at the right) and the bottom tab bar (Home, Library, Calendar while it is on, and Watch Party while it is on and placed in the bottom bar). More opens from the avatar in the top bar. Home, a title, More and the Shell pages (Library, Search, Preferences) all use it.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { BrowseIcon, CalendarIcon, HomeIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, usePhoneLayout, slideTo, useHideOnScroll, usePressSpring, scrollBehavior } from '@kow/shared'
+import { BrowseIcon, CalendarIcon, HomeIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, scrollBehavior } from '@kow/shared'
 import { useCalendarEnabled } from '../calendar/settings'
 import { useWatchPartyEnabled, useWatchPartyPlace } from '../watch-party/enabled'
 import { useArrival } from '../useArrival'
@@ -76,7 +76,9 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
 
   const go = (to: string) => {
     if (currentTab(to) === current && to === pathname) { scrollToTop(); return }
-    void slideTo(navigate, to, 'fade')
+    // A page with no tab of its own (a title, Search) is at the left of them all.
+    const place = (key: PhoneTab | null) => tabs.findIndex((tab) => tab.key === key)
+    void switchTab(navigate, to, place(currentTab(to)) >= place(current) ? 1 : -1)
   }
 
   // The same bar as the settings pages: the Shell's phone side rail (Shell.css), in a `.ph-rail` box.

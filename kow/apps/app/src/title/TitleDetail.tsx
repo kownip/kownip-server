@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarIcon, CheckIcon, DotsIcon, HeroActions, HeroButton, HeroDivider, HeroIconButton, HeroMenu, PlayIcon, RefreshIcon, useAuth, useOriginName, ViewSwitch, type MenuEntry } from '@kow/shared'
+import { CalendarIcon, WatchedIcon, DotsIcon, HeroActions, HeroButton, HeroDivider, HeroIconButton, HeroMenu, PlayIcon, RefreshIcon, useAuth, useOriginName, ViewSwitch, type MenuEntry } from '@kow/shared'
 import { TopBar } from '../home/page/TopBar'
 import { useHomeScopes } from '../home/homeScopes'
 import { ChromeProvider } from '../home/chrome'
@@ -117,7 +117,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
         <PlayIcon filled /><span className="td-play-label">{label}</span>{title.kind === 'movie' && isPartial(progress) && <span className="td-left">{left(progress)}</span>}
       </HeroButton>
     )}
-    {canToggleWatched && <HeroIconButton label={watchedLabel} tip aria-pressed={watched} onClick={toggleHeroWatched}><CheckIcon /></HeroIconButton>}
+    {canToggleWatched && <HeroIconButton label={watchedLabel} tip aria-pressed={watched} onClick={toggleHeroWatched}><WatchedIcon on={watched} /></HeroIconButton>}
     {calendar && <HeroIconButton label={calendarLabel} tip aria-pressed={calendar.on} onClick={calendar.toggle}><CalendarIcon /></HeroIconButton>}
   </>
   const moreAction = more.length > 0 ? <HeroMenu label="More actions" items={more}><DotsIcon /></HeroMenu> : null
@@ -125,7 +125,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   const fetching = !playable ? filmAcq : null
   const ownActions = (links: MenuEntry[]) => <>
       {playable && itemId && isPartial(progress) && <LabelledAction label="From start" name="Play from beginning" icon={<RefreshIcon />} onClick={() => playFrom(0)} />}
-      {canToggleWatched && <LabelledAction label={setWatchedLabel(watched)} name={watchedLabel} icon={<CheckIcon />} pressed={watched} onClick={toggleHeroWatched} />}
+      {canToggleWatched && <LabelledAction label={setWatchedLabel(watched)} name={watchedLabel} icon={<WatchedIcon on={watched} />} pressed={watched} onClick={toggleHeroWatched} />}
       {calendar && <LabelledAction label="Calendar" name={calendarLabel} icon={<CalendarIcon />} pressed={calendar.on} onClick={calendar.toggle} />}
       {title.kind === 'movie' && <MovieMenus movie={title.movie} fileId={fileId} onFile={setFileId} audio={audio} onAudio={setAudio} subtitle={burn} onSubtitle={setBurn} more={[...links, ...more]} />}
       {title.kind === 'series' && more.length > 0 && <LabelledMenu label="More" menuLabel="More actions" items={more} icon={<DotsIcon />} />}

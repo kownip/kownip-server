@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import type { NavigateFunction } from 'react-router'
 import { reducedMotion } from '../motion/reducedMotion'
+import { SPRING, glide } from '../motion/spring'
 import { tokenMs } from '../motion/time'
 
 /** A move within one area: the page fades out, then the router swaps it and the new page's own fade-in plays. No view
@@ -70,6 +71,29 @@ export async function slideTo(navigate: NavigateFunction, to: string | number, d
   const transition = document.startViewTransition(go)
   endOnInput(transition)
   void transition.finished.finally(() => { delete root.dataset.slide })
+}
+
+/** How far the page of a tab travels as it arrives (px). */
+const TAB_IN = 32
+/** The page between the bars: the Shell's page, or the `main` of a page that has no Shell. */
+const pageArea = () => document.querySelector<HTMLElement>('.canvas > .page') ?? document.querySelector<HTMLElement>('main')
+
+/** Goes to another tab of a phone's bottom bar. The old page fades at once and the new one comes in from the side of its tab: `side` is 1 for
+    a tab at the right of the current one, -1 for one at the left. It is no view transition: the bar stays live, so its glass goes
+    to the new tab at the same time. Under reduced motion it is a fade. */
+export async function switchTab(navigate: NavigateFunction, to: string, side: 1 | -1) {
+  if (reducedMotion()) return slideTo(navigate, to, 'fade')
+  const old = pageArea()
+  const duration = tokenMs('--dur-instant') || 70
+  const easing = getComputedStyle(document.documentElement).getPropertyValue('--ease-soft').trim() || 'ease'
+  const out = typeof old?.animate === 'function'
+    ? old.animate({ opacity: [1, 0] }, { duration, easing, fill: 'forwards' })
+    : undefined
+  await out?.finished.catch(() => undefined)
+  flushSync(() => navigate(to))
+  out?.cancel()
+  const page = pageArea()
+  if (page) glide(page, { from: [side * TAB_IN], spring: SPRING.travel, frame: ([x = 0]) => ({ translate: `${x}px`, opacity: 1 - Math.min(1, Math.abs(x) / TAB_IN) }) })
 }
 
 /** The phone account button opens More as a drawer that comes in from the right, and closes it back out. The whole screen is one snapshot (`data-reveal` names no parts), so this works on phone pages, which have no shell

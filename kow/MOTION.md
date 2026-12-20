@@ -65,8 +65,9 @@ put a Bézier fallback on the line before it.
   wash behind it and keeps its colour.
 - A choice that makes the page render a lot (`ViewSwitch`): show the choice first and tell the page after that frame is
   painted. The glass fades with `opacity` only, so the browser goes on with it while the page renders.
-- The chosen item of a bar (the side rail, tabs, a `Segmented`): each item has its own glass, and it fades in and out with
-  `--dur-base` and `--ease-soft`. No glass moves between items (see PAGES.md). Two are not glass and
+- The chosen item of a bar (the side rail, tabs, a `Segmented` with words): each item has its own glass, and it fades in and out with
+  `--dur-base` and `--ease-soft`. No glass moves between items (see PAGES.md). One glass does: a `Segmented` with icons
+  (the list and table switch) has one glass that jumps on `SPRING.bouncy`. Two are not glass and
   slide on `SPRING.travel`: the line of `LineTabs`, and the open tab of a phone folder (`FolderTabs`).
 - Turning a page of a table (`DataTable`): the new rows slide in from the side the page lies on; the pressed arrow is
   squeezed and its chevron pushed that way, and both spring back (`Pagination.css`).
@@ -92,9 +93,41 @@ layout. Do not write another spring, and do not add a library for one.
 |---|---|---|
 | `travel` | 0.42 s, 0.88 | A thing that makes room for another one (the widgets of the Dashboard), or the mark of the open tab that goes to another (`LineTabs`, `FolderTabs`) |
 | `settle` | 0.36 s, 0.8 | A thing that was let go |
+| `sheet` | 0.45 s, 0.95 | A bottom sheet that comes, goes or is let go. It does not pass its place |
+| `bouncy` | 0.4 s, 0.55 | A small thing that shows a choice: the glass of an icon `Segmented`, the icon of a button that changed its state. It passes its place by about an eighth of the way |
 
 `glide(el, { from, speed, spring, frame })` lets an element glide to its place. To interrupt it, give what `glideAt(el)` says to the
 next `glide`: it goes on from where it is, as fast as it moves. Under reduced motion the element is in its place at once.
+
+## Bottom sheets
+
+`sheetMotion.ts` moves a bottom `Drawer`. A finger can take the sheet at any moment, and it leaves the finger at the finger's speed. The X,
+the backdrop, Escape and Cancel (`DrawerCancel`) slide it out too. The dim of the page is bound to the sheet's place. A sheet under another one
+steps back to 0.94 of its size. The script writes `translate` and `opacity` on the two elements, not a custom property: a custom
+property makes the browser restyle all that is in the sheet on each step.
+
+## Menus and dropdowns
+
+A panel that a button opens has the class `kow-pop` on its glass (`motion/pop.css`), and `usePop` and `growFrom` (`motion/pop.ts`):
+
+- It grows out of the middle of its button, up or down. On a wide window: from 0.95, `--dur-base`, `--ease-out`. At phone width: from 0.85 with
+  `--ease-overshoot`, because the finger hides the button.
+- It goes back in `--dur-fast`. While it goes it takes no press, no key and no focus, and it has no role.
+- They are transitions, so a menu that is closed while it grows turns back from there.
+- The keys open and close it at once. Under reduced motion it only fades.
+- The row under the pointer lights in `--dur-instant`, and the wash fades behind it.
+
+Keep a menu under 300 ms. Do not put the opacity on a parent of the glass: the glass loses its blur.
+
+## A button that changes its state
+
+Set watched, Monitor, Pin and Copy use `useStateChange(state)`: the icon is squeezed and springs back, and new words come up.
+`WatchedIcon` draws one tick, and a second one beside it when the thing is watched. Nothing moves when the button first shows.
+
+## Changing the page with the phone's bottom bar
+
+`switchTab` (`shell/slide.ts`): the page fades out, and the new one glides in 32px from the side on which its tab lies. Under reduced
+motion it only fades.
 
 ## Reduced motion
 

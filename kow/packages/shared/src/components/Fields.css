@@ -31,7 +31,9 @@ textarea.kow-input { display: block; height: auto; min-height: calc(var(--contro
 .kow-segmented-icons input:is(:hover, :checked) + span svg { opacity: 1; }
 .kow-segmented-icons label:active svg { scale: 0.88; }
 .kow-segmented-icons input:checked + span { color: var(--text); }
-.kow-segmented-icons label::before { border-radius: var(--radius-item); background: color-mix(in srgb, var(--text) 16%, transparent); }
+/* One glass for all the options, the size of one: it goes to the chosen one with a bounce (Fields.tsx). */
+.kow-segmented-icons label::before { content: none; }
+.kow-segmented-glass { position: absolute; top: 3px; left: 3px; width: 38px; height: 38px; border: 1px solid var(--mat-control-edge); border-radius: var(--radius-item); background: color-mix(in srgb, var(--text) 16%, transparent); box-shadow: inset 0 1px 0 var(--mat-control-edge); pointer-events: none; }
 
 .kow-switch { display: inline-flex; align-items: center; gap: 10px; height: var(--control-height); padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; text-align: start; font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
 .kow-switch:hover:not(:disabled) { color: var(--text); }

@@ -1,11 +1,48 @@
 import { useId, useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { CheckboxMarkIcon, ChevronIcon } from '../icons'
 import { Menu, type MenuEntry } from './Menu'
+import { SPRING, glide, glideAt } from '../motion/spring'
 import './Fields.css'
 
 /** A text or number field at the control height. Label it with `aria-label` or an outer label. */
 export function TextInput({ className, ...rest }: ComponentProps<'input'>) {
   return <input className={['kow-input', className].filter(Boolean).join(' ')} {...rest} />
+}
+
+/** How far (percent of its width) the glass may pass the end of the track: the track's padding. What is more is a squeeze. */
+const WALL = 5
+/** How much longer the glass gets at full speed, and the speed (percent of its width per second) that does it. */
+const STRETCH = 0.32
+const FULL_SPEED = 900
+
+/** The look of the glass on its way to option `at` of `count`: `x` is how far it is from there and `v` its speed, in percent of its
+    width. It is longer and lower while it is fast, and it is squeezed against the end of the track that it runs into. */
+export function glassFrame(at: number, count: number, x: number, v: number): { translate: string; scale: string } {
+  const last = (count - 1) * 100
+  const place = at * 100 + x
+  const shown = Math.min(last + WALL, Math.max(-WALL, place))
+  // What the wall takes goes off the length, and the side at the wall stays there.
+  const squeeze = Math.min(30, Math.abs(place - shown) * 1.6)
+  const stretch = STRETCH * Math.min(1, Math.abs(v) / FULL_SPEED) * (squeeze ? 0 : 1)
+  const long = 1 + stretch - squeeze / 100
+  const middle = shown + (Math.sign(place - shown) * squeeze) / 2
+  return { translate: `${middle}%`, scale: `${long} ${1 - stretch * 0.45 + squeeze / 250}` }
+}
+
+/** The glass of an icon `Segmented` goes to the option that was chosen on the `bouncy` spring. It moves by `translate` and `scale`
+    only, so the browser goes on with it while the page renders the other view (ViewSwitch). */
+function useBouncyGlass(at: number, count: number) {
+  const glass = useRef<HTMLElement>(null)
+  const shown = useRef(at)
+  useLayoutEffect(() => {
+    const before = shown.current
+    shown.current = at
+    const el = glass.current
+    if (!el || before < 0 || before === at) return
+    const { from: [off = 0], speed } = glideAt(el, 1)
+    glide(el, { from: [(before - at) * 100 + off], speed, spring: SPRING.bouncy, frame: ([x = 0], [v = 0]) => glassFrame(at, count, x, v) })
+  }, [at, count])
+  return glass
 }
 
 /** A short set of exclusive choices drawn as one glass capsule, in which the chosen one is lit. It is a
@@ -28,8 +65,11 @@ export function Segmented({
   onChange: (value: string) => void
 }) {
   const name = useId()
+  const at = options.indexOf(value)
+  const glass = useBouncyGlass(at, options.length)
   return (
     <div className={icons ? 'kow-segmented kow-segmented-icons' : 'kow-segmented'} role="radiogroup" aria-label={label} data-material="control" data-disabled={disabled || undefined}>
+      {icons && at >= 0 && <i ref={glass} className="kow-segmented-glass" aria-hidden="true" style={{ translate: `${at * 100}%` }} />}
       {options.map((option) => {
         const text = labels?.[option] ?? option
         return (

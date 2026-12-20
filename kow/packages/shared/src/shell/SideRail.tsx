@@ -7,7 +7,7 @@ import { CollapseIcon } from '../icons/CollapseIcon'
 import { MoreIcon } from '../icons/MoreIcon'
 import { usePressSpring } from '../motion/press'
 import { reducedMotion, scrollBehavior } from '../motion/reducedMotion'
-import { slideTo } from './slide'
+import { slideTo, switchTab } from './slide'
 import { type ShellItem, type ShellProps, visibleRailLinks } from './railTypes'
 
 /** The link that has the glass (Shell.css): a page in a destination's own list, not the destination itself, which keeps only its colour.
@@ -295,7 +295,12 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
                     }
                     if (event.metaKey || event.ctrlKey || event.shiftKey) return
                     event.preventDefault()
-                    if (item.onSelect) item.onSelect(); else void slideTo(navigate, item.to, 'fade')
+                    if (item.onSelect) item.onSelect()
+                    else if (phone) {
+                      const tabs = [...(nav.current?.querySelectorAll<HTMLElement>('.side-rail-list a[data-to]') ?? [])]
+                      const here = tabs.findIndex((tab) => tab.getAttribute('aria-current') === 'page')
+                      void switchTab(navigate, item.to, tabs.indexOf(event.currentTarget) >= here ? 1 : -1)
+                    } else void slideTo(navigate, item.to, 'fade')
                   }}
                 >
                   {item.icon}
