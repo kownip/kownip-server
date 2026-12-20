@@ -53,8 +53,9 @@ interface DrawerProps {
   /** Bottom sheet. False: a press on the X, the backdrop or Escape calls `onClose` at once, and the caller supplies the motion (a title
       that shrinks back into its card). Otherwise the sheet slides out first. */
   exit?: boolean
-  /** Bottom sheet. Called once it has come in and stands in its place. */
-  onEntered?: () => void
+  /** Bottom sheet. Called with true when it stands in its place with no finger on it, and with false when that ends: another sheet can
+      take its place only while it rests. */
+  onRest?: (resting: boolean) => void
   /** The panel and its backdrop fade in, and fade out before `onClose` is called. Only for a caller whose `onClose`
       always closes: one that refuses (it asks about unsaved changes) would leave the panel invisible. */
   fade?: boolean
@@ -65,13 +66,13 @@ interface DrawerProps {
 /** A glass panel on the right, or with `variant="modal"` a wide one in the middle. It is a native modal dialog: the page
     behind is inert and focus stays inside. Escape and the backdrop close it; focus goes in on open and back to whatever
     opened it on close. */
-export function Drawer({ title, onClose: onClosed, canClose, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', enter = true, exit = true, onEntered, fade = false, bodyRef }: DrawerProps) {
+export function Drawer({ title, onClose: onClosed, canClose, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', enter = true, exit = true, onRest, fade = false, bodyRef }: DrawerProps) {
   const panel = useRef<HTMLDivElement>(null)
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const [leaving, setLeaving] = useState(false)
   const bottom = variant === 'bottom'
   const root = useOverlayRoot()
-  const sheet = useSheet(panel, onClosed, canClose, bottom, root, enter, onEntered)
+  const sheet = useSheet(panel, onClosed, canClose, bottom, root, enter, onRest)
   const onClose = () => {
     if (canClose?.() === false) return
     if (fade) setLeaving(true)
@@ -187,18 +188,17 @@ const damped = (dy: number) => (dy > 0 ? dy : dy / 4)
 /** The bottom sheet's movement: it comes in, follows a finger down (an upward pull is damped), and slides out. A release past 30% of its
     height or on a fast flick slides it out at the finger's speed and closes it, otherwise it springs back. A finger can take it in the
     middle of a movement. Under reduced motion it does not slide. `leave` is the way out for the X, the backdrop and Escape. */
-function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, canClose: (() => boolean) | undefined, on: boolean, root: HTMLElement, enter: boolean, onEntered?: () => void): { leave: () => void } {
+function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, canClose: (() => boolean) | undefined, on: boolean, root: HTMLElement, enter: boolean, onRest?: (resting: boolean) => void): { leave: () => void } {
   const latest = useRef({ onClose, canClose })
   useEffect(() => { latest.current = { onClose, canClose } })
   const out = useRef<() => void>(undefined)
   const comeIn = useEffectEvent(() => enter)
-  const entered = useEffectEvent(() => onEntered?.())
+  const rested = useEffectEvent((resting: boolean) => onRest?.(resting))
   useLayoutEffect(() => {
     const el = panel.current
     if (!el || !on) return
     const sheet = sheetMotion(el, el.parentElement?.querySelector<HTMLElement>(':scope > .drawer-backdrop') ?? null)
     let live = true
-    if (comeIn()) void sheet.enter().then(() => { if (live) entered() }, () => undefined)
     let start: { y: number; grab: boolean; top: number; from: number } | null = null
     let taking: boolean | null = null
     let last = { y: 0, t: 0 }
@@ -206,11 +206,24 @@ function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, 
     let leaving = false
     let cancelSwallow = () => {}
     let cancelLeave = () => {}
+    let gone = new AbortController()
+    let standing = false
+    let resting = false
+    const tellRest = () => {
+      const now = standing && !start && !leaving
+      if (now === resting) return
+      resting = now
+      rested(now)
+    }
+    /** It stands once this movement to its place ends. One that is stopped (a finger takes hold) fails. */
+    const arrives = (movement: Promise<unknown>) => { void movement.then(() => { if (live) { standing = true; tellRest() } }, () => undefined) }
+    arrives(comeIn() ? sheet.enter() : Promise.resolve())
     const body = () => el.querySelector<HTMLElement>('.drawer-body')
     const percent = (px: number) => (px / (el.offsetHeight || 1)) * 100
     const leave = (speed = 0) => {
       if (leaving) return
       leaving = true
+      tellRest()
       el.setAttribute('data-closing', '')
       cancelLeave = sheet.leave(speed, () => latest.current.onClose())
     }
@@ -218,6 +231,7 @@ function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, 
     const begin = (y: number, target: EventTarget | null, t: number) => {
       if (leaving) return
       start = { y, grab: target instanceof Element && !!target.closest('.drawer-grab, .drawer-head, [data-drawer-grab]'), top: body()?.scrollTop ?? 0, from: 0 }
+      tellRest()
       taking = null
       last = { y, t }
       v = 0
@@ -231,6 +245,7 @@ function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, 
         if (taking) {
           // From here, so the sheet does not jump by the slop.
           start.y = y
+          standing = false
           start.from = sheet.hold()
           el.setAttribute('data-dragging', '')
         }
@@ -246,17 +261,31 @@ function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, 
       const took = taking
       start = null
       taking = null
-      if (!s || !took) return
+      if (!s || !took) return tellRest()
       cancelSwallow = swallowNextClick(el)
       el.removeAttribute('data-dragging')
       const still = t - last.t > 80
       const speed = still ? 0 : v
       const dy = y - s.y + (s.from / 100) * el.offsetHeight
-      if (cancelled || !sheetCloses(dy, el.offsetHeight, speed) || latest.current.canClose?.() === false) sheet.settle(percent(speed * 1000))
+      if (cancelled || !sheetCloses(dy, el.offsetHeight, speed) || latest.current.canClose?.() === false) arrives(sheet.settle(percent(speed * 1000)))
       else leave(percent(speed * 1000))
     }
     // Touch: native listeners, so a drag the sheet takes can stop the body from scrolling (preventDefault).
-    const touchStart = (e: TouchEvent) => { if (e.touches.length === 1) begin(e.touches[0]!.clientY, e.target, e.timeStamp); else start = null }
+    const touchStart = (e: TouchEvent) => {
+      // A second finger ends the drag: the sheet goes back to its place.
+      if (e.touches.length !== 1) return end(last.y, e.timeStamp, true)
+      begin(e.touches[0]!.clientY, e.target, e.timeStamp)
+      // The events of a touch go to the element it began on, also after that one left the page (a skeleton whose data came), and then
+      // they do not pass the sheet.
+      const on = e.target
+      gone.abort()
+      gone = new AbortController()
+      const { signal } = gone
+      const ifGone = (act: (event: TouchEvent) => void) => (event: Event) => { if (!(on instanceof Node && el.contains(on))) act(event as TouchEvent) }
+      on?.addEventListener('touchmove', ifGone(touchMove), { passive: false, signal })
+      on?.addEventListener('touchend', ifGone(touchEnd), { signal })
+      on?.addEventListener('touchcancel', ifGone(touchEnd), { signal })
+    }
     const touchMove = (e: TouchEvent) => { const p = e.touches[0]; if (p && move(p.clientY, e.timeStamp) && e.cancelable) e.preventDefault() }
     const touchEnd = (e: TouchEvent) => { const p = e.changedTouches[0]; end(p?.clientY ?? last.y, e.timeStamp, e.type === 'touchcancel') }
     // A mouse drags by the grab bar only.
@@ -284,6 +313,7 @@ function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, 
       el.removeEventListener('pointermove', pmove)
       el.removeEventListener('pointerup', up)
       el.removeEventListener('pointercancel', up)
+      gone.abort()
       cancelSwallow()
       cancelLeave()
       live = false

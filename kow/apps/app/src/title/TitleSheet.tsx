@@ -5,7 +5,7 @@ import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Drawer } from '@kow/shared'
 import { TitlePage } from './TitlePages'
-import { AskedEpisodeContext } from './askedEpisode'
+import { AskedEpisodeContext, type AskedEpisode } from './askedEpisode'
 import { useEpisode } from './detail/hooks'
 import { EpisodeSheetOpening } from './detail/PhoneEpisode'
 import { arrivedByCard, titlePeek } from './transition'
@@ -25,16 +25,18 @@ export function TitleSheet({ onClose }: { onClose: () => void }) {
   const name = res.data ? (res.data.kind === 'movie' ? res.data.movie.title : res.data.series.title) : 'Title'
   // A Continue watching card: the episode's drawer is the one that comes in, and the title's is put in place under it.
   const [asked] = useState(() => { const seen = titlePeek(id); return seen?.episode ? seen : undefined })
-  const [step, setStep] = useState<'rising' | 'inPlace' | 'done'>(asked ? 'rising' : 'done')
+  const [first, setFirst] = useState<AskedEpisode['first'] | 'done'>(asked ? 'busy' : 'done')
+  // Once the episode's drawer covers the title's, that one stays seen: it shows behind a drag.
+  const [covered, setCovered] = useState(false)
   const lost = useEpisode(asked?.episode, !!asked).isError || res.isError
-  const opening = asked && step !== 'done' && !lost
-  const inPlace = step === 'inPlace'
-  const episode = useMemo(() => (opening ? { inPlace, done: () => setStep('done') } : null), [opening, inPlace])
+  const opening = asked && (first === 'busy' || first === 'ready') && !lost
+  const state = opening || first === 'closed' ? first : undefined
+  const episode = useMemo(() => (state ? { first: state, done: () => setFirst('done') } : null), [state])
   // A card that grows into the sheet's picture is the motion: the sheet does not slide in as well.
   return (
-    <Drawer variant="bottom" head="float" enter={!asked && !arrivedByCard()} exit={!!asked} title={name} onClose={onClose} className={`td-sheet-page${opening && !inPlace ? ' td-sheet-page--under' : ''}`}>
+    <Drawer variant="bottom" head="float" enter={!asked && !arrivedByCard()} exit={!!asked} title={name} onClose={onClose} className={`td-sheet-page${opening && !covered ? ' td-sheet-page--under' : ''}`}>
       <InSheet.Provider value={true}><AskedEpisodeContext value={episode}><TitlePage /></AskedEpisodeContext></InSheet.Provider>
-      {opening && <EpisodeSheetOpening peek={asked} onEntered={() => setStep((now) => (now === 'rising' ? 'inPlace' : now))} onClose={() => setStep('done')} />}
+      {opening && <EpisodeSheetOpening peek={asked} onRest={(resting) => { setFirst(resting ? 'ready' : 'busy'); if (resting) setCovered(true) }} onClose={() => setFirst('closed')} />}
       {__BUG_REPORTS__ && BugButton && <Suspense><BugButton inSheet /></Suspense>}
     </Drawer>
   )

@@ -4,12 +4,13 @@
 import { createContext, useContext } from 'react'
 
 export interface AskedEpisode {
-  /** The first drawer has come in: another one can take its place without a jump. */
-  inPlace: boolean
-  /** The first drawer goes: the list shows the episode now, or it cannot. */
+  /** "busy": the first drawer moves, or a finger is on it. "ready": it stands in its place, so another one can take that place without a
+      jump. "closed": the person closed it, and the list does not show the episode. */
+  first: 'busy' | 'ready' | 'closed'
+  /** The list shows the episode now, or it cannot: the first drawer goes. */
   done: () => void
 }
 
-/** Null where no card asked for an episode, and after the list took it over or the person closed it. */
+/** Null where no card asked for an episode, and after the list took it over. */
 export const AskedEpisodeContext = createContext<AskedEpisode | null>(null)
 export const useAskedEpisode = () => useContext(AskedEpisodeContext)

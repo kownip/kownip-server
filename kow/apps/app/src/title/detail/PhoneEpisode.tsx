@@ -78,9 +78,9 @@ export function PhoneEpisodeRow({ ep, progress, onOpen, monitor, swipes = {}, ha
 
 /** An episode's sheet as it comes in from a card, with what the card shows: the still, the place and the show. The rest is a skeleton,
     and `EpisodeSheet` takes its place. */
-export function EpisodeSheetOpening({ peek, onEntered, onClose }: { peek: Peek; onEntered: () => void; onClose: () => void }) {
+export function EpisodeSheetOpening({ peek, onRest, onClose }: { peek: Peek; onRest: (resting: boolean) => void; onClose: () => void }) {
   return (
-    <Drawer variant="bottom" head="float" title={`${peek.title} ${peek.place ?? ''}`.trim()} onEntered={onEntered} onClose={onClose} className="td-sheet">
+    <Drawer variant="bottom" head="float" title={`${peek.title} ${peek.place ?? ''}`.trim()} onRest={onRest} onClose={onClose} className="td-sheet">
       <div className="td-sheet-hero" data-drawer-grab>
         <div className="td-sheet-still" aria-hidden="true" style={{ background: art(peek.episode!, peek.poster) }} />
         <div className="td-sheet-copy">

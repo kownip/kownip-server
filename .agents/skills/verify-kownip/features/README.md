@@ -58,6 +58,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | Player quality names (4K, Original tag) and PGS subtitles drawn in the browser | [player-quality-pgs.md](./player-quality-pgs.md) | `player-quality-pgs` | passes (2026-12-17) |
 | Player debug info: the Other settings tab and the panel, desktop and phone | [player-debug-info.md](./player-debug-info.md) | `player-debug-info`, and `player-debug-info --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-17, after `Direct stream` was allowed) |
 | One place for an account in a Watch Party room: three pages of one person | [party-one-place.md](./party-one-place.md) | `party-one-place`, after `launch --fresh` | passes (2026-12-19) |
+| A swipe down on the drawer of a Continue watching card, at any moment | [episode-drawer-swipe.md](./episode-drawer-swipe.md) | `episode-drawer-swipe` | passes (2026-12-20) |
 | Page tabs of Requests, Downloads and Jobs on a phone (line tabs) | (in the journey) | `section-nav --phone` | passes (2026-12-19) |
 | Folder tabs of Preferences, Player on a phone | (in the journey) | `folder-tabs --phone` | passes (2026-12-19) |
 | Settings pages at ultrawide, desktop and phone: layout, width, no errors | [settings-pages.md](./settings-pages.md) | `settings-pages` | passes (2026-12-17, after the page cap was scaled by the page zoom) |

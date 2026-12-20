@@ -294,11 +294,12 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   }, [fillViewport, phone])
 
   // The sheet a card asked for came in before the list had its episode (askedEpisode.ts). The list takes it over once that one
-  // stands in its place; both change in one paint. An episode that the list does not have is not shown.
+  // stands in its place with no finger on it; both change in one paint. An episode that the list does not have is not shown, nor one whose
+  // drawer the person closed before.
   const asked = useAskedEpisode()
-  const found = typeof sheet === 'string' && settled && focus?.id === sheet ? focused : undefined
-  const askedNow = !asked || asked.inPlace ? found : undefined
-  const missing = typeof sheet === 'string' && settled && focus?.id === sheet && !focused
+  const awaited = typeof sheet === 'string' && settled && focus?.id === sheet && (!asked || asked.first === 'ready')
+  const askedNow = awaited ? focused : undefined
+  const missing = awaited && !focused
   const takeOver = !!askedNow || missing
   useLayoutEffect(() => { if (takeOver) asked?.done() }, [takeOver, asked])
 

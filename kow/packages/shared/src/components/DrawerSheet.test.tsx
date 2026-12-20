@@ -37,10 +37,11 @@ function heldAnimations() {
   Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: () => {
     let finish!: () => void
     const finished = new Promise<void>((resolve) => { finish = resolve })
-    made.push({ finish })
-    return { finished, currentTime: 0, cancel: () => undefined }
+    const animation = { finished, currentTime: 0, cancel: () => undefined, onfinish: undefined as (() => void) | undefined }
+    made.push({ finish: () => { animation.onfinish?.(); finish() } })
+    return animation
   } })
-  return { finishAll: async () => { made.splice(0).forEach((m) => m.finish()); await Promise.resolve(); await Promise.resolve() } }
+  return { finishAll: async () => { made.splice(0).forEach((m) => m.finish()); await new Promise((r) => setTimeout(r)) } }
 }
 afterEach(() => { Reflect.deleteProperty(HTMLElement.prototype, 'animate') })
 
@@ -74,6 +75,63 @@ test('a sheet removed while it slides out does not call onClose', async () => {
   dragClosed(document.querySelector<HTMLElement>('.drawer-bottom')!)
   unmount()
   await finishAll()
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+test('a sheet says when it rests: in its place, with no finger on it, and not on its way out', async () => {
+  const { finishAll } = heldAnimations()
+  const onRest = vi.fn()
+  render(<Drawer variant="bottom" title="Pilot" onRest={onRest} onClose={() => undefined}><p>Body</p></Drawer>)
+  const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
+  const grab = panel.querySelector('.drawer-grab')!
+  const said = () => { const calls = onRest.mock.calls.map(([resting]) => resting as boolean); onRest.mockClear(); return calls }
+  expect(said()).toEqual([]) // it comes in
+  await finishAll()
+  expect(said()).toEqual([true])
+  fireEvent.touchStart(grab, { touches: [{ clientY: 100 }] })
+  expect(said()).toEqual([false])
+  fireEvent.touchEnd(grab, { changedTouches: [{ clientY: 100 }] })
+  expect(said()).toEqual([true]) // a tap
+  Object.defineProperty(panel, 'offsetHeight', { value: 400 })
+  fireEvent.touchStart(grab, { touches: [{ clientY: 100 }] })
+  fireEvent.touchMove(grab, { touches: [{ clientY: 110 }] })
+  fireEvent.touchMove(grab, { touches: [{ clientY: 118 }] })
+  fireEvent.touchEnd(grab, { changedTouches: [{ clientY: 118 }] })
+  expect(said()).toEqual([false]) // it springs back
+  await finishAll()
+  expect(said()).toEqual([true])
+  dragClosed(panel)
+  await finishAll()
+  expect(said()).toEqual([false])
+})
+
+test('a drag goes on when what is under the finger leaves the page', async () => {
+  const onClose = vi.fn()
+  const { rerender } = render(<Drawer variant="bottom" title="Pilot" onClose={onClose}><p key="bar" data-testid="bar">Loading</p></Drawer>)
+  const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
+  Object.defineProperty(panel, 'offsetHeight', { value: 400 })
+  const bar = screen.getByTestId('bar')
+  fireEvent.touchStart(bar, { touches: [{ clientY: 100 }] })
+  fireEvent.touchMove(bar, { touches: [{ clientY: 110 }] })
+  rerender(<Drawer variant="bottom" title="Pilot" onClose={onClose}><p key="text">Text</p></Drawer>)
+  fireEvent.touchMove(bar, { touches: [{ clientY: 310 }] })
+  expect(panel.style.translate).toBe('0 50%')
+  fireEvent.touchEnd(bar, { changedTouches: [{ clientY: 310 }] })
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+})
+
+test('a second finger in a drag sends the sheet back to its place', () => {
+  const onClose = vi.fn()
+  render(<Drawer variant="bottom" title="Pilot" onClose={onClose}><p>Body</p></Drawer>)
+  const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
+  Object.defineProperty(panel, 'offsetHeight', { value: 400 })
+  const grab = panel.querySelector('.drawer-grab')!
+  fireEvent.touchStart(grab, { touches: [{ clientY: 100 }] })
+  fireEvent.touchMove(grab, { touches: [{ clientY: 110 }] })
+  fireEvent.touchMove(grab, { touches: [{ clientY: 310 }] })
+  fireEvent.touchStart(grab, { touches: [{ clientY: 310 }, { clientY: 200 }] })
+  expect(panel.style.translate).toBe('')
+  expect(panel).not.toHaveAttribute('data-dragging')
   expect(onClose).not.toHaveBeenCalled()
 })
 
