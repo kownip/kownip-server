@@ -7,11 +7,11 @@ description: "Formally verify kownip Watch Party room state logic (multi-user me
 
 This skill verifies the concurrent and state-machine invariants of kownip Watch Party rooms across the Rust room state machine (`moss`) and the TypeScript playback driver/controller (`kow`) using bounded TLA+ models checked by TLC.
 
-**Sync commit:** `8052f431` (#51), plus two renames that changed names only: Lounge to Watch Together (`3fffbea0`, #54), then Watch Together to Watch Party. The old sync commit `ef302aec` was on a branch that was squash-merged, so it is on no branch now. The models also describe the uncommitted change "one place for an account" (branch `moss/party-one-place`): after its commit, put that SHA here.
+**Sync commit:** `b0e57f84` (branch `moss/party-one-place`, "one place for an account"), on top of `8052f431` (#51) and two renames that changed names only: Lounge to Watch Together (`3fffbea0`, #54), then Watch Together to Watch Party. The old sync commit `ef302aec` was on a branch that was squash-merged, so it is on no branch now.
 
 ## When this skill applies
 
-Run `git diff --name-only 8052f431..HEAD` (and `git status --short` for uncommitted edits). If any file in the **Coverage record** below changed, follow this skill before calling the change done.
+Run `git diff --name-only b0e57f84..HEAD` (and `git status --short` for uncommitted edits). If any file in the **Coverage record** below changed, follow this skill before calling the change done.
 
 ## Coverage record
 
