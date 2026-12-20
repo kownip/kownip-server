@@ -1,0 +1,6 @@
+/* WatchedIcon.tsx: one tick stands in the middle of the box, two fill it. */
+.kow-watched-first { transform: translateX(3.1px); transition: transform var(--dur-slow) var(--ease-overshoot); }
+[data-watched="true"] > .kow-watched-first { transform: none; }
+/* Drawn from its short leg up. The opacity hides the dot that a round cap leaves at the start of a line with no length. */
+.kow-watched-second { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset var(--dur-base) var(--ease-soft), opacity var(--dur-fast) var(--ease-soft); }
+[data-watched="true"] > .kow-watched-second { stroke-dashoffset: 0; opacity: 1; transition-duration: var(--dur-slow), var(--dur-fast); transition-delay: var(--dur-instant); }

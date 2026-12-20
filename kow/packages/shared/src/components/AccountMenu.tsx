@@ -28,10 +28,10 @@ export function AccountMenu({ navigate, onSettings, keyboardNavigation }: { navi
     { label: ACCOUNT_ITEMS.preferences.label, icon: ACCOUNT_ITEMS.preferences.icon, shortcut: ',', onSelect: () => navigate(ACCOUNT_ITEMS.preferences.to) },
     ...(onSettings ? ['separator' as const, { ...ACCOUNT_ITEMS.settings, shortcut: '.', onSelect: onSettings }] : []),
     'separator',
-    // Stays open while it signs out, so the entry can say so.
-    { ...ACCOUNT_ITEMS.signOut, key: 'sign-out', label: leave.label, disabled: leave.busy, keepOpen: true, onSelect: leave.signOut },
+    { ...ACCOUNT_ITEMS.signOut, key: 'sign-out', label: leave.label, disabled: leave.busy, onSelect: leave.signOut },
   ]
   return (
+    <>
     <Menu
       label="Account"
       navigationHint={navigationHint}
@@ -56,5 +56,7 @@ export function AccountMenu({ navigate, onSettings, keyboardNavigation }: { navi
       <span className="account-name">{name.split(/\s+/)[0]}</span>
       <ChevronIcon className="account-chev" aria-hidden="true" />
     </Menu>
+    {leave.dialog}
+    </>
   )
 }

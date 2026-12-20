@@ -1,4 +1,4 @@
-import type { ElementType, HTMLAttributes, ReactNode } from 'react'
+import type { ElementType, HTMLAttributes, ReactNode, Ref } from 'react'
 import type { GlassRole } from '../materials/materials'
 import './Glass.css'
 
@@ -7,6 +7,7 @@ export interface GlassProps extends Omit<HTMLAttributes<HTMLElement>, 'role'> {
   as?: ElementType
   /** The chrome material role: `bar`, `side rail`, `menu`, `sheet`, `toast`, `tip` or `control`. Defaults to `menu`. */
   role?: GlassRole
+  ref?: Ref<HTMLElement>
   children?: ReactNode
 }
 

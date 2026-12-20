@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
-import { ErrorPanel, InfoIcon, PinIcon, SkeletonBar, Surface } from '@kow/shared'
+import { ErrorPanel, InfoIcon, PinIcon, SkeletonBar, Surface, useStateChange } from '@kow/shared'
 import { Link as RouterLink } from 'react-router'
 import { AppLink } from '../../router'
 import { useDetailLinks } from './detailContext'
@@ -28,8 +28,10 @@ function PinButton({ id }: { id: PinId }) {
   const { has, toggle } = usePins()
   const pinned = has(id)
   const title = PIN_CARDS[id].title
+  const button = useStateChange<HTMLButtonElement>(pinned)
   return (
     <button
+      ref={button}
       type="button"
       className="icon-btn ins-pin"
       aria-pressed={pinned}

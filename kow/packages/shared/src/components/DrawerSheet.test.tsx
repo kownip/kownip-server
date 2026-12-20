@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { Drawer, sheetCloses } from './Drawer'
+import { Drawer, DrawerCancel, sheetCloses } from './Drawer'
 
 afterEach(cleanup)
 
@@ -26,48 +26,81 @@ test('a touch drag past the threshold closes the sheet; a short one springs back
   }
   drag(10) // too short for a flick or the threshold (jsdom gives the events no real time stamps)
   expect(onClose).not.toHaveBeenCalled()
-  expect(panel.style.getPropertyValue('--sheet-drag')).toBe('')
-  drag(200)
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalled()) // no transition here, so it closes at once
+  expect(panel.style.translate).toBe('')
+  drag(300) // the sheet moves from the first step it takes: 150 of its 400px
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalled()) // nothing moves in jsdom, so it closes at once
 })
 
-/** Drags the sheet far enough to close it. jsdom has no style sheet, so the sheet gets its closing transition here. */
+/** jsdom has no Web Animations: these stand still until `finish`. */
+function heldAnimations() {
+  const made: { finish: () => void }[] = []
+  Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: () => {
+    let finish!: () => void
+    const finished = new Promise<void>((resolve) => { finish = resolve })
+    made.push({ finish })
+    return { finished, currentTime: 0, cancel: () => undefined }
+  } })
+  return { finishAll: async () => { made.splice(0).forEach((m) => m.finish()); await Promise.resolve(); await Promise.resolve() } }
+}
+afterEach(() => { Reflect.deleteProperty(HTMLElement.prototype, 'animate') })
+
+/** Drags the sheet far enough to close it. */
 function dragClosed(panel: HTMLElement) {
   Object.defineProperty(panel, 'offsetHeight', { value: 400 })
-  vi.spyOn(window, 'getComputedStyle').mockImplementation(() => ({ transitionProperty: 'transform', transitionDuration: '0.22s', transitionDelay: '0s' }) as CSSStyleDeclaration)
   const grab = panel.querySelector('.drawer-grab')!
   fireEvent.touchStart(grab, { touches: [{ clientY: 100 }] })
-  fireEvent.touchMove(grab, { touches: [{ clientY: 300 }] })
-  fireEvent.touchEnd(grab, { changedTouches: [{ clientY: 300 }] })
+  fireEvent.touchMove(grab, { touches: [{ clientY: 110 }] })
+  fireEvent.touchMove(grab, { touches: [{ clientY: 310 }] })
+  fireEvent.touchEnd(grab, { changedTouches: [{ clientY: 310 }] })
 }
 
-test('a sheet dragged closed slides out first, and the drag does not press what is under the finger', () => {
-  vi.useFakeTimers()
+test('a sheet dragged closed slides out first, and the drag does not press what is under the finger', async () => {
+  const { finishAll } = heldAnimations()
   const onClose = vi.fn()
   const press = vi.fn()
   render(<Drawer variant="bottom" title="Pilot" onClose={onClose}><button type="button" onClick={press}>Play</button></Drawer>)
-  const play = screen.getByRole('button', { name: 'Play' })
   dragClosed(document.querySelector<HTMLElement>('.drawer-bottom')!)
-  fireEvent.click(play)
+  fireEvent.click(screen.getByRole('button', { name: 'Play' }))
   expect(press).not.toHaveBeenCalled()
-  vi.advanceTimersByTime(200)
   expect(onClose).not.toHaveBeenCalled()
-  vi.advanceTimersByTime(100)
+  await finishAll()
   expect(onClose).toHaveBeenCalledTimes(1)
-  vi.restoreAllMocks()
-  vi.useRealTimers()
 })
 
-test('a sheet removed while it slides out does not call onClose', () => {
-  vi.useFakeTimers()
+test('a sheet removed while it slides out does not call onClose', async () => {
+  const { finishAll } = heldAnimations()
   const onClose = vi.fn()
   const { unmount } = render(<Drawer variant="bottom" title="Pilot" onClose={onClose}><p>Body</p></Drawer>)
   dragClosed(document.querySelector<HTMLElement>('.drawer-bottom')!)
   unmount()
-  vi.advanceTimersByTime(1000)
+  await finishAll()
   expect(onClose).not.toHaveBeenCalled()
-  vi.restoreAllMocks()
-  vi.useRealTimers()
+})
+
+test('the X and Cancel slide the sheet out, and close it once', async () => {
+  const { finishAll } = heldAnimations()
+  const onClose = vi.fn()
+  render(<Drawer variant="bottom" title="Pilot" onClose={onClose} footer={<DrawerCancel />}><p>Body</p></Drawer>)
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(onClose).not.toHaveBeenCalled()
+  await finishAll()
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
+
+test('a sheet whose caller refuses stays in its place, after the X and after a drag', async () => {
+  const { finishAll } = heldAnimations()
+  const onClose = vi.fn()
+  const canClose = vi.fn(() => false)
+  render(<Drawer variant="bottom" title="Pilot" onClose={onClose} canClose={canClose}><p>Body</p></Drawer>)
+  const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  dragClosed(panel)
+  await finishAll()
+  expect(canClose).toHaveBeenCalledTimes(2)
+  expect(onClose).not.toHaveBeenCalled()
+  expect(panel.style.translate).toBe('')
+  expect(panel).not.toHaveAttribute('data-closing')
 })
 
 test.each([

@@ -1,5 +1,5 @@
-import { cloneElement, useEffect, useId, useRef, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
-import { BackIcon, Collapse, FoldToggle, Switch } from '@kow/shared'
+import { cloneElement, useContext, useEffect, useId, useRef, type ComponentType, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { BackIcon, Collapse, FolderLabels, FolderTabs, FoldToggle, Switch, folderFits, tabPanelId, usePhoneLayout, type IconProps } from '@kow/shared'
 import './ModalForm.css'
 
 /** The layout of a form in a centred dialog (Drawer variant="modal"): titled groups of fields, labels above the
@@ -19,6 +19,8 @@ export function FormGroup({ title, lead, error, fold, columns = 2, children }: {
   children: ReactNode
 }) {
   const titleId = useId()
+  // Under a folder tab with the same name, the title is for screen readers only.
+  const inTab = useContext(FolderLabels).includes(title)
   const body = (
     <div className="mform-body">
       {lead && <p className="mform-lead">{lead}</p>}
@@ -29,7 +31,7 @@ export function FormGroup({ title, lead, error, fold, columns = 2, children }: {
   if (!fold) {
     return (
       <div role="group" aria-labelledby={titleId} className="mform-group">
-        <div id={titleId} className="mform-title">{title}</div>
+        <div id={titleId} className="mform-title" data-in-tab={inTab || undefined}>{title}</div>
         {body}
       </div>
     )
@@ -102,10 +104,11 @@ export function FormNotice({ tone, children }: { tone: 'positive' | 'negative' |
 
 /** One section of a FormSections dialog. `invalid` marks its tab while a field in it has an error. `icon` goes before
     the title in the tab, and `count` (how many items the section holds) at its end, unless the error mark is there. */
-export interface FormSection { id: string; title: string; icon?: ReactNode; count?: number; invalid?: boolean; content: ReactNode }
+export interface FormSection { id: string; title: string; icon?: ComponentType<IconProps>; count?: number; invalid?: boolean; content: ReactNode }
 
-/** A long dialog form split into sections, like the settings of an app: a list of the sections at the left (a row
-    of tabs on a phone) picks the one section the body shows. The body keeps the height of the tallest section, so
+/** A long dialog form split into sections, like the settings of an app: a list of the sections at the left picks the one section the
+    body shows. On a phone the sections are the tabs of a folder (`FolderTabs`), as on a settings page, or a row of tabs that
+    scrolls when they do not fit one (`folderFits`). The body keeps the height of the tallest section, so
     the dialog does not jump. The caller holds the current section, so it can open the section of an error.
     `aside` goes above the list of sections, `head` above the body; on a phone they are, in turn, above the tabs. */
 export function FormSections({ label, sections, value, onChange, aside, head }: {
@@ -157,6 +160,27 @@ export function FormSections({ label, sections, value, onChange, aside, head }: 
     choose(sections[next]!.id)
   }
 
+  const tabs = sections.map(({ id, title, icon, invalid }) => ({ id, label: title, icon, invalid }))
+  const folder = usePhoneLayout() && folderFits(tabs)
+  const panels = sections.map((section) => {
+    const selected = section.id === current
+    return (
+      <div key={section.id} role="tabpanel" id={folder ? tabPanelId(section.id) : section.id} aria-labelledby={folder ? `tab-${section.id}` : `${section.id}-tab`}
+        className="mform-panel" aria-hidden={selected ? undefined : true} inert={!selected}>
+        {section.content}
+      </div>
+    )
+  })
+  if (folder) {
+    return (
+      <div ref={frame} className="mform-frame mform-folder">
+        {aside}
+        {head}
+        <FolderTabs label={label} tabs={tabs} value={current ?? ''} onChange={choose}>{panels}</FolderTabs>
+      </div>
+    )
+  }
+
   return (
     <div ref={frame} className="mform-frame">
       <div className="mform-layout">
@@ -169,7 +193,7 @@ export function FormSections({ label, sections, value, onChange, aside, head }: 
                 <button key={section.id} type="button" role="tab" id={`${section.id}-tab`} aria-controls={section.id} aria-selected={selected}
                   tabIndex={selected ? 0 : -1} data-invalid={section.invalid || undefined}
                   aria-label={section.invalid ? `${section.title}, has an error` : undefined} onClick={() => choose(section.id)} onKeyDown={onKeyDown}>
-                  {section.icon && <span className="mform-nav-icon" aria-hidden="true">{section.icon}</span>}
+                  {section.icon && <span className="mform-nav-icon" aria-hidden="true"><section.icon /></span>}
                   <span className="mform-nav-title">{section.title}</span>
                   {section.count !== undefined && !section.invalid && <span className="mform-nav-count" aria-hidden="true">{section.count}</span>}
                 </button>
@@ -179,17 +203,7 @@ export function FormSections({ label, sections, value, onChange, aside, head }: 
         </div>
         <div className="mform-main">
           {head && <div className="mform-head">{head}</div>}
-          <div className="mform-panels">
-            {sections.map((section) => {
-              const selected = section.id === current
-              return (
-                <div key={section.id} role="tabpanel" id={section.id} aria-labelledby={`${section.id}-tab`} className="mform-panel"
-                  aria-hidden={selected ? undefined : true} inert={!selected}>
-                  {section.content}
-                </div>
-              )
-            })}
-          </div>
+          <div className="mform-panels">{panels}</div>
         </div>
       </div>
     </div>

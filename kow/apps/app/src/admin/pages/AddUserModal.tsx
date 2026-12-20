@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { ErrorPanel, Drawer, SkeletonBar } from '@kow/shared'
+import { ErrorPanel, Drawer, DrawerCancel, SkeletonBar, usePhoneLayout } from '@kow/shared'
 import { useLibraries } from '../api/queries/libraries'
 import { PASSWORD_MIN, USERNAME_RULE, useCreateUser, type User } from '../api/queries/users'
 import { Field, FormGroup, FormNotice, FormSections, ToggleList, ToggleRow, type FormSection } from '../components/ModalForm'
@@ -14,6 +14,7 @@ interface AddUserModalProps {
 /** Add a user in a modal dialog with a side rail separating Account and Library access. An account that exists is
     edited on its own page. */
 export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
+  const phone = usePhoneLayout()
   const create = useCreateUser()
   const librariesQ = useLibraries()
   const formId = useId()
@@ -183,7 +184,7 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
   const footer = (
     <>
       {formError && <FormNotice tone="negative">{formError}</FormNotice>}
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={create.isPending}>
         {create.isPending ? 'Saving…' : 'Add user'}
       </button>
@@ -191,7 +192,7 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
   )
 
   return (
-    <Drawer title="Add user" variant="modal" className="user-modal" onClose={onClose} footer={footer}>
+    <Drawer title="Add user" variant={phone ? 'bottom' : 'modal'} className="user-modal" onClose={onClose} footer={footer}>
       <form id={formId} className="mform" onSubmit={submit} aria-label="Add user">
         <FormSections label="User settings" sections={sections} value={section} onChange={setSection} />
       </form>

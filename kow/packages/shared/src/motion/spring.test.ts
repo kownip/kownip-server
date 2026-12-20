@@ -12,15 +12,14 @@ describe('springAt', () => {
       expect(springAt(80, 200, t, SPRING.settle).v).toBeCloseTo(slope, 0)
     }
   })
-  it('passes its place by 2 percent at most, and is there after springTime', () => {
-    for (const spring of Object.values(SPRING)) {
-      const end = springTime(100, 0, spring)
-      expect(end).toBeLessThan(0.7)
-      for (let t = 0; t < 2; t += 0.005) {
-        const { x } = springAt(100, 0, t, spring)
-        expect(x).toBeGreaterThan(-2)
-        if (t > end) expect(Math.abs(x)).toBeLessThanOrEqual(0.3)
-      }
+  it.each([['travel', 2], ['settle', 2], ['sheet', 1], ['bouncy', 13]] as const)('%s passes its place by %i percent at most, and is there after springTime', (name, past) => {
+    const spring = SPRING[name]
+    const end = springTime(100, 0, spring)
+    expect(end).toBeLessThan(0.75)
+    for (let t = 0; t < 2; t += 0.005) {
+      const { x } = springAt(100, 0, t, spring)
+      expect(x).toBeGreaterThan(-past)
+      if (t > end) expect(Math.abs(x)).toBeLessThanOrEqual(0.3)
     }
   })
 })

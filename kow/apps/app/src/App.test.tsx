@@ -115,7 +115,7 @@ test('a signed-out visit lands on the sign-in page', async () => {
 
 const openAccount = async () => fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
 
-test('signing out returns to the sign-in page', async () => {
+test('signing out asks first, then returns to the sign-in page', async () => {
   moss({
     'GET /api/v1/auth/me': () => json(200, viewer),
     'POST /api/v1/auth/logout': () => new Response(null, { status: 204 }),
@@ -123,6 +123,11 @@ test('signing out returns to the sign-in page', async () => {
   renderAt('/')
   await openAccount()
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+  expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/v1/auth/logout', expect.anything())
+  await openAccount()
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
   await waitFor(() => expect(screen.getByRole('heading', { name: /^Sign in to/ })).toBeInTheDocument())
 })
 

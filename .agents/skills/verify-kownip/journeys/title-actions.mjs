@@ -15,6 +15,9 @@ export default async function titleActions({ page, open, app, expect, step, evid
   const film = await titleOf('Films', FILM)
   const series = await titleOf('Shows', SERIES)
   if (!film || !series) throw new Error(`precondition: no ${FILM} or ${SERIES}; use launch --fresh`)
+  // An earlier run can have left them part watched: the page then says Resume, not Play.
+  const { items: episodes } = await admin.get(`/api/v1/series/${series.id}/episodes`)
+  for (const who of [admin, await api('viewer')]) for (const { id } of [film, ...episodes.filter((e) => e.id)]) await who.del(`/api/v1/items/${id}/progress`).catch(() => {})
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
   // A failed check is kept and the journey goes on, so one run covers every control; the journey still fails at the
@@ -71,7 +74,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
   const runEntry = async (p, id, trigger, name) => {
     const before = p.url()
     const open0 = await p.getByRole('dialog').or(p.getByRole('alertdialog')).count()
-    const toggle = { 'Set Watched': 'Set Unwatched', 'Set Unwatched': 'Set Watched' }[name]
+    const toggle = { 'Set Watched': 'Set Unwatched', 'Set Unwatched': 'Set Watched', 'Add to calendar': 'Remove from calendar', 'Remove from calendar': 'Add to calendar' }[name]
     if (toggle) {
       await trigger.click()
       await p.getByRole('menu').last().getByRole('menuitem', { name, exact: true }).click()
@@ -148,7 +151,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
     })
 
     await soft(`ta-film-${who}.watched`, async () => {
-      const watched = scope.getByRole('button', { name: /^Mark (watched|unwatched)$/ })
+      const watched = scope.getByRole('button', { name: /^Set (Watched|Unwatched)$/ })
       const was = await watched.getAttribute('aria-pressed')
       await watched.click()
       await expect(watched).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')

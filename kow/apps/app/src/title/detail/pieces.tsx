@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { PlayIcon, TipShape } from '@kow/shared'
+import { PlayIcon, TipShape, useStateChange } from '@kow/shared'
 import { isPartial, type Progress } from '../playback'
 import { left } from './model'
 
@@ -7,8 +7,9 @@ import { left } from './model'
 
 /** A round icon button: quiet at rest, glass on hover, with a tip that is drawn outside any scroller. */
 export function IconBtn({ label, onClick, pressed, children }: { label: string; onClick: () => void; pressed?: boolean; children: ReactNode }) {
+  const button = useStateChange<HTMLButtonElement>(pressed)
   return (
-    <button type="button" className="td-ibtn quiet" data-material="control" data-tip={label} aria-label={label} aria-pressed={pressed} onClick={onClick}>{children}</button>
+    <button ref={button} type="button" className="td-ibtn quiet" data-material="control" data-tip={label} aria-label={label} aria-pressed={pressed} onClick={onClick}>{children}</button>
   )
 }
 

@@ -1,9 +1,10 @@
 import { useState, type CSSProperties, type ReactNode, type Ref } from 'react'
-import { CheckIcon, DotsIcon, Drawer, PlayIcon, RefreshIcon, SearchIcon, SubtitlesIcon, type MenuEntry } from '@kow/shared'
+import { WatchedIcon, DotsIcon, Drawer, PlayIcon, RefreshIcon, SearchIcon, SkeletonBar, SubtitlesIcon, type MenuEntry } from '@kow/shared'
 import { sheetStillSrc, thumbSrc } from '../titleImages'
 import { ActionRow, LabelledAction, LabelledMenu, PlayLeft, PlayRow } from '../LabelledActions'
 import { ReportProblemDialog } from '../ReportProblemDialog'
 import { isPartial, resumeAt, type Progress } from '../playback'
+import type { Peek } from '../transition'
 import { mainFile, useDownload } from '../titleMore'
 import { setWatchedLabel } from '../watchedLabel'
 import { type AcquisitionActions, type EpisodeActivity } from '../acquisition'
@@ -26,7 +27,7 @@ export function episodeSwipe(action: SwipeAction, ep: EpisodeListItem, progress:
   switch (action) {
     case 'play': return owned ? { label: isPartial(progress) ? 'Resume' : 'Play', icon: <PlayIcon filled />, tone: 'accent', run: () => act.start(resumeAt(progress ?? null)) } : undefined
     case 'restart': return owned ? { label: 'From start', icon: <RefreshIcon />, tone: 'accent', run: () => act.start(0) } : undefined
-    case 'watched': return owned ? { label: setWatchedLabel(!!progress?.watched), icon: <CheckIcon />, tone: 'positive', run: act.toggleWatched } : undefined
+    case 'watched': return owned ? { label: setWatchedLabel(!!progress?.watched), icon: <WatchedIcon on={!!progress?.watched} />, tone: 'positive', run: act.toggleWatched } : undefined
     case 'search': return act.search && { label: 'Search', icon: <SearchIcon />, tone: 'warning', run: act.search }
     case 'none': return undefined
   }
@@ -58,7 +59,7 @@ export function PhoneEpisodeRow({ ep, progress, onOpen, monitor, swipes = {}, ha
       <button type="button" className="td-pep-btn" aria-haspopup="dialog" onClick={onOpen}>
         <span className="td-pep-th" data-material="tile" style={{ background: still, '--pep-still': still } as CSSProperties}>
           <span className="td-pep-badge">E{ep.number}</span>
-          {watched && <span className="td-pep-done" role="img" aria-label="Watched"><CheckIcon /></span>}
+          {watched && <span className="td-pep-done" role="img" aria-label="Watched"><WatchedIcon on /></span>}
           {partial && <i className="td-prog"><i style={{ width: `${(progress.position_ms / progress.duration_ms) * 100}%` }} /></i>}
           {acq && !owned && showsStillRing(acq) && <StillRing a={acq} />}
           {searching && !acq && <SearchingStillRing />}
@@ -75,13 +76,33 @@ export function PhoneEpisodeRow({ ep, progress, onOpen, monitor, swipes = {}, ha
   )
 }
 
+/** An episode's sheet as it comes in from a card, with what the card shows: the still, the place and the show. The rest is a skeleton,
+    and `EpisodeSheet` takes its place. */
+export function EpisodeSheetOpening({ peek, onEntered, onClose }: { peek: Peek; onEntered: () => void; onClose: () => void }) {
+  return (
+    <Drawer variant="bottom" head="float" title={`${peek.title} ${peek.place ?? ''}`.trim()} onEntered={onEntered} onClose={onClose} className="td-sheet">
+      <div className="td-sheet-hero" data-drawer-grab>
+        <div className="td-sheet-still" aria-hidden="true" style={{ background: art(peek.episode!, peek.poster) }} />
+        <div className="td-sheet-copy">
+          <p className="td-sheet-place" aria-hidden="true">{peek.place}</p>
+          <SkeletonBar width="62%" className="td-sheet-title" />
+          <SkeletonBar width="38%" className="td-sheet-meta" />
+        </div>
+      </div>
+      <PlayRow><SkeletonBar className="td-sheet-play-sk" /></PlayRow>
+    </Drawer>
+  )
+}
+
 /** The bottom sheet for one episode, tall (just under the top inset): the phone's episode details. Each fact appears
     once: the still at the top, running to the sheet's edge and fading out, with the season and episode, the title,
     "date · length" and the only progress bar over its foot, then Play or "Resume · time left"
     (the only time left), round actions (From start when part watched, Watched, Subtitles, More:
     the rest of the wide screen's "…" menu), the overview (four lines, a tap opens the rest), then the credits, the file
     and the links. Playing closes the sheet first, so the player is not under it. */
-export function EpisodeSheet({ ep, season, links, progress, eyebrow, play, onClose, rememberReturn, adminEntries = [], onDelete, acq, admin = false, actions, onChoose }: {
+export function EpisodeSheet({ ep, season, links, progress, eyebrow, play, onClose, rememberReturn, adminEntries = [], onDelete, acq, admin = false, actions, onChoose, enter }: {
+  /** False: the sheet is in place at once (it takes the place of the one that came in). */
+  enter?: boolean
   ep: EpisodeListItem; season: Season; links: (episode?: Episode) => Link[]; progress?: Progress | null; eyebrow: string; play: Play; onClose: () => void; rememberReturn?: () => void
   /** An administrator's searches, and Intro and credits for an episode held: in More, or as round actions for an episode not held. */
   adminEntries?: MenuEntry[]
@@ -99,7 +120,7 @@ export function EpisodeSheet({ ep, season, links, progress, eyebrow, play, onClo
     <button type="button" className="td-sheet-d" data-open={open || undefined} aria-expanded={open} onClick={() => setOpen(!open)}><span>{ep.overview}</span></button>
   )
   return (
-    <Drawer variant="bottom" head="float" title={episodePlace(season, ep.number)} onClose={onClose} className="td-sheet">
+    <Drawer variant="bottom" head="float" enter={enter} title={episodePlace(season, ep.number)} onClose={onClose} className="td-sheet">
       <div className="td-sheet-hero" data-drawer-grab>
         <div className="td-sheet-still" aria-hidden="true" style={{ background: art(key, sheetStillSrc(ep.still_url ?? ep.thumb_url)) }} />
         <div className="td-sheet-copy">
@@ -162,7 +183,7 @@ function SheetActions({ ep, progress, title, eyebrow, play, onClose, rememberRet
       </PlayRow>
       <ActionRow label="Episode actions">
         {partial && <LabelledAction label="From start" name={fromStart!.label} icon={<RefreshIcon />} onClick={fromStart!.onSelect} />}
-        <LabelledAction label={setWatchedLabel(watched)} name={markWatched!.label} icon={<CheckIcon />} pressed={watched} onClick={markWatched!.onSelect} />
+        <LabelledAction label={setWatchedLabel(watched)} name={markWatched!.label} icon={<WatchedIcon on={watched} />} pressed={watched} onClick={markWatched!.onSelect} />
         <LabelledMenu label="Subtitles" selection="single" items={subtitleItems(choices, subtitle, selectSubtitle)} triggerLabel={`Subtitles: ${active?.label ?? 'Off'}`} icon={<SubtitlesIcon />} />
         <LabelledMenu label="More" menuLabel="More for this episode" items={menuGroups(partial ? [] : [fromStart!], adminEntries, more)} icon={<DotsIcon />} />
       </ActionRow>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Drawer, ExternalIcon, KownipWordmark, Segmented, SettingsIcon, TrashIcon } from '@kow/shared'
+import { Drawer, DrawerCancel, ExternalIcon, KownipWordmark, Segmented, SettingsIcon, TrashIcon, usePhoneLayout } from '@kow/shared'
 import { kindInfo, useTestClient, type ClientKind, type DownloadClient, type DownloadClientInput, type DownloadClientTestResult, type PathMapping } from '../api/queries/downloadClients'
 import { TestNotice, refusalFor, useClientWrites, type Refusal } from './clientWrites'
 import { CLIENT_SECRET_UNREADABLE_TEXT } from '../../queries/releases'
@@ -41,6 +41,7 @@ const sectionOf = (field: string | undefined) => (field ? SECTION_OF[field.split
     downloader is not offered. For another program come its settings: the fields the engine uses. Test signs in and
     checks the output folders. Only another program's client is edited here: a built-in one has a page of its own. */
 export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }: ClientModalProps) {
+  const phone = usePhoneLayout()
   const test = useTestClient()
   const formId = useId()
   // Add: pick the engine, then set it up. Edit: open on the settings; the gear goes back to the engines.
@@ -185,7 +186,7 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
   const footer = step === 'engine' ? (
     <>
       {client && <button className="btn drawer-foot-start" type="button" onClick={() => go('settings')}>Back</button>}
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={unavailable(engine)}>Next</button>
     </>
   ) : (
@@ -195,7 +196,7 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
         ? <button className="btn danger drawer-foot-start" type="button" onClick={() => writes.remove(input())} disabled={writes.checking}>{writes.checking ? 'Checking…' : 'Delete'}</button>
         : <button className="btn drawer-foot-start" type="button" onClick={() => go('engine')}>Back</button>}
       <button className="btn" type="button" onClick={runTest} disabled={test.isPending}>{test.isPending ? 'Testing…' : 'Test'}</button>
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={writes.saving || writes.checking}>{writes.saving ? 'Saving…' : 'Save'}</button>
     </>
   )
@@ -461,7 +462,7 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
   }))
 
   return (
-    <Drawer title={title} onClose={onClose} variant="modal" className="acq-form-modal acq-client-modal" footer={footer}>
+    <Drawer title={title} onClose={onClose} variant={phone ? 'bottom' : 'modal'} className="acq-form-modal acq-client-modal" footer={footer}>
       <form id={formId} className="mform" onSubmit={submit} aria-label={title}>
         {client?.secret_problem === 'secret_unreadable' && <FormNotice tone="warning">{CLIENT_SECRET_UNREADABLE_TEXT}</FormNotice>}
         <div ref={stepRef} key={step} className="acq-step" data-moved={moved}>

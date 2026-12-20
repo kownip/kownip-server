@@ -12,8 +12,9 @@ export interface Origin { shelf: string; id: string }
     own poster and name instead of empty bars. `poster` only when the card's picture is on screen (in the cache). */
 export interface Peek {
   id: string; title: string; year?: number; poster?: string
-  /** Phone only: the episode whose sheet opens over the title's (a Continue watching card). */
-  episode?: string
+  /** Phone only: the episode whose sheet opens over the title's (a Continue watching card), and its place ("S1 E4"). `poster` is then
+      the episode's still. */
+  episode?: string; place?: string
 }
 
 let opened: Origin | null = null
@@ -82,6 +83,14 @@ export function toggleTitleHero(go: () => void, animate: boolean) {
 export function openTitle(navigate: NavigateFunction, card: HTMLElement, to: string, origin: Origin, ready?: Promise<unknown>, mode: 'morph' | 'fade' = 'morph', seen?: Peek) {
   rememberCardFocus(origin)
   peek = seen ?? null
+  // The episode's sheet rises over the title's, and that is the only movement: no card grows into a picture that it covers.
+  if (seen?.episode && phoneWidth()) {
+    clicks++
+    opened = null
+    lastOpened = reducedMotion() ? null : origin
+    flushSync(() => navigate(to))
+    return
+  }
   const reduced = reducedMotion()
   opened = reduced || (mode === 'morph' && canMorph()) ? origin : null
   lastOpened = opened

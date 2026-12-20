@@ -51,7 +51,6 @@ export function MorePage() {
     // Each step in comes from the right and each step back leaves to the right, as More itself does.
     openPreferences: () => revealFrom(navigate, MORE_PREFERENCES, 'open'),
     openSystem: () => revealFrom(navigate, MORE_SYSTEM, 'open'),
-    // As the account menu does: no question first.
     signOut: leave.signOut,
     signingOut: leave.busy,
   })
@@ -65,6 +64,7 @@ export function MorePage() {
           <ProfileCard name={name} line={[user && user.display_name && user.display_name !== user.username ? `@${user.username}` : undefined, admin ? 'Admin' : 'User'].filter(Boolean).join(' · ')} note={server.data?.name} />
           {groups.map((group) => <MoreGroup key={group.label} group={group} />)}
         </MoreScreen>
+        {leave.dialog}
       </main>
     </div>
   )

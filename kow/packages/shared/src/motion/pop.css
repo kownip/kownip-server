@@ -1,0 +1,29 @@
+/* A panel that a button opens: a menu, the player's settings, the Watch Party dropdown (pop.ts, MOTION.md). It grows out of
+   the button and goes back to it, faster than it came. Transitions, so a menu that is closed while it still grows turns back
+   from there. The class goes on the glass itself: opacity below 1 on an ancestor turns off the blur of the glass. */
+.kow-pop {
+  transition: opacity var(--dur-fast) var(--ease-soft), scale var(--dur-base) var(--ease-out);
+}
+.kow-pop:is([data-closing], [data-closing] > *) {
+  opacity: 0;
+  scale: 0.97;
+  pointer-events: none;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-soft);
+}
+@starting-style { .kow-pop { opacity: 0; scale: 0.95; } }
+
+/* On a phone the panel is nearer to the size of the window and the finger hides the button: it grows from smaller, and
+   passes its size by a hair. */
+@media (max-width: 860px) {
+  .kow-pop:not([data-closing], [data-closing] > *) { transition-timing-function: var(--ease-soft), var(--ease-overshoot); }
+  .kow-pop:is([data-closing], [data-closing] > *) { scale: 0.92; }
+  @starting-style { .kow-pop { opacity: 0; scale: 0.85; } }
+}
+
+/* The keys open a menu many times in a row, and the next key must not wait for it. */
+[data-input-mode="keyboard"] .kow-pop { transition: none; }
+
+/* Only the fade. */
+html[data-reduced-motion] .kow-pop { scale: none; }
+@starting-style { html[data-reduced-motion] .kow-pop { scale: none; } }

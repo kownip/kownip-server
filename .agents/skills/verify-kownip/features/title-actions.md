@@ -45,8 +45,7 @@ one run lists every failure; it fails at the end on `ta-failures.json`. Evidence
 ARIA), `<id>.rows.json`, `<id>.after-pick-<n>.json`, `<id>.entries.json` (each entry and what it opened), and a
 `<id>.dialog` or `<id>.page` capture for each entry.
 
-Last result (2026-12-17, run `2026-12-17T17-06-36`, main at `114d72fb`): desktop passes. `--phone` fails only at
-`ta-episode-admin.more.delete` (Gotchas).
+Last result (2026-12-19): desktop and `--phone` pass.
 
 ## Gotchas
 
@@ -57,9 +56,6 @@ Last result (2026-12-17, run `2026-12-17T17-06-36`, main at `114d72fb`): desktop
   head, `RequestCard.tsx:198`); a tap works. The journey taps.
 - Search does not find titles that have no metadata match (`Test Movie`, `Track Test` on a fresh run); `ta-details-open`
   uses Breaking Bad.
-- App bug (2026-12-17, open): on a phone, Cancel in "Delete S1 · E1?" from the episode sheet closes the sheet too.
-  `SeasonList.tsx:409`: the delete dialog's `onClose` also calls `setSheet(undefined)`, on Cancel as well as on
-  delete.
 - File info opens a dialog with no accessible name (the ARIA shows `dialog ""`), on desktop and phone.
 - App bug fixed by PR #78 (2026-12-17): both English audio rows were checked together, and the second English track
   could not be picked (the choice was keyed by language).
