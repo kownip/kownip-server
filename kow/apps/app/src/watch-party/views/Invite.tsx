@@ -15,7 +15,7 @@ export function InviteBody() {
   const session = useWatchPartySession()
   const id = session.entered?.id
   const room = watchParty.room!
-  const like = isHostLike(room, findMe(watchParty.members, watchParty.memberId))
+  const like = isHostLike(room, findMe(watchParty))
   const [find, setFind] = useState('')
   const [sent, setSent] = useState<string[]>([])
   const [ask, setAsk] = useState<WatchPartyInvitable | null>(null)

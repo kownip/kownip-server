@@ -52,7 +52,7 @@ function NowCard({ onOpen, onJoin }: { onOpen?: () => void; onJoin?: () => void 
 function EntryCard({ entry, index, last }: { entry: QueueEntry; index: number; last: boolean }) {
   const watchParty = useWatchParty()!
   const room = watchParty.room!
-  const me = findMe(watchParty.members, watchParty.memberId)
+  const me = findMe(watchParty)
   const host = addMode(room, me) === 'host'
   const mine = !!me && sameId(entry.added_by, me.user_id)
   const title = useQueueCard(entry.item_id).data?.title ?? 'title'
@@ -78,7 +78,7 @@ function SuggestedCard({ s }: { s: Suggested }) {
   const watchParty = useWatchParty()!
   const toast = useToast()
   const room = watchParty.room!
-  const mode = addMode(room, findMe(watchParty.members, watchParty.memberId))
+  const mode = addMode(room, findMe(watchParty))
   const title = useQueueCard(s.item_id).data?.title ?? 'title'
   const face = <CardFace id={s.item_id} mark={REASON_LABEL[s.reason]} dim />
   if (mode === 'none') return <li className="qb-card" data-suggested>{face}</li>
@@ -114,7 +114,7 @@ function Requests() {
 
 function MyRequests() {
   const watchParty = useWatchParty()!
-  const me = findMe(watchParty.members, watchParty.memberId)
+  const me = findMe(watchParty)
   const mine = watchParty.room!.requests.filter((r) => me && sameId(r.by, me.user_id))
   if (mine.length === 0) return null
   return <p className="qb-wait">Waiting for the host · {mine.length}</p>
@@ -148,7 +148,7 @@ export function QueueBar({ now = false, compact = false, onOpen, onJoin }: { now
   if (!watchParty || !room) return null
   const step = (way: 1 | -1) => row.current?.scrollBy({ left: way * row.current.clientWidth, behavior: scrollBehavior() })
   const playing = now && !noTitle(room)
-  const host = addMode(room, findMe(watchParty.members, watchParty.memberId)) === 'host'
+  const host = addMode(room, findMe(watchParty)) === 'host'
   return (
     <section ref={bar} className="qb" data-compact={compact || undefined} aria-label="Queue">
       <div className="qb-head">

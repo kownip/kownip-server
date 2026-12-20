@@ -7,6 +7,7 @@ import { isWebKit } from '../player/engine'
 import { mediaFailure } from '../player/mediaError'
 import { writeStored } from '@kow/shared'
 import { watchPartyPrefs } from './prefs'
+import { canControl, findMe, sameId } from './roster'
 import { seekTo } from '../player/time'
 import { elementMs, hasTimelineOffset, roomMs, timelineOffsetMs } from '../player/timelineOffset'
 import { Average, EVENTS, type FrameMeta, type Probe, type StreamKind, type VideoFrameElement, hidden, nativeFullscreen, seekAverage, seekKey, takesRate } from './driverSupport'
@@ -41,6 +42,7 @@ export class Driver implements EventListenerObject {
   room: Room | null = null
   members: Member[] = []
   memberId: Id | null = null
+  userId: Id | null = null
   listeners: DriverListeners = {}
   mutedFallback = false
   cannotSync = false
@@ -132,13 +134,18 @@ export class Driver implements EventListenerObject {
     return this.clock.serverNow()
   }
 
+  /** The entry of this device. None while another device of the person has their place. */
+  private own(): Member | undefined {
+    return this.members.find((m) => sameId(m.id, this.memberId))
+  }
+
   get gate(): GateState {
-    return this.members.find((m) => String(m.id) === String(this.memberId))?.gate ?? 'normal'
+    return this.own()?.gate ?? 'normal'
   }
 
   /** True when this device is the sole connected, watching, playable member in the room. */
   private isSolo(): boolean {
-    const me = this.members.find((m) => String(m.id) === String(this.memberId))
+    const me = this.own()
     if (!me || !me.connected || !me.watching || me.cant_play) return false
     return this.members.filter((m) => m.connected && m.watching && !m.cant_play).length === 1
   }
@@ -147,9 +154,7 @@ export class Driver implements EventListenerObject {
   canControl(): boolean {
     const r = this.room
     if (!r || r.item_id === null) return false // no title: moss refuses play, pause and seek
-    if (r.settings.control !== 'host') return true
-    const me = this.members.find((m) => m.id === this.memberId)
-    return !!me && (me.user_id === r.host || me.id === r.acting_host)
+    return canControl(r, findMe(this))
   }
 
   send(msg: ClientMsg): boolean {
@@ -167,14 +172,15 @@ export class Driver implements EventListenerObject {
   handle(msg: ServerMsg): void {
     if (msg.t === 'welcome') {
       this.memberId = msg.member_id
+      this.userId = msg.user_id
       this.room = msg.room
       this.resetController() // a new welcome is a fresh join
       this.holdUntil = 0
     } else if (msg.t === 'state') {
-      const byOther = msg.room.changed_by !== undefined && String(msg.room.changed_by) !== String(this.memberId)
+      const byOther = msg.room.changed_by_device !== undefined && !sameId(msg.room.changed_by_device, this.memberId)
       const itemChanged = String(msg.room.item_id) !== String(this.lastItem)
       // Only a new rev can answer this device's play, pause or seek. A State that keeps the rev (a queue change, a
-      // suggestion, a smaller wait) answers nothing and keeps its old `changed_by`, so it must not end the hold: the
+      // suggestion, a smaller wait) answers nothing and keeps its old `changed_by_device`, so it must not end the hold: the
       // player would go back to the old position and then jump forward again when the answer comes.
       const newRev = !this.room || msg.room.rev > this.room.rev
       this.room = msg.room
@@ -1079,7 +1085,7 @@ export class Driver implements EventListenerObject {
   }
 
   private othersWatching(): boolean {
-    return this.members.some((m) => String(m.id) !== String(this.memberId) && m.connected && m.watching && !m.cant_play)
+    return this.members.some((m) => !sameId(m.user_id, this.userId) && m.connected && m.watching && !m.cant_play)
   }
 
   userSeek(seconds: number): void {

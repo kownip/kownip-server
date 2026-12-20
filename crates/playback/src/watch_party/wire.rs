@@ -111,15 +111,18 @@ pub struct RoomOut {
     pub settings: SettingsOut,
     /// The host's account id.
     pub host: String,
-    /// The member acting as host.
+    /// The account that acts as host.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acting_host: Option<String>,
-    /// Members the gate waits for.
+    /// The accounts the gate waits for.
     pub waiting_on: Vec<String>,
-    /// The member whose command made the last playback change; absent when
+    /// The account whose command made the last playback change; absent when
     /// the room changed on its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changed_by: Option<String>,
+    /// The member id of the device that sent it; with `changed_by`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed_by_device: Option<String>,
     /// The next item.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub up_next: Option<UpNextOut>,
@@ -171,7 +174,8 @@ impl From<&Snapshot> for RoomOut {
             host: s.host.clone(),
             acting_host: s.acting_host.clone(),
             waiting_on: s.waiting_on.clone(),
-            changed_by: s.changed_by.clone(),
+            changed_by: s.changed_by.as_ref().map(|a| a.user_id.clone()),
+            changed_by_device: s.changed_by.as_ref().map(|a| a.device.clone()),
             up_next: s.up_next.as_ref().map(|u| UpNextOut {
                 item_id: u.item_id.clone(),
                 at: u.at.map(|t| t.0),
@@ -215,16 +219,16 @@ pub struct UserOut {
     pub name: String,
 }
 
-/// One entry of `members`.
+/// One entry of `members`: an account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MemberOut {
-    /// The device's member id.
+    /// The member id of the device that stands for the account.
     pub id: String,
     /// The account.
     pub user_id: String,
     /// The display name.
     pub name: String,
-    /// Whether the device is connected.
+    /// Whether a device of the account is connected.
     pub connected: bool,
     /// Whether the device is connected and shows the room's player.
     pub watching: bool,
@@ -263,6 +267,8 @@ pub enum ServerMsg {
     Welcome {
         /// The device's member id.
         member_id: String,
+        /// The account: how the room's other frames name this person.
+        user_id: String,
         /// The moss clock.
         server_now: i64,
         /// The room.
@@ -296,9 +302,12 @@ pub enum ServerMsg {
     },
     /// Late joiners the host may wait for.
     JoinPrompt {
-        /// The joiners' member ids.
-        members: Vec<String>,
+        /// The joiners.
+        user_ids: Vec<String>,
     },
+    /// Another device of the account watches: this one closes the room's
+    /// player. It stays connected.
+    TakenOver {},
     /// The host is asked to share the item.
     SharePrompt {
         /// `join`, `next` or `item`.
@@ -343,9 +352,10 @@ impl ServerMsg {
             },
             ServerEvent::Resync => ServerMsg::Resync {},
             ServerEvent::Error(code) => ServerMsg::error(code),
-            ServerEvent::JoinPrompt(members) => ServerMsg::JoinPrompt {
-                members: members.clone(),
+            ServerEvent::JoinPrompt(user_ids) => ServerMsg::JoinPrompt {
+                user_ids: user_ids.clone(),
             },
+            ServerEvent::TakenOver => ServerMsg::TakenOver {},
             ServerEvent::SharePrompt {
                 kind,
                 users,
@@ -474,8 +484,8 @@ pub enum ClientMsg {
     },
     /// Wait for a member.
     WaitFor {
-        /// The member id.
-        member: String,
+        /// The account.
+        user_id: String,
     },
     /// Stop waiting.
     ResumeNow {},
@@ -522,7 +532,12 @@ pub enum ClientMsg {
     /// Stop the title for everyone (host, or the acting host).
     ClearItem {},
     /// This device shows the room's player.
-    Here {},
+    Here {
+        /// The page did it by itself: a device of the account that watches
+        /// keeps its place.
+        #[serde(default)]
+        auto: bool,
+    },
     /// This device no longer shows the room's player.
     Away {},
     /// Start the next item now.
@@ -558,18 +573,18 @@ pub enum ClientMsg {
     },
     /// Remove a member.
     Kick {
-        /// The member id.
-        member: String,
+        /// The account.
+        user_id: String,
     },
     /// Hand the host role on.
     Transfer {
-        /// The member id.
-        member: String,
+        /// The account.
+        user_id: String,
     },
     /// Hand the acting role on.
     TransferActing {
-        /// The member id.
-        member: String,
+        /// The account.
+        user_id: String,
     },
     /// Leave the room.
     Leave {},
@@ -635,7 +650,7 @@ impl ClientMsg {
             ClientMsg::Restarting {} => Command::Restarting,
             ClientMsg::CantPlay { reason } => Command::CantPlay { reason },
             ClientMsg::RejoinGate {} => Command::RejoinGate,
-            ClientMsg::WaitFor { member } => Command::WaitFor { member },
+            ClientMsg::WaitFor { user_id } => Command::WaitFor { user_id },
             ClientMsg::ResumeNow {} => Command::ResumeNow,
             ClientMsg::SetItem { item_id, file_id } => Command::SetItem { item_id, file_id },
             ClientMsg::QueueAdd { item_id, at } => Command::QueueAdd { item_id, at },
@@ -644,7 +659,7 @@ impl ClientMsg {
             ClientMsg::QueueRemove { id } => Command::QueueRemove { id },
             ClientMsg::QueueMove { id, to } => Command::QueueMove { id, to },
             ClientMsg::ClearItem {} => Command::ClearItem,
-            ClientMsg::Here {} => Command::Here,
+            ClientMsg::Here { auto } => Command::Here { auto },
             ClientMsg::Away {} => Command::Away,
             ClientMsg::NextNow {} => Command::NextNow,
             ClientMsg::CancelNext {} => Command::CancelNext,
@@ -661,9 +676,9 @@ impl ClientMsg {
             }
             ClientMsg::Invite { user_ids } => Command::Invite { user_ids },
             ClientMsg::Uninvite { user_id } => Command::Uninvite { user_id },
-            ClientMsg::Kick { member } => Command::Kick { member },
-            ClientMsg::Transfer { member } => Command::Transfer { member },
-            ClientMsg::TransferActing { member } => Command::TransferActing { member },
+            ClientMsg::Kick { user_id } => Command::Kick { user_id },
+            ClientMsg::Transfer { user_id } => Command::Transfer { user_id },
+            ClientMsg::TransferActing { user_id } => Command::TransferActing { user_id },
             ClientMsg::Leave {} => Command::Leave,
             ClientMsg::End {} => Command::End,
             ClientMsg::SetSettings {

@@ -20,17 +20,18 @@ function setup() {
   }))
   const play = vi.fn<PlayFn>()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const watchParty = (item: string | null): WatchParty => makeWatchParty({
+  /** `elsewhere`: the person's phone has their place. `alone`: the members are not known yet. */
+  const watchParty = (item: string | null, elsewhere = false, alone = false): WatchParty => makeWatchParty({
     room: makeRoom({ name: 'Treble', host: 'u2', phase: item ? 'playing' : 'idle', item_id: item, file_id: item ? 'f1' : null }),
-    memberId: 'u1:d1',
-    members: [makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' }), makeMember()],
+    memberId: 'u1:d1', userId: 'u1',
+    members: alone ? [] : [makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' }), makeMember(elsewhere ? { id: 'u1:phone' } : { watching: false })],
   })
-  const ui = (o: { item: string | null; open: string | null; slot: string | null }) => (
+  const ui = (o: { item: string | null; open: string | null; slot: string | null; elsewhere?: boolean; alone?: boolean }) => (
     <QueryClientProvider client={client}>
       <PlayContext.Provider value={play}>
         <OpenItemContext.Provider value={o.open}>
           <StageContext.Provider value={{ register: () => {}, docked: !!o.open && o.open === o.slot, item: o.slot }}>
-            <WatchPartyContext.Provider value={watchParty(o.item)}>
+            <WatchPartyContext.Provider value={watchParty(o.item, o.elsewhere, o.alone)}>
               <Stage />
             </WatchPartyContext.Provider>
           </StageContext.Provider>
@@ -51,6 +52,7 @@ test('the room title plays on the stage by itself, once the player knows the slo
   expect(play).toHaveBeenCalledTimes(1)
   expect(play.mock.calls[0]![0]).toMatchObject({ id: 'm1' })
   expect(play.mock.calls[0]![0].page).toBeUndefined()
+  expect(play.mock.calls[0]![0].auto).toBe(true)
   show({ item: 'm1', open: 'm1', slot: 'm1' })
   expect(play).toHaveBeenCalledTimes(1)
 })
@@ -66,6 +68,18 @@ test('a title the person stopped on the page waits for Watch here; the next titl
   show({ item: 'm2', open: null, slot: 'm2' })
   expect(play).toHaveBeenCalledTimes(2)
   expect(play.mock.calls[1]![0]).toMatchObject({ id: 'm2' })
+})
+
+test('a title the person watches on another device waits for Watch here, also after that device stops', () => {
+  const { play, show } = setup()
+  show({ item: 'm1', open: null, slot: 'm1', alone: true }) // who watches is not known yet
+  expect(play).not.toHaveBeenCalled()
+  show({ item: 'm1', open: null, slot: 'm1', elsewhere: true })
+  show({ item: 'm1', open: null, slot: 'm1' })
+  expect(play).not.toHaveBeenCalled()
+  screen.getByRole('button', { name: 'Watch here' }).click()
+  expect(play).toHaveBeenCalledTimes(1)
+  expect(play.mock.calls[0]![0].auto).toBeUndefined() // the person asked: this takes the place
 })
 
 test('a room with no title plays nothing', () => {

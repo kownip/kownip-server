@@ -18,7 +18,7 @@ const CLIENT: Record<ClientMsg['t'], true> = {
 }
 const SERVER: Record<ServerMsg['t'], true> = {
   welcome: true, pong: true, state: true, members: true, resync: true, error: true, join_prompt: true,
-  share_prompt: true, removed: true, ended: true, pending: true,
+  share_prompt: true, taken_over: true, removed: true, ended: true, pending: true,
 }
 
 const client = examples.client as Record<string, { t: string }>

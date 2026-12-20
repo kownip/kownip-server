@@ -139,27 +139,17 @@ fn room_not_found() -> Failure {
 /// How many members besides the host a list entry names (the room card shows a few faces).
 const LIST_MEMBERS: usize = 3;
 
-/// The first `LIST_MEMBERS` distinct users of a member list other than `host`, in member order.
+/// The first `LIST_MEMBERS` members other than `host`, in member order.
 fn others(members: &[MemberView], host: &str) -> Vec<UserRef> {
-    let mut seen = std::collections::BTreeSet::new();
     members
         .iter()
-        .filter(|m| m.user_id != host && seen.insert(m.user_id.as_str()))
+        .filter(|m| m.user_id != host)
         .take(LIST_MEMBERS)
         .map(|m| UserRef {
             id: m.user_id.clone(),
             name: m.name.clone(),
         })
         .collect()
-}
-
-/// The distinct users of a member list.
-fn member_count(members: &[MemberView]) -> usize {
-    members
-        .iter()
-        .map(|m| m.user_id.as_str())
-        .collect::<std::collections::BTreeSet<_>>()
-        .len()
 }
 
 impl Handler {
@@ -374,7 +364,7 @@ async fn list(
                 id: handle.id().to_string(),
                 name: snap.name,
                 host: h.user_ref(&mut names, &snap.host).await,
-                member_count: member_count(&members),
+                member_count: members.len(),
                 members: others(&members, &snap.host),
                 join,
                 full: entry.full,
@@ -434,7 +424,7 @@ async fn by_code(
             id: handle.id().to_string(),
             name: snap.name,
             host: h.user_ref(&mut names, &snap.host).await,
-            member_count: member_count(&members),
+            member_count: members.len(),
             item: match &snap.item_id {
                 Some(id) => Some(h.item_ref(id).await),
                 None => None,
@@ -462,7 +452,8 @@ async fn invitable(
     let snap = handle.snapshot_now();
     let members = handle.members().await;
     let host_like = members.iter().any(|m| {
-        m.user_id == user.id && (user.id == snap.host || snap.acting_host.as_ref() == Some(&m.id))
+        m.user_id == user.id
+            && (user.id == snap.host || snap.acting_host.as_ref() == Some(&user.id))
     });
     if !host_like {
         return Err(room_not_found());
@@ -497,17 +488,16 @@ async fn admin_list(State(h): State<Arc<Handler>>) -> Result<Response, Failure> 
     let mut out = Vec::new();
     for handle in h.registry.all() {
         let snap = handle.snapshot_now();
-        let mut members: Vec<AdminMember> = Vec::new();
-        for m in handle.members().await {
-            match members.iter_mut().find(|x| x.user_id == m.user_id) {
-                Some(x) => x.connected |= m.connected,
-                None => members.push(AdminMember {
-                    user_id: m.user_id,
-                    name: m.name,
-                    connected: m.connected,
-                }),
-            }
-        }
+        let members = handle
+            .members()
+            .await
+            .into_iter()
+            .map(|m| AdminMember {
+                user_id: m.user_id,
+                name: m.name,
+                connected: m.connected,
+            })
+            .collect();
         out.push(AdminEntry {
             id: handle.id().to_string(),
             name: snap.name.clone(),

@@ -43,7 +43,7 @@ const inRoom = (room = {}, me = makeMember()) => makeWatchParty({ room: makeRoom
 
 const noRetry = { defaultOptions: { queries: { retry: false } } }
 function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn = vi.fn(), { startCollapsed = false, path = '/', acquisition = true } = {}) {
-  const session: WatchPartySession = { entered: watchParty ? { id: 'r1' } : null, enter: vi.fn(), claim: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
+  const session: WatchPartySession = { entered: watchParty ? { id: 'r1' } : null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
   render(
     <QueryClientProvider client={acquisition ? acquisitionClient(noRetry) : new QueryClient(noRetry)}>
       <AuthProvider>

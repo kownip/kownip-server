@@ -5,7 +5,7 @@ import { StageSlot, useStage } from '../../player/stage'
 import { useOpenItem, useRawPlay } from '../../player/context'
 import { useJoinNotice } from '../WatchPartyBridge'
 import { Still, useRoomTitle } from '../roomTitle'
-import { findMe, hostOf, isHostLike, noTitle, sameId, shortTitle } from '../roster'
+import { findMe, hostOf, isHostLike, noTitle, sameId, shortTitle, watchesElsewhere } from '../roster'
 import { useWatchParty } from '../useWatchParty'
 
 /** No title: say so. Else the title's picture while its player loads, and Watch here and Open player after the person
@@ -17,7 +17,7 @@ function Standin({ stopped }: { stopped: boolean }) {
   const notice = useJoinNotice().notice
   const title = useRoomTitle()
   if (noTitle(room)) {
-    const like = isHostLike(room, findMe(watchParty.members, watchParty.memberId))
+    const like = isHostLike(room, findMe(watchParty))
     const host = hostOf(room, watchParty.members)
     return (
       <div className="dk-stage-in" data-material="pending">
@@ -48,9 +48,10 @@ function Standin({ stopped }: { stopped: boolean }) {
 }
 
 /** The room's title plays here by itself while the page is open: when the page opens, and when the room starts a title.
-    A title the person stopped on this page waits for Watch here. */
+    A title the person stopped on this page, or watches on another device, waits for Watch here. */
 export function Stage() {
-  const room = useWatchParty()!.room!
+  const watchParty = useWatchParty()!
+  const room = watchParty.room!
   const item = noTitle(room) ? null : String(room.item_id)
   const openItem = useOpenItem()
   const stage = useStage()
@@ -64,10 +65,13 @@ export function Stage() {
     setShown(openItem)
     if (item && sameId(shown, item) && !sameId(openItem, item)) setStopped(item)
   }
+  // It also waits after the other device stops: a video must not start where nobody asked for it.
+  if (item && stopped !== item && watchesElsewhere(watchParty)) setStopped(item)
   const wait = !!item && stopped === item
   // Only once the player knows this slot: a play before that would open the player page.
-  const start = !!item && !wait && !sameId(openItem, item) && sameId(stage.item, item)
-  const load = useEffectEvent((id: string) => play({ id, title: title.ref?.title ?? notice?.title ?? '' }))
+  // And only once the members are known: they say if another device has the place.
+  const start = !!item && !wait && !!findMe(watchParty) && !sameId(openItem, item) && sameId(stage.item, item)
+  const load = useEffectEvent((id: string) => play({ id, title: title.ref?.title ?? notice?.title ?? '', auto: true }))
   useEffect(() => { if (start && item) load(item) }, [start, item])
   return (
     <StageSlot item={item} className="dk-stage">

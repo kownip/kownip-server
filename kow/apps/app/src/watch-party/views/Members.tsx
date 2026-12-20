@@ -50,7 +50,7 @@ export function useMemberMenu(): { actionsFor: (m: Member) => MemberAction[]; co
   const [removing, setRemoving] = useState<Member | null>(null)
   const confirm = removing && (
     <ConfirmDialog layer="page" title={`Remove ${removing.name}?`} confirmLabel="Remove from room" tone="danger"
-      onCancel={() => setRemoving(null)} onConfirm={() => { watchParty.send({ t: 'kick', member: removing.id }); setRemoving(null) }}>
+      onCancel={() => setRemoving(null)} onConfirm={() => { watchParty.send({ t: 'kick', user_id: removing.user_id }); setRemoving(null) }}>
       {removing.name} leaves the room now.
     </ConfirmDialog>
   )
@@ -64,7 +64,7 @@ export function MemberList() {
   return (
     <>
       <ul className="wp-members" aria-label="Members">
-        {watchParty.members.map((m) => <MemberRow key={String(m.id)} m={m} actions={actionsFor(m)} />)}
+        {watchParty.members.map((m) => <MemberRow key={String(m.user_id)} m={m} actions={actionsFor(m)} />)}
       </ul>
       {confirm}
     </>
@@ -90,16 +90,16 @@ export interface MemberAction { id: 'transfer' | 'acting' | 'kick'; label: strin
 export function useMemberActions(): (m: Member) => MemberAction[] {
   const watchParty = useWatchParty()!
   const room = watchParty.room!
-  const me = findMe(watchParty.members, watchParty.memberId)
+  const me = findMe(watchParty)
   const like = isHostLike(room, me)
   const imHost = !!me && isHost(room, me)
   return (m) => {
-    if (!like || (me && sameId(m.id, me.id))) return []
+    if (!like || (me && sameId(m.user_id, me.user_id))) return []
     const targetHost = isHost(room, m)
     return [
-      ...(imHost && m.connected ? [{ id: 'transfer' as const, label: 'Make host', onSelect: () => watchParty.send({ t: 'transfer', member: m.id }) }] : []),
-      ...(!imHost && !targetHost && m.connected && m.own_access ? [{ id: 'acting' as const, label: 'Make acting host', onSelect: () => watchParty.send({ t: 'transfer_acting', member: m.id }) }] : []),
-      ...(imHost || !targetHost ? [{ id: 'kick' as const, label: 'Remove from room', tone: 'danger' as const, onSelect: () => watchParty.send({ t: 'kick', member: m.id }) }] : []),
+      ...(imHost && m.connected ? [{ id: 'transfer' as const, label: 'Make host', onSelect: () => watchParty.send({ t: 'transfer', user_id: m.user_id }) }] : []),
+      ...(!imHost && !targetHost && m.connected && m.own_access ? [{ id: 'acting' as const, label: 'Make acting host', onSelect: () => watchParty.send({ t: 'transfer_acting', user_id: m.user_id }) }] : []),
+      ...(imHost || !targetHost ? [{ id: 'kick' as const, label: 'Remove from room', tone: 'danger' as const, onSelect: () => watchParty.send({ t: 'kick', user_id: m.user_id }) }] : []),
     ]
   }
 }

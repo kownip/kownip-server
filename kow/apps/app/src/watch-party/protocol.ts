@@ -45,10 +45,14 @@ export interface Room {
   anchor: number
   settings: Settings
   host: Id
+  /** A user id, as `host`. */
   acting_host?: Id
+  /** The user ids a gate waits for. */
   waiting_on: Id[]
-  /** The member whose command made the last playback change; absent for an automatic change. */
+  /** The user whose command made the last playback change; absent for an automatic change. */
   changed_by?: Id
+  /** The member id of the device that sent it: this page knows its own command by it. */
+  changed_by_device?: Id
   up_next?: { item_id: Id; at?: number }
   /** The queued titles, in play order. */
   queue: QueueEntry[]
@@ -58,7 +62,10 @@ export interface Room {
   suggested: Suggested[]
 }
 
+/** A person in the room. A person has one entry, whatever pages and devices they have open. */
 export interface Member {
+  /** The member id of the device that stands for the person: the one that watches, else the one they used last. It is
+      this page's own (`memberId`) only when this page has the place. */
   id: Id
   user_id: Id
   name: string
@@ -94,7 +101,7 @@ export type ClientMsg =
   | { t: 'rejoin_gate' }
   | { t: 'end' }
   | { t: 'report'; position_ms: number; at: number }
-  | { t: 'wait_for'; member: Id }
+  | { t: 'wait_for'; user_id: Id }
   | { t: 'resume_now' }
   | { t: 'next_now' }
   | { t: 'cancel_next' }
@@ -109,23 +116,26 @@ export type ClientMsg =
   | { t: 'share_decision'; user_id: Id; allow: boolean }
   | { t: 'invite'; user_ids: Id[] }
   | { t: 'uninvite'; user_id: Id }
-  | { t: 'kick'; member: Id }
-  | { t: 'transfer'; member: Id }
-  | { t: 'transfer_acting'; member: Id }
+  | { t: 'kick'; user_id: Id }
+  | { t: 'transfer'; user_id: Id }
+  | { t: 'transfer_acting'; user_id: Id }
   | { t: 'leave' }
   | { t: 'clear_item' } // host or acting host: the room goes idle, with no title
   | { t: 'away' } // this device does not show the room's player
-  | { t: 'here' } // this device shows the room's player
+  /** This device shows the room's player. A person watches on one device: the last `here` gets the place. With `auto` the
+      player opened without the person, and it does not take the place from a device that watches. */
+  | { t: 'here'; auto: boolean }
   | ({ t: 'set_settings' } & Partial<Settings>)
 
 export type ServerMsg =
-  | { t: 'welcome'; member_id: Id; server_now: number; room: Room }
+  | { t: 'welcome'; member_id: Id; user_id: Id; server_now: number; room: Room }
   | { t: 'pong'; c0: number; s1: number; s2: number }
   | { t: 'state'; room: Room }
   | { t: 'members'; members: Member[] }
   | { t: 'resync' }
   | { t: 'error'; code: string }
-  | { t: 'join_prompt'; members: Id[] } // member ids; an empty list withdraws the prompt
+  | { t: 'join_prompt'; user_ids: Id[] } // an empty list withdraws the prompt
+  | { t: 'taken_over' } // another device of this user watches: this one stops its player
   | {
       t: 'share_prompt'
       kind: 'join' | 'next' | 'item'
@@ -159,12 +169,13 @@ function isRoom(v: unknown): v is Room {
     Array.isArray(v.queue) &&
     Array.isArray(v.requests) &&
     Array.isArray(v.suggested) &&
-    (v.changed_by === undefined || isId(v.changed_by))
+    (v.changed_by === undefined || isId(v.changed_by)) &&
+    (v.changed_by_device === undefined || isId(v.changed_by_device))
   )
 }
 
 function isMember(v: unknown): v is Member {
-  return isObj(v) && isId(v.id) && isStr(v.gate) && GATES.includes(v.gate) && typeof v.watching === 'boolean'
+  return isObj(v) && isId(v.id) && isId(v.user_id) && isStr(v.gate) && GATES.includes(v.gate) && typeof v.watching === 'boolean'
 }
 
 const isShareUser = (u: unknown): u is { user_id: Id; name: string } => isObj(u) && isId(u.user_id) && isStr(u.name)
@@ -180,8 +191,8 @@ export function parseServer(text: string): ServerMsg | null {
   if (!isObj(m) || !isStr(m.t)) return null
   switch (m.t) {
     case 'welcome':
-      return isId(m.member_id) && isNum(m.server_now) && isRoom(m.room)
-        ? { t: 'welcome', member_id: m.member_id, server_now: m.server_now, room: m.room }
+      return isId(m.member_id) && isId(m.user_id) && isNum(m.server_now) && isRoom(m.room)
+        ? { t: 'welcome', member_id: m.member_id, user_id: m.user_id, server_now: m.server_now, room: m.room }
         : null
     case 'pong':
       return isNum(m.c0) && isNum(m.s1) && isNum(m.s2) ? { t: 'pong', c0: m.c0, s1: m.s1, s2: m.s2 } : null
@@ -190,11 +201,12 @@ export function parseServer(text: string): ServerMsg | null {
     case 'members':
       return Array.isArray(m.members) && m.members.every(isMember) ? { t: 'members', members: m.members } : null
     case 'resync':
-      return { t: 'resync' }
+    case 'taken_over':
+      return { t: m.t }
     case 'error':
       return isStr(m.code) ? { t: 'error', code: m.code } : null
     case 'join_prompt':
-      return Array.isArray(m.members) && m.members.every(isId) ? { t: 'join_prompt', members: m.members } : null
+      return Array.isArray(m.user_ids) && m.user_ids.every(isId) ? { t: 'join_prompt', user_ids: m.user_ids } : null
     case 'share_prompt':
       return (m.kind === 'join' || m.kind === 'next' || m.kind === 'item') &&
         Array.isArray(m.users) &&

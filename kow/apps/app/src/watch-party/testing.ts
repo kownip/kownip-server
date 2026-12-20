@@ -15,8 +15,9 @@ export const makeMember = (o: Partial<Member> = {}): Member => ({
   id: 'u1:d1', user_id: 'u1', name: 'Alex', connected: true, watching: true, gate: 'normal', stalled: false, own_access: true, ...o,
 })
 
+/** The user is the one whose entry has `memberId`, unless a test gives `userId` (another device has the place). */
 export const makeWatchParty = (o: Partial<WatchParty> = {}): WatchParty => ({
-  room: null, members: [], memberId: null, drift: null, joinPrompt: null, sharePrompt: null, closed: null,
+  room: null, members: [], memberId: null, userId: o.members?.find((m) => m.id === o.memberId)?.user_id ?? null, takenOver: 0, drift: null, joinPrompt: null, sharePrompt: null, closed: null,
   mutedFallback: false, cannotSync: false, inPlace: true, passOnly: false, connected: true, error: null, problem: null, pending: false, stoppedBy: null,
   send: () => {}, answerPrompt: () => {}, dismissJoinPrompt: () => {}, dismissSharePrompt: () => {},
   userGesture: () => {}, reportFailure: () => {}, serverNow: () => 0, syncSample: () => null, ...o,

@@ -2,8 +2,8 @@ use serde_json::{json, Value};
 
 use super::*;
 use crate::watch_party::room::{
-    NamedUser, QueueAdds, QueueAt, QueueEntry, QueueRequest, Settings, SuggestReason, Suggested,
-    UpNextView,
+    Author, NamedUser, QueueAdds, QueueAt, QueueEntry, QueueRequest, Settings, SuggestReason,
+    Suggested, UpNextView,
 };
 use moss_platform::timestamp::Timestamp;
 
@@ -78,15 +78,19 @@ fn every_client_message_maps_to_its_command() {
         ),
         (json!({"t":"rejoin_gate"}), Command::RejoinGate),
         (
-            json!({"t":"wait_for","member":"u:d"}),
+            json!({"t":"wait_for","user_id":"u"}),
             Command::WaitFor {
-                member: "u:d".into(),
+                user_id: "u".into(),
             },
         ),
         (json!({"t":"resume_now"}), Command::ResumeNow),
         (json!({"t":"next_now"}), Command::NextNow),
         (json!({"t":"clear_item"}), Command::ClearItem),
-        (json!({"t":"here"}), Command::Here),
+        (json!({"t":"here"}), Command::Here { auto: false }),
+        (
+            json!({"t":"here","auto":true}),
+            Command::Here { auto: true },
+        ),
         (json!({"t":"away"}), Command::Away),
         (json!({"t":"cancel_next"}), Command::CancelNext),
         (
@@ -133,16 +137,22 @@ fn every_client_message_maps_to_its_command() {
             },
         ),
         (
-            json!({"t":"kick","member":"m"}),
-            Command::Kick { member: "m".into() },
+            json!({"t":"kick","user_id":"u"}),
+            Command::Kick {
+                user_id: "u".into(),
+            },
         ),
         (
-            json!({"t":"transfer","member":"m"}),
-            Command::Transfer { member: "m".into() },
+            json!({"t":"transfer","user_id":"u"}),
+            Command::Transfer {
+                user_id: "u".into(),
+            },
         ),
         (
-            json!({"t":"transfer_acting","member":"m"}),
-            Command::TransferActing { member: "m".into() },
+            json!({"t":"transfer_acting","user_id":"u"}),
+            Command::TransferActing {
+                user_id: "u".into(),
+            },
         ),
         (
             json!({"t":"queue_add","item_id":"i2","at":"next"}),
@@ -243,19 +253,21 @@ fn room_snapshots_match_the_wire_format() {
     );
 
     let mut changed = snapshot();
-    changed.changed_by = Some("u1:tv".into());
-    assert_eq!(
-        serde_json::to_value(RoomOut::from(&changed)).unwrap()["changed_by"],
-        "u1:tv"
-    );
+    changed.changed_by = Some(Author {
+        user_id: "u1".into(),
+        device: "u1:tv".into(),
+    });
+    let v = serde_json::to_value(RoomOut::from(&changed)).unwrap();
+    assert_eq!(v["changed_by"], "u1");
+    assert_eq!(v["changed_by_device"], "u1:tv");
 
     let mut waiting = snapshot();
     waiting.phase = Phase::Waiting {
         resume: true,
         deadline: Timestamp(1_005_000),
     };
-    waiting.acting_host = Some("u2:d".into());
-    waiting.waiting_on = vec!["u3:d".into()];
+    waiting.acting_host = Some("u2".into());
+    waiting.waiting_on = vec!["u3".into()];
     waiting.up_next = Some(UpNextView {
         item_id: "i2".into(),
         at: Some(Timestamp(9)),
@@ -264,8 +276,8 @@ fn room_snapshots_match_the_wire_format() {
     assert_eq!(v["phase"], "waiting");
     assert_eq!(v["resume"], true);
     assert_eq!(v["deadline"], 1_005_000);
-    assert_eq!(v["acting_host"], "u2:d");
-    assert_eq!(v["waiting_on"], json!(["u3:d"]));
+    assert_eq!(v["acting_host"], "u2");
+    assert_eq!(v["waiting_on"], json!(["u3"]));
     assert_eq!(v["up_next"], json!({"item_id": "i2", "at": 9}));
 
     for (phase, name) in [
@@ -295,7 +307,7 @@ fn room_snapshots_match_the_wire_format() {
 // `wire_examples.json` holds one frame per message type. kow keeps a copy and
 // checks its own types and builders against it, so both sides test one format.
 
-const SERVER_TYPES: [&str; 11] = [
+const SERVER_TYPES: [&str; 12] = [
     "welcome",
     "pong",
     "state",
@@ -303,6 +315,7 @@ const SERVER_TYPES: [&str; 11] = [
     "resync",
     "error",
     "join_prompt",
+    "taken_over",
     "share_prompt",
     "removed",
     "ended",
@@ -338,6 +351,7 @@ fn every_server_example_is_what_moss_sends() {
     welcome_room.anchor = Timestamp(1_793_275_199_000);
     let welcome = ServerMsg::Welcome {
         member_id: "u1:dev-4242".into(),
+        user_id: "u1".into(),
         server_now: 1_793_275_200_000,
         room: RoomOut::from(&welcome_room),
     };
@@ -362,9 +376,12 @@ fn every_server_example_is_what_moss_sends() {
         gate_timeout: Duration(30 * SECOND.0),
         queue_adds: QueueAdds::Anyone,
     };
-    state_room.acting_host = Some("u2:dev-a".into());
-    state_room.waiting_on = vec!["u3:dev-b".into()];
-    state_room.changed_by = Some("u2:dev-a".into());
+    state_room.acting_host = Some("u2".into());
+    state_room.waiting_on = vec!["u3".into()];
+    state_room.changed_by = Some(Author {
+        user_id: "u2".into(),
+        device: "u2:dev-a".into(),
+    });
     state_room.up_next = Some(UpNextView {
         item_id: "item-3".into(),
         at: Some(Timestamp(1_793_275_260_000)),
@@ -455,8 +472,9 @@ fn every_server_example_is_what_moss_sends() {
         ),
         (
             "join_prompt",
-            ServerMsg::from_event(&ServerEvent::JoinPrompt(vec!["u3:dev-b".into()])),
+            ServerMsg::from_event(&ServerEvent::JoinPrompt(vec!["u3".into()])),
         ),
+        ("taken_over", ServerMsg::from_event(&ServerEvent::TakenOver)),
         ("share_prompt", share_prompt),
         (
             "removed",
@@ -490,6 +508,7 @@ fn every_server_example_is_what_moss_sends() {
     idle_room.anchor = Timestamp(1_793_275_199_000);
     let idle = ServerMsg::Welcome {
         member_id: "u1:dev-4242".into(),
+        user_id: "u1".into(),
         server_now: 1_793_275_200_000,
         room: RoomOut::from(&idle_room),
     };

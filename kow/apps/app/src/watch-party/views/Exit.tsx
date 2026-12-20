@@ -26,7 +26,7 @@ export function LeaveRoom({ form, done }: { form: 'row' | 'button'; done: () => 
 function LeaveDialog({ onCancel, done }: { onCancel: () => void; done: () => void }) {
   const watchParty = useWatchParty()!
   const session = useWatchPartySession()
-  const { imHost, heir } = leaveHandover(watchParty.room!, watchParty.members, watchParty.memberId)
+  const { imHost, heir } = leaveHandover(watchParty.room!, watchParty)
   const leave = () => { onCancel(); watchParty.send({ t: 'leave' }); session.exit(); done() }
   const end = () => { onCancel(); watchParty.send({ t: 'end' }); done() }
   return (

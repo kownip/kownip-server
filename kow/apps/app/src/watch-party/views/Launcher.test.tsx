@@ -20,7 +20,7 @@ function mount(watchParty: WatchParty | null, rooms: unknown[] = [], play: PlayF
     const path = String(input).replace(/^.*\/api\/v1/, '')
     return json(path === '/watch-party/rooms' ? { items: rooms } : { items: [] })
   }))
-  const session: WatchPartySession = { entered: null, enter: vi.fn(), claim: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
+  const session: WatchPartySession = { entered: null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={['/home']}>

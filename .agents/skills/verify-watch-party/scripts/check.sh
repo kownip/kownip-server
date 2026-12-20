@@ -46,7 +46,30 @@ check_spec() {
   fi
 }
 
+# A broken variant of a rule: the named invariant must catch it, or the check proves nothing.
+must_fail() {
+  local name="$1" variant="$2" invariant="$3"
+  local out="$WORK_DIR/out_${variant}.log"
+  echo "== $variant (must break $invariant) =="
+  "$JAVA_BIN" -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
+      -workers 4 -nowarning -noGenerateSpecTE -metadir "$WORK_DIR/meta_${variant}" \
+      "$ROOT/docs/tla/${name}.tla" -config "$ROOT/docs/tla/${variant}.cfg" > "$out" 2>&1 || true
+  if grep -q "Invariant $invariant is violated" "$out"; then
+    echo "  PASS  caught"
+  else
+    printf "  FAIL  not caught: %s\n" "$(grep -E "Error:|No error" "$out" | head -n 3 | tr '\n' ' ')"
+    failures=$((failures + 1))
+  fi
+}
+
 check_spec WatchPartyMembership
+must_fail WatchPartyMembership WatchPartyMembershipTwoPlaces OnePlacePerUser
+check_spec WatchPartyPlace
+must_fail WatchPartyPlace WatchPartyPlaceTwoPlaces OnePlace
+must_fail WatchPartyPlace WatchPartyPlaceAutoTakes OnlyThePersonMoves
+must_fail WatchPartyPlace WatchPartyPlaceStopFirst MoveKeepsRoom
+must_fail WatchPartyPlace WatchPartyPlaceLoserClears LoserNeverClears
+must_fail WatchPartyPlace WatchPartyPlaceLateReady ReadyOnlyFromWatcher
 check_spec WatchPartySyncGate
 check_spec WatchPartyRateNudge
 check_spec WatchPartyPlayerSession

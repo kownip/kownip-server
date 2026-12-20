@@ -35,8 +35,9 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 
 /** Calls `start`. When moss answers 503 `preparing`, calls `onPreparing`, waits `Retry-After` seconds and calls `start`
     again. Stops with `PrepareTimeout` when `PREPARE_LIMIT_MS` has passed since the first `preparing`. When `signal` aborts,
-    stops the wait, ignores a late answer and rejects with `PrepareAborted`. Other errors pass through. */
-export async function startWhenPrepared<T>(start: () => Promise<T>, signal: AbortSignal, onPreparing: () => void): Promise<T> {
+    stops the wait, gives a late answer to `onLate` (moss opened a session for it) and rejects with `PrepareAborted`.
+    Other errors pass through. */
+export async function startWhenPrepared<T>(start: () => Promise<T>, signal: AbortSignal, onPreparing: () => void, onLate: (result: T) => void): Promise<T> {
   let since: number | undefined
   for (;;) {
     let result: T
@@ -52,7 +53,7 @@ export async function startWhenPrepared<T>(start: () => Promise<T>, signal: Abor
       await wait((err.retryAfter ?? PREPARE_WAIT_S) * 1000, signal)
       continue
     }
-    if (signal.aborted) throw new PrepareAborted()
+    if (signal.aborted) { onLate(result); throw new PrepareAborted() }
     return result
   }
 }

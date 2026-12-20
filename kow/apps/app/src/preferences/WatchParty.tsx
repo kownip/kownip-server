@@ -13,7 +13,7 @@ export function WatchPartySwitch() {
   const session = useWatchPartySession()
   const [asking, setAsking] = useState(false)
   const room = watchParty?.room ?? null
-  const heir = room ? leaveHandover(room, watchParty!.members, watchParty!.memberId).heir : undefined
+  const heir = room ? leaveHandover(room, watchParty!).heir : undefined
 
   const turnOff = (who: string) => {
     // Give up the membership first (a host hands the room to the heir), then close the socket.

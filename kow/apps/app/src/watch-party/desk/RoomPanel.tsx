@@ -9,7 +9,7 @@ import { SettingsFields, editableSettingsTabs, type SettingsSection } from '../v
 
 export function RoomPanel() {
   const watchParty = useWatchParty()!
-  const like = isHostLike(watchParty.room!, findMe(watchParty.members, watchParty.memberId))
+  const like = isHostLike(watchParty.room!, findMe(watchParty))
   const tabs = editableSettingsTabs(like).map((t) => ({ id: t.id, label: t.label }))
   const [pick, setPick] = useState<SettingsSection>('room')
   // The host can lose the role while the rail is open: their tab then goes, and the first one left shows.

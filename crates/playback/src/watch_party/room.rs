@@ -367,7 +367,8 @@ pub struct Caps {
     pub rate: bool,
 }
 
-/// A room member.
+/// One device of an account in the room. An account can connect several; at
+/// most one of them watches ([`Room::here`]) and stands for the account.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     /// Connection id.
@@ -381,10 +382,13 @@ pub struct Member {
     /// Connection state.
     pub conn: Conn,
     /// The device shows the room's player (`here`). Only a connected,
-    /// watching device takes part in gates.
+    /// watching device takes part in gates. It stays set while the device is
+    /// Away, so that a quick return is known; another device's `here` ends it.
     pub watching: bool,
     /// When the device last started watching. The gate waits for it from here.
     here_at: Timestamp,
+    /// When the device last connected or started watching.
+    active_at: Timestamp,
     /// The device was watching when it dropped and came back within
     /// `AWAY_GRACE`: its next `here` opens no join prompt.
     quiet_return: bool,
@@ -394,7 +398,7 @@ pub struct Member {
     pub gate: Gate,
     /// The rev this member last reported ready at.
     pub ready_rev: Option<u64>,
-    /// When the member joined.
+    /// When the device joined, or the device whose place it took.
     pub joined_at: Timestamp,
     /// The member can access the item through their own library grants
     /// (not a room pass).
@@ -411,16 +415,18 @@ pub struct Member {
     pub long_stalls: Vec<Timestamp>,
 }
 
-/// A member as listed to the room.
+/// An account as listed to the room: one entry, whatever devices it has
+/// connected. What the entry says is true of the device that stands for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemberView {
-    /// Connection id.
+    /// The device that stands for the account: the one that watches, else the
+    /// connected one that was active last.
     pub id: MemberId,
     /// Account id.
     pub user_id: UserId,
     /// Display name.
     pub name: String,
-    /// Whether a device is connected.
+    /// Whether a device of the account is connected.
     pub connected: bool,
     /// Whether the device is connected and watching.
     pub watching: bool,
@@ -483,12 +489,21 @@ pub enum NextChoice {
     Stop,
 }
 
+/// Who made a change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Author {
+    /// The account.
+    pub user_id: UserId,
+    /// The device it was made on.
+    pub device: MemberId,
+}
+
 /// A title the host picked while members lack access, until the host answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PendingItem {
     item: NextItem,
-    /// The member who asked for the change.
-    by: MemberId,
+    /// Who asked for the change.
+    by: Author,
     /// When the question counts as `Stop`.
     expires: Timestamp,
 }
@@ -554,17 +569,17 @@ pub enum Command {
     /// The acting host gives the acting role to another member.
     TransferActing {
         /// The new acting host.
-        member: MemberId,
+        user_id: UserId,
     },
     /// A host device makes another user the host for good.
     Transfer {
-        /// A device of the new host.
-        member: MemberId,
+        /// The new host.
+        user_id: UserId,
     },
-    /// Removes every device of the target's user.
+    /// Removes every device of a user.
     Kick {
-        /// A device of the user to remove.
-        member: MemberId,
+        /// The user to remove.
+        user_id: UserId,
     },
     /// The sender's user leaves the room.
     Leave,
@@ -589,7 +604,7 @@ pub enum Command {
     /// A host device asks the room to wait for a joiner.
     WaitFor {
         /// The joiner to wait for.
-        member: MemberId,
+        user_id: UserId,
     },
     /// A host device ends the gate now.
     ResumeNow,
@@ -641,8 +656,14 @@ pub enum Command {
     },
     /// Stop the title for everyone: the room goes Idle.
     ClearItem,
-    /// The sender's device shows the room's player: it is watching.
-    Here,
+    /// The sender's device shows the room's player: it is watching. It takes
+    /// the place of another device of the account.
+    Here {
+        /// The page did it by itself (a reload, a reconnect, a title that
+        /// followed the last one): it leaves the place to a device of the
+        /// account that watches.
+        auto: bool,
+    },
     /// The sender's device no longer shows the player: not watching.
     Away,
     /// Switch to the next item now.
@@ -678,6 +699,24 @@ pub enum Command {
         /// Why.
         reason: String,
     },
+}
+
+impl Command {
+    /// What a device's player says about itself. Only the player of a device
+    /// that watches counts.
+    fn is_from_player(&self) -> bool {
+        matches!(
+            self,
+            Command::Ready { .. }
+                | Command::Buffering { .. }
+                | Command::Buffered { .. }
+                | Command::RejoinGate
+                | Command::Report { .. }
+                | Command::InSync { .. }
+                | Command::Restarting
+                | Command::CantPlay { .. }
+        )
+    }
 }
 
 /// An input to the room.
@@ -812,13 +851,13 @@ pub struct Snapshot {
     pub settings: Settings,
     /// The host's account id.
     pub host: UserId,
-    /// A member acting as host.
-    pub acting_host: Option<MemberId>,
-    /// Gate members not yet ready, sorted by id. Empty outside Waiting.
-    pub waiting_on: Vec<MemberId>,
-    /// The member whose command made the last playback change; `None` when
-    /// the room changed on its own (gate, stall, item end, up-next switch).
-    pub changed_by: Option<MemberId>,
+    /// The account that acts as host.
+    pub acting_host: Option<UserId>,
+    /// The accounts the gate waits for. Empty outside Waiting.
+    pub waiting_on: Vec<UserId>,
+    /// Whose command made the last playback change; `None` when the room
+    /// changed on its own (gate, stall, item end, up-next switch).
+    pub changed_by: Option<Author>,
     /// The next item, once the room knows it.
     pub up_next: Option<UpNextView>,
     /// The queued titles, in play order.
@@ -859,7 +898,13 @@ pub enum Out {
     /// The members the host is asked to wait for; empty closes the prompt.
     JoinPrompt {
         /// The joiners.
-        members: Vec<MemberId>,
+        user_ids: Vec<UserId>,
+    },
+    /// Another device of the account watches: this one stops, or does not
+    /// start.
+    TakenOver {
+        /// The device that does not watch.
+        member: MemberId,
     },
     /// The item ended; the actor answers with `Event::NextCandidate`.
     NeedNext,
@@ -902,7 +947,7 @@ pub enum Out {
 #[derive(Debug, Clone)]
 struct Toggle {
     at: Timestamp,
-    member: MemberId,
+    user: UserId,
     rev_after: u64,
     play: bool,
 }
@@ -922,16 +967,17 @@ pub struct Room {
     anchor: Timestamp,
     rev: u64,
     created_at: Timestamp,
+    /// Every device, with at most one watching for each account.
     members: BTreeMap<MemberId, Member>,
-    acting_host: Option<MemberId>,
-    changed_by: Option<MemberId>,
+    acting_host: Option<UserId>,
+    changed_by: Option<Author>,
     last_toggle: Option<Toggle>,
     /// When the seek that created the current Waiting was applied.
     last_seek: Option<Timestamp>,
     /// Joiners the host may wait for, with when each prompt expires.
-    pending_prompt: Vec<(MemberId, Timestamp)>,
+    pending_prompt: Vec<(UserId, Timestamp)>,
     /// Joiners the host chose to wait for in the current gate.
-    waited_for: Vec<MemberId>,
+    waited_for: Vec<UserId>,
     up_next: Option<UpNext>,
     /// Users who get a room pass for the next item.
     next_passes: BTreeSet<UserId>,
@@ -961,6 +1007,30 @@ impl Member {
         self.conn == Conn::Connected && self.watching
     }
 
+    /// Which device of an account stands for it: the highest one.
+    fn rank(&self) -> (bool, bool, i64, &str) {
+        (
+            self.is_watching(),
+            self.conn == Conn::Connected,
+            self.active_at.0,
+            &self.id,
+        )
+    }
+
+    /// The device gives up its place.
+    fn stop_watching(&mut self) {
+        self.watching = false;
+        self.quiet_return = false;
+        self.stalled_since = None;
+    }
+
+    /// The device watched and is connected, or dropped less than `AWAY_GRACE`
+    /// ago.
+    fn watched_until_lately(&self, now: Timestamp) -> bool {
+        let long_away = matches!(self.conn, Conn::Away { since } if now.0 - since.0 >= AWAY_GRACE);
+        self.watching && !long_away
+    }
+
     /// A stall that is running and has not yet been handled.
     fn stall_pending(&self) -> bool {
         self.is_watching()
@@ -968,6 +1038,14 @@ impl Member {
             && self.stalled_since.is_some()
             && !self.stall_counted
     }
+}
+
+/// An account in the room: its devices as one.
+struct Person<'a> {
+    /// The device that stands for it.
+    place: &'a Member,
+    /// When the first of its devices joined.
+    joined_at: Timestamp,
 }
 
 fn ms(d: Duration) -> i64 {
@@ -1024,7 +1102,7 @@ impl SavedPhase {
 pub struct SavedMember {
     /// Account id.
     pub user_id: UserId,
-    /// Display name of the user's earliest device.
+    /// Display name.
     pub name: String,
     /// When the user first joined.
     pub joined_at: Timestamp,
@@ -1149,8 +1227,11 @@ impl Room {
         self.prune_prompts();
         let prompt = self.prompt_ids();
         if prompt != before_prompt {
-            outs.push(Out::JoinPrompt { members: prompt });
+            outs.push(Out::JoinPrompt { user_ids: prompt });
         }
+        // A device that does not get the place reads first who has it.
+        outs.sort_by_key(|o| matches!(o, Out::TakenOver { .. }));
+        debug_assert!(self.one_place_each(), "an account watches on two devices");
         outs
     }
 
@@ -1181,9 +1262,16 @@ impl Room {
                 Vec::new()
             }
             Event::Command { member, command } => {
-                if !self.members.contains_key(&member) {
+                let Some(sender) = self.members.get(&member) else {
+                    return Vec::new();
+                };
+                if command.is_from_player() && !sender.is_watching() {
                     return Vec::new();
                 }
+                let by = Author {
+                    user_id: sender.user_id.clone(),
+                    device: member.clone(),
+                };
                 if self.phase == Phase::Idle
                     && matches!(
                         command,
@@ -1229,25 +1317,23 @@ impl Room {
                         }
                         Vec::new()
                     }
-                    Command::TransferActing { member: target } => {
-                        self.transfer_acting(&member, &target)
-                    }
-                    Command::Transfer { member: target } => self.transfer(&member, &target),
-                    Command::Kick { member: target } => self.kick(now, &member, &target),
+                    Command::TransferActing { user_id } => self.transfer_acting(&member, &user_id),
+                    Command::Transfer { user_id } => self.transfer(&member, &user_id),
+                    Command::Kick { user_id } => self.kick(now, &member, &user_id),
                     Command::Leave => self.leave(now, &member),
                     Command::End => self.end(&member),
                     Command::RejoinGate => {
                         if let Some(m) = self.members.get_mut(&member) {
                             if m.gate == Gate::CatchUp {
                                 m.gate = Gate::Joining;
-                                self.add_prompt(now, &member);
+                                self.add_prompt(now, &by.user_id);
                             }
                         }
                         Vec::new()
                     }
                     Command::InSync { position_ms, at } => self.in_sync(&member, position_ms, at),
                     Command::Restarting => self.restarting(now, &member),
-                    Command::WaitFor { member: target } => self.wait_for(now, &member, &target),
+                    Command::WaitFor { user_id } => self.wait_for(now, &member, &user_id),
                     Command::ResumeNow => self.resume_now(now, &member),
                     Command::NextDecision { choice } => self.next_decision(now, &member, choice),
                     // The actor turns it into `Event::SetItem`.
@@ -1259,8 +1345,8 @@ impl Room {
                     }
                     Command::QueueRemove { id } => self.queue_remove(&member, id),
                     Command::QueueMove { id, to } => self.queue_move(&member, id, to),
-                    Command::ClearItem => self.clear_item(now, &member),
-                    Command::Here => self.here(now, &member),
+                    Command::ClearItem => self.clear_item(now, &by),
+                    Command::Here { auto } => self.here(now, &member, auto),
                     Command::Away => self.away(now, &member),
                     Command::NextNow => self.controlled(&member, |r| r.next_now(now)),
                     Command::CancelNext => self.controlled(&member, |r| r.cancel_next()),
@@ -1277,7 +1363,7 @@ impl Room {
                     }
                 };
                 if author && self.rev != rev_before {
-                    self.changed_by = Some(member);
+                    self.changed_by = Some(by);
                 }
                 outs
             }
@@ -1317,22 +1403,15 @@ impl Room {
     /// The room as stored. Call it only on a room that is not over.
     pub fn save(&self, now: Timestamp) -> SavedRoom {
         debug_assert!(!self.over, "a room that is over is not saved");
-        let mut by_user: BTreeMap<&str, &Member> = BTreeMap::new();
-        for m in self.members.values() {
-            let slot = by_user.entry(m.user_id.as_str()).or_insert(m);
-            if (m.joined_at.0, &m.id) < (slot.joined_at.0, &slot.id) {
-                *slot = m;
-            }
-        }
-        let mut members: Vec<SavedMember> = by_user
-            .values()
-            .map(|m| SavedMember {
-                user_id: m.user_id.clone(),
-                name: m.name.clone(),
-                joined_at: m.joined_at,
+        let members = self
+            .people()
+            .into_iter()
+            .map(|p| SavedMember {
+                user_id: p.place.user_id.clone(),
+                name: p.place.name.clone(),
+                joined_at: p.joined_at,
             })
             .collect();
-        members.sort_by(|a, b| (a.joined_at.0, &a.user_id).cmp(&(b.joined_at.0, &b.user_id)));
         SavedRoom {
             id: self.id.clone(),
             code: self.code.clone(),
@@ -1400,6 +1479,7 @@ impl Room {
                     },
                     watching: false,
                     here_at: now,
+                    active_at: saved.last_active_at,
                     quiet_return: false,
                     rtt: Duration::ZERO,
                     gate: Gate::Joining,
@@ -1461,7 +1541,7 @@ impl Room {
         let waiting_on = if matches!(self.phase, Phase::Waiting { .. }) {
             self.gate_members()
                 .filter(|m| m.ready_rev != Some(self.rev))
-                .map(|m| m.id.clone())
+                .map(|m| m.user_id.clone())
                 .collect()
         } else {
             Vec::new()
@@ -1560,11 +1640,11 @@ impl Room {
         .min_by_key(|t| t.0)
     }
 
-    /// The members, by join order.
+    /// The members, one entry for each account, by join order.
     pub fn member_views(&self) -> Vec<MemberView> {
-        let mut list: Vec<&Member> = self.members.values().collect();
-        list.sort_by(|a, b| (a.joined_at.0, &a.id).cmp(&(b.joined_at.0, &b.id)));
-        list.into_iter()
+        self.people()
+            .into_iter()
+            .map(|p| p.place)
             .map(|m| MemberView {
                 id: m.id.clone(),
                 user_id: m.user_id.clone(),
@@ -1579,40 +1659,71 @@ impl Room {
             .collect()
     }
 
-    /// Whether the device may act as host: the host's own device or the
+    /// Whether the device may act as host: any device of the host or of the
     /// acting host.
     pub fn is_host_like(&self, member: &str) -> bool {
         self.is_host(member)
     }
 
-    /// A member by id.
+    /// A device by id.
     pub fn member(&self, id: &str) -> Option<&Member> {
         self.members.get(id)
     }
 
     // ---- helpers ----
 
+    /// The accounts in the room, by join order.
+    fn people(&self) -> Vec<Person<'_>> {
+        let mut by_user: BTreeMap<&str, Person<'_>> = BTreeMap::new();
+        for m in self.members.values() {
+            let p = by_user.entry(&m.user_id).or_insert(Person {
+                place: m,
+                joined_at: m.joined_at,
+            });
+            p.joined_at = p.joined_at.min(m.joined_at);
+            if m.rank() > p.place.rank() {
+                p.place = m;
+            }
+        }
+        let mut people: Vec<Person<'_>> = by_user.into_values().collect();
+        people.sort_by_key(|p| p.joined_at);
+        people
+    }
+
+    fn devices<'a>(&'a self, user: &'a str) -> impl Iterator<Item = &'a Member> {
+        self.members.values().filter(move |m| m.user_id == user)
+    }
+
+    /// An account watches on one device at most.
+    fn one_place_each(&self) -> bool {
+        let mut seen = BTreeSet::new();
+        self.members
+            .values()
+            .filter(|m| m.watching)
+            .all(|m| seen.insert(&m.user_id))
+    }
+
+    /// Who may take the acting role: a connected account with its own access
+    /// that is not the host. Any of its devices says so.
     fn qualifies(&self, m: &Member) -> bool {
         m.conn == Conn::Connected && m.own_access && m.user_id != self.host
     }
 
-    /// The member who takes the acting role: a watching device first, then
+    /// The account that takes the acting role: one that watches first, then
     /// join order.
-    fn first_qualifying(&self) -> Option<MemberId> {
-        self.members
-            .values()
-            .filter(|m| self.qualifies(m))
-            .min_by(|a, b| {
-                (!a.watching, a.joined_at.0, &a.id).cmp(&(!b.watching, b.joined_at.0, &b.id))
-            })
-            .map(|m| m.id.clone())
+    fn first_qualifying(&self) -> Option<UserId> {
+        self.people()
+            .into_iter()
+            .filter(|p| self.qualifies(p.place))
+            .min_by_key(|p| !p.place.watching)
+            .map(|p| p.place.user_id.clone())
     }
 
-    /// `None` while any device of the host is connected; otherwise when the
-    /// host was last seen.
-    fn host_gone_since(&self) -> Option<i64> {
+    /// `None` while any device of the user is connected; otherwise when the
+    /// user was last seen.
+    fn gone_since(&self, user: &str) -> Option<i64> {
         let mut latest = NEVER_SEEN;
-        for m in self.members.values().filter(|m| m.user_id == self.host) {
+        for m in self.devices(user) {
             match m.conn {
                 Conn::Connected => return None,
                 Conn::Away { since } => latest = latest.max(since.0),
@@ -1622,40 +1733,35 @@ impl Room {
     }
 
     fn handoff_wake(&self) -> Option<Timestamp> {
-        let gone = self.host_gone_since()?;
-        match &self.acting_host {
-            None => self
-                .first_qualifying()
-                .map(|_| Timestamp(gone + HANDOFF_DELAY)),
-            Some(id) => match self.members.get(id).map(|m| m.conn) {
-                Some(Conn::Away { since }) => Some(Timestamp(since.0 + HANDOFF_DELAY)),
-                _ => None,
-            },
-        }
+        let gone = self.gone_since(&self.host)?;
+        let gone = match &self.acting_host {
+            None => self.first_qualifying().map(|_| gone),
+            Some(user) => self.gone_since(user),
+        };
+        gone.map(|t| Timestamp(t + HANDOFF_DELAY))
     }
 
     /// Moves or clears the acting host with the host's presence.
     fn update_acting(&mut self, now: Timestamp) {
-        let Some(gone) = self.host_gone_since() else {
+        let Some(gone) = self.gone_since(&self.host) else {
             if self.acting_host.take().is_some() {
                 self.bump(true);
             }
             return;
         };
-        let next = match &self.acting_host {
-            None if now.0 - gone >= HANDOFF_DELAY => self.first_qualifying(),
-            None => return,
-            Some(id) => match self.members.get(id) {
-                Some(m) if m.own_access && m.conn == Conn::Connected => return,
-                Some(m)
-                    if m.own_access
-                        && matches!(m.conn, Conn::Away { since } if now.0 - since.0 < HANDOFF_DELAY) =>
-                {
-                    return
-                }
-                _ => self.first_qualifying(),
-            },
+        let keep = match &self.acting_host {
+            None => now.0 - gone < HANDOFF_DELAY,
+            Some(user) => {
+                self.devices(user).any(|m| m.own_access)
+                    && self
+                        .gone_since(user)
+                        .is_none_or(|t| now.0 - t < HANDOFF_DELAY)
+            }
         };
+        if keep {
+            return;
+        }
+        let next = self.first_qualifying();
         if next != self.acting_host {
             self.acting_host = next;
             self.bump(true);
@@ -1675,14 +1781,10 @@ impl Room {
         }]
     }
 
-    /// Removes every member of `user`; clears the acting role if it was theirs.
+    /// Removes every device of `user`; clears the acting role if it was theirs.
     fn remove_user(&mut self, now: Timestamp, user: &str) {
         self.members.retain(|_, m| m.user_id != user);
-        if self
-            .acting_host
-            .as_ref()
-            .is_some_and(|a| !self.members.contains_key(a))
-        {
+        if self.acting_host.as_deref() == Some(user) {
             self.acting_host = None;
             self.bump(true);
         }
@@ -1719,7 +1821,7 @@ impl Room {
             m.is_watching()
                 && m.cant_play.is_none()
                 && (m.gate == Gate::Normal
-                    || (m.gate == Gate::Joining && self.waited_for.contains(&m.id)))
+                    || (m.gate == Gate::Joining && self.waited_for.contains(&m.user_id)))
         })
     }
 
@@ -1739,25 +1841,32 @@ impl Room {
         }
     }
 
-    fn prompt_ids(&self) -> Vec<MemberId> {
+    fn prompt_ids(&self) -> Vec<UserId> {
         self.pending_prompt
             .iter()
-            .map(|(id, _)| id.clone())
+            .map(|(user, _)| user.clone())
             .collect()
     }
 
-    /// Drops prompt entries whose member left or is no longer Joining.
+    /// Whether the user watches and is still catching up.
+    fn is_joining(members: &BTreeMap<MemberId, Member>, user: &str) -> bool {
+        members
+            .values()
+            .any(|m| m.user_id == user && m.is_watching() && m.gate == Gate::Joining)
+    }
+
+    /// Drops prompt entries whose user left or is no longer Joining.
     fn prune_prompts(&mut self) {
         let members = &self.members;
         self.pending_prompt
-            .retain(|(id, _)| members.get(id).is_some_and(|m| m.gate == Gate::Joining));
+            .retain(|(user, _)| Self::is_joining(members, user));
     }
 
     /// Opens the join prompt for a joiner while the room plays.
-    fn add_prompt(&mut self, now: Timestamp, id: &str) {
-        if self.phase == Phase::Playing && !self.pending_prompt.iter().any(|(p, _)| p == id) {
+    fn add_prompt(&mut self, now: Timestamp, user: &str) {
+        if self.phase == Phase::Playing && !self.pending_prompt.iter().any(|(u, _)| u == user) {
             self.pending_prompt
-                .push((id.to_string(), Timestamp(now.0 + JOIN_PROMPT)));
+                .push((user.to_string(), Timestamp(now.0 + JOIN_PROMPT)));
         }
     }
 
@@ -1847,11 +1956,9 @@ impl Room {
     }
 
     fn is_host(&self, member: &str) -> bool {
-        self.acting_host.as_deref() == Some(member)
-            || self
-                .members
-                .get(member)
-                .is_some_and(|m| m.user_id == self.host)
+        self.members.get(member).is_some_and(|m| {
+            m.user_id == self.host || self.acting_host.as_ref() == Some(&m.user_id)
+        })
     }
 
     fn controlled(&mut self, member: &str, f: impl FnOnce(&mut Room) -> Vec<Out>) -> Vec<Out> {
@@ -1867,16 +1974,19 @@ impl Room {
     fn debounced(&self, now: Timestamp, member: &str, seen_rev: u64, play: bool) -> bool {
         match &self.last_toggle {
             Some(t) if t.play != play && now.0 - t.at.0 < TOGGLE_DEBOUNCE => {
-                t.member != member || seen_rev < t.rev_after
+                self.user_of(member).as_ref() != Some(&t.user) || seen_rev < t.rev_after
             }
             _ => false,
         }
     }
 
     fn record_toggle(&mut self, now: Timestamp, member: &str, play: bool) {
+        let Some(user) = self.user_of(member) else {
+            return;
+        };
         self.last_toggle = Some(Toggle {
             at: now,
-            member: member.to_string(),
+            user,
             rev_after: self.rev,
             play,
         });
@@ -1902,25 +2012,24 @@ impl Room {
             .then(|| self.members.remove(&restored_id(&user_id)))
             .flatten()
             .map(|m| m.joined_at);
-        // The user's other devices that are Away are dropped: one live device
-        // stands for the user, so the strip shows no stale offline twin. The
-        // earliest join keeps the user's place in the join order.
-        let stale: Vec<MemberId> = self
-            .members
-            .values()
-            .filter(|m| m.user_id == user_id && m.id != id && matches!(m.conn, Conn::Away { .. }))
-            .map(|m| m.id.clone())
+        // The user's other devices that are Away are dropped: the new device
+        // stands for them. It keeps the user's place in the join order, and a
+        // device that watched a moment ago makes it a quick return.
+        let stale: Vec<Member> = self
+            .devices(&user_id)
+            .filter(|m| m.id != id && matches!(m.conn, Conn::Away { .. }))
+            .cloned()
             .collect();
-        let placeholder = stale
+        for m in &stale {
+            self.members.remove(&m.id);
+        }
+        let quiet = stale.iter().any(|m| m.watched_until_lately(now));
+        let place = stale
             .iter()
-            .filter_map(|s| self.members.remove(s))
             .map(|m| m.joined_at)
             .chain(placeholder)
-            .min_by_key(|t| t.0);
-        if self.acting_host.as_ref().is_some_and(|a| stale.contains(a)) {
-            self.acting_host = None;
-            self.bump(true);
-        }
+            .min()
+            .unwrap_or(now);
         if via_code {
             self.invited.insert(user_id.clone());
         }
@@ -1934,11 +2043,11 @@ impl Room {
         // The join prompt opens on `here`, when the device starts watching.
         match self.members.get_mut(&id) {
             Some(m) => {
-                let long_away =
-                    matches!(m.conn, Conn::Away { since } if now.0 - since.0 >= AWAY_GRACE);
-                m.quiet_return = m.watching && matches!(m.conn, Conn::Away { .. }) && !long_away;
+                m.quiet_return = quiet || m.watched_until_lately(now);
                 m.watching = false;
                 m.conn = Conn::Connected;
+                m.active_at = now;
+                m.joined_at = m.joined_at.min(place);
                 m.gate = entry_gate;
                 m.ready_rev = None;
                 m.name = name;
@@ -1958,11 +2067,12 @@ impl Room {
                         conn: Conn::Connected,
                         watching: false,
                         here_at: now,
-                        quiet_return: false,
+                        active_at: now,
+                        quiet_return: quiet,
                         rtt: Duration::ZERO,
                         gate: entry_gate,
                         ready_rev: None,
-                        joined_at: placeholder.unwrap_or(now),
+                        joined_at: place,
                         own_access,
                         cant_play: None,
                         stalled_since: None,
@@ -1984,28 +2094,66 @@ impl Room {
     /// The device starts watching. During an Idle room or an active Waiting gate
     /// it joins the gate as Normal so everyone starting together waits for each
     /// other; during Playing/Paused/Ended it joins as a late joiner.
-    fn here(&mut self, now: Timestamp, id: &str) -> Vec<Out> {
+    ///
+    /// An account has one place in the room, and this is the only code that
+    /// gives it to a device. The last device that asks gets it: the one that
+    /// had it stops watching and is told. An `auto` request does not take the
+    /// place from a device that is connected and watches. Both devices change
+    /// before the room looks at who watches, so a room that plays goes on.
+    fn here(&mut self, now: Timestamp, id: &str, auto: bool) -> Vec<Out> {
         let idle = self.phase == Phase::Idle;
         let waiting = matches!(self.phase, Phase::Waiting { .. });
-        let Some(m) = self.members.get_mut(id) else {
+        let Some(user) = self
+            .members
+            .get(id)
+            .filter(|m| m.conn == Conn::Connected && !m.watching)
+            .map(|m| m.user_id.clone())
+        else {
             return Vec::new();
         };
-        if m.conn != Conn::Connected || m.watching {
-            return Vec::new();
+        let holder = self
+            .members
+            .values_mut()
+            .find(|m| m.user_id == user && m.watching);
+        let mut outs = Vec::new();
+        let mut moved = false;
+        if let Some(holder) = holder {
+            if holder.is_watching() {
+                let loser = if auto { id } else { holder.id.as_str() };
+                outs.push(Out::TakenOver {
+                    member: loser.to_string(),
+                });
+                if auto {
+                    return outs;
+                }
+            }
+            moved = holder.watched_until_lately(now);
+            holder.stop_watching();
         }
+        let Some(m) = self.members.get_mut(id) else {
+            return outs;
+        };
         m.watching = true;
         m.here_at = now;
-        let quiet = std::mem::take(&mut m.quiet_return);
+        m.active_at = now;
+        if !auto {
+            // A player the person opened tries the file again.
+            m.cant_play = None;
+        }
+        let quiet = std::mem::take(&mut m.quiet_return) || moved;
         if idle {
-            return Vec::new();
+            return outs;
         }
         m.gate = if waiting { Gate::Normal } else { Gate::Joining };
         m.ready_rev = None;
         m.stalled_since = None;
         if !waiting && !quiet {
-            self.add_prompt(now, id);
+            self.add_prompt(now, &user);
         }
-        Vec::new()
+        if moved {
+            self.presence_changed(now);
+        }
+        outs
     }
 
     /// The device stops watching; nothing waits for it any more.
@@ -2017,19 +2165,18 @@ impl Room {
         if !m.watching {
             return Vec::new();
         }
-        m.watching = false;
-        m.stalled_since = None;
-        self.pending_prompt.retain(|(p, _)| p != id);
-        self.waited_for.retain(|w| w != id);
+        m.stop_watching();
+        let user = m.user_id.clone();
+        self.waited_for.retain(|u| *u != user);
         self.presence_changed(now);
         Vec::new()
     }
 
     /// The host stops the title for everyone: the room goes Idle and
     /// everything that belonged to the old item ends.
-    fn clear_item(&mut self, now: Timestamp, sender: &str) -> Vec<Out> {
-        if !self.is_host(sender) {
-            return Self::error(sender, "not_allowed");
+    fn clear_item(&mut self, now: Timestamp, by: &Author) -> Vec<Out> {
+        if !self.is_host(&by.device) {
+            return Self::error(&by.device, "not_allowed");
         }
         if self.phase == Phase::Idle {
             return Vec::new();
@@ -2056,7 +2203,7 @@ impl Room {
         self.last_seek = None;
         self.last_toggle = None;
         self.bump(false);
-        self.changed_by = Some(sender.to_string());
+        self.changed_by = Some(by.clone());
         // An Idle room needs no access: waiting join requests are let in.
         let mut outs = Vec::new();
         for r in std::mem::take(&mut self.join_requests) {
@@ -2074,7 +2221,6 @@ impl Room {
             }
             _ => return Vec::new(),
         }
-        self.pending_prompt.retain(|(p, _)| p != id);
         self.presence_changed(now);
         Vec::new()
     }
@@ -2087,7 +2233,7 @@ impl Room {
             return Vec::new();
         }
         let current = self.rev;
-        let Some(m) = self.members.get_mut(id).filter(|m| m.watching) else {
+        let Some(m) = self.members.get_mut(id) else {
             return Vec::new();
         };
         m.ready_rev = Some(current);
@@ -2103,10 +2249,10 @@ impl Room {
     }
 
     fn transfer_acting(&mut self, sender: &str, target: &str) -> Vec<Out> {
-        if self.acting_host.as_deref() != Some(sender) {
+        if self.acting_host.is_none() || self.acting_host != self.user_of(sender) {
             return Self::error(sender, "not_allowed");
         }
-        if !self.members.get(target).is_some_and(|m| self.qualifies(m)) {
+        if !self.devices(target).any(|m| self.qualifies(m)) {
             return Self::error(sender, "not_eligible");
         }
         if self.acting_host.as_deref() != Some(target) {
@@ -2120,15 +2266,10 @@ impl Room {
         if !self.is_host_user(sender) {
             return Self::error(sender, "not_allowed");
         }
-        let Some(user) = self
-            .members
-            .get(target)
-            .filter(|m| m.own_access && m.user_id != self.host)
-            .map(|m| m.user_id.clone())
-        else {
+        if target == self.host || !self.devices(target).any(|m| m.own_access) {
             return Self::error(sender, "not_eligible");
-        };
-        self.host = user;
+        }
+        self.host = target.to_string();
         self.acting_host = None;
         self.clear_stale_host_prompts();
         self.bump(true);
@@ -2150,21 +2291,20 @@ impl Room {
     }
 
     fn kick(&mut self, now: Timestamp, sender: &str, target: &str) -> Vec<Out> {
-        let host_device = self.is_host_user(sender);
-        if !host_device && self.acting_host.as_deref() != Some(sender) {
+        if !self.is_host(sender) {
             return Self::error(sender, "not_allowed");
         }
-        let Some(user) = self.members.get(target).map(|m| m.user_id.clone()) else {
+        if !self.is_member_user(target) {
             return Self::error(sender, "not_eligible");
-        };
-        let sender_user = self.members.get(sender).map(|m| m.user_id.as_str());
-        if sender_user == Some(user.as_str()) || (user == self.host && !host_device) {
+        }
+        // The host is never removed: not by themselves, nor by the acting host.
+        if target == self.host || self.user_of(sender).as_deref() == Some(target) {
             return Self::error(sender, "not_allowed");
         }
-        self.invited.remove(&user);
-        self.remove_user(now, &user);
+        self.invited.remove(target);
+        self.remove_user(now, target);
         vec![Out::Removed {
-            user_id: user,
+            user_id: target.to_string(),
             reason: "kicked",
         }]
     }
@@ -2178,7 +2318,7 @@ impl Room {
 
     /// The host ends the room. The acting host cannot.
     fn end(&mut self, sender: &str) -> Vec<Out> {
-        if !self.is_host_user(sender) || self.acting_host.as_deref() == Some(sender) {
+        if !self.is_host_user(sender) {
             return Self::error(sender, "not_allowed");
         }
         self.end_room("host_ended")
@@ -2193,9 +2333,8 @@ impl Room {
         }
         let successor = self
             .acting_host
-            .as_ref()
-            .and_then(|a| self.members.get(a))
-            .map(|m| m.user_id.clone())
+            .clone()
+            .filter(|a| self.is_member_user(a))
             .or_else(|| self.earliest_owner(true))
             .or_else(|| self.earliest_owner(false));
         self.members.retain(|_, m| m.user_id != user);
@@ -2216,28 +2355,23 @@ impl Room {
         }
     }
 
-    /// The user of the earliest-joined member with own access, optionally
-    /// only among connected members. Call after the leaver is removed from
-    /// consideration by `user != host`.
+    /// The earliest-joined user with own access, other than the host,
+    /// optionally only among connected users.
     fn earliest_owner(&self, connected_only: bool) -> Option<UserId> {
-        self.members
-            .values()
+        self.people()
+            .into_iter()
+            .map(|p| p.place)
             .filter(|m| m.own_access && m.user_id != self.host)
-            .filter(|m| !connected_only || m.conn == Conn::Connected)
-            .min_by(|a, b| (a.joined_at.0, &a.id).cmp(&(b.joined_at.0, &b.id)))
+            .find(|m| !connected_only || m.conn == Conn::Connected)
             .map(|m| m.user_id.clone())
     }
 
     fn member_users(&self) -> usize {
-        self.members
-            .values()
-            .map(|m| m.user_id.as_str())
-            .collect::<BTreeSet<_>>()
-            .len()
+        self.people().len()
     }
 
     fn is_member_user(&self, user: &str) -> bool {
-        self.members.values().any(|m| m.user_id == user)
+        self.devices(user).next().is_some()
     }
 
     /// What the transport layer should do with a join attempt. Pure.
@@ -2443,12 +2577,7 @@ impl Room {
             return Vec::new();
         }
         if self.has_pass(user) {
-            let acting_user = self
-                .acting_host
-                .as_ref()
-                .and_then(|a| self.members.get(a))
-                .map(|m| m.user_id.as_str());
-            if acting_user == Some(user) {
+            if self.acting_host.as_deref() == Some(user) {
                 // `update_acting` picks the next one right after this event.
                 self.acting_host = None;
                 self.bump(true);
@@ -2491,11 +2620,7 @@ impl Room {
         }
         let ceiling = self.position_at(now);
         if let Some(m) = self.members.get_mut(id) {
-            if m.is_watching()
-                && m.gate == Gate::Normal
-                && m.cant_play.is_none()
-                && m.stalled_since.is_none()
-            {
+            if m.gate == Gate::Normal && m.cant_play.is_none() && m.stalled_since.is_none() {
                 m.stalled_since = Some(now);
                 m.stalled_pos = Some(position_ms.clamp(0, ceiling));
                 m.stall_counted = false;
@@ -2970,12 +3095,19 @@ impl Room {
                 }
             }
         }
-        self.apply_item(now, &by, item, passes);
+        self.apply_item(now, by, item, passes);
         outs
     }
 
     /// A member asks to change the title.
     fn set_item(&mut self, now: Timestamp, sender: &str, item: NextItem) -> Vec<Out> {
+        let Some(user_id) = self.user_of(sender) else {
+            return Vec::new();
+        };
+        let by = Author {
+            user_id,
+            device: sender.to_string(),
+        };
         if !self.is_host(sender) || !item.host_has_access || item.no_access.contains(&self.host) {
             return Self::error(sender, "not_allowed");
         }
@@ -2986,7 +3118,7 @@ impl Room {
             return Vec::new();
         }
         if item.no_access.is_empty() {
-            self.apply_item(now, sender, item, BTreeSet::new());
+            self.apply_item(now, by, item, BTreeSet::new());
             return Vec::new();
         }
         if self.up_next.take().is_some() {
@@ -3008,7 +3140,7 @@ impl Room {
         // The room keeps its current state while the host decides.
         self.pending_item = Some(PendingItem {
             item,
-            by: sender.to_string(),
+            by,
             expires: Timestamp(now.0 + ITEM_PROMPT),
         });
         vec![out]
@@ -3019,12 +3151,12 @@ impl Room {
         self.pending_item.as_ref().map(|p| p.item.item_id.as_str())
     }
 
-    /// Takes the pending title's sender, item id and file id so the actor can
+    /// Takes the pending title's sender device, item id and file id so the actor can
     /// re-evaluate member access after a new user joins.
     pub fn take_pending_item(&mut self) -> Option<(MemberId, String, String)> {
         self.pending_item
             .take()
-            .map(|p| (p.by, p.item.item_id, p.item.file_id))
+            .map(|p| (p.by.device, p.item.item_id, p.item.file_id))
     }
 
     /// Moves the room to `item` at 0, in a gate that waits for every watching
@@ -3032,7 +3164,7 @@ impl Room {
     /// (e.g. clicking Next episode), and holds paused when starting from Idle
     /// or Paused. The room's old passes end; `passes` are the users who get
     /// one for the new item.
-    fn apply_item(&mut self, now: Timestamp, by: &str, item: NextItem, passes: BTreeSet<UserId>) {
+    fn apply_item(&mut self, now: Timestamp, by: Author, item: NextItem, passes: BTreeSet<UserId>) {
         let was_idle = self.phase == Phase::Idle;
         let resume = matches!(
             self.phase,
@@ -3073,7 +3205,7 @@ impl Room {
         self.last_toggle = None;
         self.waited_for.clear();
         self.bump(false);
-        self.changed_by = Some(by.to_string());
+        self.changed_by = Some(by);
     }
 
     fn next_now(&mut self, now: Timestamp) -> Vec<Out> {
@@ -3165,7 +3297,7 @@ impl Room {
             return Vec::new();
         }
         let expected = self.position_at(at);
-        let Some(m) = self.members.get_mut(id).filter(|m| m.watching) else {
+        let Some(m) = self.members.get_mut(id) else {
             return Vec::new();
         };
         if m.gate != Gate::Joining && m.cant_play.is_none() {
@@ -3200,11 +3332,8 @@ impl Room {
             return Self::error(sender, "not_allowed");
         }
         let eligible = self.phase == Phase::Playing
-            && self.pending_prompt.iter().any(|(id, _)| id == target)
-            && self
-                .members
-                .get(target)
-                .is_some_and(|m| m.gate == Gate::Joining && m.is_watching());
+            && self.pending_prompt.iter().any(|(user, _)| user == target)
+            && Self::is_joining(&self.members, target);
         if !eligible {
             return Self::error(sender, "not_eligible");
         }
@@ -3217,7 +3346,7 @@ impl Room {
         self.last_seek = None;
         self.bump(false);
         self.waited_for.push(target.to_string());
-        self.pending_prompt.retain(|(id, _)| id != target);
+        self.pending_prompt.retain(|(user, _)| user != target);
         Vec::new()
     }
 

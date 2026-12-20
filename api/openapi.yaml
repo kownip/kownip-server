@@ -8551,34 +8551,36 @@ paths:
         are epoch milliseconds of the server clock, positions are
         milliseconds, `c0` is echoed untouched. The first client frame must
         be `hello` within 10 s, else `error {code: "bad_hello"}` and close. The
-        member id is `{user_id}:{device_id}`.
+        member id is `{user_id}:{device_id}` and names one device. Two open
+        pages need two device ids: a socket with the id of an open one
+        replaces it. Every other id of a person in a frame is a user id.
 
         Client to server: `hello {device_id, caps:{rate}, engine}`,
         `ping {c0}`, `play {seen_rev}`, `pause {seen_rev}`,
         `seek {position_ms}`, `ready {rev, position_ms}`,
         `buffering {position_ms}`, `buffered {position_ms}`,
         `in_sync {position_ms, at}`, `restarting {}`, `cant_play {reason}`,
-        `rejoin_gate {}`, `report {position_ms, at}`, `wait_for {member}`,
+        `rejoin_gate {}`, `report {position_ms, at}`, `wait_for {user_id}`,
         `resume_now {}`, `set_item {item_id, file_id?}`, `clear_item {}`,
-        `here {}`, `away {}`, `next_now {}`, `cancel_next {}`,
+        `here {auto?}`, `away {}`, `next_now {}`, `cancel_next {}`,
         `next_decision {choice: share|without|stop}`, `share {user_ids}`,
         `share_decision {user_id, allow}`, `invite {user_ids}`,
-        `uninvite {user_id}`, `kick {member}`, `transfer {member}`,
-        `transfer_acting {member}`, `leave {}`,
+        `uninvite {user_id}`, `kick {user_id}`, `transfer {user_id}`,
+        `transfer_acting {user_id}`, `leave {}`,
         `queue_add {item_id, at: next|end}`, `queue_request {item_id}`,
         `request_answer {id, accept}`, `queue_remove {id}`,
         `queue_move {id, to}`,
         `set_settings {name?, control?, stall_policy?, auto_next?, access?,
         max_members?, gate_timeout_ms?, queue_adds?}`.
 
-        Server to client: `welcome {member_id, server_now, room}` (first frame
-        of a joined socket), `pong {c0, s1, s2}` (`s1` when the ping arrived,
+        Server to client: `welcome {member_id, user_id, server_now, room}`
+        (first frame of a joined socket), `pong {c0, s1, s2}` (`s1` when the ping arrived,
         `s2` when the pong left), `state {room}` after every revision,
         `members {members}`, `resync {}`, `error {code}`,
-        `join_prompt {members}`, `share_prompt {kind: join|next|item, users:
+        `join_prompt {user_ids}`, `taken_over {}`, `share_prompt {kind: join|next|item, users:
         [{user_id, name}], item_id, shareable}`, `pending {reason: "approval"}`,
         `removed {reason}`, `ended {reason}`. `room` is `WatchPartyRoom` and each
-        member is `WatchPartyMember`.
+        entry of `members` is a `WatchPartyMember`, one for each account.
 
         A room with no title has phase `idle` and null `item_id` and
         `file_id`. In `idle`, `play`, `pause`, `seek`, `next_now` and
@@ -8650,25 +8652,39 @@ paths:
 
         Watching: `here {}` says this device shows the room's player, `away
         {}` that it no longer does. A device starts not watching, and every
-        reconnect starts not watching again. A device that is not watching is
-        left out of every gate and the ready check: it is never in
-        `waiting_on`, never moves to `catch_up`, and its `ready`, `buffering`
-        and `in_sync` are ignored. It still gets `state`, `members` and the
-        prompts. `here` in a room with a title makes the device a late joiner
-        (gate `joining`; the host gets `join_prompt` while the room plays,
-        except for a device that was watching and reconnected within 30 s);
-        in an `idle` room it only sets the flag. A gate (`waiting`) counts a
-        device that sends `here` while it runs. At the `deadline` the room goes
-        on: a device that is not ready and had the whole `gate_timeout_ms`
-        since its `here` is `catch_up`, one that came later is `joining`. While
-        only one device watches and can play, the room waits for it past the
-        `deadline` (which starts again), follows its `report`, and never sets
-        it to `catch_up`. `away` stops any gate from
-        waiting on the device. When the last watching device stops watching
-        (by `away` or a disconnect) while the room plays, the room pauses at
-        its current position. The acting-host handoff follows the connection
-        only, not watching; among the members who qualify, one with a
-        watching device is picked first.
+        reconnect starts not watching again.
+
+        An account has one place in the room: at most one of its devices
+        watches. A `here` from a second device of the account takes the place.
+        The first device stops watching as with `away`, gets `taken_over {}`,
+        must stop its player, and stays connected. The room plays on: no
+        pause, no gate and no `join_prompt` comes from the change, and a gate
+        that waited for the account goes on with the new device. `here {auto:
+        true}` is for a client that starts its player without the person (a
+        reload, a reconnect, the next title): it does not take the place from
+        a connected device that watches, and the sender gets `taken_over {}`
+        instead. To connect never takes the place.
+
+        A device that is not watching is left out of every gate and the ready
+        check: it is never waited for, never moves to `catch_up`, and the
+        frames of its player (`ready`, `buffering`, `buffered`, `in_sync`,
+        `report`, `restarting`, `rejoin_gate`, `cant_play`) are ignored. It
+        still gets `state`, `members` and the prompts, and its commands count
+        as those of its account. `here` in a room with a title makes the
+        account a late joiner (gate `joining`; the host gets `join_prompt`
+        while the room plays, except for an account that was watching and came
+        back within 30 s); in an `idle` room it only sets the flag. A gate
+        (`waiting`) counts a device that sends `here` while it runs. At the
+        `deadline` the room goes on: a device that is not ready and had the
+        whole `gate_timeout_ms` since its `here` is `catch_up`, one that came
+        later is `joining`. While only one device watches and can play, the
+        room waits for it past the `deadline` (which starts again), follows
+        its `report`, and never sets it to `catch_up`. `away` stops any gate
+        from waiting on the device. When the last watching device stops
+        watching (by `away` or a disconnect) while the room plays, the room
+        pauses at its current position. The acting-host handoff follows the
+        connections of the account only, not watching; among the accounts
+        that qualify, one that watches is picked first.
 
         A user without access who joins with a valid code gets `pending` and
         waits for the host (`share_decision`); then `welcome`, or
@@ -13855,17 +13871,24 @@ components:
           description: The host's user id.
         acting_host:
           type: string
-          description: The member id acting as host while the host is away.
+          description: The user id acting as host while the host is away.
         waiting_on:
           type: array
+          description: The user ids a gate waits for.
           items: { type: string }
         changed_by:
           type: string
           description: >-
-            The member id whose command (play, pause, seek, next_now,
+            The user id whose command (play, pause, seek, next_now,
             cancel_next, resume_now, wait_for) made the last playback change.
             Absent when the room changed on its own (a gate pass, a stall, the
             item ending, the up-next switch).
+        changed_by_device:
+          type: string
+          description: >-
+            The member id of the device that sent that command. Present with
+            `changed_by`. A client compares it with its own member id to know
+            its own command.
         up_next:
           type: object
           required: [item_id]
@@ -13912,11 +13935,16 @@ components:
                   - latest_added_any
                   - pick
     WatchPartyMember:
-      description: One device of a `members` frame.
+      description: >-
+        One account of a `members` frame. An account has one entry, whatever
+        devices it has connected: the one that watches stands for it, else the
+        connected one that was active last, else the one that was active last.
       type: object
       required: [id, user_id, name, connected, watching, gate, stalled, own_access]
       properties:
-        id: { type: string }
+        id:
+          type: string
+          description: The member id of the device that stands for the account.
         user_id: { type: string }
         name: { type: string }
         connected: { type: boolean }

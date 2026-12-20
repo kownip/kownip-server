@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod place;
+
 const T0: i64 = 1_793_275_200_000;
 const DURATION: i64 = 600_000;
 
@@ -51,7 +53,7 @@ impl Sim {
     /// Joins and starts watching, as a device that shows the player does.
     fn join(&mut self, member: &str) -> Vec<Out> {
         let mut outs = self.join_only(member);
-        outs.extend(self.cmd(member, Command::Here));
+        outs.extend(self.cmd(member, Command::Here { auto: false }));
         outs
     }
 
@@ -201,6 +203,10 @@ impl Sim {
     fn acting(&self) -> Option<String> {
         self.snap().acting_host
     }
+
+    fn changed_by(&self) -> Option<String> {
+        self.snap().changed_by.map(|a| a.user_id)
+    }
 }
 
 /// Host "a" (user u-host), then b, c, each joined 10 ms apart, all ready.
@@ -282,9 +288,9 @@ fn kick_follows_the_host_rules() {
     sim.advance(HANDOFF_DELAY);
     sim.event(Event::Tick);
     assert_eq!(sim.acting().as_deref(), Some("b"));
-    let kick = |m: &str| Command::Kick { member: m.into() };
+    let kick = |u: &str| Command::Kick { user_id: u.into() };
     assert_eq!(
-        sim.cmd("b", kick("a")),
+        sim.cmd("b", kick("u-host")),
         vec![Out::Error {
             member: "b".into(),
             code: "not_allowed"
@@ -332,7 +338,12 @@ impl Sim {
 fn resume_now_ends_the_gate_and_laggards_become_joining() {
     let mut sim = Sim::playing_with(&["a", "b"]);
     sim.join("c");
-    sim.cmd("a", Command::WaitFor { member: "c".into() });
+    sim.cmd(
+        "a",
+        Command::WaitFor {
+            user_id: "c".into(),
+        },
+    );
     sim.ready("a");
     sim.cmd("a", Command::ResumeNow);
     assert_eq!(sim.snap().phase, Phase::Playing);
@@ -495,12 +506,12 @@ fn the_snapshot_names_who_changed_playback() {
             seen_rev: sim.rev(),
         },
     );
-    assert_eq!(sim.snap().changed_by.as_deref(), Some("b"));
+    assert_eq!(sim.changed_by().as_deref(), Some("b"));
     sim.advance(2_000);
     sim.event(Event::Tick);
 
     sim.seek("a", 4_000);
-    assert_eq!(sim.snap().changed_by.as_deref(), Some("a"));
+    assert_eq!(sim.changed_by().as_deref(), Some("u-host"));
     // The seek opens a gate; both members settle and the gate passes.
     sim.ready("a");
     let outs = sim.ready("b");
@@ -508,11 +519,11 @@ fn the_snapshot_names_who_changed_playback() {
     assert_eq!(after.changed_by, None, "a gate pass is automatic");
 
     sim.pause("b");
-    assert_eq!(sim.snap().changed_by.as_deref(), Some("b"));
+    assert_eq!(sim.changed_by().as_deref(), Some("b"));
     // A rejected command does not claim authorship.
     let rev = sim.rev();
     sim.cmd("b", Command::Play { seen_rev: rev - 1 });
-    assert_eq!(sim.snap().changed_by.as_deref(), Some("b"));
+    assert_eq!(sim.changed_by().as_deref(), Some("b"));
 }
 
 // ---- audit additions (plan section 8.1) ----
@@ -700,7 +711,7 @@ fn members_of_an_idle_room_are_normal_and_all_wait_in_the_first_gate() {
     sim.set_item("a", next_item(&[], true));
     assert_eq!(
         sim.snap().waiting_on,
-        vec!["a".to_string(), "b".to_string()]
+        vec!["u-host".to_string(), "b".to_string()]
     );
     sim.ready("a");
     assert_eq!(sim.snap().waiting_on, vec!["b".to_string()]);
@@ -820,7 +831,7 @@ fn play_does_not_start_with_zero_playable_watchers() {
     assert_eq!(sim.snap().phase, Phase::Paused);
 
     // Same when the only watching member cannot play the file.
-    sim.cmd("a", Command::Here);
+    sim.cmd("a", Command::Here { auto: false });
     sim.cmd(
         "a",
         Command::CantPlay {
@@ -1089,7 +1100,7 @@ fn next_episode_waits_for_every_watching_member_including_joining_and_here_durin
     assert_eq!(sim.gate_of("b"), Gate::Normal);
     assert_eq!(
         sim.snap().waiting_on,
-        vec!["a".to_string(), "b".to_string()]
+        vec!["u-host".to_string(), "b".to_string()]
     );
     sim.ready("a");
     // Must stay Waiting until b is ready too.
@@ -1107,7 +1118,7 @@ fn next_episode_waits_for_every_watching_member_including_joining_and_here_durin
     sim.candidate(next_item(&[], true));
     sim.cmd("a", Command::NextNow);
     assert!(is_waiting_resume(&sim));
-    sim.cmd("c", Command::Here);
+    sim.cmd("c", Command::Here { auto: false });
     assert_eq!(sim.gate_of("c"), Gate::Normal);
     assert!(sim.snap().waiting_on.contains(&"c".to_string()));
     sim.ready("a");

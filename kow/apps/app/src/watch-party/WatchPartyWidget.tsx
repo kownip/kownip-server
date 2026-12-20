@@ -10,11 +10,11 @@ import { MemberFaces } from './PlayerWatchParty'
 import { PHASE_NAME, RoomStateIcon } from './RoomStateIcon'
 import { SheetHeadContext, type SheetHead } from './views/sheetHead'
 import { useRoomTitle, Still } from './roomTitle'
-import { findMe, markOf, needsAttention, onePerUser, sameId, shortTitle, titleParts } from './roster'
+import { markOf, needsAttention, sameId, shortTitle, titleParts } from './roster'
 import type { Member, Room } from './protocol'
 import { useWatchPartyEnabled } from './enabled'
 import { useWatchPartySession } from './session'
-import { useWatchParty } from './useWatchParty'
+import { useWatchParty, type WatchParty } from './useWatchParty'
 import './WatchPartyWidget.css'
 
 /** `header` is the button beside the account menu (a pill in a room; a bottom sheet on a phone); `player` is the glass pill
@@ -178,10 +178,7 @@ type PillState = 'out' | 'idle' | 'playing' | 'paused'
 const pillState = (room: Room | null | undefined): PillState => !room ? 'out' : room.item_id === null ? 'idle' : room.phase === 'playing' ? 'playing' : 'paused'
 
 /** The people in the room, without this user. */
-const others = (members: Member[], meId: Member['id'] | null): Member[] => {
-  const me = findMe(members, meId)
-  return onePerUser(members, meId).filter((m) => !me || !sameId(m.user_id, me.user_id))
-}
+const others = ({ members, userId }: WatchParty): Member[] => members.filter((m) => !sameId(m.user_id, userId))
 
 /** The width of `inner`, followed as it changes, so the pill can ease to it. Null before the first measure. */
 function useWidth(inner: RefObject<HTMLElement | null>): number | null {
@@ -236,7 +233,7 @@ function Pill({ trigger, label, open, prompt, onToggle }: { trigger: RefObject<H
     : state === 'idle' ? room.name : title.parts ? shortTitle(title.parts) : ''
   const measured = useOverflow(box, marq, text)
   const over = room && text ? measured : 0
-  const people = room ? others(watchParty!.members, watchParty!.memberId) : []
+  const people = room ? others(watchParty!) : []
   const shown = people.slice(0, 2)
   const style = { width: width ?? undefined, '--wp-shift': `${-over}px`, '--wp-marquee-n': Math.max(8, Math.round(over / 4)) } as CSSProperties
 

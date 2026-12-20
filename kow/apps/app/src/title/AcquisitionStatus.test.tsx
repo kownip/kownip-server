@@ -68,7 +68,7 @@ function server(is_admin: boolean, list: TitleAcquisition[]) {
 }
 
 function mount(title: LoadedTitle = series) {
-  const session: WatchPartySession = { entered: null, enter: vi.fn(), claim: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
+  const session: WatchPartySession = { entered: null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
   render(
     <QueryClientProvider client={acquisitionClient({ defaultOptions: { queries: { retry: false } } })}>
       <AuthProvider>

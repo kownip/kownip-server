@@ -51,6 +51,8 @@ interface PlayerProps {
   full: boolean
   /** The box on the page where the player docks (the Watch Party page's screen), or null: then it is the corner card. */
   stage: HTMLElement | null
+  /** The person opened this stream. Not set for one the page opened (a reload, a room's next title). */
+  asked: boolean
   /** Shrink to the corner card: leave the player page, the picture keeps playing. */
   onMinimize: () => void
   /** End the stream. */
@@ -76,7 +78,7 @@ function savedSubtitleOf(pick: SavedPick, file: Parameters<typeof subtitleChoice
 
 /** One stream. Mounted for as long as something is playing, on the player page or in the corner: the video element
     never moves in the tree, so changing mode never reloads it. */
-function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, onLoading }: PlayerProps) {
+function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExpand, onLoading }: PlayerProps) {
   const [helpOpen, setHelpOpen] = useState(false)
   const queryClient = useQueryClient()
   const video = useRef<HTMLVideoElement>(null)
@@ -127,7 +129,7 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
   const { playing, waiting, seeking, started, failed, muted, preparing, stream, activeAudio, subtitle, activeSub } = snap
   const detailsOpen = !!failed && detailsFor === failed
   const { quality, audio: audioPick } = snap.choice
-  useRoomPresence(session.id, driven)
+  useRoomPresence(session.id, driven, asked)
 
   // Outside a Watch Party room an episode that ends offers the next one (in a room, moss runs Up Next).
   const playTitle = useRawPlay()
@@ -411,7 +413,7 @@ function Player({ session, full, stage, onMinimize, onStop, onBack, onExpand, on
     setPeek(true)
   }
   // In a room where only the host controls playback, the play, skip and seek controls are off for everyone else.
-  const me = watchParty?.room ? findMe(watchParty.members, watchParty.memberId) : undefined
+  const me = watchParty?.room ? findMe(watchParty) : undefined
   const hostOnly = driven && !!watchParty?.room && !canControl(watchParty.room, me)
   const hostOff = hostOnly && 'Only the host can do this'
   const roomStepOnly = driven && !!watchParty?.room && !isHostLike(watchParty.room, me)
@@ -850,6 +852,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const [session, setSession] = useState<Session | null>(null)
   const [stopped, setStopped] = useState<{ key: string } | null>(null) // stopped on a watch route that is still leaving
+  const [asked, setAsked] = useState<string | null>(null) // the title the person opened; a title from the address is nobody's
   const [loadingId, setLoadingId] = useState<string | null>(null)
   const [slot, setSlot] = useState<StageSlotInfo | null>(null) // the Watch Party page's screen, while it is open
   const returnTo = useRef('/')
@@ -892,10 +895,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const roomItemId = watchParty?.room?.item_id
   const claimRoom = watchPartySession.claim
   useEffect(() => {
-    if (watchId && autoEntered && sameId(roomItemId, watchId)) claimRoom()
-  }, [watchId, autoEntered, roomItemId, claimRoom])
+    if (watchId && !stopped && autoEntered && sameId(roomItemId, watchId)) claimRoom()
+  }, [watchId, stopped, autoEntered, roomItemId, claimRoom])
 
-  const play: PlayFn = ({ id, title, sub = '', startMs = 0, onNavigate, page, ...item }) => {
+  const play: PlayFn = ({ id, title, sub = '', startMs = 0, onNavigate, page, auto, ...item }) => {
+    setAsked(auto ? null : id)
     const picked = choicesIn(item)
     // Opening the room's title is a join: a room the page entered by itself now drives this player.
     if (watchPartySession.entered?.auto && watchParty?.room && sameId(watchParty.room.item_id, id)) watchPartySession.claim()
@@ -930,7 +934,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (roomItem != null && sameId(roomItem, id) && returnTo.current.split('?')[0] !== '/watch-party') void navigate('/watch-party', { replace: true })
     else leave()
   }
-  const stop = () => { if (!session) return; setSession(null); if (watch) { setStopped({ key: locationKey }); exit(session.id) } }
+  const stop = () => { if (!session) return; setSession(null); setAsked(null); if (watch) { setStopped({ key: locationKey }); exit(session.id) } }
   // Back from the player page of the room's title, in a room this tab takes part in: the Watch Party page, and the stream
   // goes on in its screen. Stopping it there would clear the room's title for everyone.
   const inRoom = !!watchParty?.room && !watchPartySession.entered?.auto
@@ -945,6 +949,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (roomItem === null && prev) close(prev)
   }, [roomItem])
 
+  // Another device of this person watches the room now: the room's player here closes, with its stream. WatchPartyBridge
+  // tells the person.
+  const takenOver = watchParty?.takenOver ?? 0
+  const giveUp = useEffectEvent(() => { if (roomItem) close(roomItem); watchPartySession.release() })
+  const lastTakenOver = useRef(takenOver)
+  useEffect(() => {
+    const prev = lastTakenOver.current
+    lastTakenOver.current = takenOver
+    if (takenOver > prev) giveUp()
+  }, [takenOver])
+
   // The player docks in the page's screen when the stream is of the screen's title.
   const docked = !!session && !watch && !!slot && slot.item !== null && session.id === slot.item ? slot.el : null
   const slotItem = slot?.item ?? null
@@ -956,7 +971,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           <PlayLoadingContext.Provider value={loadingId}>{children}</PlayLoadingContext.Provider>
         </StageContext.Provider>
         {session && (
-          <Player key={session.id} session={session} full={!!watch} stage={docked}
+          <Player key={session.id} session={session} full={!!watch} stage={docked} asked={asked === session.id}
             onMinimize={leave}
             onLoading={(on) => setLoadingId(on ? session.id : null)}
             onStop={stop}

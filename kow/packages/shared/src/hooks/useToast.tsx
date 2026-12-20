@@ -31,6 +31,10 @@ function passOn(message: ReactNode, options?: ToastOptions) {
   else waiting = { message, options, at: Date.now() }
 }
 
+/** Shows a toast from code outside every `ToastProvider` (the player host). It is a lasting toast: the page that is
+    open shows it, or the next one to open. */
+export const announce = (message: ReactNode, options?: ToastOptions) => passOn(message, { ...options, lasting: true })
+
 interface ToastApi {
   show: ShowToast
   /** Opens the error details dialog. */

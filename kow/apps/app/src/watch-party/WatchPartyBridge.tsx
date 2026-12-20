@@ -1,11 +1,11 @@
 // Ties the page to the room: the player follows the room's title when this device watches it, a join notice asks when it
 // does not. A member's page enters the room by itself (WatchPartyRoot), so there is no "member, not entered" state.
-import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CloseIcon, WatchPartyIcon, usePhoneLayout } from '@kow/shared'
+import { CloseIcon, WatchPartyIcon, announce, usePhoneLayout } from '@kow/shared'
 import { useOpenItem, useRawPlay } from '../player/context'
 import { WATCH_PARTY_KEYS, currentWatchPartyRoom, useCurrentWatchPartyRoom } from '../queries/watchParty'
-import { findMe, hostOf, isHostLike, sameId, shortTitle, titleParts } from './roster'
+import { findMe, hostOf, isHostLike, namesOf, sameId, shortTitle, titleParts } from './roster'
 import { useWatchParty } from './useWatchParty'
 import { useWatchPartySession } from './session'
 import './WatchPartyBridge.css'
@@ -113,8 +113,8 @@ export function WatchPartyBridge({ children }: { children?: ReactNode }) {
   const autoEntered = !!roomSession.entered?.auto
   const room = watchParty?.room ?? null
   const item = room?.item_id != null ? String(room.item_id) : null
-  const hostLike = !!room && !!watchParty && isHostLike(room, findMe(watchParty.members, watchParty.memberId))
-  const ownPlay = !!room && !!watchParty && sameId(room.changed_by, watchParty.memberId)
+  const hostLike = !!room && !!watchParty && isHostLike(room, findMe(watchParty))
+  const ownPlay = !!room && !!watchParty && sameId(room.changed_by_device, watchParty.memberId)
   const phone = usePhoneLayout()
   // Who started the current title, when it started while this page was in the room.
   const [started, setStarted] = useState<JoinNotice | null>(null)
@@ -130,7 +130,7 @@ export function WatchPartyBridge({ children }: { children?: ReactNode }) {
   // The room's title (null for none, undefined outside a room) and whether this page opens it by itself. Settled in the
   // render that brings the title, with who is the host and what the player shows in that render.
   const place = room ? item : undefined
-  const [turn, setTurn] = useState<{ place: string | null | undefined; auto: boolean; alreadyOpen: boolean; claims: boolean }>({ place: undefined, auto: false, alreadyOpen: false, claims: false })
+  const [turn, setTurn] = useState<{ place: string | null | undefined; auto: boolean; asked: boolean; alreadyOpen: boolean; claims: boolean }>({ place: undefined, auto: false, asked: false, alreadyOpen: false, claims: false })
   if (place !== turn.place) {
     const prev = turn.place
     const alreadyOpen = !!place && openItem === place
@@ -142,18 +142,21 @@ export function WatchPartyBridge({ children }: { children?: ReactNode }) {
     // Without the claim the open player stays the person's own: it never sends `here`, and its Close leaves the title in
     // the room for everyone.
     const claims = alreadyOpen && autoEntered && prev !== undefined && ownPlay
-    setTurn({ place, auto, alreadyOpen, claims })
+    // The person asked for this title here: they just joined, or it is their own Play. A title that follows the last one
+    // does not take the place from another device.
+    const asked = prev === undefined || ownPlay
+    setTurn({ place, auto, asked, alreadyOpen, claims })
     setStarted(null)
     setOpening(auto ? place : null)
   }
   const starter = useEffectEvent((): string | null => {
     if (!watchParty?.room) return 'The host'
-    if (sameId(watchParty.room.changed_by, watchParty.memberId)) return null
-    return watchParty.members.find((m) => sameId(m.id, watchParty.room!.changed_by))?.name ?? hostOf(watchParty.room, watchParty.members)?.name ?? 'The host'
+    if (sameId(watchParty.room.changed_by, watchParty.userId)) return null
+    return namesOf([watchParty.room.changed_by ?? ''], watchParty.members)[0] ?? hostOf(watchParty.room, watchParty.members)?.name ?? 'The host'
   })
   const claimRoom = roomSession.claim
   useEffect(() => {
-    const { place: id, auto, alreadyOpen, claims } = turn
+    const { place: id, auto, asked, alreadyOpen, claims } = turn
     if (!id) return
     if (claims) claimRoom()
     let live = true
@@ -162,7 +165,7 @@ export function WatchPartyBridge({ children }: { children?: ReactNode }) {
     void client.fetchQuery({ queryKey: WATCH_PARTY_KEYS.current, queryFn: currentWatchPartyRoom, staleTime: 0, retry: false }).catch(() => null).then((cur) => {
       if (!live || alreadyOpen) return
       const title = cur?.item?.title ?? ''
-      if (auto) playRef.current({ id, title })
+      if (auto) playRef.current({ id, title, auto: !asked })
       else setStarted({ item: id, title, by })
     })
     return () => { live = false }
@@ -181,15 +184,24 @@ export function WatchPartyBridge({ children }: { children?: ReactNode }) {
     [away, item, title, started],
   )
 
-  const api = useMemo<NoticeApi>(() => ({
-    notice,
-    join: () => {
-      if (!notice) return
-      setStarted(null)
-      setOpening(notice.item)
-      playRef.current({ id: notice.item, title: notice.title })
-    },
-  }), [notice])
+  const join = useCallback((id: string, name: string) => {
+    setStarted(null)
+    setOpening(id)
+    playRef.current({ id, title: name })
+  }, [])
+  const api = useMemo<NoticeApi>(() => ({ notice, join: () => { if (notice) join(notice.item, notice.title) } }), [notice, join])
+
+  // The person started to watch on another device, so the player here closed (PlayerProvider). Say why, and offer the
+  // way back: it is the same Join as the pill's, for the title the room has at that time.
+  const watchHere = useRef(() => {})
+  useEffect(() => { watchHere.current = () => { if (item) join(item, title ?? '') } })
+  const takenOver = watchParty?.takenOver ?? 0
+  const lastTakenOver = useRef(takenOver)
+  useEffect(() => {
+    const prev = lastTakenOver.current
+    lastTakenOver.current = takenOver
+    if (takenOver > prev) announce('You are watching on another device.', { action: { label: 'Watch here', onClick: () => watchHere.current() } })
+  }, [takenOver])
   const showMobileBanner = phone && !!notice && started?.item === notice.item
   return (
     <NoticeContext.Provider value={api}>

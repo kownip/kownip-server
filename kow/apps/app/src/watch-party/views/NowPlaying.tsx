@@ -84,6 +84,6 @@ export function NoTitle({ hostLike }: { hostLike: boolean }) {
 export function RoomNow({ onOpen }: { onOpen?: () => void }) {
   const watchParty = useWatchParty()!
   const room = watchParty.room!
-  const like = isHostLike(room, findMe(watchParty.members, watchParty.memberId))
+  const like = isHostLike(room, findMe(watchParty))
   return noTitle(room) ? <NoTitle hostLike={like} /> : <NowPlaying onOpen={onOpen} />
 }

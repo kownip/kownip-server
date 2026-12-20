@@ -2,8 +2,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from '@kow/shared'
+import { randomId } from '../randomId'
 import { WATCH_PARTY_KEYS, watchPartySocketUrl, useCurrentWatchPartyRoom, useRefreshWatchPartyRooms } from '../queries/watchParty'
-import { deviceId } from './deviceId'
 import { useWatchPartyEnabled } from './enabled'
 import { WatchPartyProvider } from './WatchPartyProvider'
 import { useWatchParty } from './useWatchParty'
@@ -13,7 +13,8 @@ export interface Entered {
   /** The join code, for a room that is closed or hidden and not yet joined. */
   code?: string
   /** Entered by itself: the page loaded (or the user signed in) as a member of the room. The device connects as not
-      watching, and the room's title does not open a player by itself. */
+      watching, and the room's title does not open a player by itself. Also after another device of the person took
+      their place (`release`). */
   auto?: boolean
 }
 
@@ -24,6 +25,8 @@ export interface WatchPartySession {
   /** The person opened the room's player (Join, Open player, a Play): a room entered by itself now drives this
       device's player. */
   claim(): void
+  /** Another device took the person's place: the room drives no player here until the person joins again (`claim`). */
+  release(): void
   /** Close it: the page plays on its own again. Send `leave` first to give the membership up. */
   exit(): void
   /** What to tell the person after the room ended or removed them; null when nothing. */
@@ -32,7 +35,7 @@ export interface WatchPartySession {
 }
 
 /** Without a WatchPartyRoot (a bare component in a test) there is no room and entering does nothing. */
-const none: WatchPartySession = { entered: null, enter: () => {}, claim: () => {}, exit: () => {}, farewell: null, clearFarewell: () => {} }
+const none: WatchPartySession = { entered: null, enter: () => {}, claim: () => {}, release: () => {}, exit: () => {}, farewell: null, clearFarewell: () => {} }
 
 export const SessionContext = createContext<WatchPartySession>(none)
 
@@ -63,9 +66,11 @@ export function WatchPartyRoot({ children }: { children: ReactNode }) {
     queries.removeQueries({ queryKey: WATCH_PARTY_KEYS.invitable })
   }, [own.owner, userId, queries])
   const refresh = useRefreshWatchPartyRooms()
-  const [device] = useState(deviceId)
+  // Two open pages are two devices of the person in the room, also in one browser: the id lives as long as the page.
+  const [device] = useState(randomId)
   const enter = useCallback((room: Entered) => setOwn({ owner: userId, entered: room, farewell: null }), [userId])
   const claim = useCallback(() => setOwn((o) => (o.owner === userId && o.entered?.auto ? { ...o, entered: { ...o.entered, auto: false } } : o)), [userId])
+  const release = useCallback(() => setOwn((o) => (o.owner === userId && o.entered && !o.entered.auto ? { ...o, entered: { ...o.entered, auto: true } } : o)), [userId])
   const exit = useCallback(() => { setOwn((o) => (o.owner === userId ? { ...o, entered: null, left: o.entered?.id ?? o.left } : o)); void refresh() }, [refresh, userId])
   const say = useCallback((text: string) => setOwn((o) => (o.owner === userId ? { ...o, entered: null, farewell: text, left: o.entered?.id ?? o.left } : o)), [userId])
 
@@ -75,7 +80,7 @@ export function WatchPartyRoot({ children }: { children: ReactNode }) {
   const left = mine ? own.left : undefined
   if (on && userId && mine && !entered && current && String(current.id) !== left) setOwn({ ...own, entered: { id: String(current.id), auto: true } })
   const clearFarewell = useCallback(() => setOwn((o) => ({ ...o, farewell: null })), [])
-  const session = useMemo<WatchPartySession>(() => (on ? { entered, enter, claim, exit, farewell, clearFarewell } : none), [on, entered, enter, claim, exit, farewell, clearFarewell])
+  const session = useMemo<WatchPartySession>(() => (on ? { entered, enter, claim, release, exit, farewell, clearFarewell } : none), [on, entered, enter, claim, release, exit, farewell, clearFarewell])
   const url = on && entered ? watchPartySocketUrl(entered.id, entered.code) : null
   return (
     <SessionContext.Provider value={session}>

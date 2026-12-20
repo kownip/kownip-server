@@ -2,7 +2,7 @@
 // opens a member's actions from the row.
 import { useState } from 'react'
 import { Avatar, CrownIcon, Drawer, InviteIcon, Menu } from '@kow/shared'
-import { isHost, markOf, MARK_LABEL, onePerUser, sameId } from '../roster'
+import { isHost, markOf, MARK_LABEL, sameId } from '../roster'
 import type { Member } from '../protocol'
 import { useWatchParty } from '../useWatchParty'
 import { InviteBody } from '../views/Invite'
@@ -20,13 +20,13 @@ export function People() {
   const { actionsFor, confirm } = useMemberMenu()
   const [inviting, setInviting] = useState(false)
   const room = watchParty.room!
-  const people = onePerUser(watchParty.members, watchParty.memberId)
+  const people = watchParty.members
   return (
     <section className="dk-people" aria-label="Members">
       <h2 className="dk-rail-h">People · {people.length}</h2>
       <ul className="dk-plist">
         {people.map((m) => {
-          const mine = sameId(m.id, watchParty.memberId)
+          const mine = sameId(m.user_id, watchParty.userId)
           const actions = actionsFor(m)
           const kind = markOf(m, room)
           const body = (
