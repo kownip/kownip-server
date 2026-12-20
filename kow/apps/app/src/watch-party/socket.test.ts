@@ -81,7 +81,7 @@ describe('WatchPartySocket', () => {
     at(2).open()
     expect(clock.ready).toBe(false)
     expect(at(2).sent.map((m) => m.t)).toEqual(['hello', 'ping'])
-    at(2).recv({ t: 'welcome', member_id: 1, server_now: 1, room })
+    at(2).recv({ t: 'welcome', member_id: 1, user_id: 1, server_now: 1, room })
     at(2).drop()
     vi.advanceTimersByTime(500)
     expect(socks.length).toBe(4)

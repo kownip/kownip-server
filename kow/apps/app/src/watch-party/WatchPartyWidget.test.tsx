@@ -29,7 +29,7 @@ function api(routes: Record<string, unknown>) {
 }
 
 function mount(ui: ReactNode, o: { watchParty?: WatchParty | null; session?: Partial<WatchPartySession>; openItem?: string | null } = {}) {
-  const session: WatchPartySession = { entered: null, enter: vi.fn(), claim: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn(), ...o.session }
+  const session: WatchPartySession = { entered: null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn(), ...o.session }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -119,7 +119,7 @@ test('an episode card shows the show, then the season, episode and title, and th
 test('a member row shows Idle with a grey dot, and a member being waited for has an amber dot', async () => {
   api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
   const watchParty = makeWatchParty({
-    room: makeRoom({ phase: 'waiting', waiting_on: ['u3:d3'] }), memberId: 'u1:d1',
+    room: makeRoom({ phase: 'waiting', waiting_on: ['u3'] }), memberId: 'u1:d1',
     members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam', watching: false }), makeMember({ id: 'u3:d3', user_id: 'u3', name: 'Kim' })],
   })
   mount(<WatchPartyWidget variant="player" />, { watchParty })
@@ -168,7 +168,7 @@ test('the Leave dialog: Enter means Leave, and with nobody else who can be the h
 
 test('the acting host can change settings but not remove the host', async () => {
   api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
-  const watchParty = inRoom({ host: 'u2', acting_host: 'u1:d1' })
+  const watchParty = inRoom({ host: 'u2', acting_host: 'u1' })
   mount(<WatchPartyWidget variant="player" />, { watchParty })
   open()
   fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
@@ -309,7 +309,7 @@ test('RoomClock sync meter encodes dragging/rushing thresholds and speed-up/slow
 
 test('the acting host hands the acting role on from the member row, and cannot remove or replace the host', async () => {
   const watchParty = makeWatchParty({
-    room: makeRoom({ host: 'u2', acting_host: 'u1:d1' }),
+    room: makeRoom({ host: 'u2', acting_host: 'u1' }),
     memberId: 'u1:d1',
     members: [
       makeMember(),
@@ -325,7 +325,7 @@ test('the acting host hands the acting role on from the member row, and cannot r
   fireEvent.click(await screen.findByRole('button', { name: /^Kim, .*Actions$/ }))
   expect(screen.queryByRole('menuitem', { name: 'Make host' })).toBeNull()
   fireEvent.click(screen.getByRole('menuitem', { name: 'Make acting host' }))
-  expect(send).toHaveBeenCalledWith({ t: 'transfer_acting', member: 'u3:d3' })
+  expect(send).toHaveBeenCalledWith({ t: 'transfer_acting', user_id: 'u3' })
   expect(screen.queryByRole('button', { name: /^Sam, .*Actions$/ })).toBeNull() // no Remove for the host
 })
 
@@ -483,7 +483,7 @@ test('phone drawer, host: Leave Room ends the settings list; its dialog ends the
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test.each([['guest', {}], ['acting host', { acting_host: 'u1:d1' }]])('phone drawer, %s: Leave Room asks with Leave and Cancel only', async (who, room) => {
+test.each([['guest', {}], ['acting host', { acting_host: 'u1' }]])('phone drawer, %s: Leave Room asks with Leave and Cancel only', async (who, room) => {
   const watchParty = inRoom({ host: 'u2', ...room })
   watchParty.send = vi.fn(expectWire)
   const { session } = await openSheet(watchParty)

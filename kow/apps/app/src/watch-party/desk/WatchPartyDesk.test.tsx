@@ -22,7 +22,7 @@ function mount(watchParty: WatchParty | null, o: { path?: string; rooms?: unknow
     if (path === '/auth/me') return json({ id: 'u1', username: 'admin', display_name: 'Admin', is_admin: true })
     return json({ items: [] })
   }))
-  const session: WatchPartySession = { entered: watchParty?.room ? { id: 'r1' } : null, enter: vi.fn(), claim: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
+  const session: WatchPartySession = { entered: watchParty?.room ? { id: 'r1' } : null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
 <ToastProvider>

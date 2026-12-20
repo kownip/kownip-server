@@ -18,7 +18,7 @@ import { DOUBLE_TAP_MS, TALLY_MS, TAP_ACT_MS } from './host/constants'
 
 const NO_SEGMENTS: PlaybackSegment[] = []
 
-const farewellState = vi.hoisted(() => ({ text: null as string | null, auto: false, claim: vi.fn() }))
+const farewellState = vi.hoisted(() => ({ text: null as string | null, auto: false, claim: vi.fn(), release: vi.fn() }))
 vi.mock('../watch-party/session', async (importOriginal) => {
   const real = await importOriginal<typeof import('../watch-party/session')>()
   return {
@@ -27,6 +27,7 @@ vi.mock('../watch-party/session', async (importOriginal) => {
       ...real.useWatchPartySession(),
       entered: farewellState.auto ? { id: 'r1', auto: true } : null,
       claim: farewellState.claim,
+      release: farewellState.release,
       farewell: farewellState.text,
     }),
   }
@@ -1389,7 +1390,7 @@ describe('previous and next episode controls', () => {
       })
       await opened('/watch/e2?title=Middle', hostRoom, ['/'])
       expect(farewellState.claim).toHaveBeenCalled()
-      expect(send).toHaveBeenCalledWith({ t: 'here' })
+      expect(send).toHaveBeenCalledWith({ t: 'here', auto: true }) // nobody asked: another device that watches keeps the place
       expect(send).not.toHaveBeenCalledWith({ t: 'away' })
       // Closing as host must clear the room item instead of leaving a ghost title.
       vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
@@ -1484,16 +1485,19 @@ describe('the stage', () => {
     )
   }
   async function onPage(item: string | null = 'm1', watchParty: WatchParty | null = null, sync: RoomSync | null = null) {
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <WatchPartyContext.Provider value={watchParty}>
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = (value: WatchParty | null) => (
+      <QueryClientProvider client={client}>
+        <WatchPartyContext.Provider value={value}>
           <SyncContext.Provider value={sync}>
             <MemoryRouter initialEntries={['/watch-party']}><PlayerProvider><Where /><Page item={item} /></PlayerProvider></MemoryRouter>
           </SyncContext.Provider>
         </WatchPartyContext.Provider>
-      </QueryClientProvider>,
+      </QueryClientProvider>
     )
+    const view = render(tree(watchParty))
     await advance(0)
+    return (next: WatchParty) => view.rerender(tree(next))
   }
   /** On the page, with `m1` playing on the stage and the opening over. */
   async function playing(watchParty: WatchParty | null = null, sync: RoomSync | null = null) {
@@ -1540,6 +1544,29 @@ describe('the stage', () => {
     await advance(0)
     expect(root()).toHaveAttribute('data-mode', 'full')
     expect(screen.getByTestId('where').textContent).toBe('/watch/m1')
+  })
+
+  it('a take-over by another device of the person closes the player and its stream, and never clears the title of the room', async () => {
+    for (const how of ['player page', 'stage'] as const) {
+      const send = vi.fn()
+      farewellState.release.mockClear()
+      vi.mocked(stopPlayback).mockClear()
+      answerWith({ session_id: 's9' })
+      const room = (o: Partial<WatchParty>) => makeWatchParty({ room: makeRoom({ item_id: 'm1', host: 'u1' }), memberId: 'u1:d1', members: [makeMember()], send, ...o })
+      const tree = await onPage('m1', room({}))
+      fireEvent.click(screen.getByRole('button', { name: how === 'stage' ? 'Watch here' : 'Open player' }))
+      await advance(0)
+      expect(send, how).toHaveBeenCalledWith({ t: 'here', auto: false })
+      tree(room({ takenOver: 1, members: [makeMember({ id: 'u1:phone' })] }))
+      await advance(10)
+      expect(document.querySelector('video'), how).toBeNull()
+      expect(stopPlayback, how).toHaveBeenCalledWith('s9')
+      expect(screen.getByTestId('where').textContent, how).toBe('/watch-party')
+      expect(farewellState.release, how).toHaveBeenCalledTimes(1)
+      expect(send, how).not.toHaveBeenCalledWith({ t: 'clear_item' })
+      expect(send, how).toHaveBeenLastCalledWith({ t: 'away' })
+      cleanup()
+    }
   })
 
   it('Open player before the stage has the stream goes straight to the player page', async () => {

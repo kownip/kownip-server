@@ -29,7 +29,7 @@ export function useRoomPlay(): PlayFn {
   const watchParty = useWatchParty()
   const room = watchParty?.room
   if (!watchParty || !room) return play
-  const mode = addMode(room, findMe(watchParty.members, watchParty.memberId))
+  const mode = addMode(room, findMe(watchParty))
   return (item) => {
     if (sameId(room.item_id, item.id)) return play(item)
     if (mode === 'host' && room.item_id === null) {
@@ -57,7 +57,7 @@ export function SetItemAnswers() {
   const inRoom = !!watchParty?.room
   useEffect(() => { if (!inRoom && pending) setPending(null) }, [inRoom])
   if (!picked || !watchParty?.room) return null
-  const mode = addMode(watchParty.room, findMe(watchParty.members, watchParty.memberId))
+  const mode = addMode(watchParty.room, findMe(watchParty))
   const send = (msg: ClientMsg, done?: string) => {
     askedAt = Date.now()
     watchParty.send(msg)

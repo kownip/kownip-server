@@ -155,7 +155,7 @@ export const editableSettingsTabs = (hostLike: boolean): readonly SectionTab[] =
 /** The sections this member can change, in the room they are in. */
 export function useSettingsTabs(): readonly SectionTab[] {
   const watchParty = useWatchParty()
-  return editableSettingsTabs(!!watchParty?.room && isHostLike(watchParty.room, findMe(watchParty.members, watchParty.memberId)))
+  return editableSettingsTabs(!!watchParty?.room && isHostLike(watchParty.room, findMe(watchParty)))
 }
 
 /** Room Settings in the phone drawer, the player's dropdown and the phone page, laid out as More: a row for each section that opens its page, then Leave Room. `done` runs after

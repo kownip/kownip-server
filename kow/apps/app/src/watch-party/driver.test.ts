@@ -49,7 +49,8 @@ const room = (o: Partial<Room> = {}): Room => ({
   rev: 3, name: 'r', item_id: 1, file_id: 1, phase: 'paused', position_ms: 10_000, anchor: 0,
   settings: { ...settings }, host: 7, waiting_on: [], queue: [], requests: [], suggested: [], ...o,
 })
-const member = (o: Partial<Member> = {}): Member => ({ id: 1, user_id: 7, name: 'a', connected: true, watching: true, gate: 'normal', stalled: false, own_access: true, ...o })
+/** Entry 1 is this device, of user 7; another id is another person. */
+const member = (o: Partial<Member> = {}): Member => ({ id: 1, user_id: (o.id ?? 1) === 1 ? 7 : 8, name: 'a', connected: true, watching: true, gate: 'normal', stalled: false, own_access: true, ...o })
 
 let vid: FakeVideo, sock: FakeSocket, clock: Clock, driver: Driver, player: PlayerController | undefined
 /** The player of this element, driven by the room. */
@@ -74,7 +75,7 @@ const setup = (members: Member[] = [member()]) => {
   driver.attach(() => vid as unknown as HTMLVideoElement)
   driver.handle({ t: 'members', members })
 }
-const welcome = (r: Room) => driver.handle({ t: 'welcome', member_id: 1, server_now: Date.now(), room: r })
+const welcome = (r: Room) => driver.handle({ t: 'welcome', member_id: 1, user_id: 7, server_now: Date.now(), room: r })
 const state = (r: Room) => driver.handle({ t: 'state', room: r })
 
 beforeEach(() => {
@@ -859,6 +860,20 @@ describe('the player in a room', () => {
     expect(vid.play).not.toHaveBeenCalled()
   })
 
+  it('a command of the person on their other device does not end the hold of this one, and that device is nobody else', async () => {
+    setup()
+    welcome(room({ rev: 1, phase: 'paused', position_ms: 10_000 }))
+    inRoom()
+    driver.userSeek(20)
+    state(room({ rev: 2, phase: 'paused', position_ms: 15_000, changed_by: 7, changed_by_device: 5 }))
+    vi.advanceTimersByTime(500)
+    expect(vid.currentTime).toBe(20)
+    // The other device has the place: the gate of that entry is not this player's.
+    driver.handle({ t: 'members', members: [member({ id: 5, user_id: 7, gate: 'catch_up' })] })
+    expect(driver.gate).toBe('normal')
+    expect(driver.canControl()).toBe(true)
+  })
+
   it('keeps holdUntil on another member state while own seek is in flight, and clears on error', () => {
     setup([member({ id: 1, user_id: 7 }), member({ id: 2, user_id: 8 })])
     welcome(room({ rev: 1, phase: 'paused', position_ms: 10_000 }))
@@ -866,7 +881,7 @@ describe('the player in a room', () => {
     driver.userSeek(20)
     expect(vid.currentTime).toBe(20)
     // Concurrent state from member 2 arrives before member 1's seek lands on the server.
-    driver.handle({ t: 'state', room: room({ rev: 2, phase: 'waiting', position_ms: 15_000, changed_by: 2 }) })
+    driver.handle({ t: 'state', room: room({ rev: 2, phase: 'waiting', position_ms: 15_000, changed_by: 8, changed_by_device: 2 }) })
     expect(vid.currentTime).toBe(20)
     // A server error (e.g. not_allowed) clears holdUntil so the player snaps back.
     driver.handle({ t: 'error', code: 'not_allowed' })
@@ -883,10 +898,10 @@ describe('the player in a room', () => {
     driver.handle({ t: 'state', room: room({ rev: 1, phase: 'paused', position_ms: 10_000 }) })
     expect(vid.currentTime).toBe(20)
     // The same with this member as the last author (its earlier command): still not the answer to the seek.
-    driver.handle({ t: 'state', room: room({ rev: 1, phase: 'paused', position_ms: 10_000, changed_by: 1 }) })
+    driver.handle({ t: 'state', room: room({ rev: 1, phase: 'paused', position_ms: 10_000, changed_by: 7, changed_by_device: 1 }) })
     expect(vid.currentTime).toBe(20)
     // The seek's own answer (a new rev) ends the hold, and the player stays where the room now is.
-    driver.handle({ t: 'state', room: room({ rev: 2, phase: 'paused', position_ms: 20_000, changed_by: 1 }) })
+    driver.handle({ t: 'state', room: room({ rev: 2, phase: 'paused', position_ms: 20_000, changed_by: 7, changed_by_device: 1 }) })
     expect(vid.currentTime).toBe(20)
     expect(sock.of('seek')).toHaveLength(1)
   })
@@ -935,7 +950,7 @@ describe('the player in a room', () => {
 
     // Server replies with coordinated future anchor: starts once at anchor with zero seeks.
     const anchor = Date.now() + 250
-    state(room({ rev: 3, phase: 'playing', position_ms: 10_000, anchor, changed_by: 1 }))
+    state(room({ rev: 3, phase: 'playing', position_ms: 10_000, anchor, changed_by: 7, changed_by_device: 1 }))
     expect(vid.currentTime).toBe(10)
     vi.advanceTimersByTime(300)
     expect(vid.play).toHaveBeenCalledTimes(1)
@@ -1051,7 +1066,7 @@ describe('Driver in the full-screen player of an iPhone', () => {
     vi.advanceTimersByTime(1500)
     expect(commands()).toEqual([{ t: 'pause', seen_rev: 3 }])
     expect(v.play).not.toHaveBeenCalled()
-    state(room({ rev: 4, phase: 'paused', position_ms: 10_300, changed_by: 1 }))
+    state(room({ rev: 4, phase: 'paused', position_ms: 10_300, changed_by: 7, changed_by_device: 1 }))
     vi.advanceTimersByTime(3000)
     expect(v.paused).toBe(true)
     expect(commands()).toHaveLength(1)
@@ -1152,7 +1167,7 @@ describe('Driver in the full-screen player of an iPhone', () => {
     playing()
     v.by.seek(25)
     vi.advanceTimersByTime(300)
-    state(room({ rev: 4, phase: 'waiting', position_ms: 25_000, changed_by: 1 }))
+    state(room({ rev: 4, phase: 'waiting', position_ms: 25_000, changed_by: 7, changed_by_device: 1 }))
     expect(v.paused).toBe(true)
     v.by.seek(40)
     vi.advanceTimersByTime(1500)
@@ -1161,10 +1176,10 @@ describe('Driver in the full-screen player of an iPhone', () => {
 
   it("the driver's own pause, seek and play are no commands, and a pause right after its play is one", () => {
     playing()
-    state(room({ rev: 4, phase: 'paused', position_ms: 30_000, changed_by: 2 }))
+    state(room({ rev: 4, phase: 'paused', position_ms: 30_000, changed_by: 8, changed_by_device: 2 }))
     vi.advanceTimersByTime(1500)
     expect(v.currentTime).toBe(30)
-    state(room({ rev: 5, phase: 'playing', position_ms: 30_000, anchor: Date.now() + 200, changed_by: 2 }))
+    state(room({ rev: 5, phase: 'playing', position_ms: 30_000, anchor: Date.now() + 200, changed_by: 8, changed_by_device: 2 }))
     vi.advanceTimersByTime(400)
     expect(v.paused).toBe(false)
     expect(commands()).toEqual([])
@@ -1175,9 +1190,9 @@ describe('Driver in the full-screen player of an iPhone', () => {
 
   it("a pause within a second of the driver's own pause is a command", () => {
     playing()
-    state(room({ rev: 4, phase: 'paused', position_ms: 10_000, changed_by: 2 }))
+    state(room({ rev: 4, phase: 'paused', position_ms: 10_000, changed_by: 8, changed_by_device: 2 }))
     vi.advanceTimersByTime(50)
-    state(room({ rev: 5, phase: 'playing', position_ms: 10_000, anchor: Date.now() + 100, changed_by: 2 }))
+    state(room({ rev: 5, phase: 'playing', position_ms: 10_000, anchor: Date.now() + 100, changed_by: 8, changed_by_device: 2 }))
     vi.advanceTimersByTime(300)
     expect(v.paused).toBe(false)
     v.by.pause()
@@ -1193,7 +1208,7 @@ describe('Driver in the full-screen player of an iPhone', () => {
     expect(commands()).toEqual([{ t: 'play', seen_rev: 3 }])
     expect(v.paused).toBe(true)
     expect(v.currentTime).toBe(10)
-    state(room({ rev: 4, phase: 'playing', anchor: Date.now() + 250, changed_by: 1 }))
+    state(room({ rev: 4, phase: 'playing', anchor: Date.now() + 250, changed_by: 7, changed_by_device: 1 }))
     vi.advanceTimersByTime(400)
     expect(v.play).toHaveBeenCalledTimes(1)
     expect(v.pause).toHaveBeenCalledTimes(1)
@@ -1235,7 +1250,7 @@ describe('Driver in the full-screen player of an iPhone', () => {
   })
 
   it('a member without control sends nothing and goes back to the room', () => {
-    open({ phase: 'playing', anchor: Date.now(), settings: { ...settings, control: 'host' } }, [member({ user_id: 8 }), member({ id: 2, user_id: 7 })])
+    open({ phase: 'playing', anchor: Date.now(), host: 8, settings: { ...settings, control: 'host' } }, [member(), member({ id: 2 })])
     v.by.pause()
     vi.advanceTimersByTime(1000)
     expect(commands()).toEqual([])

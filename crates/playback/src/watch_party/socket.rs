@@ -272,6 +272,7 @@ async fn serve(
 ) -> u16 {
     let welcome = ServerMsg::Welcome {
         member_id: conn.member_id().to_string(),
+        user_id: conn.user_id().to_string(),
         server_now: Timestamp::now().0,
         room: RoomOut::from(&*conn.snapshot.borrow_and_update()),
     };

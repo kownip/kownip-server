@@ -14,7 +14,7 @@
     "cant_play": { "t": "cant_play", "reason": "no_codec" },
     "rejoin_gate": { "t": "rejoin_gate" },
     "report": { "t": "report", "position_ms": 424700, "at": 1793275200456 },
-    "wait_for": { "t": "wait_for", "member": "u7:dev-a" },
+    "wait_for": { "t": "wait_for", "user_id": "u7" },
     "resume_now": { "t": "resume_now" },
     "next_now": { "t": "next_now" },
     "set_item": { "t": "set_item", "item_id": "item-4242", "file_id": "file-4242" },
@@ -24,7 +24,7 @@
     "queue_remove": { "t": "queue_remove", "id": 4 },
     "queue_move": { "t": "queue_move", "id": 5, "to": 0 },
     "clear_item": { "t": "clear_item" },
-    "here": { "t": "here" },
+    "here": { "t": "here", "auto": true },
     "away": { "t": "away" },
     "cancel_next": { "t": "cancel_next" },
     "next_decision": { "t": "next_decision", "choice": "without" },
@@ -32,9 +32,9 @@
     "share_decision": { "t": "share_decision", "user_id": "u10", "allow": true },
     "invite": { "t": "invite", "user_ids": ["u11"] },
     "uninvite": { "t": "uninvite", "user_id": "u12" },
-    "kick": { "t": "kick", "member": "u13:dev-b" },
-    "transfer": { "t": "transfer", "member": "u14:dev-c" },
-    "transfer_acting": { "t": "transfer_acting", "member": "u15:dev-d" },
+    "kick": { "t": "kick", "user_id": "u13" },
+    "transfer": { "t": "transfer", "user_id": "u14" },
+    "transfer_acting": { "t": "transfer_acting", "user_id": "u15" },
     "leave": { "t": "leave" },
     "end": { "t": "end" },
     "set_settings": {
@@ -53,6 +53,7 @@
     "welcome": {
       "t": "welcome",
       "member_id": "u1:dev-4242",
+      "user_id": "u1",
       "server_now": 1793275200000,
       "room": {
         "rev": 7,
@@ -103,9 +104,10 @@
           "queue_adds": "anyone"
         },
         "host": "u1",
-        "acting_host": "u2:dev-a",
-        "waiting_on": ["u3:dev-b"],
-        "changed_by": "u2:dev-a",
+        "acting_host": "u2",
+        "waiting_on": ["u3"],
+        "changed_by": "u2",
+        "changed_by_device": "u2:dev-a",
         "up_next": { "item_id": "item-3", "at": 1793275260000 },
         "queue": [
           { "id": 4, "item_id": "item-5", "added_by": "u1" },
@@ -146,7 +148,8 @@
     },
     "resync": { "t": "resync" },
     "error": { "t": "error", "code": "not_allowed" },
-    "join_prompt": { "t": "join_prompt", "members": ["u3:dev-b"] },
+    "join_prompt": { "t": "join_prompt", "user_ids": ["u3"] },
+    "taken_over": { "t": "taken_over" },
     "share_prompt": {
       "t": "share_prompt",
       "kind": "join",
@@ -163,6 +166,7 @@
     "welcome_idle": {
       "t": "welcome",
       "member_id": "u1:dev-4242",
+      "user_id": "u1",
       "server_now": 1793275200000,
       "room": {
         "rev": 1,

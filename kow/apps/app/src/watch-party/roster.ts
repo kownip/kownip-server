@@ -1,32 +1,28 @@
 // Pure reading of the room: who is who, and what each member's mark is.
 import { stamp } from '../player/time'
 import type { Id, Member, Room } from './protocol'
+import type { WatchParty } from './useWatchParty'
 
 export const sameId = (a: Id | null | undefined, b: Id | null | undefined): boolean => a != null && b != null && String(a) === String(b)
 
-export const findMe = (members: Member[], memberId: Id | null): Member | undefined => members.find((m) => sameId(m.id, memberId))
+/** What of the room says who this page is. */
+type Own = Pick<WatchParty, 'members' | 'userId'>
+
+/** This person's entry. It is the same on every page and device they have open. */
+export const findMe = (room: Own): Member | undefined => room.members.find((m) => sameId(m.user_id, room.userId))
+
+/** This person watches the room on another page or device than this one. */
+export function watchesElsewhere(room: Own & Pick<WatchParty, 'memberId'>): boolean {
+  const me = findMe(room)
+  return !!me?.watching && !sameId(me.id, room.memberId)
+}
 
 export const isHost = (room: Room, m: Member): boolean => sameId(m.user_id, room.host)
-export const isActing = (room: Room, m: Member): boolean => sameId(m.id, room.acting_host)
+export const isActing = (room: Room, m: Member): boolean => sameId(m.user_id, room.acting_host)
 /** The host, or the member acting for them while they are away: who may change the room. */
 export const isHostLike = (room: Room, m: Member | undefined): boolean => !!m && (isHost(room, m) || isActing(room, m))
 
-/** One entry per user, in the order they joined: this member's own device for this user, else a connected device. */
-export function onePerUser(members: Member[], meId: Id | null): Member[] {
-  const seen = new Map<string, Member>()
-  for (const m of members) {
-    const key = String(m.user_id)
-    const had = seen.get(key)
-    if (!had || (sameId(m.id, meId) ? true : !sameId(had.id, meId) && !had.connected && m.connected)) seen.set(key, m)
-  }
-  return [...seen.values()]
-}
-
-/** One entry per user: the host's connected device, else any device. */
-export function hostOf(room: Room, members: Member[]): Member | undefined {
-  const all = members.filter((m) => isHost(room, m))
-  return all.find((m) => m.connected) ?? all[0]
-}
+export const hostOf = (room: Room, members: Member[]): Member | undefined => members.find((m) => isHost(room, m))
 
 /** Who takes the host role if the host leaves, as moss picks them: the acting host, else the member with their own access to the
     title who joined first (the list is in join order), a connected one before the others. Nobody: the room closes. */
@@ -38,10 +34,10 @@ export function successor(room: Room, members: Member[], me: Member | undefined)
 
 /** For this member leaving the room: whether they are its host, and who becomes host then (none when they are not the host,
     or when nobody else can be: the room then closes). */
-export function leaveHandover(room: Room, members: Member[], memberId: Id | null): { imHost: boolean; heir: Member | undefined } {
-  const me = findMe(members, memberId)
+export function leaveHandover(room: Room, own: Own): { imHost: boolean; heir: Member | undefined } {
+  const me = findMe(own)
   const imHost = !!me && isHost(room, me)
-  return { imHost, heir: imHost ? successor(room, members, me) : undefined }
+  return { imHost, heir: imHost ? successor(room, own.members, me) : undefined }
 }
 
 /** What kind of mark a member carries, most important first. `sync` is no mark. */
@@ -56,7 +52,7 @@ export function markOf(m: Member, room: Room): MarkKind {
   if (room.phase === 'ended' || room.phase === 'idle') return m.stalled ? 'behind' : 'sync' // no gate runs without a title or after the end
   if (m.gate === 'joining') return 'joining'
   if (m.gate === 'catch_up') return 'catch_up'
-  if (room.waiting_on.some((id) => sameId(id, m.id))) return 'waited'
+  if (room.waiting_on.some((id) => sameId(id, m.user_id))) return 'waited'
   if (m.stalled) return 'behind'
   return 'sync'
 }
@@ -104,8 +100,9 @@ export function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
+/** The names of the people with these user ids. */
 export const namesOf = (ids: Id[], members: Member[]): string[] =>
-  ids.map((id) => members.find((m) => sameId(m.id, id))?.name).filter((n): n is string => !!n)
+  ids.map((id) => members.find((m) => sameId(m.user_id, id))?.name).filter((n): n is string => !!n)
 
 /** "Playing · 12:04", "Paused", "Waiting for Sam…". */
 export function stateLine(room: Room, members: Member[], serverNow: number): string {
@@ -165,7 +162,7 @@ export function roomErrorText(code: string): string | null {
 
 export interface Snapshot { members: Member[]; room: Room | null }
 
-const nameOf = (members: Member[], id: Id | undefined): string | undefined => (id === undefined ? undefined : members.find((m) => sameId(m.id, id))?.name)
+const nameOf = (members: Member[], id: Id | undefined): string | undefined => (id === undefined ? undefined : members.find((m) => sameId(m.user_id, id))?.name)
 
 /** One line for the last playback change, naming who made it. Nothing for your own change; a change nobody made keeps a nameless line. */
 function changeLine(prev: Room, next: Room, members: Member[], meId: Id | null): string | null {
@@ -193,10 +190,10 @@ function changeLine(prev: Room, next: Room, members: Member[], meId: Id | null):
   return null
 }
 
-/** Short lines for what changed between two states of the room, for the player's notices. */
+/** Short lines for what changed between two states of the room, for the player's notices. `meId` is this user's id. */
 export function diffNotices(prev: Snapshot, next: Snapshot, meId: Id | null): string[] {
   const out: string[] = []
-  const had = (list: Member[], m: Member) => list.some((p) => sameId(p.id, m.id))
+  const had = (list: Member[], m: Member) => list.some((p) => sameId(p.user_id, m.user_id))
   const joined = next.members.filter((m) => !had(prev.members, m)).map((m) => m.name)
   const left = prev.members.filter((m) => !had(next.members, m)).map((m) => m.name)
   if (prev.members.length && joined.length) out.push(`${joinNames(joined)} joined`)
@@ -223,7 +220,7 @@ export function promptQueue(l: { sharePrompt: unknown; joinPrompt: unknown; drif
 
 /** The members a `join_prompt` names, in list order. No one left (the prompt was withdrawn): null. */
 export function resolveJoinPrompt(ids: Id[], members: Member[]): Member[] | null {
-  const named = members.filter((m) => ids.some((id) => String(id) === String(m.id)))
+  const named = members.filter((m) => ids.some((id) => sameId(id, m.user_id)))
   return named.length > 0 ? named : null
 }
 

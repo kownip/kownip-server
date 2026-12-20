@@ -561,6 +561,26 @@ ComeHere(m) ==
                    clientRev, clientPos, clientHold, inFlightCmd,
                    inFlightCmdRev, inFlightReady, sameUserFreshDrop, holdClobbered, staleReadyAccepted, nonHostControlLeak>>
 
+\* Room::here of another device of m while m watches: the place moves in one step, so the room sees no change of who
+\* watches. The new device is not ready and has the whole gate timeout from now; no join prompt opens. A Ready of the
+\* old device counts no more (Command::is_from_player); its play, pause and seek are still commands of m. The new page
+\* starts with the State it gets, without a hold.
+MovePlace(m) ==
+    /\ watching[m]
+    /\ gate' = [gate EXCEPT ![m] = IF phase = "waiting" THEN "normal" ELSE "joining"]
+    /\ readyRev' = [readyRev EXCEPT ![m] = 0]
+    /\ cantPlay' = [cantPlay EXCEPT ![m] = FALSE]
+    /\ longStalls' = [longStalls EXCEPT ![m] = 0]
+    /\ inFlightReady' = [inFlightReady EXCEPT ![m] = 0]
+    /\ clientRev' = [clientRev EXCEPT ![m] = rev]
+    /\ clientPos' = [clientPos EXCEPT ![m] = pos]
+    /\ clientHold' = [clientHold EXCEPT ![m] = FALSE]
+    /\ cameLate' = IF phase = "waiting" THEN cameLate \cup {m} ELSE cameLate
+    /\ UNCHANGED <<host, phase, pos, rev, waitResume, changedBy, control, stallPolicy,
+                   seekDebounce, toggleDebounce, lastTogglePlay, lastToggleMember, lastToggleRev,
+                   watching, waitedFor, pendingPrompt, inFlightCmd, inFlightCmdRev,
+                   sameUserFreshDrop, holdClobbered, staleReadyAccepted, nonHostControlLeak, lateSetAside>>
+
 \* Room::apply_item / Room::switch_item: resets CatchUp, promotes watching Joining members to normal, and clears pendingPrompt
 SwitchToNewItem ==
     /\ rev < MaxRev
@@ -683,6 +703,8 @@ StepGoAwayU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FA
 StepGoAwayU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ GoAway("u2") /\ TrackSameRev /\ TrackLate
 StepComeHereU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ComeHere("u1") /\ TrackSameRev /\ TrackLate
 StepComeHereU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ComeHere("u2") /\ TrackSameRev /\ TrackLate
+StepMovePlaceU1 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ MovePlace("u1") /\ TrackSameRev
+StepMovePlaceU2 == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ MovePlace("u2") /\ TrackSameRev
 StepTickGate == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ TickGate /\ TrackSameRev /\ TrackLate
 StepTickGateAlone == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ TickGateAlone
 StepResumeNow == steps < MaxSteps /\ steps' = steps + 1 /\ justSwitchedItem' = FALSE /\ ResumeNow /\ TrackSameRev /\ TrackLate
@@ -708,6 +730,7 @@ Next ==
     \/ StepInSyncU1 \/ StepInSyncU2
     \/ StepGoAwayU1 \/ StepGoAwayU2
     \/ StepComeHereU1 \/ StepComeHereU2
+    \/ StepMovePlaceU1 \/ StepMovePlaceU2
     \/ StepTickGate \/ StepTickGateAlone \/ StepResumeNow \/ StepSwitchItem \/ StepChangeControl
     \/ StepStallPauseOnce \/ StepStallNever \/ StepStallAlways
     \/ StepDebounceExpire

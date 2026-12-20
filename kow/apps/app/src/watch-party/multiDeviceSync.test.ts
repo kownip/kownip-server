@@ -265,7 +265,7 @@ class SimWatchPartyHub {
     for (const node of this.accounts.values()) {
       const snap = this.snapshot()
       this.later(node.profile.oneWayMs, () => {
-        node.driver.handle({ t: 'welcome', member_id: node.profile.id, server_now: Date.now(), room: snap })
+        node.driver.handle({ t: 'welcome', member_id: node.profile.id, user_id: node.profile.userId, server_now: Date.now(), room: snap })
         node.driver.handle({ t: 'members', members })
       })
     }
@@ -299,10 +299,13 @@ class SimWatchPartyHub {
       phase: 'waiting',
       position_ms: 0,
       anchor: Date.now(),
-      changed_by: byId,
+      changed_by: this.userOf(byId),
+      changed_by_device: byId,
     }
     this.broadcast(resume)
   }
+
+  private userOf(id: string) { return this.accounts.get(id)!.profile.userId }
 
   private gateMembers(): AccountNode[] {
     return [...this.accounts.values()].filter((n) => n.member.connected && n.member.watching && !n.member.cant_play && n.member.gate === 'normal')
@@ -349,11 +352,11 @@ class SimWatchPartyHub {
     if (msg.t === 'pause') {
       if (this.room.phase !== 'playing') return
       const pos = expectedPosition(this.room, now, 600_000)
-      this.room = { ...this.room, rev: this.room.rev + 1, phase: 'paused', position_ms: Math.round(pos), anchor: now, changed_by: id }
+      this.room = { ...this.room, rev: this.room.rev + 1, phase: 'paused', position_ms: Math.round(pos), anchor: now, changed_by: node.profile.userId, changed_by_device: id }
       this.broadcast()
     } else if (msg.t === 'play') {
       if (this.room.phase !== 'paused') return
-      this.room = { ...this.room, rev: this.room.rev + 1, phase: 'playing', anchor: now + this.leadMs(), changed_by: id }
+      this.room = { ...this.room, rev: this.room.rev + 1, phase: 'playing', anchor: now + this.leadMs(), changed_by: node.profile.userId, changed_by_device: id }
       this.broadcast()
     } else if (msg.t === 'ready') {
       if (this.room.phase !== 'waiting' || msg.rev !== this.room.rev) return
@@ -368,6 +371,7 @@ class SimWatchPartyHub {
           phase: this.waitingResume ? 'playing' : 'paused',
           anchor: this.waitingResume ? now + this.leadMs() : now,
           changed_by: undefined,
+          changed_by_device: undefined,
         }
         this.broadcast()
       } else {

@@ -13,8 +13,16 @@
 (* host (Snapshot.host, not the acting host) has own access to; or none    *)
 (* (the host finished it, it has no file). The queue is empty here; it is  *)
 (* in WatchPartyQueue.                                                  *)
+(*                                                                         *)
+(* An account (user) may have several devices in the room. It has one      *)
+(* place: at most one of its devices watches (Room::here). The host and    *)
+(* the acting host are accounts, and the join order is the order of the    *)
+(* accounts (Room::people). The frames between two devices of one account, *)
+(* and what a change of device does to a gate, are in WatchPartyPlace.     *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
+
+CONSTANT Evicts     \* a `here` stops the device of the account that watches. FALSE: WatchPartyMembershipTwoPlaces.cfg
 
 Users == {"u1", "u2", "u3"}
 Devices == {"u1a", "u1b", "u2a", "u3a"}
@@ -43,7 +51,7 @@ UpNextStates == {"none", "prompt", "countdown"}
 
 VARIABLES
     host,               \* current host UserId
-    actingHost,         \* MemberId in Devices \cup {"none"}
+    actingHost,         \* UserId in Users \cup {"none"}
     item,               \* current item in Items
     phase,              \* current Phase
     over,               \* BOOLEAN: Out::Ended emitted
@@ -52,7 +60,7 @@ VARIABLES
     memberOwnAccess,    \* [Devices -> BOOLEAN] (Room's cached Member.own_access)
     passes,             \* subset of Users holding a room pass for current item
     nextPasses,         \* subset of Users queued for next_passes
-    joinOrder,          \* Sequence of active Devices in join order (distinct)
+    joinOrder,          \* Sequence of active Users in join order (distinct)
     hostGoneElapsed,    \* BOOLEAN: >= HANDOFF_DELAY since last host device disconnected
     actingGoneElapsed,  \* BOOLEAN: >= HANDOFF_DELAY since actingHost disconnected
     upNext,             \* "none" | "prompt" | "countdown"
@@ -63,7 +71,7 @@ VARIABLES
     pendingNoAccess,    \* subset of Users in pending_item.item.no_access
     autoNext,           \* settings.auto_next
     restoredOnce,       \* bound Room::restore to at most once
-    steps               \* 0..7 (bounds model depth)
+    steps               \* 0..MaxSteps (bounds model depth)
 
 vars == <<
     host, actingHost, item, phase, over, conn, watching, memberOwnAccess,
@@ -75,35 +83,37 @@ vars == <<
 ActiveDevices == {d \in Devices : conn[d] # "none"}
 ActiveUsers == {DeviceUser(d) : d \in ActiveDevices}
 ConnectedDevices == {d \in Devices : conn[d] = "connected"}
+ActingHostGone == ~\E d \in ConnectedDevices : DeviceUser(d) = actingHost
 HostHasConnectedDevice == \E d \in ConnectedDevices : DeviceUser(d) = host
 
-\* Earliest owner (connectedOnly \in BOOLEAN), matching Room::earliest_owner (room.rs:1868)
+\* Earliest owner (connectedOnly \in BOOLEAN), matching Room::earliest_owner
 EarliestOwner(connectedOnly) ==
     LET matches == {i \in 1..Len(joinOrder) :
-            LET d == joinOrder[i]
-            IN /\ memberOwnAccess[d]
-               /\ DeviceUser(d) # host
-               /\ (~connectedOnly \/ conn[d] = "connected")}
+            /\ joinOrder[i] # host
+            /\ \E d \in ActiveDevices :
+                   /\ DeviceUser(d) = joinOrder[i]
+                   /\ memberOwnAccess[d]
+                   /\ (~connectedOnly \/ conn[d] = "connected")}
     IN IF matches = {} THEN "none"
-       ELSE LET minIdx == CHOOSE i \in matches : \A j \in matches : i <= j
-            IN DeviceUser(joinOrder[minIdx])
+       ELSE joinOrder[CHOOSE i \in matches : \A j \in matches : i <= j]
 
-\* Room::update_acting (room.rs:1354)
+\* Room::update_acting and Room::first_qualifying
 UpdateActing(h, aHost, c, w, mAccess, jOrder, hGone, aGone) ==
     IF \E d \in Devices : c[d] = "connected" /\ DeviceUser(d) = h
     THEN "none"
     ELSE
         LET quals == {i \in 1..Len(jOrder) :
-                LET d == jOrder[i] IN c[d] = "connected" /\ mAccess[d] /\ DeviceUser(d) # h}
+                /\ jOrder[i] # h
+                /\ \E d \in Devices : DeviceUser(d) = jOrder[i] /\ c[d] = "connected" /\ mAccess[d]}
             firstQ == IF quals = {} THEN "none"
-                      ELSE LET wq == {i \in quals : w[jOrder[i]]}
+                      ELSE LET wq == {i \in quals : \E d \in Devices : DeviceUser(d) = jOrder[i] /\ c[d] = "connected" /\ w[d]}
                                pool == IF wq # {} THEN wq ELSE quals
-                               minIdx == CHOOSE i \in pool : \A j \in pool : i <= j
-                           IN jOrder[minIdx]
+                           IN jOrder[CHOOSE i \in pool : \A j \in pool : i <= j]
+            own == \E d \in Devices : DeviceUser(d) = aHost /\ c[d] # "none" /\ mAccess[d]
+            here == \E d \in Devices : DeviceUser(d) = aHost /\ c[d] = "connected"
         IN IF aHost = "none"
            THEN IF hGone THEN firstQ ELSE "none"
-           ELSE IF mAccess[aHost] /\ c[aHost] = "connected" THEN aHost
-                ELSE IF mAccess[aHost] /\ c[aHost] = "away" /\ ~aGone THEN aHost
+           ELSE IF own /\ (here \/ ~aGone) THEN aHost
                 ELSE firstQ
 
 \* Deps::suggest as Actor::next_events asks it (limit 1): the title that
@@ -115,8 +125,8 @@ NextChoices(h, cur) == {t \in Items \ {"none", cur} : TrueOwnAccess(h, t)} \cup 
 \* Actor::next_item_of: `deciding` is the acting host's user, else the host;
 \* `users` are the room's users (no_access). Returns what up_next becomes and
 \* whether the room ends (Out::Ended "host_no_access").
-Advance(t, ph, auto, h, aHost, c, users) ==
-    LET deciding == IF aHost # "none" /\ c[aHost] # "none" THEN DeviceUser(aHost) ELSE h
+Advance(t, ph, auto, h, aHost, users) ==
+    LET deciding == IF aHost # "none" THEN aHost ELSE h
         noAcc == {u \in users : ~TrueOwnAccess(u, t)}
     IN IF t = "none" \/ ph # "ended" \/ ~auto
        THEN [kind |-> "none", item |-> "none", noAcc |-> {}, over |-> FALSE]
@@ -126,11 +136,8 @@ Advance(t, ph, auto, h, aHost, c, users) ==
        THEN [kind |-> "countdown", item |-> t, noAcc |-> {}, over |-> FALSE]
        ELSE [kind |-> "prompt", item |-> t, noAcc |-> noAcc, over |-> FALSE]
 
-RemoveUserFromSeq(seq, u) ==
-    SelectSeq(seq, LAMBDA d : DeviceUser(d) # u)
-
-RemoveDevicesFromSeq(seq, rem) ==
-    SelectSeq(seq, LAMBDA d : d \notin rem)
+RemoveUsersFromSeq(seq, rem) ==
+    SelectSeq(seq, LAMBDA u : u \notin rem)
 
 Init ==
     /\ host = "u1"
@@ -143,7 +150,7 @@ Init ==
     /\ memberOwnAccess = [d \in Devices |-> IF d = "u1a" THEN TRUE ELSE FALSE]
     /\ passes = {}
     /\ nextPasses = {}
-    /\ joinOrder = <<"u1a">>
+    /\ joinOrder = <<"u1">>
     /\ hostGoneElapsed = FALSE
     /\ actingGoneElapsed = FALSE
     /\ upNext = "none"
@@ -158,7 +165,8 @@ Init ==
 
 \* ---- Actions ----
 
-\* Device d joins (Room::join + Actor::connect, room.rs:1564, actor.rs:620)
+\* Device d connects (Room::join + Actor::connect). It does not watch until it says `here`, and it never takes the place.
+\* The Away devices of the account go: the new one stands for them.
 JoinDevice(d) ==
     /\ ~over
     /\ conn[d] # "connected"
@@ -168,16 +176,13 @@ JoinDevice(d) ==
            allowed == (isMember \/ Cardinality(ActiveUsers) < MaxMembers)
                       /\ (item = "none" \/ own \/ u \in passes)
            stale == {x \in Devices : DeviceUser(x) = u /\ x # d /\ conn[x] = "away"}
-           cleanedSeq == RemoveDevicesFromSeq(joinOrder, stale)
-           newSeq == IF \E i \in 1..Len(cleanedSeq) : cleanedSeq[i] = d
-                     THEN cleanedSeq
-                     ELSE Append(cleanedSeq, d)
+           newSeq == IF isMember THEN joinOrder ELSE Append(joinOrder, u)
            newConn == [x \in Devices |-> IF x = d THEN "connected" ELSE IF x \in stale THEN "none" ELSE conn[x]]
-           newWatch == [x \in Devices |-> IF x = d THEN TRUE ELSE IF x \in stale THEN FALSE ELSE watching[x]]
+           newWatch == [x \in Devices |-> IF x = d \/ x \in stale THEN FALSE ELSE watching[x]]
            newOwn == [x \in Devices |-> IF x = d THEN own ELSE IF x \in stale THEN FALSE ELSE memberOwnAccess[x]]
-           clearedActing == IF actingHost \in stale THEN "none" ELSE actingHost
            newHostGone == IF u = host THEN FALSE ELSE hostGoneElapsed
-           newActing == UpdateActing(host, clearedActing, newConn, newWatch, newOwn, newSeq, newHostGone, actingGoneElapsed)
+           newActingGone == IF u = actingHost THEN FALSE ELSE actingGoneElapsed
+           newActing == UpdateActing(host, actingHost, newConn, newWatch, newOwn, newSeq, newHostGone, newActingGone)
            newActiveUsers == ActiveUsers \cup {u}
        IN /\ allowed
           /\ conn' = newConn
@@ -186,7 +191,7 @@ JoinDevice(d) ==
           /\ joinOrder' = newSeq
           /\ hostGoneElapsed' = newHostGone
           /\ actingHost' = newActing
-          /\ actingGoneElapsed' = IF newActing # actingHost THEN FALSE ELSE actingGoneElapsed
+          /\ actingGoneElapsed' = IF newActing # actingHost THEN FALSE ELSE newActingGone
           \* New user joining re-evaluates pending_item (Actor::connect, take_pending_item)
           /\ IF ~isMember /\ pendingItem # "none"
              THEN /\ pendingNoAccess' = {x \in newActiveUsers : ~TrueOwnAccess(x, pendingItem)}
@@ -197,7 +202,7 @@ JoinDevice(d) ==
           \* before it reads the next message.
           /\ IF ~isMember /\ upNext # "none"
              THEN \E t \in NextChoices(host, item) :
-                  LET r == Advance(t, phase, autoNext, host, newActing, newConn, newActiveUsers)
+                  LET r == Advance(t, phase, autoNext, host, newActing, newActiveUsers)
                   IN /\ nextPasses' = {}
                      /\ upNext' = r.kind
                      /\ upNextItem' = r.item
@@ -206,11 +211,24 @@ JoinDevice(d) ==
              ELSE UNCHANGED <<upNext, upNextNoAccess, upNextItem, nextPasses, over>>
           /\ UNCHANGED <<host, item, phase, passes, autoNext, restoredOnce>>
 
+\* Device d starts to watch (Room::here). A `here` the person did not ask for (`auto`) takes no place from a connected
+\* device. Both devices change in one step, so a room that plays goes on.
+HereDevice(d, auto) ==
+    /\ ~over
+    /\ conn[d] = "connected"
+    /\ ~watching[d]
+    /\ LET mine == {x \in Devices : DeviceUser(x) = DeviceUser(d) /\ x # d}
+       IN /\ auto => ~\E x \in mine : conn[x] = "connected" /\ watching[x]
+          /\ watching' = [x \in Devices |-> IF x = d THEN TRUE ELSE IF Evicts /\ x \in mine THEN FALSE ELSE watching[x]]
+    /\ UNCHANGED <<host, actingHost, item, phase, over, conn, memberOwnAccess, passes, nextPasses,
+                   joinOrder, hostGoneElapsed, actingGoneElapsed, upNext, upNextNoAccess, pendingItem,
+                   pendingBy, pendingNoAccess, autoNext, restoredOnce>>
+
 \* Host shares current item with u3 so u3 can join (Room::share / share_decision)
 HostShareCurrentToU3 ==
     /\ ~over
     /\ item # "none"
-    /\ ("u1a" \in ConnectedDevices \/ "u1b" \in ConnectedDevices \/ (actingHost # "none" /\ conn[actingHost] = "connected"))
+    /\ ("u1a" \in ConnectedDevices \/ "u1b" \in ConnectedDevices \/ \E d \in ConnectedDevices : DeviceUser(d) = actingHost)
     /\ "u3" \notin passes
     /\ passes' = passes \cup {"u3"}
     /\ UNCHANGED <<host, actingHost, item, phase, over, conn, watching, memberOwnAccess,
@@ -218,7 +236,7 @@ HostShareCurrentToU3 ==
                    upNext, upNextNoAccess, pendingItem, pendingBy, pendingNoAccess,
                    autoNext, restoredOnce>>
 
-\* Device d disconnects (Event::Disconnect, room.rs:1731)
+\* Device d disconnects (Event::Disconnect)
 DisconnectDevice(d) ==
     /\ ~over
     /\ conn[d] = "connected"
@@ -234,18 +252,18 @@ DisconnectDevice(d) ==
                          joinOrder, hostGoneElapsed, upNext, upNextNoAccess, pendingItem,
                          pendingBy, pendingNoAccess, autoNext, restoredOnce>>
 
-\* HANDOFF_DELAY passes (Room::tick -> update_acting, room.rs:1354)
+\* HANDOFF_DELAY passes (Room::tick -> update_acting)
 HandoffTick ==
     /\ ~over
     /\ \/ (~HostHasConnectedDevice /\ ~hostGoneElapsed /\ hostGoneElapsed' = TRUE /\ UNCHANGED actingGoneElapsed)
-       \/ (actingHost # "none" /\ conn[actingHost] = "away" /\ ~actingGoneElapsed /\ actingGoneElapsed' = TRUE /\ UNCHANGED hostGoneElapsed)
+       \/ (actingHost # "none" /\ ActingHostGone /\ ~actingGoneElapsed /\ actingGoneElapsed' = TRUE /\ UNCHANGED hostGoneElapsed)
     /\ actingHost' = UpdateActing(host, actingHost, conn, watching, memberOwnAccess, joinOrder, hostGoneElapsed', actingGoneElapsed')
     /\ UNCHANGED <<host, item, phase, over, conn, watching, memberOwnAccess,
                    passes, nextPasses, joinOrder,
                    upNext, upNextNoAccess, pendingItem, pendingBy, pendingNoAccess,
                    autoNext, restoredOnce>>
 
-\* User u leaves via Command::Leave (Room::user_leaves, room.rs:1835)
+\* User u leaves via Command::Leave (Room::user_leaves)
 UserLeave(u) ==
     /\ ~over
     /\ u \in ActiveUsers
@@ -253,9 +271,9 @@ UserLeave(u) ==
            newConn == [d \in Devices |-> IF d \in rem THEN "none" ELSE conn[d]]
            newWatch == [d \in Devices |-> IF d \in rem THEN FALSE ELSE watching[d]]
            newOwn == [d \in Devices |-> IF d \in rem THEN FALSE ELSE memberOwnAccess[d]]
-           newSeq == RemoveUserFromSeq(joinOrder, u)
+           newSeq == RemoveUsersFromSeq(joinOrder, {u})
        IN IF u # host
-          THEN LET clearedActing == IF actingHost \in rem THEN "none" ELSE actingHost
+          THEN LET clearedActing == IF actingHost = u THEN "none" ELSE actingHost
                    newActing == UpdateActing(host, clearedActing, newConn, newWatch, newOwn, newSeq, hostGoneElapsed, actingGoneElapsed)
                    anyWatching == \E x \in Devices : newConn[x] = "connected" /\ newWatch[x]
                IN /\ conn' = newConn
@@ -269,9 +287,7 @@ UserLeave(u) ==
                                  pendingItem, pendingBy, pendingNoAccess,
                                  autoNext, restoredOnce>>
           ELSE
-            LET succFromActing == IF actingHost # "none" /\ conn[actingHost] # "none"
-                                  THEN DeviceUser(actingHost) ELSE "none"
-                succ == IF succFromActing # "none" THEN succFromActing
+            LET succ == IF actingHost # "none" THEN actingHost
                         ELSE LET eConn == EarliestOwner(TRUE)
                              IN IF eConn # "none" THEN eConn ELSE EarliestOwner(FALSE)
             IN IF succ = "none"
@@ -309,7 +325,7 @@ UserLeave(u) ==
                           ELSE UNCHANGED <<upNext, upNextNoAccess, nextPasses>>
                        /\ UNCHANGED <<item, over, passes, autoNext, restoredOnce>>
 
-\* Host transfers host permanently to another user with own_access (Room::transfer, room.rs:1781)
+\* Host transfers host permanently to another user with own_access (Room::transfer)
 TransferHost(targetUser) ==
     /\ ~over
     /\ HostHasConnectedDevice
@@ -358,7 +374,7 @@ EndItemAndNextCandidate ==
     /\ pendingNoAccess' = {}
     /\ phase' = "ended"
     /\ \E t \in NextChoices(host, item) :
-        LET r == Advance(t, "ended", autoNext, host, actingHost, conn, ActiveUsers)
+        LET r == Advance(t, "ended", autoNext, host, actingHost, ActiveUsers)
         IN /\ upNext' = r.kind
            /\ upNextItem' = r.item
            /\ upNextNoAccess' = r.noAcc
@@ -366,12 +382,12 @@ EndItemAndNextCandidate ==
     /\ UNCHANGED <<host, actingHost, item, conn, watching, memberOwnAccess, passes, nextPasses,
                    joinOrder, hostGoneElapsed, actingGoneElapsed, autoNext, restoredOnce>>
 
-\* Host picks ep2 via SetItem (actor.rs:729, room.rs:2339)
+\* Host picks ep2 via SetItem
 HostSetItemEp2 ==
     /\ ~over
     /\ item = "ep1"
     /\ \E d \in ConnectedDevices :
-           /\ (DeviceUser(d) = host \/ d = actingHost)
+           /\ (DeviceUser(d) \in {host, actingHost})
            /\ TrueOwnAccess(DeviceUser(d), "ep2")
            /\ TrueOwnAccess(host, "ep2")
            /\ LET noAcc == {u \in ActiveUsers : ~TrueOwnAccess(u, "ep2")}
@@ -400,10 +416,10 @@ HostSetItemEp2 ==
                                      passes, joinOrder, hostGoneElapsed, actingGoneElapsed,
                                      autoNext, restoredOnce>>
 
-\* Host answers NextDecision (room.rs:2267)
+\* Host answers NextDecision
 NextDecision(choice) ==
     /\ ~over
-    /\ \E d \in ConnectedDevices : (DeviceUser(d) = host \/ d = actingHost)
+    /\ \E d \in ConnectedDevices : (DeviceUser(d) \in {host, actingHost})
     /\ IF pendingItem # "none"
        THEN IF choice = "stop" \/ (choice = "without" /\ host \in pendingNoAccess)
             THEN /\ pendingItem' = "none"
@@ -417,9 +433,9 @@ NextDecision(choice) ==
                      rem == {x \in Devices : DeviceUser(x) \in kicked}
                      newConn == [x \in Devices |-> IF x \in rem THEN "none" ELSE conn[x]]
                      newWatch == [x \in Devices |-> IF x \in rem THEN FALSE ELSE watching[x]]
-                     newSeq == RemoveDevicesFromSeq(joinOrder, rem)
+                     newSeq == RemoveUsersFromSeq(joinOrder, {DeviceUser(x) : x \in rem})
                      newOwn == [x \in Devices |-> IF newConn[x] # "none" THEN (DeviceUser(x) \notin pendingNoAccess) ELSE FALSE]
-                     clearedActing == IF actingHost \in rem THEN "none" ELSE actingHost
+                     clearedActing == IF actingHost \in {DeviceUser(x) : x \in rem} THEN "none" ELSE actingHost
                      newActing == UpdateActing(host, clearedActing, newConn, newWatch, newOwn, newSeq, hostGoneElapsed, actingGoneElapsed)
                  IN /\ item' = pendingItem
                     /\ phase' = "waiting"
@@ -462,8 +478,8 @@ NextDecision(choice) ==
                              newConn == [x \in Devices |-> IF x \in rem THEN "none" ELSE conn[x]]
                              newWatch == [x \in Devices |-> IF x \in rem THEN FALSE ELSE watching[x]]
                              newOwn == [x \in Devices |-> IF x \in rem THEN FALSE ELSE memberOwnAccess[x]]
-                             newSeq == RemoveDevicesFromSeq(joinOrder, rem)
-                             clearedActing == IF actingHost \in rem THEN "none" ELSE actingHost
+                             newSeq == RemoveUsersFromSeq(joinOrder, {DeviceUser(x) : x \in rem})
+                             clearedActing == IF actingHost \in {DeviceUser(x) : x \in rem} THEN "none" ELSE actingHost
                              newActing == UpdateActing(host, clearedActing, newConn, newWatch, newOwn, newSeq, hostGoneElapsed, actingGoneElapsed)
                          IN /\ upNext' = "countdown"
                             /\ conn' = newConn
@@ -497,10 +513,10 @@ SwitchItem ==
           /\ UNCHANGED <<host, over, conn, watching, joinOrder, hostGoneElapsed, actingGoneElapsed,
                          autoNext, restoredOnce>>
 
-\* Host changes auto_next midway (Room::set_settings, room.rs:1929)
+\* Host changes auto_next midway (Room::set_settings)
 ToggleAutoNext ==
     /\ ~over
-    /\ \E d \in ConnectedDevices : (DeviceUser(d) = host \/ d = actingHost)
+    /\ \E d \in ConnectedDevices : (DeviceUser(d) \in {host, actingHost})
     /\ autoNext' = ~autoNext
     /\ IF ~autoNext'
        THEN /\ upNext' = "none"
@@ -519,22 +535,19 @@ RestoreRoom ==
     /\ ~restoredOnce
     /\ ActiveDevices # {}
     /\ restoredOnce' = TRUE
-    /\ LET repOf(u) ==
-               LET idxs == {i \in 1..Len(joinOrder) : DeviceUser(joinOrder[i]) = u}
-                   minIdx == CHOOSE i \in idxs : \A j \in idxs : i <= j
-               IN joinOrder[minIdx]
+    /\ LET repOf(u) == CHOOSE d \in ActiveDevices : DeviceUser(d) = u
            kept == {repOf(u) : u \in ActiveUsers}
            newConn == [d \in Devices |-> IF d \in kept THEN "away" ELSE "none"]
        IN /\ conn' = newConn
           /\ watching' = [d \in Devices |-> FALSE]
           /\ memberOwnAccess' = [d \in Devices |-> IF d \in kept THEN (DeviceUser(d) \notin passes) ELSE FALSE]
-          /\ joinOrder' = SelectSeq(joinOrder, LAMBDA d : d \in kept)
+          /\ UNCHANGED joinOrder
           /\ actingHost' = "none"
           /\ hostGoneElapsed' = TRUE
           /\ actingGoneElapsed' = FALSE
           /\ phase' = IF item = "none" THEN "idle" ELSE IF phase = "ended" THEN "ended" ELSE "paused"
           /\ \E t \in NextChoices(host, item) :
-              LET r == Advance(t, phase', autoNext, host, "none", newConn, ActiveUsers)
+              LET r == Advance(t, phase', autoNext, host, "none", ActiveUsers)
               IN /\ upNext' = r.kind
                  /\ upNextItem' = r.item
                  /\ upNextNoAccess' = r.noAcc
@@ -545,7 +558,7 @@ RestoreRoom ==
           /\ pendingNoAccess' = {}
           /\ UNCHANGED <<host, item, passes, autoNext>>
 
-MaxSteps == 7
+MaxSteps == 8
 
 \* Every action but the ones that set up_next from a suggestion keeps its
 \* title, and forgets it with up_next.
@@ -559,6 +572,7 @@ StepJoinU1a == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ JoinDevice("u1
 StepJoinU1b == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ JoinDevice("u1b")
 StepJoinU2a == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ JoinDevice("u2a")
 StepJoinU3a == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ JoinDevice("u3a")
+StepHere == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ (\E d \in Devices, auto \in BOOLEAN : HereDevice(d, auto)) /\ KeepUpNextItem
 StepShareU3 == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ HostShareCurrentToU3 /\ KeepUpNextItem
 StepDiscU1a == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ DisconnectDevice("u1a") /\ KeepUpNextItem
 StepDiscU1b == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ DisconnectDevice("u1b") /\ KeepUpNextItem
@@ -582,6 +596,7 @@ StepRestoreRoom == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ RestoreRoo
 
 Next ==
     \/ StepJoinU1a \/ StepJoinU1b \/ StepJoinU2a \/ StepJoinU3a
+    \/ StepHere
     \/ StepShareU3
     \/ StepDiscU1a \/ StepDiscU1b \/ StepDiscU2a \/ StepDiscU3a
     \/ StepHandoffTick
@@ -602,7 +617,7 @@ Spec == Init /\ [][Next]_vars
 
 TypeOK ==
     /\ host \in Users
-    /\ actingHost \in Devices \cup {"none"}
+    /\ actingHost \in Users \cup {"none"}
     /\ item \in Items
     /\ phase \in Phases
     /\ over \in BOOLEAN
@@ -623,9 +638,16 @@ HostIsValidMember ==
     ~over =>
         /\ host \in ActiveUsers
         /\ (actingHost # "none" =>
-                /\ conn[actingHost] # "none"
-                /\ DeviceUser(actingHost) # host
-                /\ memberOwnAccess[actingHost])
+                /\ actingHost \in ActiveUsers
+                /\ actingHost # host
+                /\ \E d \in ActiveDevices : DeviceUser(d) = actingHost /\ memberOwnAccess[d])
+        \* Every account has one entry in the member list, in the join order.
+        /\ {joinOrder[i] : i \in 1..Len(joinOrder)} = ActiveUsers
+        /\ Len(joinOrder) = Cardinality(ActiveUsers)
+
+\* An account watches on one device at most, also after a return, a removal and a restore.
+OnePlacePerUser ==
+    \A d, e \in Devices : (watching[d] /\ watching[e] /\ DeviceUser(d) = DeviceUser(e)) => d = e
 
 ActingClearedWhenHostPresent ==
     HostHasConnectedDevice => (actingHost = "none")

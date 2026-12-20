@@ -141,7 +141,7 @@ async fn the_end_of_an_item_moves_to_the_next() {
         .await
         .expect("create");
     let a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     settle().await;
     let rev = room.snapshot().await.rev;
     a.send(Command::Play { seen_rev: rev }).await;
@@ -164,7 +164,7 @@ async fn a_join_request_is_approved_by_the_host() {
     fx.deps.deny("u2", "item");
     let room = make(&fx, "u1").await;
     let mut a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     assert_eq!(
         room.connect(req("b", "u2")).await.err(),
         Some(JoinError::NeedShare)
@@ -228,7 +228,7 @@ async fn the_real_store_keeps_the_rev_after_a_play() {
         .await
         .expect("create");
     let mut a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     let rev = a.snapshot.borrow().rev;
     a.send(Command::Play { seen_rev: rev }).await;
     a.snapshot.changed().await.expect("changed");
@@ -262,9 +262,9 @@ async fn the_minute_sweep_catches_an_access_change_that_sent_no_notice() {
         .await
         .expect("create");
     let _a = room.connect(req("a", "u1")).await.expect("host");
-    _a.send(Command::Here).await;
+    _a.send(Command::Here { auto: false }).await;
     let mut b = room.connect(req("b", "u2")).await.expect("member");
-    b.send(Command::Here).await;
+    b.send(Command::Here { auto: false }).await;
     // The access store changes and nobody tells the registry.
     fx.deps.deny("u2", "item");
     tokio::time::sleep(Duration::from_secs(30)).await;
@@ -304,9 +304,9 @@ async fn set_item_asks_the_host_about_members_without_access() {
     fx.deps.deny("u2", "e1");
     let room = make_idle(&fx, "u1").await;
     let mut a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     let _b = room.connect(req("b", "u2")).await.expect("b");
-    _b.send(Command::Here).await;
+    _b.send(Command::Here { auto: false }).await;
     a.send(set_item("e1")).await;
     let (users, item, shareable) = expect(&mut a, |e| match e {
         ServerEvent::SharePrompt {
@@ -359,14 +359,14 @@ async fn auto_next_asks_to_share_for_pass_only_guests_from_previous_episode() {
         .await
         .expect("create");
     let mut a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     a.send(Command::Share {
         user_ids: vec!["u2".into()],
     })
     .await;
     settle().await;
     let _b = room.connect(req("b", "u2")).await.expect("b");
-    _b.send(Command::Here).await;
+    _b.send(Command::Here { auto: false }).await;
     settle().await;
     let rev = room.snapshot().await.rev;
     a.send(Command::Play { seen_rev: rev }).await;
@@ -423,9 +423,9 @@ async fn joining_during_pending_set_item_rechecks_access_for_the_new_member() {
         .await
         .expect("create");
     let mut a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     let _b = room.connect(req("b", "u2")).await.expect("b");
-    _b.send(Command::Here).await;
+    _b.send(Command::Here { auto: false }).await;
     a.send(Command::Share {
         user_ids: vec!["u3".into()],
     })
@@ -500,7 +500,7 @@ async fn the_queue_plays_before_the_suggested_episode() {
         .await
         .expect("create");
     let a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     settle().await;
     // The next episode is suggested while the queue is empty.
     let snap = room.snapshot().await;
@@ -547,7 +547,7 @@ async fn an_empty_queue_advances_to_the_first_suggestion_of_the_chain() {
         .await
         .expect("create");
     let a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     settle().await;
     let snap = room.snapshot().await;
     let ids: Vec<&str> = snap.suggested.iter().map(|s| s.item_id.as_str()).collect();
@@ -571,7 +571,7 @@ async fn queueing_a_suggestion_fills_the_list_up_again() {
     );
     let room = make(&fx, "u1").await;
     let a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     settle().await;
     let ids = |room: &RoomHandle| {
         room.snapshot_now()
@@ -599,9 +599,9 @@ async fn the_actor_checks_the_file_and_the_senders_access_for_a_queue_add() {
     fx.deps.deny("u2", "secret");
     let room = make(&fx, "u1").await;
     let mut a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     let mut b = room.connect(req("b", "u2")).await.expect("b");
-    b.send(Command::Here).await;
+    b.send(Command::Here { auto: false }).await;
     a.send(Command::QueueAdd {
         item_id: "missing-film".into(),
         at: QueueAt::End,
@@ -658,7 +658,7 @@ async fn the_real_store_keeps_the_queue_and_the_history() {
         .await
         .expect("create");
     let a = room.connect(req("a", "u1")).await.expect("a");
-    a.send(Command::Here).await;
+    a.send(Command::Here { auto: false }).await;
     for item in ["x", "y", "z"] {
         a.send(Command::QueueAdd {
             item_id: item.into(),
@@ -690,4 +690,39 @@ async fn the_real_store_keeps_the_queue_and_the_history() {
         .expect("count");
     assert_eq!(left.get::<i64>("n").expect("n"), 0);
     reg.shutdown().await;
+}
+
+/// The member list the device has when it is told that another one watches.
+async fn taken_over(conn: &mut Connection) -> Vec<(String, bool)> {
+    let mut list = Vec::new();
+    expect(conn, |ev| match ev {
+        ServerEvent::Members(m) => {
+            list = m.iter().map(|m| (m.id.clone(), m.watching)).collect();
+            None
+        }
+        ServerEvent::TakenOver => Some(()),
+        _ => None,
+    })
+    .await;
+    list
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_device_that_watches_has_the_persons_place() {
+    let fx = fixture();
+    let room = make(&fx, "u1").await;
+    let mut laptop = room.connect(req("laptop", "u1")).await.expect("laptop");
+    laptop.send(Command::Here { auto: false }).await;
+    let mut phone = room.connect(req("phone", "u1")).await.expect("phone");
+    settle().await;
+    while let Ok(ev) = laptop.events.try_recv() {
+        assert!(!matches!(ev, ServerEvent::TakenOver), "only connected");
+    }
+
+    phone.send(Command::Here { auto: false }).await;
+    assert_eq!(taken_over(&mut laptop).await, [("phone".into(), true)]);
+
+    // The laptop stays connected, so it can take the place back.
+    laptop.send(Command::Here { auto: false }).await;
+    assert_eq!(taken_over(&mut phone).await, [("laptop".into(), true)]);
 }

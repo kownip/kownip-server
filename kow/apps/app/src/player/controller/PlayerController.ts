@@ -338,11 +338,13 @@ export class PlayerController implements EventListenerObject {
     this.stopRequest = stop
     this.set({ preparing: false })
     let told = false
+    // An answer that comes after the player closed, or after a newer request: nobody plays it, so its session ends.
+    const unused = (res: Answer) => this.endSession(res.session_id)
     startWhenPrepared(() => this.options.fetch(c), stop.signal, () => {
       this.set({ preparing: true })
       if (was && !told) this.options.notify(PREPARING_TEXT) // a stream already plays: the loading screen is not up
       told = true
-    }).then((res) => { if (!stop.signal.aborted) this.answer(res, c, was) }).catch((err) => {
+    }, unused).then((res) => { if (stop.signal.aborted) unused(res); else this.answer(res, c, was) }).catch((err) => {
       if (stop.signal.aborted || err instanceof PrepareAborted) return
       this.refused(err, c, was, stop.signal) // also an answer that cannot be used
     })

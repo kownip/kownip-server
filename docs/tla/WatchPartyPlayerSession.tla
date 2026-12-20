@@ -10,7 +10,7 @@
 (*    play: the stage path while the Watch Party page shows the room    *)
 (*    title)                                                               *)
 (*  - kow/apps/app/src/watch-party/session.tsx (WatchPartyRoot,      *)
-(*    enter/claim)                                                         *)
+(*    enter/claim/release)                                                 *)
 (*  - kow/apps/app/src/watch-party/WatchPartyBridge.tsx              *)
 (*    (WatchPartyBridge)                                                *)
 (*  - kow/apps/app/src/watch-party/presence.ts (useRoomPresence)        *)
@@ -47,12 +47,14 @@ VARIABLES
     hostClosedGhost,  \* BOOLEAN (Host stopped room's player yet roomItem remained set)
     roomStopMissedWatchParty, \* BOOLEAN (Stopping the room's title on /watch/* landed somewhere other than "watch_party")
     backDisrupted,    \* BOOLEAN (Back from the room's title on /watch/* ended the stream, cleared the room or missed "watch_party")
+    elsewhere,        \* BOOLEAN (another device of this person watches the room: it has their place)
+    takeOverDisrupted, \* BOOLEAN (a take-over cleared the room, left a player open or left the tab on a /watch/* entry)
     steps             \* 0..MaxSteps
 
 vars == <<
     history, returnTo, sessionItem, stopped, roomItem, isHost,
     autoEntered, driven, watching, attached, joinNotice,
-    stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, steps
+    stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, elsewhere, takeOverDisrupted, steps
 >>
 
 CurrentRoute == history[Len(history)]
@@ -76,6 +78,8 @@ Init ==
     /\ hostClosedGhost = FALSE
     /\ roomStopMissedWatchParty = FALSE
     /\ backDisrupted = FALSE
+    /\ elsewhere = FALSE
+    /\ takeOverDisrupted = FALSE
     /\ steps = 0
 
 \* User navigates between non-watch pages ("home" <-> "title"), only when NOT full-screen watching
@@ -91,7 +95,7 @@ NavigateBrowse(dest) ==
     /\ returnTo' = dest
     /\ stopped' = FALSE
     /\ UNCHANGED <<sessionItem, roomItem, isHost, autoEntered, driven, watching,
-                   attached, joinNotice, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted>>
+                   attached, joinNotice, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, elsewhere, takeOverDisrupted>>
 
 \* The history after PlayerProvider.play(it) takes a path other than the stage (StageOpen): `page` set, or no stage of `it`.
 \*  - Already on the player page of `it`: no change.
@@ -131,7 +135,8 @@ OpenPlayer(it) ==
           /\ watching' = newWatching
           /\ attached' = newAttached
           /\ joinNotice' = newNotice
-          /\ UNCHANGED <<returnTo, roomItem, isHost, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted>>
+          /\ elsewhere' = (elsewhere /\ ~newWatching) \* the person asked: `here` takes the place
+          /\ UNCHANGED <<returnTo, roomItem, isHost, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, takeOverDisrupted>>
 
 \* play() of the room's title while the Watch Party page shows it on its stage (Watch here, Join, WatchPartyBridge
 \* auto-open, the room's next title), without `page`: the stream plays in the stage. The history does not change.
@@ -152,7 +157,8 @@ StageOpen ==
           /\ watching' = newWatching
           /\ attached' = newWatching
           /\ joinNotice' = FALSE
-          /\ UNCHANGED <<history, returnTo, roomItem, isHost, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted>>
+          /\ elsewhere' = FALSE
+          /\ UNCHANGED <<history, returnTo, roomItem, isHost, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, takeOverDisrupted>>
 
 \* User minimizes full-screen player to corner mini-player (onMinimize -> leave()).
 \* Pops /watch/* back to returnTo so no /watch/* stays in the active stack.
@@ -167,7 +173,7 @@ MinimizePlayer ==
        IN /\ history' = popped
           /\ UNCHANGED <<returnTo, sessionItem, stopped, roomItem, isHost,
                          autoEntered, driven, watching, attached, joinNotice,
-                         stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted>>
+                         stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, elsewhere, takeOverDisrupted>>
 
 \* User stops/closes the player: the mini-player's Close; Back, or Escape -> Close, on the player page of any other
 \* title or in a room the tab only auto-entered; Back or Escape on a player that failed (the room's title too).
@@ -206,7 +212,7 @@ StopPlayer ==
           /\ stopLandedWatch' = (stopLandedWatch \/ landedWatch)
           /\ hostClosedGhost' = (hostClosedGhost \/ ghost)
           /\ roomStopMissedWatchParty' = (roomStopMissedWatchParty \/ missedWatchParty)
-          /\ UNCHANGED <<returnTo, isHost, autoEntered, backDisrupted>>
+          /\ UNCHANGED <<returnTo, isHost, autoEntered, backDisrupted, elsewhere, takeOverDisrupted>>
 
 \* Back or Escape on the player page of the room's title, in a room this tab takes part in (PlayerProvider
 \* backToRoom: driven, not auto-entered), and the player did not fail: Player.back -> onBack -> exit(). The Watch Party page,
@@ -226,7 +232,7 @@ BackToRoom ==
                     ELSE <<returnTo>>
        IN /\ history' = newHist
           /\ UNCHANGED <<returnTo, sessionItem, stopped, roomItem, isHost, autoEntered, driven, watching,
-                         attached, joinNotice, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty>>
+                         attached, joinNotice, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, elsewhere, takeOverDisrupted>>
           \* The outcome the person sees: the Watch Party page, the room's title still set, this tab still on it.
           /\ backDisrupted' = (backDisrupted \/ newHist[Len(newHist)] # "watch_party" \/ roomItem' # roomItem
                                 \/ sessionItem' # roomItem' \/ ~watching' \/ ~driven')
@@ -241,6 +247,7 @@ BackToRoom ==
 ReloadPage ==
     /\ steps < MaxSteps
     /\ steps' = steps + 1
+    /\ ~(elsewhere /\ roomItem # "none" /\ RouteItem(CurrentRoute) = roomItem) \* ReloadRefused
     /\ LET r == CurrentRoute
            rItem == RouteItem(r)
            onRoomWatch == IsWatch(r) /\ roomItem # "none" /\ rItem = roomItem
@@ -257,7 +264,57 @@ ReloadPage ==
           /\ watching' = newWatching
           /\ attached' = newAttached
           /\ joinNotice' = newNotice
-          /\ UNCHANGED <<history, returnTo, roomItem, isHost, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted>>
+          /\ UNCHANGED <<history, returnTo, roomItem, isHost, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, elsewhere, takeOverDisrupted>>
+
+\* The history after PlayerProvider.stop of the room's title: as in StopPlayer.
+ExitHist ==
+    IF ~IsWatch(CurrentRoute) THEN history
+    ELSE IF returnTo # "watch_party" THEN [history EXCEPT ![Len(history)] = "watch_party"]
+    ELSE IF Len(history) > 1 /\ ~IsWatch(history[Len(history) - 1]) THEN SubSeq(history, 1, Len(history) - 1)
+    ELSE <<returnTo>>
+
+\* `taken_over` reaches this tab (PlayerProvider giveUp): the room's player closes, the room counts as one the page
+\* entered by itself (`release`), and presence.ts sends `away`, never the host's `clear_item`.
+GiveUp ==
+    /\ history' = ExitHist
+    /\ sessionItem' = "none"
+    /\ stopped' = FALSE
+    /\ autoEntered' = TRUE
+    /\ driven' = FALSE
+    /\ watching' = FALSE
+    /\ attached' = FALSE
+    /\ joinNotice' = (roomItem # "none")
+    /\ elsewhere' = TRUE
+    /\ UNCHANGED <<returnTo, roomItem, isHost, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted>>
+    /\ takeOverDisrupted' = (takeOverDisrupted \/ roomItem' # roomItem \/ IsWatch(history'[Len(history')]) \/ ~joinNotice')
+
+\* The person starts to watch on another device.
+OtherDeviceWatches ==
+    /\ steps < MaxSteps
+    /\ steps' = steps + 1
+    /\ roomItem # "none"
+    /\ ~elsewhere
+    /\ IF watching THEN GiveUp
+       ELSE /\ elsewhere' = TRUE
+            /\ UNCHANGED <<history, returnTo, sessionItem, stopped, roomItem, isHost, autoEntered, driven, watching,
+                           attached, joinNotice, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, takeOverDisrupted>>
+
+\* The other device stops. Nothing opens here by itself: the Join and Watch here stay (desk/Stage.tsx `stopped`).
+OtherDeviceStops ==
+    /\ steps < MaxSteps
+    /\ steps' = steps + 1
+    /\ elsewhere
+    /\ elsewhere' = FALSE
+    /\ UNCHANGED <<history, returnTo, sessionItem, stopped, roomItem, isHost, autoEntered, driven, watching,
+                   attached, joinNotice, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, takeOverDisrupted>>
+
+\* A reload on the player page of the room's title while another device has the place: the page's `here` is `auto`, moss
+\* answers `taken_over`, and the player closes.
+ReloadRefused ==
+    /\ steps < MaxSteps
+    /\ steps' = steps + 1
+    /\ elsewhere /\ roomItem # "none" /\ RouteItem(CurrentRoute) = roomItem
+    /\ GiveUp
 
 \* Host picks a new title (set_item: Play now in the room's prompt, the queue, the player's next episode; an idle room's
 \* Play) -> the room switches to `it`, changed_by = this member. WatchPartyBridge then opens `it` by itself with
@@ -288,7 +345,8 @@ HostSetItem(it, docks) ==
           /\ watching' = newDriven
           /\ attached' = newDriven
           /\ joinNotice' = FALSE
-          /\ UNCHANGED <<returnTo, isHost, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted>>
+          /\ elsewhere' = FALSE \* this device's own Play: `here` takes the place (presence.ts, changed_by_device)
+          /\ UNCHANGED <<returnTo, isHost, stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, takeOverDisrupted>>
 
 \* Switch role between host and guest (models both host and guest sessions).
 SwitchRole ==
@@ -297,7 +355,7 @@ SwitchRole ==
     /\ steps' = steps + 1
     /\ UNCHANGED <<history, returnTo, sessionItem, stopped, roomItem,
                    autoEntered, driven, watching, attached, joinNotice,
-                   stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted>>
+                   stopLandedWatch, hostClosedGhost, roomStopMissedWatchParty, backDisrupted, elsewhere, takeOverDisrupted>>
 
 Done ==
     /\ steps = MaxSteps
@@ -310,7 +368,8 @@ Next ==
     \/ MinimizePlayer
     \/ StopPlayer
     \/ BackToRoom
-    \/ ReloadPage
+    \/ ReloadPage \/ ReloadRefused
+    \/ OtherDeviceWatches \/ OtherDeviceStops
     \/ \E it \in {"e1", "e2"}, docks \in BOOLEAN : HostSetItem(it, docks)
     \/ SwitchRole
     \/ Done
@@ -331,6 +390,7 @@ TypeOK ==
     /\ watching \in BOOLEAN
     /\ attached \in BOOLEAN
     /\ joinNotice \in BOOLEAN
+    /\ elsewhere \in BOOLEAN
 
 \* 1. Each browser tab has at most one /watch/* entry in its active history stack.
 AtMostOneWatchOnHistory ==
@@ -359,6 +419,14 @@ StopRoomItemLandsOnWatchParty ==
 \*     the room keeps its title and this tab keeps watching it.
 BackToRoomKeepsStream ==
     ~backDisrupted
+
+\* 3d. A take-over closes the player here and nothing else: the room keeps its title, and the tab shows the Join.
+TakeOverOnlyClosesHere ==
+    ~takeOverDisrupted
+
+\* 3e. The person watches on one device. This tab drives no player while another device has the place.
+OnePlace ==
+    elsewhere => ~(watching \/ driven)
 
 \* 4. When the host stops the player of the room's title, the room clears its title (no ghost room).
 HostStopClearsRoom ==

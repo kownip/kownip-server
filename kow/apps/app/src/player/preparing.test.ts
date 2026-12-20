@@ -10,7 +10,7 @@ afterEach(() => { vi.useRealTimers() })
 it('sends the request again after Retry-After, then gives the answer', async () => {
   const start = vi.fn().mockRejectedValueOnce(preparing(7)).mockResolvedValueOnce('ok')
   const onPreparing = vi.fn()
-  const done = startWhenPrepared(start, new AbortController().signal, onPreparing)
+  const done = startWhenPrepared(start, new AbortController().signal, onPreparing, () => {})
   await vi.advanceTimersByTimeAsync(0)
   expect(onPreparing).toHaveBeenCalledTimes(1)
   expect(start).toHaveBeenCalledTimes(1)
@@ -23,7 +23,7 @@ it('sends the request again after Retry-After, then gives the answer', async () 
 
 it('waits 5 seconds when there is no Retry-After header', async () => {
   const start = vi.fn().mockRejectedValueOnce(preparing()).mockResolvedValueOnce('ok')
-  const done = startWhenPrepared(start, new AbortController().signal, () => {})
+  const done = startWhenPrepared(start, new AbortController().signal, () => {}, () => {})
   await vi.advanceTimersByTimeAsync(4999)
   expect(start).toHaveBeenCalledTimes(1)
   await vi.advanceTimersByTimeAsync(1)
@@ -33,7 +33,7 @@ it('waits 5 seconds when there is no Retry-After header', async () => {
 it('stops the retries when the signal aborts', async () => {
   const start = vi.fn().mockRejectedValue(preparing(5))
   const stop = new AbortController()
-  const done = startWhenPrepared(start, stop.signal, () => {})
+  const done = startWhenPrepared(start, stop.signal, () => {}, () => {})
   const caught = done.catch((e: unknown) => e)
   await vi.advanceTimersByTimeAsync(1000)
   stop.abort()
@@ -42,18 +42,20 @@ it('stops the retries when the signal aborts', async () => {
   expect(start).toHaveBeenCalledTimes(1)
 })
 
-it('ignores an answer that comes after the signal aborts', async () => {
+it('hands an answer that comes after the signal aborts to onLate', async () => {
   let answer!: (v: string) => void
   const stop = new AbortController()
-  const done = startWhenPrepared(() => new Promise<string>((r) => { answer = r }), stop.signal, () => {})
+  const late = vi.fn()
+  const done = startWhenPrepared(() => new Promise<string>((r) => { answer = r }), stop.signal, () => {}, late)
   stop.abort()
   answer('late')
   await expect(done).rejects.toBeInstanceOf(PrepareAborted)
+  expect(late).toHaveBeenCalledExactlyOnceWith('late')
 })
 
 it('fails after 5 minutes of preparing', async () => {
   const start = vi.fn().mockRejectedValue(preparing(5))
-  const done = startWhenPrepared(start, new AbortController().signal, () => {})
+  const done = startWhenPrepared(start, new AbortController().signal, () => {}, () => {})
   const caught = done.catch((e: unknown) => e)
   await vi.advanceTimersByTimeAsync(PREPARE_LIMIT_MS)
   const err = await caught
@@ -64,5 +66,5 @@ it('fails after 5 minutes of preparing', async () => {
 
 it('passes other errors through', async () => {
   const other = new ApiError(500, 'internal', 'boom')
-  await expect(startWhenPrepared(() => Promise.reject(other), new AbortController().signal, () => {})).rejects.toBe(other)
+  await expect(startWhenPrepared(() => Promise.reject(other), new AbortController().signal, () => {}, () => {})).rejects.toBe(other)
 })

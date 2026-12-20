@@ -48,6 +48,5 @@ export const APP_KEYS = {
   watchPartyPrefs: 'kownip.watchParty.prefs',
   watchPartyEnabledPrefix: 'kownip.watchParty.enabled.',
   watchPartyPlacePrefix: 'kownip.watchParty.place.',
-  watchPartyDevice: 'kow.watchParty.device',
   watchPartySeekPrefix: 'kownip.watchParty.seekMs.',
 } as const

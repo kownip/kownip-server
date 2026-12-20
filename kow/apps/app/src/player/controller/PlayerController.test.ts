@@ -459,6 +459,21 @@ describe('a room', () => {
       expect(stop).not.toHaveBeenCalled()
     })
 
+    it('ends the session of an answer that comes after the player closed, or after a newer pick', async () => {
+      const answers: ((v: Awaited<ReturnType<PlayerOptions['fetch']>>) => void)[] = []
+      fetch.mockImplementation(() => new Promise((r) => { answers.push(r) }))
+      await loaded({ report, stop })
+      controller.setQuality('720p')
+      answers[0]!(answer('/a.m3u8', { session_id: 's1' }))
+      await flush()
+      expect(stop.mock.calls).toEqual([['s1']])
+      controller.dispose()
+      answers[1]!(answer('/b.m3u8', { session_id: 's2' }))
+      await flush()
+      expect(stop.mock.calls).toEqual([['s1'], ['s2']])
+      expect(streams()).toEqual([])
+    })
+
     it('a stop that fails is ignored', async () => {
       stop.mockRejectedValue(new Error('down'))
       await loaded({ report, stop })

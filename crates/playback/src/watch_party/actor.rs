@@ -39,7 +39,9 @@ pub enum ServerEvent {
     /// A command was rejected.
     Error(&'static str),
     /// Joiners the host may wait for (host devices only).
-    JoinPrompt(Vec<MemberId>),
+    JoinPrompt(Vec<UserId>),
+    /// Another device of the account watches: this one does not.
+    TakenOver,
     /// The host is asked to share an item (host devices only).
     SharePrompt {
         /// `"next"`, `"join"` or `"item"`.
@@ -164,7 +166,7 @@ impl RoomHandle {
 
     /// Connects a device. The room decides whether the user may join.
     pub async fn connect(&self, req: ConnectRequest) -> Result<Connection, JoinError> {
-        let member = req.member_id.clone();
+        let (member, user) = (req.member_id.clone(), req.user_id.clone());
         let (reply, rx) = oneshot::channel();
         self.tx
             .send(Msg::Connect { req, reply })
@@ -175,6 +177,7 @@ impl RoomHandle {
             snapshot: parts.snapshot,
             events: parts.events,
             member,
+            user,
             gen: parts.gen,
             tx: self.tx.clone(),
         })
@@ -207,7 +210,7 @@ impl RoomHandle {
         rx.await.ok().flatten()
     }
 
-    /// The members, by join order. Empty when the room has stopped.
+    /// The members, one for each account, by join order. Empty when the room has stopped.
     pub async fn members(&self) -> Vec<MemberView> {
         let (reply, rx) = oneshot::channel();
         if self.tx.send(Msg::Members { reply }).await.is_err() {
@@ -262,6 +265,7 @@ pub struct Connection {
     /// What the room tells this device.
     pub events: mpsc::Receiver<ServerEvent>,
     member: MemberId,
+    user: UserId,
     gen: u64,
     tx: mpsc::Sender<Msg>,
 }
@@ -270,6 +274,11 @@ impl Connection {
     /// The device id.
     pub fn member_id(&self) -> &str {
         &self.member
+    }
+
+    /// The account.
+    pub fn user_id(&self) -> &str {
+        &self.user
     }
 
     /// Sends a playback command as this device.
@@ -763,13 +772,8 @@ impl Actor {
                 no_access.push(user);
             }
         }
-        let deciding = snap
-            .acting_host
-            .as_deref()
-            .and_then(|id| self.room.member(id))
-            .map(|m| m.user_id.clone())
-            .unwrap_or_else(|| snap.host.clone());
-        let host_has_access = self.deps.own_access(&deciding, &file.item_id).await;
+        let deciding = snap.acting_host.as_ref().unwrap_or(&snap.host);
+        let host_has_access = self.deps.own_access(deciding, &file.item_id).await;
         NextItem {
             item_id: file.item_id,
             file_id: file.file_id,
@@ -930,8 +934,11 @@ impl Actor {
                 Out::Error { member, code } => {
                     self.send_to(&member, ServerEvent::Error(code), &mut slow);
                 }
-                Out::JoinPrompt { members } => {
-                    self.send_to_hosts(ServerEvent::JoinPrompt(members), &mut slow);
+                Out::TakenOver { member } => {
+                    self.send_to(&member, ServerEvent::TakenOver, &mut slow);
+                }
+                Out::JoinPrompt { user_ids } => {
+                    self.send_to_hosts(ServerEvent::JoinPrompt(user_ids), &mut slow);
                 }
                 Out::SharePrompt {
                     kind,

@@ -8,11 +8,12 @@ import { makeWatchParty } from './testing'
 import { WatchPartyContext, type WatchParty } from './useWatchParty'
 
 const auth = vi.hoisted(() => ({ state: { status: 'signedIn', user: { id: 1 } } as unknown }))
-const provider = vi.hoisted(() => ({ url: null as string | null, urls: [] as (string | null)[], onUnauthenticated: undefined as undefined | (() => void) }))
+const provider = vi.hoisted(() => ({ url: null as string | null, urls: [] as (string | null)[], onUnauthenticated: undefined as undefined | (() => void), deviceId: '' }))
 vi.mock('@kow/shared', async (orig) => ({ ...(await orig<object>()), useAuth: () => ({ state: auth.state }) }))
 vi.mock('./WatchPartyProvider', () => ({
-  WatchPartyProvider: (p: { url: string | null; onUnauthenticated?: () => void; children: React.ReactNode }) => {
+  WatchPartyProvider: (p: { url: string | null; deviceId: string; onUnauthenticated?: () => void; children: React.ReactNode }) => {
     provider.url = p.url
+    provider.deviceId = p.deviceId
     if (provider.urls.at(-1) !== p.url) provider.urls.push(p.url)
     provider.onUnauthenticated = p.onUnauthenticated
     return <>{p.children}</>
@@ -82,4 +83,24 @@ test('a room that closes says its farewell once and ends the session', async () 
   view.rerender(room(makeWatchParty({ closed: { kind: 'removed', reason: 'kicked' } })))
   expect(session.farewell).toBe('You were removed from the room.')
   vi.unstubAllGlobals()
+})
+
+test('two open pages of one browser have two ids in the room', () => {
+  render(tree())
+  const first = provider.deviceId
+  cleanup()
+  render(tree())
+  expect(first).not.toBe('')
+  expect(provider.deviceId).not.toBe(first)
+})
+
+test('release makes the room one that the page entered by itself, and claim takes it again', () => {
+  render(tree())
+  act(() => session.release())
+  expect(session.entered).toBeNull()
+  act(() => session.enter({ id: 'r1' }))
+  act(() => session.release())
+  expect(session.entered).toEqual({ id: 'r1', auto: true })
+  act(() => session.claim())
+  expect(session.entered).toEqual({ id: 'r1', auto: false })
 })

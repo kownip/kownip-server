@@ -22,7 +22,7 @@ export function MemberFaces({ members, room }: { members: Member[]; room: NonNul
       {shown.map((m) => {
         const mark = markOf(m, room)
         return (
-          <span key={String(m.id)} className="pl-member" data-mark={mark === 'sync' ? undefined : mark}>
+          <span key={String(m.user_id)} className="pl-member" data-mark={mark === 'sync' ? undefined : mark}>
             <Avatar name={m.name} />
           </span>
         )
@@ -49,7 +49,7 @@ function Notices() {
   const [last, setLast] = useState<Snapshot>({ members: members ?? [], room })
   if (members && (members !== last.members || room !== last.room)) {
     setLast({ members, room })
-    const lines = diffNotices(last, { members, room }, watchParty?.memberId ?? null)
+    const lines = diffNotices(last, { members, room }, watchParty?.userId ?? null)
     if (lines.length) setLine({ text: lines.join(' · ') })
   }
   useEffect(() => {
@@ -84,7 +84,7 @@ function JoinPrompt({ watchParty }: { watchParty: WatchParty }) {
     <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Someone joined">
       <p>{names} joined the room.</p>
       <div className="pl-prompt-row">
-        <button type="button" className="btn primary" onClick={() => { who.forEach((m) => watchParty.send({ t: 'wait_for', member: m.id })); watchParty.dismissJoinPrompt() }}>Wait for them</button>
+        <button type="button" className="btn primary" onClick={() => { who.forEach((m) => watchParty.send({ t: 'wait_for', user_id: m.user_id })); watchParty.dismissJoinPrompt() }}>Wait for them</button>
         <button type="button" className="btn" onClick={watchParty.dismissJoinPrompt}>Keep playing</button>
       </div>
     </div>
@@ -94,7 +94,7 @@ function JoinPrompt({ watchParty }: { watchParty: WatchParty }) {
 /** The next episode starts in a few seconds. Anyone sees it; only who may control playback can answer. */
 function NextPrompt({ watchParty, note, target }: { watchParty: WatchParty; note?: string; target?: EpisodeTarget }) {
   const room = watchParty.room!
-  const me = findMe(watchParty.members, watchParty.memberId)
+  const me = findMe(watchParty)
   const [secs, setSecs] = useState(() => upNextSeconds(room, watchParty.serverNow()) ?? 0)
   const [totalSecs] = useState(() => Math.max(UP_NEXT_SECS, secs))
   useEffect(() => {
@@ -182,7 +182,7 @@ function SharePrompt({ watchParty }: { watchParty: WatchParty }) {
 
 /** Prompts one at a time. Share and join questions go to the host or acting host; Up Next, catching up and drift go to everyone. */
 export function PromptQueue({ watchParty, upNextNote, upNextTarget }: { watchParty: WatchParty; upNextNote?: string; upNextTarget?: EpisodeTarget }) {
-  const me = findMe(watchParty.members, watchParty.memberId)
+  const me = findMe(watchParty)
   const like = !!watchParty.room && isHostLike(watchParty.room, me)
   const everyone: PromptKind[] = ['drift', 'next', 'catchup']
   const queue: PromptKind[] = promptQueue({
@@ -203,8 +203,8 @@ export function PromptQueue({ watchParty, upNextNote, upNextTarget }: { watchPar
     Skipped when the room is only waiting on this device (the local buffering spinner already shows it). */
 function WaitingScreen({ watchParty }: { watchParty: WatchParty }) {
   const room = watchParty.room!
-  const me = findMe(watchParty.members, watchParty.memberId)
-  const self = room.waiting_on.some((id) => sameId(id, watchParty.memberId))
+  const me = findMe(watchParty)
+  const self = room.waiting_on.some((id) => sameId(id, watchParty.userId))
   if (self) return null
   const who = namesOf(room.waiting_on, watchParty.members)
   return (

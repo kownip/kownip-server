@@ -8,7 +8,7 @@ import { useWatchPartyList, useRoomItem, type WatchPartyListEntry } from '../../
 import { useRawPlay } from '../../player/context'
 import { stamp } from '../../player/time'
 import { Still, useRoomTitle } from '../roomTitle'
-import { findMe, hostOf, isHost, joinNames, markOf, MARK_LABEL, needsAttention, noTitle, onePerUser, positionNow, sameId, shortTitle, titleParts } from '../roster'
+import { findMe, hostOf, isHost, joinNames, markOf, MARK_LABEL, needsAttention, noTitle, positionNow, sameId, shortTitle, titleParts } from '../roster'
 import { useWatchPartySession } from '../session'
 import { useWatchParty } from '../useWatchParty'
 import { Farewell } from './Browse'
@@ -63,10 +63,10 @@ function InRoom({ onClose }: { onClose: () => void }) {
   const title = useRoomTitle()
   const play = useRawPlay()
   const now = useServerNow()
-  const me = findMe(watchParty.members, watchParty.memberId)
+  const me = findMe(watchParty)
   const host = hostOf(room, watchParty.members)
-  const people = onePerUser(watchParty.members, watchParty.memberId)
-  const needy = people.filter((m) => !sameId(m.id, watchParty.memberId) && (needsAttention(markOf(m, room)) || markOf(m, room) === 'joining'))
+  const people = watchParty.members
+  const needy = people.filter((m) => !sameId(m.user_id, watchParty.userId) && (needsAttention(markOf(m, room)) || markOf(m, room) === 'joining'))
   const length = title.info?.durationMs ? title.info.durationMs / 1000 : 0
   const at = Math.min(positionNow(room, now), length || Infinity)
   const playing = room.phase === 'playing'

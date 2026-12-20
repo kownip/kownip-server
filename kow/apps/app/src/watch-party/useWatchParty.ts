@@ -6,7 +6,12 @@ type SharePrompt = Extract<ServerMsg, { t: 'share_prompt' }>
 export interface WatchParty {
   room: Room | null
   members: Member[]
+  /** This page's own id in the room. Use `userId` (`findMe`) to find the person. */
   memberId: Id | null
+  /** This user's id in the room. */
+  userId: Id | null
+  /** How many times moss gave this person's place to another device. A change stops the room's player on this page. */
+  takenOver: number
   /** How far this member is off the room, in ms (positive: behind). Null when no prompt is open. */
   drift: number | null
   joinPrompt: Member[] | null
