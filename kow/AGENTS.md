@@ -42,7 +42,7 @@ works under any path.
 Boundaries (eslint `no-restricted-imports` in `eslint.config.js`, plus the package graph): viewer code
 reaches `src/admin/` only through that dynamic `import()` (a static import would put the portal in the
 main bundle; eslint enforces it). Both import shared only through `@kow/shared` (and
-`@kow/shared/styles.css`), never a file under it. Shared never imports the app. Put a
+`@kow/shared/styles.css` and `controls.css`), never a file under it. Shared never imports the app. Put a
 component in shared when the app and admin both need it. Until then keep it where it is used.
 
 ### Calls to moss

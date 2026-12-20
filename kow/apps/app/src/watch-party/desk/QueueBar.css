@@ -5,6 +5,7 @@
 .qb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 .qb-h { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
 .qb-requests { height: 28px; font-size: var(--fs-xs); }
+@media (max-width: 760px) { .qb-requests { height: var(--control-height); } } /* PHONE_QUERY */
 .qb-wait { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
 .qb-row { display: flex; align-items: stretch; gap: var(--qb-gap); margin: 0; padding: 0 var(--qb-fade) 4px 0; list-style: none; overflow-x: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color var(--dur-base) var(--ease-soft);
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--qb-fade)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--qb-fade)), transparent); }

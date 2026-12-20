@@ -13,7 +13,7 @@ export function WatchPartyGate({ children }: { children: ReactNode }) {
   if (on) return <>{children}</>
   return (
     <Frame title="Watch Party is off">
-      <div className="wp-join">
+      <div className="wp-enter">
         <p className="wp-note">You turned off Watch Party in Preferences. Turn it on to watch with other people.</p>
         <button type="button" className="btn primary" disabled={!user} onClick={() => { if (user) setWatchPartyEnabled(user, true) }}>Turn on Watch Party</button>
         <button type="button" className="btn" onClick={() => void navigate('/')}>Back to home</button>

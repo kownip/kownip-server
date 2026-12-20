@@ -32,7 +32,7 @@ export function JoinPage() {
 
   return (
     <Frame title="Join a room">
-      <div className="wp-join" aria-live="polite">
+      <div className="wp-enter" aria-live="polite">
         {preview.isPending && <p className="wp-note" role="status">Looking for the room…</p>}
         {failure && <p className="wp-note" role="alert">{failure}</p>}
         {preview.data && (

@@ -56,6 +56,7 @@
 .pf-tip-control { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .pf-tip-control .pf-error { flex-basis: 100%; }
 .pf-tip-preview { width: 36px; height: 36px; display: grid; place-items: center; transition: scale var(--dur-fast) var(--ease-out); }
+@media (max-width: 760px) { .pf-tip-preview { width: 42px; height: 42px; } } /* PHONE_QUERY */
 .pf-tip-preview:active { scale: .94; }
 .pf-tip-preview svg { width: var(--icon); height: var(--icon); }
 .pf-app { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
