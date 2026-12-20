@@ -1,10 +1,7 @@
-import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import type { SearchHit } from '@kow/shared'
+import { useDebounced, type SearchHit } from '@kow/shared'
 import { quickSearchQuery } from '../queries/search'
 
-/** How long typing has to pause before the query goes to moss. */
-const DEBOUNCE_MS = 180
 /** Enough hits for the Titles and Libraries groups of the search pane. */
 const LIMIT = 20
 
@@ -17,16 +14,6 @@ export interface CatalogSearch {
   exact: boolean
   loading: boolean
   failed: boolean
-}
-
-/** `value` once it has stood still for a moment, so a request goes out for a pause in the typing and not for each key. */
-export function useDebounced<T>(value: T): T {
-  const [settled, setSettled] = useState(value)
-  useEffect(() => {
-    const id = setTimeout(() => setSettled(value), DEBOUNCE_MS)
-    return () => clearTimeout(id)
-  }, [value])
-  return settled
 }
 
 /** Type-ahead over moss `GET /api/v1/search`. moss ranks the hits and filters them to what the user may see;

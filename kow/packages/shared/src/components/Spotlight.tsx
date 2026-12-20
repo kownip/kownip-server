@@ -14,9 +14,6 @@ const ARROW = 22
 const GAP = 22
 /** The least height of a card that gives up height for the target: the title, some lines that scroll, and the button. */
 const LEAST = 160
-/** How long a pane the target sits in may still be sliding or scrolling into place. */
-const SETTLE_MS = 400
-
 interface Place {
   left: number
   top: number
@@ -113,22 +110,25 @@ export function Spotlight({ target, label, title, children, action = 'Got it', o
   useLayoutEffect(() => {
     const measure = () => setBox(target()?.getBoundingClientRect())
     const fit = () => { mayScroll.current = true; measure() }
-    let settle = 0
-    // Only while things settle does the spotlight scroll the page; after that the page is the person's to scroll.
-    const start = () => {
-      fit()
-      window.clearTimeout(settle)
-      settle = window.setTimeout(() => { fit(); settle = window.setTimeout(() => { mayScroll.current = false }, SETTLE_MS) }, SETTLE_MS)
-    }
-    start()
-    window.addEventListener('resize', start)
-    window.addEventListener('scroll', measure, { capture: true, passive: true })
+    // The spotlight scrolls the page to make room until the person scrolls; after that the page is theirs.
+    const theirs = () => { mayScroll.current = false }
+    fit()
+    // Content that arrives late, over or around the target, moves it.
+    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    const el = target()
+    for (const part of [el, el && scrollerOf(el, root)?.firstElementChild]) if (part) watch?.observe(part)
+    const quiet = { capture: true, passive: true }
+    window.addEventListener('resize', fit)
+    // What the target sits in may still scroll, slide or unfold into place.
+    for (const type of ['scroll', 'transitionend', 'animationend']) window.addEventListener(type, measure, quiet)
+    for (const type of ['wheel', 'touchmove', 'pointerdown']) window.addEventListener(type, theirs, quiet)
     return () => {
-      window.clearTimeout(settle)
-      window.removeEventListener('resize', start)
-      window.removeEventListener('scroll', measure, { capture: true })
+      watch?.disconnect()
+      window.removeEventListener('resize', fit)
+      for (const type of ['scroll', 'transitionend', 'animationend']) window.removeEventListener(type, measure, { capture: true })
+      for (const type of ['wheel', 'touchmove', 'pointerdown']) window.removeEventListener(type, theirs, { capture: true })
     }
-  }, [target])
+  }, [target, root])
   useLayoutEffect(() => {
     if (!box) return
     const width = Math.min(CARD, window.innerWidth - EDGE * 2)

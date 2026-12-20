@@ -91,7 +91,7 @@ export function LibraryShelves({ v }: { v: ShelvesProps }) {
   const servers = v.groups.filter((g) => g.server)
   const split = useRef<HTMLDivElement>(null)
   // The split fills what is left of the canvas below it, so the pane and the shelves each scroll inside it. Measured
-  // against the canvas, and again once the page has settled in and whenever the canvas changes size.
+  // against the canvas, and again whenever the canvas or something above the split changes size.
   useLayoutEffect(() => {
     const el = split.current
     const canvas = el?.closest<HTMLElement>('.canvas')
@@ -102,10 +102,12 @@ export function LibraryShelves({ v }: { v: ShelvesProps }) {
       el.style.setProperty('--split-h', `${Math.max(360, Math.floor(canvas.clientHeight - below - pad))}px`)
     }
     fit()
-    const settle = window.setTimeout(fit, 400)
     const watch = new ResizeObserver(fit)
     watch.observe(canvas)
-    return () => { window.clearTimeout(settle); watch.disconnect() }
+    for (let at: Element | null = el; at && at !== canvas; at = at.parentElement) {
+      for (let above = at.previousElementSibling; above; above = above.previousElementSibling) watch.observe(above)
+    }
+    return () => watch.disconnect()
   }, [servers.length])
   if (servers.length === 0) return <ShelfList libs={v.groups.flatMap((g) => g.libs)} v={v} />
   const current = servers.find((g) => g.server!.id === pick) ?? servers[0]!

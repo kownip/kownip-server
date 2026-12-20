@@ -1,6 +1,6 @@
 import { AREA_ICONS } from '../components/areaIcons'
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
-import { Spotlight, Switch, Panel, SettingsTabs, ErrorPanel, PageHeader, SettingsArea, SettingsEmpty, SettingsGroup, SettingsRow, SettingsSection, ConfirmDialog, useAcquisition, useSettingSpotlight, useStored } from '@kow/shared'
+import { Spotlight, Switch, Panel, SettingsTabs, ErrorPanel, PageHeader, SettingsArea, SettingsEmpty, SettingsGroup, SettingsRow, SettingsSection, ConfirmDialog, useAcquisition, useBrief, useSettingSpotlight, useStored } from '@kow/shared'
 import { type ServerSetting, type SettingValue, usePatchSettings, useSettings, useTranscodeHardware } from '../api/queries/settings'
 import { SETTINGS_ADVANCED } from '../storageKeys'
 import { useParams, useSearchParams } from 'react-router'
@@ -141,7 +141,7 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
   const settingsQ = useSettings()
   const patch = usePatchSettings()
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [savedKey, setSavedKey] = useState<string>()
+  const [savedKey, setSavedKey] = useBrief<string>()
   const [savingKey, setSavingKey] = useState<string>()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
@@ -151,13 +151,6 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
     if (routeBase) navigate(`${routeBase}/${id}`, { replace: true })
     else setParams({ area: id }, { replace: true })
   }
-
-  // The "Saved" stamp stays for a moment. Saving another key replaces it and restarts the wait.
-  useEffect(() => {
-    if (!savedKey) return
-    const gone = window.setTimeout(() => setSavedKey(undefined), 2200)
-    return () => window.clearTimeout(gone)
-  }, [savedKey])
 
   // Without acquisition, the settings that only it uses are not here.
   const acquisition = useAcquisition()

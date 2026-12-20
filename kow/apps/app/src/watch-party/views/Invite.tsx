@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AddIcon, Avatar, CheckIcon, CloneIcon, ConfirmDialog, LinkIcon, SearchIcon, TextInput, copyText } from '@kow/shared'
+import { AddIcon, Avatar, CheckIcon, CloneIcon, ConfirmDialog, LinkIcon, SearchIcon, TextInput, copyText, useBrief } from '@kow/shared'
 import { useCurrentWatchPartyRoom, useInvitable, type WatchPartyInvitable } from '../../queries/watchParty'
 import { isHostLike, findMe } from '../roster'
 import { useWatchPartySession } from '../session'
@@ -76,15 +76,13 @@ export function InviteBody() {
 /** The room code with Copy invite link and Copy code. */
 export function CodeCard() {
   const code = useCurrentWatchPartyRoom().data?.code
-  const [copied, setCopied] = useState<'link' | 'code' | null>(null)
+  const [copied, setCopied] = useBrief<'link' | 'code'>(2000)
   const link = code ? inviteLink(code) : ''
   const copy = (what: 'link' | 'code') => {
     const text = what === 'link' ? link : code
     if (!text) return
     void copyText(text).then((ok) => {
-      if (!ok) return
-      setCopied(what)
-      window.setTimeout(() => setCopied(null), 2000)
+      if (ok) setCopied(what)
     })
   }
   return (

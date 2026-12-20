@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
-import { Checkbox, Drawer, GroupIcon, Menu, MenuIcon, MoreIcon, Select, TextInput, type MenuEntry } from '@kow/shared'
+import { Checkbox, Drawer, GroupIcon, Menu, MenuIcon, MoreIcon, Select, TextInput, useDebounced, type MenuEntry } from '@kow/shared'
 import type { CustomFormat } from '../api/queries/formats'
 import { type QualityProfile, type SizeLimits, useSaveQualityProfile } from '../api/queries/qualities'
 import { DeleteProfileDialog } from './DeleteProfileDialog'
@@ -65,11 +65,7 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
   const change = (next: Draft) => { setDraft(next); setProblem(undefined) }
 
   // The score list re-sorts a second after the last keystroke, so a row does not jump away while a score is typed.
-  const [settled, setSettled] = useState(draft.scores)
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(draft.scores), SORT_DELAY)
-    return () => clearTimeout(timer)
-  }, [draft.scores])
+  const settled = useDebounced(draft.scores, SORT_DELAY)
 
   // A move by key re-orders the DOM, which drops focus. Put it back on the handle that moved.
   useEffect(() => {

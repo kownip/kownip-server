@@ -33,6 +33,6 @@ export function usePressSpring(box: RefObject<HTMLElement | null>, key: (el: HTM
     root.addEventListener('click', onClick, true)
     return () => root.removeEventListener('click', onClick, true)
     // The bar is drawn anew on each page, twice when the page loads in two steps: one look as it arrives.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one look as it arrives, see above
   }, [])
 }

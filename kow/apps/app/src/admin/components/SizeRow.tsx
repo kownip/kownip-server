@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type FocusEvent } from 'react'
-import { ResetIcon, TextInput, describeError, isCommitEnter } from '@kow/shared'
+import { useId, useRef, useState, type FocusEvent } from 'react'
+import { ResetIcon, TextInput, describeError, isCommitEnter, useBrief } from '@kow/shared'
 import { type Quality, type SizeLimits, useResetQualityLimits, useSetQualityLimits, useSetQualityTitle } from '../api/queries/qualities'
 import './SizeRow.css'
 import { SizeSlider } from './SizeSlider'
@@ -16,7 +16,7 @@ export function SizeRow({ quality, onSaved }: { quality: Quality; onSaved: (mess
   const ids = { min: useId(), preferred: useId(), max: useId() }
   const [text, setText] = useState({ min: limitText(quality.limits.min), preferred: limitText(quality.limits.preferred), max: limitText(quality.limits.max) })
   const [error, setError] = useState<string>()
-  const [stamp, setStamp] = useState(false)
+  const [stamp, setStamp] = useBrief<true>()
   const row = useRef<HTMLLIElement>(null)
 
   // The saved limits are the source of truth: when they change (a save, a reset), the fields show them. The
@@ -37,11 +37,6 @@ export function SizeRow({ quality, onSaved }: { quality: Quality; onSaved: (mess
     setTitleText(quality.title)
   }
 
-  useEffect(() => {
-    if (!stamp) return
-    const gone = window.setTimeout(() => setStamp(false), 2200)
-    return () => window.clearTimeout(gone)
-  }, [stamp])
 
   const persist = (limits: SizeLimits) => {
     if (sameLimits(limits, quality.limits)) return

@@ -1,9 +1,6 @@
-import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import type { AdminSearchHit } from '@kow/shared'
+import { useDebounced, type AdminSearchHit } from '@kow/shared'
 import { adminSearchQuery } from '../queries/search'
-
-const DEBOUNCE_MS = 180
 
 /** Where a moss admin search hit opens. moss names pages and settings by registry key (`admin.pages.users`,
     `admin.settings.jobs.concurrency`); this maps them to the admin portal's routes. */
@@ -31,11 +28,7 @@ export function adminHitPath(hit: AdminSearchHit): string {
     admin) and the query is not empty. */
 export function useAdminSearch(query: string, enabled: boolean): { hits: AdminSearchHit[]; failed: boolean } {
   const q = query.trim()
-  const [debounced, setDebounced] = useState(q)
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(q), DEBOUNCE_MS)
-    return () => clearTimeout(id)
-  }, [q])
+  const debounced = useDebounced(q)
   const res = useQuery({
     ...adminSearchQuery(debounced),
     enabled: enabled && debounced !== '',

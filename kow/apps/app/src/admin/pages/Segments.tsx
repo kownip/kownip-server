@@ -1,8 +1,8 @@
 // Two sections of the Segments tab of the Library settings: find a series, movie or episode and open its segments, and
 // the series with a rule of their own. Detection and what it reads per library are in Settings.tsx and SegmentScopes.tsx.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { TextInput } from '@kow/shared'
+import { TextInput, useDebounced } from '@kow/shared'
 import { useSegmentScope, useSegmentTitleSearch, seriesInfoQuery } from '../../queries/segments'
 import { Link } from '../router'
 import { RULE_LABEL, itemPath, ruleOf, seriesPath } from './segmentsModel'
@@ -11,11 +11,7 @@ import './Segments.css'
 /** Find a series, a movie or an episode by name, and open its segments. */
 export function SegmentTitleSearch() {
   const [q, setQ] = useState('')
-  const [debounced, setDebounced] = useState('')
-  useEffect(() => {
-    const t = window.setTimeout(() => setDebounced(q.trim()), 180)
-    return () => window.clearTimeout(t)
-  }, [q])
+  const debounced = useDebounced(q.trim())
   const res = useSegmentTitleSearch(debounced)
   const hits = (res.data?.items ?? []).filter((h) => h.kind === 'series' || h.kind === 'movie' || h.kind === 'episode')
   return (
