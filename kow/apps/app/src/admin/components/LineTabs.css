@@ -24,10 +24,10 @@
 .line-tabs [role='tab']:hover, .line-tabs [role='tab'][aria-selected='true'] { color: var(--text); }
 .line-tabs [role='tab']:focus-visible:where([data-input-mode="keyboard"] *) { outline: 0; box-shadow: inset 0 0 0 2px var(--text); border-radius: var(--radius-item); }
 
-/* The line under the open tab. Each tab has its own, and it fades in and out. */
-.line-tabs [role='tab']::after {
-  content: ''; position: absolute; inset: auto 0 0; height: var(--chart-gap); border-radius: var(--radius-control);
-  background: var(--text); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-soft);
+/* The line under the open tab. It slides there from the last open tab (LineTabs.tsx). */
+.line-tabs-line {
+  position: absolute; inset: auto 0 0; height: var(--chart-gap); border-radius: var(--radius-control);
+  background: var(--text); transform-origin: left; visibility: hidden; pointer-events: none;
 }
-.line-tabs [role='tab'][aria-selected='true']::after { opacity: 1; }
+.line-tabs [role='tab'][aria-selected='true'] > .line-tabs-line { visibility: visible; }
 }

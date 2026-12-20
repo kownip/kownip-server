@@ -6,6 +6,7 @@ import { LineTabs } from './LineTabs'
 import { SECTION_PAGES } from './navItems'
 import { SettingsButton } from './SettingsToggle'
 import { useLocation, useNavigate } from '../router'
+import { useArrival } from '../../useArrival'
 import './SectionNav.css'
 
 const isIn = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`)
@@ -30,10 +31,12 @@ export function SectionNav({ page }: { page: string }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const pages = (SECTION_PAGES[page] ?? []).filter((p) => !p.settings)
-  if (!phone || pages.length < 2) return null
   const current = pages.filter((p) => isIn(pathname, p.to)).sort((a, b) => b.to.length - a.to.length)[0]
+  // Each page draws this bar again. After a tab it stays on the screen, and only the rest of the page fades in (SectionNav.css).
+  const arrived = useArrival(`pages of ${page}`, current?.to ?? null)
+  if (!phone || pages.length < 2) return null
   return (
-    <div className="section-nav">
+    <div className="section-nav" data-arrived={arrived || undefined}>
       <LineTabs label={`${pages[0]!.label} pages`} prefix="section" tabs={pages.map((p) => ({ id: p.to, label: p.label }))} value={current?.to ?? pages[0]!.to}
         onChange={(to) => navigate(to, { replace: true })} />
     </div>

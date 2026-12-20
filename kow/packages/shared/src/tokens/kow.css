@@ -73,6 +73,13 @@
      at #c1c1c1; see TOKENS.md, "The material base". */
   --material-base: rgba(0, 0, 0, 0.25);
 
+  /* a keyboard key (.keycap): a thick piece of clear glass. All are white with a low opacity, so a key takes the colour of what
+     is behind it. The rim and the lit top edge are --glass-line and --glass-edge. */
+  --key-face: rgba(255, 255, 255, 0.17);   /* the top of the face, which catches the light */
+  --key-dish: rgba(255, 255, 255, 0.07);   /* the bottom of the face, the clearest part */
+  --key-glow: rgba(255, 255, 255, 0.16);   /* light that gathers inside the bottom edge */
+  --key-side: rgba(255, 255, 255, 0.24);   /* the side under the face */
+
   /* contents: a quiet surface, no blur. A low white fill over the material base keeps muted and
      faint text at their measured ratios on the brightest backdrop (see TOKENS.md), and the crisp
      top edge is a lit hairline, not interior shading. */
@@ -146,6 +153,7 @@
   --radius-tile: 12px;       /* smaller content tiles */
   --radius-nested: 14px;     /* wells, selected row */
   --radius-chrome: 12px;     /* floating header, nav items, icon buttons */
+  --radius-key: 6px;         /* a keyboard key */
   --radius-item: 8px;        /* menu rows: chrome, but denser than a nav item */
   --radius-control: 999px;   /* pills, buttons, search */
   --radius-art: 28px;        /* the picture panel beside the sign-in form */
@@ -208,6 +216,7 @@
   --cal-next-w: 340px;       /* the calendar's Up next column, beside the month and the week from a 1500px body */
   --cal-add-h: 720px;        /* the Add shows modal's fixed height (up to the window), so its lists never resize it */
   --space-2xs: 6px;          /* an icon and its label under it */
+  --space-sm: 8px;           /* inside a group: a label, its field and the hint; buttons side by side */
   --space-md: 16px;          /* between stacked blocks: a title line and its button rows */
   --space-lg: 24px;          /* between groups: settings groups, a button row and the text under it */
   --side-rail-w: 80px;            /* collapsed; 268px expanded */

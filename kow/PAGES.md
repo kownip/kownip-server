@@ -63,7 +63,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
     sub tabs are a sticky row of `Chips` under them (a tab without sub tabs has no row). With one level the open tab
     and its body are one outlined shape, a folder (`FolderTabs`): up to three tabs show labels; four or five show icons,
     with a label on the open one only (each tab needs an `icon`, in admin `AREA_ICONS`). Panels in a folder have no box
-    of their own, and a section title that repeats a tab's label is hidden. The tabs scroll with the page. More tabs, or
+    of their own, and a section title that repeats a tab's label is hidden. The tabs scroll with the page. The open tab
+    slides along the panel to a new choice. More tabs, or
     tabs without icons, are the sticky chips. Folders are for settings on a phone only: pages of data (Insights) keep
     `LineTabs`.
   - Keys (`Tabs` and `Chips`, everywhere): arrow keys, Home and End move the focus and do not choose; Enter or Space
@@ -1109,8 +1110,12 @@ A bar of items is the side rail, the phone tab bar, the top nav of Home, `Tabs`,
 They all show the chosen item in the same way:
 
 - **Each item has its own glass.** It is a `::before` under the icon and label (`isolation: isolate` on the item,
-  `z-index: -1` on the glass). In `Tabs` it is the tab's own background, in `LineTabs` a line (`::after`) under the tab, in
+  `z-index: -1` on the glass). In `Tabs` it is the tab's own background, in `LineTabs` a line under the tab, in
   `Swatches` a ring. Nothing measures the items, and no glass moves from one item to another.
+- **Two slide:** the line of `LineTabs` and the open tab of a phone folder (`FolderTabs`) go to the new choice on the `travel`
+  spring (MOTION.md). At rest the line is still the tab's own, placed by CSS; only the slide measures. It also slides when the
+  tab opens another page that draws the bar again (`SectionNav`). There the bar stays on the screen
+  (`useArrival`) and only the rest of the page fades in. Under reduced motion they are in their place at once.
 - **The state decides, in CSS.** `aria-current="page"` (links), `aria-selected` (tabs) or `:checked` (radios) sets the
   opacity of the glass to 1; the others have 0. Do not keep a second "chosen" state in a script.
 - **After a click** the new glass fades in and the old one fades out (`--dur-base`, `--ease-soft`; a ring at
@@ -1157,7 +1162,7 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
   root path fixed at creation) as the same inset list, a `dl` with the name before each value. Use them in place of a
   read-only input. `path` sets a file path in the monospace font, and it wraps only after a slash. `FormNotice` is a status line (positive, negative, warning); in the footer it
   takes a row above the buttons. `FormBack` is the way back from an editor inside a section to its list. The space in a
-  dialog with sections is the layout's own: 6px from a title to its line, 20px between fields, 32px between groups; a
+  dialog with sections is the layout's own: 8px from a title to its line, 24px between fields, 40px between groups; a
   section adds no margin. A `FormRow` with `stacked` (label above) fits in a group and gets the same field box;
   `wide` spans every column.
 - Drawers and confirmations: `Drawer` (`variant="modal"` makes it a wide centred dialog; `description` is a line under the `h1` title; `footer` pins buttons under the body; `back` puts a back arrow before the title in place of the close button). Admin forms use the centred dialog, not the side drawer, on the Requests, Downloads and Libraries (Edit library) pages, The Edit library dialog (`LibraryEditModal.tsx`) is a `FormSections` form like silo's: General (name, scan schedule), Folders (kind and root folder, read-only), Metadata and Sharing. Each tab has an icon, and Folders shows its count; a name or schedule error opens General. `ConfirmDialog` (page- or drawer-level; `tone="danger"` for a destructive confirm).

@@ -1,5 +1,9 @@
 /* Controls every screen uses: the button and the icon button. */
 .btn { display: inline-flex; align-items: center; gap: 8px; justify-content: center; height: var(--control-height); padding: 0 16px; border-radius: var(--radius-control); color: var(--text); font-weight: 500; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-soft), transform var(--dur-fast) var(--ease-soft); }
+/* An icon sits closer to its end than text does, so that it looks centred in the round end. `:where`: a button with a padding of
+   its own keeps it. CSS does not see bare text, so a label before an icon goes in a <span>; else the icon counts as the first. */
+.btn:where(:has(> svg:first-child)) { padding-left: 12px; }
+.btn:where(:has(> svg:last-child:not(:first-child))) { padding-right: 12px; }
 .btn:not([data-material]) { border: 1px solid var(--control); background: transparent; }
 .btn:not([data-material]):hover { background: var(--raised); }
 .btn[data-material='control']:hover { background-image: linear-gradient(color-mix(in srgb, var(--text) 10%, transparent), color-mix(in srgb, var(--text) 10%, transparent)); }
@@ -24,8 +28,18 @@
 .icon-btn[data-material="control"]:is(:hover, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { background-image: linear-gradient(color-mix(in srgb, var(--text) 10%, transparent), color-mix(in srgb, var(--text) 10%, transparent)); }
 .icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Keyboard shortcut key, shared by the shortcut list and navigation hints. */
-.keycap { display: inline-block; min-width: 24px; padding: 3px 8px; border: 1px solid var(--glass-edge); border-radius: var(--radius-item); font: 500 var(--fs-xs)/1 var(--font); color: var(--text); text-align: center; }
+/* Keyboard shortcut key, shared by the shortcut list and navigation hints: a raised key of clear glass. Its side (--key-side)
+   shows under the face, and a held key sinks onto it and lights up. It has no blur of its own: a list has dozens of keys, on a
+   panel that is blurred already. The border keeps the shape in forced colours, which drop the fill and the shadow. */
+.keycap {
+  --side: 2px;
+  display: inline-block; min-width: 24px; padding: 3px 7px; border: 1px solid var(--glass-line); border-radius: var(--radius-key);
+  background: linear-gradient(var(--key-face), var(--key-dish)) padding-box;
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 -3px 4px -2px var(--key-glow), 0 var(--side) 0 var(--key-side);
+  font: 500 var(--fs-xs)/1 var(--font); color: var(--text); text-align: center; white-space: nowrap;
+  translate: 0 -1px; transition: translate var(--dur-slow) var(--ease-press), box-shadow var(--dur-fast) var(--ease-soft), background-color var(--dur-fast) var(--ease-soft);
+}
+.keycap[data-pressed] { --side: 0px; background-color: var(--key-face); translate: 0 1px; transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
 /* The brand in each top bar (the app's, the settings pages', the phone's): a press squeezes it fast, and the release
    springs it back past its size, as the season chips do. */
 .hm-brand, .brand { transition: scale var(--dur-slow) var(--ease-press); }

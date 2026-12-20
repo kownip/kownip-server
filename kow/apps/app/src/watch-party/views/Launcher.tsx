@@ -32,7 +32,7 @@ function Row({ e }: { e: WatchPartyListEntry }) {
 /** The one action of the menu: the Watch Party page. */
 function OpenPage({ label, onClose }: { label: string; onClose: () => void }) {
   const navigate = useNavigate()
-  return <button type="button" className="btn primary wp-launch-open" onClick={() => { void navigate('/watch-party'); onClose() }}>{label}<ChevronIcon /></button>
+  return <button type="button" className="btn primary wp-launch-open" onClick={() => { void navigate('/watch-party'); onClose() }}><span>{label}</span><ChevronIcon /></button>
 }
 
 function Away({ onClose }: { onClose: () => void }) {

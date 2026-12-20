@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
+import { folderPath, tabSides } from './FolderTabs'
 import { LogsIcon } from '../icons'
 import { SettingsArea, SettingsSection } from './Settings'
 import { SettingsTabs, type SettingsTabItem } from './SettingsTabs'
@@ -132,7 +133,7 @@ test('wide, one level: plain tabs, and the page own button at the end of the bar
   expect(container.querySelector('.kow-set-tabbar-end')).toContainElement(screen.getByRole('button', { name: 'Reset all' }))
 })
 
-test('phone, one level: the tabs and the open body are one folder, with one shape for each tab; a wide screen keeps the strip', () => {
+test('phone, one level: the tabs and the open body are one folder, in one shape; a wide screen keeps the strip', () => {
   screenIs(true)
   // The folder is measured as a block; jsdom gives it no size.
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 362 })
@@ -140,8 +141,7 @@ test('phone, one level: the tabs and the open body are one folder, with one shap
   const tabs = <SettingsTabs label="Log areas" tabs={ONE} tab="log" onChange={onChange}>{body}</SettingsTabs>
   const { container, unmount } = render(tabs)
   expect(container.querySelector('.kow-chips')).toBeNull()
-  expect(container.querySelectorAll('.kow-folder-shape g')).toHaveLength(2)
-  expect(container.querySelectorAll('.kow-folder-shape g[data-open]')).toHaveLength(1)
+  expect(container.querySelector('.kow-folder-fill')).toHaveAttribute('d', expect.stringContaining('A16,16'))
   expect(container.querySelector('.kow-folder-body')).toContainElement(screen.getByRole('button', { name: 'Control in log' }))
 
   const log = screen.getByRole('tab', { name: 'Log', selected: true })
@@ -181,4 +181,17 @@ test('phone: a section title that repeats a tab is for screen readers; another t
   )
   expect(screen.getByRole('heading', { name: 'Log' })).toHaveAttribute('data-in-tab')
   expect(screen.getByRole('heading', { name: 'Server' })).not.toHaveAttribute('data-in-tab')
+})
+
+test('the folder shape keeps to the panel and loses its curves where the tab reaches a side', () => {
+  expect(tabSides(358, 5, 1, 54)).toEqual([54.5, 195.5])
+  expect(tabSides(358, 2, 1)).toEqual([179.5, 357.5])
+  const numbers = (d: string) => d.match(/-?[\d.]+/g)!.map(Number)
+  // A spring can pass the side by a few pixels; the path does not.
+  for (const [a, b] of [[-6, 120], [0.5, 120], [10, 130], [240, 357.5], [250, 366]] as const) {
+    const all = numbers(folderPath(358, 400, a, b))
+    expect(Math.min(...all)).toBeGreaterThanOrEqual(0)
+    expect(all.every(Number.isFinite)).toBe(true)
+    expect(folderPath(358, 400, a, b)).not.toMatch(/36[0-9]/)
+  }
 })

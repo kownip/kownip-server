@@ -66,7 +66,8 @@ put a Bézier fallback on the line before it.
 - A choice that makes the page render a lot (`ViewSwitch`): show the choice first and tell the page after that frame is
   painted. The glass fades with `opacity` only, so the browser goes on with it while the page renders.
 - The chosen item of a bar (the side rail, tabs, a `Segmented`): each item has its own glass, and it fades in and out with
-  `--dur-base` and `--ease-soft`. No glass moves between items (see PAGES.md).
+  `--dur-base` and `--ease-soft`. No glass moves between items (see PAGES.md). Two are not glass and
+  slide on `SPRING.travel`: the line of `LineTabs`, and the open tab of a phone folder (`FolderTabs`).
 - Turning a page of a table (`DataTable`): the new rows slide in from the side the page lies on; the pressed arrow is
   squeezed and its chevron pushed that way, and both spring back (`Pagination.css`).
 - Keep overshoot to roughly 10% past the target (scale 1 → 1.1 at most for UI). More reads as a toy.
@@ -89,7 +90,7 @@ layout. Do not write another spring, and do not add a library for one.
 
 | `SPRING` | Response, damping | Use for |
 |---|---|---|
-| `travel` | 0.42 s, 0.88 | A thing that makes room for another one (the widgets of the Dashboard) |
+| `travel` | 0.42 s, 0.88 | A thing that makes room for another one (the widgets of the Dashboard), or the mark of the open tab that goes to another (`LineTabs`, `FolderTabs`) |
 | `settle` | 0.36 s, 0.8 | A thing that was let go |
 
 `glide(el, { from, speed, spring, frame })` lets an element glide to its place. To interrupt it, give what `glideAt(el)` says to the

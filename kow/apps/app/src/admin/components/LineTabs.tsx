@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { scrollBehavior } from '@kow/shared'
+import { glide, glideAt, scrollBehavior, SPRING } from '@kow/shared'
 import './LineTabs.css'
 
 /** `count`: a number after the label while it is above zero (the open warnings of a downloader), as the shared Tabs show it. */
@@ -12,12 +12,19 @@ const FADE = 24
     `aria-labelledby={tab}`. */
 export const lineTabIds = (prefix: string, id: string) => ({ tab: `${prefix}-tab-${id}`, panel: `${prefix}-panel-${id}` })
 
+/** A choice that was just made: the tab it goes to, where the line was, and how far the bar was scrolled. The line slides from
+    there. It is kept outside the component because a tab can open another page (SectionNav), which draws a new bar. */
+interface Leaving { to: string; left: number; width: number; speed: number[]; scroll: number }
+const leaving = new Map<string, Leaving>()
+const openLine = (bar: HTMLElement) => bar.querySelector<HTMLElement>('[aria-selected="true"] > .line-tabs-line')
+
 /** Tabs that switch the view of a page of data (Insights): text tabs on a hairline, with a line under the open tab.
     They are not the capsule tabs of a settings page, so the page does not read as settings.
     - Arrows, Home and End move the focus and do not choose (manual activation, as in the shared Tabs); Enter or Space
       chooses.
     - When the tabs do not fit, the bar scrolls sideways, the edges that hide tabs fade out, and the open tab is kept
-      in view. */
+      in view.
+    - The line slides to a new tab on the `travel` spring (MOTION.md). */
 export function LineTabs({ label, prefix, tabs, value, onChange, end }: {
   label: string
   /** Prefix of the tab and panel ids (lineTabIds). */
@@ -30,6 +37,32 @@ export function LineTabs({ label, prefix, tabs, value, onChange, end }: {
   end?: ReactNode
 }) {
   const bar = useRef<HTMLDivElement>(null)
+
+  const bars = `${prefix} ${label}`
+  const choose = (id: string) => {
+    const el = bar.current
+    const line = el && openLine(el)
+    if (line && id !== value) {
+      const { from: [x = 0, w = 0], speed } = glideAt(line)
+      leaving.set(bars, { to: id, left: line.parentElement!.offsetLeft + x, width: line.offsetWidth + w, speed, scroll: el.scrollLeft })
+    }
+    onChange(id)
+  }
+
+  // The line starts where the last choice left it. This runs before the effect below, which scrolls the open tab into view.
+  useLayoutEffect(() => {
+    const el = bar.current
+    const last = leaving.get(bars)
+    const line = el && openLine(el)
+    if (!line || last?.to !== value) return
+    leaving.delete(bars)
+    el.scrollLeft = last.scroll
+    const width = line.offsetWidth
+    glide(line, {
+      from: [last.left - line.parentElement!.offsetLeft, last.width - width], speed: last.speed, spring: SPRING.travel,
+      frame: ([x = 0, w = 0]) => ({ transform: `translateX(${x}px) scaleX(${(width + w) / width})` }),
+    })
+  }, [bars, value])
 
   // The edges that hide tabs are marked for the fade, and the open tab is scrolled into view.
   useLayoutEffect(() => {
@@ -79,11 +112,12 @@ export function LineTabs({ label, prefix, tabs, value, onChange, end }: {
             aria-selected={tab.id === value}
             aria-controls={ids.panel}
             tabIndex={tab.id === value ? 0 : -1}
-            onClick={() => onChange(tab.id)}
+            onClick={() => choose(tab.id)}
             onKeyDown={onKeyDown}
           >
             {tab.label}
             {!!tab.count && <span className="kow-tab-count">{tab.count}</span>}
+            <span className="line-tabs-line" aria-hidden="true" />
           </button>
         )
       })}

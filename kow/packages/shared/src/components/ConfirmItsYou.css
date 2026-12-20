@@ -1,8 +1,8 @@
 /* "Confirm it's you" before a change that needs a recent sign-in: a form-width modal, a bottom sheet on a phone. */
 .drawer.confirm-me { --modal-w: var(--modal-w-form); }
 .drawer-bottom.confirm-me .drawer-foot { padding: 12px var(--gap); }
-.confirm-me-body { display: grid; gap: 14px; max-width: 420px; }
+.confirm-me-body { display: grid; gap: var(--space-lg); max-width: 420px; }
 .confirm-me-body .btn { justify-self: start; }
-.confirm-me-field { display: grid; gap: 6px; }
+.confirm-me-field { display: grid; gap: var(--space-sm); }
 .confirm-me-hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .confirm-me-error { margin: 0; color: var(--pill-negative-ink); font-size: var(--fs-md); }

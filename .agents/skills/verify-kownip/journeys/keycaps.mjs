@@ -1,0 +1,42 @@
+// The keyboard keys: each key in the list of shortcuts is a raised cap, a held key sinks in it and comes back, and the hints in
+// the side rail and the account menu use the same caps.
+// Run: node <skill>/bin/verify-kownip.mjs drive keycaps
+export default async function keycaps({ page, app, expect, step, evidence }) {
+  await page.goto(app('/'))
+  await page.waitForLoadState('networkidle')
+  step('kc-list: the list of shortcuts, and a held key sinks')
+  await page.keyboard.press('?')
+  const list = page.locator('.kb-keys')
+  await expect(list).toBeVisible()
+  await page.waitForTimeout(600)
+  await evidence(page, 'kc-list')
+  const arrow = list.locator('.keycap', { hasText: /^←$/ }).first()
+  const top = async () => (await arrow.boundingBox()).y
+  const rest = await top()
+  await page.keyboard.down('ArrowLeft')
+  await expect(arrow).toHaveAttribute('data-pressed', 'true')
+  await page.waitForTimeout(300)
+  expect(Math.round(await top() - rest)).toBe(2)
+  await evidence(page, 'kc-held')
+  await page.keyboard.up('ArrowLeft')
+  await page.waitForTimeout(600)
+  expect(Math.round(await top() - rest)).toBe(0)
+  // No row of keys is wider than its column.
+  expect(await list.locator('dt').evaluateAll((all) => all.filter((dt) => dt.scrollWidth > dt.clientWidth + 1 || dt.offsetHeight > 34).map((dt) => dt.textContent))).toEqual([])
+  await page.keyboard.press('Escape')
+  step('kc-rail: the hints in the side rail')
+  await page.goto(app('/preferences/general'))
+  await page.waitForLoadState('networkidle')
+  await page.keyboard.down('Alt')
+  await page.waitForTimeout(700)
+  await evidence(page, 'kc-rail-alt')
+  await page.keyboard.up('Alt')
+  await page.keyboard.press('g')
+  await page.waitForTimeout(400)
+  await evidence(page, 'kc-rail-go')
+  await page.keyboard.press('Escape')
+  step('kc-menu: the account menu')
+  await page.getByRole('button', { name: /account/i }).first().click({ timeout: 5000 })
+  await page.waitForTimeout(500)
+  await evidence(page, 'kc-menu')
+}

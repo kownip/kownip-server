@@ -1,10 +1,10 @@
 /* The Monitoring dialog (MonitoringDialog.tsx): the series switch, the preset, then a well per season that opens to
    its episodes. */
-.mon { display: flex; flex-direction: column; gap: var(--space-md); }
+.mon { display: flex; flex-direction: column; gap: var(--space-lg); }
 .mon-note { color: var(--muted); font-size: var(--fs-sm); }
-.mon-preset { display: grid; gap: var(--space-2xs); }
-.mon-label { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
-.mon-hint { color: var(--muted); font-size: var(--fs-xs); }
+.mon-preset { display: grid; gap: var(--space-sm); }
+.mon-label { color: var(--text); font-size: var(--fs-sm); font-weight: 500; line-height: 20px; }
+.mon-hint { margin: 0; color: var(--faint); font-size: var(--fs-xs); line-height: 18px; }
 .mon-seasons { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .mon-season { border-radius: var(--radius-nested); }
 .mon-season-row { display: flex; align-items: center; gap: 12px; min-height: var(--setting-row-h); padding: 0 8px 0 14px; }
