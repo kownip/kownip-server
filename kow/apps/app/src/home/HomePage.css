@@ -61,7 +61,7 @@
 .hm-nav-btn[aria-expanded='true'] .tip { visibility: hidden; }
 .hm-nav-btn:hover, .hm-nav-btn[aria-expanded='true'], .hm-nav-btn[aria-current='page'] { color: var(--text); }
 .hm-tools { justify-self: end; display: flex; align-items: center; gap: var(--gap); }
-.hm-round { position: relative; background: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; color: var(--text); cursor: pointer; }
+.hm-round { position: relative; background: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; cursor: pointer; }
 .hm-round svg { width: 20px; height: 20px; }
 .hm-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--positive); }
 .hm-dot { position: absolute; top: 9px; right: 9px; }
@@ -390,7 +390,6 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
 
 /* Focus outlines follow the rounded shape of keyboard targets. */
 .hm-brand, .hm-open, .hm-card--all { border-radius: var(--radius-item); }
-.hm-round { border-radius: 50%; }
 
 /* A brief pulse marks arrival in a new keyboard section. */
 .hm-bar :focus-visible:where([data-input-mode="keyboard"] *), .hero-actions :focus-visible:where([data-input-mode="keyboard"] *), .hm-open:focus-visible:where([data-input-mode="keyboard"] *), .hm-card--all:focus-visible:where([data-input-mode="keyboard"] *) { --focus-ring-rest: 6px; --focus-ring-start: 14px; }

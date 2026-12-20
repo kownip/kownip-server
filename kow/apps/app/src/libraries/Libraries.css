@@ -28,7 +28,7 @@
 .lb-pick b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-pick span { color: var(--muted); font-size: var(--fs-xs); }
 .lb-actions { display: flex; align-items: center; flex: none; }
-.lb-open { height: 32px; margin-right: 6px; padding: 0 10px 0 14px; gap: 2px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
+.lb-open { height: 32px; margin-right: 6px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
 .lb-open svg { width: 16px; height: 16px; }
 /* The press: Open squeezes quickly while held and springs back on release, its chevron leaning forward (hover too). */
 .lb-open { transition: background-color var(--dur-fast) var(--ease-soft), scale var(--dur-slow) var(--ease-elastic); }

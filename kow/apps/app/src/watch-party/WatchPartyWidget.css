@@ -95,8 +95,8 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-pill-join { position: relative; z-index: 1; flex: none; height: 30px; margin-right: 7px; padding: 0 14px; font-size: var(--fs-xs); }
 
 @media (max-width: 860px) {
-  /* A phone keeps the still and the status only; the amber edge stays. */
-  .wp-txt, .wp-avs, .wp-pill-join { display: none; }
+  /* A narrow window keeps the still, the status and Join; the amber edge stays. */
+  .wp-txt, .wp-avs { display: none; }
   .wp-pill:not([data-state="out"]) .wp-btn { gap: 6px; height: 100%; padding: 0 9px 0 4px; }
   .wp-pill[data-state="out"] .wp-btn { width: 38px; }
   .wp-pill { height: 40px; }
@@ -159,6 +159,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-head { display: flex; align-items: center; gap: 8px; min-height: var(--control-height); }
 .wp-head h2 { flex: 1; min-width: 0; margin: 0; padding-left: 4px; font-size: var(--fs-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wp-back { width: var(--control-height); height: var(--control-height); }
+@media (max-width: 760px) { .wp-back { width: 42px; height: 42px; } } /* PHONE_QUERY: a finger needs the whole button */
 .wp-title { margin: 0; color: var(--muted); }
 .wp-note { margin: 0; padding: 0 4px; color: var(--muted); }
 .wp-hint { margin: 0; padding: 0 4px; color: var(--faint); font-size: var(--fs-xs); }
@@ -276,8 +277,8 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 /* The name field of the start dialog. */
 
 /* The join page and the resume card. */
-.wp-join { display: grid; gap: 12px; justify-items: start; max-width: 420px; }
-.wp-join h2 { margin: 0; font-size: var(--fs-md); }
+.wp-enter { display: grid; gap: 12px; justify-items: start; max-width: 420px; }
+.wp-enter h2 { margin: 0; font-size: var(--fs-md); }
 /* Above the player (z-index 60): after a reload on the watch page the card must still be reachable. */
 
 /* The Now Playing card. */
@@ -296,6 +297,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-progress i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .wp-now-times { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
 .wp-act { width: var(--control-height); height: var(--control-height); margin: 0; }
+@media (max-width: 760px) { .wp-act { width: 42px; height: 42px; } } /* PHONE_QUERY */
 .wp-act svg { width: var(--icon); height: var(--icon); }
 .wp-act:hover { background: var(--glass-row-hover); color: var(--text); }
 .wp-act:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 2px; }
@@ -361,6 +363,6 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-launch-warn { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 6px; color: var(--muted); font-size: var(--fs-xs); }
 .wp-launch-warn::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .wp-launch-warn[data-tone="warn"] { color: var(--warning); }
-.wp-launch-open { justify-content: center; gap: 6px; width: 100%; height: 44px; margin-top: 2px; padding: 0 16px; font-size: var(--fs-sm); white-space: nowrap; }
+.wp-launch-open { justify-content: center; width: 100%; height: 44px; margin-top: 2px; font-size: var(--fs-sm); white-space: nowrap; }
 .wp-launch-rest { padding: 2px 6px; color: var(--muted); font-size: var(--fs-xs); }
 .wp-launch-open svg { flex: none; width: 16px; height: 16px; }

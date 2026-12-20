@@ -7,7 +7,8 @@
   "description": "Components, tokens, styles and the moss client shared by the kow apps. Consumed as source: no build step.",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./controls.css": "./src/styles/controls.css"
   },
   "scripts": {
     "typecheck": "tsc -b",
