@@ -1,0 +1,362 @@
+{
+  "apps/app/src/App.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/AppShell.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/api/queries/logStream.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/api/queries/settings.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/components/DataTable.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/components/NamingPanel.tsx": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/admin/components/ProfileModal.tsx": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/admin/components/ProgressBar.tsx": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/admin/components/ScheduleInput.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/hooks/useLongPress.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/pages/CreateLibraryWizard.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/pages/Dashboard.tsx": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/admin/pages/FolderPicker.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/pages/Settings.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/pages/dashboard/SizeCarousel.tsx": {
+    "kow/no-raw-timer": {
+      "count": 3
+    }
+  },
+  "apps/app/src/admin/pages/dashboard/useWidgetDrag.ts": {
+    "kow/no-raw-timer": {
+      "count": 4
+    }
+  },
+  "apps/app/src/admin/pages/downloader/useJobLink.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/admin/pages/insights/PeopleTab.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/bug-reports/draft.ts": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/calendar/useToday.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/events/refresh.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/events/socket.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/help/KeyboardTip.tsx": {
+    "kow/no-raw-timer": {
+      "count": 3
+    }
+  },
+  "apps/app/src/home/HomePage.tsx": {
+    "kow/no-raw-timer": {
+      "count": 3
+    }
+  },
+  "apps/app/src/home/PhoneHero.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/home/heroIntent.ts": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/home/heroReady.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/home/heroSwipe.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/home/page/Finder.tsx": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/home/page/shelves.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/home/useSaveHomeCopy.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/phone/backdropScroll.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/player/PlayerHost.tsx": {
+    "kow/no-raw-timer": {
+      "count": 13
+    }
+  },
+  "apps/app/src/player/controller/PlayerController.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/player/controller/scrimSampler.ts": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/player/host/DebugInfo.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/player/host/useMiniBox.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/player/host/usePictureTap.ts": {
+    "kow/no-raw-timer": {
+      "count": 3
+    }
+  },
+  "apps/app/src/player/host/useStageBox.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/player/preparing.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/player/subtitles/PgsLayer.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/player/subtitles/ViewerCues.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/player/subtitles/feed.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/preferences/SwipeDemo.tsx": {
+    "kow/no-raw-timer": {
+      "count": 4
+    }
+  },
+  "apps/app/src/queries/segments.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/search/RequestCard.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/title/detail/SeasonList.tsx": {
+    "kow/no-raw-timer": {
+      "count": 4
+    }
+  },
+  "apps/app/src/title/transition.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/watch-party/PlayerWatchParty.tsx": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/watch-party/RoomClock.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/watch-party/driver.ts": {
+    "kow/no-raw-timer": {
+      "count": 10
+    }
+  },
+  "apps/app/src/watch-party/presence.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/watch-party/socket.ts": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "apps/app/src/watch-party/views/NowPlaying.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "apps/app/src/watch-party/views/RoomSettings.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/api/errors.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/components/Backdrop.tsx": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/components/Chips.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/components/EmptyState.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/components/FolderTabs.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/components/Settings.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/components/ViewSwitch.tsx": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/gesture/swallowNextClick.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/hooks/useCountdown.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/hooks/useNow.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/hooks/useScrollMark.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/hooks/useToast.tsx": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/materials/sheen.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/motion/afterTransition.ts": {
+    "kow/no-raw-timer": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/shell/SideRail.tsx": {
+    "kow/no-raw-timer": {
+      "count": 5
+    }
+  },
+  "packages/shared/src/shell/slide.ts": {
+    "kow/no-raw-timer": {
+      "count": 4
+    }
+  },
+  "packages/shared/src/shell/useSidebar.ts": {
+    "kow/no-raw-timer": {
+      "count": 2
+    }
+  }
+}

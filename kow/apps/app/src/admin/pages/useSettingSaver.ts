@@ -1,7 +1,8 @@
 /* Saving one server setting at a time from a page of its own (the .strm export, WebDAV, the local mount): which key is
    saving, which was just saved (the "Saved" stamp), and moss's refusal under the field it names. `onSaved` runs after
    each save that moss accepts, for a page that shows state the change can move (the mount's state). */
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useBrief } from '@kow/shared'
 import { usePatchSettings, type SettingValue } from '../api/queries/settings'
 import { refusedField } from './otherAppsModel'
 
@@ -9,14 +10,8 @@ export function useSettingSaver({ onSaved }: { onSaved?: (key: string) => void }
   const patch = usePatchSettings()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [savingKey, setSavingKey] = useState<string>()
-  const [savedKey, setSavedKey] = useState<string>()
-
   // The stamp stays for a moment; saving another key replaces it and restarts the wait.
-  useEffect(() => {
-    if (!savedKey) return
-    const gone = window.setTimeout(() => setSavedKey(undefined), 2200)
-    return () => window.clearTimeout(gone)
-  }, [savedKey])
+  const [savedKey, setSavedKey] = useBrief<string>()
 
   const setError = (key: string, message: string | undefined) =>
     setErrors((prev) => {

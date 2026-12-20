@@ -28,6 +28,8 @@ export { reducedMotion, scrollBehavior, watchReducedMotion } from './motion/redu
 export { usePressSpring } from './motion/press'
 export { SPRING, glide, glideAt, stopGlide, type Spring } from './motion/spring'
 export { tokenMs } from './motion/time'
+export { useBrief } from './time/useBrief'
+export { useDebounced } from './time/useDebounced'
 export * from './gesture/swallowNextClick'
 export * from './hooks/useNow'
 export * from './hooks/useScrollMark'

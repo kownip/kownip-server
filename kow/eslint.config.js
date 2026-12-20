@@ -3,6 +3,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import reactHooks from 'eslint-plugin-react-hooks'
 import jsxA11y from 'eslint-plugin-jsx-a11y'
+import kow from './eslint/rules.js'
 
 const sharedBarrel = {
   group: ['@kow/shared/*', '!@kow/shared/styles.css', '**/packages/shared/**', '**/shared/src/**'],
@@ -33,6 +34,17 @@ export default tseslint.config(
     ],
     languageOptions: { globals: globals.browser },
   },
+  // KOW's own rules (eslint/rules.js). The violations that were there first are counted in eslint-suppressions.json: a new one
+  // fails, and so does a count that is too high. After you remove one, run `npx eslint . --prune-suppressions`.
+  {
+    files: ['{apps/app,packages/shared}/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    plugins: { kow },
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    rules: { 'kow/no-raw-timer': 'error', 'kow/label-before-icon': 'error', 'kow/disable-reason': 'error' },
+  },
+  // The named helpers for time are where a timer may be.
+  { files: ['packages/shared/src/time/**'], rules: { 'kow/no-raw-timer': 'off' } },
   // shared is reached through its barrel, and shared never reaches an app.
   // Viewer code reaches the admin folder only through the dynamic import() in adminChunk.ts: a static
   // import would put the portal in the main bundle, so a viewer would download it.

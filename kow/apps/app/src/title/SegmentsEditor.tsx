@@ -2,7 +2,7 @@
 // already has for the file: the editor reads them and never starts a check. A view of the Intro and credits dialog.
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AddIcon, ApiError, MinusIcon, ResetIcon, Tabs, TextInput, tabPanelId } from '@kow/shared'
+import { AddIcon, ApiError, MinusIcon, ResetIcon, Tabs, TextInput, tabPanelId, useDebounced } from '@kow/shared'
 import { framesUrl, useChangeSegmentFile, type FileChange, type SegmentCandidate, type SegmentFile } from '../queries/segments'
 import { KIND_LABEL, SOURCE_LABEL, clockOf, confidenceText, draftOf, editWindow, formatTime, parseTime, spansOf, type DraftSpan } from '../segments'
 import { SegmentsTrack, moveEdge, type Range } from './SegmentsTrack'
@@ -185,11 +185,7 @@ export function SegmentsEditor({ file, versions, foot, onAdvanced, onDone }: {
 /** The picture at a time, to know what the time is. It follows when the time stops changing. */
 function Frame({ fileId, ms, duration }: { fileId: string; ms: number; duration: number }) {
   const target = Math.floor(Math.min(Math.max(ms, 0), Math.max(0, duration - 1000)) / 1000) * 1000
-  const [wanted, setWanted] = useState(target)
-  useEffect(() => {
-    const timer = setTimeout(() => setWanted(target), 250)
-    return () => clearTimeout(timer)
-  }, [target])
+  const wanted = useDebounced(target, 250)
   const url = framesUrl(fileId, { start_ms: wanted, len_ms: 1000 }, 1)
   const [shown, setShown] = useState<string>()
   useEffect(() => {

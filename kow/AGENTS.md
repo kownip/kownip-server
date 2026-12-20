@@ -75,6 +75,14 @@ script; `-w @kow/app` (or `@kow/shared`) picks one.
 - Local development sign-in: username `admin`, password `password12341234`.
 - Regenerate API types from the spec (`../api/openapi.yaml`): `npm run gen:api` (writes `packages/shared/src/api/schema.d.ts`)
 
+`npm run lint` also runs KOW's own rules (`eslint/rules.js`, tests beside it): no raw timer, a button label before an icon is in
+a `<span>`, and each `eslint-disable` gives its reason after ` -- `. The timers that were there before the rule are counted in
+`eslint-suppressions.json`. That list only gets shorter: after you remove one, run `npx eslint . --prune-suppressions`. Never
+add to it. `modalSpacing.css.test.ts` does the same for modal spacing that is not on the scale.
+
+When the user corrects the same thing twice, add a rule or a test for it (or an API that makes the mistake impossible), not
+a line in a document.
+
 TypeScript is held at 6.0.x and eslint at 9.x because typescript-eslint and
 eslint-plugin-jsx-a11y do not yet support TypeScript 7 or eslint 10.
 
