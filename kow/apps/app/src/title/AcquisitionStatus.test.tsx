@@ -190,13 +190,12 @@ test('the actions follow the stage: Pause while it downloads, nothing to cancel 
 test('the table view counts each season on its chip and says how many are in the library and on the way; the list does not', async () => {
   server(true, downloading)
   mount()
-  // The list: the chips carry no counts, bars or checks.
-  const chip = await screen.findByRole('button', { name: 'Season 1' })
-  expect(chip).not.toHaveTextContent('1/3')
-  expect(chip.querySelector('.acq-chipbar')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Season 2' }).querySelector('.acq-count')).not.toBeInTheDocument()
+  // The list: the counts, bars and checks of the chips are folded away.
+  expect(await screen.findByRole('button', { name: 'Season 1' })).not.toHaveAttribute('data-counted')
+  expect(screen.getByRole('button', { name: 'Season 2' })).not.toHaveAttribute('data-counted')
   fireEvent.click(await screen.findByRole('radio', { name: 'Table' }))
   expect(await screen.findByRole('button', { name: 'Season 1, 1 of 3' })).toHaveTextContent('1/3')
+  expect(screen.getByRole('button', { name: 'Season 1, 1 of 3' })).toHaveAttribute('data-counted')
   await waitFor(() => expect(document.querySelector('.td-count')).toHaveTextContent('1 of 3 in the library · 1 on the way'))
 })
 

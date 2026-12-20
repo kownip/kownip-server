@@ -75,14 +75,16 @@
    height, so they all match the title sheet. A grab bar sits on top, then a header: the close X (or a back
    arrow) on the left, the title in the middle, the view's action on the right; a hairline shows under it once the body
    scrolls. Dragging it down (by the grab bar, the header, a `[data-drawer-grab]` element, or the body while it is
-   scrolled to the top) moves the sheet with the finger (`--sheet-drag`); a release past 30% of its height or a
-   fast flick slides it out (`data-closing`), otherwise it springs back. */
-.drawer.drawer-bottom { top: calc(env(safe-area-inset-top, 0px) + 12px); left: 0; right: 0; bottom: 0; width: 100%; max-height: none; padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: var(--radius-panel) var(--radius-panel) 0 0; border-width: 1px 0 0; transform: translateY(var(--sheet-drag, 0px)); transition: transform var(--dur-slow) var(--ease-out); animation: sheet-in var(--dur-slow) var(--ease-out); }
+   scrolled to the top) moves the sheet with the finger; a release past 30% of its height or a fast flick slides it out (`data-closing`),
+   otherwise it springs back. sheetMotion.ts moves it, by `translate`. The `transform` moves nothing: it keeps the sheet the
+   containing block of the fixed layers in it. */
+.drawer.drawer-bottom { top: calc(env(safe-area-inset-top, 0px) + 12px); left: 0; right: 0; bottom: 0; width: 100%; max-height: none; padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: var(--radius-panel) var(--radius-panel) 0 0; border-width: 1px 0 0; transform: translateY(0); transform-origin: 50% 0; transition: scale var(--dur-slow) var(--ease-in-out); animation: none; --reduced-animation: var(--reduced-fade); }
 /* A bottom sheet spans the screen, so the inner top highlight on top of the border reads as a bright stripe: the
    border alone marks its edge. */
 .drawer.drawer-bottom[data-material="sheet"] { box-shadow: var(--mat-sheet-shadow); }
-.drawer.drawer-bottom[data-dragging] { transition: none; }
-.drawer.drawer-bottom[data-closing] { transform: translateY(100%); transition: transform var(--dur-base) var(--ease-in-out); }
+/* A sheet under another one stands back a little, and comes forward as that one leaves. */
+.drawer.drawer-bottom:has(~ .drawer-layer > .drawer-bottom:not([data-closing])) { scale: 0.94; }
+html[data-reduced-motion] .drawer.drawer-bottom { scale: none; }
 .drawer-grab { display: grid; place-items: center; flex: none; height: 22px; touch-action: none; cursor: grab; }
 .drawer-grab i { width: 36px; height: 5px; border-radius: var(--radius-control); background: var(--glass-line); }
 .drawer-bottom [data-drawer-grab] { touch-action: none; }
@@ -98,7 +100,6 @@
 .drawer-bottom .drawer-foot { padding: var(--space-sm) var(--modal-pad); }
 /* With a footer, the footer is last, over the bottom safe area (the sheet's own padding). */
 .drawer-bottom:has(> .drawer-foot) .drawer-body { padding-bottom: var(--space-lg); }
-@keyframes sheet-in { from { transform: translateY(100%); } }
 /* The floating head (head="float"): no header row, only a round X over the top left of the content,
    which runs to the sheet's top edge. The whole body drags the sheet down while it is scrolled to the top. */
 .drawer-head--float { position: absolute; z-index: 2; top: 10px; left: 10px; touch-action: none; }

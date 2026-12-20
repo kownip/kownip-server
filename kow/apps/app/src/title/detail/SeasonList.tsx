@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BookmarkIcon, BookmarkOffIcon, CheckIcon, Checkbox, ChevronIcon, ScanIcon, SearchIcon, isKeyboardInput, useAuth, scrollBehavior, reducedMotion, type MenuEntry } from '@kow/shared'
+import { BookmarkIcon, BookmarkOffIcon, WatchedIcon, Checkbox, ChevronIcon, ScanIcon, SearchIcon, isKeyboardInput, useAuth, scrollBehavior, reducedMotion, type MenuEntry } from '@kow/shared'
 import { seriesResumeQuery } from '../../queries/titles'
 import { titleFilesQuery } from '../../queries/titleAdmin'
 import { DeleteEpisodeDialog } from './DeleteEpisodeDialog'
@@ -12,6 +12,7 @@ import { usePhoneLayout } from '../../phone/PhoneChrome'
 import { mainFile } from '../titleMore'
 import { setWatchedLabel } from '../watchedLabel'
 import { SegmentsDialog } from '../SegmentsDialog'
+import { useAskedEpisode } from '../askedEpisode'
 import { dropPeekEpisode, titlePeek } from '../transition'
 import { type SwipeChoices } from '../SwipeRow'
 import { useSwipes, type SwipeSlot } from '../swipeActions'
@@ -122,6 +123,9 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   /** The episode whose sheet is open. An id is one that a Continue watching card asked for: its sheet opens once the list
       holds the episode. */
   const [sheet, setSheet] = useState<EpisodeListItem | string | undefined>(() => titlePeek(series.id)?.episode)
+  /** A card asked for an episode's sheet: the title stays at its top under it. Moved down to the episode, a swipe down would
+      scroll the title and not close it. */
+  const [underSheet] = useState(phone && !!sheet)
   // The request is used once: coming back from the player opens the title alone.
   useEffect(() => dropPeekEpisode(series.id), [series.id])
   const scroller = useRef<HTMLElement>(null)
@@ -153,6 +157,10 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   }, [anyMarked])
   /** The React key of the scrolling element: another season or view is a new element. The wheel listener follows it. */
   const listKey = `${table ? 'table' : 'list'}-${season?.number}`
+  /** The view that came in after a press on the switch: the table from the right, the list from the left, as they lie on it. */
+  const [shownView, setShownView] = useState({ table, moved: false })
+  if (shownView.table !== table) setShownView({ table, moved: true })
+  const enter = settled && seasonDirection ? (seasonDirection > 0 ? 'forward' : 'backward') : shownView.moved ? (table ? 'forward' : 'backward') : undefined
   useListAfterPage(scroller, !fillViewport && !phone, listKey)
 
   /** A phone row's swipes, from the settings: Play and Play from beginning play as the episode's sheet does. */
@@ -285,6 +293,15 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     wasFolded.current = fillViewport
   }, [fillViewport, phone])
 
+  // The sheet a card asked for came in before the list had its episode (askedEpisode.ts). The list takes it over once that one
+  // stands in its place; both change in one paint. An episode that the list does not have is not shown.
+  const asked = useAskedEpisode()
+  const found = typeof sheet === 'string' && settled && focus?.id === sheet ? focused : undefined
+  const askedNow = !asked || asked.inPlace ? found : undefined
+  const missing = typeof sheet === 'string' && settled && focus?.id === sheet && !focused
+  const takeOver = !!askedNow || missing
+  useLayoutEffect(() => { if (takeOver) asked?.done() }, [takeOver, asked])
+
   useEffect(() => { if (settled && current && season) onCurrent(current, season) }, [settled, current, season, onCurrent])
 
   useLayoutEffect(() => {
@@ -310,7 +327,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
       placed.current = season?.number
       el.scrollTop = row ? restTop(row) : 0
     }
-    if (reveal && focus && row && !revealed.current) {
+    if (reveal && !underSheet && focus && row && !revealed.current) {
       revealed.current = true
       requestAnimationFrame(() => {
         el.closest('.td:not([data-hero-collapsed])')?.querySelector('.td-lhead')?.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() })
@@ -328,7 +345,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(set)
     watch?.observe(el)
     return () => { watch?.disconnect(); el.removeEventListener('scroll', set) }
-  }, [settled, season?.number, selectedId, reveal, focus, series.id, table])
+  }, [settled, season?.number, selectedId, reveal, underSheet, focus, series.id, table])
 
   if (!season) return null
   const onRowFocus = (key: string) => { stopFollowing.current(); setPicked({ season: season.number, id: key }); if (isKeyboardInput()) followFocused() }
@@ -354,10 +371,10 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   const bulkActions: SelectionAction[] = [
     ...(monitorable.length ? [{ key: 'monitor', label: allMonitored ? 'Unmonitor' : 'Monitor', icon: allMonitored ? <BookmarkOffIcon /> : <BookmarkIcon />, onSelect: () => void toggleMonitor(season.number, monitorable.map((e) => e.number), !allMonitored) }] : []),
     ...(searchesOf.length ? [{ key: 'search', label: 'Search', icon: <SearchIcon />, onSelect: () => searchesOf.forEach((run) => run()) }] : []),
-    ...(ownedMarked.length ? [{ key: 'watched', label: setWatchedLabel(allWatched), icon: <CheckIcon />, onSelect: () => void markWatched(ownedMarked, !allWatched, progress) }] : []),
+    ...(ownedMarked.length ? [{ key: 'watched', label: setWatchedLabel(allWatched), icon: <WatchedIcon on={allWatched} />, onSelect: () => void markWatched(ownedMarked, !allWatched, progress) }] : []),
   ]
   // The sheet follows the list: an episode that arrives while its sheet is open turns into the owned one.
-  const opened = typeof sheet === 'string' ? (settled && focus?.id === sheet ? focused : undefined) : sheet
+  const opened = typeof sheet === 'string' ? askedNow : sheet
   const sheetEp = opened && ((guide.data?.items ?? []).find((e) => e.season_number === opened.season_number && e.number === opened.number) ?? opened)
   return (
     <section className="td-list" aria-label="Episodes">
@@ -365,16 +382,16 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
         <div className="td-chips" role="group" aria-label="Season">
           {seasons.map((s) => {
             // The counts, bars and checks belong to the table, an administrator's view for work on the library.
-            const count = table ? countOf(s.number) : undefined
+            const count = admin ? countOf(s.number) : undefined
             const on = s.number === season.number
             return (
               <span key={s.number} className="td-chip-slot" data-on={on || undefined}>
                 {/* The chosen chip opens the season's details. */}
-                <button type="button" className={`td-chip quiet${count ? ' acq-chip' : ''}`} data-material="control" aria-pressed={on}
-                  aria-label={count ? `${seasonLabel(s.number)}, ${count.owned} of ${count.total}` : undefined}
+                <button type="button" className={`td-chip quiet${count ? ' acq-chip' : ''}`} data-counted={(table && !!count) || undefined} data-material="control" aria-pressed={on}
+                  aria-label={table && count ? `${seasonLabel(s.number)}, ${count.owned} of ${count.total}` : undefined}
                   aria-haspopup={on ? 'dialog' : undefined} data-tip={on ? 'Click for season info' : undefined} data-tip-side="top"
                   onClick={() => (on ? setSeasonInfo(s.number) : chooseSeason(s.number))}>
-                  {seasonLabel(s.number)}{count && <ChipCount count={count} />}
+                  {seasonLabel(s.number)}{count && <span className="td-chip-more"><span><ChipCount count={count} /></span></span>}
                 </button>
               </span>
             )
@@ -382,21 +399,21 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
         </div>
         <span className="td-lhead-end">
           {/* A phone's table has no header row: the box that marks all sits before the count. */}
-          {table && phone && <Checkbox aria-label="Select all episodes" checked={allMarked} indeterminate={!allMarked && marked.size > 0} onChange={() => markAll(!allMarked)} />}
-          <span className="td-count">{table && seasonCount ? <SeasonSummary count={seasonCount} /> : <>{items.length} {items.length === 1 ? 'episode' : 'episodes'}</>}</span>
+          {admin && phone && <span className="td-all" data-open={table || undefined} inert={!table}><span><Checkbox aria-label="Select all episodes" checked={allMarked} indeterminate={!allMarked && marked.size > 0} onChange={() => markAll(!allMarked)} /></span></span>}
+          <span key={String(table)} className="td-count" data-moved={shownView.moved || undefined}>{table && seasonCount ? <SeasonSummary count={seasonCount} /> : <>{items.length} {items.length === 1 ? 'episode' : 'episodes'}</>}</span>
           {(phone || !fillViewport) && viewSwitch}
         </span>
       </div>
       {guide.isError && <p className="tp-error" role="alert">The episodes could not be loaded.</p>}
       {table ? (
-        <div key={listKey} ref={scroller as RefObject<HTMLDivElement>} className="td-scroll td-scroll--table" data-season-transition={settled && seasonDirection ? (seasonDirection > 0 ? 'forward' : 'backward') : undefined} style={settled || fillViewport ? undefined : { minHeight: held }}>
+        <div key={listKey} ref={scroller as RefObject<HTMLDivElement>} className="td-scroll td-scroll--table" data-season-transition={enter} style={settled || fillViewport ? undefined : { minHeight: held }}>
           <EpisodeTable items={items} marks={marked} onMark={(key, how) => mark(key, how)} onMarkAll={markAll}
             progress={progress} eyebrow={(e) => episodeEyebrow(series.title, season, e)} play={play} monitorOf={monitorOf} adminEntries={adminEntries} searching={searches.searching} activityOf={activityOf}
             quality={quality} segments={season.number > 0 ? foundSegments(segmentData.data) : undefined}
             onSegments={setSegmentsOf} onMonitor={monitoring.series ? (e, on) => void toggleMonitor(e.season_number, [e.number], on) : undefined} onSearch={searches.run} onDelete={deleteOf} onDetails={(key) => { if (!phone) return setDetails(key); const e = items.find((i) => episodeKey(i) === key); if (e) setSheet(e) }} />
         </div>
       ) : (
-      <ul key={listKey} ref={scroller as RefObject<HTMLUListElement>} className="td-scroll" data-season-transition={settled && seasonDirection ? (seasonDirection > 0 ? 'forward' : 'backward') : undefined} style={settled || fillViewport ? undefined : { minHeight: held }}
+      <ul key={listKey} ref={scroller as RefObject<HTMLUListElement>} className="td-scroll" data-season-transition={enter} style={settled || fillViewport ? undefined : { minHeight: held }}
         onMouseDownCapture={(event) => {
           const key = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-ep]')?.dataset.ep : undefined
           if (event.shiftKey) event.preventDefault() // no text range between the rows
@@ -411,7 +428,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
       </ul>
       )}
       {table && <SeasonSteps seasons={seasons} current={season.number} onStep={chooseSeason} />}
-      {phone && sheetEp && <EpisodeSheet ep={sheetEp} season={season} adminEntries={adminEntries(sheetEp)} onDelete={deleteOf(sheetEp)} links={(full) => episodeLinks(series, sheetEp, full)} progress={isOwned(sheetEp) ? progress.get(sheetEp.id) : undefined} eyebrow={episodeEyebrow(series.title, season, sheetEp)} play={play} onClose={() => setSheet(undefined)}
+      {phone && sheetEp && <EpisodeSheet ep={sheetEp} season={season} enter={typeof sheet !== 'string'} adminEntries={adminEntries(sheetEp)} onDelete={deleteOf(sheetEp)} links={(full) => episodeLinks(series, sheetEp, full)} progress={isOwned(sheetEp) ? progress.get(sheetEp.id) : undefined} eyebrow={episodeEyebrow(series.title, season, sheetEp)} play={play} onClose={() => setSheet(undefined)}
         acq={activityOf(sheetEp)} admin={admin} actions={acqActions} onChoose={searches.choose(sheetEp)}
         rememberReturn={isOwned(sheetEp) ? () => { returningEpisode = { seriesId: series.id, season: season.number, episodeId: sheetEp.id } } : undefined} />}
       {!phone && details && items.some((e) => episodeKey(e) === details) && <EpisodeDetails items={items} current={details} onStep={(key) => { setDetails(key); select(key) }} series={series} season={season} progress={progress} play={play}
@@ -426,7 +443,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
       {deleting && (
         <DeleteEpisodeDialog seriesId={series.id} name={`${episodePlace(season, deleting.number)}${deleting.title ? ` · ${deleting.title}` : ''}`}
           fileIds={deleting.files.map((f) => f.id)} monitored={monitoring.wanted(deleting.season_number, deleting.number) && monitoring.on}
-          onClose={() => { setDeleting(undefined); setSheet(undefined) }} />
+          onClose={() => setDeleting(undefined)} onDeleted={() => setSheet(undefined)} />
       )}
       {segmentsOf?.id && mainFile(segmentsOf.files) && (
         <SegmentsDialog series={series} onClose={() => setSegmentsOf(undefined)} episode={{

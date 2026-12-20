@@ -35,7 +35,6 @@ export function More() {
   const groups = adminMoreGroups(navGroups(acquisition), primary, {
     go: (to) => navigate(to),
     preferences: () => void slideTo(appNavigate, '/preferences', 'back'),
-    // As the account menu does: no question first.
     signOut: leave.signOut,
     signingOut: leave.busy,
   })
@@ -45,6 +44,7 @@ export function More() {
         <ProfileCard name={name} line={user ? `@${user.username} · Admin` : 'Admin'} />
         {groups.map((group) => <MoreGroup key={group.label} group={group} />)}
       </MoreScreen>
+      {leave.dialog}
     </div>
   )
 }

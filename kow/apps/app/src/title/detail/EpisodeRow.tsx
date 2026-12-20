@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react'
-import { CheckIcon, DotsIcon, DownloadIcon, InfoIcon, Menu, PlayIcon, RefreshIcon, TrashIcon, WarningIcon, scrollBehavior, type MenuEntry } from '@kow/shared'
+import { WatchedIcon, DotsIcon, DownloadIcon, InfoIcon, Menu, PlayIcon, RefreshIcon, TrashIcon, WarningIcon, scrollBehavior, type MenuEntry } from '@kow/shared'
 import { ReportProblemDialog } from '../ReportProblemDialog'
 import { thumbSrc } from '../titleImages'
 import { isPartial, resumeAt, type Progress } from '../playback'
@@ -28,7 +28,7 @@ export function episodeMenu({ watched, play, playFromStart, toggleWatched, onDet
   return [
     ...(play ? [{ label: play.resume ? 'Resume' : 'Play', icon: <PlayIcon />, onSelect: play.onSelect }] : []),
     ...(!play || play.resume ? [{ label: 'Play from beginning', icon: <RefreshIcon />, onSelect: playFromStart }] : []),
-    { label: setWatchedLabel(watched), icon: <CheckIcon />, onSelect: toggleWatched },
+    { label: setWatchedLabel(watched), icon: <WatchedIcon on={watched} />, onSelect: toggleWatched },
     ...withSeparator(adminEntries),
     ...withSeparator(status),
     'separator',
@@ -104,7 +104,7 @@ export function EpisodeRow({ ep, progress, eyebrow, selected, marked = false, on
               <PlayBtn label={partial ? 'Continue' : 'Play'} progress={progress} onClick={() => playEp(from)} />
               <span className="td-grp">
                 <IconBtn label="Play from beginning" onClick={() => playEp(0)}><RefreshIcon /></IconBtn>
-                <IconBtn label={setWatchedLabel(watched)} pressed={watched} onClick={() => toggleWatched(ep.id, progress, durationMs, ep.series_id)}><CheckIcon /></IconBtn>
+                <IconBtn label={setWatchedLabel(watched)} pressed={watched} onClick={() => toggleWatched(ep.id, progress, durationMs, ep.series_id)}><WatchedIcon on={watched} /></IconBtn>
               </span>
               {status.active && <StatusPill a={status.active} onOpen={status.onStatus} compact />}
               <span className="td-end"><SubtitleMenu choices={subtitleChoices(file)} current={subtitle} onPick={selectSubtitle} /></span>

@@ -2,7 +2,7 @@
 // pill that shows what the room plays.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, usePhone, usePhoneLayout } from '@kow/shared'
+import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, growFrom, usePhone, usePhoneLayout, usePop } from '@kow/shared'
 import { useJoinNotice } from './WatchPartyBridge'
 import { readHeroScale } from '../cardSize'
 import { WatchPartyPanel } from './WatchPartyViews'
@@ -36,6 +36,8 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
   const [host, setHost] = useState<Element | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const glass = useRef<HTMLElement>(null)
+  const { present } = usePop(open, () => glass.current)
   // On a phone the panel is the shared bottom sheet, also in the player (a modal dialog: it draws over the player, and
   // over a player in fullscreen).
   const phoneLayout = usePhoneLayout()
@@ -67,6 +69,9 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
   }, [open, sheet, variant])
+
+  // It grows out of its button, once it is in its place.
+  useLayoutEffect(() => { if (open && panel.current && glass.current && trigger.current) growFrom(glass.current, trigger.current, panel.current.getBoundingClientRect()) }, [open, at])
 
   // The room's header, in the phone drawer and in the player's dropdown: each view hands up its title, Back and Settings
   // (WatchPartyViews, useSheetHead).
@@ -105,9 +110,9 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
   const content = <WatchPartyPanel onClose={close} variant={variant} sheet={sheet} />
   const settings = head.settings && <SettingsButton onClick={head.settings} focus={head.focusSettings} />
   const pop = (
-    <div ref={panel} className="wp-pop" style={at}>
+    <div ref={panel} className="wp-pop" style={at} inert={!open}>
       {roomPop ? (
-        <Glass role="menu" className="wp-glass wp-glass--room" aria-label="Watch Party">
+        <Glass ref={glass} role="menu" className="wp-glass wp-glass--room kow-pop" data-closing={open ? undefined : ''} aria-label="Watch Party">
           <header className="wp-pop-head">
             {head.back
               ? <button type="button" className="icon-btn" aria-label="Back" onClick={head.back}><BackIcon /></button>
@@ -117,18 +122,18 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
           </header>
           <div className="wp-pop-body"><SheetHeadContext.Provider value={setHead}>{content}</SheetHeadContext.Provider></div>
         </Glass>
-      ) : <Glass role="menu" className="wp-glass" aria-label="Watch Party">{content}</Glass>}
+      ) : <Glass ref={glass} role="menu" className="wp-glass kow-pop" data-closing={open ? undefined : ''} aria-label="Watch Party">{content}</Glass>}
     </div>
   )
-  const body = !open ? null : sheet
-    ? (
+  const body = sheet
+    ? open && (
       <Drawer variant="bottom" title={head.title} onClose={close} onEscape={head.back} className="wp-drawer"
         back={head.back ? { label: 'Back', onBack: head.back } : undefined}
         actions={settings}>
         <SheetHeadContext.Provider value={setHead}>{content}</SheetHeadContext.Provider>
       </Drawer>
     )
-    : host && createPortal(pop, host)
+    : present && host && createPortal(pop, host)
 
   if (variant === 'player') {
     // In the player the pill shows member faces in a room, and the round Watch Party icon button otherwise.

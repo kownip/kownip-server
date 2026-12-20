@@ -113,8 +113,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
   body > .wp-pop { width: min(calc(380px * var(--hero-scale, 1)), calc(100vw - 24px)); max-height: min(72vh, calc(560px * var(--hero-scale, 1))); }
   body > .wp-pop > .wp-glass > * { zoom: var(--hero-scale, 1); }
 }
-.wp-glass { max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding: 10px; scrollbar-width: thin; scrollbar-color: var(--control) transparent; animation: wp-open var(--dur-fast) var(--ease-out); --reduced-animation: var(--reduced-fade); }
-@keyframes wp-open { from { opacity: 0; translate: 0 -4px; } }
+.wp-glass { max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding: 10px; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
 /* The player's dropdown in a room is the phone drawer in small: its header (Close or Back, the title in the middle, Settings),
    then the page, which scrolls under it. */
 .wp-glass--room { display: flex; flex-direction: column; padding: 0; overflow: hidden; }

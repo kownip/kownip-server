@@ -14,8 +14,6 @@
   grid-template-columns: 54px minmax(0, 1fr);
   overflow: hidden;
   color: var(--text);
-  animation: pm-pop var(--dur-fast) var(--ease-out); --reduced-animation: var(--reduced-fade);
-  transform-origin: top right;
 }
 /* A phone held upright: the panel spans the window with 8px at each side on the screen (and the safe area). The
    player zooms it by --pl-ui, so its own pixels are the screen pixels divided by the zoom. */
@@ -24,10 +22,6 @@
   left: calc(max(var(--pm-edge), env(safe-area-inset-left, 0px)) / var(--pl-ui, 1));
   width: calc((100vw - max(var(--pm-edge), env(safe-area-inset-left, 0px)) - max(var(--pm-edge), env(safe-area-inset-right, 0px))) / var(--pl-ui, 1));
 }
-.pm-panel[data-drop="up"] { transform-origin: bottom right; animation-name: pm-pop-up; }
-
-@keyframes pm-pop { from { opacity: 0; transform: translateY(-4px); } }
-@keyframes pm-pop-up { from { opacity: 0; transform: translateY(4px); } }
 
 .pm-rail {
   padding: 8px 6px;

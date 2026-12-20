@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { type Library, useUpdateLibrary } from '../api/queries/libraries'
 import { mutationMessage } from '../api/jobActions'
-import { Drawer, FolderIcon, WatchPartyIcon, MetadataIcon, SlidersIcon } from '@kow/shared'
+import { Drawer, DrawerCancel, FolderIcon, WatchPartyIcon, MetadataIcon, SlidersIcon, usePhoneLayout } from '@kow/shared'
 import { ScheduleInput } from '../components/ScheduleInput'
 import { FactList, FactRow, Field, FormGroup, FormNotice, FormSections, ToggleList, ToggleRow, type FormSection } from '../components/ModalForm'
 import { KIND_LABEL, scheduleOf } from './librariesModel'
@@ -12,11 +12,12 @@ interface LibraryEditModalProps {
   onClose: () => void
 }
 
-/** Edit a library in a centred dialog, its settings split into sections (General, Folders, Metadata, Sharing) with a
-    list of them at the left. Only what can be changed is a control; the kind and root path are read-only because moss
+/** Edit a library in a centred dialog (a bottom drawer on a phone), its settings split into sections (General, Folders, Metadata,
+    Sharing) with a list of them at the left (folder tabs on a phone). Only what can be changed is a control; the kind and root path are read-only because moss
     fixes them at creation. Save closes the dialog (the save hook shows a toast). Removing a library is a row-menu
     action, never an edit. */
 export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
+  const phone = usePhoneLayout()
   const update = useUpdateLibrary()
   const formId = useId()
   const generalId = `${formId}-general`
@@ -70,7 +71,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
     {
       id: generalId,
       title: 'General',
-      icon: <SlidersIcon />,
+      icon: SlidersIcon,
       invalid: !!nameError || !scheduleOk,
       content: (
         <FormGroup title="General" lead="The library's name and when kownip scans it for new files." columns={1}>
@@ -98,7 +99,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
     {
       id: foldersId,
       title: 'Folders',
-      icon: <FolderIcon />,
+      icon: FolderIcon,
       count: 1,
       content: (
         <FormGroup
@@ -116,7 +117,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
     {
       id: metadataId,
       title: 'Metadata',
-      icon: <MetadataIcon />,
+      icon: MetadataIcon,
       content: (
         <FormGroup title="Metadata" lead="How titles in this library are matched and described." columns={1}>
           <ToggleList>
@@ -133,7 +134,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
     {
       id: sharingId,
       title: 'Sharing',
-      icon: <WatchPartyIcon />,
+      icon: WatchPartyIcon,
       content: (
         <FormGroup title="Sharing" lead="Who else can watch titles from this library." columns={1}>
           <ToggleList>
@@ -152,7 +153,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
   const footer = (
     <>
       {error && <FormNotice tone="negative">{error}</FormNotice>}
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={update.isPending}>{update.isPending ? 'Saving…' : 'Save changes'}</button>
     </>
   )
@@ -162,7 +163,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
       title="Edit library"
       description={<>Configure how “{library.name}” is scanned and matched.</>}
       onClose={onClose}
-      variant="modal"
+      variant={phone ? 'bottom' : 'modal'}
       className="library-edit-modal"
       footer={footer}
     >

@@ -9,7 +9,7 @@ import { seriesEpisodesKeys, titleKeys } from '../../queries/titles'
 import { StopMonitoring } from '../StopMonitoring'
 import { refusalText } from '../titleAdmin'
 
-export function DeleteEpisodeDialog({ seriesId, name, fileIds, monitored, onClose }: {
+export function DeleteEpisodeDialog({ seriesId, name, fileIds, monitored, onClose, onDeleted }: {
   seriesId: string
   /** "S1 E4 · The Threat": the episode in the title and the toast. */
   name: string
@@ -17,6 +17,8 @@ export function DeleteEpisodeDialog({ seriesId, name, fileIds, monitored, onClos
   /** Search wants the episode: after the delete it is missing, so the dialog offers to stop monitoring it. */
   monitored: boolean
   onClose: () => void
+  /** The file is gone: what showed the episode closes too. Not called on Cancel. */
+  onDeleted?: () => void
 }) {
   const client = useQueryClient()
   const toast = useToast()
@@ -40,6 +42,7 @@ export function DeleteEpisodeDialog({ seriesId, name, fileIds, monitored, onClos
       }
       toast(`Deleted ${name}`)
       onClose()
+      onDeleted?.()
     } catch (err) {
       setRefusal(refusalText(err, "Couldn't delete the episode"))
     } finally {

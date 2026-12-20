@@ -1,18 +1,27 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref, type RefObject, type UIEvent } from 'react'
+import { createContext, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject, type UIEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { BackIcon, CloseIcon } from '../icons'
 import { ModalLayer, useOverlayRoot } from './ModalLayer'
 import { useScrollLock } from '../hooks/useScrollLock'
 import { afterTransition } from '../motion/afterTransition'
 import { swallowNextClick } from '../gesture/swallowNextClick'
+import { sheetMotion } from './sheetMotion'
 import './Drawer.css'
 
 /** How far (px) a finger may move on the backdrop and still count as a tap. */
 const TAP_SLOP = 6
 
+const CloseDrawer = createContext<() => void>(() => undefined)
+/** The Cancel of a form in a `Drawer`: it closes the drawer as its X does, so a bottom sheet slides out. Put it in the drawer's `footer`. */
+export function DrawerCancel({ children = 'Cancel' }: { children?: ReactNode }) {
+  return <button className="btn" type="button" onClick={useContext(CloseDrawer)}>{children}</button>
+}
+
 interface DrawerProps {
   title: string
   onClose: () => void
+  /** Asked before the panel goes: false keeps it (the caller asks about unsaved changes first). */
+  canClose?: () => boolean
   children: ReactNode
   className?: string
   /** "side" (the default) is a panel on the right; "modal" is a wide panel in the middle of the window; "bottom" is a
@@ -41,6 +50,11 @@ interface DrawerProps {
   head?: 'row' | 'float'
   /** False: the sheet is in place at once, with no slide in (a picture that grows into it supplies the motion). */
   enter?: boolean
+  /** Bottom sheet. False: a press on the X, the backdrop or Escape calls `onClose` at once, and the caller supplies the motion (a title
+      that shrinks back into its card). Otherwise the sheet slides out first. */
+  exit?: boolean
+  /** Bottom sheet. Called once it has come in and stands in its place. */
+  onEntered?: () => void
   /** The panel and its backdrop fade in, and fade out before `onClose` is called. Only for a caller whose `onClose`
       always closes: one that refuses (it asks about unsaved changes) would leave the panel invisible. */
   fade?: boolean
@@ -51,11 +65,19 @@ interface DrawerProps {
 /** A glass panel on the right, or with `variant="modal"` a wide one in the middle. It is a native modal dialog: the page
     behind is inert and focus stays inside. Escape and the backdrop close it; focus goes in on open and back to whatever
     opened it on close. */
-export function Drawer({ title, onClose: onClosed, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', enter = true, fade = false, bodyRef }: DrawerProps) {
+export function Drawer({ title, onClose: onClosed, canClose, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', enter = true, exit = true, onEntered, fade = false, bodyRef }: DrawerProps) {
   const panel = useRef<HTMLDivElement>(null)
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const [leaving, setLeaving] = useState(false)
-  const onClose = fade ? () => setLeaving(true) : onClosed
+  const bottom = variant === 'bottom'
+  const root = useOverlayRoot()
+  const sheet = useSheet(panel, onClosed, canClose, bottom, root, enter, onEntered)
+  const onClose = () => {
+    if (canClose?.() === false) return
+    if (fade) setLeaving(true)
+    else if (bottom && exit) sheet.leave()
+    else onClosed()
+  }
   const closed = useRef(onClosed)
   useEffect(() => { closed.current = onClosed })
   useEffect(() => {
@@ -64,8 +86,6 @@ export function Drawer({ title, onClose: onClosed, children, className, variant 
   const titleId = useId()
   const descId = useId()
   const sub = description && variant !== 'bottom' ? <p id={descId} className="drawer-sub">{description}</p> : null
-  const root = useOverlayRoot()
-  useSheetDrag(panel, onClose, variant === 'bottom')
   // The page behind a bottom sheet or a modal does not scroll while it is open (nested ones count).
   useScrollLock(variant !== 'side')
   // A hairline under the title row once the body scrolls.
@@ -73,6 +93,7 @@ export function Drawer({ title, onClose: onClosed, children, className, variant 
   const onBodyScroll = (event: UIEvent<HTMLDivElement>) => head.current?.toggleAttribute('data-scrolled', event.currentTarget.scrollTop > 0)
 
   return createPortal(
+    <CloseDrawer value={onClose}>
     <ModalLayer
       className={`drawer-layer${fade ? ' drawer-fade' : ''}${leaving ? ' drawer-leaving' : ''}`}
       labelledBy={titleId}
@@ -134,7 +155,8 @@ export function Drawer({ title, onClose: onClosed, children, className, variant 
         <div ref={bodyRef} className="drawer-body" onScroll={onBodyScroll}>{children}</div>
         {footer && <footer className="drawer-foot">{footer}</footer>}
       </div>
-    </ModalLayer>,
+    </ModalLayer>
+    </CloseDrawer>,
     root,
   )
 }
@@ -159,44 +181,64 @@ export function sheetTakesDrag(fromGrab: boolean, bodyTop: number, dy: number): 
   return fromGrab || (bodyTop <= 0 && dy > 0)
 }
 
-/** The bottom sheet's drag. The sheet follows the finger down (an upward pull is damped); a release past 30% of its height
-    or on a fast flick slides it out and closes it, otherwise it springs back. Under reduced motion it does not slide out: it closes
-    at once. */
-function useSheetDrag(panel: RefObject<HTMLDivElement | null>, onClose: () => void, on: boolean) {
-  const close = useRef(onClose)
-  useEffect(() => { close.current = onClose })
-  useEffect(() => {
+/** How a pull upwards gives: the sheet follows a quarter of it. */
+const damped = (dy: number) => (dy > 0 ? dy : dy / 4)
+
+/** The bottom sheet's movement: it comes in, follows a finger down (an upward pull is damped), and slides out. A release past 30% of its
+    height or on a fast flick slides it out at the finger's speed and closes it, otherwise it springs back. A finger can take it in the
+    middle of a movement. Under reduced motion it does not slide. `leave` is the way out for the X, the backdrop and Escape. */
+function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, canClose: (() => boolean) | undefined, on: boolean, root: HTMLElement, enter: boolean, onEntered?: () => void): { leave: () => void } {
+  const latest = useRef({ onClose, canClose })
+  useEffect(() => { latest.current = { onClose, canClose } })
+  const out = useRef<() => void>(undefined)
+  const comeIn = useEffectEvent(() => enter)
+  const entered = useEffectEvent(() => onEntered?.())
+  useLayoutEffect(() => {
     const el = panel.current
     if (!el || !on) return
-    let start: { y: number; grab: boolean; top: number } | null = null
+    const sheet = sheetMotion(el, el.parentElement?.querySelector<HTMLElement>(':scope > .drawer-backdrop') ?? null)
+    let live = true
+    if (comeIn()) void sheet.enter().then(() => { if (live) entered() }, () => undefined)
+    let start: { y: number; grab: boolean; top: number; from: number } | null = null
     let taking: boolean | null = null
     let last = { y: 0, t: 0 }
     let v = 0
+    let leaving = false
     let cancelSwallow = () => {}
-    let cancelClose = () => {}
+    let cancelLeave = () => {}
     const body = () => el.querySelector<HTMLElement>('.drawer-body')
-    const set = (dy: number | null) => {
-      if (dy === null) { el.style.removeProperty('--sheet-drag'); el.removeAttribute('data-dragging'); return }
-      el.setAttribute('data-dragging', '')
-      el.style.setProperty('--sheet-drag', `${dy > 0 ? dy : dy / 4}px`)
+    const percent = (px: number) => (px / (el.offsetHeight || 1)) * 100
+    const leave = (speed = 0) => {
+      if (leaving) return
+      leaving = true
+      el.setAttribute('data-closing', '')
+      cancelLeave = sheet.leave(speed, () => latest.current.onClose())
     }
+    out.current = () => leave()
     const begin = (y: number, target: EventTarget | null, t: number) => {
-      start = { y, grab: target instanceof Element && !!target.closest('.drawer-grab, .drawer-head, [data-drawer-grab]'), top: body()?.scrollTop ?? 0 }
+      if (leaving) return
+      start = { y, grab: target instanceof Element && !!target.closest('.drawer-grab, .drawer-head, [data-drawer-grab]'), top: body()?.scrollTop ?? 0, from: 0 }
       taking = null
       last = { y, t }
       v = 0
     }
     const move = (y: number, t: number): boolean => {
       if (!start) return false
-      const dy = y - start.y
       if (taking === null) {
+        const dy = y - start.y
         if (Math.abs(dy) < SHEET_SLOP) return false
         taking = sheetTakesDrag(start.grab, Math.min(start.top, body()?.scrollTop ?? 0), dy)
+        if (taking) {
+          // From here, so the sheet does not jump by the slop.
+          start.y = y
+          start.from = sheet.hold()
+          el.setAttribute('data-dragging', '')
+        }
       }
       if (!taking) return false
       if (t > last.t) v = 0.8 * ((y - last.y) / (t - last.t)) + 0.2 * v
       last = { y, t }
-      set(dy)
+      sheet.put(start.from + percent(damped(y - start.y)))
       return true
     }
     const end = (y: number, t: number, cancelled = false) => {
@@ -206,13 +248,12 @@ function useSheetDrag(panel: RefObject<HTMLDivElement | null>, onClose: () => vo
       taking = null
       if (!s || !took) return
       cancelSwallow = swallowNextClick(el)
-      const dy = y - s.y
-      const still = t - last.t > 80
-      if (cancelled || !sheetCloses(dy, el.offsetHeight, still ? 0 : v)) { set(null); return }
       el.removeAttribute('data-dragging')
-      el.setAttribute('data-closing', '')
-      cancelClose()
-      cancelClose = afterTransition(el, 'transform', () => close.current())
+      const still = t - last.t > 80
+      const speed = still ? 0 : v
+      const dy = y - s.y + (s.from / 100) * el.offsetHeight
+      if (cancelled || !sheetCloses(dy, el.offsetHeight, speed) || latest.current.canClose?.() === false) sheet.settle(percent(speed * 1000))
+      else leave(percent(speed * 1000))
     }
     // Touch: native listeners, so a drag the sheet takes can stop the body from scrolling (preventDefault).
     const touchStart = (e: TouchEvent) => { if (e.touches.length === 1) begin(e.touches[0]!.clientY, e.target, e.timeStamp); else start = null }
@@ -244,7 +285,11 @@ function useSheetDrag(panel: RefObject<HTMLDivElement | null>, onClose: () => vo
       el.removeEventListener('pointerup', up)
       el.removeEventListener('pointercancel', up)
       cancelSwallow()
-      cancelClose()
+      cancelLeave()
+      live = false
+      out.current = undefined
     }
-  }, [panel, on])
+    // A sheet that opens together with the one under it moves from the page into that one's dialog, and React then makes a new panel.
+  }, [panel, on, root])
+  return { leave: () => out.current?.() }
 }

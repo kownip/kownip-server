@@ -1111,7 +1111,8 @@ They all show the chosen item in the same way:
 
 - **Each item has its own glass.** It is a `::before` under the icon and label (`isolation: isolate` on the item,
   `z-index: -1` on the glass). In `Tabs` it is the tab's own background, in `LineTabs` a line under the tab, in
-  `Swatches` a ring. Nothing measures the items, and no glass moves from one item to another.
+  `Swatches` a ring. Nothing measures the items, and no glass moves from one item to another. The exception is a `Segmented`
+  with icons (the list and table switch): one glass jumps between its items (MOTION.md).
 - **Two slide:** the line of `LineTabs` and the open tab of a phone folder (`FolderTabs`) go to the new choice on the `travel`
   spring (MOTION.md). At rest the line is still the tab's own, placed by CSS; only the slide measures. It also slides when the
   tab opens another page that draws the bar again (`SectionNav`). There the bar stays on the screen
@@ -1165,6 +1166,9 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
   dialog with sections is the layout's own: 8px from a title to its line, 24px between fields, 40px between groups; a
   section adds no margin. A `FormRow` with `stacked` (label above) fits in a group and gets the same field box;
   `wide` spans every column.
+- Forms with sections on a phone: the dialog is a bottom sheet (`variant={phone ? 'bottom' : 'modal'}`) and `FormSections` is a folder
+  (`FolderTabs`) with one tab per section, marked when a field in it is wrong. Edit library, Add user, the download client, the rule presets and
+  the downloader settings have it. Their Cancel is `DrawerCancel`, so the sheet slides out.
 - Drawers and confirmations: `Drawer` (`variant="modal"` makes it a wide centred dialog; `description` is a line under the `h1` title; `footer` pins buttons under the body; `back` puts a back arrow before the title in place of the close button). Admin forms use the centred dialog, not the side drawer, on the Requests, Downloads and Libraries (Edit library) pages, The Edit library dialog (`LibraryEditModal.tsx`) is a `FormSections` form like silo's: General (name, scan schedule), Folders (kind and root folder, read-only), Metadata and Sharing. Each tab has an icon, and Folders shows its count; a name or schedule error opens General. `ConfirmDialog` (page- or drawer-level; `tone="danger"` for a destructive confirm).
 - Changes that need a recent sign-in: moss answers 403 `recent_sign_in_required` and writes nothing. In admin, make
   the mutation with `useGuardedMutation` (`admin/api/recentSignIn.tsx`), not `useMutation`. It shows the shared
@@ -1356,7 +1360,7 @@ change. The admin portal keeps its own frame.
 - **The account button** opens More over the page, from the right. On a page under More (`more/*`, `preferences/*`,
   `admin/*`) More is the way back, so that page slides out to the right instead.
 - **More** (`#/more`, phone only; wider screens go to Home): a profile card, then the preference pages, System (admins),
-  Watch Party (opens `#/watch-party`), and Sign out last in the danger colour. The list, rows and card are the shared
+  Watch Party (opens `#/watch-party`), and Sign out last in the danger colour. Sign out asks first everywhere (`useSignOut` gives the `dialog`). The list, rows and card are the shared
   `MoreScreen`, `ProfileCard` and `MoreGroup` (`packages/shared/src/components/MoreList.tsx`). The admin portal's More
   uses them too.
 - **Home hero** (`home/PhoneHero.tsx`): as tall as the smaller of 66% of the screen and 1.6 times its width, under
@@ -1455,6 +1459,8 @@ change. The admin portal keeps its own frame.
   (`webkitEnterFullscreen`), which shows the stream's WebVTT track while kow's own subtitle layer is hidden (no reload).
 - On a touch screen a tap on the player's picture shows or hides its controls; it does not play or pause.
 - On a phone or touch tablet the keyboard help button is not drawn.
+- **Continue watching on a phone**: a card of an episode brings in one drawer, the episode's. The title's drawer is put under it, unseen
+  (`title/askedEpisode.ts`). A swipe down closes the episode, and a second one closes the title. A card of a movie opens the title's drawer.
 - **Search page**: no List/Cards switch (always the list, the saved choice stays for wide screens), compact rows, and
   Advanced as a gear at the end of the heading row that opens a bottom sheet (a dot while a filter is set).
 - **Admin portal at phone width**: the header is the shared `PhoneTopBar` (`packages/shared/src/shell/PhoneTopBar.tsx`,

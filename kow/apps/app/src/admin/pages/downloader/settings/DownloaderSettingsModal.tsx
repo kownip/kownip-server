@@ -1,6 +1,6 @@
 import './Settings.css'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { CastIcon, ConfirmDialog, DownloadIcon, Drawer, NameTagIcon, ServerIcon, SlidersIcon } from '@kow/shared'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { CastIcon, ConfirmDialog, DownloadIcon, Drawer, NameTagIcon, ServerIcon, SlidersIcon, usePhoneLayout, type IconProps } from '@kow/shared'
 import type { Downloader, UsenetAccountState } from '../../../api/queries/downloader'
 import { FormSections, type FormSection } from '../../../components/ModalForm'
 import '../../../components/AcquisitionForms.css'
@@ -12,8 +12,8 @@ import { RoutingSection } from './RoutingSection'
 import { SectionContext } from './SectionFooter'
 import { StreamingSection } from './StreamingSection'
 
-const ICONS: Record<SectionId, ReactNode> = {
-  general: <SlidersIcon />, accounts: <ServerIcon />, downloads: <DownloadIcon />, streaming: <CastIcon />, routing: <NameTagIcon />,
+const ICONS: Record<SectionId, ComponentType<IconProps>> = {
+  general: SlidersIcon, accounts: ServerIcon, downloads: DownloadIcon, streaming: CastIcon, routing: NameTagIcon,
 }
 
 /** The settings of one downloader: a centred dialog with a rail of its own, with the sections its kind and mode have.
@@ -28,6 +28,7 @@ export function DownloaderSettingsModal({ client, live, section, account, onSect
   onAccount: (id: string | null) => void
   onClose: () => void
 }) {
+  const phone = usePhoneLayout()
   const [footer, setFooter] = useState<HTMLElement | null>(null)
   const [dirty, setDirty] = useState<Partial<Record<SectionId, boolean>>>({})
   const [asking, setAsking] = useState(false)
@@ -38,10 +39,12 @@ export function DownloaderSettingsModal({ client, live, section, account, onSect
   // state again, and that changes `dirty`.
   const closing = useRef({ dirty, onClose })
   useEffect(() => { closing.current = { dirty, onClose } })
-  const requestClose = useCallback(() => {
-    if (Object.values(closing.current.dirty).some(Boolean)) setAsking(true)
-    else closing.current.onClose()
+  const canClose = useCallback(() => {
+    const held = Object.values(closing.current.dirty).some(Boolean)
+    if (held) setAsking(true)
+    return !held
   }, [])
+  const requestClose = useCallback(() => { if (canClose()) closing.current.onClose() }, [canClose])
   const reportFor = useCallback((id: SectionId) => (isDirty: boolean) => setDirty((now) => (now[id] === isDirty ? now : { ...now, [id]: isDirty })), [])
 
   const content = (id: SectionId): ReactNode => {
@@ -65,9 +68,10 @@ export function DownloaderSettingsModal({ client, live, section, account, onSect
     <Drawer
       title={`${client.name} settings`}
       description={kindBesideName(client)}
-      variant="modal"
+      variant={phone ? 'bottom' : 'modal'}
       className="acq-form-modal dlr-settings"
-      onClose={requestClose}
+      onClose={onClose}
+      canClose={canClose}
       footer={<div ref={setFooter} className="dlr-set-footer" />}
     >
       <FormSections label="Sections" sections={sections} value={panelId(shown)} onChange={(id) => onSection(sectionOf(id))} />

@@ -12,7 +12,7 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
-import { CheckIcon, CloseIcon, QualityIcon, SearchIcon, Switch, useOverlayRoot } from '@kow/shared'
+import { CheckIcon, CloseIcon, QualityIcon, SearchIcon, Switch, growFrom, useOverlayRoot, usePop } from '@kow/shared'
 import './PlaybackMenu.css'
 
 export type PlaybackTab = 'quality' | 'audio' | 'subtitles' | 'other'
@@ -70,6 +70,7 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
   const wrap = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const { present } = usePop(open, () => panel.current)
   const searchInput = useRef<HTMLInputElement>(null)
   const id = useId()
   const overlayRoot = useOverlayRoot()
@@ -132,7 +133,9 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
     // The player zooms the menu with its controls (PlayerHost.css): its size on the screen is the zoomed one, and the
     // browser zooms the left and top that are set on it as well, so they are given in its own unzoomed pixels.
     const zoom = Number.parseFloat(getComputedStyle(menu).zoom) || 1
-    const { width, height } = menu.getBoundingClientRect()
+    // Not its box on the screen: that one is smaller while the panel grows.
+    const width = menu.offsetWidth * zoom
+    const height = menu.offsetHeight * zoom
     const gap = 8
     const margin = 8
     const viewport = document.documentElement.clientWidth || window.innerWidth
@@ -148,6 +151,7 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
     menu.style.left = spans ? '' : `${Math.round(left / zoom)}px`
     menu.style.top = `${Math.round(top / zoom)}px`
     menu.dataset.drop = drop
+    growFrom(menu, leader, { left: spans ? margin : left, top }, zoom)
   }, [])
 
   useLayoutEffect(() => {
@@ -221,13 +225,14 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
       >
         <QualityIcon />
       </button>
-      {open && createPortal(
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- dialog intercepts Escape and stops player shortcut propagation
+      {present && createPortal(
         <div
           ref={panel}
           id={id}
-          className="kow-glass kow-glass--menu pm-panel"
-          role="dialog"
+          className="kow-glass kow-glass--menu kow-pop pm-panel"
+          role={open ? 'dialog' : undefined}
+          data-closing={open ? undefined : ''}
+          inert={!open}
           aria-label="Playback settings"
           data-material="menu"
           popover={HAS_POPOVER ? 'manual' : undefined}

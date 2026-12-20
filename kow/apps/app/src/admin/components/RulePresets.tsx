@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Checkbox, ChoiceList, Collapse, Drawer, ErrorPanel, FoldToggle, Segmented, SkeletonBar, TextInput } from '@kow/shared'
+import { Checkbox, ChoiceList, Collapse, Drawer, DrawerCancel, ErrorPanel, FoldToggle, Segmented, SkeletonBar, TextInput, usePhoneLayout } from '@kow/shared'
 import { FormNotice, FormSections } from './ModalForm'
 import { Change, FormatItem, FormatPick, Notes, stateText } from './RuleTransfer'
 import { useAcquisitionDefaults, useQualities } from '../api/queries/qualities'
@@ -27,6 +27,7 @@ const startDraft = (preset: RulePresetReading): Draft => ({ of: preset, picks: s
     scores. The second step is the review of an import (RuleTransfer) with the guide's groups of formats to take or leave.
     Both steps are one dialog. */
 export function PresetsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (message: string) => void }) {
+  const phone = usePhoneLayout()
   const presets = useRulePresets()
   const [kind, setKind] = useState<RulePresetKind>('movies')
   const [picked, setPicked] = useState<string>()
@@ -75,7 +76,7 @@ export function PresetsDialog({ onClose, onSaved }: { onClose: () => void; onSav
     <Drawer
       title={open ? `Add “${open.name}”` : 'Presets'}
       onClose={onClose}
-      variant="modal"
+      variant={phone ? 'bottom' : 'modal'}
       className="rule-transfer rule-presets"
       bodyRef={body}
       back={open ? { label: 'Back to the presets', onBack: back } : undefined}
@@ -83,7 +84,7 @@ export function PresetsDialog({ onClose, onSaved }: { onClose: () => void; onSav
         <>
           {error && <FormNotice tone="negative">{error}</FormNotice>}
           {presets.data && <span className="drawer-foot-start guide-source">{sourceText(presets.data.source)}</span>}
-          <button className="btn" type="button" onClick={onClose}>Cancel</button>
+          <DrawerCancel />
           {open
             ? <button className="btn primary" type="button" disabled={!request || save.isPending || waits || !request.profiles[0]?.name} onClick={store}>
                 {save.isPending ? 'Saving…' : request ? presetSaveLabel(request) : 'Add profile'}

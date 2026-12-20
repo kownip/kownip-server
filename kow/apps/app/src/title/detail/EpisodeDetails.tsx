@@ -1,5 +1,5 @@
 import { type CSSProperties } from 'react'
-import { CheckIcon, ChevronIcon, DotsIcon, Drawer, HeroActions, HeroButton, HeroMenu, DownloadIcon, PlayIcon, RefreshIcon, useAcquisition, type MenuEntry } from '@kow/shared'
+import { WatchedIcon, ChevronIcon, DotsIcon, Drawer, HeroActions, HeroButton, HeroMenu, DownloadIcon, PlayIcon, RefreshIcon, useAcquisition, type MenuEntry } from '@kow/shared'
 import { heroSrc } from '../titleImages'
 import { usePosterTint } from '../posterTint'
 import { clock, isPartial, resumeAt, type Progress } from '../playback'
@@ -76,7 +76,7 @@ export function EpisodeDetails({ items, current, onStep, series, season, progres
                   <PlayIcon filled />{partial ? 'Resume' : 'Play'}{partial && p && <span className="td-left">{left(p)}</span>}
                 </HeroButton>
               )}
-              <HeroButton aria-pressed={watched} onClick={toggle}><CheckIcon />{setWatchedLabel(watched)}</HeroButton>
+              <HeroButton aria-pressed={watched} onClick={toggle}><WatchedIcon on={watched} /><span data-state-text>{setWatchedLabel(watched)}</span></HeroButton>
               {more.length > 0 && <HeroMenu label="More for this episode" items={more}><DotsIcon /></HeroMenu>}
             </HeroActions>
           ) : forAdmin.length > 0 && (

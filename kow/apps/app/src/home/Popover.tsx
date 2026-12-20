@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { growFrom, usePop } from '@kow/shared'
 
 interface PopoverProps {
   /** Renders the trigger; call `toggle` from its click. */
@@ -34,17 +35,22 @@ function floatBeside(panel: HTMLElement, wrap: HTMLElement) {
   const zoom = wrap.currentCSSZoom ?? 1
   panel.style.zoom = String(zoom)
   const at = wrap.getBoundingClientRect()
-  const { width, height } = panel.getBoundingClientRect()
+  // Not its box on the screen: that one is smaller while the panel grows.
+  const width = panel.offsetWidth * zoom
+  const height = panel.offsetHeight * zoom
   const inside = (start: number, size: number, window: number) => Math.max(FLOAT_GAP, Math.min(start, window - size - FLOAT_GAP))
   const right = document.documentElement.clientWidth || window.innerWidth
   const below = at.bottom + FLOAT_GAP
   const above = at.top - FLOAT_GAP - height
   const fitsBelow = below + height <= window.innerHeight - FLOAT_GAP
   const fitsAbove = above >= FLOAT_GAP
-  const top = !fitsBelow && fitsAbove ? above : below
+  const top = inside(!fitsBelow && fitsAbove ? above : below, height, window.innerHeight)
   const side = at.right + FLOAT_GAP + width <= right - FLOAT_GAP ? at.right + FLOAT_GAP : at.left - FLOAT_GAP - width
-  panel.style.left = `${inside(fitsBelow || fitsAbove ? at.left : side, width, right) / zoom}px`
-  panel.style.top = `${inside(top, height, window.innerHeight) / zoom}px`
+  const left = inside(fitsBelow || fitsAbove ? at.left : side, width, right)
+  panel.style.left = `${left / zoom}px`
+  panel.style.top = `${top / zoom}px`
+  const glass = panel.firstElementChild
+  if (glass instanceof HTMLElement) growFrom(glass, wrap, { left, top }, zoom)
 }
 
 /** A trigger and the panel under it. It closes on a click outside or Escape; the panel is whatever
@@ -57,6 +63,8 @@ export function Popover({ trigger, children, align = 'start', anchor = 'trigger'
   const dismiss = useEffectEvent(() => setOpen(false)) // for the effects below, which must not re-subscribe on every render
   const wrap = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  // A floating panel grows out of its trigger and goes back to it: its glass has the class `kow-pop`.
+  const { present } = usePop(open && floats, () => panel.current?.firstElementChild)
 
   useLayoutEffect(() => {
     const el = panel.current
@@ -86,8 +94,8 @@ export function Popover({ trigger, children, align = 'start', anchor = 'trigger'
     }
   }, [open, floats])
 
-  const body = open && (
-    <div ref={panel} className={`hm-pop-panel hm-pop-panel--${anchor === 'trigger' ? align : anchor}`} style={panelStyle} {...(floats && { role: 'dialog', 'aria-label': label, tabIndex: -1 })}>{children(() => setOpen(false))}</div>
+  const body = (open || present) && (
+    <div ref={panel} className={`hm-pop-panel hm-pop-panel--${anchor === 'trigger' ? align : anchor}`} style={panelStyle} {...(floats && { role: open ? 'dialog' : undefined, 'aria-label': label, tabIndex: -1, inert: !open, 'data-closing': open ? undefined : '' })}>{children(() => setOpen(false))}</div>
   )
   return (
     <div className="hm-pop" ref={wrap} onBlur={(event) => {
