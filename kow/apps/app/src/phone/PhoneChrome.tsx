@@ -2,7 +2,7 @@
 // buttons at the right) and the bottom tab bar (Home, Library, Calendar while it is on, and Watch Party while it is on and placed in the bottom bar). More opens from the avatar in the top bar. Home, a title, More and the Shell pages (Library, Search, Preferences) all use it.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { BrowseIcon, CalendarIcon, HomeIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, scrollBehavior } from '@kow/shared'
+import { BrowseIcon, CalendarIcon, HomeIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, useTabLens, scrollBehavior } from '@kow/shared'
 import { useCalendarEnabled } from '../calendar/settings'
 import { useWatchPartyEnabled, useWatchPartyPlace } from '../watch-party/enabled'
 import { useArrival } from '../useArrival'
@@ -51,7 +51,7 @@ function scrollToTop() {
 }
 
 /** The bottom tab bar: Home, Library, and Calendar and Watch Party while they are on. It is the settings pages' phone tab bar (the Shell's side rail CSS): a floating
-    rounded bar in which the current tab has a glass. */
+    rounded bar in which the current tab has a glass. The glass goes to the tab that is tapped, and follows a finger as a lens (`useTabLens`). */
 export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
@@ -65,6 +65,8 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
   const tabs = [...TABS, ...(calendarOn ? [CALENDAR_TAB] : []), ...(watchPartyOn ? [WATCH_PARTY_TAB] : [])]
 
   const nav = useRef<HTMLElement>(null)
+  const lens = useRef<HTMLDivElement>(null)
+  useTabLens(nav, lens)
   usePressSpring(nav, (el) => el.dataset.to, 'a[data-to]')
 
   // The mini player and the toasts read this mark to sit above the strip.
@@ -101,6 +103,7 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
             </li>
           ))}
         </ul>
+        <div ref={lens} className="rail-lens" aria-hidden="true" inert />
       </nav>
     </div>
   )

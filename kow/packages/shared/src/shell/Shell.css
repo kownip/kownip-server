@@ -129,6 +129,31 @@
   .side-rail-list .tip, .app[data-side-rail="open"] .side-rail-list .tip { display: none; }
 }
 
+/* The lens of the phone bar (useTabLens.ts): the glass of the current tab while it moves. It is empty and not drawn at rest. `--lift` (0 to 1)
+   says how far it is out of the bar: at 0 it looks as the tab's own glass does. It holds a copy of the bar, larger and in the accent, and
+   the bar has a hole in its place, so it enlarges what is under it. */
+.rail-lens { display: none; }
+@media (max-width: 860px) {
+  .side-rail[data-lens="moving"] .rail-lens { display: block; position: absolute; z-index: 1; top: 0; left: 0; overflow: hidden; border-radius: 27px; pointer-events: none; box-shadow: 0 calc(var(--lift) * 8px) calc(var(--lift) * 22px) calc(var(--lift) * -4px) rgba(0, 0, 0, calc(var(--lift) * 0.6)); } /* material-allow: the lens over the bar, not a material role */
+  /* The tab's own glass, which gets clearer as it lifts, and over the copy the bright rim that a thick piece of glass has. */
+  .rail-lens::before, .rail-lens::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+  .rail-lens::before { border: 1px solid var(--mat-control-edge); background: var(--mat-chrome-live, rgba(255, 255, 255, 0.16)) var(--mat-chrome-solid, var(--mat-side-rail-fallback)); box-shadow: inset 0 1px 0 var(--mat-control-edge); opacity: calc(1 - var(--lift) * 0.55); }
+  .rail-lens::after { opacity: var(--lift); box-shadow: inset 0 0 0 0.75px rgba(255, 255, 255, 0.34), inset 1.5px 2px 3px -1px rgba(255, 255, 255, 0.62), inset -1.5px -2px 3px -1px rgba(255, 255, 255, 0.4), inset 0 0 9px rgba(255, 255, 255, 0.14); }
+  .rail-lens > .side-rail-list { position: absolute; top: 0; left: 0; flex: none; }
+  :is(.app, .ph-rail) .side-rail .rail-lens .side-rail-list a { color: var(--accent); transition: none; }
+  .rail-lens .side-rail-list a::before { display: none; }
+  .rail-lens .browse-icon-box { fill: currentColor; }
+  .rail-lens .browse-icon-play { display: none; }
+  /* The bar under it: no tab has a glass or the accent of its own while the lens moves, and when it rests the tab's glass is there at once. */
+  .side-rail[data-lens] .side-rail-list a { transition: scale var(--dur-slow) var(--ease-press); }
+  .side-rail[data-lens] .side-rail-list a::before { animation: none; transition: none; }
+  .side-rail[data-lens="moving"] > .side-rail-list a::before { opacity: 0; }
+  :is(.app, .ph-rail) .side-rail[data-lens="moving"] > .side-rail-list a[aria-current="page"] { color: var(--muted); }
+  .side-rail[data-lens="moving"] > .side-rail-list a[aria-current="page"] .browse-icon-box { fill: none; }
+  .side-rail[data-lens="moving"] > .side-rail-list a[aria-current="page"] .browse-icon-play { display: revert; }
+}
+@media (max-width: 480px) { .side-rail[data-lens="moving"] .rail-lens { border-radius: 24px; } }
+
 /* Scrolling down fades the tab bar out with the header; scrolling up brings both back. It stays while
    one of its tabs has focus. Hidden, it cannot be tapped. */
 @media (max-width: 860px) {

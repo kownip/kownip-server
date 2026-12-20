@@ -8,6 +8,7 @@ import { MoreIcon } from '../icons/MoreIcon'
 import { usePressSpring } from '../motion/press'
 import { reducedMotion, scrollBehavior } from '../motion/reducedMotion'
 import { slideTo, switchTab } from './slide'
+import { useTabLens } from './useTabLens'
 import { type ShellItem, type ShellProps, visibleRailLinks } from './railTypes'
 
 /** The link that has the glass (Shell.css): a page in a destination's own list, not the destination itself, which keeps only its colour.
@@ -81,6 +82,8 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
   const collapsed = fold.visit === visit ? fold.set : new Set<string>()
 
   const nav = useRef<HTMLElement>(null)
+  const lens = useRef<HTMLDivElement>(null)
+  useTabLens(nav, lens, phone)
   usePressSpring(nav, (el) => el.dataset.to, 'a[data-to]')
   const destinations = useRef({ groups, exit })
   useLayoutEffect(() => { destinations.current = { groups, exit } }, [groups, exit])
@@ -329,6 +332,7 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
           </li>
         )}
       </ul>
+      <div ref={lens} className="rail-lens" aria-hidden="true" inert />
       {/* Desktop only: collapses the side rail to icons or expands it again. The phone's bar has no wide state. */}
       <button
         type="button"
