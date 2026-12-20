@@ -27,21 +27,41 @@
 .qb-empty { align-self: center; flex: none; color: var(--muted); font-size: var(--fs-sm); }
 .qb-divider { flex: none; align-self: stretch; width: 1px; margin: 4px 2px; background: var(--surface-line); }
 
-/* The room's own view (the phone drawer and page, the player's dropdown): whole cards only, no fade, and the row stops on a card's edge.
+/* The room's own view in the player's dropdown: whole cards only, no fade, and the row stops on a card's edge.
    A card is a tile, the picture over the text, two to a row (three where it is wide). Its width is a share of the row and not a
    container unit: the dropdown sits inside the player's own zoom, which --cq-fix does not correct. */
-.wp-home .qb { --qb-n: 2; }
-.wp-home .qb-h { margin-right: auto; }
-.wp-home .qb-row { padding-right: 0; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; -webkit-mask-image: none; mask-image: none; }
-.wp-home .qb-row > li:not(.qb-empty, .qb-divider) { flex: none; width: calc((100% - (var(--qb-n) - 1) * var(--qb-gap)) / var(--qb-n)); scroll-snap-align: start; }
+.wp-home[data-place="menu"] .qb { --qb-n: 2; }
+.wp-home[data-place="menu"] .qb-h { margin-right: auto; }
+.wp-home[data-place="menu"] .qb-row { padding-right: 0; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; -webkit-mask-image: none; mask-image: none; }
+.wp-home[data-place="menu"] .qb-row > li:not(.qb-empty, .qb-divider) { flex: none; width: calc((100% - (var(--qb-n) - 1) * var(--qb-gap)) / var(--qb-n)); scroll-snap-align: start; }
 /* A card with a menu sits in the Menu's own wrapper: the wrapper takes the tile's width and height, and the card fills it. */
-.wp-home .qb-item > .menu-wrap { display: flex; flex: 1; min-width: 0; }
-.wp-home .qb-item .qb-card { width: 100%; }
-.wp-home .qb-card { flex-direction: column; align-items: stretch; gap: 8px; height: auto; padding: 6px 6px 10px; }
-.wp-home .qb-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; }
-.wp-home .qb-text { align-content: start; padding: 0 4px; }
-.wp-home .qb-divider { display: none; }
-@container (min-width: 640px) { .wp-home .qb-row { --qb-n: 3; } }
+.wp-home[data-place="menu"] .qb-item > .menu-wrap { display: flex; flex: 1; min-width: 0; }
+.wp-home[data-place="menu"] .qb-item .qb-card { width: 100%; }
+.wp-home[data-place="menu"] .qb-card { flex-direction: column; align-items: stretch; gap: 8px; height: auto; padding: 6px 6px 10px; }
+.wp-home[data-place="menu"] .qb-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.wp-home[data-place="menu"] .qb-text { align-content: start; padding: 0 4px; }
+.wp-home[data-place="menu"] .qb-divider { display: none; }
+@container (min-width: 640px) { .wp-home[data-place="menu"] .qb-row { --qb-n: 3; } }
+/* The phone: one low row of small cards, so the people keep the page. The title and one line under it: the state of what plays, or
+   the episode. The reason for a suggestion shows only where there is no episode line; its card is dimmer already. */
+.qb[data-compact] { --qb-gap: 8px; --qb-fade: 32px; gap: 4px; }
+.qb[data-compact] .qb-h { margin-right: auto; }
+.qb[data-compact] .qb-card { position: relative; width: 184px; height: 48px; gap: 8px; padding: 6px 10px 6px 6px; overflow: hidden; }
+.qb[data-compact] .qb-thumb { width: 64px; height: 36px; }
+.qb[data-compact] .qb-text { grid-template-columns: auto minmax(0, 1fr); column-gap: 4px; }
+.qb[data-compact] .qb-title { order: -1; grid-column: 1 / -1; font-size: var(--fs-xs); font-weight: 600; }
+.qb[data-compact] .qb-sub { font-size: var(--fs-2xs); }
+.qb[data-compact] .qb-mark { overflow: hidden; max-width: 90px; text-overflow: ellipsis; white-space: nowrap; }
+.qb[data-compact] [data-now] .qb-mark, .qb[data-compact] [data-now].qb-card .qb-mark { color: var(--accent); }
+.qb[data-compact] .qb-mark[data-none], .qb[data-compact] .qb-mark[data-dim]:has(~ .qb-sub) { display: none; }
+.qb[data-compact] .wp-progress { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; border-radius: 0; }
+.qb[data-compact] .qb-card[data-join] { width: 264px; cursor: pointer; }
+.qb[data-compact] [data-join] .qb-text { flex: 1; }
+.btn.qb-join { flex: none; height: 30px; padding: 0 14px; font-size: var(--fs-xs); }
+/* A tap on any part of the card is a tap on Join. A press must not move the button, or the cover would shrink to it. */
+.qb-join::after { content: ''; position: absolute; inset: 0; }
+.btn.qb-join:active { transform: none; }
+
 /* The arrows in the head are for a mouse, which has no sideways scroll. */
 .qb-steps { display: none; }
 .qb-steps .icon-btn { width: 28px; height: 28px; margin: 0; }

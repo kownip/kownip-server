@@ -99,16 +99,16 @@ test('non-host mobile settings pages hide host-only sections and fields', async 
   expect(screen.queryByRole('button', { name: /^Who Can Join:/ })).toBeNull()
 })
 
-test('the phone page: Settings beside the name, what plays, the members with Invite, then the queue; Leave Room is in the settings', async () => {
+test('the phone page: Settings beside the name, the members with Invite, then the queue with what plays first; Leave Room is in the settings', async () => {
   const watchParty = makeWatchParty({ room: makeRoom({ name: 'Treble' }), memberId: 'u1:d1', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })], send: vi.fn() })
   mountPage('/watch-party', watchParty)
   const parts = [
     screen.getByRole('heading', { level: 1, name: 'Treble' }),
     screen.getByRole('button', { name: 'Settings' }),
-    screen.getByRole('button', { name: 'Open player' }),
     screen.getByRole('list', { name: 'Members' }),
     screen.getByRole('button', { name: 'Invite' }),
     screen.getByRole('region', { name: 'Queue' }),
+    screen.getByRole('button', { name: /^Open player/ }),
   ]
   for (let i = 1; i < parts.length; i++) expect(parts[i - 1]!.compareDocumentPosition(parts[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Leave|End room/ })).toBeNull()

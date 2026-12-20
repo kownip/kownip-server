@@ -1238,12 +1238,13 @@ its code in place), takes a code, and says "Start a room from a title's page." O
 The dropdown (the player's button on a wide window) is the drawer in small: its own header (`.wp-pop-head`: Close or Back on the left,
 the room's name in the middle, Settings on the right) and a body that scrolls under it. From the top: the members on a panel, then the
 "+ Invite" chip centred under it (not in the panel); what plays; the room clock; the queue at the foot.
-- *What plays.* A Now Playing card shows what the room plays (with Join while a title waits for this person), or, with no title, the
+- *What plays.* On a phone it is the first card of the queue: its state, the episode and a line for how much has played. A tap opens the player.
+  While a title waits for this person the card is wider and holds Join, and a tap anywhere on it joins. The dropdown shows a Now Playing card in its place. With no title, the
   note "No title yet" and who stopped the video, centred in the free space (the dropdown has no free space: it shows only "<name> stopped
   the video"). Over the player, while the player already shows the room's title, there is no Now Playing card: the person is watching
-  it. The queue then starts with that title as its first card, "Now playing" (`QueueBar` `now`). The phone's Watch Party page
-  (`place="page"`) puts the Now Playing card first, above the members.
-- *The queue.* Whole cards, never cut: tiles (the picture over the text), two to a row, three where the row is 640px wide or more. The row
+  it. The queue then starts with that title as its first card, "Now playing" (`QueueBar` `now`).
+- *The queue.* On a phone (`compact`): one row of small cards, 48px high, the title over one line; the next card shows cut under a fade. In the
+  dropdown: whole cards, never cut: tiles (the picture over the text), two to a row, three where the row is 640px wide or more. The row
   stops on a card's edge (`scroll-snap`), has no fade, and shows its scrollbar (`--control`) only while it scrolls (`useScrollMark`).
   With a mouse, two arrows in the queue's head move the row when there is more than fits. A card with a menu (the host's own cards)
   sits in the Menu's wrapper, so the CSS gives that wrapper the tile's size (`.menu-wrap` in `QueueBar.css`).
@@ -1279,7 +1280,7 @@ code, the name, Joining) and Playback (the playback rules, Waiting) for the host
 Debug) for everyone. A member gets no setting they cannot change: they see Device alone, with no tabs. Leave Room
 stays at the rail's foot. The Watch Party page's setting labels and headers are Title Case ("Who Can Join", "Room
 Settings", "Queue"), not uppercase: an exception to the sentence case rule in `TOKENS.md`. **The queue** is a slim horizontal bar (`desk/QueueBar.tsx`) under the screen on the wide page, and at the foot of the room view
-(drawer, dropdown and phone page, where its cards are whole tiles: see the widget section above). On the wide page the cards share the row's width so that part of one more card
+(drawer, dropdown and phone page: see the widget section above). On the wide page the cards share the row's width so that part of one more card
 shows past the last whole one, and the row fades out at its right edge: both say it scrolls, so the scrollbar stays hidden until the row scrolls (then it shows in `--control`). The title that plays comes first, marked "Now playing" (the room view's own Now Playing card, or the player behind it, shows it there). Then queued titles (the first marked "Next"), a divider, then up to five dimmer suggestions with a reason
 ("Next episode", "Continue watching", "Pick for you"...); "Nothing queued." when empty. The host's card menu: Play now, Move earlier,
 Move later, Remove; a member removes only their own. A suggestion adds to the queue (host, or the room's "anyone" rule) or asks the
@@ -1445,8 +1446,8 @@ change. The admin portal keeps its own frame.
   with no scroll. Admin lists and the client's Home and Library use it (the admin keeps its wide-screen looks through
   the `empty`, `live-none` and `acq-empty` classes).
 - **Watch Party** (`#/watch-party`): the page form of the Watch Party drawer, from the same parts (`views/RoomHome.tsx`,
-  `SettingsList`). In a room: the room's name with Settings at the right end of its row, what plays, the members with the
-  "+ Invite" chip centred under their panel, then the queue at the foot (whole tiles, two to a row). Invite and Room Settings (a list, a page for each section, then Leave Room) are pages of their own.
+  `SettingsList`). In a room: the room's name with Settings at the right end of its row, the members with the
+  "+ Invite" chip centred under their panel, then the queue at the foot (one row of small cards, what plays first). Invite and Room Settings (a list, a page for each section, then Leave Room) are pages of their own.
 - **Player at phone width**: the Watch Party button opens the same bottom sheet as elsewhere, over the player. The cast
   button (AirPlay on Safari, else Cast) sits at the top right on the row of Back and the title, only when a screen is
   found, and shows and hides with the other controls; the bottom row does not have it. Full screen uses the element

@@ -388,7 +388,7 @@ test('phone drawer over the player that shows the room title: no Now Playing car
   open()
   const sheet = await screen.findByRole('dialog', { name: 'Movie night' })
   expect(sheet.querySelector('.wp-now')).toBeNull()
-  expect(within(within(sheet).getByRole('region', { name: 'Queue' })).getByText('Now playing')).toBeTruthy()
+  expect(within(within(sheet).getByRole('region', { name: 'Queue' })).getAllByRole('listitem')[0]).toHaveAttribute('data-now')
 })
 
 const phoneWidth = () => vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
@@ -404,14 +404,14 @@ async function openSheet(watchParty: WatchParty, variant: 'header' | 'player' = 
 const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 const key = (name: string) => fireEvent.keyDown(document.activeElement!, { key: name })
 
-test('phone drawer: the members, the Invite chip, what plays, then the queue; Settings is in the header and Leave is not here', async () => {
+test('phone drawer: the members, the Invite chip, then the queue with what plays first; Settings is in the header and Leave is not here', async () => {
   const { sheet } = await openSheet(inRoom(), 'header')
   const parts = [
     within(sheet).getByRole('button', { name: 'Settings' }),
     within(sheet).getByRole('list', { name: 'Members' }),
     within(sheet).getByRole('button', { name: 'Invite' }),
-    await within(sheet).findByRole('button', { name: 'Open player' }),
     within(sheet).getByRole('region', { name: 'Queue' }),
+    await within(sheet).findByRole('button', { name: /^Open player/ }),
   ]
   for (let i = 1; i < parts.length; i++) expect(before(parts[i - 1]!, parts[i]!)).toBe(true)
   expect(within(sheet).queryByRole('button', { name: /Leave|End/ })).toBeNull()
@@ -423,13 +423,13 @@ test('phone drawer: with no title the note says so, and who stopped the video', 
   expect(within(sheet).getByText('Sam stopped the video')).toBeTruthy()
 })
 
-test('phone drawer: a title that waits for this person has a Join button under its card', async () => {
+test('phone drawer: a title that waits for this person has Join in its card', async () => {
   phoneWidth()
   api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref } })
   const notice = { notice: { item: 'm1', title: 'Dune', by: 'Sam' }, join: vi.fn() }
   mount(<NoticeContext.Provider value={notice}><WatchPartyWidget variant="player" /></NoticeContext.Provider>, { watchParty: inRoom() })
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Join' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Join/ }))
   expect(notice.join).toHaveBeenCalled()
   expect(screen.queryByRole('dialog')).toBeNull()
 })

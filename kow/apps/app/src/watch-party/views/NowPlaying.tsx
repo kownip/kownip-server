@@ -28,16 +28,26 @@ export function IconAct({ label, onClick, tone, disabled, children, ref }: { lab
   return <button ref={ref} type="button" className="icon-btn wp-act" data-tone={tone} aria-label={label} title={label} disabled={disabled} onClick={onClick}>{children}</button>
 }
 
-export function NowPlaying({ onOpen }: { onOpen?: () => void }) {
+/** What the room's title does now: the word for its state, the place in it and its length (seconds; 0 = not known). */
+export function useNowState() {
   const watchParty = useWatchParty()!
   const room = watchParty.room!
   const title = useRoomTitle()
   const now = useServerNow()
-  const parts = title.parts
   const at = positionNow(room, now)
   const length = title.info?.durationMs ? title.info.durationMs / 1000 : 0
-  const shown = length ? Math.min(at, length) : at
   const word = !watchParty.connected ? 'Reconnecting…' : room.phase === 'waiting' ? stateLine(room, watchParty.members, now) : PHASE_WORD[room.phase]
+  return { title, word, length, shown: length ? Math.min(at, length) : at }
+}
+
+/** How much of the title has played, as a line. */
+export function Progress({ shown, length }: { shown: number; length: number }) {
+  return <span className="wp-progress" aria-hidden="true"><i style={{ width: `${length ? (shown / length) * 100 : 0}%` }} /></span>
+}
+
+export function NowPlaying({ onOpen }: { onOpen?: () => void }) {
+  const { title, word, length, shown } = useNowState()
+  const parts = title.parts
   const line = parts?.season !== undefined ? [`S${parts.season}`, `E${parts.episode}`, parts.episodeTitle].filter(Boolean).join(' · ') : null
   return (
     // The whole card opens the player; the icon button is the way in for the keyboard.
@@ -50,7 +60,7 @@ export function NowPlaying({ onOpen }: { onOpen?: () => void }) {
       </div>
       {onOpen && <IconAct label="Open player" onClick={() => onOpen()}><OpenPlayerIcon /></IconAct>}
       <div className="wp-now-bar">
-        <span className="wp-progress" aria-hidden="true"><i style={{ width: `${length ? (shown / length) * 100 : 0}%` }} /></span>
+        <Progress shown={shown} length={length} />
         <span className="wp-now-times"><span>{stamp(shown)}</span>{length > 0 && <span>{stamp(Math.max(0, length - shown))} left</span>}</span>
       </div>
     </div>
