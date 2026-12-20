@@ -6,7 +6,7 @@ import jsxA11y from 'eslint-plugin-jsx-a11y'
 import kow from './eslint/rules.js'
 
 const sharedBarrel = {
-  group: ['@kow/shared/*', '!@kow/shared/styles.css', '**/packages/shared/**', '**/shared/src/**'],
+  group: ['@kow/shared/*', '!@kow/shared/styles.css', '!@kow/shared/controls.css', '**/packages/shared/**', '**/shared/src/**'],
   message: 'Import from the @kow/shared barrel, not from a file under it.',
 }
 

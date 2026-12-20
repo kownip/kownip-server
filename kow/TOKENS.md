@@ -736,6 +736,8 @@ DataTable with the `dl-table` class:
 
 - `--admin-page-w` (1560px): the widest an admin page's body grows (all admin pages, `SystemShell.css`), centred on a
   wide screen. It was `--data-page-w`, for Insights only.
+- `styles/controls.css` loads before every component (first import of `main.tsx`), so one class is enough for a component to size
+  its own button. On a phone a button stays at least `--control-height` high.
 - `.btn.ghost` (`styles/controls.css`): a text button with no line at rest and `--muted` ink, `--text` and the
   `--raised` wash on hover. It sits beside an outlined `.btn` for the quieter action (Reset beside Refresh).
 - `LineTabs` (`admin/components/LineTabs.tsx`): text tabs at `--fs-md` on a `--surface-line` hairline, `--muted` ink,

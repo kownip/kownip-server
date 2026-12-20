@@ -1,3 +1,5 @@
+// The shared controls come before every component, so a component's own size for a button wins. Keep this import first.
+import '@kow/shared/controls.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { animateHistory, ErrorBoundary, installInputModality, installKeyboardInset, installLook, installScheme, installSheen, loadConfig } from '@kow/shared'
