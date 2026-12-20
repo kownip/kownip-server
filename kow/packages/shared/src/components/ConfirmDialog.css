@@ -2,7 +2,7 @@
    over a scrim, used page-level (over the whole viewport) and drawer-level (inside a panel). The
    destructive confirm button keeps its own red fill; a non-destructive one takes the shared primary
    button. Its heavier glass, chrome radius and blur are the accepted change MATERIALS.md describes. */
-.confirm-layer { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 20px; }
+.confirm-layer { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); /* never wider than the window */ place-items: center; padding: 20px; }
 /* A page-level confirmation (a bulk remove with no drawer open) portals to the body and covers the
    viewport, above the header and any side rails. */
 .confirm-layer.page { position: fixed; z-index: 60; overflow-y: auto; scroll-padding-block: 20px; overscroll-behavior: contain; }
@@ -14,7 +14,7 @@
 /* Like the preview: the sheet material lightened and more see-through, so it sits on the page instead of cutting a hole in it. */
 .confirm[data-material="sheet"] { --mat-sheet-fill: var(--glass-stage); --mat-sheet-base: var(--glass-stage-base); }
 .confirm:focus { outline: 0; }
-.confirm h2 { margin: 0 0 16px; font-size: var(--fs-lg); line-height: 26px; font-weight: 600; letter-spacing: -0.01em; }
+.confirm h2 { margin: 0 0 16px; font-size: var(--fs-lg); line-height: 26px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; /* the name of a release has no spaces */ }
 .confirm-body { color: var(--muted); font-size: var(--fs-md); overflow-wrap: anywhere; }
 .confirm-body p { margin: 0; }
 .confirm-names { list-style: none; display: grid; gap: 6px; max-height: 232px; overflow-y: auto; margin: 0 0 16px; padding: 0; }

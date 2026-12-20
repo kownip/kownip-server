@@ -31,8 +31,8 @@ export function sheetMotion(panel: HTMLElement, backdrop: HTMLElement | null) {
       return place
     },
     put,
-    /** Goes back to its place. */
-    settle: (speed = 0) => { go(0, speed, 0.05) },
+    /** Goes back to its place. Settles when it stands there, and fails when something stops it. */
+    settle: async (speed = 0) => { await go(0, speed, 0.05)?.finished },
     /** Goes out below the screen, then calls `done` (at once when nothing moves). Returns a cancel function. */
     leave: (speed: number, done: () => void) => {
       const move = go(100, speed, 1)

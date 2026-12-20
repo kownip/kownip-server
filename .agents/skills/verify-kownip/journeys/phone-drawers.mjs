@@ -142,6 +142,14 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
   await expect(page.getByRole('alertdialog', { name: 'Sign out?' })).toBeVisible()
   await page.waitForTimeout(400)
   await evidence(page, 'pd-sign-out')
+  // A title with no place to break (a release's name) stays in the window.
+  const edges = await page.evaluate(() => {
+    document.querySelector('.confirm h2').textContent = 'Remove Silo.S01E10.Outside.2160p.ATVP.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX?'
+    const { left, right } = document.querySelector('.confirm').getBoundingClientRect()
+    return [left, innerWidth - right]
+  })
+  expect(edges).toEqual([20, 20])
+  await evidence(page, 'pd-long-name')
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   step('pd-menu: a menu grows out of its button, and goes back faster')
