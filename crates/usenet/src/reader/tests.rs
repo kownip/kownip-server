@@ -5,11 +5,13 @@ use std::io::SeekFrom;
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures_util::FutureExt as _;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    BlockingReader, Budget, Cache, Fault, Filler, Gaps, ReaderOpts, SegmentReader, MIN_HEDGE_DELAY,
+    BlockingReader, Budget, Cache, Fault, Filler, Gaps, ReaderOpts, SegmentReader, Stage,
+    MIN_HEDGE_DELAY,
 };
 use crate::layout::Layout;
 use crate::nntp::Client;
@@ -549,10 +551,18 @@ async fn a_reader_left_behind_asks_for_no_more_and_holds_no_room() {
             SegmentReader::new(Arc::clone(&client), Arc::clone(&layout), opts, budget())
                 .with_cache(Arc::clone(&cache))
         };
-        let (stuck, go_on) = server.hold_article(&corpus.articles[read].message_id);
+        // All that it reads arrives before the next article is held: two requests can reach
+        // the connection in the other order, and then the read would wait behind the held one.
         let mut old = reader();
+        old.set_end((read * ARTICLE) as u64);
         let mut buf = vec![0; read * ARTICLE];
         old.read_exact(&mut buf).await.unwrap();
+        let (stuck, go_on) = server.hold_article(&corpus.articles[read].message_id);
+        old.set_end(corpus.data.len() as u64);
+        assert!(
+            old.read(&mut [0]).now_or_never().is_none(),
+            "nothing is there to read"
+        );
         stuck.await.unwrap();
 
         let window = old.pending.len();
@@ -565,7 +575,11 @@ async fn a_reader_left_behind_asks_for_no_more_and_holds_no_room() {
         let stages: Vec<_> = (old.pending.iter())
             .map(|fetch| fetch.stage.as_ref().map(|stage| stage.borrow().stage))
             .collect();
-        assert!(stages.len() <= DEPTH, "what is sent: {stages:?}");
+        // One that went before the held article is answered, and is no longer on the connection.
+        let answered = (stages.iter().flatten())
+            .filter(|stage| **stage == Stage::Done)
+            .count();
+        assert!(stages.len() <= DEPTH + answered, "what is sent: {stages:?}");
         go_on.send(()).unwrap();
         let mut new = reader();
         let place = 24..36;
@@ -577,7 +591,7 @@ async fn a_reader_left_behind_asks_for_no_more_and_holds_no_room() {
         new.read_exact(&mut buf).await.unwrap();
         let ahead = &corpus.articles[read..read + WINDOW];
         let asked: usize = requests(&server, ahead).iter().sum();
-        assert!(asked <= DEPTH, "{asked} asked for ahead");
+        assert!(asked <= DEPTH + answered, "{asked} asked for ahead");
         assert!(!landed(&cache, ahead), "the cache holds room for it");
 
         let mut buf = vec![0; 2 * ARTICLE];
@@ -595,7 +609,7 @@ async fn a_reader_left_behind_asks_for_no_more_and_holds_no_room() {
 /// is not sent any more.
 #[tokio::test]
 async fn a_fetch_is_given_up_only_before_its_request_is_sent() {
-    use super::{unless_left, Stage, Step};
+    use super::{unless_left, Step};
     use tokio::sync::{watch, Notify};
 
     for (stage, given_up) in [
