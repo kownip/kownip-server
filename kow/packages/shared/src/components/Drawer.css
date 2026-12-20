@@ -23,19 +23,21 @@
 .drawer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 24px 28px; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
 
 /* The pinned button row under the body. */
-.drawer-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: none; padding: 12px 24px; border-top: 1px solid var(--surface-line); }
+.drawer-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-sm); flex: none; padding: 12px 24px; border-top: 1px solid var(--surface-line); }
 .drawer-foot .drawer-foot-start { margin-right: auto; }
 
 /* The modal variant: wide, in the middle of the window, as tall as its content up to the window. */
 .drawer-modal { top: 50%; left: 50%; right: auto; bottom: auto; width: min(var(--modal-w, 1240px), calc(100vw - 2 * var(--drawer-inset))); max-height: calc(100vh - 2 * var(--drawer-inset)); transform: translate(-50%, -50%); animation: modal-in var(--dur-base) var(--ease-out); }
 
-/* The modal panel has more room: wider margins, a header with no line until the body scrolls under it. */
-.drawer-modal .drawer-head { min-height: 72px; padding: 18px 16px 14px 28px; border-bottom-color: transparent; transition: border-color var(--dur-fast) var(--ease-soft); }
+/* The modal panel has more room: a header with no line until the body scrolls under it. The title, the body and the buttons of a
+   modal or a bottom sheet start on one line, --modal-pad from the side (16px on a phone). */
+.drawer-modal, .drawer-bottom { --modal-pad: var(--space-lg); }
+.drawer-modal .drawer-head { min-height: 72px; padding: var(--space-md) var(--space-md) var(--space-md) var(--modal-pad); border-bottom-color: transparent; transition: border-color var(--dur-fast) var(--ease-soft); }
 .drawer-modal .drawer-head[data-scrolled] { border-bottom-color: var(--surface-line); }
 .drawer-modal .drawer-head--back { padding-left: 16px; }
 .drawer-modal .drawer-head .drawer-close { align-self: flex-start; }
-.drawer-modal .drawer-body { padding: 4px 28px 32px; }
-.drawer-modal .drawer-foot { padding: 14px 28px; }
+.drawer-modal .drawer-body { padding: var(--space-sm) var(--modal-pad) var(--space-lg); }
+.drawer-modal .drawer-foot { padding: var(--space-md) var(--modal-pad); }
 
 /* Above the phone layout a panel grows with the window by --hero-scale (the app sets it: cardSize.ts), as every page does.
    The panel's box is not zoomed, so its limits keep to the window (100vw, 100vh): its width grows by the scale, and its
@@ -51,10 +53,10 @@
   /* It fades in: the desktop entry starts from the centring transform, which a phone does not use. */
   .drawer-modal { top: 0; left: 0; transform: none; max-height: none; height: 100%; animation-name: drawer-fade; }
   .drawer[data-material="sheet"] { border-radius: 0; border-width: 0; }
-  .drawer-modal .drawer-head { padding: 12px 8px 10px 20px; }
+  .drawer-modal .drawer-head { padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--modal-pad); }
   .drawer-modal .drawer-head--back { padding-left: 8px; }
-  .drawer-modal .drawer-body { padding: 4px 20px 28px; }
-  .drawer-modal .drawer-foot { padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .drawer-modal .drawer-body { padding: var(--space-sm) var(--modal-pad) var(--space-lg); }
+  .drawer-modal .drawer-foot { padding: var(--space-sm) var(--modal-pad) calc(var(--space-sm) + env(safe-area-inset-bottom, 0px)); }
 }
 
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } }
@@ -92,9 +94,10 @@
 .drawer-head-side { display: flex; align-items: center; justify-content: flex-start; min-width: 0; }
 .drawer-head-end { justify-content: flex-end; }
 .drawer-head-side .icon-btn { width: 40px; height: 40px; margin: 0; }
-.drawer-bottom .drawer-body { padding: 8px var(--gap) calc(20px + env(safe-area-inset-bottom, 0px)); }
+.drawer-bottom .drawer-body { padding: var(--space-sm) var(--modal-pad) calc(var(--space-lg) + env(safe-area-inset-bottom, 0px)); }
+.drawer-bottom .drawer-foot { padding: var(--space-sm) var(--modal-pad); }
 /* With a footer, the footer is last, over the bottom safe area (the sheet's own padding). */
-.drawer-bottom:has(> .drawer-foot) .drawer-body { padding-bottom: 20px; }
+.drawer-bottom:has(> .drawer-foot) .drawer-body { padding-bottom: var(--space-lg); }
 @keyframes sheet-in { from { transform: translateY(100%); } }
 /* The floating head (head="float"): no header row, only a round X over the top left of the content,
    which runs to the sheet's top edge. The whole body drags the sheet down while it is scrolled to the top. */
@@ -115,3 +118,9 @@
 .drawer-float > .drawer-grab i { background: var(--grabber); }
 /* No slide in: something else moves into the sheet (a picture growing into it). */
 .drawer.drawer-bottom[data-enter="none"] { animation: none; --reduced-animation: none; }
+
+/* Room for a thumb: on a phone the buttons at the end of a dialog are as tall as a phone action. */
+@media (max-width: 760px) {
+  .drawer-modal, .drawer-bottom { --modal-pad: var(--space-md); }
+  .drawer-foot .btn { height: var(--phone-action); }
+}

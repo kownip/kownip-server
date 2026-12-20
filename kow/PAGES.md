@@ -1157,7 +1157,7 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
   root path fixed at creation) as the same inset list, a `dl` with the name before each value. Use them in place of a
   read-only input. `path` sets a file path in the monospace font, and it wraps only after a slash. `FormNotice` is a status line (positive, negative, warning); in the footer it
   takes a row above the buttons. `FormBack` is the way back from an editor inside a section to its list. The space in a
-  dialog with sections is the layout's own: 6px from a title to its line, 20px between fields, 32px between groups; a
+  dialog with sections is the layout's own: 8px from a title to its line, 24px between fields, 40px between groups; a
   section adds no margin. A `FormRow` with `stacked` (label above) fits in a group and gets the same field box;
   `wide` spans every column.
 - Drawers and confirmations: `Drawer` (`variant="modal"` makes it a wide centred dialog; `description` is a line under the `h1` title; `footer` pins buttons under the body; `back` puts a back arrow before the title in place of the close button). Admin forms use the centred dialog, not the side drawer, on the Requests, Downloads and Libraries (Edit library) pages, The Edit library dialog (`LibraryEditModal.tsx`) is a `FormSections` form like silo's: General (name, scan schedule), Folders (kind and root folder, read-only), Metadata and Sharing. Each tab has an icon, and Folders shows its count; a name or schedule error opens General. `ConfirmDialog` (page- or drawer-level; `tone="danger"` for a destructive confirm).

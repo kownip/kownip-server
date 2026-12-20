@@ -208,6 +208,7 @@
   --cal-next-w: 340px;       /* the calendar's Up next column, beside the month and the week from a 1500px body */
   --cal-add-h: 720px;        /* the Add shows modal's fixed height (up to the window), so its lists never resize it */
   --space-2xs: 6px;          /* an icon and its label under it */
+  --space-sm: 8px;           /* inside a group: a label, its field and the hint; buttons side by side */
   --space-md: 16px;          /* between stacked blocks: a title line and its button rows */
   --space-lg: 24px;          /* between groups: settings groups, a button row and the text under it */
   --side-rail-w: 80px;            /* collapsed; 268px expanded */
