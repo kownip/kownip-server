@@ -148,3 +148,13 @@ component. If the existing tokens fit, use them.
 Older rules use raw values (`150ms ease`, `cubic-bezier(0.32, 0.72, 0, 1)` and so on). When you
 touch one, swap it for the matching token; don't do a drive-by rewrite of files you aren't
 otherwise changing.
+
+## The glass of the phone's bottom bar
+
+It works as an iOS tab bar (`shell/useTabLens.ts`). A finger that touches the bar calls the glass at once:
+it lifts into a lens, goes to the finger and follows it. It gets longer with its speed, and holds a larger copy of the bar in the accent
+(the bar has a hole in its place). Letting go opens the tab under it. A page that opens draws the bar again, and its lens goes on from there.
+
+At rest there is no lens: the glass is the tab's own `::before`. So it cannot rest beside its icon, and a bar that cannot move it still
+shows the right tab. Only this bar has it. Under reduced motion the glass changes tab with no travel and no growth.
+Tests: `useTabLens.test.tsx`; in the app: `verify-kownip.mjs drive phone-glass-bar`.
