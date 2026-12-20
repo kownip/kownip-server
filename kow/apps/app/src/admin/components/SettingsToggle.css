@@ -4,7 +4,7 @@
    transition. They slide across one after another, top down: each starts a little after the one above and runs at its
    own speed, so they never move as a block. --on is 1 while the settings view is open. */
 /* A little smaller than a stock button: shorter, tighter, with the label and the icon stepped down to match. */
-.settings-toggle { height: calc(var(--control-height) - 4px); padding: 0 12px; gap: 6px; font-size: var(--fs-sm); }
+.settings-toggle { height: calc(var(--control-height) - 4px); padding: 0 14px 0 12px; gap: 6px; font-size: var(--fs-sm); }
 .settings-toggle svg { width: calc(var(--icon) - 3px); height: calc(var(--icon) - 3px); flex: none; stroke-width: 1.2; }
 .settings-toggle .knob { translate: calc(var(--on, 0) * var(--by) * 1px) 0; animation: knob-slide calc(var(--dur-slow) * var(--len)) var(--ease-overshoot) calc(var(--dur-fast) * 0.6 * var(--nth)) both; }
 .settings-toggle .knob-1 { --nth: 0; --len: 1.1; --by: 6; }

@@ -1,5 +1,9 @@
 /* Controls every screen uses: the button and the icon button. */
 .btn { display: inline-flex; align-items: center; gap: 8px; justify-content: center; height: var(--control-height); padding: 0 16px; border-radius: var(--radius-control); color: var(--text); font-weight: 500; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-soft), transform var(--dur-fast) var(--ease-soft); }
+/* An icon sits closer to its end than text does, so that it looks centred in the round end. `:where`: a button with a padding of
+   its own keeps it. CSS does not see bare text, so a label before an icon goes in a <span>; else the icon counts as the first. */
+.btn:where(:has(> svg:first-child)) { padding-left: 12px; }
+.btn:where(:has(> svg:last-child:not(:first-child))) { padding-right: 12px; }
 .btn:not([data-material]) { border: 1px solid var(--control); background: transparent; }
 .btn:not([data-material]):hover { background: var(--raised); }
 .btn[data-material='control']:hover { background-image: linear-gradient(color-mix(in srgb, var(--text) 10%, transparent), color-mix(in srgb, var(--text) 10%, transparent)); }
