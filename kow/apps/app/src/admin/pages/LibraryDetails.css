@@ -36,7 +36,6 @@
 .lib-sheet-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; width: 100%; }
 .lib-sheet-bar .btn { justify-content: center; min-width: 0; white-space: nowrap; }
 .lib-sheet-bar .btn svg { width: var(--icon); height: var(--icon); flex: none; }
-.library-sheet .drawer-foot { padding: 12px var(--gap); }
 .library-sheet .drawer-body { padding-bottom: 12px; }
 .lib-row-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .lib-group > li:has(> .lib-row-btn) { padding-block: 4px; }

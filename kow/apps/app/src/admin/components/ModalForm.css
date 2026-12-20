@@ -1,6 +1,6 @@
 :where(html[data-app="admin"]) {
   /* A form in a centred dialog (ModalForm.tsx). Groups sit apart with a hairline between them; inside a group a
-     label is closer to its field (8px) than fields are to each other (20px), so each pair reads as one. */
+     label is closer to its field (8px) than fields are to each other (24px), so each pair reads as one. */
   .mform { display: grid; }
   .mform-group { display: grid; gap: var(--space-md); min-width: 0; padding: var(--space-lg) 0; border-top: 1px solid var(--surface-line); }
   .mform-group:first-child, .mform-notice + .mform-group { padding-top: var(--space-md); border-top: 0; }
@@ -11,20 +11,20 @@
   .mform-group[data-folded] .mform-title { margin-bottom: calc(-1 * var(--space-md)); }
   .mform-fold { padding-top: 4px; }
   /* The grid asks this box for its width, so a group in a narrow column of a wide dialog gets one column. */
-  .mform-body { display: grid; gap: var(--space-md); min-width: 0; container-type: inline-size; }
-  .mform-lead { margin: -6px 0 0; color: var(--faint); font-size: var(--fs-sm); line-height: 21px; max-width: 60ch; }
+  .mform-body { display: grid; gap: var(--space-lg); min-width: 0; container-type: inline-size; }
+  .mform-lead { margin: calc(var(--space-sm) - var(--space-md)) 0 0; color: var(--faint); font-size: var(--fs-sm); line-height: 21px; max-width: 60ch; }
 
-  .mform-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 16px; align-items: start; }
+  .mform-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg) var(--space-md); align-items: start; }
   @container (min-width: 480px) {
     .mform-grid { grid-template-columns: repeat(var(--mform-cols, 2), minmax(0, 1fr)); }
   }
   .mform-wide { grid-column: 1 / -1; }
 
-  .mform-field { display: grid; gap: 8px; min-width: 0; }
+  .mform-field { display: grid; gap: var(--space-sm); min-width: 0; }
   .mform-field > label, .mform-label { color: var(--text); font-size: var(--fs-sm); font-weight: 500; line-height: 20px; }
   /* A control that names itself (a Segmented radio group) keeps its own width under the label. */
   .mform-field > .kow-segmented { justify-self: start; }
-  .mform-hint { margin-top: -2px; color: var(--faint); font-size: var(--fs-xs); line-height: 18px; }
+  .mform-hint { color: var(--faint); font-size: var(--fs-xs); line-height: 18px; }
   .mform-error { color: var(--pill-negative-ink); font-size: var(--fs-sm); line-height: 20px; }
 
   .mform-field :is(input, select, textarea) { width: 100%; min-width: 0; height: var(--field-h); padding: 0 14px; border: 1px solid var(--control); border-radius: var(--radius-item); background: var(--well); color: var(--text); font: inherit; font-size: var(--fs-md); transition: border-color var(--dur-fast) var(--ease-soft), box-shadow var(--dur-fast) var(--ease-soft); }
@@ -106,14 +106,14 @@
     /* Reduced motion fades `visibility` too. Here the controls of the old section would show over the new one. */
     &[data-reduced-motion] .mform-panel[aria-hidden] * { transition-duration: 0s; }
   }
-  /* The rhythm of a section: 6px from a title to its line of text, 20px to the fields and between them, 32px between
+  /* The rhythm of a section: 8px from a title to its line of text, 24px to the fields and between them, 40px between
      two groups. The space over the first group is the layout's. */
-  .mform-panel .mform-group { gap: 20px; padding: 0; border-top: 0; }
-  .mform-panel .mform-group + .mform-group { margin-top: calc(2 * var(--space-md)); }
-  .mform-panel .mform-notice + .mform-group { margin-top: 20px; }
+  .mform-panel .mform-group { gap: var(--space-lg); padding: 0; border-top: 0; }
+  .mform-panel .mform-group + .mform-group { margin-top: calc(var(--space-lg) + var(--space-md)); }
+  .mform-panel .mform-notice + .mform-group { margin-top: var(--space-lg); }
   .mform-panel .mform-title { font-size: var(--fs-lg); line-height: 26px; letter-spacing: -0.01em; }
-  .mform-panel .mform-body { gap: 20px; }
-  .mform-panel .mform-lead { margin-top: -14px; font-size: var(--fs-md); line-height: 22px; }
+  .mform-panel .mform-body { gap: var(--space-lg); }
+  .mform-panel .mform-lead { margin-top: calc(var(--space-sm) - var(--space-lg)); font-size: var(--fs-md); line-height: 22px; }
 
   /* The way back over a form (FormBack): the chevron's line is on the edge of the fields under it. */
   .mform-back { display: inline-flex; align-items: center; justify-self: start; gap: 4px; margin: 0 0 var(--space-md) -5px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-weight: 500; line-height: 26px; cursor: pointer; transition: color var(--dur-fast) var(--ease-soft); }

@@ -1,16 +1,17 @@
 /* The title's editing dialogs (TitleDialog.tsx): a form-width modal (`wide`: a list-width one), or a bottom sheet. */
 .drawer.tdlg { --modal-w: var(--modal-w-form); }
 .drawer.tdlg.tdlg-wide { --modal-w: var(--modal-w-list); }
-.drawer-bottom.tdlg .drawer-foot { padding: 12px var(--gap); }
 
-/* A form in a title dialog (EditTitleDialog, DeleteTitleDialog, the file editor of ManageFilesDialog): labels above the
+/* Space groups a form: --space-sm between a label, its field and the hint, --space-lg to the next field.
+   A form in a title dialog (EditTitleDialog, DeleteTitleDialog, the file editor of ManageFilesDialog): labels above the
    fields, a hint under the label, the refusal under the field. */
-.tdf { display: flex; flex-direction: column; gap: var(--space-md); }
+.tdf { display: flex; flex-direction: column; gap: var(--space-lg); }
 .tdf-note { color: var(--muted); font-size: var(--fs-sm); }
-.tdf-field { display: grid; gap: 8px; min-width: 0; }
-.tdf-field > label, .tdf-label { color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
+:is(.tdf, .mon) > .kow-switch { align-self: start; height: auto; padding-inline: 0; } /* on the dialog's margin, as the fields are */
+.tdf-field { display: grid; gap: var(--space-sm); min-width: 0; }
+.tdf-field > label, .tdf-label { color: var(--text); font-size: var(--fs-sm); font-weight: 500; line-height: 20px; }
 .tdf-field > .kow-input { width: 100%; height: var(--field-h); }
-.tdf-hint { color: var(--faint); font-size: var(--fs-xs); }
+.tdf-hint { color: var(--faint); font-size: var(--fs-xs); line-height: 18px; }
 .tdf-error { color: var(--pill-negative-ink); font-size: var(--fs-sm); }
 .tdf-error p { margin: 0; }
 .tdf-failed { margin: 4px 0 0; padding-left: 18px; font-size: var(--fs-xs); overflow-wrap: anywhere; }
@@ -30,7 +31,7 @@
 .btn.tdf-suggest-btn { height: 30px; padding: 0 12px; font-size: var(--fs-sm); }
 
 /* Manage files: a well per file, the episode code before the file name, its facts under it. */
-.tdm { display: flex; flex-direction: column; gap: 10px; }
+.tdm { display: flex; flex-direction: column; gap: var(--space-sm); }
 .tdm-all { padding: 0 14px; }
 .tdm-files { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .tdm-file { border-radius: var(--radius-nested); }
@@ -44,8 +45,8 @@
 .tdm-health-facts { color: var(--muted); font-size: var(--fs-xs); }
 .btn.tdm-check-btn { height: 26px; padding: 0 10px; font-size: var(--fs-xs); }
 .tdm-health-note { flex-basis: 100%; margin: 0; color: var(--pill-negative-ink); font-size: var(--fs-xs); }
-.tdm-edit { display: grid; gap: var(--space-md); padding: var(--space-md) 14px; border-top: 1px solid var(--surface-line); }
-.tdm-edit-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.tdm-edit { display: grid; gap: var(--space-lg); padding: var(--space-md) 14px; border-top: 1px solid var(--surface-line); }
+.tdm-edit-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
 
 /* History: a well per event, the event and the episode, the date at the right; the release under them. */
 .tdh { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }

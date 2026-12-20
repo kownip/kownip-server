@@ -10,7 +10,7 @@
 /* A dialog taller than the window scrolls in its layer, so its buttons stay in reach. The scrim stays still. Focus goes to
    the dialog as it opens: the scroll padding keeps the layer's edge above it in view. */
 .confirm-layer.page .confirm-backdrop { position: fixed; }
-.confirm { position: relative; width: min(440px, 100%); padding: 28px; }
+.confirm { position: relative; width: min(440px, 100%); padding: var(--space-lg); }
 /* Like the preview: the sheet material lightened and more see-through, so it sits on the page instead of cutting a hole in it. */
 .confirm[data-material="sheet"] { --mat-sheet-fill: var(--glass-stage); --mat-sheet-base: var(--glass-stage-base); }
 .confirm:focus { outline: 0; }
@@ -19,13 +19,13 @@
 .confirm-body p { margin: 0; }
 .confirm-names { list-style: none; display: grid; gap: 6px; max-height: 232px; overflow-y: auto; margin: 0 0 16px; padding: 0; }
 .confirm-names li { padding: 10px 14px; border-radius: var(--radius-nested); background: var(--well); color: var(--text); font-size: var(--fs-md); line-height: 20px; overflow-wrap: anywhere; }
-.confirm-error { margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-item); background: var(--pill-negative-bg); color: var(--pill-negative-ink); font-size: var(--fs-sm); }
+.confirm-error { margin-top: var(--space-md); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-item); background: var(--pill-negative-bg); color: var(--pill-negative-ink); font-size: var(--fs-sm); }
 .confirm-error p { margin: 0 0 4px; font-weight: 500; }
 .confirm-error ul { list-style: none; margin: 0; padding: 0; }
 .confirm-error li { overflow-wrap: anywhere; }
-.confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-sm); margin-top: var(--space-lg); }
 /* Extra actions (Copy, Download) sit on the left; on a narrow screen they take their own row. */
-.confirm-extra { display: flex; flex-wrap: wrap; gap: 10px; margin-right: auto; }
+.confirm-extra { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-right: auto; }
 /* Three or more buttons do not fit one phone row: they stack, full width, the confirm first, then the extras, then
    Cancel last. A dialog with only Cancel and the confirm keeps its row. */
 @media (max-width: 520px) {
@@ -39,7 +39,7 @@
 .confirm.wide .confirm-body { min-height: 0; overflow-y: auto; }
 .confirm-option { display: grid; gap: 6px; margin-top: 16px; color: var(--text); }
 .confirm-option .field-hint { color: var(--faint); font-size: var(--fs-sm); padding-left: 28px; }
-.confirm-warning { display: grid; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-item); background: var(--pill-negative-bg); color: var(--pill-negative-ink); font-size: var(--fs-sm); }
+.confirm-warning { display: grid; gap: var(--space-sm); margin-top: var(--space-md); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-item); background: var(--pill-negative-bg); color: var(--pill-negative-ink); font-size: var(--fs-sm); }
 .confirm-warning p:first-child { font-weight: 500; }
 
 /* Above the phone layout the dialog grows with the window by --hero-scale, as every page does: its width by the scale,
@@ -48,4 +48,9 @@
   .confirm { width: min(calc(440px * var(--hero-scale, 1)), 100%); }
   .confirm.wide { width: min(calc(720px * var(--hero-scale, 1)), 100%); }
   .confirm > * { zoom: var(--hero-scale, 1); }
+}
+
+/* Room for a thumb, as in a Drawer's footer. */
+@media (max-width: 760px) {
+  .confirm-actions .btn { height: var(--phone-action); }
 }

@@ -625,6 +625,16 @@ A `.btn` has 16px at an end with text and 12px at an end with an icon (a direct 
 round end. `controls.css` finds the end itself. Put a label that comes before an icon in a `<span>`, because CSS does not see bare
 text. A button that sets its own padding keeps it: make the icon's end 2px to 4px smaller there too.
 
+## Space in a dialog
+
+Every modal, bottom sheet and confirmation uses one scale: `--space-sm` (8px), `--space-md` (16px), `--space-lg` (24px).
+
+- **Inside a group: 8px.** A label, its field and its hint; rows of one list; buttons side by side.
+- **Between groups: 24px.** One field with its label and hint is a group. Two sections of a form have a hairline or 40px.
+- **One margin.** The title, the body and the buttons start `--modal-pad` from the side: 24px, and 16px on a phone. A box in the
+  dialog has the same padding on every side.
+- **Room for a thumb.** On a phone the buttons at the end are `--phone-action` (44px) tall.
+
 ## Not yet done
 
 - Icon set: one set, not chosen.
