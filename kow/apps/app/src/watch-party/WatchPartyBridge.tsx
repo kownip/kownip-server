@@ -2,7 +2,7 @@
 // does not. A member's page enters the room by itself (WatchPartyRoot), so there is no "member, not entered" state.
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CloseIcon, WatchPartyIcon, usePhone } from '@kow/shared'
+import { CloseIcon, WatchPartyIcon, usePhoneLayout } from '@kow/shared'
 import { useOpenItem, useRawPlay } from '../player/context'
 import { WATCH_PARTY_KEYS, currentWatchPartyRoom, useCurrentWatchPartyRoom } from '../queries/watchParty'
 import { findMe, hostOf, isHostLike, sameId, shortTitle, titleParts } from './roster'
@@ -115,7 +115,7 @@ export function WatchPartyBridge({ children }: { children?: ReactNode }) {
   const item = room?.item_id != null ? String(room.item_id) : null
   const hostLike = !!room && !!watchParty && isHostLike(room, findMe(watchParty.members, watchParty.memberId))
   const ownPlay = !!room && !!watchParty && sameId(room.changed_by, watchParty.memberId)
-  const phone = usePhone()
+  const phone = usePhoneLayout()
   // Who started the current title, when it started while this page was in the room.
   const [started, setStarted] = useState<JoinNotice | null>(null)
   // A title this page opens by itself: no Join until the player shows it (else the pill offers Join for a moment).

@@ -1,0 +1,31 @@
+// The Watch Party page on a phone: no Now Playing card. What plays is the first card of a low queue, Join is in that card while the host
+// waits for this person, and a tap anywhere on the card goes to the player.
+// Needs a live room in the copy of the data. Run: node <skill>/bin/verify-kownip.mjs drive party-queue-phone
+export default async function partyQueuePhone({ open, app, expect, step, evidence }) {
+  const page = await open('admin', { phone: true })
+  const invite = page.locator('.wp-mob-notice')
+  await page.addLocatorHandler(invite, () => invite.getByRole('button').filter({ hasNotText: 'Join' }).first().click())
+  await page.goto(app('/watch-party'))
+  const queue = page.getByRole('region', { name: 'Queue' })
+  await expect(queue).toBeVisible()
+  await page.waitForTimeout(1500)
+  step('pq-row: what plays comes first, in a low row')
+  await expect(page.locator('.wp-now')).toHaveCount(0)
+  await expect(queue.locator('li').first()).toHaveAttribute('data-now', /.*/)
+  expect((await queue.locator('.qb-card').first().boundingBox()).height).toBeLessThanOrEqual(48)
+  expect((await queue.boundingBox()).height).toBeLessThanOrEqual(100)
+  await evidence(page, 'pq-row')
+  await queue.locator('.qb-row').evaluate((el) => { el.scrollLeft = 300 })
+  await page.waitForTimeout(400)
+  await evidence(page, 'pq-scrolled')
+  step('pq-open: a tap on the first card goes to the player')
+  await queue.locator('.qb-row').evaluate((el) => { el.scrollLeft = 0 })
+  await queue.locator('[data-now]').click({ position: { x: 20, y: 20 } })
+  await expect(page.locator('.pl-root, .player, video').first()).toBeAttached()
+  await page.waitForTimeout(1500)
+  await evidence(page, 'pq-open')
+  step('pq-back: after joining, the card is small and has no Join')
+  await page.goto(app('/watch-party'))
+  await page.waitForTimeout(1500)
+  await evidence(page, 'pq-back')
+}

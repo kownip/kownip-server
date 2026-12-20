@@ -9,6 +9,7 @@ import { addMode, findMe, noTitle, sameId } from '../roster'
 import { noteAsked } from '../roomPlay'
 import { Still } from '../roomTitle'
 import { useWatchParty } from '../useWatchParty'
+import { Progress, useNowState } from '../views/NowPlaying'
 import './QueueBar.css'
 
 export const REASON_LABEL: Record<SuggestReason, string> = {
@@ -28,12 +29,24 @@ function CardFace({ id, mark, dim }: { id: string | number; mark?: string; dim?:
     <>
       <Still srcs={card?.srcs} className="qb-thumb" />
       <span className="qb-text">
-        <span className="qb-mark" data-dim={dim || undefined}>{mark ?? ' '}</span>
+        <span className="qb-mark" data-dim={dim || undefined} data-none={!mark || undefined}>{mark ?? ' '}</span>
         <span className="qb-title">{card?.title ?? '…'}</span>
         {card?.sub && <span className="qb-sub">{card.sub}</span>}
       </span>
     </>
   )
+}
+
+/** The title that plays, on a phone: its state, a line for how much has played, and a tap that opens the player. While the
+    host waits for this person the card is wider and holds Join, and a tap anywhere on it joins (the button covers the card). */
+function NowCard({ onOpen, onJoin }: { onOpen?: () => void; onJoin?: () => void }) {
+  const room = useWatchParty()!.room!
+  const title = useQueueCard(room.item_id!).data?.title ?? 'title'
+  const { word, shown, length } = useNowState()
+  const face = <><CardFace id={room.item_id!} mark={word} /><Progress shown={shown} length={length} /></>
+  if (onJoin) return <li className="qb-card" data-now data-join>{face}<button type="button" className="btn primary qb-join" aria-label={`Join ${title}`} onClick={onJoin}>Join</button></li>
+  if (!onOpen) return <li className="qb-card" data-now>{face}</li>
+  return <li className="qb-item" data-now><button type="button" className="qb-card" aria-label={`Open player: ${title}, ${word}`} onClick={onOpen}>{face}</button></li>
 }
 
 function EntryCard({ entry, index, last }: { entry: QueueEntry; index: number; last: boolean }) {
@@ -108,9 +121,10 @@ function MyRequests() {
 }
 
 /** The queue bar. Mount it in a room. `now`: the title that plays comes first, where nothing else shows it (over the player
-    and on the wide Watch Party page). In the room's own view (`.wp-home`), with a mouse,
+    and on the wide Watch Party page). `compact`: the phone's row, with small cards; `onOpen` opens the player from the title
+    that plays, and `onJoin` (the host started it and this person is not there yet) puts Join in that card. In the room's own view (`.wp-home`), with a mouse,
     two arrows in the head move the row when it holds more than fits. */
-export function QueueBar({ now = false }: { now?: boolean }) {
+export function QueueBar({ now = false, compact = false, onOpen, onJoin }: { now?: boolean; compact?: boolean; onOpen?: () => void; onJoin?: () => void }) {
   const watchParty = useWatchParty()
   const room = watchParty?.room
   const bar = useRef<HTMLElement>(null)
@@ -136,7 +150,7 @@ export function QueueBar({ now = false }: { now?: boolean }) {
   const playing = now && !noTitle(room)
   const host = addMode(room, findMe(watchParty.members, watchParty.memberId)) === 'host'
   return (
-    <section ref={bar} className="qb" aria-label="Queue">
+    <section ref={bar} className="qb" data-compact={compact || undefined} aria-label="Queue">
       <div className="qb-head">
         <h2 className="qb-h">Queue</h2>
         {host ? <Requests /> : <MyRequests />}
@@ -147,7 +161,8 @@ export function QueueBar({ now = false }: { now?: boolean }) {
         </span>
       </div>
       <ul ref={row} className="qb-row" onScroll={(e) => { scrolled(e); ends() }}>
-        {playing && <li className="qb-card" data-now><CardFace id={room.item_id!} mark="Now playing" /></li>}
+        {playing && (compact ? <NowCard onOpen={onOpen} onJoin={onJoin} />
+          : <li className="qb-card" data-now><CardFace id={room.item_id!} mark="Now playing" /></li>)}
         {room.queue.map((e, i) => <EntryCard key={e.id} entry={e} index={i} last={i === room.queue.length - 1} />)}
         {!playing && count === 0 && <li className="qb-empty">Nothing queued.</li>}
         {room.suggested.length > 0 && <li className="qb-divider" role="separator" aria-hidden="true" />}

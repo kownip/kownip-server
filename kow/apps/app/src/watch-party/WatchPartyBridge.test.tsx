@@ -107,7 +107,7 @@ test('when the room title is already open (e.g. reload on /watch/:id), opens not
 
 test('on mobile, starting playback in the room pops up a Join notification banner with Join and Dismiss', async () => {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
-    matches: query.includes('max-width: 860px'),
+    matches: query.includes('max-width: 760px'),
     media: query,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),

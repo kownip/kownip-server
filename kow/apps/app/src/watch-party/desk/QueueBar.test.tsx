@@ -13,7 +13,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 const host = { id: 'u1:d1', user_id: 'u1', name: 'Alex' }
 const guest = { id: 'u2:d2', user_id: 'u2', name: 'Sam' }
 
-function mount(o: { me: 'host' | 'guest'; rule?: QueueAdds; room?: Partial<Room>; now?: boolean }) {
+function mount(o: { me: 'host' | 'guest'; rule?: QueueAdds; room?: Partial<Room>; now?: boolean; compact?: boolean; onOpen?: () => void; onJoin?: () => void }) {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const id = String(input).split('/').pop()
     return json({ id, title: `Title ${id}`, year: 2020, files: [], runtime_s: 0, poster_url: null, backdrop_url: null })
@@ -27,7 +27,7 @@ function mount(o: { me: 'host' | 'guest'; rule?: QueueAdds; room?: Partial<Room>
   })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ToastProvider><WatchPartyContext.Provider value={watchParty}><QueueBar now={o.now} /></WatchPartyContext.Provider></ToastProvider>
+      <ToastProvider><WatchPartyContext.Provider value={watchParty}><QueueBar now={o.now} compact={o.compact} onOpen={o.onOpen} onJoin={o.onJoin} /></WatchPartyContext.Provider></ToastProvider>
     </QueryClientProvider>,
   )
   return send
@@ -39,6 +39,20 @@ test('on the wide page the title that plays comes first, marked Now playing, in 
   expect(screen.getByText('Now playing')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Title m1/ })).toBeNull()
   expect(screen.queryByText('Nothing queued.')).toBeNull()
+})
+
+test('on a phone the card of the title that plays opens the player, or joins while the host waits for this person', async () => {
+  const onOpen = vi.fn()
+  const onJoin = vi.fn()
+  mount({ me: 'guest', now: true, compact: true, onOpen })
+  fireEvent.click(await screen.findByRole('button', { name: /^Open player: Title m1/ }))
+  expect(onOpen).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('button', { name: 'Join' })).toBeNull()
+  cleanup()
+  mount({ me: 'guest', now: true, compact: true, onOpen, onJoin })
+  fireEvent.click(await screen.findByRole('button', { name: 'Join Title m1' }))
+  expect(onJoin).toHaveBeenCalledOnce()
+  expect(onOpen).toHaveBeenCalledOnce()
 })
 
 test('a queue with no cards at all says so: with no title, or on a page with its own Now Playing card', async () => {
