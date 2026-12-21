@@ -837,17 +837,18 @@ async fn the_queue_shows_live_progress_and_a_download_can_be_removed() {
 
     // A client that cannot be reached shows on its grabs.
     let store = Store::new(db.db().clone());
-    let mut settings = store
+    // Moved to a closed port; a move sends the secret again.
+    let stored = store
         .get_client(client["id"].as_str().unwrap())
         .await
-        .unwrap()
-        .settings;
+        .unwrap();
+    let mut settings = stored.settings;
     settings.port = closed_port().await;
     store
         .update_client(
             client["id"].as_str().unwrap(),
             &settings,
-            None,
+            Some(&stored.secret),
             Timestamp::now(),
         )
         .await
@@ -1023,10 +1024,12 @@ async fn a_download_pauses_and_resumes() {
     // A client that cannot be reached is a client error.
     let store = Store::new(db.db().clone());
     let client_id = client["id"].as_str().unwrap();
-    let mut settings = store.get_client(client_id).await.unwrap().settings;
+    // Moved to a closed port; a move sends the secret again.
+    let stored = store.get_client(client_id).await.unwrap();
+    let mut settings = stored.settings;
     settings.port = closed_port().await;
     store
-        .update_client(client_id, &settings, None, Timestamp::now())
+        .update_client(client_id, &settings, Some(&stored.secret), Timestamp::now())
         .await
         .unwrap();
     let uri = format!("/api/v1/admin/grabs/{id}/resume");
@@ -1834,9 +1837,9 @@ async fn saving_or_testing_an_indexer_decides_whether_its_base_is_local() {
     assert_eq!(store.get_indexer(&id).await.unwrap().base_local, Some(true));
 
     // Moved to a name that does not resolve: undecided (treated as public).
+    // A move to another host sends the key again.
     let uri = format!("/api/v1/admin/indexers/{id}");
-    let mut moved = indexer("Fake", "https://nowhere.invalid");
-    moved.as_object_mut().unwrap().remove("api_key");
+    let moved = indexer("Fake", "https://nowhere.invalid");
     let (status, _) = call(&app, Method::PUT, &uri, Some(moved), ADMIN).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(store.get_indexer(&id).await.unwrap().base_local, None);
@@ -1844,9 +1847,10 @@ async fn saving_or_testing_an_indexer_decides_whether_its_base_is_local() {
     // A test of the saved indexer decides it again and stores it.
     store.set_base_local(&id, Some(false)).await.unwrap();
     let mut back = indexer("Fake", &fake.url());
-    back.as_object_mut().unwrap().remove("api_key");
-    let (_, _) = call(&app, Method::PUT, &uri, Some(back.clone()), ADMIN).await;
+    let (status, _) = call(&app, Method::PUT, &uri, Some(back.clone()), ADMIN).await;
+    assert_eq!(status, StatusCode::OK);
     store.set_base_local(&id, Some(false)).await.unwrap();
+    back.as_object_mut().unwrap().remove("api_key");
     back["id"] = json!(id);
     let (_, result) = call(
         &app,
@@ -1923,6 +1927,343 @@ async fn a_secret_that_does_not_open_shows_as_needing_input() {
     .await;
     assert_eq!(got["secret_problem"], Value::Null);
     assert_eq!(got["api_key_set"], true);
+}
+
+/// An indexer that answers any key; [`keys_sent`] tells which keys reached it.
+async fn key_recorder() -> FakeHttp {
+    FakeHttp::start(|seen: &Seen| match seen.q("t") {
+        "caps" => ok(CAPS),
+        _ => ok("<rss><channel></channel></rss>"),
+    })
+    .await
+}
+
+/// A SABnzbd that answers any key; [`keys_sent`] tells which keys reached it.
+async fn sab_recorder() -> FakeHttp {
+    FakeHttp::start(|seen: &Seen| match seen.q("mode") {
+        "version" => ok(r#"{"version": "4.3.0"}"#),
+        "queue" => ok(r#"{"queue": {"slots": []}}"#),
+        "history" => ok(r#"{"history": {"slots": []}}"#),
+        _ => ok(
+            r#"{"config": {"misc": {"complete_dir": "/downloads/complete"},
+                     "categories": [{"name": "kownip", "dir": "movies"}]}}"#,
+        ),
+    })
+    .await
+}
+
+/// The `apikey` of every request `fake` got, in order.
+fn keys_sent(fake: &FakeHttp) -> Vec<String> {
+    fake.seen()
+        .iter()
+        .map(|s| s.q("apikey").to_string())
+        .collect()
+}
+
+/// An indexer body on `base_url` with `api_key` (`None`: left out) and no
+/// result cache, so each search asks it.
+fn indexer_at(base_url: &str, api_key: Option<&str>) -> Value {
+    let mut body = indexer("Bound", base_url);
+    body["cache_minutes"] = json!(0);
+    match api_key {
+        Some(key) => body["api_key"] = json!(key),
+        None => drop(body.as_object_mut().unwrap().remove("api_key")),
+    }
+    body
+}
+
+/// A SABnzbd body on `127.0.0.1:port` with `secret` (`None`: left out).
+fn sab_at(port: u16, secret: Option<&str>) -> Value {
+    let mut body = sab("Bound", port);
+    match secret {
+        Some(secret) => body["secret"] = json!(secret),
+        None => drop(body.as_object_mut().unwrap().remove("secret")),
+    }
+    body
+}
+
+/// Asserts `answer` is the 400 that asks for the secret `field` again.
+fn assert_secret_required(status: StatusCode, answer: &Value, field: &str) {
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+    assert_eq!(code(answer), "secret_required", "{answer}");
+    assert_eq!(answer["error"]["details"]["field"], field, "{answer}");
+}
+
+/// The saved key of an indexer goes only to the scheme, host and port it was
+/// saved with: a test of the saved indexer at another address needs the key
+/// sent again, a path does not count, and a key that is sent goes anywhere.
+#[tokio::test]
+async fn an_indexer_test_sends_the_saved_key_only_to_its_address() {
+    let home = key_recorder().await;
+    let elsewhere = key_recorder().await;
+    let (app, _db) = app().await;
+    let (status, made) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/indexers",
+        Some(indexer_at(&home.url(), Some("k3y"))),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let test = |base_url: String, api_key: Option<&'static str>| {
+        let app = app.clone();
+        let mut body = indexer_at(&base_url, api_key);
+        body["id"] = made["id"].clone();
+        async move {
+            call(
+                &app,
+                Method::POST,
+                "/api/v1/admin/indexer-tests",
+                Some(body),
+                ADMIN,
+            )
+            .await
+        }
+    };
+
+    let (status, answer) = test(elsewhere.url(), None).await;
+    assert!(
+        !keys_sent(&elsewhere).contains(&"k3y".to_string()),
+        "the key saved for {} went to {}: {answer}",
+        home.url(),
+        elsewhere.url()
+    );
+    assert_secret_required(status, &answer, "api_key");
+
+    let (status, answer) = test(format!("{}/feed", home.url()), None).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(keys_sent(&home), ["k3y"]);
+
+    let (status, answer) = test(elsewhere.url(), Some("fresh")).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(keys_sent(&elsewhere), ["fresh"]);
+}
+
+/// A replace that moves an indexer to another scheme, host or port with its
+/// key left out is refused and changes nothing: the next search still asks
+/// the saved address. On the same address the key is kept; with a key sent,
+/// the move is saved and only the new key goes to the new address.
+#[tokio::test]
+async fn an_indexer_moved_to_another_address_needs_its_key_again() {
+    let home = key_recorder().await;
+    let elsewhere = key_recorder().await;
+    let (app, db) = app().await;
+    let profile: moss_release::Profile = serde_json::from_value(json!({
+        "name": "HD",
+        "items": [{"qualities": ["webdl-1080p"], "allowed": true}],
+        "cutoff": 0,
+        "upgrade_allowed": false,
+        "formats": {"min": 0, "cutoff": 0, "min_upgrade": 1},
+    }))
+    .unwrap();
+    moss_acquisition::quality::Store::new(db.db().clone())
+        .create_profile("p1", &profile, Timestamp::now())
+        .await
+        .unwrap();
+    let search = || async {
+        let (status, body) = call(
+            &app,
+            Method::POST,
+            "/api/v1/admin/release-searches",
+            Some(json!({"kind": "movie", "title": "The Movie", "year": 2021, "profile_id": "p1"})),
+            ADMIN,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    };
+    let (status, made) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/indexers",
+        Some(indexer_at(&home.url(), Some("k3y"))),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let uri = format!("/api/v1/admin/indexers/{}", made["id"].as_str().unwrap());
+
+    let (status, answer) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(indexer_at(&elsewhere.url(), None)),
+        ADMIN,
+    )
+    .await;
+    search().await;
+    assert!(
+        !keys_sent(&elsewhere).contains(&"k3y".to_string()),
+        "the key saved for {} went to {}: {answer}",
+        home.url(),
+        elsewhere.url()
+    );
+    assert_secret_required(status, &answer, "api_key");
+    let (_, read) = call(&app, Method::GET, &uri, None, ADMIN).await;
+    assert_eq!(read["base_url"], home.url(), "{read}");
+    assert_eq!(read["api_key_set"], true, "{read}");
+    assert!(keys_sent(&home).iter().all(|k| k == "k3y"));
+
+    let feed = format!("{}/feed", home.url());
+    let (status, answer) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(indexer_at(&feed, None)),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["api_key_set"], true, "{answer}");
+
+    let (status, answer) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(indexer_at(&elsewhere.url(), Some("fresh"))),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    search().await;
+    let sent = keys_sent(&elsewhere);
+    assert!(
+        !sent.is_empty() && sent.iter().all(|k| k == "fresh"),
+        "{sent:?}"
+    );
+}
+
+/// The saved secret of a download client goes only to the scheme, host and
+/// port it was saved with: a test of the saved client at another address
+/// needs the secret sent again, a URL base does not count, and a secret that
+/// is sent goes anywhere.
+#[tokio::test]
+async fn a_client_test_sends_the_saved_secret_only_to_its_address() {
+    let home = sab_recorder().await;
+    let elsewhere = sab_recorder().await;
+    let (app, _db) = app().await;
+    let (status, made) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/download-clients",
+        Some(sab_at(home.port, Some("sabkey"))),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let test = |mut body: Value| {
+        let app = app.clone();
+        body["id"] = made["id"].clone();
+        async move {
+            call(
+                &app,
+                Method::POST,
+                "/api/v1/admin/download-client-tests",
+                Some(body),
+                ADMIN,
+            )
+            .await
+        }
+    };
+
+    let (status, answer) = test(sab_at(elsewhere.port, None)).await;
+    assert!(
+        !keys_sent(&elsewhere).contains(&"sabkey".to_string()),
+        "the secret saved for port {} went to port {}: {answer}",
+        home.port,
+        elsewhere.port
+    );
+    assert_secret_required(status, &answer, "secret");
+
+    let mut tls = sab_at(home.port, None);
+    tls["use_tls"] = json!(true);
+    let (status, answer) = test(tls).await;
+    assert_secret_required(status, &answer, "secret");
+
+    let mut based = sab_at(home.port, None);
+    based["url_base"] = json!("/sab");
+    let (status, answer) = test(based).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["ok"], true, "{answer}");
+    let sent = keys_sent(&home);
+    assert!(
+        !sent.is_empty() && sent.iter().all(|k| k == "sabkey"),
+        "{sent:?}"
+    );
+
+    let (status, answer) = test(sab_at(elsewhere.port, Some("fresh"))).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let sent = keys_sent(&elsewhere);
+    assert!(
+        !sent.is_empty() && sent.iter().all(|k| k == "fresh"),
+        "{sent:?}"
+    );
+}
+
+/// A replace that moves a download client to another scheme, host or port
+/// with its secret left out is refused and changes nothing: the client is
+/// still reached at the saved address. On the same address the secret is
+/// kept; with a secret sent, the move is saved.
+#[tokio::test]
+async fn a_client_moved_to_another_address_needs_its_secret_again() {
+    let home = sab_recorder().await;
+    let elsewhere = sab_recorder().await;
+    let (app, _db) = app().await;
+    let (status, made) = call(
+        &app,
+        Method::POST,
+        "/api/v1/admin/download-clients",
+        Some(sab_at(home.port, Some("sabkey"))),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let id = made["id"].as_str().unwrap();
+    let uri = format!("/api/v1/admin/download-clients/{id}");
+    let items = format!("{uri}/items");
+
+    let (status, answer) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(sab_at(elsewhere.port, None)),
+        ADMIN,
+    )
+    .await;
+    call(&app, Method::GET, &items, None, ADMIN).await;
+    assert!(
+        !keys_sent(&elsewhere).contains(&"sabkey".to_string()),
+        "the secret saved for port {} went to port {}: {answer}",
+        home.port,
+        elsewhere.port
+    );
+    assert_secret_required(status, &answer, "secret");
+    let (_, read) = call(&app, Method::GET, &uri, None, ADMIN).await;
+    assert_eq!(read["port"], home.port, "{read}");
+    assert_eq!(read["secret_set"], true, "{read}");
+
+    let mut based = sab_at(home.port, None);
+    based["url_base"] = json!("/sab");
+    let (status, answer) = call(&app, Method::PUT, &uri, Some(based), ADMIN).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["secret_set"], true, "{answer}");
+
+    let (status, answer) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(sab_at(elsewhere.port, Some("fresh"))),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    call(&app, Method::GET, &items, None, ADMIN).await;
+    let sent = keys_sent(&elsewhere);
+    assert!(
+        !sent.is_empty() && sent.iter().all(|k| k == "fresh"),
+        "{sent:?}"
+    );
 }
 
 #[tokio::test]

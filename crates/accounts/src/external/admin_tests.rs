@@ -213,3 +213,49 @@ async fn a_left_out_secret_is_kept_on_replace() {
     assert_eq!(got.provider.secret.reveal(), "s3cret");
     assert_eq!(got.provider.position, made.provider.position);
 }
+
+/// The stored secret goes only to the scheme, host and port of the issuer it
+/// was saved with: a replace that moves the issuer with the secret left out is
+/// refused and changes nothing; a path on the same host keeps the secret, and
+/// a secret sent with the new issuer is stored.
+#[tokio::test]
+async fn a_left_out_secret_is_refused_when_the_issuer_moves() {
+    let f = fixture(Some("https://media.example.com")).await;
+    let made = f
+        .service
+        .create(input("https://id.example.com"))
+        .await
+        .unwrap();
+    let id = made.provider.id;
+    let left_out = |issuer: &str| Input {
+        client_secret: None,
+        ..input(issuer)
+    };
+
+    let got = f
+        .service
+        .replace(&id, left_out("https://other.example.com"), "root")
+        .await;
+    assert!(got.is_err(), "{got:?}");
+    let kept = f.service.get(&id).await.unwrap().provider;
+    assert_eq!(kept.issuer, "https://id.example.com");
+    assert_eq!(kept.secret.reveal(), "s3cret");
+
+    f.service
+        .replace(
+            &id,
+            left_out("https://id.example.com:443/realms/home"),
+            "root",
+        )
+        .await
+        .unwrap();
+    let kept = f.service.get(&id).await.unwrap().provider;
+    assert_eq!(kept.secret.reveal(), "s3cret");
+
+    f.service
+        .replace(&id, input("https://other.example.com"), "root")
+        .await
+        .unwrap();
+    let moved = f.service.get(&id).await.unwrap().provider;
+    assert_eq!(moved.issuer, "https://other.example.com");
+}
