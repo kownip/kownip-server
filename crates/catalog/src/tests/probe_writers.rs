@@ -27,7 +27,7 @@ fn product_files() -> Vec<(String, String)> {
             if path.is_dir() {
                 let skip = matches!(
                     name.as_str(),
-                    "tests" | "testing" | "target" | "vod" | "mock" | "benches" | "examples"
+                    "tests" | "testing" | "target" | "vod" | "benches" | "examples"
                 );
                 if !skip {
                     dirs.push(path);
