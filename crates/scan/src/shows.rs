@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use super::Owner;
-use moss_catalog::parse::{parse_show, show_folder, sort_title, ParsedShow};
+use moss_catalog::parse::{parse_show, show_folder, sort_title, EpisodeRef, ParsedShow};
 use moss_catalog::Store;
 
 /// Resolves the series, seasons and episodes of a shows library during one
@@ -73,7 +73,7 @@ impl ShowIndex {
         let mut first = Owner::default();
         for (i, reference) in parsed.episodes.iter().enumerate() {
             let episode_id = match self
-                .stored_episode(&series_id, reference.season, reference.number)
+                .stored_episode(&series_id, *reference, parsed.named_season)
                 .await?
             {
                 Some(id) => id,
@@ -95,25 +95,36 @@ impl ShowIndex {
     }
 
     /// The stored row a file's marker names, by its place or its place in
-    /// the other episode order ([`moss_catalog::at_place`]); `None` when no row
-    /// the scan started with is either.
+    /// the other episode order ([`moss_catalog::at_place`]), else, when the
+    /// name gives no season (`named_season` false), the row whose absolute
+    /// number the number is, if it airs in the folder's season
+    /// ([`moss_catalog::at_absolute_in_season`]); `None` when no row the
+    /// scan started with is any of these.
     async fn stored_episode(
         &mut self,
         series_id: &str,
-        season: i64,
-        number: i64,
+        reference: EpisodeRef,
+        named_season: bool,
     ) -> moss_catalog::Result<Option<String>> {
         if !self.places.contains_key(series_id) {
             let places = self.store.episode_places(series_id).await?;
             self.places.insert(series_id.to_string(), places);
         }
-        Ok(moss_catalog::at_place(
-            &self.places[series_id],
-            (season, number),
-            |p| p.place,
-            |p| p.alternate,
-        )
-        .map(|p| p.id.clone()))
+        let places = &self.places[series_id];
+        let at = (reference.season, reference.number);
+        let found =
+            moss_catalog::at_place(places, at, |p| p.place, |p| p.alternate).or_else(|| {
+                if named_season {
+                    return None;
+                }
+                moss_catalog::at_absolute_in_season(
+                    places,
+                    at,
+                    |p| p.absolute,
+                    moss_catalog::EpisodePlace::aired_season,
+                )
+            });
+        Ok(found.map(|p| p.id.clone()))
     }
 
     /// The series of the file at `rel`: the one its folder resolved to

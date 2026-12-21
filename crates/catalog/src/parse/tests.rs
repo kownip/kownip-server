@@ -322,3 +322,95 @@ fn a_file_named_by_itself_does_not_need_the_run() {
         vec![Some(("Show".to_string(), 1, 2)), None]
     );
 }
+
+/// (season, number, named season) of each file of a folder; `None` when not
+/// placed.
+fn numbering(dir: &str, list: &[&str]) -> Vec<Option<(i64, i64, bool)>> {
+    super::episodes_in_folder(dir, &names(list))
+        .into_iter()
+        .map(|show| {
+            show.placed().then(|| {
+                let e = show.episodes[0];
+                (e.season, e.number, show.named_season)
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn a_bare_number_in_a_season_folder_keeps_the_folders_season_and_names_none() {
+    // Sonarr's anime naming: absolute numbers in season folders. The parse
+    // keeps the folder's season and says the name gave none, so the number
+    // may be read as an absolute one against the guide.
+    let season2 = [
+        "Star Courier Rin - 005 - Express Delivery.mkv",
+        "Star Courier Rin - 006 - Fragile.mkv",
+        "Star Courier Rin - 007 - Lost in Transit.mkv",
+    ];
+    assert_eq!(
+        numbering("Star Courier Rin/Season 2", &season2),
+        vec![
+            Some((2, 5, false)),
+            Some((2, 6, false)),
+            Some((2, 7, false))
+        ]
+    );
+    // At the show's root the season is 1, and the name gives none either.
+    assert_eq!(
+        numbering("Star Courier Rin", &season2),
+        vec![
+            Some((1, 5, false)),
+            Some((1, 6, false)),
+            Some((1, 7, false))
+        ]
+    );
+    // A marker with no season (`Episode 5`, `E05`) gives none.
+    for rel in [
+        "Show/Season 2/Show - Episode 5.mkv",
+        "Show/Season 2/Show E05.mkv",
+    ] {
+        let got = super::parse_show(rel);
+        assert_eq!(
+            (
+                got.episodes[0].season,
+                got.episodes[0].number,
+                got.named_season
+            ),
+            (2, 5, false),
+            "{rel}"
+        );
+    }
+}
+
+#[test]
+fn an_explicit_season_is_named_whatever_the_folder_says() {
+    for rel in [
+        "Show/Season 2/Show - S02E05 - Title.mkv",
+        "Show/Season 2/Show - 2x05.mkv",
+        "Show/Season 2/Show - Season 2 Episode 5.mkv",
+        // The name's season wins over the folder's.
+        "Show/Season 3/Show - S02E05.mkv",
+    ] {
+        let got = super::parse_show(rel);
+        assert_eq!(
+            (
+                got.episodes[0].season,
+                got.episodes[0].number,
+                got.named_season
+            ),
+            (2, 5, true),
+            "{rel}"
+        );
+    }
+    assert_eq!(
+        numbering(
+            "Show/Season 2",
+            &[
+                "Show - S02E05.mkv",
+                "Show - S02E06.mkv",
+                "Show - S02E07.mkv"
+            ]
+        ),
+        vec![Some((2, 5, true)), Some((2, 6, true)), Some((2, 7, true))]
+    );
+}

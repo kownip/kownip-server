@@ -1730,6 +1730,82 @@ async fn scan_show_reports_the_files_it_does_not_add() {
     f.stop().await;
 }
 
+/// A series `title` with the guide's rows: seasons of the sizes in `seasons`,
+/// in seasons order, each row with its absolute number and its place in
+/// absolute order, as a metadata refresh leaves them.
+async fn guided_series(f: &Fixture, title: &str, seasons: &[i64]) -> moss_catalog::Series {
+    use moss_catalog::testing::{episode, season, series};
+    let show = series(&f.store, &f.lib, title, 0).await;
+    let mut target = Vec::new();
+    for (s, count) in seasons.iter().enumerate() {
+        let row = season(&f.store, &show, s as i64 + 1).await;
+        for n in 1..=*count {
+            episode(&f.store, &row, n, "").await;
+            target.push((s as i64 + 1, n));
+        }
+    }
+    let flat: Vec<(i64, i64)> = (1..=target.len() as i64).map(|n| (1, n)).collect();
+    let plan = moss_catalog::Regroup {
+        sources: vec![target.clone(), flat.clone()],
+        target,
+        alternate: flat,
+    };
+    f.store
+        .regroup_episodes(&show.id, &plan, None)
+        .await
+        .expect("regroup");
+    show
+}
+
+/// The (season, number) of the episode that owns the file at `rel`.
+async fn owner_place(f: &Fixture, rel: &str) -> (i64, i64) {
+    let row =
+        f.db.query(
+            "SELECT se.number AS season, e.number FROM video_files v \
+             JOIN episodes e ON e.id = v.owner_id JOIN seasons se ON se.id = e.season_id \
+             WHERE v.rel_path = ?",
+        )
+        .bind(rel)
+        .fetch_one(f.db.db())
+        .await
+        .expect("file owner");
+    (row.get("season").unwrap(), row.get("number").unwrap())
+}
+
+/// A file named by absolute number in a season folder (Sonarr's anime
+/// naming) belongs to the guide episode of that absolute number, when its
+/// season and number are not a guide episode and that episode airs in the
+/// folder's season. A name that gives its season is taken as it is, and a
+/// number the guide has in the folder's season stays there.
+#[tokio::test]
+async fn scan_show_reads_a_bare_number_in_a_season_folder_against_the_guide() {
+    let f = Fixture::shows().await;
+    guided_series(&f, "Rin", &[4, 4]).await;
+    // Seasons of 2 and 6: 03-05 are both S02E03-E05 and absolute 3-5.
+    guided_series(&f, "Long", &[2, 6]).await;
+    let rin = [
+        ("Rin/Season 2/Rin - 005 - Express Delivery.mkv", (2, 1)),
+        ("Rin/Season 2/Rin - 006 - Fragile.mkv", (2, 2)),
+        ("Rin/Season 2/Rin - 007 - Lost in Transit.mkv", (2, 3)),
+        // No episode 9: a row of its own, as before.
+        ("Rin/Season 2/Rin - 009 - Unlisted.mkv", (2, 9)),
+        // Never read as absolute 6 (S02E02).
+        ("Rin/Season 2/Rin - S02E06.mkv", (2, 6)),
+        ("Long/Season 2/Long - 03.mkv", (2, 3)),
+        ("Long/Season 2/Long - 04.mkv", (2, 4)),
+        ("Long/Season 2/Long - 05.mkv", (2, 5)),
+    ];
+    for (rel, _) in rin {
+        f.write(rel, "aa");
+    }
+    let (result, _) = f.scan().await;
+    assert_eq!(result.added, rin.len() as i64, "{:?}", result.skipped);
+    for (rel, place) in rin {
+        assert_eq!(owner_place(&f, rel).await, place, "{rel}");
+    }
+    f.stop().await;
+}
+
 /// Files that carry only a number are episodes when the folder holds a run of
 /// them, in batches too: the run is read over the whole folder.
 #[tokio::test]

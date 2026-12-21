@@ -41,6 +41,12 @@ pub struct ParsedShow {
     pub year: i64,
     /// The episodes the file covers, ordered; empty when it carries no marker.
     pub episodes: Vec<EpisodeRef>,
+    /// The name gives the season (`S02E05`, `2x05`, `Season 2 Episode 5`).
+    /// When it does not (`Show - 005.mkv`, `Episode 5`), the season is the
+    /// folder's and the number may be an absolute one: Sonarr's anime naming
+    /// puts absolute numbers in season folders. See
+    /// [`crate::at_absolute_in_season`].
+    pub named_season: bool,
 }
 
 impl ParsedShow {
@@ -411,7 +417,9 @@ pub fn parse_show(rel: &str) -> ParsedShow {
     let spaced = stem.replace('_', " ");
 
     let mut episodes: Vec<EpisodeRef> = Vec::new();
+    let mut named_season = false;
     let (mut title, mut year) = if let Some(marker) = find_marker(&spaced) {
+        named_season = marker.season.is_some();
         let season = marker.season.unwrap_or_else(|| folder_season(&rel));
         for number in marker.numbers {
             episodes.push(EpisodeRef { season, number });
@@ -435,6 +443,7 @@ pub fn parse_show(rel: &str) -> ParsedShow {
         title: tidy_title(&title),
         year,
         episodes,
+        named_season,
     }
 }
 
@@ -612,6 +621,7 @@ pub fn episodes_in_folder(dir_rel: &str, names: &[String]) -> Vec<ParsedShow> {
                     season: folder_season(&full),
                     number: bare.number,
                 }],
+                named_season: false,
             };
         }
     }

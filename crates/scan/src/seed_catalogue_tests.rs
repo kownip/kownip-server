@@ -412,5 +412,54 @@ async fn seed_shows_match_by_their_library_names() {
                 );
             }
         }
+
+        absolute_numbered_files_own_their_episodes(&seeded, &scanned, choice).await;
     }
+}
+
+/// Star Courier Rin's files are named by absolute number in season folders
+/// (`Season 2/Star Courier Rin - 005 - Express Delivery.mkv` is S02E01):
+/// each file belongs to the guide episode of that absolute number, and the
+/// series has no other episode rows.
+async fn absolute_numbered_files_own_their_episodes(
+    seeded: &Seeded,
+    scanned: &[moss_catalog::Series],
+    choice: Choice,
+) {
+    let catalogue = catalogue();
+    let record = catalogue
+        .title_by_case("absolute-numbering")
+        .expect("absolute-numbering case");
+    let store = &seeded.fixture.store;
+    let series = scanned
+        .iter()
+        .find(|s| normalize_title(&s.title) == normalize_title(&record.title))
+        .expect("series");
+    let mut rows = 0;
+    for season in store.list_seasons(&series.id).await.expect("seasons") {
+        for row in store.list_episodes(&season.id).await.expect("episodes") {
+            rows += 1;
+            let place = format!(
+                "{choice:?} {} S{}E{}",
+                record.title, season.number, row.number
+            );
+            let episode = record
+                .seasons
+                .get(&season.number)
+                .and_then(|episodes| episodes.iter().find(|e| e.number == row.number))
+                .unwrap_or_else(|| panic!("{place}: no guide episode"));
+            assert_eq!(row.match_status, moss_catalog::MATCH_MATCHED, "{place}");
+            let absolute = episode.absolute.expect("absolute number");
+            assert_eq!(row.absolute_number, absolute, "{place}");
+            let files = store.list_episode_files(&row.id).await.expect("files");
+            let names: Vec<&str> = files
+                .iter()
+                .map(|f| f.rel_path.rsplit('/').next().unwrap_or(""))
+                .collect();
+            let name = format!("{} - {absolute:03} - {}.mkv", record.title, episode.name);
+            assert_eq!(names, vec![name.as_str()], "{place}");
+        }
+    }
+    let guide: usize = record.seasons.values().map(Vec::len).sum();
+    assert_eq!(rows, guide, "{choice:?}: one row per guide episode");
 }
