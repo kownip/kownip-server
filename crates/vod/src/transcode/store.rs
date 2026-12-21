@@ -202,10 +202,13 @@ fn slog_value(value: &str) -> String {
 }
 /// Filesystem magic numbers from linux/magic.h. Some distributions mount /tmp
 /// as tmpfs, so a disk cache there is RAM in practice.
+// statfs's `f_type` is i32, u32, i64 or u64 depending on the target
+// (`rustix::fs::FsWord`); the magic numbers are 32-bit patterns, so they are
+// declared in that type and `f_type` is compared as it comes.
 #[cfg(target_os = "linux")]
-const TMPFS_MAGIC: i64 = 0x0102_1994;
+const TMPFS_MAGIC: rustix::fs::FsWord = 0x0102_1994_u32 as rustix::fs::FsWord;
 #[cfg(target_os = "linux")]
-const RAMFS_MAGIC: i64 = 0x8584_58f6;
+const RAMFS_MAGIC: rustix::fs::FsWord = 0x8584_58f6_u32 as rustix::fs::FsWord;
 
 /// statfs reports the size of the filesystem holding path and whether it is
 /// RAM-backed. Only Linux sets the RAM flag.
@@ -215,10 +218,7 @@ fn filesystem_stat(dir: &Path) -> (u64, bool, Option<io::Error>) {
         Ok(s) => {
             let total = s.f_blocks.wrapping_mul(s.f_bsize as u64);
             #[cfg(target_os = "linux")]
-            let ram = {
-                let kind = s.f_type as i64;
-                kind == TMPFS_MAGIC || kind == RAMFS_MAGIC
-            };
+            let ram = s.f_type == TMPFS_MAGIC || s.f_type == RAMFS_MAGIC;
             #[cfg(not(target_os = "linux"))]
             let ram = false;
             (total, ram, None)

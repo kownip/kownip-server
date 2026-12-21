@@ -15,8 +15,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-# Cargo builds into the workspace's target folder, two levels above this crate.
-TARGET="${CARGO_TARGET_DIR:-$(cd "$ROOT/../.." && pwd)/target}"
+# Where cargo builds: the workspace (two levels above this crate) asks cargo, never assumes ./target.
+TARGET="$("$ROOT/../../scripts/cargo-target-dir.sh")" || { echo "cannot ask cargo for its target folder" >&2; exit 2; }
 ORACLE="${ORACLE:-http://127.0.0.1:18080}"
 REF="${REF:-http://127.0.0.1:8001}"
 VOD_PORT="${VOD_PORT:-18091}"

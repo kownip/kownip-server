@@ -28,8 +28,8 @@ node --no-warnings $V stop      # stop this run, delete its data copy, keep the 
 
 ## Launch
 
-Needs: `npm install` done in `kow/`, and a moss binary at `target/debug/moss` in the repo root
-(`cargo build -p moss --bin moss`, or set `VERIFY_MOSS_BIN`). Chrome is used when installed, else Playwright's
+Needs: `npm install` done in `kow/`, and a moss debug binary in cargo's target folder (it asks
+cargo where that is; `cargo build -p moss --bin moss`, or set `VERIFY_MOSS_BIN`). Chrome is used when installed, else Playwright's
 Chromium.
 
 `launch` does this, and fails (after it stops what it started) if any step fails:

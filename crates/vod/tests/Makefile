@@ -237,7 +237,7 @@ check-reference-mkv:
 #
 # `make ci-server BASE=http://127.0.0.1:<port>` adds the gates of vod itself,
 # against a running vod-test-server (`make -C crates/vod test-server` builds it
-# into the workspace's target/release; start it with -ignore-edit-list): the
+# into release/ of cargo's target folder; start it with -ignore-edit-list): the
 # fixture sweep with the known-reference-defect list enabled, plus two grammar
 # checks. That is the acceptance gate for the port itself.
 # ---------------------------------------------------------------------------

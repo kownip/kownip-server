@@ -3,7 +3,7 @@
 HERE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 RUST_TEST_CORPUS := $(HERE)/tests/corpus/files
 
-# Builds <workspace>/target/release/vod-test-server.
+# Builds release/vod-test-server in cargo's target folder (<workspace>/scripts/cargo-target-dir.sh prints it).
 test-server:
 	cargo build -p vod --locked --release --features test-server --bin vod-test-server
 

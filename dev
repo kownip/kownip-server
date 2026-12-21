@@ -209,6 +209,17 @@ function startChild(svc) {
   })
 }
 
+// Where cargo builds: asked once, because a cargo config or CARGO_TARGET_DIR can move it out of ./target (a host
+// may share one folder between every checkout). Assuming ./target would start an old binary.
+let cargoTargetDir
+function cargoTarget() {
+  if (cargoTargetDir) return cargoTargetDir
+  const meta = spawnSync('cargo', ['metadata', '--format-version', '1', '--no-deps'], { cwd: mossDir, encoding: 'utf8', maxBuffer: 64 << 20 })
+  if (meta.status !== 0) throw new Error(`cargo metadata failed: ${meta.error?.message ?? meta.stderr.trim()}`)
+  cargoTargetDir = JSON.parse(meta.stdout).target_directory
+  return cargoTargetDir
+}
+
 // Rust services: cargo build in place (debug profile); the old process keeps running if it fails.
 // Cargo's output (Compiling ..., warnings, errors) is streamed live so a long build never looks hung.
 function cargoBuild(svc) {
@@ -217,6 +228,8 @@ function cargoBuild(svc) {
     // Cargo only draws its `Building [===>  ] 120/300` bar on a terminal; force it on, and show it as a
     // single redrawn bottom line. Skipped when the dev> prompt is up (rebuilds) so the two don't fight.
     const showBar = tty && !rl
+    let target
+    try { target = cargoTarget() } catch (e) { out(svc.name, String(e.message ?? e)); return resolve(false) }
     const env = showBar ? { ...process.env, CARGO_TERM_PROGRESS_WHEN: 'always', CARGO_TERM_PROGRESS_WIDTH: String(Math.min(80, (process.stdout.columns ?? 80) - 8)) } : process.env
     const child = spawn('cargo', ['build', ...(svc.cargoArgs ?? ['-p', svc.pkg])], {
       cwd: mossDir, env, stdio: ['ignore', 'pipe', 'pipe'],
@@ -227,7 +240,7 @@ function cargoBuild(svc) {
     child.on('close', (code) => {
       setStatus('')
       if (code !== 0) return resolve(false)
-      svc.bin = join(mossDir, 'target', 'debug', svc.binName)
+      svc.bin = join(target, 'debug', svc.binName)
       log(`${svc.name} built in ${((Date.now() - started) / 1000).toFixed(1)}s`)
       resolve(true)
     })

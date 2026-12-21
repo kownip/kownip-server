@@ -57,7 +57,20 @@ function findUp(rel) {
   }
   return undefined
 }
-const mossBinary = () => process.env.VERIFY_MOSS_BIN ?? findUp('target/debug/moss') ?? die('no moss binary: run `cargo build -p moss --bin moss` in the repo root, or set VERIFY_MOSS_BIN')
+/** A debug binary that cargo built, in the target folder of the served kow's checkout, this skill's own checkout or
+    the main checkout. Cargo says where that folder is: a cargo config or CARGO_TARGET_DIR can move it out of
+    ./target (a host may share one folder between every checkout), and an old binary may still sit in ./target. */
+function builtBinary(name) {
+  const checkouts = [dirname(KOW), resolve(SKILL, '..', '..', '..'), mainCheckout()].filter(Boolean)
+  for (const dir of new Set(checkouts)) {
+    const meta = spawnSync('cargo', ['metadata', '--format-version', '1', '--no-deps'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20 })
+    if (meta.status !== 0) continue
+    const bin = join(JSON.parse(meta.stdout).target_directory, 'debug', name)
+    if (existsSync(bin)) return bin
+  }
+  return undefined
+}
+const mossBinary = () => process.env.VERIFY_MOSS_BIN ?? builtBinary('moss') ?? die('no moss binary: run `cargo build -p moss --bin moss` in the repo root, or set VERIFY_MOSS_BIN')
 const seedSource = () => process.env.VERIFY_SEED_DIR ?? findUp('.secrets/moss-seed/seed.sql')?.replace(/\/seed\.sql$/, '') ?? die('no seed: set VERIFY_SEED_DIR to the folder with seed.sql and secret.key (./dev seed-export writes it)')
 const dataSource = () => process.env.VERIFY_DATA_SRC ?? findUp('.data/moss.db')?.replace(/\/moss\.db$/, '') ?? die('no data folder with moss.db: set VERIFY_DATA_SRC')
 
@@ -265,7 +278,7 @@ async function launch(mode) {
   const bin = mossBinary()
   const src = fresh || usenet ? null : dataSource()
   const seed = usenet ? seedSource() : null
-  const stubBin = fresh && (findUp('target/debug/tmdb-stub') ?? die('no tmdb-stub binary: run `make tmdb-stub` in the repo root'))
+  const stubBin = fresh && (builtBinary('tmdb-stub') ?? die('no tmdb-stub binary: run `make tmdb-stub` in the repo root'))
   const run = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const evidence = join(STATE_DIR, 'evidence', run)
   mkdirSync(evidence, { recursive: true })
