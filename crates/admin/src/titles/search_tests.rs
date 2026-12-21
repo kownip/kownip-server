@@ -10,6 +10,7 @@ use tower::ServiceExt as _;
 
 use super::store::Store;
 use super::*;
+use kownip_mocks::http::{ok, FakeHttp, Seen};
 use moss_acquisition::clients::model::{ClientSettings, IndexerSettings};
 use moss_acquisition::clients::store::Store as AcqStore;
 use moss_acquisition::quality::Store as QualityStore;
@@ -18,7 +19,6 @@ use moss_catalog::{
     Episode, Library, Movie, Season, Series, KIND_MOVIES, KIND_SHOWS, TITLE_MOVIE, TITLE_SERIES,
 };
 use moss_jobs::tasks::{Options, Scheduler, Store as TaskStore};
-use moss_mock::http::{ok, FakeHttp, Seen};
 use moss_platform::db::dbtest;
 use moss_platform::identity::{with_user, User};
 use moss_platform::secrets::Secret;
@@ -48,7 +48,7 @@ struct Feed {
     text_only: bool,
 }
 
-fn responder(feed: Arc<Mutex<Feed>>) -> impl Fn(&Seen) -> moss_mock::http::Reply {
+fn responder(feed: Arc<Mutex<Feed>>) -> impl Fn(&Seen) -> kownip_mocks::http::Reply {
     move |seen: &Seen| {
         if seen.path.starts_with("/get/") {
             return ok(NZB);

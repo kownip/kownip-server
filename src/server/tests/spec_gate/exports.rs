@@ -171,7 +171,7 @@ pub(super) async fn usenet() -> Report {
 
     g.send(upload("tv/Movie.nzb"), 503).await;
     // A client whose account nothing answers for.
-    let port = moss_mock::http::closed_port().await;
+    let port = kownip_mocks::http::closed_port().await;
     let client = json!({"name": "News", "kind": "usenet", "mode": "download",
         "accounts": [{"name": "Main", "host": "127.0.0.1", "port": port, "username": "u",
             "password": "p", "connections": 1}]});

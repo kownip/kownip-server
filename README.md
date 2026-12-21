@@ -227,7 +227,7 @@ crates/                   library crates, one per area: platform, config, accoun
                           search, playback, files, jobs, acquisition, download, release, usenet, par2, admin
 crates/vod/               the vod engine (remux to HLS and DASH, optional transcode); see crates/vod/README.md
 crates/vodengine/         the one crate that depends on vod (scripts/check-vod-boundary.sh)
-crates/mock/              stand-ins for tests and offline development; never product code
+mocks/                    kownip-mocks: stand-ins for tests and offline development; never product code
 kow/                      the web app (React, TypeScript, Vite); see kow/README.md
 api/openapi.yaml          the HTTP API spec, embedded in the binary; kow generates its types from it
 migrations/               the SQL schema, embedded in the binary
@@ -250,18 +250,19 @@ a throwaway Postgres, set `KOWNIP_TEST_POSTGRES_DSN`, and run `cargo test -p mos
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:` and so on).
 
-### Offline development: the TMDB stub
+### Offline development: kownip-mocks
 
-`crates/mock/` holds a fake TMDB API and a canned vod engine. moss turns it on only with `--features mock`, and product
-code must not use it (`scripts/check-mock-boundary.sh`).
+`mocks/` (the `kownip-mocks` package) holds every stand-in: a fake TMDB and TVDB API, a canned vod engine and the
+request-recording HTTP fakes of the tests. Workspace packages take it only as a dev-dependency, so moss never links it
+(`scripts/check-mock-boundary.sh`). Its `kownip-mocks` binary serves the fakes to a local moss:
 
 ```bash
-make tmdb-stub                                   # builds target/debug/tmdb-stub
-target/debug/tmdb-stub -addr 127.0.0.1:18090     # serves a small catalogue
+make mocks                                               # builds the kownip-mocks binary
+cargo run -p kownip-mocks -- --tmdb-addr 127.0.0.1:18090  # serves a small catalogue
 KOWNIP_METADATA_TMDB_BASE_URL=http://127.0.0.1:18090/3 KOWNIP_METADATA_TMDB_API_KEY=any target/release/moss
 ```
 
-`./dev offline` starts the stub, kownip (on a throwaway copy of the data) and the web app together.
+`./dev offline` starts the mocks, kownip (on a throwaway copy of the data) and the web app together.
 
 ## Credits and third-party code
 

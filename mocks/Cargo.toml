@@ -1,12 +1,22 @@
 [package]
-name = "moss-mock"
+name = "kownip-mocks"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# Stand-ins for tests and offline development. Other crates take it as a
-# dev-dependency only; moss also takes it behind its `mock` feature for the
-# tmdb-stub binary. The product never links it.
+# Stand-ins for tests and offline development: a library that the workspace's
+# tests take as a dev-dependency, and the `kownip-mocks` binary that `./dev
+# offline` runs. The product never links it: scripts/check-mock-boundary.sh
+# allows it only in [dev-dependencies].
+
+[lib]
+name = "kownip_mocks"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kownip-mocks"
+path = "src/main.rs"
+test = false
 
 [dependencies]
 async-trait.workspace = true

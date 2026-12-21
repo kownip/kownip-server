@@ -9,10 +9,10 @@ use serde_json::json;
 use serde_json::value::RawValue;
 use tokio_util::sync::CancellationToken;
 
+use kownip_mocks::vod as stub;
 use moss_admin::settings::service::SERVER;
 use moss_config::Config;
 use moss_jobs::tasks::JobState;
-use moss_mock::vod as stub;
 use moss_platform::config;
 use moss_platform::logging::Memory;
 use moss_platform::secrets::Secret;

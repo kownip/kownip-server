@@ -35,7 +35,7 @@ unicode-normalization.workspace = true
 [dev-dependencies]
 http-body-util.workspace = true
 moss-catalog = { workspace = true, features = ["testing"] }
-moss-mock.workspace = true
+kownip-mocks.workspace = true
 moss-platform = { workspace = true, features = ["testing"] }
 moss-jobs = { workspace = true, features = ["testing"] }
 tempfile.workspace = true

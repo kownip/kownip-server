@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use super::*;
 use crate::external::store::UnknownUsers;
-use moss_mock::oidc::Provider as MockProvider;
+use kownip_mocks::oidc::Provider as MockProvider;
 use moss_platform::secrets::Secret;
 
 pub(crate) fn provider_for(issuer: &str) -> Provider {

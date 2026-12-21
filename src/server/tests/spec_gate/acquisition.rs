@@ -45,7 +45,7 @@ pub(super) async fn indexers() -> Report {
     let mut dead = full.clone();
     dead["base_url"] = json!(format!(
         "http://127.0.0.1:{}",
-        moss_mock::http::closed_port().await
+        kownip_mocks::http::closed_port().await
     ));
     g.send(post("/api/v1/admin/indexer-tests").json(dead), 200)
         .await;
@@ -82,7 +82,7 @@ pub(super) async fn indexers() -> Report {
                        "tmdb_id": 268, "runtime_minutes": 126, "profile_id": s.profile});
     // One indexer answers from its cache, one is paused after a failure, and
     // one has no requests left. Each release has a custom format.
-    let closed = moss_mock::http::closed_port().await;
+    let closed = kownip_mocks::http::closed_port().await;
     let mut cache = market::indexer("Cache", &s.market);
     cache["cache_minutes"] = json!(30);
     let mut used_up = market::indexer("Used up", &s.market);
@@ -125,7 +125,7 @@ pub(super) async fn download_clients() -> Report {
     let g = &s.w.g;
     let template = "/api/v1/admin/download-clients/{id}";
     // A built-in on-demand Usenet client whose account nothing answers for.
-    let port = moss_mock::http::closed_port().await;
+    let port = kownip_mocks::http::closed_port().await;
     let account = json!({"name": "Main", "host": "127.0.0.1", "port": port, "username": "u",
         "password": "p", "connections": 2, "idle_connections": 1});
     let usenet = json!({"name": "News", "kind": "usenet", "mode": "on_demand", "priority": 50,

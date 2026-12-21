@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
 # The mock boundary check.
 #
-# The moss-mock crate (crates/mock) holds stand-ins for testing and offline
-# development (the fake TMDB API, the canned vod engine). Product code must
-# never use it. A dev-dependency is only visible to tests, benches and
-# examples, so the compiler keeps it out of product code; this script checks
-# what Cargo cannot:
-#   - no workspace package depends on moss-mock other than as a
-#     dev-dependency (any target, any name), except moss's optional normal
-#     dependency, and only while `mock = ["dep:moss-mock"]` is the one feature
-#     that names it (for the tmdb-stub binary);
-#   - in moss itself, where that feature makes it visible, only
-#     src/bin/tmdb-stub.rs and test files (tests.rs, *_tests.rs, anything under
-#     a tests/ dir, and tests/, benches/, examples/) name `moss_mock`;
+# The kownip-mocks crate (mocks/) holds every stand-in for testing and offline
+# development (the fake TMDB and TVDB API, the request-recording HTTP fakes,
+# the fake OIDC provider, the canned vod engine) and the kownip-mocks binary
+# that ./dev offline runs. The product must never link it. A dev-dependency is
+# only visible to tests, benches and examples, so the compiler keeps it out of
+# product code; this script checks what Cargo cannot:
+#   - no workspace package depends on kownip-mocks other than as a
+#     dev-dependency (no normal, build or optional dependency, for any target,
+#     under any name);
+#   - no feature of any workspace package names kownip-mocks;
 #   - no workspace package turns on any dependency's `testing` feature outside
 #     [dev-dependencies], and no feature other than `testing` enables a
-#     `testing` feature (so test-helper APIs cannot reach a product build).
-# It reads Cargo's own view of the manifests (`cargo metadata`).
+#     `testing` feature (so test-helper APIs cannot reach a product build);
+#   - moss's normal dependency tree, with the features the image builds
+#     (`fuse`, `bug-reports`) and for every target, names neither kownip-mocks
+#     nor the old moss-mock.
+# It reads Cargo's own view of the manifests (`cargo metadata`, `cargo tree`).
 #
 # Usage: scripts/check-mock-boundary.sh
 
@@ -30,52 +31,56 @@ status=0
 cargo metadata --no-deps --format-version 1 --offline --locked | python3 -c '
 import json, re, sys
 
+MOCKS = "kownip-mocks"
 TESTING_ENTRY = re.compile(r"^(?:[^/?]+\??/)?testing$")
 status = 0
 for package in json.load(sys.stdin)["packages"]:
     name = package["name"]
+    # The names this package knows kownip-mocks by (a rename included).
+    mock_names = {MOCKS}
     for dep in package["dependencies"]:
         if "testing" in dep.get("features", []) and dep["kind"] != "dev":
             print("mock boundary: %s turns on `testing` of %s in a %s dependency; only [dev-dependencies] may"
                   % (name, dep["name"], dep["kind"] or "normal"))
             status = 1
-        if dep["name"] != "moss-mock" or dep["kind"] == "dev":
+        if dep["name"] != MOCKS:
             continue
-        allowed = (
-            name == "moss"
-            and dep["kind"] is None
-            and dep["optional"]
-            and dep.get("rename") is None
-            and dep.get("target") is None
-        )
-        if not allowed:
-            print("mock boundary: %s depends on moss-mock outside [dev-dependencies] (%s%s)"
-                  % (name, dep["kind"] or "normal", ", target " + dep["target"] if dep.get("target") else ""))
+        if dep.get("rename"):
+            mock_names.add(dep["rename"])
+        if dep["kind"] != "dev" or dep["optional"]:
+            print("mock boundary: %s depends on %s outside [dev-dependencies] (%s%s%s)"
+                  % (name, MOCKS, dep["kind"] or "normal",
+                     ", optional" if dep["optional"] else "",
+                     ", target " + dep["target"] if dep.get("target") else ""))
             status = 1
     for feature, enables in package["features"].items():
         if feature != "testing" and any(TESTING_ENTRY.match(e) for e in enables):
             print("mock boundary: %s: feature `%s` turns on `testing`; only `testing` may enable `testing`"
                   % (name, feature))
             status = 1
-    if name == "moss":
-        naming = {f: v for f, v in package["features"].items() if any("moss-mock" in e for e in v)}
-        if naming not in ({}, {"mock": ["dep:moss-mock"]}):
-            print("mock boundary: moss: only `mock = [\"dep:moss-mock\"]` may turn on moss-mock: %s" % naming)
+        # `dep:x`, `x`, `x/feature` and `x?/feature` all name the dependency x.
+        named = {re.split(r"[/?]", e[len("dep:"):] if e.startswith("dep:") else e)[0] for e in enables}
+        if feature in mock_names or named & mock_names:
+            print("mock boundary: %s: feature `%s` turns on %s; no feature may" % (name, feature, MOCKS))
             status = 1
 sys.exit(status)
 ' || status=1
 
-while IFS=: read -r file line text; do
-    [[ -z "$file" ]] && continue
-    case "$file" in
-        src/bin/tmdb-stub.rs) continue ;;
-        */tests.rs|*_tests.rs|*/tests/*|tests/*|benches/*|examples/*) continue ;;
-    esac
-    echo "mock boundary: $file:$line uses moss-mock: $text" >&2
+# What a product build of moss links. `--target all` keeps the dependencies of
+# other platforms (the image is Linux) in the tree on any host.
+if tree=$(cargo tree -p moss -e normal --features fuse,bug-reports --target all --prefix none --offline --locked); then
+    found=$(grep -E '^(kownip-mocks|moss-mock) ' <<<"$tree" | sort -u || true)
+    if [[ -n "$found" ]]; then
+        echo "mock boundary: moss's normal dependency tree (--features fuse,bug-reports) names a mock crate:" >&2
+        sed 's/^/  /' <<<"$found" >&2
+        status=1
+    fi
+else
+    echo "mock boundary: cargo tree -p moss failed" >&2
     status=1
-done < <(grep -rn --include='*.rs' -E '(^|[^[:alnum:]_])moss_mock([^[:alnum:]_]|$)' src tests benches examples 2>/dev/null || true)
+fi
 
 if [[ $status -ne 0 ]]; then
-    echo "mock boundary: product code may not use moss-mock or a testing feature (see scripts/check-mock-boundary.sh)" >&2
+    echo "mock boundary: product code may not use kownip-mocks or a testing feature (see scripts/check-mock-boundary.sh)" >&2
 fi
 exit $status

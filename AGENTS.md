@@ -85,8 +85,9 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
 - **No Go.** The Go implementation was removed; it lives at the git tag
   `go-final` (`git show go-final:<path>`). Comments that cite `internal/...`,
   `cmd/...` or `parity/...` paths point into that tree.
-- **`moss-mock` (`crates/mock/`) is not product code.** Other crates take it only as a
-  dev-dependency; moss also turns it on through its `mock` feature for `src/bin/tmdb-stub.rs`.
+- **`kownip-mocks` (`mocks/`) is not product code.** Every mock lives there: the test fakes and
+  the `kownip-mocks` binary that `./dev offline` runs. Workspace packages take it only as a
+  dev-dependency, never through a feature, and `moss`'s normal dependency tree never names it.
   A crate's `testing` feature (test helpers) is turned on only from `[dev-dependencies]`.
   `scripts/check-mock-boundary.sh` enforces this.
 - **vod goes through `moss-vodengine` (`crates/vodengine/`).** It is the only crate that depends on

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use super::tests::test_config;
 use super::*;
-use moss_mock::vod as stub;
+use kownip_mocks::vod as stub;
 
 /// The canned MediaInfo fixture the stub tests use.
 fn probe_info(id: &str) -> moss_vodengine::MediaInfo {

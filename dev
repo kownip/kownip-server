@@ -41,7 +41,7 @@ const PRESETS = {
   ephemeral: { desc: 'moss on an empty throwaway database and data folder in the OS temp dir (deleted on exit) + kow', backend: 'moss', ephemeral: true },
   clean: { desc: 'moss on a throwaway copy of .data (no download clients or indexers) in the OS temp dir (deleted on exit) + kow', backend: 'moss', fresh: true },
   slow: { desc: 'moss + kow through a slow-response proxy (real .data)', backend: 'moss', slowProxy: true },
-  offline: { desc: 'tmdb-stub + moss on a throwaway copy of .data (no download clients or indexers; OS temp dir) + kow; no TMDB key', backend: 'moss', fresh: true, stub: true },
+  offline: { desc: 'kownip-mocks (fake TMDB/TVDB) + moss on a throwaway copy of .data (no download clients or indexers; OS temp dir) + kow; no TMDB key', backend: 'moss', fresh: true, stub: true },
   moss: { desc: 'real moss only', backend: 'moss', noKow: true },
   public: { desc: 'moss (real .data) + kow production build on :4174 via vite preview (LAN; what the phone and the port forward use)', backend: 'moss', preview: true },
   kow: { desc: 'kow only, proxying to a moss on :8080 you run yourself', backend: null },
@@ -49,7 +49,7 @@ const PRESETS = {
 }
 
 // ---------- output ----------
-const COLORS = { moss: 36, kow: 32, dev: 33, 'tmdb-stub': 35, site: 34 }
+const COLORS = { moss: 36, kow: 32, dev: 33, mocks: 35, site: 34 }
 const tty = process.stdout.isTTY
 let rl = null
 function out(label, line) {
@@ -268,24 +268,25 @@ async function restartCargo(svc, why) {
 }
 
 // The folders moss is built from (crates/ holds vod too). The rest of the repo (kow/ and its node_modules, docs) needs no rebuild.
+// A cargo service may name its own folders (`sources`); kownip-mocks is built from mocks/ and the crates it uses.
 const MOSS_SOURCES = ['src/', 'crates/', 'vendor/']
 // Not in the moss binary, at any depth.
 const NOT_BUILT = new Set(['target', 'node_modules', 'tests', 'benches', 'examples', 'fuzz', 'testdata'])
 // `f` is a path from the repo root.
-function needsMossBuild(f) {
+function needsBuild(f, sources) {
   if (f === 'Cargo.toml' || f === 'Cargo.lock') return true
-  if (!MOSS_SOURCES.some((d) => f.startsWith(d))) return false
+  if (!sources.some((d) => f.startsWith(d))) return false
   const parts = f.split('/')
   const base = parts.pop()
   if (parts.some((p) => NOT_BUILT.has(p))) return false
   return base === 'Cargo.toml' || (base.endsWith('.rs') && !base.endsWith('_tests.rs') && base !== 'tests.rs')
 }
-function watchMoss(svc) {
+function watchSources(svc) {
   let timer = null
   const w = watch(mossDir, { recursive: true }, (_ev, file) => {
     if (!file || !watching) return
     const f = String(file)
-    if (!needsMossBuild(f)) return
+    if (!needsBuild(f, svc.sources ?? MOSS_SOURCES)) return
     clearTimeout(timer)
     timer = setTimeout(() => restartCargo(svc, f), 300)
   })
@@ -713,22 +714,23 @@ async function main() {
     if (!process.env.KOWNIP_SERVER_PUBLIC_URL && !flags.lan) {
       mossEnv.KOWNIP_SERVER_PUBLIC_URL = `http://localhost:${preset.preview ? PREVIEW_PORT : KOW_PORT}`
     }
-    // Offline: a fake TMDB on :18090. Both binaries are built with the same features so cargo
-    // compiles the library once. The throwaway data copy (preset.fresh) keeps stub metadata out of .data.
     // The bug reports for testers are on here, as in the :dev image; a release has none.
-    const cargoArgs = preset.stub
-      ? ['--features', 'mock,bug-reports', '--bin', 'moss']
-      : ['-p', 'moss', '--features', 'bug-reports']
+    // Every preset builds moss the same way, so switching presets does not rebuild it.
+    const cargoArgs = ['-p', 'moss', '--features', 'bug-reports']
     if (preset.stub) {
-      const stubPort = 18090
-      mossEnv.KOWNIP_METADATA_TMDB_BASE_URL = `http://127.0.0.1:${stubPort}/3`
+      // Offline: the fake TMDB/TVDB of kownip-mocks on :18090. kownip-mocks is its own package and
+      // moss does not depend on it, so `-p kownip-mocks` builds only its own tree: it never rebuilds
+      // moss, and the moss build never rebuilds it (cargo keeps a shared dependency built with other
+      // features beside the first). The throwaway data copy (preset.fresh) keeps the fake metadata out of .data.
+      const tmdbPort = 18090
+      mossEnv.KOWNIP_METADATA_TMDB_BASE_URL = `http://127.0.0.1:${tmdbPort}/3`
       mossEnv.KOWNIP_METADATA_TMDB_API_KEY = 'offline-stub-key'
-      mossEnv.KOWNIP_METADATA_TVDB_BASE_URL = `http://127.0.0.1:${stubPort}/tvdb/v4`
+      mossEnv.KOWNIP_METADATA_TVDB_BASE_URL = `http://127.0.0.1:${tmdbPort}/tvdb/v4`
       mossEnv.KOWNIP_METADATA_TVDB_API_KEY = 'offline-stub-key'
       plan.push({
-        name: 'tmdb-stub', pkg: 'moss', binName: 'tmdb-stub', cwd: mossDir, cargo: true,
-        cargoArgs: ['--features', 'mock,bug-reports', '--bin', 'tmdb-stub'],
-        port: stubPort, ready: { port: stubPort }, env: {}, args: ['-addr', `127.0.0.1:${stubPort}`],
+        name: 'mocks', pkg: 'kownip-mocks', binName: 'kownip-mocks', cwd: mossDir, cargo: true,
+        cargoArgs: ['-p', 'kownip-mocks', '--bin', 'kownip-mocks'], sources: ['mocks/', 'crates/', 'vendor/'],
+        port: tmdbPort, ready: { port: tmdbPort }, env: {}, args: ['--tmdb-addr', `127.0.0.1:${tmdbPort}`],
       })
     }
     plan.push({
@@ -804,7 +806,7 @@ async function main() {
       return shutdown(1)
     }
     log(`${svc.name} ready`)
-    if (svc.cargo) watchMoss(svc)
+    if (svc.cargo) watchSources(svc)
   }
 
   const urls = []
@@ -859,7 +861,7 @@ async function handle(cmd, args, raw, preset) {
   switch (cmd) {
     case '': case undefined: return
     case 'help':
-      log('restart moss|kow|site | watch on|off | status | quit')
+      log('restart moss|kow|site|mocks | watch on|off | status | quit')
       return
     case 'watch':
       if (args[0] !== 'on' && args[0] !== 'off') { return log(`watch is ${watching ? 'on' : 'off'}`) }

@@ -7,9 +7,9 @@
 //! `git show go-final:<path>`). Everything that every feature shares lives
 //! in the `moss-platform` crate ([`moss_platform`]).
 //!
-//! Test and offline-development stand-ins live in the `moss-mock` crate (a
-//! dev-dependency, and behind the `mock` feature for tmdb-stub); product code
-//! must not use them.
+//! Test and offline-development stand-ins live in the `kownip-mocks` crate
+//! (`mocks/`, a dev-dependency only, which also builds the `kownip-mocks`
+//! binary for `./dev offline`); product code must not use them.
 #![deny(unsafe_code)]
 
 pub mod app;

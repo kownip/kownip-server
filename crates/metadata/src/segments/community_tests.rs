@@ -12,8 +12,8 @@ use super::community::{self, parse_aniskip, Client, Endpoints, LookupError, Sour
 use super::store;
 use super::tasks_tests::{seed_season, wait_job};
 use super::{Kind, Source};
+use kownip_mocks::http::{ok, FakeHttp};
 use moss_jobs::tasks::{self as sched, JobState, Scheduler};
-use moss_mock::http::{ok, FakeHttp};
 use moss_platform::db::dbtest::open_test_db;
 use moss_platform::timestamp::{Duration, MILLISECOND};
 

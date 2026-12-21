@@ -8,7 +8,7 @@ use http::StatusCode;
 use serde_json::{json, Value};
 
 use super::*;
-use moss_mock::http::{ok, FakeHttp, Reply, Seen};
+use kownip_mocks::http::{ok, FakeHttp, Reply, Seen};
 
 const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
 const TORRENT: &[u8] = b"d8:announce3:url4:infod4:name4:file6:lengthi5eee";

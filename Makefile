@@ -1,4 +1,4 @@
-.PHONY: build tmdb-stub check check-quick vod-corpus vod-check
+.PHONY: build mocks check check-quick vod-corpus vod-check image-check
 
 # vod's test media is not in git. Its tests skip or fail without this variable.
 VOD_CORPUS := $(CURDIR)/crates/vod/tests/corpus/files
@@ -12,9 +12,9 @@ LINT := RUSTC_WORKSPACE_WRAPPER="$(CURDIR)/scripts/lint-rustc.sh" CLIPPY_ARGS=-D
 build:
 	cargo build --locked --release
 
-# The offline-development TMDB stand-in (needs the `mock` feature).
-tmdb-stub:
-	cargo build --locked --features mock --bin tmdb-stub
+# The offline-development stand-ins (./dev offline): the kownip-mocks binary.
+mocks:
+	cargo build --locked -p kownip-mocks --bin kownip-mocks
 
 # Copies vod's pinned test media from ~/.cache/kownip-vod.
 vod-corpus:
@@ -22,13 +22,12 @@ vod-corpus:
 
 check: vod-corpus
 	cargo fmt -- --check
-	# Lints and builds everything once (scripts/lint-rustc.sh). `mock` is for
-	# tmdb-stub (not --all-features: that also turns on fuse), `bug-reports` is in
-	# the dev images only.
-	$(LINT) cargo test --locked --features mock,bug-reports --all-targets --no-run
-	VOD_TEST_CORPUS="$(VOD_CORPUS)" $(LINT) cargo test --locked --features mock,bug-reports --tests
+	# Lints and builds everything once (scripts/lint-rustc.sh). `bug-reports` is
+	# in the dev images only (not --all-features: that also turns on fuse).
+	$(LINT) cargo test --locked --features bug-reports --all-targets --no-run
+	VOD_TEST_CORPUS="$(VOD_CORPUS)" $(LINT) cargo test --locked --features bug-reports --tests
 	# A release has no bug reports: it must compile without them, and answer 404.
-	$(LINT) cargo test --locked --features mock --lib bug_reports_tests
+	$(LINT) cargo test --locked --lib bug_reports_tests
 	bash scripts/check-vod-boundary.sh
 	bash scripts/check-mock-boundary.sh
 	bash scripts/check-usenet-boundary.sh
@@ -38,6 +37,19 @@ check: vod-corpus
 # BASE=<commit> compares with another commit than main.
 check-quick:
 	@python3 scripts/check-quick.py
+
+# Builds the container image and fails unless its /usr/local/bin holds only
+# moss and the entrypoint: no kownip-mocks or other dev binary. Needs a running
+# Docker; not part of `check` (a full image build takes long).
+IMAGE_CHECK_TAG ?= kownip:image-check
+image-check:
+	docker build -t $(IMAGE_CHECK_TAG) .
+	@found="$$(docker run --rm --entrypoint /bin/ls $(IMAGE_CHECK_TAG) -1 /usr/local/bin | sort | tr '\n' ' ')"; \
+	if [ "$$found" != "kownip-entrypoint moss " ]; then \
+		echo "image-check: /usr/local/bin holds: $$found(only kownip-entrypoint and moss may be there)" >&2; \
+		exit 1; \
+	fi; \
+	echo "image-check: /usr/local/bin holds only kownip-entrypoint and moss"
 
 # The heavy vod gate: run it for a change under crates/vod, besides `check`.
 # With VOD_TEST_POSTGRES_DSN set, vod's database tests also run on Postgres.

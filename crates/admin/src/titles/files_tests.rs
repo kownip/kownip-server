@@ -636,7 +636,7 @@ fn removing_client(port: u16) -> moss_acquisition::clients::model::ClientSetting
 /// failed downloads. While its import runs a grab cannot be marked.
 #[tokio::test]
 async fn marking_a_download_failed_removes_it_from_the_client_but_not_while_it_imports() {
-    use moss_mock::http::{ok, FakeHttp, Seen};
+    use kownip_mocks::http::{ok, FakeHttp, Seen};
     let fake = FakeHttp::start(|seen: &Seen| match seen.q("name") {
         "delete" => ok(r#"{"status": true}"#),
         _ => ok(r#"{"queue": {"slots": []}}"#),

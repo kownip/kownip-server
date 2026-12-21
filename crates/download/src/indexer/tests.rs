@@ -300,8 +300,8 @@ fn url_details() {
 
 #[tokio::test]
 async fn indexer_calls_send_the_kownip_user_agent() {
-    let server = moss_mock::http::FakeHttp::start(|_| {
-        moss_mock::http::ok(r#"<error code="109" description="Invalid User Agent"/>"#)
+    let server = kownip_mocks::http::FakeHttp::start(|_| {
+        kownip_mocks::http::ok(r#"<error code="109" description="Invalid User Agent"/>"#)
     })
     .await;
     let feed = Feed {
@@ -348,7 +348,7 @@ fn page_with_total(from: usize, n: usize, total: Option<usize>) -> String {
 
 /// An indexer with `total` results that serves at most `per_page` a page,
 /// whatever limit moss asks for.
-async fn paged_indexer(total: usize, per_page: usize) -> moss_mock::http::FakeHttp {
+async fn paged_indexer(total: usize, per_page: usize) -> kownip_mocks::http::FakeHttp {
     paged_indexer_with(total, per_page, false).await
 }
 
@@ -357,11 +357,11 @@ async fn paged_indexer_with(
     total: usize,
     per_page: usize,
     tell: bool,
-) -> moss_mock::http::FakeHttp {
-    moss_mock::http::FakeHttp::start(move |seen| {
+) -> kownip_mocks::http::FakeHttp {
+    kownip_mocks::http::FakeHttp::start(move |seen| {
         let offset: usize = seen.q("offset").parse().unwrap_or(0);
         let n = total.saturating_sub(offset).min(per_page);
-        moss_mock::http::ok(page_with_total(offset, n, tell.then_some(total)))
+        kownip_mocks::http::ok(page_with_total(offset, n, tell.then_some(total)))
     })
     .await
 }
@@ -378,7 +378,7 @@ fn text_caps(limit_max: Option<u32>) -> Caps {
 }
 
 async fn read_pages(
-    server: &moss_mock::http::FakeHttp,
+    server: &kownip_mocks::http::FakeHttp,
     caps: &Caps,
     pages: u32,
 ) -> (Vec<IndexerRelease>, u32) {
@@ -400,7 +400,7 @@ async fn read_pages(
     (items, calls)
 }
 
-fn offsets(server: &moss_mock::http::FakeHttp) -> Vec<String> {
+fn offsets(server: &kownip_mocks::http::FakeHttp) -> Vec<String> {
     server
         .seen()
         .iter()
@@ -478,7 +478,8 @@ async fn a_caps_limit_is_the_full_page() {
 #[tokio::test]
 async fn an_indexer_that_ignores_the_offset_is_read_once() {
     // The same 50 for every offset: the second page adds nothing new.
-    let server = moss_mock::http::FakeHttp::start(|_| moss_mock::http::ok(page_of(0, 50))).await;
+    let server =
+        kownip_mocks::http::FakeHttp::start(|_| kownip_mocks::http::ok(page_of(0, 50))).await;
     let (items, calls) = read_pages(&server, &text_caps(None), 5).await;
     assert_eq!(calls, 2);
     assert_eq!(items.len(), 50, "each result once");
@@ -498,7 +499,7 @@ async fn results_without_a_guid_are_kept_once_by_their_link() {
             .collect();
         format!(r#"<?xml version="1.0"?><rss version="2.0"><channel>{items}</channel></rss>"#)
     };
-    let server = moss_mock::http::FakeHttp::start(move |_| moss_mock::http::ok(page())).await;
+    let server = kownip_mocks::http::FakeHttp::start(move |_| kownip_mocks::http::ok(page())).await;
     let (items, calls) = read_pages(&server, &text_caps(None), 5).await;
     assert_eq!(calls, 2, "the second page adds nothing new");
     assert_eq!(items.len(), 50, "each result once");

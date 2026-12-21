@@ -2,7 +2,7 @@
 
 //! A small stand-in for the TMDB API, for the tests: the endpoints the client
 //! calls, with the same JSON shapes, from an in-memory catalogue. Port of
-//! `internal/catalog/metadata/tmdb/tmdbstub`; also served by the `tmdb-stub`
+//! `internal/catalog/metadata/tmdb/tmdbstub`; also served by the `kownip-mocks`
 //! binary for offline development.
 
 use std::collections::BTreeMap;
@@ -199,7 +199,7 @@ fn build(titles: Vec<Title>, address: std::net::SocketAddr) -> (Arc<Mutex<State_
 }
 
 /// Serves `titles` (the default catalogue when empty) on `listener` until the
-/// future is dropped or the listener fails. This is what the `tmdb-stub`
+/// future is dropped or the listener fails. This is what the `kownip-mocks`
 /// binary runs.
 pub async fn serve(listener: tokio::net::TcpListener, titles: Vec<Title>) -> std::io::Result<()> {
     let address = listener.local_addr()?;
