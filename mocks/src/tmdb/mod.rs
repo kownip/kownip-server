@@ -3,7 +3,27 @@
 //! A small stand-in for the TMDB API, for the tests: the endpoints the client
 //! calls, with the same JSON shapes, from an in-memory catalogue. Port of
 //! `internal/catalog/metadata/tmdb/tmdbstub`; also served by the `kownip-mocks`
-//! binary for offline development.
+//! binary for offline development. The TVDB v4 API is under `/tvdb/v4` (see
+//! `tvdb.rs`).
+//!
+//! The catalogue is a few built-in titles ([`default_catalogue`]) and any seed
+//! layers loaded over them ([`Catalogue`], `--catalogue <dir>` on the binary;
+//! the format is in `seed/base/README.md`). A built-in title gets made-up art
+//! (a 1x1 PNG at any image path), the IMDb id `tt<id>` and fixed runtimes; a
+//! catalogue title is served as its record says: its images (a file, an error
+//! status, or a plain or huge image the stub makes), its TVDB and IMDb ids
+//! (none when it has none) and its runtimes.
+//!
+//! Control routes, for tests and `./dev`:
+//!
+//! - `PUT /3/__stub/poster/{kind}/{id}` with `{"variant": "a" | "b"}`: the
+//!   made-up poster of a built-in title moves to another path.
+//! - `PUT /3/__stub/titles/{kind}/{id}/change`: a title with `changes_to`
+//!   answers with those fields from now on (`DELETE` on the same path goes
+//!   back to the first version). 204, or 400 when the title has no
+//!   `changes_to`, 404 when there is no such title.
+//! - `GET /3/__stub/titles/{kind}/{id}`: `{"kind", "id", "title", "case",
+//!   "changed"}`, which version is served now.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -12,12 +32,20 @@ use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Json, Router};
+use serde::Deserialize;
 use serde_json::{json, Value};
 
+mod catalogue;
+#[cfg(test)]
+mod catalogue_tests;
+mod pictures;
 mod tvdb;
 
+pub use catalogue::{Catalogue, CatalogueError};
+
 /// An alternative title of a title.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Alias {
     /// ISO 3166-1.
     pub country: String,
@@ -28,7 +56,8 @@ pub struct Alias {
 }
 
 /// One episode of a stub series.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Episode {
     /// The number within the season.
     pub number: i64,
@@ -38,10 +67,92 @@ pub struct Episode {
     pub overview: String,
     /// The air date.
     pub air_date: String,
+    /// Minutes; `None` answers 45 on TMDB and 24 on TVDB.
+    pub runtime: Option<i64>,
+    /// The still of a catalogue title's episode; `None` is no still. A
+    /// built-in title's episodes get a made-up still.
+    pub still: Option<Slot>,
+    /// The absolute (anime-style) number, sent by TVDB.
+    pub absolute: Option<i64>,
+    /// The edge case the episode is there for, if any.
+    pub case: String,
 }
 
-/// One movie or series in the stub catalogue.
-#[derive(Debug, Clone, Default)]
+/// The bytes of an image file a catalogue names, read at load.
+#[derive(Clone, Default)]
+pub struct ImageBytes(pub Option<Arc<[u8]>>);
+
+impl std::fmt::Debug for ImageBytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            Some(bytes) => write!(f, "{} bytes", bytes.len()),
+            None => f.write_str("not read"),
+        }
+    }
+}
+
+/// What an image the stub makes looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Generate {
+    /// One colour: a few hundred bytes.
+    Plain,
+    /// Random grey pixels that do not compress.
+    Huge,
+}
+
+impl Generate {
+    fn name(self) -> &'static str {
+        match self {
+            Generate::Plain => "plain",
+            Generate::Huge => "huge",
+        }
+    }
+}
+
+/// One image of a catalogue title.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum Slot {
+    /// `{"file": "x.webp"}`: a file in the layer's `images/`.
+    File {
+        /// The file name.
+        file: String,
+        /// Its bytes, read at load.
+        #[serde(skip)]
+        bytes: ImageBytes,
+    },
+    /// `{"status": 404}`: the image URL answers with this status.
+    Status {
+        /// The HTTP status, 400 to 599.
+        status: u16,
+    },
+    /// `{"generate": "plain" | "huge", "width": W, "height": H}`: a PNG the
+    /// stub makes on request, the same for the same title each time.
+    Generate {
+        /// Which kind.
+        generate: Generate,
+        /// Pixels across.
+        width: u32,
+        /// Pixels down.
+        height: u32,
+    },
+}
+
+/// The poster and backdrop of a catalogue title; `None` is no image.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Images {
+    /// The poster.
+    pub poster: Option<Slot>,
+    /// The backdrop.
+    pub backdrop: Option<Slot>,
+}
+
+/// One movie or series in the stub catalogue. A seed catalogue's records
+/// (`titles.json`) use these field names.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Title {
     /// The provider id.
     pub id: i64,
@@ -79,6 +190,63 @@ pub struct Title {
     pub cast: Vec<String>,
     /// The names of the directors, for a series.
     pub directors: Vec<String>,
+    /// The TVDB id; `None` is the TMDB id.
+    pub tvdb_id: Option<i64>,
+    /// The IMDb id; `None` is `tt<id>` for a built-in title and none for a
+    /// catalogue title.
+    pub imdb_id: Option<String>,
+    /// Minutes; `None` answers 120 on TMDB and 100 on TVDB.
+    pub runtime: Option<i64>,
+    /// The poster and backdrop of a catalogue title. A built-in title gets
+    /// made-up ones.
+    pub images: Images,
+    /// The edge case the title is there for, if any (`no-poster`).
+    pub case: String,
+    /// Fields that replace the record's own after the change control call.
+    pub changes_to: Option<serde_json::Map<String, Value>>,
+    /// The record with `changes_to` applied, made at load.
+    #[serde(skip)]
+    pub changed: Option<Box<Title>>,
+    /// Loaded from a catalogue: its images, ids and stills are served as
+    /// written. False for built-in and hand-made titles.
+    #[serde(skip)]
+    pub from_catalogue: bool,
+}
+
+impl Title {
+    /// The TVDB id: `tvdb_id`, or the TMDB id when the record has none.
+    pub fn tvdb(&self) -> i64 {
+        self.tvdb_id.unwrap_or(self.id)
+    }
+
+    /// The IMDb id TMDB sends, or `null`.
+    fn imdb(&self) -> Value {
+        match &self.imdb_id {
+            Some(id) => json!(id),
+            None if self.from_catalogue => Value::Null,
+            None => json!(format!("tt{:07}", self.id)),
+        }
+    }
+
+    /// The id of episode `number` of `season`. Catalogue titles leave room
+    /// for 100 seasons of 1000 episodes, so neighbouring made-up ids do not
+    /// share episode ids.
+    fn episode_id(&self, season: i64, number: i64) -> i64 {
+        if self.from_catalogue {
+            self.id * 100_000 + season * 1000 + number
+        } else {
+            self.id * 1000 + season * 100 + number
+        }
+    }
+
+    /// The id of season `number`.
+    fn season_id(&self, number: i64) -> i64 {
+        if self.from_catalogue {
+            self.id * 1000 + number
+        } else {
+            self.id * 10 + number
+        }
+    }
 }
 
 #[derive(Default)]
@@ -87,6 +255,11 @@ struct State_ {
     titles: Vec<Title>,
     calls: BTreeMap<String, i64>,
     variants: BTreeMap<String, String>,
+    /// The image slots of catalogue titles (both versions of a changing
+    /// one), by served path, with the seed of a generated image.
+    pictures: BTreeMap<String, (Slot, u64)>,
+    /// The first version of each title that the change call changed.
+    originals: BTreeMap<String, Title>,
 }
 
 /// A running stub.
@@ -106,6 +279,11 @@ impl std::fmt::Debug for Server {
 }
 
 impl Server {
+    /// Serves `catalogue` on a loopback port until [`Server::close`].
+    pub async fn with_catalogue(catalogue: Catalogue) -> Server {
+        Server::start(catalogue.into_titles()).await
+    }
+
     /// Serves `titles` (the default catalogue when empty) on a loopback port
     /// until [`Server::close`].
     pub async fn start(titles: Vec<Title>) -> Server {
@@ -155,6 +333,40 @@ impl Server {
         }
     }
 
+    /// How many requests every path that contains `part` received, image
+    /// paths included (`/t/p/<size>/<file>`).
+    pub fn calls_containing(&self, part: &str) -> i64 {
+        let state = self.state.lock().expect("stub state");
+        state
+            .calls
+            .iter()
+            .filter(|(p, _)| p.contains(part))
+            .map(|(_, count)| *count)
+            .sum()
+    }
+
+    /// The title of `kind` with TMDB id `id`, as it is served now.
+    pub fn title(&self, kind: &str, id: i64) -> Option<Title> {
+        find(&self.state, kind, id)
+    }
+
+    /// The first title whose record names `case`, as it is served now.
+    pub fn title_by_case(&self, case: &str) -> Option<Title> {
+        let state = self.state.lock().expect("stub state");
+        state.titles.iter().find(|t| t.case == case).cloned()
+    }
+
+    /// Serves the `changes_to` version of a title from now on, as
+    /// `PUT /3/__stub/titles/{kind}/{id}/change` does.
+    pub fn change(&self, kind: &str, id: i64) -> Result<(), String> {
+        change(&self.state, kind, id, true)
+    }
+
+    /// Serves the first version of a changed title again.
+    pub fn unchange(&self, kind: &str, id: i64) -> Result<(), String> {
+        change(&self.state, kind, id, false)
+    }
+
     /// Stops serving.
     pub fn close(self) {
         let _ = self.shutdown.send(());
@@ -170,11 +382,18 @@ fn build(titles: Vec<Title>, address: std::net::SocketAddr) -> (Arc<Mutex<State_
     } else {
         titles
     };
+    let pictures = titles
+        .iter()
+        .flat_map(pictures::slots_of)
+        .map(|(path, slot, seed)| (path, (slot, seed)))
+        .collect();
     let state = Arc::new(Mutex::new(State_ {
         base: format!("http://{address}/t/p/"),
         titles,
         calls: BTreeMap::new(),
         variants: BTreeMap::new(),
+        pictures,
+        originals: BTreeMap::new(),
     }));
     let app = Router::new()
         .route("/3/configuration", get(configuration))
@@ -192,6 +411,11 @@ fn build(titles: Vec<Title>, address: std::net::SocketAddr) -> (Arc<Mutex<State_
         .route("/3/movie/changes", get(movie_changes))
         .route("/3/tv/changes", get(tv_changes))
         .route("/3/__stub/poster/{kind}/{id}", put(control_poster))
+        .route("/3/__stub/titles/{kind}/{id}", get(control_title))
+        .route(
+            "/3/__stub/titles/{kind}/{id}/change",
+            put(control_change).delete(control_unchange),
+        )
         .route("/t/p/{*path}", get(image))
         .merge(tvdb::routes())
         .with_state(Arc::clone(&state));
@@ -242,7 +466,19 @@ fn fold(text: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn poster_path(state: &Arc<Mutex<State_>>, title: &Title) -> String {
+/// The poster's `file_path`, or `null` for a catalogue title without one.
+fn poster_path(state: &Arc<Mutex<State_>>, title: &Title) -> Value {
+    if title.from_catalogue {
+        return match &title.images.poster {
+            Some(slot) => json!(pictures::path(title, "poster", slot)),
+            None => Value::Null,
+        };
+    }
+    json!(made_up_poster(state, title))
+}
+
+/// The made-up poster of a built-in title.
+fn made_up_poster(state: &Arc<Mutex<State_>>, title: &Title) -> String {
     let state = state.lock().expect("stub state");
     let key = format!("{}/{}", title.kind, title.id);
     let variant = state
@@ -394,7 +630,7 @@ async fn movie_details(State(state): State<Arc<Mutex<State_>>>, Path(id): Path<i
         "original_title": title.original_title,
         "original_language": title.language,
         "release_date": title.date,
-        "runtime": 120,
+        "runtime": title.runtime.unwrap_or(120),
         "status": "Released",
         "overview": title.overview,
         "tagline": title.tagline,
@@ -406,13 +642,8 @@ async fn movie_details(State(state): State<Arc<Mutex<State_>>>, Path(id): Path<i
         "production_companies": named(&title.companies),
         "production_countries": [],
         "spoken_languages": [],
-        "images": {
-            "posters": [{"file_path": poster_path(&state, &title), "width": 500, "height": 750,
-                "iso_639_1": "en", "vote_average": 5}],
-            "backdrops": [{"file_path": format!("/backdrop-movie-{}.png", title.id),
-                "width": 1280, "height": 720, "iso_639_1": null, "vote_average": 5}],
-        },
-        "external_ids": {"imdb_id": format!("tt{:07}", title.id)},
+        "images": art(&state, &title),
+        "external_ids": {"imdb_id": title.imdb()},
         "keywords": {"keywords": named(&title.keywords)},
         "release_dates": {"results": []},
         "alternative_titles": {"titles": aliases},
@@ -422,6 +653,45 @@ async fn movie_details(State(state): State<Arc<Mutex<State_>>>, Path(id): Path<i
         body["belongs_to_collection"] = json!({"id": 1, "name": title.collection});
     }
     Json(body).into_response()
+}
+
+/// The `images` block of a movie or series: the made-up poster and backdrop
+/// of a built-in title, or a catalogue title's own (none, one or both).
+fn art(state: &Arc<Mutex<State_>>, title: &Title) -> Value {
+    if !title.from_catalogue {
+        return json!({
+            "posters": [{"file_path": made_up_poster(state, title), "width": 500, "height": 750,
+                "iso_639_1": "en", "vote_average": 5}],
+            "backdrops": [{"file_path": format!("/backdrop-{}-{}.png", title.kind, title.id),
+                "width": 1280, "height": 720, "iso_639_1": null, "vote_average": 5}],
+        });
+    }
+    let language = if title.language.is_empty() {
+        Value::Null
+    } else {
+        json!(title.language)
+    };
+    let entry = |name: &str, slot: &Slot, size: (u32, u32), language: Value| {
+        let (width, height) = match slot {
+            Slot::Generate { width, height, .. } => (*width, *height),
+            _ => size,
+        };
+        json!({"file_path": pictures::path(title, name, slot), "width": width,
+            "height": height, "iso_639_1": language, "vote_average": 5})
+    };
+    let posters: Vec<Value> = title
+        .images
+        .poster
+        .iter()
+        .map(|slot| entry("poster", slot, (500, 750), language.clone()))
+        .collect();
+    let backdrops: Vec<Value> = title
+        .images
+        .backdrop
+        .iter()
+        .map(|slot| entry("backdrop", slot, (1280, 720), Value::Null))
+        .collect();
+    json!({"posters": posters, "backdrops": backdrops})
 }
 
 async fn collection(State(state): State<Arc<Mutex<State_>>>, Path(id): Path<i64>) -> Response {
@@ -440,6 +710,10 @@ async fn tv_details(State(state): State<Arc<Mutex<State_>>>, Path(id): Path<i64>
         .iter()
         .map(|a| json!({"iso_3166_1": a.country, "title": a.title, "type": a.r#type}))
         .collect();
+    let mut external_ids = json!({"imdb_id": title.imdb()});
+    if title.from_catalogue {
+        external_ids["tvdb_id"] = json!(title.tvdb_id);
+    }
     let seasons: Vec<Value> = title
         .seasons
         .iter()
@@ -467,13 +741,8 @@ async fn tv_details(State(state): State<Arc<Mutex<State_>>>, Path(id): Path<i64>
         "production_companies": named(&title.companies),
         "production_countries": [],
         "spoken_languages": [],
-        "images": {
-            "posters": [{"file_path": poster_path(&state, &title), "width": 500, "height": 750,
-                "iso_639_1": "en", "vote_average": 5}],
-            "backdrops": [{"file_path": format!("/backdrop-tv-{}.png", title.id),
-                "width": 1280, "height": 720, "iso_639_1": null, "vote_average": 5}],
-        },
-        "external_ids": {"imdb_id": format!("tt{:07}", title.id)},
+        "images": art(&state, &title),
+        "external_ids": external_ids,
         "keywords": {"results": named(&title.keywords)},
         "content_ratings": {"results": []},
         "alternative_titles": {"results": aliases},
@@ -515,15 +784,30 @@ async fn season(
     let eps: Vec<Value> = episodes
         .iter()
         .map(|episode| {
-            json!({"id": title.id * 1000 + number * 100 + episode.number,
+            let still = if title.from_catalogue {
+                match &episode.still {
+                    Some(slot) => json!(pictures::path(
+                        &title,
+                        &pictures::still_slot(number, episode.number),
+                        slot
+                    )),
+                    None => Value::Null,
+                }
+            } else {
+                json!(format!(
+                    "/still-{}-{}-{}.png",
+                    title.id, number, episode.number
+                ))
+            };
+            json!({"id": title.episode_id(number, episode.number),
                 "name": episode.name, "overview": episode.overview,
                 "air_date": episode.air_date, "episode_number": episode.number,
-                "season_number": number, "runtime": 45,
-                "still_path": format!("/still-{}-{}-{}.png", title.id, number, episode.number)})
+                "season_number": number, "runtime": episode.runtime.unwrap_or(45),
+                "still_path": still})
         })
         .collect();
     Json(
-        json!({"id": title.id * 10 + number, "name": format!("Season {number}"),
+        json!({"id": title.season_id(number), "name": format!("Season {number}"),
         "season_number": number, "air_date": title.date, "episodes": eps}),
     )
     .into_response()
@@ -599,8 +883,93 @@ async fn control_poster(
     axum::http::StatusCode::NO_CONTENT.into_response()
 }
 
-/// Answers any image path with a small PNG whose bytes follow the path.
-async fn image(Path(path): Path<String>) -> Response {
+/// Serves or takes back the `changes_to` version of a title.
+fn change(state: &Arc<Mutex<State_>>, kind: &str, id: i64, on: bool) -> Result<(), String> {
+    let mut state = state.lock().expect("stub state");
+    let key = format!("{kind}/{id}");
+    let Some(index) = state
+        .titles
+        .iter()
+        .position(|t| t.kind == kind && t.id == id)
+    else {
+        return Err(format!("no {kind} {id}"));
+    };
+    if on {
+        if state.originals.contains_key(&key) {
+            return Ok(());
+        }
+        let first = state.titles[index].clone();
+        let Some(changed) = first.changed.clone() else {
+            return Err(format!("{kind} {id} has no changes_to"));
+        };
+        state.titles[index] = *changed;
+        state.originals.insert(key, first);
+    } else if let Some(first) = state.originals.remove(&key) {
+        state.titles[index] = first;
+    }
+    Ok(())
+}
+
+async fn control_change(
+    State(state): State<Arc<Mutex<State_>>>,
+    Path((kind, id)): Path<(String, i64)>,
+) -> Response {
+    record(&state, &format!("/__stub/titles/{kind}/{id}/change"));
+    control_answer(&state, &kind, id, true)
+}
+
+async fn control_unchange(
+    State(state): State<Arc<Mutex<State_>>>,
+    Path((kind, id)): Path<(String, i64)>,
+) -> Response {
+    record(&state, &format!("/__stub/titles/{kind}/{id}/change"));
+    control_answer(&state, &kind, id, false)
+}
+
+fn control_answer(state: &Arc<Mutex<State_>>, kind: &str, id: i64, on: bool) -> Response {
+    if find(state, kind, id).is_none() {
+        return not_found();
+    }
+    match change(state, kind, id, on) {
+        Ok(()) => axum::http::StatusCode::NO_CONTENT.into_response(),
+        Err(message) => (axum::http::StatusCode::BAD_REQUEST, message).into_response(),
+    }
+}
+
+async fn control_title(
+    State(state): State<Arc<Mutex<State_>>>,
+    Path((kind, id)): Path<(String, i64)>,
+) -> Response {
+    let Some(title) = find(&state, &kind, id) else {
+        return not_found();
+    };
+    let changed = state
+        .lock()
+        .expect("stub state")
+        .originals
+        .contains_key(&format!("{kind}/{id}"));
+    Json(
+        json!({"kind": title.kind, "id": title.id, "title": title.title,
+        "case": title.case, "changed": changed}),
+    )
+    .into_response()
+}
+
+/// Answers a catalogue title's image path as its slot says, and any other
+/// image path with a small PNG whose bytes follow the path. `path` starts
+/// with the size (`w500/...`).
+async fn image(State(state): State<Arc<Mutex<State_>>>, Path(path): Path<String>) -> Response {
+    record(&state, &format!("/t/p/{path}"));
+    let file = format!("/{}", path.split_once('/').map_or("", |(_, rest)| rest));
+    let slot = state
+        .lock()
+        .expect("stub state")
+        .pictures
+        .get(&file)
+        .cloned();
+    if let Some((slot, seed)) = slot {
+        return pictures::serve(slot, seed, &file).await;
+    }
     let hash = {
         let mut value: u32 = 2_166_136_261;
         for byte in path.bytes() {
@@ -794,18 +1163,21 @@ pub fn default_catalogue() -> Vec<Title> {
                         name: "Pilot".into(),
                         overview: "Walter White learns he has cancer.".into(),
                         air_date: "2008-01-20".into(),
+                        ..Episode::default()
                     },
                     Episode {
                         number: 2,
                         name: "Cat's in the Bag...".into(),
                         overview: "Walt and Jesse clean up.".into(),
                         air_date: "2008-01-27".into(),
+                        ..Episode::default()
                     },
                     Episode {
                         number: 3,
                         name: "...And the Bag's in the River".into(),
                         overview: "Walt faces a choice.".into(),
                         air_date: "2008-02-10".into(),
+                        ..Episode::default()
                     },
                 ],
             )]),
@@ -828,6 +1200,7 @@ pub fn default_catalogue() -> Vec<Title> {
                     name: "Winter Is Coming".into(),
                     overview: String::new(),
                     air_date: "2011-04-17".into(),
+                    ..Episode::default()
                 }],
             )]),
             cast: vec!["Sean Bean".into(), "Lena Headey".into()],

@@ -1,5 +1,8 @@
 //! The stub's TVDB v4 side, served under `/tvdb/v4` from the same catalogue as
-//! the TMDB side: a title's id is also its TVDB id. Login accepts any key.
+//! the TMDB side. A title's TVDB id is its `tvdb_id`, or its TMDB id when it
+//! has none (the built-in titles). Login accepts any key. A catalogue title
+//! lists its IMDb and TMDB ids under `remoteIds` and its images as artworks
+//! that point back at the stub.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -10,7 +13,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{json, Value};
 
-use super::{fold, year_of, State_, Title};
+use super::{fold, pictures, year_of, Slot, State_, Title};
 
 type Shared = Arc<Mutex<State_>>;
 
@@ -32,6 +35,7 @@ fn lang3(code: &str) -> &'static str {
     match code {
         "fr" => "fra",
         "ja" => "jpn",
+        "he" => "heb",
         "de" => "deu",
         "es" => "spa",
         _ => "eng",
@@ -57,13 +61,31 @@ fn find(state: &Shared, id: &str, kind: &str) -> Option<Title> {
         .expect("stub state")
         .titles
         .iter()
-        .find(|t| t.id == id && t.kind == kind)
+        .find(|t| t.tvdb() == id && t.kind == kind)
         .cloned()
 }
 
 /// An image URL that points back at the stub.
 fn image(state: &Shared, name: &str) -> String {
     format!("{}original/{name}", state.lock().expect("stub state").base)
+}
+
+/// The URL of a catalogue title's image `slot`.
+fn slot_url(state: &Shared, t: &Title, name: &str, slot: &Slot) -> String {
+    image(state, pictures::path(t, name, slot).trim_start_matches('/'))
+}
+
+/// The poster URL a search hit carries: empty for a catalogue title without
+/// one.
+fn poster_url(state: &Shared, t: &Title) -> String {
+    if !t.from_catalogue {
+        return image(state, &format!("tvdb-{}.png", t.id));
+    }
+    t.images
+        .poster
+        .as_ref()
+        .map(|slot| slot_url(state, t, "poster", slot))
+        .unwrap_or_default()
 }
 
 async fn search(
@@ -91,7 +113,7 @@ async fn search(
             continue;
         }
         hits.push(json!({
-            "tvdb_id": t.id.to_string(),
+            "tvdb_id": t.tvdb().to_string(),
             "name": t.title,
             "year": year_of(&t.date),
             "first_air_time": t.date,
@@ -100,7 +122,7 @@ async fn search(
             "translations": {"eng": t.title},
             "aliases": t.aliases.iter().map(|a| a.title.clone()).collect::<Vec<_>>(),
             "primary_language": lang3(&t.language),
-            "image_url": image(&state, &format!("tvdb-{}.png", t.id)),
+            "image_url": poster_url(&state, t),
         }));
     }
     Json(json!({"status": "success", "data": hits})).into_response()
@@ -108,8 +130,51 @@ async fn search(
 
 /// The fields a movie and a series share.
 fn extended(state: &Shared, t: &Title, artwork: (i64, i64)) -> Value {
+    let (artworks, remote_ids) = if t.from_catalogue {
+        let mut artworks = Vec::new();
+        for (name, slot, kind, size, language) in [
+            (
+                "poster",
+                &t.images.poster,
+                artwork.0,
+                (680, 1000),
+                json!(lang3(&t.language)),
+            ),
+            (
+                "backdrop",
+                &t.images.backdrop,
+                artwork.1,
+                (1920, 1080),
+                Value::Null,
+            ),
+        ] {
+            let Some(slot) = slot else { continue };
+            let (width, height) = match slot {
+                Slot::Generate { width, height, .. } => (*width, *height),
+                _ => size,
+            };
+            artworks.push(
+                json!({"image": slot_url(state, t, name, slot), "type": kind,
+                "language": language, "score": 100, "width": width, "height": height}),
+            );
+        }
+        let mut remote =
+            vec![json!({"id": t.id.to_string(), "type": 10, "sourceName": "TheMovieDB.com"})];
+        if let Some(imdb) = &t.imdb_id {
+            remote.push(json!({"id": imdb, "type": 2, "sourceName": "IMDB"}));
+        }
+        (artworks, remote)
+    } else {
+        (
+            vec![
+                json!({"image": image(state, &format!("tvdb-{}.png", t.id)), "type": artwork.0, "language": "eng", "score": 100, "width": 680, "height": 1000}),
+                json!({"image": image(state, &format!("tvdb-{}-bg.png", t.id)), "type": artwork.1, "language": null, "score": 100, "width": 1920, "height": 1080}),
+            ],
+            Vec::new(),
+        )
+    };
     json!({
-        "id": t.id,
+        "id": t.tvdb(),
         "name": t.title,
         "year": year_of(&t.date),
         "originalLanguage": lang3(&t.language),
@@ -121,12 +186,9 @@ fn extended(state: &Shared, t: &Title, artwork: (i64, i64)) -> Value {
             "overviewTranslations": [{"language": "eng", "overview": t.overview}],
             "aliases": [],
         },
-        "artworks": [
-            {"image": image(state, &format!("tvdb-{}.png", t.id)), "type": artwork.0, "language": "eng", "score": 100, "width": 680, "height": 1000},
-            {"image": image(state, &format!("tvdb-{}-bg.png", t.id)), "type": artwork.1, "language": null, "score": 100, "width": 1920, "height": 1080},
-        ],
+        "artworks": artworks,
         "characters": [],
-        "remoteIds": [],
+        "remoteIds": remote_ids,
         "contentRatings": [],
         "status": {"name": "Released"},
     })
@@ -138,7 +200,7 @@ async fn movie(State(state): State<Shared>, Path(id): Path<String>) -> Response 
     };
     let mut body = extended(&state, &t, (14, 15));
     body["first_release"] = json!({"date": t.date});
-    body["runtime"] = json!(100);
+    body["runtime"] = json!(t.runtime.unwrap_or(100));
     body["companies"] =
         json!({"studio": t.companies.iter().map(|c| json!({"name": c})).collect::<Vec<_>>()});
     Json(json!({"status": "success", "data": body})).into_response()
@@ -174,17 +236,28 @@ async fn episodes(
     let mut list = Vec::new();
     for (season, eps) in &t.seasons {
         for e in eps {
-            list.push(json!({
-                "id": t.id * 1000 + season * 100 + e.number,
+            let still = if t.from_catalogue {
+                e.still.as_ref().map(|slot| {
+                    slot_url(&state, &t, &pictures::still_slot(*season, e.number), slot)
+                })
+            } else {
+                Some(format!("/banners/stub/{}-{season}-{}.jpg", t.id, e.number))
+            };
+            let mut episode = json!({
+                "id": t.episode_id(*season, e.number),
                 "name": e.name,
                 "overview": e.overview,
                 "aired": e.air_date,
-                "runtime": 24,
+                "runtime": e.runtime.unwrap_or(24),
                 "seasonNumber": season,
                 "number": e.number,
-                "image": format!("/banners/stub/{}-{season}-{}.jpg", t.id, e.number),
-            }));
+                "image": still,
+            });
+            if let Some(absolute) = e.absolute {
+                episode["absoluteNumber"] = json!(absolute);
+            }
+            list.push(episode);
         }
     }
-    Json(json!({"status": "success", "data": {"id": t.id, "name": t.title, "episodes": list}, "links": {"next": null}})).into_response()
+    Json(json!({"status": "success", "data": {"id": t.tvdb(), "name": t.title, "episodes": list}, "links": {"next": null}})).into_response()
 }

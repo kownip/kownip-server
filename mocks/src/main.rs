@@ -8,6 +8,11 @@
 //! `KOWNIP_METADATA_TMDB_API_KEY`; the TVDB API is under `/tvdb/v4`. Its control
 //! routes are under `/3/__stub/`.
 //!
+//! `--catalogue <dir>` (repeatable, one per seed layer, applied in order) loads
+//! `<dir>/titles.json` and its `images/` over the built-in titles: a record
+//! with a known kind and id replaces the title. A layer that cannot be loaded
+//! stops the start with the file and what is wrong.
+//!
 //! `--mocks-addr` (127.0.0.1:18091 by default) is reserved for the other
 //! services, one server with a path per service: the indexers (`/newznab/api`,
 //! `/torznab/api`), the download clients (`/sabnzbd/api`) and their `/__mocks/`
@@ -20,7 +25,8 @@ use std::net::SocketAddr;
 use std::process::ExitCode;
 
 const NAME: &str = "kownip-mocks";
-const USAGE: &str = "usage: kownip-mocks [--tmdb-addr host:port] [--mocks-addr host:port]";
+const USAGE: &str =
+    "usage: kownip-mocks [--tmdb-addr host:port] [--mocks-addr host:port] [--catalogue dir]...";
 
 /// Where each service listens.
 #[derive(Debug)]
@@ -29,6 +35,8 @@ struct Config {
     tmdb: SocketAddr,
     /// The indexer and download-client mocks, on one port.
     mocks: SocketAddr,
+    /// The seed catalogue layers for the TMDB and TVDB fake, in order.
+    catalogues: Vec<std::path::PathBuf>,
 }
 
 impl Config {
@@ -39,6 +47,7 @@ impl Config {
     fn parse(args: impl Iterator<Item = String>) -> Result<Config, String> {
         let mut tmdb = Self::DEFAULT_TMDB.to_string();
         let mut mocks = Self::DEFAULT_MOCKS.to_string();
+        let mut catalogues = Vec::new();
         let mut args = args;
         while let Some(arg) = args.next() {
             if !arg.starts_with('-') {
@@ -49,18 +58,19 @@ impl Config {
                 Some((name, value)) => (name, Some(value.to_string())),
                 None => (flag, None),
             };
-            let slot = match name {
-                // `addr` is the old tmdb-stub flag.
-                "tmdb-addr" | "addr" => &mut tmdb,
-                "mocks-addr" => &mut mocks,
-                _ => return Err(format!("unknown flag {arg:?}; {USAGE}")),
-            };
-            *slot = match inline {
-                Some(value) => value,
+            let mut value = || match inline.clone() {
+                Some(value) => Ok(value),
                 None => args
                     .next()
-                    .ok_or_else(|| format!("flag needs an argument: -{name}"))?,
+                    .ok_or_else(|| format!("flag needs an argument: -{name}")),
             };
+            match name {
+                // `addr` is the old tmdb-stub flag.
+                "tmdb-addr" | "addr" => tmdb = value()?,
+                "mocks-addr" => mocks = value()?,
+                "catalogue" => catalogues.push(std::path::PathBuf::from(value()?)),
+                _ => return Err(format!("unknown flag {arg:?}; {USAGE}")),
+            }
         }
         let parse = |flag: &str, value: &str| {
             value
@@ -70,6 +80,7 @@ impl Config {
         Ok(Config {
             tmdb: parse("tmdb-addr", &tmdb)?,
             mocks: parse("mocks-addr", &mocks)?,
+            catalogues,
         })
     }
 }
@@ -82,19 +93,25 @@ async fn bind(service: &str, addr: SocketAddr) -> Result<tokio::net::TcpListener
 
 /// Binds every service, then serves them until one fails.
 async fn run(config: Config) -> Result<(), String> {
+    let catalogue = kownip_mocks::tmdb::Catalogue::with_layers(&config.catalogues)
+        .map_err(|e| format!("tmdb: catalogue: {e}"))?;
     let tmdb = bind("tmdb", config.tmdb).await?;
     println!("{NAME}: tmdb: serving on http://{}", config.tmdb);
     println!(
         "{NAME}: tmdb: KOWNIP_METADATA_TMDB_BASE_URL=http://{}/3",
         config.tmdb
     );
+    for dir in &config.catalogues {
+        println!("{NAME}: tmdb: catalogue {}", dir.display());
+    }
+    println!("{NAME}: tmdb: {} titles", catalogue.titles().len());
     println!(
         "{NAME}: indexers and download clients: none yet ({} is reserved for them)",
         config.mocks
     );
     // The services on `config.mocks` will be bound above and joined here with
     // `tokio::try_join!`.
-    kownip_mocks::tmdb::serve(tmdb, Vec::new())
+    kownip_mocks::tmdb::serve(tmdb, catalogue.into_titles())
         .await
         .map_err(|e| format!("tmdb: {e}"))
 }
