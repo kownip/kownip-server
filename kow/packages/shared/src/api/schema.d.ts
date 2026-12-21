@@ -1330,7 +1330,9 @@ export interface paths {
         put?: never;
         /**
          * Test an indexer
-         * @description Asks the indexer for its caps (`t=caps`). The body is an indexer,
+         * @description Asks the indexer for its caps (`t=caps`), then for its newest
+         *     releases (`t=search`, one page), since most indexers answer caps
+         *     without checking the API key. The body is an indexer,
          *     saved or not; with `id`, a left-out `api_key` uses the saved key, and
          *     caps read for the saved indexer as stored are kept on it. An indexer
          *     that fails answers 200 with `ok: false`; only a bad body is a 4xx.

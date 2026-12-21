@@ -111,7 +111,10 @@ fn indexer_responder(seen: &Seen) -> kownip_mocks::http::Reply {
     if seen.q("apikey") != "k3y" {
         return ok(r#"<error code="100" description="Incorrect user credentials"/>"#);
     }
-    ok(CAPS)
+    match seen.q("t") {
+        "caps" => ok(CAPS),
+        _ => ok("<rss><channel></channel></rss>"),
+    }
 }
 
 #[tokio::test]

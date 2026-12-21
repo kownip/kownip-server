@@ -75,6 +75,8 @@ mod http_tests;
 #[cfg(test)]
 mod metadata_tests;
 #[cfg(test)]
+mod mock_indexer_tests;
+#[cfg(test)]
 mod mock_sab_tests;
 #[cfg(test)]
 mod od_cold_start_tests;

@@ -34,11 +34,15 @@ reqwest.workspace = true
 roxmltree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
 sha2.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+# The indexer mock's tests read its answers with moss's own parsers.
+moss-download.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+tower.workspace = true

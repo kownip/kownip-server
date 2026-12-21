@@ -14,6 +14,8 @@ pub mod newznab;
 pub mod outbound;
 
 #[cfg(test)]
+mod mock_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::engine_usenet::split_name;
