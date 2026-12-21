@@ -16,5 +16,6 @@
 
 pub mod http;
 pub mod oidc;
+pub mod rng;
 pub mod tmdb;
 pub mod vod;
