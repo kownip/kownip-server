@@ -14,6 +14,7 @@ kow/test-results
 .env.*
 data
 .secrets
+.seed-cache
 .claude
 .agents
 .hermes
