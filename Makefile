@@ -3,8 +3,6 @@
 # vod's test media is not in git. Its tests skip or fail without this variable.
 VOD_CORPUS := $(CURDIR)/crates/vod/tests/corpus/files
 
-TARGET := $(or $(CARGO_TARGET_DIR),$(CURDIR)/target)
-
 # The black-box vod suite, its own repository beside this one.
 VOD_TEST ?= $(CURDIR)/../vod-test
 
@@ -47,8 +45,8 @@ vod-check: vod-corpus
 	@test -d "$(VOD_TEST)" || { echo "vod-check: no vod-test checkout at $(VOD_TEST); pass VOD_TEST=<path>"; exit 2; }
 	$(MAKE) -C crates/vod test-server
 	$(MAKE) -C crates/vod/tests check-oracle check-verifier
-	VOD_TEST_SERVER="$(TARGET)/release/vod-test-server" \
-		bash crates/vod/tests/with_server.sh $(MAKE) -C crates/vod/tests check-server
-	cd "$(VOD_TEST)" && uv run pytest regression \
-		--vod-src "$(CURDIR)/crates/vod" --vod-bin "$(TARGET)/release/vod-test-server"
+	BIN="$$(scripts/cargo-target-dir.sh)/release/vod-test-server" && \
+		VOD_TEST_SERVER="$$BIN" bash crates/vod/tests/with_server.sh $(MAKE) -C crates/vod/tests check-server
+	BIN="$$(scripts/cargo-target-dir.sh)/release/vod-test-server" && cd "$(VOD_TEST)" && \
+		uv run pytest regression --vod-src "$(CURDIR)/crates/vod" --vod-bin "$$BIN"
 	VOD_TEST_CORPUS="$(VOD_CORPUS)" cargo test -p vod --locked --test consumer
