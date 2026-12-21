@@ -137,6 +137,7 @@ error_codes! {
     INVALID_QUERY = "invalid_query", BAD_REQUEST, "The search query is invalid.";
     INVALID_QUERY_STRING = "invalid_query_string", BAD_REQUEST, "The query string is malformed.";
     INVALID_USER = "invalid_user", BAD_REQUEST, "A user field is invalid.";
+    SECRET_REQUIRED = "secret_required", BAD_REQUEST, "The secret was left out, but the stored one was saved for another scheme, host or port: send it again. `details.field` names it.";
     // 401
     UNAUTHENTICATED = "unauthenticated", UNAUTHORIZED, "No valid session was sent.";
     // 403

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use crate::ways_in::{Held, Open, Remover};
 use moss_platform::db::{self, Db, Row};
 use moss_platform::sealed::{self, SealError};
-use moss_platform::secrets::Secret;
+use moss_platform::secrets::{self, Destination, Secret};
 use moss_platform::timestamp::Timestamp;
 
 /// The table whose `secret` column is sealed; also the first part of the
@@ -140,6 +140,10 @@ pub enum Error {
     /// Removing the link would leave the user with no way to sign in.
     #[error("sign-in providers: it is the last way to sign in")]
     LastSignInMethod,
+    /// A replace left the secret out but moves the issuer to another scheme,
+    /// host or port than the stored secret was saved with (`secrets::kept`).
+    #[error("sign-in providers: {0}")]
+    SecretRequired(#[from] secrets::SecretRequired),
     /// The secret could not be sealed or opened.
     #[error(transparent)]
     Seal(#[from] SealError),
@@ -189,11 +193,11 @@ impl Store {
         Ok(key.seal(&sealed::row_label(TABLE, id), secret))
     }
 
-    fn scan(&self, row: &Row) -> Result<Provider> {
-        let id: String = row.get("id")?;
-        let stored: String = row.get("secret")?;
-        let label = sealed::row_label(TABLE, &id);
-        let (secret, secret_unreadable) = match self.db.sealing_key() {
+    /// The `stored` secret column of provider `id`, opened, and whether it
+    /// did not open with this server's key (it then reads as no secret).
+    fn open(&self, id: &str, stored: String) -> Result<(Secret, bool)> {
+        let label = sealed::row_label(TABLE, id);
+        Ok(match self.db.sealing_key() {
             Some(key) => match key.open(&label, &stored) {
                 Ok(secret) => (secret, false),
                 Err(SealError::WrongKey { .. }) => {
@@ -204,7 +208,12 @@ impl Store {
             },
             None if sealed::is_sealed(&stored) => return Err(SealError::NoKey.into()),
             None => (Secret::new(stored), false),
-        };
+        })
+    }
+
+    fn scan(&self, row: &Row) -> Result<Provider> {
+        let id: String = row.get("id")?;
+        let (secret, secret_unreadable) = self.open(&id, row.get("secret")?)?;
         let unknown: String = row.get("unknown_users")?;
         Ok(Provider {
             id,
@@ -319,7 +328,10 @@ impl Store {
     }
 
     /// Replaces the stored provider `provider.id` with `provider`. The
-    /// secret follows `secret`. Refused with [`Error::IssuerHasLinks`] when
+    /// secret follows `secret`; a kept one only while the issuer stays on the
+    /// scheme, host and port it was saved with, else
+    /// [`Error::SecretRequired`] (`secrets::kept`, checked in the same
+    /// transaction as the write). Refused with [`Error::IssuerHasLinks`] when
     /// the issuer changes while links of the provider exist, and with
     /// [`Error::LastSignInMethod`] when the admin `caller` turns it off and the
     /// rule of [`crate::ways_in`] would break.
@@ -337,12 +349,21 @@ impl Store {
         let mut tx = self.db.begin().await?;
         let current = tx
             .fetch_optional(
-                tx.query("SELECT issuer, enabled FROM signin_providers WHERE id = ?")
+                tx.query("SELECT issuer, enabled, secret FROM signin_providers WHERE id = ?")
                     .bind(provider.id.clone()),
             )
             .await?
             .ok_or(Error::NotFound)?;
         let issuer: String = current.get("issuer")?;
+        if *secret == SecretChange::Keep {
+            let (saved, _) = self.open(&provider.id, current.get("secret")?)?;
+            secrets::kept(
+                &saved,
+                Destination::of_url(&issuer).as_ref(),
+                Destination::of_url(&provider.issuer).as_ref(),
+                "client_secret",
+            )?;
+        }
         let turned_off = current.get::<bool>("enabled")? && !provider.enabled;
         if issuer != provider.issuer {
             let linked = tx

@@ -649,6 +649,76 @@ async fn a_replace_keeps_a_password_left_out_and_removes_an_account_left_out() {
     assert_eq!(ids, [main_id.as_str().unwrap()]);
 }
 
+/// The saved password of a Usenet account goes only to the host, port and
+/// TLS setting it was saved with: a test or a replace that moves the account
+/// needs the password sent again, and a password that is sent goes anywhere.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_saved_account_password_goes_only_to_its_address() {
+    let (home, mut home_logins) = password_server().await;
+    let (elsewhere, mut elsewhere_logins) = password_server().await;
+    let env = env().await;
+    let mut main = cold_account("Main", "127.0.0.1", home);
+    main["username"] = json!("u");
+    main["password"] = json!("s3cret");
+    let created = env
+        .create(usenet("News", "on_demand", vec![main.clone()]))
+        .await;
+    let id = created["id"].as_str().unwrap();
+    main["id"] = created["accounts"][0]["id"].clone();
+    main.as_object_mut().unwrap().remove("password");
+    let mut moved = main.clone();
+    moved["port"] = json!(elsewhere);
+    let test = |account: &Value| {
+        let mut body = usenet("News", "on_demand", vec![account.clone()]);
+        body["id"] = json!(id);
+        env.admin(
+            Method::POST,
+            "/api/v1/admin/download-client-tests",
+            Some(body),
+        )
+    };
+    let refused = |status: StatusCode, body: &Value| {
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(code(body), "secret_required", "{body}");
+        assert_eq!(body["error"]["details"]["field"], "accounts.0.password");
+    };
+
+    let (status, body) = test(&moved).await;
+    assert_eq!(
+        elsewhere_logins.try_recv().ok(),
+        None,
+        "the password saved for port {home} went to port {elsewhere}: {body}"
+    );
+    refused(status, &body);
+
+    let mut tls = main.clone();
+    tls["use_tls"] = json!(true);
+    let (status, body) = test(&tls).await;
+    refused(status, &body);
+
+    let (status, body) = env
+        .admin(
+            Method::PUT,
+            &client_uri(id),
+            Some(usenet("News", "on_demand", vec![moved.clone()])),
+        )
+        .await;
+    refused(status, &body);
+    let (_, stored) = env.admin(Method::GET, &client_uri(id), None).await;
+    assert_eq!(stored["accounts"][0]["port"], home, "{stored}");
+    assert_eq!(stored["accounts"][0]["password_set"], true, "{stored}");
+
+    let (status, body) = test(&main).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ok"], true, "{body}");
+    assert_eq!(next_password(&mut home_logins).await, "s3cret");
+
+    moved["password"] = json!("fresh");
+    let (status, body) = test(&moved).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(next_password(&mut elsewhere_logins).await, "fresh");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_live_state_lists_every_account_in_priority_order_and_the_open_streams() {
     let data = mkv(4 * ARTICLE);

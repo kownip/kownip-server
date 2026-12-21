@@ -69,6 +69,10 @@ pub enum Error {
     /// Removing the link would leave the user with no way to sign in.
     #[error("sign-in providers: it is the last way to sign in")]
     LastSignInMethod,
+    /// A replace left the client secret out but moves the issuer to another
+    /// scheme, host or port than the stored secret was saved with.
+    #[error("sign-in providers: {0}")]
+    SecretRequired(moss_platform::secrets::SecretRequired),
     /// The provider is off.
     #[error("sign-in providers: the provider is off")]
     ProviderOff,
@@ -102,6 +106,7 @@ impl From<store::Error> for Error {
             store::Error::HasDependents(n) => Error::HasDependents(n),
             store::Error::LinkTaken => Error::LinkTaken,
             store::Error::LastSignInMethod => Error::LastSignInMethod,
+            store::Error::SecretRequired(e) => Error::SecretRequired(e),
             e => Error::Store(e),
         }
     }

@@ -35,6 +35,10 @@ pub enum Error {
     /// A stored secret could not be sealed or opened.
     #[error("acquisition: {0}")]
     Sealed(#[from] moss_platform::sealed::SealError),
+    /// A save left the secret out, but the row moves to another address than
+    /// the one the stored secret was saved with (`secrets::kept`).
+    #[error("acquisition: {0}")]
+    SecretRequired(#[from] moss_platform::secrets::SecretRequired),
     /// A stored body is not valid JSON for its type.
     #[error("acquisition: stored row {id}: {message}")]
     Corrupt {
@@ -371,9 +375,13 @@ impl Store {
     }
 
     /// Replaces an indexer's settings, and its key when `secret` is `Some`.
-    /// A change of base URL, API path or key drops the stored caps: they
-    /// may belong to another server. `base_local` is decided anew on every
-    /// save.
+    /// With `secret` `None` the stored key stays only while the indexer stays
+    /// on the address the key was saved with, else [`Error::SecretRequired`]
+    /// (`secrets::kept`). The body is written only over the body that was
+    /// checked, so a save that lands between cannot pair the kept key with
+    /// another address; the row is then read and checked again. A change of
+    /// base URL, API path or key drops the stored caps: they may belong to
+    /// another server. `base_local` is decided anew on every save.
     pub async fn update_indexer(
         &self,
         id: &str,
@@ -382,22 +390,34 @@ impl Store {
         base_local: Option<bool>,
         now: Timestamp,
     ) -> Result<StoredIndexer, Error> {
-        let old = self.get_indexer(id).await?;
-        let moved = old.row.settings.base_url != settings.base_url
-            || old.row.settings.api_path != settings.api_path
-            || old.row.settings.kind != settings.kind
-            || secret.is_some_and(|s| *s != old.row.secret);
-        self.update(
-            Table::Indexers,
-            id,
-            &settings.name,
-            settings,
-            secret,
-            moved,
-            None,
-            now,
-        )
-        .await?;
+        let key = self.db.sealing_key();
+        loop {
+            let row = self.row(Table::Indexers, id).await?;
+            let read: String = row.get("body")?;
+            let old = scan_indexer(&row, key.as_deref())?;
+            if secret.is_none() {
+                old.row.kept_secret(settings)?;
+            }
+            let moved = old.row.settings.base_url != settings.base_url
+                || old.row.settings.api_path != settings.api_path
+                || old.row.settings.kind != settings.kind
+                || secret.is_some_and(|s| *s != old.row.secret);
+            let written = self
+                .update(
+                    Table::Indexers,
+                    id,
+                    &settings.name,
+                    settings,
+                    secret,
+                    moved,
+                    Some(&read),
+                    now,
+                )
+                .await?;
+            if written {
+                break;
+            }
+        }
         self.set_base_local(id, base_local).await?;
         self.get_indexer(id).await
     }
@@ -509,10 +529,13 @@ impl Store {
     }
 
     /// Replaces a client's settings, and its secret when `secret` is `Some`.
-    /// The pause is not the save's to write (the pause routes write it): the
-    /// stored one stays, as it is when the row is written. The body is written
-    /// only over the body that pause was read from; when a pause landed between,
-    /// the row is read again.
+    /// With `secret` `None` the stored secret stays only while the client
+    /// stays on the address it was saved with, else [`Error::SecretRequired`]
+    /// (`secrets::kept`). The pause is not the save's to write (the pause
+    /// routes write it): the stored one stays, as it is when the row is
+    /// written. The body is written only over the body that was read (for
+    /// the pause and the secret's address); when a save or a pause landed
+    /// between, the row is read and checked again.
     pub async fn update_client(
         &self,
         id: &str,
@@ -520,14 +543,16 @@ impl Store {
         secret: Option<&Secret>,
         now: Timestamp,
     ) -> Result<Stored<ClientSettings>, Error> {
+        let key = self.db.sealing_key();
         let mut settings = settings.clone();
         loop {
-            let read: String = self.row(Table::Clients, id).await?.get("body")?;
-            let stored: ClientSettings =
-                serde_json::from_str(&read).map_err(|e| Error::Corrupt {
-                    id: id.to_string(),
-                    message: e.to_string(),
-                })?;
+            let row = self.row(Table::Clients, id).await?;
+            let read: String = row.get("body")?;
+            let stored: Stored<ClientSettings> = scan(&row, Table::Clients, key.as_deref())?;
+            if secret.is_none() {
+                stored.kept_secret(&settings)?;
+            }
+            let stored = stored.settings;
             settings.paused = stored.paused;
             settings.resume_at = stored.resume_at;
             let written = self

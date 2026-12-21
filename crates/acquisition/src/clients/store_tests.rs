@@ -155,3 +155,47 @@ async fn a_pause_written_between_a_saves_read_and_its_write_survives() {
     assert!(stored.settings.paused);
     assert_eq!(stored.settings.resume_at, Some(until.0));
 }
+
+/// A save that leaves the secret out keeps each account's password only on
+/// the news server it was saved with: moving an account elsewhere is refused,
+/// names the account's password, and changes nothing.
+#[tokio::test]
+async fn a_kept_account_password_stays_on_its_news_server() {
+    let db = dbtest::open_test_db().await;
+    let store = Store::new(db.db().clone());
+    let (settings, secret) = saved("a0");
+    store
+        .create_client("u1", &settings, &secret, Timestamp::now())
+        .await
+        .unwrap();
+
+    let mut moved = settings.clone();
+    moved.accounts[0].host = "elsewhere.example".into();
+    let refused = store
+        .update_client("u1", &moved, None, Timestamp::now())
+        .await;
+    match refused {
+        Err(super::store::Error::SecretRequired(e)) => {
+            assert_eq!(e.field, "accounts.0.password")
+        }
+        other => panic!("{other:?}"),
+    }
+    let mut tls_off = settings.clone();
+    tls_off.accounts[0].use_tls = !settings.accounts[0].use_tls;
+    assert!(store
+        .update_client("u1", &tls_off, None, Timestamp::now())
+        .await
+        .is_err());
+    let stored = store.get_client("u1").await.unwrap();
+    assert_eq!(stored.settings.accounts[0].host, "news.example");
+    assert_eq!(stored.secret, secret);
+
+    // The same server under another name of the client: kept.
+    let mut renamed = settings.clone();
+    renamed.name = "Renamed".into();
+    let stored = store
+        .update_client("u1", &renamed, None, Timestamp::now())
+        .await
+        .unwrap();
+    assert_eq!(stored.secret, secret);
+}

@@ -2,7 +2,8 @@
 //!
 //! A request body carries the settings plus a write-only secret (`api_key`
 //! for an indexer, `secret` for a client). On a replace, a secret left out
-//! keeps the stored one; an empty one clears it.
+//! keeps the stored one while the row keeps the address (scheme, host, port)
+//! the secret was saved with (`secrets::kept`); an empty one clears it.
 
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +19,7 @@ use moss_download::{
 use super::downloader::{self, Pause};
 use super::store::Stored;
 use moss_platform::api::{self, ErrorCode, Expected, Got, Invalid};
-use moss_platform::secrets::Secret;
+use moss_platform::secrets::{self, Destination, Secret, SecretRequired};
 use moss_platform::timestamp::Timestamp;
 use moss_release::{LANGUAGES, ORIGINAL};
 
@@ -166,6 +167,25 @@ impl IndexerSettings {
             base_local,
         }
     }
+
+    /// Where the key goes: the base URL's scheme, host and port (the API path
+    /// starts with `/`, so it cannot name another host).
+    pub fn destination(&self) -> Option<Destination> {
+        Destination::of_url(&self.base_url)
+    }
+}
+
+impl Stored<IndexerSettings> {
+    /// The stored key, for a save or test as `to` that leaves the key out:
+    /// see [`secrets::kept`].
+    pub fn kept_secret(&self, to: &IndexerSettings) -> Result<Secret, SecretRequired> {
+        secrets::kept(
+            &self.secret,
+            self.settings.destination().as_ref(),
+            to.destination().as_ref(),
+            "api_key",
+        )
+    }
 }
 
 /// A download client's stored settings.
@@ -308,6 +328,14 @@ pub struct Account {
     pub enabled: bool,
 }
 
+impl Account {
+    /// Where the account's password goes: its news server, `nntps` with TLS.
+    pub fn destination(&self) -> Option<Destination> {
+        let scheme = if self.use_tls { "nntps" } else { "nntp" };
+        Destination::new(scheme, &self.host, self.port)
+    }
+}
+
 /// The passwords of a built-in Usenet client's accounts by account id, sealed
 /// together as the client's secret (a JSON object).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -426,6 +454,14 @@ impl ClientSettings {
             .collect()
     }
 
+    /// Where an outside client's secret goes: the scheme, host and port of
+    /// [`Connection::base_url`] (the URL base follows a `/`, so it cannot name
+    /// another host). `None` for a built-in client, which has no address.
+    pub fn destination(&self) -> Option<Destination> {
+        let scheme = if self.use_tls { "https" } else { "http" };
+        Destination::new(scheme, &self.host, self.port)
+    }
+
     /// How to reach client `id` with `secret`.
     pub fn connection(&self, id: &str, secret: &Secret, now: Timestamp) -> Connection {
         let usenet = self.client_kind() == ClientKind::BuiltinUsenet;
@@ -479,6 +515,39 @@ impl Stored<ClientSettings> {
     pub fn connection(&self) -> Connection {
         self.settings
             .connection(&self.id, &self.secret, Timestamp::now())
+    }
+
+    /// The stored secret, for a save or test as `to` that leaves it out: see
+    /// [`secrets::kept`]. An outside client's secret goes to the client's
+    /// address. A built-in Usenet client's secret holds its account passwords
+    /// by account id: each goes to its account's news server, so every account
+    /// of `to` that has a stored password must keep that server (the field is
+    /// `accounts.<i>.password`, `i` its place in `to`).
+    pub fn kept_secret(&self, to: &ClientSettings) -> Result<Secret, SecretRequired> {
+        if self.settings.client_kind() != ClientKind::BuiltinUsenet {
+            return secrets::kept(
+                &self.secret,
+                self.settings.destination().as_ref(),
+                to.destination().as_ref(),
+                "secret",
+            );
+        }
+        let passwords = AccountPasswords::parse(&self.secret).unwrap_or_default();
+        for (i, account) in to.accounts.iter().enumerate() {
+            let from = self
+                .settings
+                .accounts
+                .iter()
+                .find(|a| a.id == account.id)
+                .and_then(Account::destination);
+            secrets::kept(
+                &Secret::new(passwords.get(&account.id)),
+                from.as_ref(),
+                account.destination().as_ref(),
+                &format!("accounts.{i}.password"),
+            )?;
+        }
+        Ok(self.secret.clone())
     }
 }
 
@@ -955,20 +1024,21 @@ fn check_host(
 
 impl AccountInput {
     /// The checked account `i` of a client in `mode`, with the id it keeps
-    /// (`ids`: the accounts the saved client has) and its password (`kept`: the
-    /// saved ones).
+    /// (`saved`: the accounts the saved client has, by id) and its password.
+    /// A password left out keeps the saved one (`kept`) only while the account
+    /// stays on the address it was saved with ([`secrets::kept`]).
     fn check(
         &self,
         i: usize,
         mode: Mode,
-        ids: &std::collections::HashSet<&str>,
+        saved: &std::collections::HashMap<&str, &Account>,
         kept: &AccountPasswords,
     ) -> Result<(Account, String), api::Error> {
         const CODE: ErrorCode = crate::codes::INVALID_DOWNLOAD_CLIENT;
         let field = |name: &str| format!("accounts.{i}.{name}");
         let id = match self.id.as_deref().map(str::trim) {
             None => moss_platform::random::uuid_v4(),
-            Some(id) if ids.contains(id) => id.to_string(),
+            Some(id) if saved.contains_key(id) => id.to_string(),
             Some(_) => {
                 return Err(
                     Invalid::new(field("id"), Expected::String, Got::Unknown).error(
@@ -1025,8 +1095,31 @@ impl AccountInput {
             0,
             MAX_ACCOUNT_PRIORITY,
         )? as u8;
+        let account = Account {
+            id,
+            name,
+            host,
+            port,
+            use_tls: self.use_tls,
+            username,
+            connections,
+            idle_connections,
+            priority,
+            enabled: self.enabled.unwrap_or(true),
+        };
         let password = match self.password.as_deref() {
-            None => kept.get(&id).to_string(),
+            None => {
+                let password = kept.get(&account.id);
+                let from = saved.get(account.id.as_str()).and_then(|a| a.destination());
+                secrets::kept(
+                    &Secret::new(password),
+                    from.as_ref(),
+                    account.destination().as_ref(),
+                    &field("password"),
+                )
+                .map_err(|e| e.error())?;
+                password.to_string()
+            }
             Some(p) if p.trim().chars().count() > MAX_SECRET => {
                 return Err(text_error(
                     CODE,
@@ -1037,21 +1130,7 @@ impl AccountInput {
             }
             Some(p) => p.trim().to_string(),
         };
-        Ok((
-            Account {
-                id,
-                name,
-                host,
-                port,
-                use_tls: self.use_tls,
-                username,
-                connections,
-                idle_connections,
-                priority,
-                enabled: self.enabled.unwrap_or(true),
-            },
-            password,
-        ))
+        Ok((account, password))
     }
 }
 
@@ -1352,8 +1431,8 @@ impl ClientInput {
                 ));
         }
         let saved = stored.filter(|s| s.settings.client_kind() == ClientKind::BuiltinUsenet);
-        let ids: std::collections::HashSet<&str> = saved
-            .map(|s| s.settings.accounts.iter().map(|a| a.id.as_str()).collect())
+        let accounts_saved: std::collections::HashMap<&str, &Account> = saved
+            .map(|s| s.settings.accounts.iter().map(|a| (a.id.as_str(), a)).collect())
             .unwrap_or_default();
         let kept = saved
             .and_then(|s| AccountPasswords::parse(&s.secret))
@@ -1361,7 +1440,7 @@ impl ClientInput {
         let mut accounts = Vec::with_capacity(list.len());
         let mut passwords = AccountPasswords::default();
         for (i, input) in list.iter().enumerate() {
-            let (account, password) = input.check(i, mode, &ids, &kept)?;
+            let (account, password) = input.check(i, mode, &accounts_saved, &kept)?;
             if accounts.iter().any(|a: &Account| a.id == account.id) {
                 return Err(Invalid::new(
                     format!("accounts.{i}.id"),

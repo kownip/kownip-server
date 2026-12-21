@@ -85,6 +85,7 @@ test.each([
   ['provider_label_taken', 409, undefined, 'Label', 'A different provider has this label.'],
   ['issuer_taken', 409, undefined, 'Issuer URL', 'A different provider uses this issuer.'],
   ['issuer_has_links', 409, undefined, 'Issuer URL', 'People linked accounts from this issuer, so the issuer cannot change. To use a different issuer, add a new provider.'],
+  ['secret_required', 400, { field: 'client_secret' }, 'Client secret', 'Type the client secret again. A saved secret goes only to the issuer address it was saved with.'],
 ])('%s shows under its field', async (code, status, details, field, text) => {
   answers['PUT /api/v1/admin/sign-in-providers/p1'] = () => refuse(status, code, details)
   show()
