@@ -58,6 +58,11 @@ impl Sabnzbd {
 
 /// Reads an answer: HTTP errors, SABnzbd's `{"status": false, "error": ...}`
 /// and the old plain-text `error: ...` form.
+///
+/// A `"status": false` with no `error` is not a refusal: it is how SABnzbd
+/// says that an action matched nothing (`queue&name=delete`, `pause` or
+/// `resume` of an id its queue does not hold, an `addfile` that added no
+/// job). The answer is returned for the caller to read.
 async fn read(response: reqwest::Response) -> Result<Value, Error> {
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
@@ -74,8 +79,9 @@ async fn read(response: reqwest::Response) -> Result<Value, Error> {
     let value: Value =
         serde_json::from_str(trimmed).map_err(|e| Error::Answer(format!("not JSON: {e}")))?;
     if value.get("status") == Some(&Value::Bool(false)) {
-        let message = value.get("error").and_then(Value::as_str).unwrap_or("");
-        return Err(refusal(message));
+        if let Some(error) = value.get("error") {
+            return Err(refusal(error.as_str().unwrap_or("")));
+        }
     }
     Ok(value)
 }
