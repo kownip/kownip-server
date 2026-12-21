@@ -419,6 +419,8 @@ fn add_one(
     let numbers = match (slot.season, slot.episode) {
         (Some(s), Some(e)) => format!(".S{s:02}E{e:02}"),
         (Some(s), None) => format!(".S{s:02}"),
+        // A film with no known year (a seed title with no release date).
+        _ if slot.title.year == 0 => String::new(),
         _ => format!(".{}", slot.title.year),
     };
     let name = format!(
@@ -491,7 +493,7 @@ pub(super) fn hex(bytes: &[u8]) -> String {
 
 /// A title as scene groups write it: ASCII, apostrophes dropped, `&` as
 /// `and`, every other run of non-alphanumerics one dot.
-pub(super) fn scene_name(title: &str) -> String {
+pub(crate) fn scene_name(title: &str) -> String {
     let folded = fold(title).replace(['\'', '’'], "").replace('&', " and ");
     let mut out = String::new();
     for word in folded

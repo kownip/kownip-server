@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::rng::Rng;
 
@@ -34,7 +34,7 @@ use crate::rng::Rng;
 /// lasts_secs = 600.0
 /// resumes = 0.5
 /// ```
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DownloadBehaviour {
     /// The speed of one job, in bytes per second.
@@ -76,7 +76,7 @@ impl Default for DownloadBehaviour {
 
 /// The weight of each outcome. They need not add up to 1: an outcome is
 /// picked with its weight divided by the sum. All zero is every job ok.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Shares {
     pub ok: f64,
@@ -113,7 +113,7 @@ impl Default for Shares {
 }
 
 /// What a stall that the shares pick does.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StallShare {
     /// The part of the download done when it stalls (0 to 1).
@@ -165,8 +165,10 @@ pub enum Step {
     Extracting,
 }
 
-/// A failure, at the step where SABnzbd finds it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+/// A failure, at the step where SABnzbd finds it. Read in snake case
+/// (`not_on_server`) by `POST /__mocks/downloads/next`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "snake_case"))]
 pub enum Failure {
     /// Articles are missing (out of retention, taken down): found when the
     /// download ends.
@@ -211,8 +213,10 @@ impl Failure {
     }
 }
 
-/// What is wrong with the files of a job that completes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+/// What is wrong with the files of a job that completes. Read in snake
+/// case (`wrong_extension`) by `POST /__mocks/downloads/next`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "snake_case"))]
 pub enum CorruptKind {
     /// The film's first half only, under the release's name.
     Truncated,

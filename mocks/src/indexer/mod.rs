@@ -38,6 +38,7 @@ use serde::{Deserialize, Serialize};
 use crate::rng::Rng;
 use catalogue::Catalogue;
 
+pub(crate) use catalogue::scene_name;
 pub use catalogue::{Edge, MockRelease};
 pub use serve::{router, RunningIndexer};
 
@@ -90,7 +91,8 @@ pub struct IndexerTitle {
     /// The title as TMDB gives it (`Spider-Man: Far From Home`); release names
     /// are made from it as scene groups write them.
     pub title: String,
-    /// The year of release or first air.
+    /// The year of release or first air; 0 when unknown (a film's
+    /// release names then carry no year).
     pub year: u32,
     /// The TMDB id (`tmdbid`).
     pub tmdb_id: Option<u32>,

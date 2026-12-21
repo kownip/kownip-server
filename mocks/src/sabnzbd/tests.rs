@@ -674,11 +674,7 @@ async fn a_different_title_is_another_film_of_the_source() {
     let dir = tempfile::tempdir().unwrap();
     let other = dir.path().join("sintel.mkv");
     std::fs::write(&other, b"sintel bytes").unwrap();
-    let media = MediaSource::new(fixture()).with(MediaFile {
-        title: "Sintel".into(),
-        year: Some(2010),
-        path: other,
-    });
+    let media = MediaSource::new(fixture()).with(MediaFile::film("Sintel", Some(2010), other));
     let mut config = Config::new(dir.path().join("complete"), media);
     config.clock = Clock::manual();
     let sab = Sabnzbd::new(config);

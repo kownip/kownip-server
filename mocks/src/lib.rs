@@ -14,6 +14,12 @@
 //! - [`tmdb`]: a fake TMDB and TVDB API (also served by the `kownip-mocks`
 //!   binary).
 //! - [`sabnzbd`]: a mock SABnzbd whose downloads move on a clock.
+//! - [`scenario`]: named behaviours of the indexer and SABnzbd together
+//!   (`mocks/scenarios/*.toml`).
+//! - [`seed`]: the indexer's titles and the downloads' films from the seed
+//!   catalogue and media cache.
+//! - [`services`]: the indexer and SABnzbd on one server with the
+//!   `/__mocks/` control routes (the binary's `--mocks-addr`).
 //! - [`vod`]: a canned in-memory vod engine.
 
 pub mod http;
@@ -21,5 +27,8 @@ pub mod indexer;
 pub mod oidc;
 pub mod rng;
 pub mod sabnzbd;
+pub mod scenario;
+pub mod seed;
+pub mod services;
 pub mod tmdb;
 pub mod vod;

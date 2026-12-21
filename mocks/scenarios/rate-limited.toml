@@ -1,0 +1,13 @@
+# The indexer limits API calls: past 3 a minute it answers HTTP 429 with Retry-After, and past 20 an hour the
+# Newznab error 500 "Request limit reached". The limits start again when the scenario is switched to.
+description = "A strict indexer: HTTP 429 past 3 API calls a minute, Newznab \"Request limit reached\" past 20 an hour."
+
+[indexer]
+latency_ms = 100
+rate_limit = { calls = 3, window_secs = 60 }
+request_limit = { calls = 20, window_secs = 3600 }
+
+[downloads]
+speed_bytes_per_sec = 52428800
+verify_secs = 2.0
+extract_secs = 2.0

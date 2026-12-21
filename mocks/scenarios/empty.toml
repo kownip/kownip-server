@@ -1,0 +1,7 @@
+# The indexer works but has nothing: every search, and the RSS feed, lists no release.
+description = "An empty indexer: caps work, every search and the RSS feed list nothing."
+
+[indexer]
+empty = true
+
+[downloads]

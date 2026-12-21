@@ -41,7 +41,7 @@ const PRESETS = {
   ephemeral: { desc: 'moss on an empty throwaway database and data folder in the OS temp dir (deleted on exit) + kow', backend: 'moss', ephemeral: true },
   clean: { desc: 'moss on a throwaway copy of .data (no download clients or indexers) in the OS temp dir (deleted on exit) + kow', backend: 'moss', fresh: true },
   slow: { desc: 'moss + kow through a slow-response proxy (real .data)', backend: 'moss', slowProxy: true },
-  offline: { desc: 'kownip-mocks (fake TMDB/TVDB) + moss on a throwaway copy of .data (no download clients or indexers; OS temp dir) + kow; no TMDB key', backend: 'moss', fresh: true, stub: true },
+  offline: { desc: 'kownip-mocks (fake TMDB/TVDB on :18090 with the base seed catalogue; mock indexer and SABnzbd on :18091) + moss on a throwaway copy of .data (no download clients or indexers; OS temp dir) + kow; no TMDB key', backend: 'moss', fresh: true, stub: true },
   moss: { desc: 'real moss only', backend: 'moss', noKow: true },
   public: { desc: 'moss (real .data) + kow production build on :4174 via vite preview (LAN; what the phone and the port forward use)', backend: 'moss', preview: true },
   kow: { desc: 'kow only, proxying to a moss on :8080 you run yourself', backend: null },
@@ -688,11 +688,13 @@ async function main() {
   const plan = []
   const mossEnv = {}
   if (preset.backend === 'moss') {
+    let throwawayDir = null
     mossEnv.KOWNIP_SERVER_HTTP_ADDR = `${flags.lan ? '0.0.0.0' : '127.0.0.1'}:${mossPort}`
     if (preset.ephemeral || preset.fresh) {
       // Everything moss writes (database, logs, images, transcode work files, its TMPDIR) goes under one
       // throwaway folder in the OS temp dir. It is deleted on exit.
       const dir = makeThrowaway()
+      throwawayDir = dir
       if (preset.fresh) {
         seedDataDir()
         copyData(dir)
@@ -718,11 +720,14 @@ async function main() {
     // Every preset builds moss the same way, so switching presets does not rebuild it.
     const cargoArgs = ['-p', 'moss', '--features', 'bug-reports']
     if (preset.stub) {
-      // Offline: the fake TMDB/TVDB of kownip-mocks on :18090. kownip-mocks is its own package and
+      // Offline: the fake TMDB/TVDB of kownip-mocks on :18090, with the base seed's catalogue, and the mock
+      // indexer and SABnzbd on :18091 (scenario: $KOWNIP_MOCKS_SCENARIO, else realistic; downloads land in the
+      // throwaway data dir). kownip-mocks is its own package and
       // moss does not depend on it, so `-p kownip-mocks` builds only its own tree: it never rebuilds
       // moss, and the moss build never rebuilds it (cargo keeps a shared dependency built with other
       // features beside the first). The throwaway data copy (preset.fresh) keeps the fake metadata out of .data.
       const tmdbPort = 18090
+      const mocksPort = 18091
       mossEnv.KOWNIP_METADATA_TMDB_BASE_URL = `http://127.0.0.1:${tmdbPort}/3`
       mossEnv.KOWNIP_METADATA_TMDB_API_KEY = 'offline-stub-key'
       mossEnv.KOWNIP_METADATA_TVDB_BASE_URL = `http://127.0.0.1:${tmdbPort}/tvdb/v4`
@@ -730,7 +735,12 @@ async function main() {
       plan.push({
         name: 'mocks', pkg: 'kownip-mocks', binName: 'kownip-mocks', cwd: mossDir, cargo: true,
         cargoArgs: ['-p', 'kownip-mocks', '--bin', 'kownip-mocks'], sources: ['mocks/', 'crates/', 'vendor/'],
-        port: tmdbPort, ready: { port: tmdbPort }, env: {}, args: ['--tmdb-addr', `127.0.0.1:${tmdbPort}`],
+        port: tmdbPort, alsoPorts: [mocksPort], ready: { port: mocksPort }, env: {},
+        args: [
+          '--tmdb-addr', `127.0.0.1:${tmdbPort}`, '--mocks-addr', `127.0.0.1:${mocksPort}`,
+          '--catalogue', join(mossDir, 'seed', 'base', 'catalogue'),
+          ...(throwawayDir ? ['--complete-dir', join(throwawayDir, 'mocks-complete')] : []),
+        ],
       })
     }
     plan.push({
@@ -780,9 +790,11 @@ async function main() {
   }
 
   for (const p of plan) {
-    if (await portOpen(p.port)) {
-      console.error(`port ${p.port} is already in use (needed by ${p.name}); stop whatever is on it first`)
-      process.exit(1)
+    for (const port of [p.port, ...(p.alsoPorts ?? [])]) {
+      if (await portOpen(port)) {
+        console.error(`port ${port} is already in use (needed by ${p.name}); stop whatever is on it first`)
+        process.exit(1)
+      }
     }
   }
   if (plan.some((p) => p.cargo) && spawnSync('cargo', ['--version']).status !== 0) {

@@ -54,6 +54,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 pub use api::router;
+pub(crate) use behaviour::secs;
 pub use behaviour::{
     CorruptKind, DownloadBehaviour, Failure, Outcome, Shares, Stall, StallShare, Step,
 };
@@ -264,6 +265,11 @@ impl Sabnzbd {
     /// (outcomes queue up in order), whatever the shares say.
     pub async fn next_download(&self, outcome: Outcome) {
         self.inner.lock().await.scripted.push_back(outcome);
+    }
+
+    /// The scripted outcomes not yet given to a job.
+    pub async fn scripted(&self) -> Vec<Outcome> {
+        self.inner.lock().await.scripted.iter().copied().collect()
     }
 
     /// Every job, in the order they were added.

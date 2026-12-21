@@ -1,0 +1,29 @@
+# The default for ./dev: a working setup on an ordinary day. With a download every few minutes, about one fails
+# an hour (2 % fail at a step, 1 % come back corrupt) and a few stall for a while.
+description = "An ordinary day: mild indexer latency, most downloads fine, a few stalls, about one failure an hour."
+
+[indexer]
+latency_ms = 150
+jitter_ms = 350
+
+[downloads]
+speed_bytes_per_sec = 26214400
+speed_jitter = 0.3
+queued_secs = 2.0
+verify_secs = 5.0
+repair_secs = 8.0
+extract_secs = 6.0
+
+[downloads.shares]
+ok = 0.91
+stall = 0.06
+not_on_server = 0.01
+repair_failed = 0.005
+unpack_failed = 0.005
+truncated = 0.005
+sample_only = 0.005
+
+[downloads.stall]
+at = 0.4
+lasts_secs = 180.0
+resumes = 0.9

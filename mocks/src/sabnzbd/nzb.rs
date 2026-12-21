@@ -14,7 +14,14 @@ pub(crate) struct Nzb {
 /// file that is no NZB).
 pub(crate) fn read(bytes: &[u8]) -> Result<Nzb, String> {
     let text = std::str::from_utf8(bytes).map_err(|_| "the NZB is not UTF-8 text".to_string())?;
-    let doc = roxmltree::Document::parse(text).map_err(|e| format!("the NZB is not XML: {e}"))?;
+    // Most NZBs, the mock indexer's too, start with the NZB 1.1 DOCTYPE,
+    // which SABnzbd reads; roxmltree refuses a DTD unless asked.
+    let options = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..roxmltree::ParsingOptions::default()
+    };
+    let doc = roxmltree::Document::parse_with_options(text, options)
+        .map_err(|e| format!("the NZB is not XML: {e}"))?;
     let root = doc.root_element();
     if !root.tag_name().name().eq_ignore_ascii_case("nzb") {
         return Err("the file is not an NZB".into());
@@ -92,6 +99,21 @@ mod tests {
         let read = read(nzb).unwrap();
         assert_eq!(read.name.as_deref(), Some("Big.Buck.Bunny.2008.1080p-MOCK"));
         assert_eq!(read.size, Some(1500));
+    }
+
+    #[test]
+    fn reads_an_nzb_with_its_doctype() {
+        let nzb = br#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
+<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+ <head><meta type="name">Sintel.2010.720p-MOCK</meta></head>
+ <file poster="p" date="1" subject="s"><groups><group>a.b</group></groups>
+  <segments><segment bytes="42" number="1">a@b</segment></segments>
+ </file>
+</nzb>"#;
+        let read = read(nzb).unwrap();
+        assert_eq!(read.name.as_deref(), Some("Sintel.2010.720p-MOCK"));
+        assert_eq!(read.size, Some(42));
     }
 
     #[test]

@@ -1,0 +1,14 @@
+# The indexer takes seconds to answer (still under moss's 60 s limit), a few calls time out, and results come
+# in small pages. Downloads are fine.
+description = "A slow indexer: answers take 5 to 15 s, 5 % time out, 25 results a page; downloads are fine."
+
+[indexer]
+latency_ms = 5000
+jitter_ms = 10000
+timeout_share = 0.05
+page_size = 25
+
+[downloads]
+speed_bytes_per_sec = 52428800
+verify_secs = 2.0
+extract_secs = 2.0
