@@ -46,8 +46,8 @@ use moss_platform::timestamp::Timestamp;
 
 pub use deletion::{DeleteHook, Deleted, DeletedBy, Deletion, Purge};
 pub use guide_rows::{
-    at_place, EpisodeMove, EpisodePlace, GuideEpisodeRow, GuideLinks, Regroup, RegroupHook,
-    Regrouped,
+    aired_season, at_absolute_in_season, at_place, EpisodeMove, EpisodePlace, GuideEpisodeRow,
+    GuideLinks, Regroup, RegroupHook, Regrouped,
 };
 pub use store::*;
 pub use title_delete::{DeletedTitle, TitleFile, TitleFiles};
