@@ -242,7 +242,11 @@ async fn a_left_out_secret_is_refused_when_the_issuer_moves() {
     assert_eq!(kept.secret.reveal(), "s3cret");
 
     f.service
-        .replace(&id, left_out("https://id.example.com:443/realms/home"), "root")
+        .replace(
+            &id,
+            left_out("https://id.example.com:443/realms/home"),
+            "root",
+        )
         .await
         .unwrap();
     let kept = f.service.get(&id).await.unwrap().provider;

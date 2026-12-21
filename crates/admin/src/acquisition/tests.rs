@@ -1944,15 +1944,20 @@ async fn sab_recorder() -> FakeHttp {
         "version" => ok(r#"{"version": "4.3.0"}"#),
         "queue" => ok(r#"{"queue": {"slots": []}}"#),
         "history" => ok(r#"{"history": {"slots": []}}"#),
-        _ => ok(r#"{"config": {"misc": {"complete_dir": "/downloads/complete"},
-                     "categories": [{"name": "kownip", "dir": "movies"}]}}"#),
+        _ => ok(
+            r#"{"config": {"misc": {"complete_dir": "/downloads/complete"},
+                     "categories": [{"name": "kownip", "dir": "movies"}]}}"#,
+        ),
     })
     .await
 }
 
 /// The `apikey` of every request `fake` got, in order.
 fn keys_sent(fake: &FakeHttp) -> Vec<String> {
-    fake.seen().iter().map(|s| s.q("apikey").to_string()).collect()
+    fake.seen()
+        .iter()
+        .map(|s| s.q("apikey").to_string())
+        .collect()
 }
 
 /// An indexer body on `base_url` with `api_key` (`None`: left out) and no
@@ -2101,7 +2106,14 @@ async fn an_indexer_moved_to_another_address_needs_its_key_again() {
     assert!(keys_sent(&home).iter().all(|k| k == "k3y"));
 
     let feed = format!("{}/feed", home.url());
-    let (status, answer) = call(&app, Method::PUT, &uri, Some(indexer_at(&feed, None)), ADMIN).await;
+    let (status, answer) = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(indexer_at(&feed, None)),
+        ADMIN,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(answer["api_key_set"], true, "{answer}");
 
@@ -2116,7 +2128,10 @@ async fn an_indexer_moved_to_another_address_needs_its_key_again() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     search().await;
     let sent = keys_sent(&elsewhere);
-    assert!(!sent.is_empty() && sent.iter().all(|k| k == "fresh"), "{sent:?}");
+    assert!(
+        !sent.is_empty() && sent.iter().all(|k| k == "fresh"),
+        "{sent:?}"
+    );
 }
 
 /// The saved secret of a download client goes only to the scheme, host and
@@ -2172,12 +2187,18 @@ async fn a_client_test_sends_the_saved_secret_only_to_its_address() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(answer["ok"], true, "{answer}");
     let sent = keys_sent(&home);
-    assert!(!sent.is_empty() && sent.iter().all(|k| k == "sabkey"), "{sent:?}");
+    assert!(
+        !sent.is_empty() && sent.iter().all(|k| k == "sabkey"),
+        "{sent:?}"
+    );
 
     let (status, answer) = test(sab_at(elsewhere.port, Some("fresh"))).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     let sent = keys_sent(&elsewhere);
-    assert!(!sent.is_empty() && sent.iter().all(|k| k == "fresh"), "{sent:?}");
+    assert!(
+        !sent.is_empty() && sent.iter().all(|k| k == "fresh"),
+        "{sent:?}"
+    );
 }
 
 /// A replace that moves a download client to another scheme, host or port
@@ -2239,7 +2260,10 @@ async fn a_client_moved_to_another_address_needs_its_secret_again() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     call(&app, Method::GET, &items, None, ADMIN).await;
     let sent = keys_sent(&elsewhere);
-    assert!(!sent.is_empty() && sent.iter().all(|k| k == "fresh"), "{sent:?}");
+    assert!(
+        !sent.is_empty() && sent.iter().all(|k| k == "fresh"),
+        "{sent:?}"
+    );
 }
 
 #[tokio::test]

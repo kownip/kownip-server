@@ -1432,7 +1432,13 @@ impl ClientInput {
         }
         let saved = stored.filter(|s| s.settings.client_kind() == ClientKind::BuiltinUsenet);
         let accounts_saved: std::collections::HashMap<&str, &Account> = saved
-            .map(|s| s.settings.accounts.iter().map(|a| (a.id.as_str(), a)).collect())
+            .map(|s| {
+                s.settings
+                    .accounts
+                    .iter()
+                    .map(|a| (a.id.as_str(), a))
+                    .collect()
+            })
             .unwrap_or_default();
         let kept = saved
             .and_then(|s| AccountPasswords::parse(&s.secret))
