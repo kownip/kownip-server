@@ -491,13 +491,16 @@ pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A title as scene groups write it: ASCII, apostrophes dropped, `&` as
-/// `and`, every other run of non-alphanumerics one dot.
+/// A title as release names write it: Latin accents folded to ASCII,
+/// apostrophes dropped, `&` as `and`, every other run of characters that are
+/// not part of a word (spaces, punctuation, symbols such as emoji) one dot.
+/// Letters, digits and marks of any script stay, as real indexers carry
+/// titles in their original script (`לילה.בעיר`, `静かな川`).
 pub(crate) fn scene_name(title: &str) -> String {
     let folded = fold(title).replace(['\'', '’'], "").replace('&', " and ");
     let mut out = String::new();
     for word in folded
-        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+        .split(|c: char| !(is_word_char(c) || c == '-'))
         .filter(|w| !w.trim_matches('-').is_empty())
     {
         if !out.is_empty() {
@@ -508,9 +511,19 @@ pub(crate) fn scene_name(title: &str) -> String {
     out
 }
 
-/// Latin letters with accents as plain ASCII; other characters as they are.
+/// Whether `c` belongs to a word of a title or release name: a letter or
+/// digit of any script, or a combining mark (Hebrew points, the vowel signs
+/// of Indic scripts, an accent written as its own character).
+pub(crate) fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric() || unicode_normalization::char::is_combining_mark(c)
+}
+
+/// `text` composed (NFC: an accent written as its own character joins its
+/// letter), then Latin letters with accents as plain ASCII; other characters
+/// as they are.
 fn fold(text: &str) -> String {
-    text.chars()
+    use unicode_normalization::UnicodeNormalization;
+    text.nfc()
         .map(|c| match c {
             'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
             'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => 'A',
@@ -533,12 +546,12 @@ fn fold(text: &str) -> String {
 
 /// The words of `text` for matching a query: lower case, accents folded,
 /// apostrophes dropped (`Ocean's` is `oceans`), split at anything else that
-/// is not a letter or digit.
+/// is not part of a word ([`is_word_char`]).
 pub(super) fn words(text: &str) -> Vec<String> {
     fold(text)
         .replace(['\'', '’'], "")
         .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
+        .split(|c: char| !is_word_char(c))
         .filter(|w| !w.is_empty())
         .map(str::to_string)
         .collect()

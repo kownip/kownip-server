@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 use crate::rng::Rng;
 use catalogue::Catalogue;
 
-pub(crate) use catalogue::scene_name;
+pub(crate) use catalogue::{is_word_char, scene_name};
 pub use catalogue::{Edge, MockRelease};
 pub use serve::{router, RunningIndexer};
 

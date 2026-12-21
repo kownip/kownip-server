@@ -71,9 +71,13 @@ pub struct MediaSource {
     fallback: PathBuf,
 }
 
-/// Lower-case words of letters and digits.
+/// Lower-case words of letters, digits and marks, composed (NFC) so a name
+/// and its title compare alike however their accents were written.
 fn words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric())
+    use unicode_normalization::UnicodeNormalization;
+    text.nfc()
+        .collect::<String>()
+        .split(|c: char| !crate::indexer::is_word_char(c))
         .filter(|w| !w.is_empty())
         .map(str::to_lowercase)
         .collect()
@@ -436,6 +440,47 @@ mod tests {
             source.file_for("Dont.Panic.and.Co.S01E02.720p-GRP"),
             Path::new("/s/d.mkv"),
             "either half of a double episode"
+        );
+    }
+
+    #[test]
+    fn a_release_finds_its_film_in_any_script() {
+        let source = MediaSource::new("/f/fallback.mp4")
+            .with(MediaFile::film("לילה בעיר", Some(2014), "/f/rtl.mkv"))
+            .with(MediaFile::film("静かな川", Some(2013), "/f/cjk.mkv"))
+            // An accent written as its own character (`e` + U+0301).
+            .with(MediaFile::film(
+                "Cafe\u{301} 👩\u{200d}🚀 Nights",
+                Some(2022),
+                "/f/emoji.mkv",
+            ))
+            .with(MediaFile::episode("שָׁלוֹם", &[(1, 1)], "/s/shalom.mkv"));
+        assert_eq!(
+            source.file_for("לילה.בעיר.2014.1080p.WEB-DL.x264-GRP"),
+            Path::new("/f/rtl.mkv")
+        );
+        assert_eq!(
+            source.file_for("静かな川.2013.720p.BluRay-GRP"),
+            Path::new("/f/cjk.mkv")
+        );
+        assert_eq!(
+            source.file_for("Cafe.Nights.2022.1080p-GRP"),
+            Path::new("/f/emoji.mkv")
+        );
+        assert_eq!(
+            source.file_for("שָׁלוֹם.S01E01.720p-GRP"),
+            Path::new("/s/shalom.mkv"),
+            "the points stay part of the word"
+        );
+        assert_eq!(
+            source.file_for("静かな川.2014.720p-GRP"),
+            Path::new("/f/fallback.mp4"),
+            "the year must match"
+        );
+        assert_eq!(
+            source.file_for(".2014.1080p.WEB-DL.x264-GRP"),
+            Path::new("/f/fallback.mp4"),
+            "a name with no title matches nothing"
         );
     }
 

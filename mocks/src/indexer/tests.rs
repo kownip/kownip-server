@@ -757,3 +757,89 @@ fn a_window_counts_calls_and_starts_again_when_it_ends() {
     );
     assert_eq!(w.hit(limit, t0 + Duration::from_secs(10)), None);
 }
+
+/// The seed catalogue's titles in other scripts (`seed/base/catalogue`):
+/// right to left, CJK, and emoji with a combining accent (`e` + U+0301).
+const RTL: &str = "לילה בעיר";
+const CJK: &str = "静かな川";
+const EMOJI: &str = "Cafe\u{301} 👩\u{200d}🚀 Nights";
+
+#[test]
+fn release_names_keep_titles_in_every_script() {
+    assert_eq!(scene_name(RTL), "לילה.בעיר");
+    assert_eq!(scene_name(CJK), "静かな川");
+    // The emoji is no letter: a separator, as punctuation is. The accent
+    // written as its own character folds like a composed one.
+    assert_eq!(scene_name(EMOJI), "Cafe.Nights");
+    assert_eq!(scene_name("Café Nights"), "Cafe.Nights");
+    // Marks of other scripts stay with their letters.
+    assert_eq!(scene_name("שָׁלוֹם עוֹלָם"), "שָׁלוֹם.עוֹלָם");
+    assert_eq!(scene_name("नमस्ते दुनिया"), "नमस्ते.दुनिया");
+    // Spaces and punctuation are dots, as before.
+    assert_eq!(
+        scene_name("Cut/Paste: The \"Final\" Cut & Run"),
+        "Cut.Paste.The.Final.Cut.and.Run"
+    );
+
+    let ix = MockIndexer::new_at(
+        KEY,
+        vec![
+            IndexerTitle::movie(RTL, 2014, 990000108),
+            IndexerTitle::movie(CJK, 2013, 990000109),
+            IndexerTitle::movie(EMOJI, 2022, 990000110),
+        ],
+        7,
+        ANCHOR,
+    );
+    for (id, title, year) in [
+        ("m990000108-", "לילה.בעיר", 2014),
+        ("m990000109-", "静かな川", 2013),
+        ("m990000110-", "Cafe.Nights", 2022),
+    ] {
+        let names: Vec<&str> = ix
+            .releases()
+            .iter()
+            .filter(|r| r.guid.starts_with(id))
+            .map(|r| r.name.as_str())
+            .collect();
+        assert!(!names.is_empty(), "{title}: no releases");
+        for name in names {
+            assert!(
+                name.starts_with(&format!("{title}.{year}.")),
+                "{name} does not start with its title and year"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn text_searches_find_titles_in_other_scripts() {
+    let ix = MockIndexer::new_at(
+        KEY,
+        vec![
+            IndexerTitle::movie(RTL, 2014, 990000108),
+            IndexerTitle::movie(CJK, 2013, 990000109),
+            IndexerTitle::movie(EMOJI, 2022, 990000110),
+        ],
+        7,
+        ANCHOR,
+    )
+    .start()
+    .await;
+    let f = feed(ix.newznab_url(), KEY);
+    let text = |q: &str| Query::Text(q.into());
+    for (q, title) in [
+        ("לילה", "לילה.בעיר."),
+        ("静かな川 2013", "静かな川."),
+        ("café nights", "Cafe.Nights."),
+    ] {
+        let (found, _) = search(&f, &text(q)).await;
+        let found = found.unwrap();
+        assert!(!found.is_empty(), "{q}: nothing found");
+        assert!(
+            found.iter().all(|i| i.title.starts_with(title)),
+            "{q}: {:?}",
+            found.iter().map(|i| &i.title).collect::<Vec<_>>()
+        );
+    }
+}
