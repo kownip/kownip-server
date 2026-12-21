@@ -58,6 +58,11 @@ impl Sabnzbd {
 
 /// Reads an answer: HTTP errors, SABnzbd's `{"status": false, "error": ...}`
 /// and the old plain-text `error: ...` form.
+///
+/// A `"status": false` with no `error` is not a refusal: it is how SABnzbd
+/// says that an action matched nothing (`queue&name=delete`, `pause` or
+/// `resume` of an id its queue does not hold, an `addfile` that added no
+/// job). The answer is returned for the caller to read.
 async fn read(response: reqwest::Response) -> Result<Value, Error> {
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
@@ -74,8 +79,9 @@ async fn read(response: reqwest::Response) -> Result<Value, Error> {
     let value: Value =
         serde_json::from_str(trimmed).map_err(|e| Error::Answer(format!("not JSON: {e}")))?;
     if value.get("status") == Some(&Value::Bool(false)) {
-        let message = value.get("error").and_then(Value::as_str).unwrap_or("");
-        return Err(refusal(message));
+        if let Some(error) = value.get("error") {
+            return Err(refusal(error.as_str().unwrap_or("")));
+        }
     }
     Ok(value)
 }
@@ -122,17 +128,32 @@ fn time_left(text: &str) -> Option<Duration> {
 
 const MIB: f64 = 1024.0 * 1024.0;
 
-fn queue_item(slot: &Value, queue_paused: bool) -> Option<DownloadItem> {
+/// What the queue as a whole says: paused, or running with no data coming
+/// in (`"status": "Idle"`: SABnzbd's speed is 0).
+#[derive(Debug, Clone, Copy)]
+struct QueueState {
+    paused: bool,
+    idle: bool,
+}
+
+/// The message of a download that stalls.
+const STALLED: &str = "stalled: SABnzbd gets no data for it";
+
+fn queue_item(slot: &Value, queue: QueueState) -> Option<DownloadItem> {
     let id = text(slot.get("nzo_id"))?;
     let raw = slot.get("status").and_then(Value::as_str).unwrap_or("");
-    let status = match raw {
-        "Paused" => ItemStatus::Paused,
-        "Queued" | "Grabbing" | "Propagating" | "Fetching" if !queue_paused => ItemStatus::Queued,
-        _ if queue_paused => ItemStatus::Paused,
-        _ => ItemStatus::Downloading,
-    };
     let total = number(slot.get("mb")).map(|mb| (mb * MIB) as u64);
     let left = number(slot.get("mbleft")).map(|mb| (mb * MIB) as u64);
+    let status = match raw {
+        "Paused" => ItemStatus::Paused,
+        "Queued" | "Grabbing" | "Propagating" | "Fetching" if !queue.paused => ItemStatus::Queued,
+        _ if queue.paused => ItemStatus::Paused,
+        // SABnzbd has no stalled state for a job: a job that downloads while
+        // the whole queue gets no data is stuck (the servers give nothing,
+        // the articles do not come).
+        "Downloading" if queue.idle && left.is_some_and(|l| l > 0) => ItemStatus::Warning,
+        _ => ItemStatus::Downloading,
+    };
     Some(DownloadItem {
         id,
         title: text(slot.get("filename")).unwrap_or_default(),
@@ -145,7 +166,7 @@ fn queue_item(slot: &Value, queue_paused: bool) -> Option<DownloadItem> {
             .and_then(Value::as_str)
             .and_then(time_left),
         output_path: None,
-        message: None,
+        message: (status == ItemStatus::Warning).then(|| STALLED.to_string()),
         seeding: false,
         step: None,
         step_percent: None,
@@ -279,7 +300,10 @@ impl DownloadClient for Sabnzbd {
                 &[("cat", category), ("start", "0"), ("limit", "0")],
             )
             .await?;
-        let paused = queue.pointer("/queue/paused") == Some(&Value::Bool(true));
+        let state = QueueState {
+            paused: queue.pointer("/queue/paused") == Some(&Value::Bool(true)),
+            idle: queue.pointer("/queue/status").and_then(Value::as_str) == Some("Idle"),
+        };
         let limit = HISTORY_LIMIT.to_string();
         let history = self
             .get(
@@ -291,7 +315,7 @@ impl DownloadClient for Sabnzbd {
         let mut items: Vec<DownloadItem> = queue
             .pointer("/queue/slots")
             .and_then(Value::as_array)
-            .map(|slots| slots.iter().filter_map(|s| queue_item(s, paused)).collect())
+            .map(|slots| slots.iter().filter_map(|s| queue_item(s, state)).collect())
             .unwrap_or_default();
         if let Some(slots) = history.pointer("/history/slots").and_then(Value::as_array) {
             items.extend(slots.iter().filter_map(history_item));

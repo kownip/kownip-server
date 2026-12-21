@@ -12,10 +12,12 @@
 //! - [`oidc`]: a fake outside OpenID Connect provider (sign-in tests).
 //! - [`tmdb`]: a fake TMDB and TVDB API (also served by the `kownip-mocks`
 //!   binary).
+//! - [`sabnzbd`]: a mock SABnzbd whose downloads move on a clock.
 //! - [`vod`]: a canned in-memory vod engine.
 
 pub mod http;
 pub mod oidc;
 pub mod rng;
+pub mod sabnzbd;
 pub mod tmdb;
 pub mod vod;
