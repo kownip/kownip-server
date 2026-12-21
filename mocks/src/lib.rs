@@ -9,12 +9,14 @@
 //!
 //! - [`http`]: a fake HTTP server that records requests (indexers, download
 //!   clients).
+//! - [`indexer`]: a mock Newznab and Torznab indexer.
 //! - [`oidc`]: a fake outside OpenID Connect provider (sign-in tests).
 //! - [`tmdb`]: a fake TMDB and TVDB API (also served by the `kownip-mocks`
 //!   binary).
 //! - [`vod`]: a canned in-memory vod engine.
 
 pub mod http;
+pub mod indexer;
 pub mod oidc;
 pub mod rng;
 pub mod tmdb;
