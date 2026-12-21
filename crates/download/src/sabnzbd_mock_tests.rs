@@ -9,7 +9,7 @@ use std::time::Duration;
 use super::*;
 use kownip_mocks::http::{ok, FakeHttp, Seen};
 use kownip_mocks::sabnzbd::{
-    Clock, Config, CorruptKind, Failure, MediaSource, MockSabnzbd, Outcome,
+    Clock, Config, CorruptKind, Failure, MediaSource, MockSabnzbd, Outcome, Stall,
 };
 
 const MIB: u64 = 1024 * 1024;
@@ -235,4 +235,55 @@ async fn a_corrupt_job_completes_as_sabnzbd_sees_no_fault() {
     let id = t.grab("Noise.2020", 50).await;
     t.advance(10);
     assert_eq!(t.item(&id).await.unwrap().status, ItemStatus::Completed);
+}
+
+/// A download that gets no data shows as stalled (moss's `Warning`), and
+/// goes back to downloading when the data comes again. SABnzbd has no
+/// stalled state: its queue says `Idle` (speed 0) while the job still says
+/// `Downloading`.
+#[tokio::test]
+async fn a_stalled_download_reads_as_a_warning_until_it_moves_again() {
+    let t = T::start().await;
+    t.mock
+        .handle
+        .next_download(Outcome::Stall(Stall {
+            at: 0.5,
+            lasts: Some(Duration::from_secs(300)),
+        }))
+        .await;
+    let id = t.grab("Slow.2020", 3000).await;
+    t.advance(40);
+    let item = t.item(&id).await.unwrap();
+    assert_eq!(item.status, ItemStatus::Warning);
+    assert_eq!(
+        item.message.as_deref(),
+        Some("stalled: SABnzbd gets no data for it")
+    );
+    assert_eq!(item.remaining_bytes, Some(1500 * MIB));
+    assert_eq!(item.eta, None);
+
+    // The data comes again.
+    t.advance(300);
+    let item = t.item(&id).await.unwrap();
+    assert_eq!(item.status, ItemStatus::Downloading);
+    assert_eq!(item.message, None);
+    assert_eq!(item.eta, Some(Duration::from_secs(20)));
+
+    // A paused queue is paused, not stalled.
+    t.mock
+        .handle
+        .next_download(Outcome::Stall(Stall {
+            at: 0.0,
+            lasts: None,
+        }))
+        .await;
+    let stuck = t.grab("Stuck.2020", 3000).await;
+    t.advance(30);
+    assert_eq!(t.item(&stuck).await.unwrap().status, ItemStatus::Warning);
+    let url = format!(
+        "{}/api?mode=pause&output=json&apikey={}",
+        t.mock.base_url, t.mock.api_key
+    );
+    reqwest::get(url).await.unwrap();
+    assert_eq!(t.item(&stuck).await.unwrap().status, ItemStatus::Paused);
 }
