@@ -55,6 +55,30 @@ file**. Nothing here is history; `git log` is. Not-yet-important work lives in
   for an applied command, ack for a no-op, error with cid, a duplicate cid applied once, also after a reconnect);
   spec and `crates/playback/src/watch_party/wire_examples.json`; `make check`.
 
+- [ ] **UR. A seek during a long Usenet play fetches some articles twice** (found 2026-12-21 by `make check` on Ahri;
+  fails on main 01e83f0d too, so it blocks every merge gated by `make check`). `od_cold_start_tests::
+  a_long_play_with_a_transcode_fetches_each_article_once` (`crates/acquisition/src/od_cold_start_tests.rs:585`): after
+  the seek 597 to 612 fetches for 595 articles, once 1419 for 1331 before it; the count varies run to run, so a race.
+  Suspect area: 99c18e48 (seek fetch before the old read-ahead), da491a95, f3356454 in `crates/usenet` (nntp pool and
+  downloads, reader cache). Gate: the test passes 20 runs in a row alone and in the full `moss-acquisition --lib` run,
+  with no change to what it asserts; usenet's own tests; `verify-shared-playback` if `crates/vodengine/src/storage/
+  stream.rs` changes. Branch: moss/od-seek-refetch, worktree: .claude/worktrees/od-seek-refetch.
+- [ ] **AP1. Capabilities on every gated route, no change in who may do what** (owner, 2026-12-21; part of MC).
+  Gate: a test that the route table's allow/deny for an admin, a user and nobody is the same as before; spec and
+  route tests; `verify-sign-in`. Branch: moss/route-capabilities, worktree: .claude/worktrees/agent-a1e8eac63c5bf977c.
+  Written, not committed (owner reviews first): `Level::Needs(Capability)` on all 312 gated routes, 14 capabilities
+  (`account` added), `x-kownip-capability` in the spec. Gate tests green and shown failing on a wrong mapping;
+  `verify-sign-in` and `make check` not yet run (`make check` is blocked on Ahri, see SE).
+- [ ] **MC. MCP server: an AI agent controls kownip** (owner, 2026-12-21). Started 2026-12-21 (units and order:
+  "Run" in the plan, local: `docs/mcp-plan.md` in the main checkout). `/mcp` (Streamable HTTP, JSON-RPC) off by
+  default; per tool group a role setting (`off`/`granted`/`users`, admin groups `off`/`admins`), a new permission
+  `mcp`; the agent never does more than its account. Sign-in by OAuth (scope `mcp`, RFC 9728 metadata, dynamic
+  registration) or an access key. Coverage rule (owner, 2026-12-21): every setting declares its MCP mapping (a compile
+  error without one) and every route is in a pinned MCP table (a test in `make check`'s Clippy-and-test pass).
+  Steps MC1 to MC6, each with its gate in the plan; overall gate: the rules test
+  (every group setting × role × permission × tool), `make check`, kow checks, and Claude Code against kn-dev.
+  Proposed with it, not decided: one capability model for API routes, users, tokens and MCP (AP1 to AP3 in the plan).
+
 - [ ] **TP1. Seek-bar previews (trickplay) as a background job.** Proposed, not started. Decided 2026-12-09 (owner,
   option C+D of the vod thumbnails decision; vod's item is closed as not vod's job): after scan, moss makes previews
   ahead of time: 1 frame every 10 s, 320 px wide, keyframe-only decode (`-skip_frame nokey`, one seek per frame so
