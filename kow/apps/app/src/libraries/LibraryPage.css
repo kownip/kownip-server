@@ -44,6 +44,9 @@ html[data-reduced-motion] .lp-item :is(.lp-art, .lp-card-more) { transform: none
    size --cs (set by LibraryPage.tsx). The columns do not stretch; what is left of a row goes between them. The page is
    already zoomed by --hero-scale (Shell.css), so the width is divided by it: the posters are not enlarged twice. */
 .lp-grid { display: grid; grid-template-columns: repeat(auto-fill, calc(168 * var(--card-px) * var(--cs, 1) / var(--hero-scale, 1))); justify-content: space-between; gap: 22px 16px; }
+/* Titles of an earlier search, sort or filter fade while moss is slow to answer; a quick answer never shows it. */
+.lp-grid { transition: opacity var(--dur-fast) var(--ease-soft); }
+.lp-layout[aria-busy] .lp-grid { opacity: 0.65; transition-delay: var(--dur-slow); }
 .lp-az { position: sticky; top: 0; display: grid; gap: 1px; font-size: var(--fs-xs); }
 .lp-az button { width: 22px; height: 20px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .lp-az button:hover:not(:disabled) { color: var(--text); background: var(--glass-row-hover); }

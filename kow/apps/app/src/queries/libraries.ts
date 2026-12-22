@@ -16,13 +16,14 @@ export const recentTitlesQuery = (libraryId: string, limit: number) =>
     staleTime: 60_000,
   })
 
-/** Every title of a library, a page at a time. `requested` adds the monitored titles that have no file yet. */
-export const allTitlesQuery = ({ id, sort, genre, collection, requested }: { id: string; sort: TitleSort; genre: string; collection: string; requested: boolean }) =>
+/** The titles of a library, a page at a time. `requested` adds the monitored titles that have no file yet. `find` is a
+    title search: moss runs it over the whole library, with the other filters. */
+export const allTitlesQuery = ({ id, sort, genre, collection, requested, find }: { id: string; sort: TitleSort; genre: string; collection: string; requested: boolean; find: string }) =>
   infiniteQueryOptions({
-    queryKey: ['library-all', id, sort, genre, collection, requested],
+    queryKey: ['library-all', id, sort, genre, collection, requested, find],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.get('/api/v1/titles', {
-      query: { limit: 50, cursor: pageParam, sort, requested, library_id: [id], genre: genre || undefined, collection_id: collection || undefined },
+      query: { limit: 50, cursor: pageParam, sort, requested, library_id: [id], genre: genre || undefined, collection_id: collection || undefined, q: find || undefined },
     }),
     getNextPageParam: (page) => page.next_cursor ?? undefined,
     staleTime: 60_000,

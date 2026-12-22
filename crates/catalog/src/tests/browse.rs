@@ -194,6 +194,43 @@ async fn titles_page_by_offset_with_a_total() {
     }
 }
 
+/// A search reads one library's index, so the title list refuses `q` without
+/// exactly one library. A row and a shortcut take no `q` at all.
+#[tokio::test]
+async fn a_search_needs_exactly_one_library() {
+    let env = env().await;
+    let (films, films_b, _) = seed_titles(&env).await;
+    let long = "a".repeat(201);
+
+    for target in [
+        "/api/v1/titles?q=alp".to_string(),
+        format!(
+            "/api/v1/titles?q=alp&library_id={}&library_id={}",
+            films.id, films_b.id
+        ),
+        format!("/api/v1/titles?q={long}&library_id={}", films.id),
+        format!("/api/v1/rows/just_added?q=alp&library_id={}", films.id),
+    ] {
+        let reply = env.get(&target).await;
+        assert_eq!(
+            (reply.status, reply.error_code().as_str()),
+            (400, "invalid_query"),
+            "{target}: {}",
+            reply.text()
+        );
+        assert_eq!(reply.json()["error"]["details"]["field"], "q", "{target}");
+    }
+
+    let hit = env
+        .get(&format!("/api/v1/titles?library_id={}&q=alp", films.id))
+        .await;
+    assert_eq!(hit.status, 200, "{}", hit.text());
+    assert_eq!(hit.titles(), ["Alpha"]);
+    // An empty search is no search, as on a library's own list.
+    let all = env.get("/api/v1/titles?sort=title&q=").await;
+    assert_eq!(all.titles(), ["Alpha", "Bravo", "Charlie", "Delta"]);
+}
+
 #[tokio::test]
 async fn movie_detail() {
     let env = env().await;
