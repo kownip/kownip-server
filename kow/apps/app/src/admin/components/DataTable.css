@@ -3,8 +3,10 @@
    cell styling, hover and breakpoints stay with the page that owns the table. */
 
 /* Columns may outgrow their container once someone widens them. The overflow is the table's own
-   business: it scrolls here, never the page, and the bar stays thin and dark. */
-.dt-scroll { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
+   business: it scrolls here, never the page, and the bar stays thin and dark. `contain` keeps the table's width out
+   of the width that a grid or flex box around the table gets from its content: without it an automatic column grows
+   to the table's width, and the page scrolls. */
+.dt-scroll { contain: inline-size; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
 .dt-scroll::-webkit-scrollbar { height: 8px; }
 .dt-scroll::-webkit-scrollbar-track { background: transparent; }
 .dt-scroll::-webkit-scrollbar-thumb { background: var(--control); border-radius: 999px; }
@@ -65,16 +67,24 @@ body.dt-resizing * { cursor: col-resize !important; }
 
 
 /* The narrow card layout has no header row and no column widths, so there is nothing to drag and
-   nothing to scroll sideways. */
+   nothing to scroll sideways. A dt-flat table is cards from 1320px down; a plain one is a table until the phone's card
+   layout (Libraries.css), and until then it scrolls in its box as on a wide screen. */
 @media (max-width: 1320px) {
+  .dt-scroll:has(> .dt-flat), .dt-scroll:has(> .dt-phone) { overflow-x: visible; }
+  .dt-scroll > :is(.dt-flat, .dt-phone) { width: 100% !important; }
+  .dt:is(.dt-flat, .dt-phone) th .resize { display: none; }
+  /* The card layout has no horizontal scroll, so a pinned cell is just a cell again. */
+  .dt:is(.dt-flat, .dt-phone) .pinned,
+  .dt-scroll[data-overflow] .dt:is(.dt-flat, .dt-phone) .pinned,
+  .dt-scroll[data-overflow] .dt:is(.dt-flat, .dt-phone) tbody tr[data-selected] td.pinned { position: static; right: auto; z-index: auto; background: none; box-shadow: none; }
+  .dt:is(.dt-flat, .dt-phone) tbody tr[data-selected] td.pinned { background: var(--active); }
+}
+@media (max-width: 860px) {
   .dt-scroll { overflow-x: visible; }
   .dt-scroll > .dt { width: 100% !important; }
   .dt th .resize { display: none; }
-  /* The card layout has no horizontal scroll, so a pinned cell is just a cell again. */
   .dt .pinned,
-  .dt-scroll[data-overflow] .dt .pinned,
-  .dt-scroll[data-overflow] .dt tbody tr[data-selected] td.pinned { position: static; right: auto; z-index: auto; background: none; box-shadow: none; }
-  .dt tbody tr[data-selected] td.pinned { background: var(--active); }
+  .dt-scroll[data-overflow] .dt .pinned { position: static; right: auto; z-index: auto; background: none; box-shadow: none; }
 }
 
 /* Flat table: the table sits on the page ground with no card, the header band is closed by one hairline,

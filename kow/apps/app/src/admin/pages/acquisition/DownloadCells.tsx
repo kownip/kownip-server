@@ -150,7 +150,7 @@ export function QueueActions({ entry, onRemove, builtin }: { entry: QueueEntry; 
       {shows.retry && (
         <button
           type="button"
-          className="btn text dl-retry"
+          className="btn sm"
           aria-label={`Retry import of ${entry.release_title}`}
           disabled={retryImport.isPending}
           onClick={() => retryImport.mutate(entry.id, { onSuccess: () => toast('Trying the import again…'), onError: (err) => showError(err, "Couldn't retry the import") })}
@@ -194,12 +194,12 @@ export function QueueActions({ entry, onRemove, builtin }: { entry: QueueEntry; 
 }
 
 /* The Actions column's parts, as the CSS draws them: the cell's padding (--gap on each side), an icon button
-   (--control-height), the space between buttons (.dl-acts) and the Retry import text button (94 px in Chrome with Inter;
+   (--control-height), the space between buttons (.dl-acts) and the Retry import button (.btn.sm, 112 px in Chrome with Inter;
    the rest is room for a font that sets it wider). */
 const ACT_PADDING = 2 * 14
 const ICON_BUTTON = 36
 const BUTTON_GAP = 2
-const RETRY_BUTTON = 98
+const RETRY_BUTTON = 116
 
 /** The Actions column's width for these queue entries: the buttons of the row that has the most, so the column keeps
     room for Retry import only while a row shows it. With no entry (a finished grab has none) only the padding is

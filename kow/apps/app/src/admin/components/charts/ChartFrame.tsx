@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react'
 import { ChevronIcon } from '@kow/shared'
 import type { ChartColor } from './chartColors'
 import './Charts.css'
@@ -15,11 +15,12 @@ export interface TipRow { name: string; value: string; color?: ChartColor }
 export interface ChartTable { head: string[]; rows: { key: string; cells: string[] }[] }
 
 /** The size of the plot box. CSS gives it its height (`--chart-h`) and the panel its width; the drawing follows both.
-    Without a layout (tests) it is a plain 640 by 200. */
-export function usePlotSize(ref: RefObject<HTMLElement | null>): { width: number; height: number } {
+    Without a layout (tests) it is a plain 640 by 200. `box` is the plot's ref: a chart with nothing to draw has no plot,
+    so the measuring follows the element and not the chart. */
+export function usePlotSize(): { box: (el: HTMLElement | null) => void; width: number; height: number } {
+  const [el, box] = useState<HTMLElement | null>(null)
   const [size, setSize] = useState({ width: 640, height: 200 })
   useLayoutEffect(() => {
-    const el = ref.current
     if (!el) return
     const measure = () => {
       const width = Math.round(el.clientWidth)
@@ -31,8 +32,8 @@ export function usePlotSize(ref: RefObject<HTMLElement | null>): { width: number
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [ref])
-  return size
+  }, [el])
+  return { box, ...size }
 }
 
 /** Which value is picked, and how: by a pointer over the plot, or by the arrow keys while the plot has the focus.
@@ -109,7 +110,7 @@ export function Plot({ label, category, box, focus, live, onPointer, children }:
   label: string
   /** What one step of the arrow keys moves over, in the singular: "day", "hour". */
   category: string
-  box: RefObject<HTMLDivElement | null>
+  box: Ref<HTMLDivElement>
   focus: ReturnType<typeof usePlotFocus>
   /** What the picked value says, for the live line. */
   live: string | undefined

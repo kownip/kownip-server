@@ -44,8 +44,10 @@
   .rq-card-sk { aspect-ratio: 16 / 9; border-radius: var(--radius-tile); background: var(--skeleton); }
 
   /* In progress: poster, name and who asked, the episode bar, the stage, the actions. */
-  .rq-rows { padding: 4px var(--pad); }
-  .rq-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(140px, 200px) auto auto; align-items: center; gap: 4px var(--gap); }
+  .rq-rows { container: rq-rows / inline-size; padding: 4px var(--pad); }
+  /* The list owns the columns and each row takes them (subgrid), so the stages and the actions line up between rows. */
+  .rq-progress-rows { grid-template-columns: 36px minmax(0, 1fr) minmax(140px, 200px) auto auto; column-gap: var(--gap); }
+  .rq-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; row-gap: 4px; }
   .rq-thumb {
     display: grid; place-items: center; width: 36px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 6px;
     background: var(--surface-base); color: var(--faint); font-size: var(--fs-sm); font-weight: 600;
@@ -56,7 +58,29 @@
   .rq-row-sub { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .rq-row-bar { grid-column: 3; min-width: 0; }
   .rq-row-state { grid-column: 4; }
-  .rq-row-actions { grid-column: 5; justify-content: flex-end; }
+  .rq-row-actions { grid-column: 5; justify-self: end; justify-content: flex-end; }
+
+  /* The list's own width picks the row's shape. */
+  @container rq-rows (width > 820px) {
+    /* With no episode bar, the name takes the bar's column too. */
+    .rq-row:not(:has(.rq-row-bar)) .rq-row-main { grid-column: 2 / 4; }
+  }
+  /* Narrower: the bar goes under the name, so the name keeps its width. */
+  @container rq-rows (560px < width <= 820px) {
+    .rq-progress-rows { grid-template-columns: 36px minmax(0, 1fr) auto auto; }
+    .rq-row-main, .rq-row-bar { grid-column: 2; }
+    .rq-row-state { grid-column: 3; }
+    .rq-row-actions { grid-column: 4; }
+    .rq-row:has(.rq-row-bar) > :is(.rq-thumb, .rq-row-state, .rq-row-actions) { grid-row: 1 / span 2; }
+  }
+  /* A phone: the bar under the name, then the stage, then the actions on their own line. */
+  @container rq-rows (width <= 560px) {
+    .rq-progress-rows { grid-template-columns: minmax(0, 1fr); }
+    .rq-row { grid-template-columns: 36px minmax(0, 1fr); column-gap: var(--gap); }
+    .rq-thumb { grid-row: span 3; align-self: start; }
+    .rq-row-main, .rq-row-bar, .rq-row-state, .rq-row-actions { grid-column: 2; }
+    .rq-row-actions { justify-self: start; }
+  }
 
   /* Closed: one line that unfolds the newest closed requests. */
   .rq-closed { padding: 6px var(--pad); }
@@ -75,16 +99,11 @@
   .rq-list { display: grid; gap: var(--gap); }
 }
 
-/* A phone: the in-progress row puts the bar under the name, then the stage and the actions on one line. */
+/* A phone: one card across. */
 @media (max-width: 760px) {
   .requests-page {
     .rq-cards { grid-template-columns: minmax(0, 1fr); }
     .rq-rows, .rq-closed { padding-inline: var(--gap); }
-    .rq-row { grid-template-columns: 36px auto minmax(0, 1fr); }
-    .rq-thumb { grid-row: span 2; align-self: start; }
-    .rq-row-main, .rq-row-bar { grid-column: 2 / -1; }
-    .rq-row-state { grid-column: 2; }
-    .rq-row-actions { grid-column: 3; }
   }
 }
 }

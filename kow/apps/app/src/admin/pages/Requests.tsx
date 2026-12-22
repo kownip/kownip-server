@@ -138,7 +138,7 @@ function Triage() {
           {working > 0 ? (
             <Section id="rq-progress" title="In progress" total={working} states={IN_PROGRESS.states}>
               <Surface className="rq-rows">
-                <Rows>
+                <Rows className="rq-progress-rows">
                   {progress.data.items.map((r) => (
                     <ProgressRow key={r.id} r={r} onOpen={setCard} busy={actions.busy === r.id} onSearch={() => actions.search(r)} />
                   ))}
@@ -244,10 +244,10 @@ function ProgressRow({ r, busy, onOpen, onSearch }: { r: TitleRequest; onOpen: (
       <span className="rq-row-state"><RequestStatePill r={r} /></span>
       <span className="rq-row-actions acq-row-actions">
         {r.state === 'wanted' && !r.searching && (
-          <button type="button" className="btn text" disabled={busy} onClick={onSearch} aria-label={`Search now for ${requestTitle(r)}`}>Search now</button>
+          <button type="button" className="btn sm" disabled={busy} onClick={onSearch} aria-label={`Search now for ${requestTitle(r)}`}>Search now</button>
         )}
-        {r.grab_id && <Link className="btn text" to={requestDownloadsPath(r.id)} aria-label={`View downloads for ${requestTitle(r)}`}>Downloads</Link>}
-        {r.job_id && <Link className="btn text" to={`/jobs/${encodeURIComponent(r.job_id)}`} aria-label={`View job for ${requestTitle(r)}`}>Job</Link>}
+        {r.grab_id && <Link className="btn sm" to={requestDownloadsPath(r.id)} aria-label={`View downloads for ${requestTitle(r)}`}>Downloads</Link>}
+        {r.job_id && <Link className="btn sm" to={`/jobs/${encodeURIComponent(r.job_id)}`} aria-label={`View job for ${requestTitle(r)}`}>Job</Link>}
       </span>
     </li>
   )

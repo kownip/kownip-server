@@ -20,6 +20,31 @@ const REQUESTS_TABLE = localStorageTablePrefs(ADMIN_TABLES.requestsAll)
 
 type RequestColumn = 'what' | 'by' | 'library' | 'state' | 'episodes' | 'reason' | 'when' | 'actions'
 
+/** Which buttons a request's row shows, but for the links of RequestLinks. The row draws from it and actionsWidth sizes
+    the column from it, so the two cannot disagree. */
+const requestActions = (r: TitleRequest, waiting: boolean) => ({
+  approve: r.state === 'pending',
+  decline: r.state === 'pending',
+  search: r.state === 'wanted',
+  cancel: !waiting && (r.state === 'pending' || r.state === 'wanted' || r.state === 'grabbed'),
+})
+
+/* The Actions column's parts, in pixels: each button (.btn.sm, as Chrome sets it in Inter, with a little room for a font
+   that sets it wider), the space between buttons (.acq-row-actions) and the cell's padding. */
+const BUTTON = { approve: 90, decline: 82, search: 112, cancel: 78, job: 90, downloads: 146 }
+const BUTTON_GAP = 6
+const ACT_PADDING = 28
+
+/** The Actions column's width for these requests: the buttons of the row that has the most, on one line. */
+export function actionsWidth(requests: readonly TitleRequest[], waiting: boolean): number {
+  const rows = requests.map((r) => {
+    const shows = { ...requestActions(r, waiting), job: !!r.job_id, downloads: !!r.grab_id }
+    const buttons = (Object.keys(BUTTON) as (keyof typeof BUTTON)[]).filter((b) => shows[b]).map((b) => BUTTON[b])
+    return buttons.reduce((sum, width) => sum + width, 0) + BUTTON_GAP * Math.max(0, buttons.length - 1)
+  })
+  return ACT_PADDING + Math.max(0, ...rows)
+}
+
 /** Every request in `states` (all of them, not a page), as a table with each request's actions. The Requests page's
     "See all" opens it. The approval queue alone (`pending`) lists the oldest first and leaves out the state and result
     columns; any other list shows them, with Search now and Cancel. */
@@ -38,7 +63,7 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
 
   const columns: DataTableColumn<TitleRequest, RequestColumn>[] = [
     { id: 'what', header: 'Title', render: (r) => <RequestTitleLink r={r} text={requestTitle(r)} />, sortValue: requestTitle, minWidth: 200 },
-    { id: 'by', header: 'Requested by', defaultWidth: 150, minWidth: 110, render: (r) => r.requested_by ?? '', sortValue: (r) => r.requested_by ?? '' },
+    { id: 'by', header: 'Requested by', defaultWidth: 150, minWidth: 130, render: (r) => r.requested_by ?? '', sortValue: (r) => r.requested_by ?? '' },
     { id: 'library', header: 'Library', defaultWidth: 160, minWidth: 110, render: (r) => libraryName(r.library_id), sortValue: (r) => libraryName(r.library_id) },
     ...(waiting
       ? []
@@ -52,19 +77,23 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
       id: 'actions',
       header: 'Actions',
       headerHidden: true,
-      defaultWidth: 260,
+      defaultWidth: actionsWidth(items, waiting),
       resizable: false,
-      render: (r) => (
-        <span className="acq-row-actions">
-          {r.state === 'pending' && <button type="button" className="btn text" onClick={() => actions.approve(r)}>Approve</button>}
-          {r.state === 'pending' && <button type="button" className="btn text" onClick={() => actions.decline(r)}>Decline</button>}
-          {r.state === 'wanted' && <button type="button" className="btn text" onClick={() => actions.search(r)}>Search now</button>}
-          {!waiting && (r.state === 'pending' || r.state === 'wanted' || r.state === 'grabbed') && (
-            <button type="button" className="btn text" onClick={() => setCancelling(r)}>Cancel</button>
-          )}
-          <RequestLinks r={r} />
-        </span>
-      ),
+      hideable: false,
+      pinned: 'right',
+      cellClassName: 'acq-act',
+      render: (r) => {
+        const shows = requestActions(r, waiting)
+        return (
+          <span className="acq-row-actions">
+            {shows.approve && <button type="button" className="btn sm primary" onClick={() => actions.approve(r)}>Approve</button>}
+            {shows.decline && <button type="button" className="btn sm" onClick={() => actions.decline(r)}>Decline</button>}
+            {shows.search && <button type="button" className="btn sm" onClick={() => actions.search(r)}>Search now</button>}
+            {shows.cancel && <button type="button" className="btn sm" onClick={() => setCancelling(r)}>Cancel</button>}
+            <RequestLinks r={r} />
+          </span>
+        )
+      },
     },
   ]
 
@@ -81,6 +110,7 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
           label={label}
           prefs={prefs}
           pageSize={25}
+          fit
           loading={requestsQ.isPending}
           initialSort={{ id: 'when', dir: waiting ? 'asc' : 'desc' }}
         />

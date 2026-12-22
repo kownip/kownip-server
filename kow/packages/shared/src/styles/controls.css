@@ -18,6 +18,11 @@
 .btn.ghost:hover { color: var(--text); }
 /* A disabled button is inert, as the disabled controls in Fields.css: faded, no hover, and no pointer light on its edge. */
 .btn:disabled { opacity: 0.5; pointer-events: none; }
+/* A button for the actions of one row in a list or a table. A phone keeps it at the full control height, for a thumb. */
+.btn.sm { height: var(--control-height-sm); padding: 0 12px; font-size: var(--fs-sm); white-space: nowrap; }
+@media (max-width: 860px) {
+  .btn.sm { height: var(--control-height); }
+}
 :root[data-sheen] .btn:disabled[data-material]::after { display: none; }
 /* No fill and no line, unless the button has a material (`data-material`): `:where` lets the material's own win. */
 :where(.icon-btn) { border: 0; background: none; }
