@@ -10,6 +10,8 @@ clients, users) lives outside the repo.
 | `catalogue/titles.json` | one record per film, show and made-up edge case, for the TMDB/TVDB fake |
 | `catalogue/images/` | posters, backdrops and stills the records name (webp, under 300 KB each) |
 | `catalogue/unmatched.json` | files on disk that no record matches |
+| `users.toml`, `libraries.toml`, `profiles.toml`, `provision.toml`, `seed.toml` | the rows (`../README.md`); the passwords are public |
+| `mocks-api-key` | the dev key of kownip-mocks; it opens nothing else |
 | `CREDITS.md` | licence and credit of every film, show and image |
 
 ## Fetching the media
@@ -19,14 +21,14 @@ clients, users) lives outside the repo.
     node scripts/dev/seed-media.mjs path [--dest DIR]
 
 `fetch` downloads what the set needs into the cache, checks size and sha256, unpacks the zips, makes the generated
-clips with ffmpeg and links everything into `<cache>/library/{Movies,Shows}` in moss's default naming (that folder
-is `${SEED_MEDIA}`). A complete cache makes no request. `verify` re-checks every file (no network) and deletes the
+clips with ffmpeg and links everything into `<cache>/library/{Movies,Shows}` in moss's default naming (`./dev`
+links its own copy of that tree per data folder: `${SEED_MEDIA}`). A complete cache makes no request. `verify` re-checks every file (no network) and deletes the
 ones that fail; `tree` relinks the library; `path` prints it. `lite` (default) is Big Buck Bunny 320x180, 65 MB;
 `full` adds the other films and Pioneer One, 1.8 GB. Generated clips are in both.
 
 The cache is `.seed-cache/` in the main checkout (every worktree shares it), or `$KOWNIP_SEED_MEDIA_CACHE`, or
 `--dest DIR` on a host without a checkout. Needs Node 22, and ffmpeg and ffprobe with libx264. Tests:
-`node --test scripts/dev/seed-media.test.mjs`.
+`node --test scripts/dev/*.test.mjs`.
 
 Downloads go to `<file>.partial`, resume with `Range`, and are renamed only after their size and hash match. A
 mirror that serves wrong bytes is skipped and its bytes deleted; when all fail, the error names each URL and why.

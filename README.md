@@ -231,6 +231,7 @@ mocks/                    kownip-mocks: stand-ins for tests and offline developm
 kow/                      the web app (React, TypeScript, Vite); see kow/README.md
 api/openapi.yaml          the HTTP API spec, embedded in the binary; kow generates its types from it
 migrations/               the SQL schema, embedded in the binary
+seed/                     what ./dev fills a development server with; see seed/README.md
 Dockerfile, docker/       the container image
 tests/, testdata/         integration tests and their fixtures
 benches/, examples/       benchmarks and small runnable programs
@@ -262,7 +263,9 @@ cargo run -p kownip-mocks -- --tmdb-addr 127.0.0.1:18090  # serves a small catal
 KOWNIP_METADATA_TMDB_BASE_URL=http://127.0.0.1:18090/3 KOWNIP_METADATA_TMDB_API_KEY=any target/release/moss
 ```
 
-`./dev offline` starts the mocks, kownip (on a throwaway copy of the data) and the web app together.
+`./dev mock` starts a whole instance on an empty throwaway folder: the mocks, kownip with sample films, shows and test
+users, and the web app. It needs no keys or accounts; the first run downloads 65 MB of media. `./dev offline` does the
+same on a throwaway copy of your data. What they are filled with is in [`seed/`](seed/README.md).
 
 ## Credits and third-party code
 

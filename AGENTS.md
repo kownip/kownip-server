@@ -86,10 +86,13 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   `go-final` (`git show go-final:<path>`). Comments that cite `internal/...`,
   `cmd/...` or `parity/...` paths point into that tree.
 - **`kownip-mocks` (`mocks/`) is not product code.** Every mock lives there: the test fakes and
-  the `kownip-mocks` binary that `./dev offline` runs. Workspace packages take it only as a
+  the `kownip-mocks` binary that `./dev mock` and `./dev offline` run. Workspace packages take it only as a
   dev-dependency, never through a feature, and `moss`'s normal dependency tree never names it.
   A crate's `testing` feature (test helpers) is turned on only from `[dev-dependencies]`.
   `scripts/check-mock-boundary.sh` enforces this.
+- **Dev seeds are layers** (`seed/README.md`): `seed/base/` is public, so nothing secret or personal goes in it; a
+  machine's own layer stays outside the repo. `./dev mock` is a whole throwaway instance with test users
+  (`seed/base/users.toml`), sample media and mocks; `KOWNIP_DEV_PORT_OFFSET` runs it beside another one.
 - **vod goes through `moss-vodengine` (`crates/vodengine/`).** It is the only crate that depends on
   `vod` (`scripts/check-vod-boundary.sh`). VM1 in `TODO.md` has the rest of vod's move. Run `make vod-check` for a change there.
 - **`api/openapi.yaml` is the spec** and is embedded into the binary. kow generates its types from it
