@@ -52,7 +52,7 @@ const dashboard = (counts: unknown[] = []) => ({
  */
 function stub(
   routes: Record<string, (url: string) => Response>,
-  handlers: Record<string, () => Response> = {},
+  handlers: Record<string, () => Response | Promise<Response>> = {},
 ) {
   vi.stubGlobal(
     'fetch',
@@ -618,6 +618,282 @@ test('importing a folder of libraries sends the chosen ones, renamed, and starts
   expect(await screen.findByText('Added 1 library. Scans started.')).toBeInTheDocument()
   expect(body).toEqual({ scan_schedule: '6h', items: [{ name: 'TV Shows', kind: 'shows', root_path: '/mnt/media/tv' }] })
   await waitFor(() => expect(scanned).toBe(true))
+})
+
+/** Every call that changes something, in order: "METHOD /path body". */
+const writes = () =>
+  vi.mocked(fetch).mock.calls
+    .filter(([, init]) => (init?.method ?? 'GET') !== 'GET')
+    .map(([url, init]) => `${init?.method} ${String(url).split('?')[0]}${init?.body ? ` ${String(init.body)}` : ''}`)
+    .filter((w) => !w.includes('/admin/schedules/check'))
+const accepted = () => json({ id: 'job', kind: 'scan', state: 'queued' }, 202)
+const refused = () => json({ error: { code: 'internal', message: 'boom' } }, 500)
+const scopeOff = () => json({ library_id: 'n0', kind: 'shows', mode: 'off', since: null, budget_bytes: null, read_today_bytes: 0 })
+const SCOPE = 'PUT /api/v1/admin/segments/scope/libraries/n0'
+/** An answer that comes when the test says so. */
+function held() {
+  let answer!: (r: Response) => void
+  const promise = new Promise<Response>((resolve) => { answer = resolve })
+  return { wait: () => promise, answer }
+}
+
+/** The wizard at its last stage for one new library, n0; `handlers` add to or replace the answers that all work. */
+async function atOptions(handlers: Record<string, () => Response | Promise<Response>> = {}) {
+  stub(
+    {
+      '/api/v1/admin/fs': fsAt('/srv/media/documentaries'),
+      [PREVIEW]: detection('library'),
+      '/api/v1/libraries': () => json({ items: [] }),
+      '/api/v1/jobs': () => json({ items: [] }),
+    },
+    {
+      'POST /api/v1/libraries': () => json(lib('n0', 'documentaries'), 201),
+      'PATCH /api/v1/libraries/n0': () => json(lib('n0', 'documentaries')),
+      [SCOPE]: scopeOff,
+      'POST /api/v1/libraries/n0/scan': accepted,
+      ...handlers,
+    },
+  )
+  renderLibraries()
+  const dialog = await openAddForm()
+  await walkAddForm(dialog)
+  return dialog
+}
+const SCAN = 'Scan it right away'
+const METADATA = 'Look up metadata for new titles'
+const DETECT = 'Detect intros and outros'
+const untick = (dialog: HTMLElement, ...names: string[]) => {
+  for (const name of names) fireEvent.click(within(dialog).getByRole('checkbox', { name }))
+}
+const addIt = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Add library' }))
+const created = (schedule: string) =>
+  `POST /api/v1/libraries ${JSON.stringify({ name: 'documentaries', kind: 'shows', root_path: '/srv/media/documentaries', scan_schedule: schedule })}`
+
+test('a new library is scanned right away by default, with metadata and detection left on', async () => {
+  const dialog = await atOptions()
+  for (const name of [SCAN, METADATA, DETECT]) expect(within(dialog).getByRole('checkbox', { name })).toBeChecked()
+  addIt(dialog)
+  expect(await screen.findByText('Added documentaries. Scan started.')).toBeInTheDocument()
+  expect(writes()).toEqual([created('6h'), 'POST /api/v1/libraries/n0/scan'])
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('unchecked options turn metadata and detection off, and nothing is scanned', async () => {
+  const dialog = await atOptions()
+  untick(dialog, SCAN, METADATA, DETECT)
+  addIt(dialog)
+  expect(await screen.findByText('Added documentaries.')).toBeInTheDocument()
+  // Manual until the settings are off: moss's timer would start the first scan of a library on an interval.
+  expect(writes()).toEqual([
+    created('manual'),
+    'PATCH /api/v1/libraries/n0 {"auto_metadata":false}',
+    `${SCOPE} {"mode":"off"}`,
+    'PATCH /api/v1/libraries/n0 {"scan_schedule":"6h"}',
+  ])
+})
+
+test('the scan and the schedule wait until each setting is answered', async () => {
+  const [patch, scope] = [held(), held()]
+  let patches = 0
+  const dialog = await atOptions({
+    'PATCH /api/v1/libraries/n0': () => (patches++ === 0 ? patch.wait() : json(lib('n0', 'documentaries'))),
+    [SCOPE]: scope.wait,
+  })
+  untick(dialog, METADATA, DETECT)
+  addIt(dialog)
+  await waitFor(() => expect(writes()).toHaveLength(2))
+  await act(async () => patch.answer(json(lib('n0', 'documentaries'))))
+  await waitFor(() => expect(writes()).toHaveLength(3))
+  await act(async () => { await Promise.resolve() })
+  expect(writes()[2]).toBe(`${SCOPE} {"mode":"off"}`)
+  await act(async () => scope.answer(scopeOff()))
+  expect(await screen.findByText('Added documentaries. Scan started.')).toBeInTheDocument()
+  expect(writes().slice(3)).toEqual(['PATCH /api/v1/libraries/n0 {"scan_schedule":"6h"}', 'POST /api/v1/libraries/n0/scan'])
+})
+
+test('a folder of libraries gets the same choices for each library it adds', async () => {
+  stub(
+    {
+      '/api/v1/admin/fs': fsAt('/mnt/media'),
+      [PREVIEW]: detection('collection', { path: '/mnt/media', name: 'media' }),
+      '/api/v1/libraries': () => json({ items: [] }),
+      '/api/v1/jobs': () => json({ items: [] }),
+    },
+    {
+      'POST /api/v1/libraries/import': () => json({ results: ['movies', 'tv'].map((name, i) => ({ name, root_path: `/mnt/media/${name}`, status: 'created', library: lib(`n${i}`, name) })) }),
+      'PATCH /api/v1/libraries/n0': () => json(lib('n0', 'movies')),
+      'PATCH /api/v1/libraries/n1': refused,
+      'POST /api/v1/libraries/n0/scan': accepted,
+      'POST /api/v1/libraries/n1/scan': accepted,
+    },
+  )
+  renderLibraries()
+  const dialog = await openAddForm()
+  await chooseFolder(dialog)
+  next(dialog)
+  untick(dialog, METADATA)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add 2 libraries' }))
+
+  // One library's failure stays its own: the other is set up and scanned.
+  expect(await screen.findByRole('heading', { name: 'Added 2 libraries' })).toBeInTheDocument()
+  expect(screen.getByText(/1 of the new libraries is being scanned\./)).toBeInTheDocument()
+  const [row, ...others] = within(screen.getByRole('alert')).getAllByRole('listitem')
+  expect(others).toEqual([])
+  expect(row).toHaveTextContent(/^tvKownip could not turn off the metadata lookup\./)
+  expect(writes()[0]).toContain('"scan_schedule":"manual"')
+  expect(writes().filter((w) => w.includes('/n0'))).toEqual([
+    'PATCH /api/v1/libraries/n0 {"auto_metadata":false}',
+    'PATCH /api/v1/libraries/n0 {"scan_schedule":"6h"}',
+    'POST /api/v1/libraries/n0/scan',
+  ])
+  expect(writes().filter((w) => w.includes('/n1'))).toEqual(['PATCH /api/v1/libraries/n1 {"auto_metadata":false}'])
+})
+
+test.each([
+  [METADATA, 'PATCH /api/v1/libraries/n0', /could not turn off the metadata lookup\. Turn it off in Edit library, under Metadata\./],
+  [DETECT, SCOPE, /could not turn off the detection of intros and outros\. Turn it off in the Library settings, under Segments\./],
+])('when "%s" cannot be turned off, the library is kept, not scanned, and the person is told what to change', async (box, call, told) => {
+  const dialog = await atOptions({ [call]: refused })
+  untick(dialog, box)
+  addIt(dialog)
+  expect(await screen.findByRole('heading', { name: 'Added 1 library' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent(told)
+  expect(screen.getByRole('alert')).toHaveTextContent('added but not scanned, and its schedule is “Manual only”')
+  expect(writes()).toEqual([created('manual'), expect.stringContaining(call)])
+  expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+test('a scan that could not start is named, and the library is kept', async () => {
+  const dialog = await atOptions({ 'POST /api/v1/libraries/n0/scan': refused })
+  addIt(dialog)
+  expect(await screen.findByText('Kownip could not start the scan. Start it from the menu of the library.')).toBeInTheDocument()
+})
+
+test('a second submit while the library is added and set up sends nothing more', async () => {
+  const create = held()
+  const patch = held()
+  const dialog = await atOptions({ 'POST /api/v1/libraries': create.wait, 'PATCH /api/v1/libraries/n0': patch.wait })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Scan schedule: Every 6 hours' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Manual only' }))
+  untick(dialog, METADATA)
+  const form = within(dialog).getByRole('form', { name: 'Add library' })
+  fireEvent.submit(form)
+  fireEvent.submit(form)
+  const button = await within(dialog).findByRole('button', { name: 'Adding…' })
+  expect(button).toBeDisabled()
+  expect(within(dialog).getByRole('button', { name: 'Back' })).toBeDisabled()
+  await act(async () => create.answer(json(lib('n0', 'documentaries'), 201)))
+  await waitFor(() => expect(writes()).toHaveLength(2))
+  // Still busy while the settings are sent.
+  expect(within(dialog).getByRole('button', { name: 'Adding…' })).toBeDisabled()
+  fireEvent.submit(form)
+  await act(async () => patch.answer(json(lib('n0', 'documentaries'))))
+  expect(await screen.findByText('Added documentaries. Scan started.')).toBeInTheDocument()
+  expect(writes().map((w) => w.split(' {')[0])).toEqual(['POST /api/v1/libraries', 'PATCH /api/v1/libraries/n0', 'POST /api/v1/libraries/n0/scan'])
+})
+
+test('closing the wizard while it adds a library still sets the library up, and a toast says so', async () => {
+  const create = held()
+  const dialog = await atOptions({ 'POST /api/v1/libraries': create.wait })
+  untick(dialog, DETECT)
+  addIt(dialog)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await act(async () => create.answer(json(lib('n0', 'documentaries'), 201)))
+  expect(await screen.findByText('Added documentaries. Scan started.')).toBeInTheDocument()
+  expect(writes().map((w) => w.split(' {')[0])).toEqual(['POST /api/v1/libraries', SCOPE, 'PATCH /api/v1/libraries/n0', 'POST /api/v1/libraries/n0/scan'])
+})
+
+test('closing the wizard does not hide a setting or a library that failed', async () => {
+  const patch = held()
+  const dialog = await atOptions({ 'PATCH /api/v1/libraries/n0': patch.wait })
+  untick(dialog, METADATA)
+  addIt(dialog)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  await act(async () => patch.answer(refused()))
+  expect(await screen.findByText(/^Added documentaries\. Kownip could not turn off the metadata lookup\./)).toBeInTheDocument()
+
+  cleanup()
+  const create = held()
+  const again = await atOptions({ 'POST /api/v1/libraries': create.wait })
+  addIt(again)
+  fireEvent.click(within(again).getByRole('button', { name: 'Close' }))
+  await act(async () => create.answer(json({ error: { code: 'library_exists', message: 'x' } }, 409)))
+  expect(await screen.findByText('Nothing was added. Another library already uses that folder.')).toBeInTheDocument()
+})
+
+test('with the scan box off, an interval schedule says that the first scan still comes', async () => {
+  const dialog = await atOptions()
+  const note = /This schedule still starts the first scan within a minute/
+  expect(within(dialog).queryByText(note)).toBeNull()
+  untick(dialog, SCAN)
+  expect(within(dialog).getByRole('checkbox', { name: SCAN })).toHaveAccessibleDescription(note)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Scan schedule: Every 6 hours' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Manual only' }))
+  expect(within(dialog).queryByText(note)).toBeNull()
+})
+
+const LOOKING = 'Looking inside this folder…'
+
+test('the folder stage says that it looks inside the folder until moss answers, in one place', async () => {
+  const preview = held()
+  stub(
+    { '/api/v1/admin/fs': fsAt('/srv/media/documentaries'), '/api/v1/libraries': () => json({ items: [] }), '/api/v1/jobs': () => json({ items: [] }) },
+    { [`GET ${PREVIEW}`]: preview.wait },
+  )
+  renderLibraries()
+  const dialog = await openAddForm()
+  const line = await within(dialog).findByText(LOOKING)
+  expect(line).toHaveAttribute('role', 'status')
+  expect(line.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+
+  // Next waits for the same answer: the line stays the only sign of it.
+  next(dialog)
+  expect(within(dialog).getByRole('button', { name: 'Next' })).toBeDisabled()
+  expect(within(dialog).getAllByText(/Looking inside/)).toHaveLength(1)
+
+  await act(async () => preview.answer(detection('library')()))
+  expect(await within(dialog).findByRole('heading', { name: 'What do you want to call it?' })).toBeInTheDocument()
+  expect(within(dialog).queryByText(LOOKING)).toBeNull()
+})
+
+test('the folder check ends when moss cannot look inside, and Next says why', async () => {
+  const dialog = await openPicker(() => json({ error: { code: 'permission_denied', message: 'x' } }, 403))
+  await within(dialog).findByText(LOOKING)
+  await waitFor(() => expect(within(dialog).queryByText(LOOKING)).toBeNull())
+  next(dialog)
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Kownip cannot read that folder.')
+  expect(within(dialog).getByRole('button', { name: 'Next' })).toBeEnabled()
+})
+
+test('the answer about a folder that was left while Next waited is not used for the new folder', async () => {
+  const slow = held()
+  const at = (url: string) => new URL(url, 'http://kownip.test').searchParams.get('path') ?? '/'
+  stub(
+    {
+      '/api/v1/admin/fs': (url) => json(at(url) === '/'
+        ? { path: '/', parent: null, entries: [{ name: 'tv', path: '/tv' }], truncated: false }
+        : { path: '/tv', parent: '/', entries: [], truncated: false }),
+      '/api/v1/libraries': () => json({ items: [] }),
+      '/api/v1/jobs': () => json({ items: [] }),
+    },
+    {
+      [`GET ${PREVIEW}`]: () => at(String(vi.mocked(fetch).mock.lastCall?.[0])) === '/' ? slow.wait() : detection('library', { path: '/tv', name: 'tv' })(),
+    },
+  )
+  renderLibraries()
+  const dialog = await openAddForm()
+  const tv = await within(dialog).findByRole('button', { name: 'tv' })
+  next(dialog)
+  fireEvent.click(tv)
+  await within(dialog).findByRole('button', { name: 'Parent folder' })
+  await act(async () => slow.answer(detection('library', { path: '/', name: 'root' })()))
+  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Next' })).toBeEnabled())
+  expect(within(dialog).getByRole('heading', { name: 'Where is it?' })).toBeInTheDocument()
+  next(dialog)
+  expect(await within(dialog).findByLabelText('Name')).toHaveValue('tv')
 })
 
 test('an import that could not add a folder stays open and says which one', async () => {

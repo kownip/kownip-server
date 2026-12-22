@@ -1,9 +1,10 @@
 /* The libraries as the portal manages them: add, import, change, scan and remove. */
 import { queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { api, dashboardKeys, jobsKeys, librariesQuery, libraryKeys, on404, scanKeys, useToast, type components } from '@kow/shared'
+import { api, jobsKeys, librariesQuery, libraryKeys, on404, scanKeys, useToast, type components } from '@kow/shared'
 import { jobsChanged, librariesChanged } from '../../../changed'
 import { refreshLibraryMetadata, scanLibrary, type Library } from '../../../queries/libraries'
+import { segmentKeys, setLibraryScope } from '../../../queries/segments'
 import { useRefreshInterval } from '../../prefs'
 import { batchToast, bulkAll, invalidateBatch, invalidateLibraryData, mutationMessage, startedToast } from '../jobActions'
 
@@ -58,29 +59,71 @@ export function useLatestScans(libraryIds: string[]) {
   return scans
 }
 
-/** Add a library. On success the libraries list and the dashboard refetch. */
-export function useCreateLibrary() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: createLibrary,
-    onSuccess: () => {
-      librariesChanged(queryClient)
-      void queryClient.invalidateQueries({ queryKey: libraryKeys.all })
-      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all })
-    },
-  })
+/** What a person chose in the Add library wizard for the libraries it makes. */
+export interface NewLibraryChoices {
+  /** Scan each library as soon as it is set up. */
+  scan: boolean
+  /** A scan hands new titles to the metadata lookup (`auto_metadata`). */
+  metadata: boolean
+  /** The scheduled detection of intros and outros reads the library (its segment scope is not `off`). */
+  segments: boolean
 }
 
-/** Add many libraries at once. On success the libraries list and the dashboard refetch. */
-export function useImportLibraries() {
+/** A new library, and what was done to set it up. */
+export interface NewLibrarySetUp {
+  library: Library
+  scanning: boolean
+  /** What did not work. With `metadata` or `segments` in it, the library was not scanned and its schedule is Manual. */
+  failed: ('metadata' | 'segments' | 'schedule' | 'scan')[]
+}
+
+export interface AddedLibraries {
+  /** One row for each folder that was sent, also for those that did not become a library. */
+  results: LibraryImportResults['results']
+  setUp: NewLibrarySetUp[]
+}
+
+/** Sets up one new library: the settings first, then the schedule, then the scan. When a setting cannot be turned off,
+    the other two do not happen: a scan would then do what the person asked it not to do. */
+async function setUpLibrary(library: Library, choices: NewLibraryChoices, heldSchedule: string | undefined): Promise<NewLibrarySetUp> {
+  const failed: NewLibrarySetUp['failed'] = []
+  const did = (what: NewLibrarySetUp['failed'][number], call: Promise<unknown>) =>
+    call.then(() => true, () => { failed.push(what); return false })
+  // moss makes a library with both settings on, so only an unchecked box needs a call.
+  if (!choices.metadata) await did('metadata', updateLibrary(library.id, { auto_metadata: false }))
+  if (!choices.segments) await did('segments', setLibraryScope(library.id, { mode: 'off' }))
+  if (failed.length > 0) return { library, scanning: false, failed }
+  if (heldSchedule !== undefined) await did('schedule', updateLibrary(library.id, { scan_schedule: heldSchedule }))
+  const scanning = choices.scan && (await did('scan', scanLibrary(library.id)))
+  return { library, scanning, failed }
+}
+
+/** Makes one library, or one for each item, and sets each one up. Fails only when nothing was made. */
+async function addLibraries({ body, choices }: { body: (LibraryCreate | LibraryImport) & { scan_schedule: string }; choices: NewLibraryChoices }): Promise<AddedLibraries> {
+  // moss's scan timer starts the first scan of a library on an interval by itself, within seconds. A library that has a
+  // setting to turn off is made with the schedule Manual, and gets its own schedule after that setting is off.
+  const held = (!choices.metadata || !choices.segments) && body.scan_schedule !== 'manual' ? body.scan_schedule : undefined
+  const sent = held === undefined ? body : { ...body, scan_schedule: 'manual' }
+  const results: AddedLibraries['results'] = 'items' in sent
+    ? (await importLibraries(sent)).results
+    : [{ name: sent.name, root_path: sent.root_path, status: 'created', library: await createLibrary(sent) }]
+  const made = results.flatMap((r) => (r.status === 'created' && r.library ? [r.library] : []))
+  return { results, setUp: await Promise.all(made.map((library) => setUpLibrary(library, choices, held))) }
+}
+
+/** Add libraries with the choices of the wizard. It is one mutation from the first call to the last, so it goes on, and
+    `onAdded` or `onError` is called, also when the wizard closes in the middle. */
+export function useAddLibraries({ onAdded, onError }: { onAdded: (added: AddedLibraries) => void; onError: (error: unknown) => void }) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: importLibraries,
-    onSuccess: () => {
+    mutationFn: addLibraries,
+    onSuccess: (added) => {
       librariesChanged(queryClient)
-      void queryClient.invalidateQueries({ queryKey: libraryKeys.all })
-      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all })
+      invalidateBatch(queryClient, added.setUp.map((s) => s.library.id))
+      void queryClient.invalidateQueries({ queryKey: segmentKeys.scope })
+      onAdded(added)
     },
+    onError,
   })
 }
 
