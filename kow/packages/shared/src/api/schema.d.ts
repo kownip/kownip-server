@@ -1283,7 +1283,10 @@ export interface paths {
         /**
          * Replace an indexer
          * @description Same checks as `createIndexer`. An `api_key` left out keeps the stored
-         *     key; an empty one clears it. A change of kind, base URL, API path or key
+         *     key while the base URL keeps the scheme, host and port the key was
+         *     saved with (a path may change); moved elsewhere, it is 400
+         *     `secret_required` (`details.field` `api_key`) and nothing changes. An
+         *     empty one clears it. A change of kind, base URL, API path or key
          *     drops the stored caps.
          */
         put: operations["replaceIndexer"];
@@ -1333,7 +1336,9 @@ export interface paths {
          * @description Asks the indexer for its caps (`t=caps`), then for its newest
          *     releases (`t=search`, one page), since most indexers answer caps
          *     without checking the API key. The body is an indexer,
-         *     saved or not; with `id`, a left-out `api_key` uses the saved key, and
+         *     saved or not; with `id`, a left-out `api_key` uses the saved key only
+         *     on the scheme, host and port it was saved with (else 400
+         *     `secret_required`, `details.field` `api_key`, and nothing is sent), and
          *     caps read for the saved indexer as stored are kept on it. An indexer
          *     that fails answers 200 with `ok: false`; only a bad body is a 4xx.
          */
@@ -1388,8 +1393,13 @@ export interface paths {
         /**
          * Replace a download client
          * @description Same checks as `createDownloadClient`. A `secret` left out keeps the
-         *     stored one; an empty one clears it. An account `password` left out
-         *     keeps the one stored for that account `id`. A built-in client keeps
+         *     stored one while the client keeps the TLS setting, host and port it
+         *     was saved with (a URL base may change); an empty one clears it. An
+         *     account `password` left out keeps the one stored for that account `id`
+         *     while the account keeps its TLS setting, host and port. Moved
+         *     elsewhere without it, the save is 400 `secret_required` with
+         *     `details.field` naming the secret (`secret`, `accounts.0.password`)
+         *     and nothing changes. A built-in client keeps
          *     its `kind` and `mode`, and an external client cannot become a
          *     built-in one: such a change is 422 `mode_fixed`. When
          *     an account of an `on_demand` client changes host, port or user name,
@@ -1621,7 +1631,9 @@ export interface paths {
          *     it. With `id`, a left-out `secret` uses the saved one. A built-in
          *     `usenet` client tests one account: send exactly one in `accounts`.
          *     With `id` and the account's `id`, a left-out `password` uses the
-         *     saved one. A client that fails answers 200 with `ok: false`; only a
+         *     saved one. A saved secret or password is used only on the TLS
+         *     setting, host and port it was saved with; elsewhere the test is 400
+         *     `secret_required` (`details.field` names it) and nothing is sent. A client that fails answers 200 with `ok: false`; only a
          *     bad body is a 4xx.
          */
         post: operations["testDownloadClient"];
@@ -8116,7 +8128,10 @@ export interface paths {
         /**
          * Replace an outside sign-in provider
          * @description Replaces every field; `client_secret` left out keeps the stored
-         *     secret. The issuer cannot change while people have linked accounts
+         *     secret while the issuer keeps the scheme, host and port it was saved
+         *     with (a path may change); an issuer elsewhere without it is 400
+         *     `secret_required` (`details.field` `client_secret`) and nothing
+         *     changes. The issuer cannot change while people have linked accounts
          *     from it (`issuer_has_links`): the same `sub` at another issuer is
          *     another person. Changing the client id keeps the links. Turning the
          *     provider off answers 409 `last_sign_in_method` when you, or every
@@ -9244,6 +9259,7 @@ export interface components {
          *     - `invalid_year` (400): The year is not a four-digit year.
          *     - `not_a_directory` (400): The path is not a directory.
          *     - `passkey_rejected` (400): The authenticator response was not accepted.
+         *     - `secret_required` (400): The secret was left out, but the stored one was saved for another scheme, host or port: send it again. `details.field` names it.
          *     - `too_many_shortcuts` (400): The user keeps the most shortcuts allowed.
          *     - `unknown_format` (400): A score names a custom format that does not exist.
          *     - `unsafe_root` (400): Files are not deleted from the top of a disk.
@@ -9354,7 +9370,7 @@ export interface components {
          *     - `unhealthy` (503): The database is unreachable.
          * @enum {string}
          */
-        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
+        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
         User: {
             id: string;
             username: string;
@@ -13587,7 +13603,7 @@ export interface components {
             base_url: string;
             /** @default /api */
             api_path?: string;
-            /** @description Left out on a replace keeps the stored key; empty clears it. */
+            /** @description Left out on a replace keeps the stored key while the base URL keeps its scheme, host and port (else `secret_required`); empty clears it. */
             api_key?: string;
             /** @description Newznab category numbers searched; empty searches all. */
             categories?: number[];
@@ -13818,7 +13834,8 @@ export interface components {
             username?: string;
             /**
              * @description External kinds. The API key (SABnzbd) or password (the others).
-             *     Left out on a replace keeps the stored one; empty clears it.
+             *     Left out on a replace keeps the stored one while the TLS setting,
+             *     host and port stay (else `secret_required`); empty clears it.
              */
             secret?: string;
             /** @default kownip */

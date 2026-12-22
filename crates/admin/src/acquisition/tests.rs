@@ -2037,11 +2037,12 @@ async fn an_indexer_test_sends_the_saved_key_only_to_its_address() {
     let (status, answer) = test(format!("{}/feed", home.url()), None).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(keys_sent(&home), ["k3y"]);
+    // A test asks twice: the caps, then the newest page.
+    assert_eq!(keys_sent(&home), ["k3y", "k3y"]);
 
     let (status, answer) = test(elsewhere.url(), Some("fresh")).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
-    assert_eq!(keys_sent(&elsewhere), ["fresh"]);
+    assert_eq!(keys_sent(&elsewhere), ["fresh", "fresh"]);
 }
 
 /// A replace that moves an indexer to another scheme, host or port with its
