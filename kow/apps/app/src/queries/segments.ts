@@ -116,11 +116,14 @@ export function useSegmentScope() {
   return useQuery(scopeQuery())
 }
 
+export const setLibraryScope = (libraryId: string, body: ApiBody<'put', '/api/v1/admin/segments/scope/libraries/{id}'>) =>
+  api.put('/api/v1/admin/segments/scope/libraries/{id}', { path: { id: libraryId }, body })
+
 export function useSetLibraryScope() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ libraryId, ...body }: { libraryId: string } & ApiBody<'put', '/api/v1/admin/segments/scope/libraries/{id}'>) =>
-      api.put('/api/v1/admin/segments/scope/libraries/{id}', { path: { id: libraryId }, body }),
+      setLibraryScope(libraryId, body),
     // The answer shows at once; the whole scope is read again after, as moss may change more than this row.
     onSuccess: (lib) => {
       queryClient.setQueryData<SegmentScope>(segmentKeys.scope, (old) =>

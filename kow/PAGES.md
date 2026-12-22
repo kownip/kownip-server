@@ -1151,6 +1151,8 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
 - Pills, progress, rows, tiles: the components in `components/`.
 - Loading bars: `SkeletonBar` (`components/Skeleton.tsx`, styled by `Skeleton.css`). A page's loading
   state keeps its real layout and puts one `SkeletonBar` per value or line; it does not add its own grey bar.
+- Waiting with no end to show: the shared `Spinner`, beside words that say what is awaited. One indicator for one wait:
+  the Add library wizard's folder check shows it in the line over the folders, and its Next button only waits.
 - Quality profile editor, custom format editor, editor row, size row and settings card: `ProfileModal`, `ProfileSizeRow`, `FormatModal`, `FormRow`, `SizeRow`, `SettingsCard` (`components/`), used by Acquisition.
 - Form page sections: `FormSection` (`components/FormSection.tsx`), a title and a short line beside the content; the
   settings pages draw the same layout with the shared `SettingsSection`.
