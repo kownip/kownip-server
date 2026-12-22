@@ -365,6 +365,7 @@ describe('the --lan guard', () => {
 
   test('a port is refused when the data folder of what listens there cannot be told', async (t) => {
     const other = net.createServer()
+    t.after(() => other.close()) // also when an assertion fails: an open server keeps the run from ending
     await new Promise((r) => other.listen(0, '127.0.0.1', r))
     const { port } = other.address()
     assert.match(await check(port), /cannot tell which data folder .*has no moss.db open/)
