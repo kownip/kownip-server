@@ -11,7 +11,7 @@ import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  BASE, MirrorsFailed, cleanFileName, episodeName, fetchSet, loadCatalogue, loadManifest, movieName, plan, resolveCache,
+  BASE, MirrorsFailed, buildTree, cleanFileName, episodeName, fetchSet, loadCatalogue, loadManifest, movieName, plan, resolveCache, verifySet,
 } from './seed-media.mjs'
 import { parseToml } from './seed-media-toml.mjs'
 
@@ -159,6 +159,88 @@ describe('downloads', () => {
     const m = manifest('good')
     m.film[0].size = BYTES.length + 1
     await assert.rejects(run(cache, m), /size 262144, expected 262145/)
+  })
+})
+
+describe('the library tree', () => {
+  const LINK = path.join('Movies', 'Fake Film (2001)', 'Fake Film (2001).bin')
+  // The set as above, and in the full one a second film that is the same file.
+  const two = () => { const m = manifest('good'); m.film.push({ ...m.film[0], id: 'g', set: 'full', title: 'Other Film' }); return m }
+  const OTHER = path.join('Movies', 'Other Film (2001)', 'Other Film (2001).bin')
+  const tree = (cache) => fs.readdirSync(path.join(cache, 'library'), { recursive: true, withFileTypes: true }).filter((e) => !e.isDirectory())
+    .map((e) => path.relative(path.join(cache, 'library'), path.join(e.parentPath, e.name))).sort()
+  const put = (file, text = 'precious') => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text) }
+  const all = (cache, m, more = {}) => ({ manifest: m, catalogue: noCatalogue, set: 'lite', cache, ...quiet, ...more })
+
+  test("somebody else's files in it are never removed, by any command", async (t) => {
+    const cache = tmp(t)
+    const mine = [path.join('Movies', 'Mine', 'mine.mkv'), path.join('Movies', 'Other Film (2001)', 'note.txt'), 'top.txt']
+    for (const f of mine) put(path.join(cache, 'library', f))
+    fs.mkdirSync(path.join(cache, 'library', 'empty'))
+    fs.symlinkSync('/nowhere', path.join(cache, 'library', 'link'))
+    await verifySet(all(cache, two()))
+    assert.deepEqual(tree(cache), [...mine, 'link'].sort())
+    await fetchSet(all(cache, two(), { set: 'full' }))
+    assert.deepEqual(tree(cache), [...mine, 'link', LINK, OTHER].sort())
+    await buildTree(all(cache, two())) // the smaller set: its own file goes
+    assert.deepEqual(tree(cache), [...mine, 'link', LINK].sort())
+    assert.ok(fs.existsSync(path.join(cache, 'library', 'empty')))
+    for (const f of mine) assert.equal(fs.readFileSync(path.join(cache, 'library', f), 'utf8'), 'precious')
+  })
+
+  test("somebody else's file at a path it needs is an error that names it, and nothing is changed or fetched", async (t) => {
+    for (const at of [LINK, 'Movies', path.dirname(LINK)]) {
+      const cache = tmp(t)
+      const file = path.join(cache, 'library', at)
+      put(file)
+      server.requests = []
+      await assert.rejects(run(cache, manifest('good')), (e) => e.message.includes(`\n  ${file}`) && /was not put there by seed-media/.test(e.message))
+      assert.equal(fs.readFileSync(file, 'utf8'), 'precious')
+      assert.deepEqual([tree(cache), server.requests], [[at], []])
+    }
+  })
+
+  test('a file that took the place of a linked one is left alone', async (t) => {
+    const cache = tmp(t)
+    await fetchSet(all(cache, two(), { set: 'full' }))
+    for (const f of [LINK, OTHER]) { fs.rmSync(path.join(cache, 'library', f)); put(path.join(cache, 'library', f)) }
+    await assert.rejects(buildTree(all(cache, two())), (e) => e.message.includes(LINK) && !e.message.includes(OTHER))
+    fs.rmSync(path.join(cache, 'library', LINK))
+    await buildTree(all(cache, two())) // Other Film is not in this set, and is not the file that was linked
+    assert.equal(fs.readFileSync(path.join(cache, 'library', OTHER), 'utf8'), 'precious')
+  })
+
+  test('a library from before library.json: links and copies are taken over, the rest is named once and stays', async (t) => {
+    const cache = tmp(t)
+    await fetchSet(all(cache, two(), { set: 'full' }))
+    const film = path.join(cache, 'download', FILE)
+    const at = (f) => path.join(cache, 'library', f)
+    fs.rmSync(at(OTHER))
+    fs.copyFileSync(film, at(OTHER)) // where hard links fail
+    const old = path.join('Movies', 'An Old Name.bin')
+    fs.linkSync(film, at(old))
+    const mine = path.join('Movies', 'Mine', 'mine.mkv')
+    put(at(mine))
+    fs.rmSync(path.join(cache, 'library.json'))
+    const lines = []
+    await buildTree(all(cache, two(), { log: (l) => lines.push(l) }))
+    assert.deepEqual(tree(cache), [LINK, mine].sort())
+    assert.equal(lines.filter((l) => l.includes(mine)).length, 1)
+    await buildTree(all(cache, two(), { log: (l) => lines.push(l) }))
+    assert.equal(lines.filter((l) => l.includes(mine)).length, 1)
+  })
+
+  test('verify deletes nothing, and the next fetch replaces the file it named, in the library too', async (t) => {
+    const cache = tmp(t)
+    await run(cache, manifest('good'))
+    const film = path.join(cache, 'download', FILE)
+    const { atime, mtime } = fs.statSync(film)
+    fs.writeFileSync(film, Buffer.alloc(BYTES.length, 0x58)) // in place, so the link has the bad bytes too
+    fs.utimesSync(film, atime, mtime) // as a bad disk would: nothing shows it but the hash
+    assert.deepEqual(await verifySet(all(cache, manifest('good'))), [`download/${FILE}: sha256 does not match`])
+    assert.ok(fs.existsSync(film) && fs.existsSync(path.join(cache, 'library', LINK)))
+    await run(cache, manifest('good'))
+    for (const f of [film, path.join(cache, 'library', LINK)]) assert.ok(fs.readFileSync(f).equals(BYTES), f)
   })
 })
 

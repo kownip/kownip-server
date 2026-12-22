@@ -22,9 +22,12 @@ clients, users) lives outside the repo.
 
 `fetch` downloads what the set needs into the cache, checks size and sha256, unpacks the zips, makes the generated
 clips with ffmpeg and links everything into `<cache>/library/{Movies,Shows}` in moss's default naming (`./dev`
-links its own copy of that tree per data folder: `${SEED_MEDIA}`). A complete cache makes no request. `verify` re-checks every file (no network) and deletes the
-ones that fail; `tree` relinks the library; `path` prints it. `lite` (default) is Big Buck Bunny 320x180, 65 MB;
+links its own copy of that tree per data folder: `${SEED_MEDIA}`). A complete cache makes no request. `verify` re-checks every file (no network) and
+names the ones that fail, which the next `fetch` replaces; it deletes nothing. `tree` relinks the library; `path` prints it. `lite` (default) is Big Buck Bunny 320x180, 65 MB;
 `full` adds the other films and Pioneer One, 1.8 GB. Generated clips are in both.
+
+`<cache>/library.json` records the files the tool put into `<cache>/library`. Only those are removed (when they are not
+in the set) or replaced; another file there is left alone, and one at a path the set needs is an error that names it.
 
 The cache is `.seed-cache/` in the main checkout (every worktree shares it), or `$KOWNIP_SEED_MEDIA_CACHE`, or
 `--dest DIR` on a host without a checkout. Needs Node 22, and ffmpeg and ffprobe with libx264. Tests:

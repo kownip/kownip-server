@@ -3,7 +3,7 @@
 // tree in moss's naming. See seed/base/README.md.
 //
 //   node scripts/dev/seed-media.mjs fetch  [--set lite|full] [--dest DIR]   download, check, unpack, generate, link
-//   node scripts/dev/seed-media.mjs verify [--set lite|full] [--dest DIR]   re-check every file of the set, no network
+//   node scripts/dev/seed-media.mjs verify [--set lite|full] [--dest DIR]   re-check every file of the set; changes no file, no network
 //   node scripts/dev/seed-media.mjs tree   [--set lite|full] [--dest DIR]   rebuild the library tree, no network
 //   node scripts/dev/seed-media.mjs path   [--dest DIR]                     print the library folder (${SEED_MEDIA})
 //
@@ -251,6 +251,10 @@ class State {
   async mark(file, check) {
     const st = await fsp.stat(file)
     this.entries[this.key(file)] = { check, size: st.size, ino: st.ino, mtimeMs: st.mtimeMs }
+    await this.save()
+  }
+
+  async save() {
     const tmp = `${this.file}.tmp`
     await fsp.writeFile(tmp, JSON.stringify(this.entries, null, 1))
     await fsp.rename(tmp, this.file)
@@ -577,41 +581,140 @@ async function linkOrCopy(src, dst) {
   }
 }
 
-// Makes <cache>/library hold exactly `links`: hard links to the cache (copies where a link fails), nothing else.
-async function syncLibrary(cache, links, log) {
-  const root = path.join(cache, 'library')
-  const wanted = new Set()
-  let copied = 0
-  for (const l of links) {
-    const dst = path.join(root, ...l.rel.split('/'))
-    const src = sourcePath(cache, l.from)
-    wanted.add(dst)
-    const [a, b] = await Promise.all([fsp.stat(src), fsp.lstat(dst).catch(() => null)])
-    if (b && b.isFile() && ((a.dev === b.dev && a.ino === b.ino) || (b.nlink === 1 && b.size === a.size && b.mtimeMs >= a.mtimeMs))) continue
-    if (b) await fsp.rm(dst, { recursive: true, force: true })
-    await fsp.mkdir(path.dirname(dst), { recursive: true })
-    if ((await linkOrCopy(src, dst)) === 'copied') copied++
+const lstat = (file) => fsp.lstat(file).catch((e) => { if (['ENOENT', 'ENOTDIR'].includes(e.code)) return null; throw e })
+const sameFile = (a, b) => !!a && !!b && a.dev === b.dev && a.ino === b.ino
+const nfc = (rel) => rel.normalize('NFC') // some disks give a name back in another normal form
+
+// <cache>/library, which --dest can put in a folder that holds other files. <cache>/library.json records each file this
+// tool put there, and only those are ever removed or replaced: a file is one of them while it is the same inode, and a
+// copy (where a hard link fails) also while nobody changed it.
+class Library {
+  constructor(cache, log) {
+    this.cache = cache
+    this.root = path.join(cache, 'library')
+    this.file = path.join(cache, 'library.json')
+    this.log = log
   }
-  // Anything else under the library (a film of another set, an old name) goes.
-  const sweep = async (dir) => {
-    for (const d of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
-      const p = path.join(dir, d.name)
-      if (d.isDirectory()) {
-        await sweep(p)
-        if ((await fsp.readdir(p)).length === 0) await fsp.rmdir(p)
-      } else if (!wanted.has(p)) {
-        await fsp.rm(p, { force: true })
-      }
+
+  path(rel) { return path.join(this.root, ...rel.split('/')) }
+
+  // The library, after checking that `links` can go in; nothing is changed when they cannot. `known` are the links of
+  // every set: a library from before library.json is taken over by them.
+  static async open(cache, links, known, log) {
+    const lib = new Library(cache, log)
+    let others = []
+    if (fs.existsSync(lib.file)) lib.entries = JSON.parse(fs.readFileSync(lib.file, 'utf8'))
+    else others = await lib.adopt(known)
+    const taken = new Set()
+    for (const l of links) {
+      const at = await lib.inTheWay(l)
+      if (at) taken.add(at)
     }
+    if (taken.size) throw new Error(`the library needs these paths, and what is there was not put there by seed-media; move it away. Nothing in the library was changed:\n${[...taken].map((f) => `  ${f}`).join('\n')}`)
+    await lib.save()
+    if (others.length) log(`left alone in ${lib.root}, not from seed-media (said only once):\n${others.map((rel) => `  ${rel}`).join('\n')}`)
+    return lib
   }
-  await sweep(root)
-  const movies = links.filter((l) => l.rel.startsWith('Movies/')).length
-  log(`library ${root}  (${movies} movie files, ${links.length - movies} show files${copied ? `, ${copied} copied: hard links failed` : ''})`)
-  return root
+
+  async save() {
+    await fsp.writeFile(`${this.file}.tmp`, JSON.stringify(this.entries, null, 1))
+    await fsp.rename(`${this.file}.tmp`, this.file)
+  }
+
+  record(rel, st, copied) {
+    this.entries[rel] = { copied, ino: st.ino, birthtimeMs: st.birthtimeMs, size: st.size, mtimeMs: st.mtimeMs }
+  }
+
+  matches(st, e) {
+    return st.isFile() && st.ino === e.ino && st.birthtimeMs === e.birthtimeMs && (!e.copied || (st.size === e.size && st.mtimeMs === e.mtimeMs))
+  }
+
+  // By inode and not by path, so a title that only changed its case is found on a disk that ignores case.
+  isOurs(st) { return Object.values(this.entries).some((e) => this.matches(st, e)) }
+
+  // Records what is provably from this tool in a library that has no library.json: a hard link of a file in the cache,
+  // or, where links fail, an unlinked file of a known path with the size of its source and not older. Returns the rest.
+  async adopt(known) {
+    this.entries = {}
+    const cached = new Set()
+    for (const kind of ['download', 'unpacked', 'generated']) {
+      for await (const file of filesUnder(path.join(this.cache, kind))) { const st = await fsp.lstat(file); cached.add(`${st.dev}:${st.ino}`) }
+    }
+    const sources = new Map(known.map((l) => [nfc(l.rel), sourcePath(this.cache, l.from)]))
+    const others = []
+    for await (const file of filesUnder(this.root)) {
+      const rel = path.relative(this.root, file).split(path.sep).join('/')
+      const st = await fsp.lstat(file)
+      const source = sources.has(nfc(rel)) ? await lstat(sources.get(nfc(rel))) : null
+      if (st.isFile() && cached.has(`${st.dev}:${st.ino}`)) this.record(rel, st, false)
+      else if (st.isFile() && source && st.nlink === 1 && st.size === source.size && st.mtimeMs >= source.mtimeMs) this.record(rel, st, true)
+      else others.push(rel)
+    }
+    return others
+  }
+
+  // The path that keeps `link` out of the library because something else is there, or null.
+  async inTheWay(link) {
+    const dst = this.path(link.rel)
+    const st = await lstat(dst)
+    if (st) return this.isOurs(st) || sameFile(st, await lstat(sourcePath(this.cache, link.from))) ? null : dst
+    for (let dir = path.dirname(dst); dir !== this.cache; dir = path.dirname(dir)) {
+      if (await lstat(dir)) return (await fsp.stat(dir).catch(() => null))?.isDirectory() ? null : dir
+    }
+    return null
+  }
+
+  // Makes the files this tool has in the library exactly `links`.
+  async sync(links) {
+    const wanted = new Set(links.map((l) => nfc(l.rel)))
+    for (const [rel, e] of Object.entries(this.entries)) {
+      if (wanted.has(nfc(rel))) continue
+      const file = this.path(rel)
+      const st = await lstat(file)
+      if (st && this.matches(st, e)) {
+        await fsp.rm(file)
+        for (let dir = path.dirname(file); dir !== this.root; dir = path.dirname(dir)) {
+          try { await fsp.rmdir(dir) } catch { break } // something else is in it
+        }
+      } else if (st) this.log(`left alone: ${file} is not the file seed-media put there`)
+      delete this.entries[rel]
+      await this.save()
+    }
+    let copies = 0
+    for (const l of links) {
+      const [dst, src] = [this.path(l.rel), sourcePath(this.cache, l.from)]
+      const [source, st] = await Promise.all([fsp.stat(src), lstat(dst)])
+      const linked = sameFile(source, st)
+      const e = this.entries[l.rel]
+      if (e && st && this.matches(st, e) && (linked || (e.copied && st.size === source.size && st.mtimeMs >= source.mtimeMs))) continue
+      if (!linked) {
+        const at = await this.inTheWay(l)
+        if (at) throw new Error(`${at} was put there while seed-media ran; move it away`)
+        if (st) await fsp.rm(dst)
+        await fsp.mkdir(path.dirname(dst), { recursive: true })
+        if ((await linkOrCopy(src, dst)) === 'copied') copies++
+      }
+      const now = await fsp.lstat(dst)
+      this.record(l.rel, now, !sameFile(source, now))
+      await this.save()
+    }
+    const movies = links.filter((l) => l.rel.startsWith('Movies/')).length
+    this.log(`library ${this.root}  (${movies} movie files, ${links.length - movies} show files${copies ? `, ${copies} copied: hard links failed` : ''})`)
+    return this.root
+  }
+}
+
+// Every path under `dir` that is not a folder; symlinks are not followed.
+async function* filesUnder(dir) {
+  for (const d of await fsp.readdir(dir, { withFileTypes: true }).catch((e) => { if (['ENOENT', 'ENOTDIR'].includes(e.code)) return []; throw e })) {
+    const file = path.join(dir, d.name)
+    if (d.isDirectory()) yield* filesUnder(file)
+    else yield file
+  }
 }
 
 // Links the set's library tree into `dest`, a tree of one dev instance: moss imports, renames and deletes there, and
-// <cache>/library is swept on every fetch and shared by every worktree. `have` lists what an earlier call linked; it
+// <cache>/library follows the set of the last fetch and is shared by every worktree. `have` lists what an earlier call linked; it
 // is not linked again, so a file the instance renamed or deleted stays so. Returns the paths it added. Stopped by an
 // aborted `signal`, it can run again: a file that is there is not linked twice.
 export async function linkInstance({ manifest = loadManifest(), catalogue = loadCatalogue(), set = 'lite', cache, dest, have = [], signal }) {
@@ -665,6 +768,8 @@ export async function fetchSet({ manifest = loadManifest(), catalogue = loadCata
   const ctx = context(cache, opts)
   const unlock = lock(cache)
   try {
+    // Before the downloads: a file in the way is known now, and a bad cache file still has its link in the library.
+    const library = await Library.open(cache, p.links, plan(manifest, catalogue, 'full').links, ctx.log)
     const dir = path.join(cache, 'download')
     await fsp.mkdir(dir, { recursive: true })
     for (const item of p.downloads) {
@@ -684,14 +789,15 @@ export async function fetchSet({ manifest = loadManifest(), catalogue = loadCata
         await make(item, ctx)
       }
     }
-    return await syncLibrary(cache, p.links, ctx.log)
+    return await library.sync(p.links)
   } finally {
     unlock()
   }
 }
 
-// Re-checks every file of `set` that is in the cache (hash, or ffprobe for generated and rebuilt files), deletes
-// the ones that fail, and rebuilds the library from what is left. No network. Returns the problems found.
+// Re-checks every file of `set` that is in the cache (hash, or ffprobe for generated and rebuilt files). It deletes and
+// changes nothing, but forgets that a file which fails had passed, so the next fetch replaces it. No network. Returns
+// the problems found.
 export async function verifySet({ manifest = loadManifest(), catalogue = loadCatalogue(), set = 'lite', cache, ...opts }) {
   const p = plan(manifest, catalogue, set)
   const ctx = context(cache, opts)
@@ -700,7 +806,7 @@ export async function verifySet({ manifest = loadManifest(), catalogue = loadCat
   const bad = async (file, why) => {
     problems.push(`${path.relative(cache, file)}: ${why}`)
     ctx.state.forget(file)
-    await fsp.rm(file, { force: true })
+    await ctx.state.save()
   }
   try {
     for (const item of p.downloads) {
@@ -727,8 +833,6 @@ export async function verifySet({ manifest = loadManifest(), catalogue = loadCat
       const why = checkStreams(file, { seconds: item.seconds, tolerance: 0.1, video: 'h264', width: item.width, height: item.height, audio: 'aac' })
       if (why) await bad(file, why)
     }
-    const present = p.links.filter((l) => fs.existsSync(sourcePath(cache, l.from)))
-    await syncLibrary(cache, present, ctx.log)
     return problems
   } finally {
     unlock()
@@ -743,7 +847,7 @@ export async function buildTree({ manifest = loadManifest(), catalogue = loadCat
   const ctx = context(cache, opts)
   const unlock = lock(cache)
   try {
-    return await syncLibrary(cache, p.links, ctx.log)
+    return await (await Library.open(cache, p.links, plan(manifest, catalogue, 'full').links, ctx.log)).sync(p.links)
   } finally {
     unlock()
   }
@@ -779,7 +883,7 @@ async function main() {
     case 'verify': {
       const problems = await verifySet({ set: opts.set, cache })
       if (problems.length) {
-        console.error(`${problems.length} problem(s); bad files were deleted, run fetch to get them again:\n${problems.map((p) => `  ${p}`).join('\n')}`)
+        console.error(`${problems.length} problem(s); nothing was changed, run fetch to get these again:\n${problems.map((p) => `  ${p}`).join('\n')}`)
         process.exitCode = 1
       } else console.log('verify: every file of the set passed')
       break
