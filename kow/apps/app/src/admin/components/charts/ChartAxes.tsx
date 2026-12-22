@@ -26,13 +26,14 @@ export function ValueAxis({ area, axis, labels }: { area: PlotArea; axis: number
   ))
 }
 
-/** The labels under the plot, as many as fit without touching; the first and the last stay inside the drawing. */
+/** The labels under the plot, every `step`th of them, as many as fit without touching. The first and the last stay
+    inside the drawing, which moves them towards their neighbours, so the step is checked where the labels really are. */
 export function CategoryAxis({ area, items, at }: { area: PlotArea; items: { key: string; label: string }[]; at: (index: number) => number }): ReactNode {
-  const step = labelStep(items.length, area.plotW)
-  return items.map((item, i) => {
-    if (i % step !== 0) return null
-    const half = (item.label.length * CHAR_W) / 2
-    const x = Math.min(area.width - area.right - half, Math.max(area.left + half, at(i)))
-    return <text key={item.key} className="chart-tick" x={x} y={area.height - area.labelDrop} textAnchor="middle">{item.label}</text>
-  })
+  const half = (i: number) => ((items[i]?.label.length ?? 0) * CHAR_W) / 2
+  const x = (i: number) => Math.min(area.width - area.right - half(i), Math.max(area.left + half(i), at(i)))
+  const everyNth = (step: number) => Array.from({ length: Math.ceil(items.length / step) }, (_, n) => n * step)
+  const clear = (shown: number[]) => shown.every((i, n) => n === 0 || x(i) - half(i) - (x(shown[n - 1]!) + half(shown[n - 1]!)) >= MARK.labelGap)
+  let step = labelStep(items.length, area.plotW)
+  while (!clear(everyNth(step))) step += 1
+  return everyNth(step).map((i) => <text key={items[i]!.key} className="chart-tick" x={x(i)} y={area.height - area.labelDrop} textAnchor="middle">{items[i]!.label}</text>)
 }

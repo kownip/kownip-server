@@ -23,6 +23,8 @@ export const MARK = {
   compact: { top: 6, bottom: 16, labelDrop: 3 },
   /** Room for the labels of the value axis beside their text. */
   axisGap: 16,
+  /** The least air between two category labels. */
+  labelGap: 8,
   /** The mark of failed work over a column: its half height and the room it takes. */
   failed: 4,
   failedRoom: 12,

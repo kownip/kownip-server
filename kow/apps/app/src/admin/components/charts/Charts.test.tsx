@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, expect, test } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { BarList, CHART_COLOR, ColumnChart, Heatmap, LineChart, Meter, type ChartSeries } from './index'
-import { MARK, byteTicks, niceTicks, tickCount } from './chartScale'
+import { CHAR_W, MARK, byteTicks, niceTicks, tickCount } from './chartScale'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const two: ChartSeries[] = [{ id: 'm', name: 'Movies', color: '1' }, { id: 'e', name: 'Episodes', color: '2' }]
 const columns = [
@@ -193,4 +193,50 @@ test('every colour a chart can take has a token and a rule, and one split never 
   const { direct, directStream, transcode, movies, shows } = CHART_COLOR
   expect(new Set([direct, directStream, transcode]).size).toBe(3)
   expect(new Set([movies, shows]).size).toBe(2)
+})
+
+test.each(['line', 'column'] as const)('a %s chart is drawn at the size of its plot, however often the plot comes and goes', (kind) => {
+  // jsdom has no layout: the plot gets its size from here, and the observer reports when the test says so.
+  let width = 345
+  const observed = new Map<Element, () => void>()
+  vi.stubGlobal('ResizeObserver', class {
+    private mine: Element[] = []
+    private report: () => void
+    constructor(report: () => void) { this.report = report }
+    observe(el: Element) { this.mine.push(el); observed.set(el, this.report) }
+    disconnect() { this.mine.forEach((el) => observed.delete(el)) }
+  })
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(120)
+  const chart = (value: number) => {
+    const shared = { label: 'Egress', category: 'Time', series: [two[0]!], format: String, empty: 'Nothing.' }
+    return kind === 'line'
+      ? <LineChart {...shared} points={[{ key: 'a', label: 'a', long: 'a', values: [value] }]} />
+      : <ColumnChart {...shared} columns={[{ key: 'a', label: 'a', long: 'a', values: [value] }]} />
+  }
+  const drawn = () => screen.getByRole('group', { name: /^Egress/ }).querySelector('svg')!.getAttribute('width')
+
+  const view = render(chart(0))
+  view.rerender(chart(1))
+  expect(drawn()).toBe('345')
+
+  view.rerender(chart(0))
+  expect(observed.size).toBe(0)
+  width = 500
+  view.rerender(chart(1))
+  expect(drawn()).toBe('500')
+
+  width = 280
+  act(() => observed.get(screen.getByRole('group', { name: /^Egress/ }))!())
+  expect(drawn()).toBe('280')
+})
+
+test('the labels under a chart never touch, though the first and last are moved inside the drawing', () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(332)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(120)
+  const points = Array.from({ length: 24 }, (_, i) => ({ key: String(i), label: '12:19 PM', long: String(i), values: [1] }))
+  render(<LineChart compact label="Egress" category="Time" series={[two[0]!]} points={points} format={String} empty="Nothing." />)
+  const at = [...screen.getByRole('group', { name: /^Egress/ }).querySelectorAll('text[text-anchor="middle"]')].map((t) => Number(t.getAttribute('x')))
+  expect(at.length).toBeGreaterThan(1)
+  for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual('12:19 PM'.length * CHAR_W + MARK.labelGap)
 })

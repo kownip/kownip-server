@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { CategoryAxis, ValueAxis, plotArea } from './ChartAxes'
 import { ChartFrame, ChartTip, Plot, pointerIn, tipText, usePlotFocus, usePlotSize, type ChartSeries, type TipRow } from './ChartFrame'
 import { MARK, niceTicks, tickCount, type Ticks } from './chartScale'
@@ -25,9 +25,8 @@ export function LineChart({ label, category, series, points, format, tick = form
   controls?: ReactNode
   compact?: boolean
 }) {
-  const box = useRef<HTMLDivElement>(null)
   const wash = useId()
-  const { width, height } = usePlotSize(box)
+  const { box, width, height } = usePlotSize()
   const focus = usePlotFocus(points.length)
   const axis = ticks(Math.max(0, ...points.flatMap((p) => p.values)), tickCount(height, compact))
   const tickLabels = axis.map(tick)
