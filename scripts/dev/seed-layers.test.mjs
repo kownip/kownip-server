@@ -147,10 +147,20 @@ describe('layers', () => {
   })
 
   test("a layer's seed.sql may hold only the tables no TOML file covers", (t) => {
-    const ok = layerDir(t, { 'seed.toml': SEED, 'seed.sql': "BEGIN;\nINSERT INTO quality_profiles (id) VALUES ('a');\nCOMMIT;\n" })
-    assert.equal(seedOf(t, [ok]).seed.sql.length, 1)
-    const bad = layerDir(t, { 'seed.toml': SEED, 'seed.sql': "INSERT INTO indexers (id) VALUES ('a');\n" })
-    assert.throws(() => seedOf(t, [bad]), /it writes the table indexers/)
+    const read = (sql) => seedOf(t, [layerDir(t, { 'seed.toml': SEED, 'seed.sql': sql })]).seed.sql.length
+    const one = (statement) => read(`-- a comment; with a semicolon\nBEGIN;\n${statement};\nCOMMIT;\n`)
+    for (const ok of [
+      "INSERT INTO quality_profiles (id, name) VALUES ('a', 'it''s; DROP TABLE users; --') ON CONFLICT(id) DO UPDATE SET \"name\" = excluded.\"name\"",
+      "insert or replace into \"custom_formats\" VALUES (1)", 'REPLACE INTO [quality_sizes] VALUES (-1.5)', 'UPDATE OR IGNORE quality_sizes SET min = 1',
+      'UPDATE/* here */custom_formats SET a = 1', 'DELETE FROM `quality_profiles`', 'INSERT INTO acquisition_defaults (id) VALUES (1)',
+    ]) assert.equal(one(ok), 1, ok)
+    for (const table of ['INSERT INTO indexers VALUES (1)', 'INSERT OR REPLACE INTO indexers VALUES (1)', 'REPLACE INTO indexers VALUES (1)', "INSERT INTO 'indexers' VALUES (1)",
+      'INSERT/**/INTO "indexers" VALUES (1)', 'UPDATE OR IGNORE indexers SET id = 1', 'UPDATE indexers SET id = 1', 'delete from indexers', 'DELETE FROM quality_sizes; DELETE FROM indexers',
+      "INSERT INTO quality_sizes VALUES ('\\'); DELETE FROM indexers"]) assert.throws(() => one(table), /it writes the table indexers/, table)
+    for (const other of ['DROP TABLE users', 'WITH a AS (SELECT 1) DELETE FROM custom_formats', 'PRAGMA foreign_keys = OFF', "ATTACH 'x' AS y", 'INSERT INTO y.custom_formats VALUES (1)',
+      'CREATE TRIGGER t AFTER INSERT ON quality_sizes BEGIN DELETE FROM users; END', 'COMMIT', 'SELECT 1', '"INSERT" INTO custom_formats VALUES (1)']) assert.throws(() => one(other), /is not a plain INSERT/, other)
+    for (const open of ['', 'DELETE FROM quality_sizes;', 'BEGIN; DELETE FROM quality_sizes;', 'DELETE FROM quality_sizes; COMMIT;']) assert.throws(() => read(open), /must start with BEGIN; and end with COMMIT;/, open)
+    assert.throws(() => one("INSERT INTO custom_formats VALUES ('x)"), /a quote in it does not end/)
   })
 })
 

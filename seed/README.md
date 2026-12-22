@@ -35,7 +35,7 @@ All but `seed.toml` may be left out. An unknown key is an error.
 | `users.toml` | `[[user]]`: `username`, `display_name`, `kind` (`admin`, `power`, `family`, `kids`, `guest`), `libraries` (`"all"` or names) and a password |
 | `libraries.toml` | `[[library]]`: `name`, `kind` (`movies`, `shows`), `root`, and optionally `scan_schedule`, `auto_metadata`, `watch_party_sharing` |
 | `catalogue/` | more titles for the TMDB/TVDB fake, as in `seed/base/catalogue`, for `./dev offline` |
-| `seed.sql` | custom formats, quality profiles and quality sizes, from `./dev seed-export --sql` |
+| `seed.sql` | custom formats, quality profiles and quality sizes, from `./dev seed-export --sql`: one `BEGIN; … COMMIT;` of plain `INSERT`, `REPLACE`, `UPDATE` and `DELETE` on those tables; anything else is refused |
 | `usenet-layouts/` | copied into the data folder |
 
 `${SEED_MEDIA}` is the data folder's own tree of the sample media (hard links into the shared cache, so moss may rename

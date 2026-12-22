@@ -147,14 +147,56 @@ function readProfiles(dir) {
   })
 }
 
+// SQL as SQLite reads it: its statements, each a list of tokens { word } (a bare word, in upper case), { quoted } (the
+// text in any of the four quotes) or { other } (one character). Null when a quote does not end.
+function sqlStatements(sql) {
+  const token = /[ \t\n\f\r]+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|'((?:[^']|'')*)'|"((?:[^"]|"")*)"|`((?:[^`]|``)*)`|\[([^\]]*)\]|([A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*)|([\s\S])/g
+  const statements = [[]]
+  for (const [, single, double, tick, bracket, word, other] of sql.matchAll(token)) {
+    const quoted = single ?? double ?? tick ?? bracket
+    if (quoted !== undefined) statements.at(-1).push({ quoted })
+    else if (word !== undefined) statements.at(-1).push({ word: word.toUpperCase() })
+    else if (other === ';') statements.push([])
+    else if (["'", '"', '`', '['].includes(other)) return null
+    else if (other !== undefined) statements.at(-1).push({ other })
+  }
+  return statements.filter((s) => s.length > 0)
+}
+
+// The table that a statement writes (lower case) when it is a plain INSERT, REPLACE, UPDATE or DELETE, else null.
+function writtenTable(tokens) {
+  const words = tokens.map((t) => t.word)
+  const or = (i) => (words[i] === 'OR' && ['ROLLBACK', 'ABORT', 'FAIL', 'IGNORE', 'REPLACE'].includes(words[i + 1]) ? i + 2 : i)
+  let i
+  if (words[0] === 'INSERT') i = or(1)
+  else if (words[0] === 'UPDATE') i = or(1) - 1
+  else if (words[0] === 'REPLACE' || words[0] === 'DELETE') i = 1
+  else return null
+  if (words[0] !== 'UPDATE' && words[i] !== (words[0] === 'DELETE' ? 'FROM' : 'INTO')) return null
+  const name = tokens[i + 1]
+  if (tokens[i + 2]?.other === '.') return null // a table of another schema
+  return (name?.word ?? name?.quoted)?.toLowerCase() ?? null
+}
+
 // A TOML layer's seed.sql: the custom formats, quality profiles and quality sizes, which no TOML file covers yet
-// (`./dev seed-export --sql` writes it). The rows the TOML files do cover may not be in it: they would fight.
+// (`./dev seed-export --sql` writes it). The rows the TOML files do cover may not be in it: they would fight. So it is one
+// transaction of writes to those tables, and a statement that is not recognised as one is refused.
 function readLayerSql(dir) {
   const file = path.join(dir, 'seed.sql')
   if (!fs.existsSync(file)) return null
   const sql = fs.readFileSync(file, 'utf8')
-  for (const m of sql.matchAll(/^\s*(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+"?(\w+)"?/gim)) {
-    if (![...LAYER_SQL_TABLES, 'acquisition_defaults'].includes(m[1].toLowerCase())) throw new Error(`${file}: it writes the table ${m[1]}; beside a seed.toml it may hold only ${LAYER_SQL_TABLES.join(', ')} (./dev seed-export --sql writes that)`)
+  const allowed = [...LAYER_SQL_TABLES, 'acquisition_defaults']
+  const hint = `beside a seed.toml it may hold only writes to ${LAYER_SQL_TABLES.join(', ')} (./dev seed-export --sql writes that)`
+  const statements = sqlStatements(sql)
+  if (!statements) throw new Error(`${file}: a quote in it does not end`)
+  const isOnly = (tokens, first, more) => first.includes(tokens?.[0].word) && tokens.slice(1).every((t) => more.includes(t.word))
+  if (statements.length < 2 || !isOnly(statements[0], ['BEGIN'], ['DEFERRED', 'IMMEDIATE', 'EXCLUSIVE', 'TRANSACTION']) || !isOnly(statements.at(-1), ['COMMIT', 'END'], ['TRANSACTION'])) {
+    throw new Error(`${file}: it must start with BEGIN; and end with COMMIT; so that it applies whole or not at all`)
+  }
+  for (const [i, tokens] of statements.slice(1, -1).entries()) {
+    const table = writtenTable(tokens)
+    if (table === null) throw new Error(`${file}: statement ${i + 2} (${tokens[0].word ?? '?'}) is not a plain INSERT, REPLACE, UPDATE or DELETE; ${hint}`)
+    if (!allowed.includes(table)) throw new Error(`${file}: it writes the table ${table}; ${hint}`)
   }
   return { file, sql }
 }
