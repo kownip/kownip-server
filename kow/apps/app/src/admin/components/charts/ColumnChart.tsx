@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { CategoryAxis, ValueAxis, plotArea } from './ChartAxes'
 import { ChartFrame, ChartTip, Plot, pointerIn, tipText, usePlotFocus, usePlotSize, type ChartSeries, type TipRow } from './ChartFrame'
 import { MARK, columnPath, niceTicks, tickCount, type Ticks } from './chartScale'
@@ -30,8 +30,7 @@ export function ColumnChart({ label, category, series, columns, format, tick = f
   controls?: ReactNode
   compact?: boolean
 }) {
-  const box = useRef<HTMLDivElement>(null)
-  const { width, height } = usePlotSize(box)
+  const { box, width, height } = usePlotSize()
   const focus = usePlotFocus(columns.length)
   const totals = columns.map((c) => c.values.reduce((a, b) => a + b, 0))
   const stacked = series.length > 1

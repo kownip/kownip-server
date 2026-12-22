@@ -400,8 +400,9 @@ export function DataTable<Row, Id extends string = string>({
     if (!wrap) return
     const cells = Array.from(wrap.querySelectorAll<HTMLElement>('th:not(.pinned), td:not(.pinned)'))
     const pin = wrap.querySelector<HTMLElement>('td.pinned, th.pinned')
-    // Only the wide table scrolls sideways.
-    const wide = typeof window.matchMedia === 'function' && window.matchMedia(WIDE_TABLE).matches
+    // Only a table that is not cards scrolls sideways: a dt-flat one from the wide width, a plain one above the phone's.
+    const tableFrom = wrap.querySelector('table.dt-flat') ? WIDE_TABLE : '(min-width: 861px)'
+    const wide = typeof window.matchMedia === 'function' && window.matchMedia(tableFrom).matches
     const pinLeft = pin && wide && wrap.hasAttribute('data-overflow') ? pin.getBoundingClientRect().left : undefined
     // Read every box first, then write, so the pass is one layout.
     const boxes = cells.map((cell) => (pinLeft === undefined ? null : cell.getBoundingClientRect()))

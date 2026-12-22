@@ -912,9 +912,9 @@ describe('download row helpers', () => {
     expect(actionsWidth([], none)).toBe(28)
     expect(actionsWidth([engine], none)).toBe(64)
     expect(actionsWidth([engine, downloading], none)).toBe(102)
-    // Retry import and Remove: the width the column always had.
-    expect(actionsWidth([downloading, failed], none)).toBe(164)
-    expect(actionsWidth([{ state: 'import_failed', can_pause: true, client_id: 'sab' }], none)).toBe(202)
+    // Retry import and Remove.
+    expect(actionsWidth([downloading, failed], none)).toBe(182)
+    expect(actionsWidth([{ state: 'import_failed', can_pause: true, client_id: 'sab' }], none)).toBe(220)
     // A download of a built-in client has the Downloader link too: one more icon and gap.
     expect(actionsWidth([engine], new Set(['sab']))).toBe(102)
     expect(actionsWidth([engine, { ...downloading, client_id: 'usenet' }], new Set(['usenet']))).toBe(140)

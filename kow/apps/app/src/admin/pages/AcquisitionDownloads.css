@@ -8,7 +8,11 @@
     .acq-view .dt.dt-flat thead th { height: 32px; padding-bottom: var(--space-2xs); }
     .acq-requests { display: grid; gap: var(--gap); }
     /* A request's title links to its title page when a library holds it. */
-    .acq-row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    .acq-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
+    /* A phone's card: the actions take a line of their own, so they sit side by side. */
+    @media (max-width: 860px) {
+      .acq-requests td.acq-act { grid-column: 1 / -1; }
+    }
     .acq-card-error { color: var(--pill-negative-ink); font-size: var(--fs-sm); overflow-wrap: anywhere; }
     .acq-view { display: grid; gap: var(--gap); }
     .acq-more { justify-self: center; }
@@ -118,7 +122,6 @@
       td.dl-act { text-align: right; }
       .dl-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
       .dl-ib { width: var(--control-height); height: var(--control-height); margin: 0; }
-      .dl-retry { white-space: nowrap; }
     }
     /* With a pointer at table width, the icon buttons show on the row under it or with focus in it. Retry import
        always shows. */

@@ -48,8 +48,8 @@ export function RequestTitleLink({ r, className, text, children, onOpen }: {
 export function RequestLinks({ r }: { r: TitleRequest }) {
   return (
     <>
-      {r.job_id && <Link className="btn text" to={`/jobs/${encodeURIComponent(r.job_id)}`} aria-label={`View job for ${requestTitle(r)}`}>View job</Link>}
-      {r.grab_id && <Link className="btn text" to={requestDownloadsPath(r.id)} aria-label={`View downloads for ${requestTitle(r)}`}>View downloads</Link>}
+      {r.job_id && <Link className="btn sm" to={`/jobs/${encodeURIComponent(r.job_id)}`} aria-label={`View job for ${requestTitle(r)}`}>View job</Link>}
+      {r.grab_id && <Link className="btn sm" to={requestDownloadsPath(r.id)} aria-label={`View downloads for ${requestTitle(r)}`}>View downloads</Link>}
     </>
   )
 }
