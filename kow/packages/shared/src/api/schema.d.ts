@@ -4517,8 +4517,11 @@ export interface paths {
          *     `total=true` the response also carries `total`, the number of titles
          *     the filters match. Sorts are `added_desc` (the default),
          *     `release_desc`, `rating_desc`, `episode_added_desc`,
-         *     `episode_aired_desc` and `title`. There is no free-form query;
-         *     `q` is accepted only on a library's list.
+         *     `episode_aired_desc` and `title`. `q` searches the titles of one
+         *     library: it needs exactly one `library_id` (`invalid_query`
+         *     otherwise). It combines with the other filters, and the page, the
+         *     cursor and `total` cover only the matches. `search` covers
+         *     every library.
          *     Responses carry an `ETag` and `Cache-Control: private, no-cache`. The
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
@@ -22865,6 +22868,8 @@ export interface operations {
                 offset?: number;
                 /** @description Also answer `total`, the number of titles the filters match. */
                 total?: boolean;
+                /** @description Title search, at most 200 characters. */
+                q?: components["parameters"]["Search"];
                 /**
                  * @description The order of the page. `added_desc` (newest added first), `release_desc`
                  *     (newest release first; titles with no date last), `rating_desc` (best

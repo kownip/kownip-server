@@ -390,6 +390,14 @@ async fn list_all_titles(
     let query = request.uri().query().unwrap_or("").to_string();
     let lq = parse_list_query(&query, TitleSort::AddedDesc)?;
     let filter = parse_title_filter(&query)?;
+    // A search reads one library's index.
+    if !lq.search.is_empty() && filter.library_ids.len() != 1 {
+        return Err(
+            api::Invalid::new("q", api::Expected::String, api::Got::Invalid)
+                .error(api::codes::INVALID_QUERY, "q needs exactly one library_id")
+                .into(),
+        );
+    }
     let paging = parse_offset_paging(&query, lq.after.is_some())?;
     let mut conn = h.acquire().await?;
     let mut db = DbRef::Conn(&mut conn);
@@ -449,6 +457,13 @@ async fn get_row(
         }
     }
     let lq = parse_list_query(&query, template.sort)?;
+    if values.has("q") {
+        return Err(
+            api::Invalid::new("q", api::Expected::String, api::Got::Unknown)
+                .error(api::codes::INVALID_QUERY, "q is not accepted on a row")
+                .into(),
+        );
+    }
     let filter = parse_title_filter(&query)?;
     let mut conn = h.acquire().await?;
     let mut db = DbRef::Conn(&mut conn);
@@ -1832,16 +1847,6 @@ fn parse_looked_up(query: &Query) -> R<bool> {
 fn parse_title_filter(raw: &str) -> R<TitleFilter> {
     let query = Query::parse(raw)?;
     let mut filter = TitleFilter::default();
-    if query.has("q") {
-        return Err(
-            api::Invalid::new("q", api::Expected::String, api::Got::Unknown)
-                .error(
-                    api::codes::INVALID_QUERY,
-                    "q is only accepted on a library's titles",
-                )
-                .into(),
-        );
-    }
     let kind = query.get("kind").unwrap_or("");
     match kind {
         "" | TITLE_MOVIE | TITLE_SERIES => filter.kind = kind.to_string(),

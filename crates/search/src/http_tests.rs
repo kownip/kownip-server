@@ -87,6 +87,13 @@ impl HttpEnv {
         let handler = Arc::new(handler);
         let mut mux = api::Mux::new();
         handler.routes(&mut mux);
+        // The title lists search through the same index.
+        moss_catalog::routes(
+            &mut mux,
+            Arc::clone(&self.env.store),
+            Some(Arc::clone(&self.grants) as Arc<dyn identity::Access>),
+            "",
+        );
         self.router = moss_catalog::testing::with_users(mux.router());
     }
 
@@ -1161,4 +1168,156 @@ async fn title_details_follow_the_online_search_policy() {
     assert_eq!(refused.status, 403, "{}", refused.text());
     assert_eq!(refused.error_code(), "online_search_disabled");
     assert_eq!(details(&h, &show, ("admin", true)).await.status, 200);
+}
+
+// --- the title list's `q` ----------------------------------------------------
+
+/// The titles of `GET /api/v1/titles` for `user`, every page of it, and the
+/// `total` each page carries.
+async fn title_pages(e: &HttpEnv, user: &str, query: &str) -> (Vec<Vec<String>>, i64) {
+    let mut pages = Vec::new();
+    let mut cursor = String::new();
+    loop {
+        let body = e
+            .get(
+                &format!("/api/v1/titles?total=true&{query}{cursor}"),
+                Some((user, false)),
+            )
+            .await;
+        pages.push(
+            body.items()
+                .iter()
+                .map(|t| t["title"].as_str().expect("title").to_string())
+                .collect(),
+        );
+        match body.next_cursor() {
+            Some(next) => cursor = format!("&cursor={next}"),
+            None => return (pages, body.body["total"].as_i64().expect("total")),
+        }
+    }
+}
+
+/// `q` on the title list reads the whole library, not the page a client has:
+/// it pages, counts and sorts the matches, and combines with the filters.
+#[tokio::test]
+async fn the_title_list_searches_a_whole_library() {
+    let grants = Arc::new(Grants::default());
+    let e = new_http_env(Arc::clone(&grants)).await;
+    let films = e.library("Films", KIND_MOVIES).await;
+    let hidden = e.library("Hidden", KIND_MOVIES).await;
+    grants.set("viewer", Some(vec![films.id.clone()]));
+
+    for n in 0..60 {
+        e.movie(
+            &films,
+            &format!("Filler {n:02}"),
+            2000,
+            MovieUpdate::default(),
+        )
+        .await;
+    }
+    let drama = |release_date: &str| MovieUpdate {
+        genres: vec!["Drama".to_string()],
+        release_date: release_date.to_string(),
+        ..MovieUpdate::default()
+    };
+    let one = e
+        .movie(&films, "Zorro One", 2003, drama("2003-01-01"))
+        .await;
+    e.movie(&films, "Zorro Two", 2001, drama("2001-01-01"))
+        .await;
+    let three = e
+        .movie(&films, "Zorro Three", 2002, MovieUpdate::default())
+        .await;
+    e.movie(&films, "Zoé 100%", 2005, MovieUpdate::default())
+        .await;
+    e.movie(&hidden, "Zorro Hidden", 2004, MovieUpdate::default())
+        .await;
+    let db = &e.env.db;
+    moss_catalog::testing::insert_collection(db, "c1", &films.id, "1", "Zorro", "").await;
+    for movie in [&one, &three] {
+        moss_catalog::testing::link_collection(db, &movie.id, "c1").await;
+    }
+    let list = format!("library_id={}&sort=title", films.id);
+
+    // The first page of the library holds no match.
+    let first = e
+        .get(
+            &format!("/api/v1/titles?{list}&limit=50"),
+            Some(("viewer", false)),
+        )
+        .await;
+    assert!(first
+        .items()
+        .iter()
+        .all(|t| t["title"].as_str().unwrap().starts_with("Filler")));
+
+    // The pages and the total cover only the matches.
+    let (pages, total) = title_pages(&e, "viewer", &format!("{list}&limit=2&q=zorro")).await;
+    assert_eq!(pages, [vec!["Zorro One", "Zorro Three"], vec!["Zorro Two"]]);
+    assert_eq!(total, 3);
+    let offset = e
+        .get(
+            &format!("/api/v1/titles?{list}&offset=1&limit=1&q=zorro"),
+            Some(("viewer", false)),
+        )
+        .await;
+    assert_eq!(offset.items()[0]["title"], "Zorro Three");
+
+    // With the other filters and another sort.
+    for (query, want) in [
+        ("q=zorro&genre=Drama", vec!["Zorro One", "Zorro Two"]),
+        ("q=zorro&collection_id=c1", vec!["Zorro One", "Zorro Three"]),
+        ("q=zorro&genre=Drama&collection_id=c1", vec!["Zorro One"]),
+        ("q=zorro&year=2002", vec!["Zorro Three"]),
+        ("q=zorro&kind=series", vec![]),
+        ("q=ZORRO%20t", vec!["Zorro Three", "Zorro Two"]),
+        ("q=zoe", vec!["Zoé 100%"]),
+        ("q=ZO%C3%89", vec!["Zoé 100%"]),
+        // Wildcards of LIKE, FTS5 and tsquery are not wildcards here.
+        ("q=100%25", vec!["Zoé 100%"]),
+        ("q=%25", vec![]),
+        ("q=_orro", vec![]),
+        ("q=z%25rro", vec![]),
+        ("q=*", vec![]),
+        ("q=%22zorro", vec!["Zorro One", "Zorro Three", "Zorro Two"]),
+        ("q=zorro%20OR%20filler", vec![]),
+    ] {
+        let (pages, total) = title_pages(&e, "viewer", &format!("{list}&{query}")).await;
+        assert_eq!(pages.concat(), want, "{query}");
+        assert_eq!(total, want.len() as i64, "{query}");
+    }
+    let (newest, _) = title_pages(
+        &e,
+        "viewer",
+        &format!(
+            "library_id={}&sort=release_desc&genre=Drama&limit=1&q=zorro",
+            films.id
+        ),
+    )
+    .await;
+    assert_eq!(newest, [["Zorro One"], ["Zorro Two"]]);
+
+    // A library the user may not see matches nothing, and is not counted.
+    let secret = format!("library_id={}&q=zorro", hidden.id);
+    let (pages, total) = title_pages(&e, "viewer", &secret).await;
+    assert_eq!((pages.concat().len(), total), (0, 0));
+    grants.set("other", Some(vec![hidden.id.clone()]));
+    let (pages, _) = title_pages(&e, "other", &secret).await;
+    assert_eq!(pages.concat(), ["Zorro Hidden"]);
+
+    // Each search has a tag of its own.
+    let mut tags = Vec::new();
+    for q in ["zorro", "zoe"] {
+        let reply = e
+            .do_request(
+                Method::GET,
+                &format!("/api/v1/titles?{list}&q={q}"),
+                Some(("viewer", false)),
+            )
+            .await;
+        tags.push(reply.header("etag"));
+    }
+    assert!(!tags[0].is_empty());
+    assert_ne!(tags[0], tags[1]);
 }
