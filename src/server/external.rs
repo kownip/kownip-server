@@ -258,6 +258,7 @@ pub(super) fn failure(error: Error, id: &str) -> Failure {
             crate::codes::ISSUER_TAKEN,
             "another sign-in provider uses this issuer",
         ),
+        Error::SecretRequired(e) => e.error(),
         Error::IssuerHasLinks => api::conflict(
             crate::codes::ISSUER_HAS_LINKS,
             "people have linked accounts from this issuer; delete the provider and add a new one to change the issuer",

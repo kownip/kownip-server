@@ -98,6 +98,7 @@ export function refusalFor(error: unknown, label: string): Refusal {
       case 'provider_label_taken': return { field: 'label', text: 'A different provider has this label.' }
       case 'issuer_taken': return { field: 'issuer', text: 'A different provider uses this issuer.' }
       case 'issuer_has_links': return { field: 'issuer', text: 'People linked accounts from this issuer, so the issuer cannot change. To use a different issuer, add a new provider.' }
+      case 'secret_required': return { field: 'client_secret', text: 'Type the client secret again. A saved secret goes only to the issuer address it was saved with.' }
       case 'last_sign_in_method': return { text: LAST_ADMIN_WAY_IN }
       case 'public_url_required': return { text: PUBLIC_URL_TEXT, publicUrl: true }
       case 'signin_provider_unreachable': return { text: `kownip cannot turn on ${label || 'the provider'}. ${unreachableText(unreachableClass(error))}` }

@@ -304,6 +304,7 @@ fn map_error(taken: (ErrorCode, &'static str)) -> impl Fn(Error) -> Failure {
         Error::Taken => api::conflict(taken.0, taken.1)
             .with_details(json!({ "field": "name" }))
             .into(),
+        Error::SecretRequired(e) => e.error().into(),
         other => Failure::internal(other),
     }
 }
@@ -1055,9 +1056,15 @@ async fn test_indexer(
         ))?),
         None => None,
     };
-    let secret = secret
-        .or_else(|| saved.as_ref().map(|s| s.row.secret.clone()))
-        .unwrap_or_default();
+    // A saved key goes only to the address it was saved with.
+    let secret = match (secret, &saved) {
+        (Some(secret), _) => secret,
+        (None, Some(saved)) => saved
+            .row
+            .kept_secret(&settings)
+            .map_err(|e| Failure::from(e.error()))?,
+        (None, None) => Secret::default(),
+    };
     // Decided afresh: a test is how an admin allows a base whose name now
     // points to the local network.
     let base_local = h.indexer_http.base_is_local(&settings.base_url).await;
@@ -1180,6 +1187,13 @@ async fn put_client(
         ));
     };
     let (settings, secret) = input.check(Some(&before))?;
+    if secret.is_none() {
+        // Refused before anything is planned; the store checks it again
+        // against the row it writes over.
+        before
+            .kept_secret(&settings)
+            .map_err(|e| Failure::from(e.error()))?;
+    }
     h.refuse_second_torrent(&settings, &id).await?;
     let before = Some(before);
     if before
@@ -1344,8 +1358,14 @@ async fn test_client(State(h): State<Arc<Handler>>, request: Request) -> Result<
         None => None,
     };
     let (settings, secret) = input.check(saved.as_ref())?;
-    let saved_secret: Option<Secret> = saved.as_ref().map(|s| s.secret.clone());
-    let secret = secret.or(saved_secret).unwrap_or_default();
+    // A saved secret goes only to the address it was saved with.
+    let secret = match (secret, &saved) {
+        (Some(secret), _) => secret,
+        (None, Some(saved)) => saved
+            .kept_secret(&settings)
+            .map_err(|e| Failure::from(e.error()))?,
+        (None, None) => Secret::default(),
+    };
     let id = saved.as_ref().map_or("test", |s| s.id.as_str());
     let connection = settings.connection(id, &secret, Timestamp::now());
     let client = moss_download::build_with(

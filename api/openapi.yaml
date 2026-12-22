@@ -2095,7 +2095,10 @@ paths:
       summary: Replace an indexer
       description: |
         Same checks as `createIndexer`. An `api_key` left out keeps the stored
-        key; an empty one clears it. A change of kind, base URL, API path or key
+        key while the base URL keeps the scheme, host and port the key was
+        saved with (a path may change); moved elsewhere, it is 400
+        `secret_required` (`details.field` `api_key`) and nothing changes. An
+        empty one clears it. A change of kind, base URL, API path or key
         drops the stored caps.
       tags: [admin]
       security:
@@ -2172,7 +2175,9 @@ paths:
         Asks the indexer for its caps (`t=caps`), then for its newest
         releases (`t=search`, one page), since most indexers answer caps
         without checking the API key. The body is an indexer,
-        saved or not; with `id`, a left-out `api_key` uses the saved key, and
+        saved or not; with `id`, a left-out `api_key` uses the saved key only
+        on the scheme, host and port it was saved with (else 400
+        `secret_required`, `details.field` `api_key`, and nothing is sent), and
         caps read for the saved indexer as stored are kept on it. An indexer
         that fails answers 200 with `ok: false`; only a bad body is a 4xx.
       tags: [admin]
@@ -2295,8 +2300,13 @@ paths:
       summary: Replace a download client
       description: |
         Same checks as `createDownloadClient`. A `secret` left out keeps the
-        stored one; an empty one clears it. An account `password` left out
-        keeps the one stored for that account `id`. A built-in client keeps
+        stored one while the client keeps the TLS setting, host and port it
+        was saved with (a URL base may change); an empty one clears it. An
+        account `password` left out keeps the one stored for that account `id`
+        while the account keeps its TLS setting, host and port. Moved
+        elsewhere without it, the save is 400 `secret_required` with
+        `details.field` naming the secret (`secret`, `accounts.0.password`)
+        and nothing changes. A built-in client keeps
         its `kind` and `mode`, and an external client cannot become a
         built-in one: such a change is 422 `mode_fixed`. When
         an account of an `on_demand` client changes host, port or user name,
@@ -2655,7 +2665,9 @@ paths:
         it. With `id`, a left-out `secret` uses the saved one. A built-in
         `usenet` client tests one account: send exactly one in `accounts`.
         With `id` and the account's `id`, a left-out `password` uses the
-        saved one. A client that fails answers 200 with `ok: false`; only a
+        saved one. A saved secret or password is used only on the TLS
+        setting, host and port it was saved with; elsewhere the test is 400
+        `secret_required` (`details.field` names it) and nothing is sent. A client that fails answers 200 with `ok: false`; only a
         bad body is a 4xx.
       tags: [admin]
       security:
@@ -12332,7 +12344,10 @@ paths:
       summary: Replace an outside sign-in provider
       description: |
         Replaces every field; `client_secret` left out keeps the stored
-        secret. The issuer cannot change while people have linked accounts
+        secret while the issuer keeps the scheme, host and port it was saved
+        with (a path may change); an issuer elsewhere without it is 400
+        `secret_required` (`details.field` `client_secret`) and nothing
+        changes. The issuer cannot change while people have linked accounts
         from it (`issuer_has_links`): the same `sub` at another issuer is
         another person. Changing the client id keeps the links. Turning the
         provider off answers 409 `last_sign_in_method` when you, or every
@@ -14371,6 +14386,7 @@ components:
         - `invalid_year` (400): The year is not a four-digit year.
         - `not_a_directory` (400): The path is not a directory.
         - `passkey_rejected` (400): The authenticator response was not accepted.
+        - `secret_required` (400): The secret was left out, but the stored one was saved for another scheme, host or port: send it again. `details.field` names it.
         - `too_many_shortcuts` (400): The user keeps the most shortcuts allowed.
         - `unknown_format` (400): A score names a custom format that does not exist.
         - `unsafe_root` (400): Files are not deleted from the top of a disk.
@@ -14559,6 +14575,7 @@ components:
         - invalid_year
         - not_a_directory
         - passkey_rejected
+        - secret_required
         - too_many_shortcuts
         - unknown_format
         - unsafe_root
@@ -19424,7 +19441,7 @@ components:
           type: string
           maxLength: 500
           writeOnly: true
-          description: Left out on a replace keeps the stored key; empty clears it.
+          description: Left out on a replace keeps the stored key while the base URL keeps its scheme, host and port (else `secret_required`); empty clears it.
         categories:
           type: array
           maxItems: 100
@@ -19665,7 +19682,8 @@ components:
           writeOnly: true
           description: |
             External kinds. The API key (SABnzbd) or password (the others).
-            Left out on a replace keeps the stored one; empty clears it.
+            Left out on a replace keeps the stored one while the TLS setting,
+            host and port stay (else `secret_required`); empty clears it.
         category: { type: string, maxLength: 100, default: kownip }
         priority: { type: integer, minimum: 1, maximum: 50, default: 1 }
         enabled: { type: boolean, default: true }
