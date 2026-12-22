@@ -5,6 +5,7 @@
 // Run as a program it stands for the moss binary: it takes the folder and the address from the same variables, keeps
 // moss.db open, remembers its rows in <data>/fake-moss.json and stops on SIGTERM as moss does. The tests steer it with:
 //   FAKE_MOSS_STOP_MS   how long it takes to stop; it writes <data>/fake-moss.stopped when it is done
+//   FAKE_MOSS_SLOW_MS   how long it takes over each call
 //   FAKE_MOSS_FAIL      a call that answers 500, such as "POST /libraries"
 
 import { randomUUID } from 'node:crypto'
@@ -119,6 +120,7 @@ export function makeFakeMoss({ dataDir, acquisition = true, rows = {} }) {
     if (url.pathname === '/healthz') { res.end('ok'); return }
     const route = url.pathname.replace('/api/v1', '')
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : undefined
+    if (moss.slowMs) await new Promise((r) => setTimeout(r, moss.slowMs))
     let status = 200
     let json
     try {
@@ -140,10 +142,11 @@ export function makeFakeMoss({ dataDir, acquisition = true, rows = {} }) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { KOWNIP_SERVER_DATA_DIR: dataDir, KOWNIP_SERVER_HTTP_ADDR: addr, FAKE_MOSS_STOP_MS: stopMs, FAKE_MOSS_FAIL: fail } = process.env
+  const { KOWNIP_SERVER_DATA_DIR: dataDir, KOWNIP_SERVER_HTTP_ADDR: addr, FAKE_MOSS_STOP_MS: stopMs, FAKE_MOSS_SLOW_MS: slowMs, FAKE_MOSS_FAIL: fail } = process.env
   const file = path.join(dataDir, 'fake-moss.json')
   const moss = makeFakeMoss({ dataDir, rows: fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {} })
   moss.fail = (method, route) => `${method} ${route}` === fail
+  moss.slowMs = Number(slowMs ?? 0)
   moss.changed = () => fs.writeFileSync(file, JSON.stringify(moss.rows()))
   let stopping = false
   process.on('SIGTERM', () => {

@@ -23,14 +23,16 @@ class ApiError extends Error {
   }
 }
 
-// A client of moss at `origin`. Bearer requests need no Origin check.
-export function api(origin) {
+// A client of moss at `origin`. Bearer requests need no Origin check. An aborted `signal` ends a read; a call that
+// changes something is let through, so that what it made is remembered.
+export function api(origin, signal) {
   let token = ''
   const call = async (method, route, body) => {
     const res = await fetch(`${origin}/api/v1${route}`, {
       method,
       headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: method === 'GET' ? signal : undefined,
     })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) {
@@ -81,10 +83,10 @@ const SAME = Symbol('same')
 const byName = (rows, field = 'name') => new Map(rows.map((r) => [r[field].toLowerCase(), r]))
 
 // Applies `seed` (its secrets read, readSecrets) to the moss at `origin` that runs on `dataDir`.
-// `wait`: return after the first scans of the new libraries.
+// `wait`: return after the first scans of the new libraries. An aborted `signal` ends it before the next step.
 // Returns { made, changed, same, notes }.
-export async function applySeed({ origin, dataDir, seed, wait = false }) {
-  const moss = api(origin)
+export async function applySeed({ origin, dataDir, seed, wait = false, signal }) {
+  const moss = api(origin, signal)
   const state = readState(dataDir)
   const rows = [...seed.clients, ...seed.indexers]
   // moss answers 404 on all of these while acquisition is off. The rows need it; the profiles only matter with it.
@@ -260,6 +262,7 @@ export async function applySeed({ origin, dataDir, seed, wait = false }) {
 
   // ---- change it
   for (const s of steps) {
+    signal?.throwIfAborted()
     let done
     try { done = await s.run() } catch (e) { throw new Error(`${s.label}: ${e.message}${result.made.length + result.changed.length ? ' (what came before it is seeded)' : ''}`) }
     if (done === SAME) result.same++

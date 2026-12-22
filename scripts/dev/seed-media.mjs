@@ -301,7 +301,7 @@ const IDLE_MS = 60_000
 
 // Fetches `url` into `partial`, resuming from what `partial` already holds unless `fresh`. Never writes more than
 // `size` bytes. Returns { resumed } or { why }.
-async function getInto(url, partial, size, { fresh, fetchImpl, progress }) {
+async function getInto(url, partial, size, { fresh, fetchImpl, progress, signal }) {
   let have = fresh ? 0 : (await fsp.stat(partial).catch(() => ({ size: 0 }))).size
   if (have > size) { await fsp.rm(partial, { force: true }); have = 0 }
   if (have === size) return { resumed: true }
@@ -310,14 +310,14 @@ async function getInto(url, partial, size, { fresh, fetchImpl, progress }) {
   try {
     let res
     try {
-      res = await fetchImpl(url, { headers: have > 0 ? { range: `bytes=${have}-` } : {}, signal: controller.signal })
+      res = await fetchImpl(url, { headers: have > 0 ? { range: `bytes=${have}-` } : {}, signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal })
     } catch (e) {
       return { why: e.cause?.code ?? e.cause?.message ?? e.message }
     }
     if (res.status === 416 && have > 0) {
       await res.body?.cancel()
       clearTimeout(idle)
-      return getInto(url, partial, size, { fresh: true, fetchImpl, progress })
+      return getInto(url, partial, size, { fresh: true, fetchImpl, progress, signal })
     }
     if (res.status === 206) {
       const m = /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(res.headers.get('content-range') ?? '')
@@ -372,8 +372,9 @@ async function download(item, dir, ctx) {
     const host = new URL(url).host
     for (let fresh = false; ; fresh = true) {
       const progress = ctx.progress(item.file, item.size, host)
-      const got = await getInto(url, partial, item.size, { fresh, fetchImpl: ctx.fetch, progress })
+      const got = await getInto(url, partial, item.size, { fresh, fetchImpl: ctx.fetch, progress, signal: ctx.signal })
       progress.end()
+      ctx.signal?.throwIfAborted() // what is in the .partial file is kept: the next run goes on from it
       if (got.why) { failures.push(`${url}: ${got.why}`); break }
       const why = await checkBytes(partial, item)
       if (!why) {
@@ -570,7 +571,8 @@ async function linkOrCopy(src, dst) {
     return 'linked'
   } catch (e) {
     if (!['EXDEV', 'EPERM', 'ENOTSUP', 'EMLINK', 'EACCES'].includes(e.code)) throw e
-    await fsp.copyFile(src, dst)
+    await fsp.copyFile(src, `${dst}.partial`) // so a copy that was stopped is never taken for the file
+    await fsp.rename(`${dst}.partial`, dst)
     return 'copied'
   }
 }
@@ -610,12 +612,14 @@ async function syncLibrary(cache, links, log) {
 
 // Links the set's library tree into `dest`, a tree of one dev instance: moss imports, renames and deletes there, and
 // <cache>/library is swept on every fetch and shared by every worktree. `have` lists what an earlier call linked; it
-// is not linked again, so a file the instance renamed or deleted stays so. Returns the paths it added.
-export async function linkInstance({ manifest = loadManifest(), catalogue = loadCatalogue(), set = 'lite', cache, dest, have = [] }) {
+// is not linked again, so a file the instance renamed or deleted stays so. Returns the paths it added. Stopped by an
+// aborted `signal`, it can run again: a file that is there is not linked twice.
+export async function linkInstance({ manifest = loadManifest(), catalogue = loadCatalogue(), set = 'lite', cache, dest, have = [], signal }) {
   const had = new Set(have)
   const added = []
   for (const l of plan(manifest, catalogue, set).links) {
     if (had.has(l.rel)) continue
+    signal?.throwIfAborted()
     const dst = path.join(dest, ...l.rel.split('/'))
     await fsp.mkdir(path.dirname(dst), { recursive: true })
     if (!fs.existsSync(dst)) await linkOrCopy(sourcePath(cache, l.from), dst)
@@ -650,11 +654,12 @@ function context(cache, opts) {
     fetch: opts.fetch ?? globalThis.fetch,
     log: opts.log ?? ((line) => console.log(line)),
     progress: opts.progress ?? progressFor(process.stderr),
+    signal: opts.signal,
   }
 }
 
 // Downloads, checks, unpacks and generates what `set` needs, then builds the library tree. With a complete cache it
-// makes no request. Returns the library folder.
+// makes no request. An aborted `signal` ends it, between two files or in a download. Returns the library folder.
 export async function fetchSet({ manifest = loadManifest(), catalogue = loadCatalogue(), set = 'lite', cache, ...opts }) {
   const p = plan(manifest, catalogue, set)
   const ctx = context(cache, opts)
@@ -663,6 +668,7 @@ export async function fetchSet({ manifest = loadManifest(), catalogue = loadCata
     const dir = path.join(cache, 'download')
     await fsp.mkdir(dir, { recursive: true })
     for (const item of p.downloads) {
+      ctx.signal?.throwIfAborted()
       if (item.rebuild && (await ctx.state.trusted(path.join(dir, item.file), 'rebuilt'))) continue
       try {
         await download(item, dir, ctx)
@@ -672,8 +678,12 @@ export async function fetchSet({ manifest = loadManifest(), catalogue = loadCata
         await rebuildClip(item, ctx)
       }
     }
-    for (const item of p.unpacks) await unpack(item, ctx)
-    for (const item of p.generated) await generate(item, ctx)
+    for (const [items, make] of [[p.unpacks, unpack], [p.generated, generate]]) {
+      for (const item of items) {
+        ctx.signal?.throwIfAborted()
+        await make(item, ctx)
+      }
+    }
     return await syncLibrary(cache, p.links, ctx.log)
   } finally {
     unlock()

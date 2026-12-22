@@ -164,9 +164,9 @@ async function portOpen(port) {
 async function waitReady(svc, timeoutMs = 120000) {
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {
-    if (svc.exited) return false
+    if (svc.exited || interrupt.signal.aborted) return false
     if (svc.ready.http) {
-      try { if ((await fetch(svc.ready.http)).status < 500) return true } catch { /* not up yet */ }
+      try { if ((await fetch(svc.ready.http, { signal: interrupt.signal })).status < 500) return true } catch { /* not up yet */ }
     } else if (await portOpen(svc.ready.port)) return true
     await sleep(300)
   }
@@ -176,28 +176,53 @@ async function waitReady(svc, timeoutMs = 120000) {
 // ---------- services ----------
 const services = new Map() // name -> svc
 let shuttingDown = false
+// Every child that runs now, builds too: { child, exited, ... }. Each has its own process group, so a Ctrl-C in the terminal
+// reaches only this script, and no child may outlive it.
+const live = new Set()
+// The last resort, for a crash or a stray exit; the normal ways out wait for the children.
+process.on('exit', () => { for (const svc of live) killGroup(svc.child, 'SIGTERM') })
+// A closed terminal or a pipe that ended (`./dev seed | head`) must not end this script before its children.
+for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {})
+// Aborted when a signal ends ./dev seed or reset; the reason is an Interrupted.
+const interrupt = new AbortController()
+const ending = () => shuttingDown || interrupt.signal.aborted
 
 function killGroup(child, sig) {
   try { process.kill(-child.pid, sig) } catch { /* already gone */ }
 }
 
-async function stopChild(svc, graceMs = 3000) {
-  const child = svc.child
-  if (!child || svc.exited) return
-  svc.stopping = true
-  killGroup(child, 'SIGTERM')
-  const start = Date.now()
-  while (!svc.exited && Date.now() - start < graceMs) await sleep(50)
-  if (!svc.exited) { killGroup(child, 'SIGKILL'); await sleep(100) }
-  svc.stopping = false
+// Asks `svc` to stop, and kills it after `graceMs`. A second call while it stops waits for the first.
+function stopChild(svc, graceMs = 3000) {
+  if (!svc.child || svc.exited) return Promise.resolve()
+  svc.stopping ??= endChild(svc, graceMs).finally(() => { svc.stopping = null })
+  return svc.stopping
+}
+async function endChild(svc, graceMs) {
+  const gone = async (ms) => {
+    for (const start = Date.now(); !svc.exited && Date.now() - start < ms;) await sleep(50)
+    return svc.exited
+  }
+  killGroup(svc.child, 'SIGTERM')
+  if (await gone(graceMs)) return
+  killGroup(svc.child, 'SIGKILL')
+  await gone(5000)
+}
+
+// Spawns a build step in its own process group; the child.
+function spawnBuild(cmd, args, options) {
+  const build = { child: spawn(cmd, args, { ...options, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }), exited: false }
+  live.add(build)
+  for (const event of ['exit', 'error']) build.child.on(event, () => { build.exited = true; live.delete(build) })
+  return build.child
 }
 
 // A one-shot build step (svc.build = { cmd, args, cwd }), output piped under the service's name.
 function runBuild(svc) {
+  if (ending()) return Promise.resolve(false)
   const { cmd, args, cwd } = svc.build
   log(`building ${svc.name}…`)
   return new Promise((res) => {
-    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...svc.env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawnBuild(cmd, args, { cwd, env: { ...process.env, ...svc.env } })
     pipeLines(svc.name, child.stdout)
     pipeLines(svc.name, child.stderr)
     child.on('error', (e) => { log(`${svc.name} build: ${e.message}`); res(false) })
@@ -205,7 +230,9 @@ function runBuild(svc) {
   })
 }
 
+// `svc.oneShot`: its end is the caller's business; else the end of a service ends ./dev.
 function startChild(svc) {
+  if (ending()) return // svc.exited stays true, so waitReady says no
   svc.exited = false
   const child = spawn(svc.cmd, svc.args, {
     cwd: svc.cwd,
@@ -214,15 +241,19 @@ function startChild(svc) {
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   svc.child = child
+  live.add(svc)
   pipeLines(svc.name, child.stdout)
   pipeLines(svc.name, child.stderr)
-  child.on('exit', (code, sig) => {
-    if (svc.child !== child) return
+  const gone = (why) => {
+    if (svc.child !== child || svc.exited) return
     svc.exited = true
+    live.delete(svc)
     if (svc.stopping || shuttingDown || svc.restarting) return
-    log(`${svc.name} exited (${sig ?? code}); shutting everything down`)
-    shutdown(1)
-  })
+    log(`${svc.name} exited (${why})${svc.oneShot ? '' : '; shutting everything down'}`)
+    if (!svc.oneShot) shutdown(1)
+  }
+  child.on('exit', (code, sig) => gone(sig ?? code))
+  child.on('error', (e) => gone(e.message))
 }
 
 // Where cargo builds: asked once, because a cargo config or CARGO_TARGET_DIR can move it out of ./target (a host
@@ -240,6 +271,7 @@ function cargoTarget() {
 // Cargo's output (Compiling ..., warnings, errors) is streamed live so a long build never looks hung.
 function cargoBuild(svc) {
   return new Promise((resolve) => {
+    if (ending()) return resolve(false)
     const started = Date.now()
     // Cargo only draws its `Building [===>  ] 120/300` bar on a terminal; force it on, and show it as a
     // single redrawn bottom line. Skipped when the dev> prompt is up (rebuilds) so the two don't fight.
@@ -247,9 +279,7 @@ function cargoBuild(svc) {
     let target
     try { target = cargoTarget() } catch (e) { out(svc.name, String(e.message ?? e)); return resolve(false) }
     const env = showBar ? { ...process.env, CARGO_TERM_PROGRESS_WHEN: 'always', CARGO_TERM_PROGRESS_WIDTH: String(Math.min(80, (process.stdout.columns ?? 80) - 8)) } : process.env
-    const child = spawn('cargo', ['build', ...(svc.cargoArgs ?? ['-p', svc.pkg])], {
-      cwd: mossDir, env, stdio: ['ignore', 'pipe', 'pipe'],
-    })
+    const child = spawnBuild('cargo', ['build', ...(svc.cargoArgs ?? ['-p', svc.pkg])], { cwd: mossDir, env })
     pipeLines(svc.name, child.stdout)
     pipeLines(svc.name, child.stderr, showBar ? barLine(svc.name) : undefined)
     child.on('error', (e) => { out(svc.name, String(e)); resolve(false) })
@@ -336,13 +366,13 @@ function readLayers({ dataDir, extra, mocks }) {
 async function fetchSeedMedia(seed, dataDir, set) {
   if (!seed.libraries.some((l) => l.root.startsWith(`${seedMediaDir(dataDir)}/`))) return false
   log(`sample media (${set} set): checking ${resolveCache()}`)
-  await fetchSet({ set, cache: resolveCache(), log })
+  await fetchSet({ set, cache: resolveCache(), log, signal: interrupt.signal })
   return true
 }
 
 async function linkSeedMedia(dataDir, set) {
   const state = readState(dataDir)
-  const added = await linkInstance({ set, cache: resolveCache(), dest: seedMediaDir(dataDir), have: state.media })
+  const added = await linkInstance({ set, cache: resolveCache(), dest: seedMediaDir(dataDir), have: state.media, signal: interrupt.signal })
   if (added.length === 0) return
   state.media.push(...added)
   writeState(dataDir, state)
@@ -363,26 +393,18 @@ async function seedFromLayers(cmd, { extra, set, prepare }) {
   const media = await fetchSeedMedia(seed, DATA_DIR, set)
   const svc = await buildMossForSeed(cmd)
   if (!svc) throw new Error(`${cmd}: moss build failed; nothing was changed`)
+  interrupt.signal.throwIfAborted()
   prepare?.()
+  leftBehind = `${DATA_DIR} keeps what was seeded before this; ./dev seed goes on from there`
   mkdirSync(DATA_DIR, { recursive: true })
   if (media) await linkSeedMedia(DATA_DIR, set)
   if (extra) copySeedLayouts(extra)
 
-  const port = await freePort()
-  const running = async (env, run) => {
-    try {
-      await startResetMoss(svc, port, cmd, env)
-      await run()
-    } finally {
-      await stopChild(svc, 30000)
-    }
-    if (!svc.exited) throw new Error(`${cmd}: moss did not stop`)
-  }
   // A layer's seed.sql goes in while moss is stopped, once per content, and before the rows of the TOML files: a base
   // profile then stands beside the layer's own.
   const remembered = readState(DATA_DIR).sql
   const pending = seed.sql.filter(({ file, sql }) => remembered[file] !== sha256(sql))
-  if (pending.length) await running({}, async () => {}) // makes or migrates the schema
+  if (pending.length) await withMoss(svc, cmd, {}, async () => {}) // makes or migrates the schema
   for (const { file, sql } of pending) {
     log(`seed: ${file} applied: ${applySeedSql(sql, cmd, LAYER_SQL_TABLES).join(', ')}`)
     const state = readState(DATA_DIR)
@@ -391,7 +413,7 @@ async function seedFromLayers(cmd, { extra, set, prepare }) {
   }
   // moss takes these rows only with acquisition on. This is for the seeding run alone, and a choice stored in the app wins.
   const needsAcquisition = seed.clients.length + seed.indexers.length + seed.profiles.length > 0
-  await running(needsAcquisition ? { KOWNIP_ACQUISITION_ENABLED: 'true' } : {}, async () => logSeedResult(await applySeed({ origin: `http://127.0.0.1:${port}`, dataDir: DATA_DIR, seed, wait: true })))
+  await withMoss(svc, cmd, needsAcquisition ? { KOWNIP_ACQUISITION_ENABLED: 'true' } : {}, async (port) => logSeedResult(await applySeed({ origin: `http://127.0.0.1:${port}`, dataDir: DATA_DIR, seed, wait: true, signal: interrupt.signal })))
   if (skipped.length) log(`seed: left out ${skipped.join(', ')}: the mocks run only with ./dev mock`)
   const refused = lanRefusal(DATA_DIR)
   if (refused) log(`--lan and ./dev public are refused for now: ${refused}`)
@@ -573,12 +595,57 @@ function readSeed(cmd, { needUsers = true } = {}) {
   return { sql, users, key }
 }
 
-// Runs moss on DATA_DIR on `port` until it answers /healthz. Never 8080: a moss of another session may hold it.
-async function startResetMoss(svc, port, cmd, env = {}) {
+// Runs moss on DATA_DIR for `run(port)`, and stops it again whatever happens. A port of its own, never 8080: a moss of
+// another session may hold that.
+async function withMoss(svc, cmd, env, run) {
+  interrupt.signal.throwIfAborted()
+  const port = await freePort()
   svc.env = { KOWNIP_SERVER_DATA_DIR: DATA_DIR, KOWNIP_SERVER_HTTP_ADDR: `127.0.0.1:${port}`, KOWNIP_MEDIA_DIR: MEDIA_DIR, ...env }
   svc.ready = { http: `http://127.0.0.1:${port}/healthz` }
-  startChild(svc)
-  if (!(await waitReady(svc))) throw new Error(`${cmd}: moss did not answer on 127.0.0.1:${port}`)
+  try {
+    startChild(svc)
+    if (!(await waitReady(svc))) throw new Error(`${cmd}: moss did not answer on 127.0.0.1:${port}`)
+    await run(port)
+  } finally {
+    await stopChild(svc, SEED_GRACE_MS)
+    if (!svc.exited) throw new Error(`${cmd}: moss (pid ${svc.child.pid}) does not stop and still runs on ${DATA_DIR}`)
+  }
+  interrupt.signal.throwIfAborted()
+}
+// moss closes its database and its Usenet connections when it stops.
+const SEED_GRACE_MS = 30000
+
+class Interrupted extends Error {
+  constructor(signal, code) {
+    super(`stopped by ${signal}`)
+    this.code = code
+  }
+}
+
+// What a seed that ends early leaves in DATA_DIR, for the user; null while nothing was changed.
+let leftBehind = null
+
+// Runs ./dev seed or reset. A signal ends a download or a build at once and the seeding before its next step; the work
+// unwinds from there, which stops moss (withMoss), and then this exits with 128 + the signal's number. More signals
+// change nothing: moss gets its time, and is killed after it.
+async function seedCommand(name, run) {
+  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+    process.on(signal, () => {
+      if (interrupt.signal.aborted) return log(`still stopping (moss gets ${SEED_GRACE_MS / 1000} s)…`)
+      log(`${signal}: stopping…`)
+      interrupt.abort(new Interrupted(signal, code))
+      for (const svc of live) if (!svc.oneShot) stopChild(svc, SEED_GRACE_MS)
+      // A call that moss never answers must not hold this up: then moss is stopped under it.
+      setTimeout(() => { for (const svc of live) stopChild(svc, SEED_GRACE_MS) }, SEED_GRACE_MS).unref()
+    })
+  }
+  try { await run() } catch (e) {
+    const { aborted, reason } = interrupt.signal
+    if (aborted) log(`${name} ${reason.message}`)
+    else console.error(e)
+    log(leftBehind ?? `nothing was changed in ${DATA_DIR}`)
+    process.exit(aborted ? reason.code : 1)
+  }
 }
 
 // Makes the seed users through moss's API, so moss hashes the passwords and checks its own rules. The setup call
@@ -592,6 +659,7 @@ async function makeUsers(port, seed, cmd) {
       method,
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(body),
+      signal: interrupt.signal,
     })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(`${cmd}: ${method} /api/v1${path} answered ${res.status} ${json.code ?? json.error?.code ?? ''}`.trim())
@@ -612,7 +680,7 @@ async function makeUsers(port, seed, cmd) {
 
 function buildMossForSeed(cmd) {
   if (spawnSync('cargo', ['--version']).status !== 0) throw new Error(`${cmd}: cargo is not installed or not on PATH`)
-  const svc = { name: 'moss', pkg: 'moss', binName: 'moss', exited: true }
+  const svc = { name: 'moss', pkg: 'moss', binName: 'moss', exited: true, oneShot: true }
   return cargoBuild(svc).then((ok) => {
     if (!ok) return null
     svc.cmd = svc.bin
@@ -622,15 +690,8 @@ function buildMossForSeed(cmd) {
 }
 
 async function initSchemaAndUsers(svc, seed, cmd) {
-  const port = await freePort()
   let made
-  try {
-    await startResetMoss(svc, port, cmd)
-    made = await makeUsers(port, seed.users, cmd)
-  } finally {
-    await stopChild(svc, 30000)
-  }
-  if (!svc.exited) throw new Error(`${cmd}: moss did not stop`)
+  await withMoss(svc, cmd, {}, async (port) => { made = await makeUsers(port, seed.users, cmd) })
   log(`users made: ${made.join(', ')}`)
 }
 
@@ -701,6 +762,7 @@ async function legacySeed() {
     svc = await buildMossForSeed('seed')
     if (!svc) throw new Error('seed: moss build failed; nothing was changed')
   }
+  leftBehind = needsInit ? `${DATA_DIR} may have only some of the seed's users; ./dev reset makes it anew` : `the rows of seed.sql are in ${DATA_DIR} all together or not at all`
   mkdirSync(DATA_DIR, { recursive: true })
   syncSecretKey(seed, 'seed', hasDb ? dbPath : null)
   if (needsInit) await initSchemaAndUsers(svc, seed, 'seed')
@@ -868,7 +930,7 @@ async function shutdown(code = 0) {
   log('stopping…')
   rl?.close()
   for (const svc of services.values()) svc.watcher?.close()
-  await Promise.all([...services.values()].map((svc) => stopChild(svc)))
+  await Promise.all([...live].map((svc) => stopChild(svc)))
   removeAllThrowaways()
   process.exit(code)
 }
@@ -885,8 +947,8 @@ async function main() {
   if (flags.sql && name !== 'seed-export') throw new Error('--sql is only for ./dev seed-export')
   if (!preset && flags.help) return usage()
   if (name === 'seed-export') return seedExport(flags)
-  if (name === 'seed') return runSeed(flags)
-  if (name === 'reset') return reset(flags)
+  if (name === 'seed') return seedCommand(name, () => runSeed(flags))
+  if (name === 'reset') return seedCommand(name, () => reset(flags))
 
   if (flags.help) return usage(name)
   if (flags.lan && preset.backend !== 'moss') throw new Error('--lan needs a preset that runs moss')

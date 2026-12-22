@@ -102,6 +102,57 @@ describe('stopping a preset', () => {
   })
 })
 
+describe('./dev seed ended by a signal', () => {
+  const EXITS = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }
+
+  for (const [signal, code] of Object.entries(EXITS)) {
+    test(`${signal}: moss is stopped in its own time, also after a second one, and the next seed goes on`, async (t) => {
+      const box = sandbox(t)
+      const seed = box.run(['seed'], { FAKE_MOSS_STOP_MS: '700', FAKE_MOSS_SLOW_MS: '60' })
+      await seed.shows('server listening')
+      await sleep(300)
+      seed.child.kill(signal)
+      await sleep(200)
+      seed.child.kill(signal)
+      assert.equal(await seed.done, code, seed.out)
+      assert.ok(fs.existsSync(path.join(box.data, 'fake-moss.stopped')), 'moss was killed')
+      assert.deepEqual(processesIn(box.dir), [])
+      assert.match(seed.out, /keeps what was seeded before this; .\/dev seed goes on from there/)
+
+      const next = box.run(['seed'])
+      assert.equal(await next.done, 0, next.out)
+      const { users, libraries } = JSON.parse(fs.readFileSync(path.join(box.data, 'fake-moss.json')))
+      assert.deepEqual([users.map((u) => u.username), libraries.map((l) => l.name)], [['admin', 'power', 'family', 'guest'], ['Films']])
+      assert.doesNotMatch(next.out, /was not made by a seed/) // each user it made is remembered, for the --lan guard
+    })
+  }
+
+  test('a build is stopped with its own children, and nothing is changed', async (t) => {
+    const box = sandbox(t)
+    const seed = box.run(['seed'], { BUILD_S: '60' })
+    const rustc = path.join(box.dir, 'rustc.pid')
+    while (!fs.existsSync(rustc)) await sleep(20)
+    const pids = ['cargo.pid', 'rustc.pid'].map((f) => Number(fs.readFileSync(path.join(box.dir, f))))
+    seed.child.kill('SIGTERM')
+    assert.equal(await seed.done, 143, seed.out)
+    for (const pid of pids) assert.throws(() => process.kill(pid, 0), /ESRCH/)
+    assert.match(seed.out, /nothing was changed/)
+    assert.ok(!fs.existsSync(box.data))
+  })
+
+  test('a terminal that is gone does not end it before moss', async (t) => {
+    const box = sandbox(t)
+    const seed = box.run(['seed'], { FAKE_MOSS_STOP_MS: '300', FAKE_MOSS_SLOW_MS: '60' })
+    await seed.shows('server listening')
+    seed.child.stdout.destroy()
+    seed.child.stderr.destroy()
+    seed.child.kill('SIGHUP')
+    assert.equal(await seed.done, 129)
+    assert.ok(fs.existsSync(path.join(box.data, 'fake-moss.stopped')))
+    assert.deepEqual(processesIn(box.dir), [])
+  })
+})
+
 describe('./dev offline', () => {
   test('has the fake TMDB only: no indexer, no download client and no acquisition over the real library folders', async (t) => {
     const box = sandbox(t)

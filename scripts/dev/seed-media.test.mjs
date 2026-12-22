@@ -25,7 +25,7 @@ const quiet = { log: () => {}, progress: () => Object.assign(() => {}, { end() {
 
 // ---------------------------------------------------------------------------------------------------------------
 // A local mirror server: /good/<file> serves the real bytes (with Range), /bad/<file> the same size of wrong bytes,
-// /fail/<file> 500, anything else 404. Every request is recorded.
+// /fail/<file> 500, /stuck/<file> half of it, anything else 404. Every request is recorded.
 
 const FILE = 'film.bin'
 const BYTES = randomBytes(256 * 1024)
@@ -39,6 +39,11 @@ before(async () => {
       const body = server.files.get(file)
       res.writeHead(200, { 'content-length': body.length })
       res.end(body)
+      return
+    }
+    if (kind === 'stuck') { // half of it, and then nothing
+      res.writeHead(200, { 'content-length': BYTES.length })
+      res.write(BYTES.subarray(0, BYTES.length / 2))
       return
     }
     if (file !== FILE || !['good', 'bad', 'fail'].includes(kind)) { res.writeHead(404); res.end(); return }
@@ -58,7 +63,7 @@ before(async () => {
   await new Promise((resolve) => server.http.listen(0, '127.0.0.1', resolve))
   server.base = `http://127.0.0.1:${server.http.address().port}`
 })
-after(() => server.http.close())
+after(() => { server.http.close(); server.http.closeAllConnections() })
 
 const manifest = (...mirrors) => ({
   mirrors: mirrors.map((m) => `${server.base}/${m}/{file}`),
@@ -132,6 +137,21 @@ describe('downloads', () => {
       return true
     })
     assert.deepEqual(fs.readdirSync(path.join(cache, 'download')), [])
+  })
+
+  test('an aborted download ends at once, tries no other mirror, and the next run goes on from what it has', async (t) => {
+    const cache = tmp(t)
+    const stop = new AbortController()
+    server.requests = []
+    const partial = path.join(cache, 'download', `${FILE}.partial`)
+    const running = run(cache, manifest('stuck', 'good'), { signal: stop.signal })
+    while (!fs.existsSync(partial) || fs.statSync(partial).size === 0) await new Promise((r) => setTimeout(r, 5))
+    stop.abort(new Error('stopped'))
+    await assert.rejects(running, /^Error: stopped$/)
+    assert.deepEqual(server.requests.map((r) => r.url), [`/stuck/${FILE}`])
+    assert.ok(!fs.existsSync(path.join(cache, '.lock')))
+    await run(cache, manifest('good'))
+    assert.match(server.requests.at(-1).range, /^bytes=[1-9]\d*-$/)
   })
 
   test('a server that sends the wrong size is refused before the body is read', async (t) => {
