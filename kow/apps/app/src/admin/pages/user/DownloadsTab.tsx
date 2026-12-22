@@ -99,7 +99,7 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
       sortValue: (r) => r.updated_at,
     },
     {
-      id: 'actions', header: 'Actions', headerHidden: true, hideable: false, resizable: false, defaultWidth: 220,
+      id: 'actions', header: 'Actions', headerHidden: true, hideable: false, resizable: false, defaultWidth: 270,
       render: (r) => <span className="usr-request-links"><RequestLinks r={r} /></span>,
     },
   ], [])

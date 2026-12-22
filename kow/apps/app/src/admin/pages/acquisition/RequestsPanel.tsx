@@ -52,15 +52,16 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
       id: 'actions',
       header: 'Actions',
       headerHidden: true,
-      defaultWidth: 260,
+      defaultWidth: 340,
       resizable: false,
+      cellClassName: 'acq-act',
       render: (r) => (
         <span className="acq-row-actions">
-          {r.state === 'pending' && <button type="button" className="btn text" onClick={() => actions.approve(r)}>Approve</button>}
-          {r.state === 'pending' && <button type="button" className="btn text" onClick={() => actions.decline(r)}>Decline</button>}
-          {r.state === 'wanted' && <button type="button" className="btn text" onClick={() => actions.search(r)}>Search now</button>}
+          {r.state === 'pending' && <button type="button" className="btn sm primary" onClick={() => actions.approve(r)}>Approve</button>}
+          {r.state === 'pending' && <button type="button" className="btn sm" onClick={() => actions.decline(r)}>Decline</button>}
+          {r.state === 'wanted' && <button type="button" className="btn sm" onClick={() => actions.search(r)}>Search now</button>}
           {!waiting && (r.state === 'pending' || r.state === 'wanted' || r.state === 'grabbed') && (
-            <button type="button" className="btn text" onClick={() => setCancelling(r)}>Cancel</button>
+            <button type="button" className="btn sm" onClick={() => setCancelling(r)}>Cancel</button>
           )}
           <RequestLinks r={r} />
         </span>
