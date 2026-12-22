@@ -65,14 +65,50 @@ export function lanRefusal(dataDir) {
   return `${dataDir} has users whose password is public (seed/base/users.toml): ${users.join(', ')}. Give them other passwords or disable them in the app, or set passwords in an extra seed layer (seed/README.md)`
 }
 
+function system(command, ...args) {
+  const r = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 16 << 20, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } })
+  if (r.error) throw new Error(`${command} does not run (${r.error.code})`)
+  return r.stdout.split('\n')
+}
+const lsof = (...args) => system('lsof', '-nP', ...args)
+
+// The processes that have the database of `dataDir` open.
+export function mossPids(dataDir) {
+  const file = path.join(dataDir, 'moss.db')
+  if (!fs.existsSync(file)) return []
+  return lsof('-t', file).filter(Boolean).map(Number).filter((pid) => pid !== process.pid)
+}
+
+// The ports that process `pid` forwards the API to, from the KOW_API_TARGET it was started with: kow's dev server and
+// `vite preview` have no other setting for it. Null when it cannot be read or has none.
+function forwardPorts(pid) {
+  // The arguments and the environment. Only this one variable of it is kept.
+  const targets = [...system('ps', 'eww', '-o', 'command=', '-p', String(pid)).join(' ').matchAll(/(?:^|\s)KOW_API_TARGET=(\S+)/g)].map((m) => m[1])
+  if (targets.length === 0 || !targets.every((t) => URL.canParse(t))) return null
+  return targets.map((t) => new URL(t)).map((u) => Number(u.port || (u.protocol === 'https:' ? 443 : 80)))
+}
+
+// What listens on one of `ports` beyond loopback and forwards to one of `targets`, or to where cannot be told:
+// [{ port, pid, unknown }].
+export function lanForwarders(ports, targets) {
+  const found = []
+  for (const port of new Set(ports)) {
+    let pid = null
+    const seen = new Set()
+    for (const line of lsof(`-iTCP:${port}`, '-sTCP:LISTEN', '-Fpn')) {
+      if (line.startsWith('p')) pid = Number(line.slice(1))
+      if (!line.startsWith('n') || /^n(127\.[\d.]+|\[::1\]):/.test(line) || seen.has(pid)) continue
+      seen.add(pid)
+      const to = forwardPorts(pid)
+      if (to === null || to.some((p) => targets.includes(p))) found.push({ port, pid, unknown: to === null })
+    }
+  }
+  return found
+}
+
 // The data folder of each process that listens on `port`: where the moss.db is that it holds open. Asks the system, not
 // the settings of this shell: any ./dev preset may run there, on any folder. Throws when it cannot tell.
 export function mossDataDirs(port) {
-  const lsof = (...args) => {
-    const r = spawnSync('lsof', ['-nP', ...args], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'en_US.UTF-8' } })
-    if (r.error) throw new Error(`lsof does not run (${r.error.code})`)
-    return r.stdout.split('\n')
-  }
   const pids = lsof(`-iTCP:${port}`, '-sTCP:LISTEN', '-Fp').filter((l) => l.startsWith('p')).map((l) => l.slice(1))
   if (pids.length === 0) throw new Error('nothing listens there')
   return [...new Set(pids.flatMap((pid) => {

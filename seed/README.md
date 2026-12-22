@@ -77,8 +77,13 @@ How rows are changed:
 The base users' passwords are in `seed/base/users.toml` for everyone to read. While a data folder has one, `--lan`,
 `./dev public` and `scripts/dev/phone-preview.sh` are refused, and kow listens on 127.0.0.1. `phone-preview.sh` and
 `./dev kow` forward to a moss they did not start: they look up the data folder of the one that listens on the port, and
-when they cannot tell, they refuse or stay on 127.0.0.1. They look when they start, so stop them before you start another
-moss on that port.
+when they cannot tell, they refuse or stay on 127.0.0.1.
+
+The other way round, `./dev` does not start a moss with public passwords (`./dev mock`, or any preset on such a folder or
+a copy of it) while a phone preview or a kow already forwards the network to its port. It looks at what listens beyond
+127.0.0.1 on :4174 and on this instance's own preview and kow ports, and at the `KOW_API_TARGET` of that process; when that
+cannot be read, it refuses too. The message names the port and what to stop, or the port offset to use. `./dev seed` and
+`./dev reset` are refused while any process has the folder's `moss.db` open, so a moss that runs never gets these users.
 
 To open a folder up, change the passwords or disable the users in the app, or replace or `drop` them in the extra layer
 before the folder is seeded.

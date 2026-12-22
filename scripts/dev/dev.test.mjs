@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +14,9 @@ import { fileURLToPath } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEV = path.resolve(HERE, '..', '..', 'dev')
 const HOST = os.hostname().split('.')[0]
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// An extra layer without any user of the base one.
+const OWN = { 'seed.toml': `name = "test"\nhosts = ["${HOST}"]\ndrop = ["user:admin", "user:power", "user:family", "user:kids", "user:guest", "library:Sample films", "library:Sample shows"]\n`, 'users.toml': '[[user]]\nusername = "owner"\nkind = "admin"\npassword_file = "p"\n', p: 'a-scratch-password' }
 
 const PROGRAMS = {
   // `cargo build` takes BUILD_S seconds, in a grandchild as rustc is one.
@@ -56,7 +59,7 @@ function sandbox(t) {
   write(path.join(layer, 'seed.toml'), `name = "test"\nhosts = ["${HOST}"]\ndrop = ["user:kids", "library:Sample films", "library:Sample shows"]\n`)
   write(path.join(layer, 'libraries.toml'), `[[library]]\nname = "Films"\nkind = "movies"\nroot = "${dir}/films"\n`)
   const offset = 20000 + Math.floor(Math.random() * 10000)
-  const box = { dir, layer, data: path.join(dir, 'ws', 'data'), mossPort: 8080 + offset }
+  const box = { dir, layer, data: path.join(dir, 'ws', 'data'), offset, mossPort: 8080 + offset, previewPort: 4174 + offset, kowPort: 5174 + offset }
   const env = {
     ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, TMPDIR: path.join(dir, 'tmp'), KOW_DIR: path.join(dir, 'kow'),
     DEV_DATA_DIR: box.data, KOWNIP_SEED_DIR: layer, KOWNIP_SEED_MEDIA_CACHE: path.join(dir, 'cache'), KOWNIP_DEV_PORT_OFFSET: String(offset),
@@ -76,6 +79,15 @@ function sandbox(t) {
       assert.fail(`no "${text}" in:\n${run.out}`)
     }
     return run
+  }
+  // A stand-in for a preview or a kow of another checkout: listens on `host`:`port` and forwards to `target`.
+  box.forwarder = async (port, host, target) => {
+    const { KOW_API_TARGET: _, ...rest } = process.env
+    const child = spawn(process.execPath, ['-e', `require('node:net').createServer().listen(${port}, '${host}', () => console.log('up'))`],
+      { env: { ...rest, ...(target ? { KOW_API_TARGET: `http://127.0.0.1:${target}` } : {}) }, stdio: ['ignore', 'pipe', 'inherit'] })
+    children.push(child)
+    await new Promise((r) => child.stdout.once('data', r))
+    return child
   }
   t.after(async () => {
     for (const c of children) if (c.exitCode === null && c.signalCode === null) { c.kill('SIGTERM'); await new Promise((r) => c.on('close', r)) }
@@ -238,8 +250,6 @@ describe('a seed that cannot go through', () => {
 })
 
 describe('./dev kow', () => {
-  const OWN = { 'seed.toml': `name = "test"\nhosts = ["${HOST}"]\ndrop = ["user:admin", "user:power", "user:family", "user:kids", "user:guest", "library:Sample films", "library:Sample shows"]\n`, 'users.toml': '[[user]]\nusername = "owner"\nkind = "admin"\npassword_file = "p"\n', p: 'a-scratch-password' }
-
   // Another folder than the one of the moss: what DEV_DATA_DIR says here is not what runs there.
   for (const [name, layer, lan, why] of [
     ['a moss with public passwords', {}, false, /127\.0\.0\.1 only: .*password is public/],
@@ -262,6 +272,78 @@ describe('./dev kow', () => {
       else assert.doesNotMatch(kow.out, /127\.0\.0\.1 only/)
     })
   }
+})
+
+describe('a moss with public passwords, and something that forwards the network to its port', () => {
+  // A preset that is not refused runs on: that must fail the test, not hang it.
+  const ends = (run) => Promise.race([run.done, sleep(15000, 'still runs', { ref: false })])
+  const refused = async (box, run, ...texts) => {
+    assert.equal(await ends(run), 1, run.out)
+    for (const text of texts) assert.ok(run.out.includes(text), `no "${text}" in:\n${run.out}`)
+    assert.ok(!fs.existsSync(path.join(box.dir, 'cargo.pid')), 'built something')
+    assert.deepEqual(fs.readdirSync(path.join(box.dir, 'tmp')), [])
+  }
+  const seeded = async (t, layer = {}) => {
+    const box = sandbox(t)
+    for (const [f, text] of Object.entries(layer)) write(path.join(box.layer, f), text)
+    const seed = box.run(['seed'])
+    assert.equal(await seed.done, 0, seed.out)
+    fs.rmSync(path.join(box.dir, 'cargo.pid'))
+    return box
+  }
+
+  test('./dev mock is refused while a preview or a kow on the LAN forwards to it', async (t) => {
+    const box = sandbox(t)
+    for (const port of [box.previewPort, box.kowPort]) {
+      const other = await box.forwarder(port, '0.0.0.0', box.mossPort)
+      await refused(box, box.run(['mock', '--no-watch']), `process ${other.pid} listens on :${port} for the network and forwards to :${box.mossPort}`, `KOWNIP_DEV_PORT_OFFSET=${box.offset + 1000}`, 'public passwords')
+      other.kill()
+      await new Promise((r) => other.once('close', r))
+    }
+    const unknown = await box.forwarder(box.previewPort, '0.0.0.0', null)
+    await refused(box, box.run(['mock', '--no-watch']), `process ${unknown.pid} listens on :${box.previewPort} for the network and it cannot be told`)
+  })
+
+  test('so is every preset on a folder with such users, or on a copy of it', async (t) => {
+    const box = await seeded(t)
+    await box.forwarder(box.previewPort, '0.0.0.0', box.mossPort)
+    for (const preset of ['default', 'moss', 'slow', 'clean', 'offline']) await refused(box, box.run([preset, '--no-watch']), `forwards to :${box.mossPort}`, 'password is public')
+  })
+
+  for (const [name, args, layer, host, target] of [
+    ['on 127.0.0.1 only', ['moss'], {}, '127.0.0.1', (box) => box.mossPort],
+    ['to the moss of another offset', ['moss'], {}, '0.0.0.0', () => 8080],
+    ['but the folder has no public passwords', ['moss'], OWN, '0.0.0.0', (box) => box.mossPort],
+    ['but the folder is empty', ['ephemeral'], {}, '0.0.0.0', (box) => box.mossPort],
+  ]) {
+    test(`moss starts when it forwards ${name}`, async (t) => {
+      const box = await seeded(t, layer)
+      await box.forwarder(box.previewPort, host, target(box))
+      await box.run([...args, '--no-watch']).shows('moss ready')
+    })
+  }
+
+  test('a preview that came during the build is seen before moss starts', async (t) => {
+    const box = await seeded(t)
+    const dev = box.run(['moss', '--no-watch'], { BUILD_S: '2' })
+    await dev.shows('building moss')
+    await box.forwarder(box.previewPort, '0.0.0.0', box.mossPort)
+    assert.equal(await ends(dev), 1, dev.out)
+    assert.match(dev.out, /moss is not started: .*forwards to/)
+    assert.doesNotMatch(dev.out, /server listening/)
+  })
+
+  test('./dev seed and reset are refused on the folder of a moss that runs, on any port, and so is a second moss', async (t) => {
+    const box = await seeded(t, OWN)
+    const dev = box.run(['moss', '--no-watch'])
+    await dev.shows('moss ready')
+    fs.rmSync(path.join(box.dir, 'cargo.pid'))
+    const before = fs.readFileSync(path.join(box.data, 'dev-seed-state.json'), 'utf8')
+    const offset = { KOWNIP_DEV_PORT_OFFSET: String(box.offset + 1) }
+    for (const args of [['seed', '--layers', 'base'], ['reset', '--layers', 'base'], ['moss', '--no-watch']]) await refused(box, box.run(args, offset), 'moss.db open; stop that moss first')
+    assert.equal(fs.readFileSync(path.join(box.data, 'dev-seed-state.json'), 'utf8'), before)
+    assert.equal(dev.child.exitCode, null)
+  })
 })
 
 describe('./dev offline', () => {
