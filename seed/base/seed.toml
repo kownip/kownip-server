@@ -1,0 +1,2 @@
+# The base layer: the same on every machine, nothing secret. See ../README.md.
+name = "base"
