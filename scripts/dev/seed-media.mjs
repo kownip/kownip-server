@@ -561,7 +561,19 @@ async function rebuildClip(item, ctx) {
 // ---------------------------------------------------------------------------------------------------------------
 // The library tree
 
-const sourcePath = (cache, from) => path.join(cache, from.kind, from.file)
+export const sourcePath = (cache, from) => path.join(cache, from.kind, from.file)
+
+// Hard-links `src` to `dst`, or copies it where links fail (another disk).
+async function linkOrCopy(src, dst) {
+  try {
+    await fsp.link(src, dst)
+    return 'linked'
+  } catch (e) {
+    if (!['EXDEV', 'EPERM', 'ENOTSUP', 'EMLINK', 'EACCES'].includes(e.code)) throw e
+    await fsp.copyFile(src, dst)
+    return 'copied'
+  }
+}
 
 // Makes <cache>/library hold exactly `links`: hard links to the cache (copies where a link fails), nothing else.
 async function syncLibrary(cache, links, log) {
@@ -576,13 +588,7 @@ async function syncLibrary(cache, links, log) {
     if (b && b.isFile() && ((a.dev === b.dev && a.ino === b.ino) || (b.nlink === 1 && b.size === a.size && b.mtimeMs >= a.mtimeMs))) continue
     if (b) await fsp.rm(dst, { recursive: true, force: true })
     await fsp.mkdir(path.dirname(dst), { recursive: true })
-    try {
-      await fsp.link(src, dst)
-    } catch (e) {
-      if (!['EXDEV', 'EPERM', 'ENOTSUP', 'EMLINK', 'EACCES'].includes(e.code)) throw e
-      await fsp.copyFile(src, dst)
-      copied++
-    }
+    if ((await linkOrCopy(src, dst)) === 'copied') copied++
   }
   // Anything else under the library (a film of another set, an old name) goes.
   const sweep = async (dir) => {
@@ -600,6 +606,22 @@ async function syncLibrary(cache, links, log) {
   const movies = links.filter((l) => l.rel.startsWith('Movies/')).length
   log(`library ${root}  (${movies} movie files, ${links.length - movies} show files${copied ? `, ${copied} copied: hard links failed` : ''})`)
   return root
+}
+
+// Links the set's library tree into `dest`, a tree of one dev instance: moss imports, renames and deletes there, and
+// <cache>/library is swept on every fetch and shared by every worktree. `have` lists what an earlier call linked; it
+// is not linked again, so a file the instance renamed or deleted stays so. Returns the paths it added.
+export async function linkInstance({ manifest = loadManifest(), catalogue = loadCatalogue(), set = 'lite', cache, dest, have = [] }) {
+  const had = new Set(have)
+  const added = []
+  for (const l of plan(manifest, catalogue, set).links) {
+    if (had.has(l.rel)) continue
+    const dst = path.join(dest, ...l.rel.split('/'))
+    await fsp.mkdir(path.dirname(dst), { recursive: true })
+    if (!fs.existsSync(dst)) await linkOrCopy(sourcePath(cache, l.from), dst)
+    added.push(l.rel)
+  }
+  return added
 }
 
 // ---------------------------------------------------------------------------------------------------------------

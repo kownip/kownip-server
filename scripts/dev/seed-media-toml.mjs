@@ -1,7 +1,7 @@
 // A TOML reader for the subset seed/base/*.toml uses, so the seed scripts need no npm package: comments, bare and
 // quoted keys (dotted too), [table] and [[array of tables]] headers, basic and literal strings, integers, floats,
 // booleans, arrays (over several lines, trailing comma allowed) and inline tables. Dates and multi-line strings are
-// refused with an error, not guessed. Errors name the line.
+// refused with an error, not guessed. Errors name the line, never a value: seed layers may hold a password.
 
 export function parseToml(text) {
   const root = {}
@@ -25,7 +25,7 @@ export function parseToml(text) {
   const endOfLine = () => {
     skipSpace(); skipComment()
     if (peek() === '\r') pos++
-    if (pos < text.length && peek() !== '\n') fail(`unexpected ${JSON.stringify(peek())}`)
+    if (pos < text.length && peek() !== '\n') fail('unexpected text after the value')
     pos++
   }
 
@@ -63,7 +63,7 @@ export function parseToml(text) {
         const hex = text.slice(pos, pos + n)
         if (!/^[0-9A-Fa-f]+$/.test(hex) || hex.length !== n) fail('bad unicode escape')
         out += String.fromCodePoint(parseInt(hex, 16)); pos += n
-      } else fail(`bad escape \\${e}`)
+      } else fail('bad escape')
     }
   }
 
@@ -121,11 +121,11 @@ export function parseToml(text) {
     if (/^\d{4}-\d{2}-\d{2}/.test(word)) fail('dates are not supported')
     if (/^[+-]?(0|[1-9](_?\d)*)$/.test(word)) {
       const n = Number(word.replace(/_/g, ''))
-      if (!Number.isSafeInteger(n)) fail(`integer ${word} is too large`)
+      if (!Number.isSafeInteger(n)) fail('integer is too large')
       return n
     }
     if (/^[+-]?(0|[1-9](_?\d)*)(\.\d(_?\d)*)?([eE][+-]?\d(_?\d)*)?$/.test(word)) return Number(word.replace(/_/g, ''))
-    fail(`unsupported value ${word}`)
+    fail('unsupported value (a string needs quotes)')
   }
 
   // Sets a dotted key below `target`, refusing a key given twice.
