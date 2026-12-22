@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckIcon, DotsIcon, Drawer, Menu, ErrorPanel, SlidersIcon, Select, SkeletonBar, Surface, getConfig, imageWidthFor, posterSrc, scrollBehavior, useAcquisition, type MenuEntry, type components } from '@kow/shared'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CheckIcon, DotsIcon, Drawer, Menu, ErrorPanel, SlidersIcon, Select, SkeletonBar, Surface, getConfig, imageWidthFor, posterSrc, scrollBehavior, useAcquisition, useDebounced, type MenuEntry, type components } from '@kow/shared'
 import { AppShell } from '../AppShell'
 import { SIZE_SCALE, cardCssWidth, useCardSize, useWindowCardScale } from '../cardSize'
 import { allTitlesQuery, libraryCollectionsQuery, libraryGenresQuery, type TitleSort } from '../queries/libraries'
@@ -96,7 +96,7 @@ function SheetChoices({ label, items }: { label: string; items: MenuEntry[] }) {
   )
 }
 
-/** Every title of the library, sorted and narrowed by genre or collection, a page at a time. */
+/** The titles of the library, sorted and narrowed by genre, collection or a search, a page at a time. */
 function Titles({ lib, collections, params, setParams }: { lib: Library; collections: Collection[]; params: URLSearchParams; setParams: (next: URLSearchParams) => void }) {
   const options = sortsFor(lib.kind)
   const sort = options.find((s) => s.id === params.get('sort'))?.id ?? 'title'
@@ -108,13 +108,17 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
   const size = useCardSize()
   const posterWidth = cardCssWidth(size, false, phone, useWindowCardScale())
   const requested = useAcquisition()
-  const query = useInfiniteQuery(allTitlesQuery({ id: lib.id, sort, genre, collection, requested }))
+  // moss searches the whole library, not only the pages that are loaded. An empty box asks for every title at once.
+  const wanted = find.trim()
+  const settled = useDebounced(wanted)
+  const search = wanted && settled
+  const query = useInfiniteQuery({ ...allTitlesQuery({ id: lib.id, sort, genre, collection, requested, find: search }), placeholderData: keepPreviousData })
+  // What is on screen answers an earlier search, sort or filter.
+  const stale = wanted !== search || query.isPlaceholderData
   const loaded = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
   // moss has no list of a library's genres, so the menu offers those on the first page of its titles.
   const seen = useQuery(libraryGenresQuery(lib.id, requested))
   const genres = useMemo(() => [...new Set((seen.data?.items ?? []).flatMap((t) => t.genres))].sort(), [seen.data])
-  const needle = find.trim().toLowerCase()
-  const shown = needle ? loaded.filter((t) => t.title.toLowerCase().includes(needle)) : loaded
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
@@ -124,7 +128,7 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
   const sorts: MenuEntry[] = options.map((s) => ({ label: s.label, checked: s.id === sort, onSelect: () => set('sort', s.id === 'title' ? '' : s.id) }))
   const genreItems: MenuEntry[] = [{ label: 'All genres', checked: !genre, onSelect: () => set('genre', '') }, ...genres.map((g) => ({ label: g, checked: g === genre, onSelect: () => set('genre', g) }))]
   const collectionItems: MenuEntry[] = [{ label: 'All', checked: !collection, onSelect: () => set('collection', '') }, ...collections.map((c) => ({ label: c.name, checked: c.id === collection, onSelect: () => set('collection', c.id) }))]
-  const letters = new Set(shown.map((t) => letterOf(t.title)))
+  const letters = new Set(loaded.map((t) => letterOf(t.title)))
   const jump = (letter: string) => document.querySelector(`.lp-grid [data-letter="${letter}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
   const sortLabel = options.find((s) => s.id === sort)!.label
   const filtered = [genre, collections.find((c) => c.id === collection)?.name].filter(Boolean).join(' · ')
@@ -141,7 +145,7 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
         <Select name="Genre" value={genre || 'All genres'} items={genreItems} navigateOnArrows />
         {collections.length > 0 && <Select name="Collection" value={collections.find((c) => c.id === collection)?.name ?? 'All'} items={collectionItems} navigateOnArrows />}
         <span className="lp-grow" />
-        <label className="lp-find"><span className="sr">Find in {lib.name}</span><input type="search" placeholder={`Find in ${lib.name}`} value={find} onChange={(e) => setFind(e.target.value)} /></label>
+        <label className="lp-find"><span className="sr">Find in {lib.name}</span><input type="search" maxLength={200} placeholder={`Find in ${lib.name}`} value={find} onChange={(e) => setFind(e.target.value)} /></label>
         <Select name="Sort by" value={sortLabel} items={sorts} navigateOnArrows />
       </div>}
       {sheet && (
@@ -153,11 +157,11 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
         </Drawer>
       )}
       {query.isError ? <ErrorPanel error={query.error} title="Couldn't load this library's titles" onRetry={() => void query.refetch()} />
-        : query.isPending ? <Surface className="lp-skeleton" aria-hidden="true">{[70, 55, 62, 48].map((w) => <SkeletonBar key={w} width={`${w}%`} />)}</Surface>
-        : shown.length === 0 ? <p className="lp-note">No titles match.</p>
+        : query.isPending || (stale && loaded.length === 0) ? <Surface className="lp-skeleton" aria-hidden="true">{[70, 55, 62, 48].map((w) => <SkeletonBar key={w} width={`${w}%`} />)}</Surface>
+        : loaded.length === 0 ? <p className="lp-note">No titles match.</p>
         : (
-          <div className="lp-layout" data-rail-entry>
-            <div className="lp-grid" style={{ '--cs': SIZE_SCALE[size] } as CSSProperties}>{shown.map((t) => <TitleCard key={t.id} t={t} width={posterWidth} />)}</div>
+          <div className="lp-layout" data-rail-entry aria-busy={stale || undefined}>
+            <div className="lp-grid" style={{ '--cs': SIZE_SCALE[size] } as CSSProperties}>{loaded.map((t) => <TitleCard key={t.id} t={t} width={posterWidth} />)}</div>
             {sort === 'title' && !phone && (
               <div className="lp-az" role="group" aria-label="Jump to letter">
                 {['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => <button key={c} type="button" disabled={!letters.has(c)} aria-label={`Jump to ${c}`} onClick={() => jump(c)}>{c}</button>)}
@@ -195,7 +199,7 @@ export function LibraryPage() {
           </div>
           {lib && <LibraryActions manage lib={lib} pinned={isPinned(lib.id)} onPin={() => toggle(lib.id)} onInfo={() => setInfo(true)} />}
         </header>
-        {lib && <Titles lib={lib} collections={collections.data?.items ?? []} params={params} setParams={setParams} />}
+        {lib && <Titles key={lib.id} lib={lib} collections={collections.data?.items ?? []} params={params} setParams={setParams} />}
         {info && lib && <LibraryInfo lib={lib} server={server} onClose={() => setInfo(false)} />}
       </div>
     </AppShell>

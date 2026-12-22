@@ -117,7 +117,9 @@ impl Running {
 }
 
 /// The event stream reaches a client over `ws`: its first frame, then a
-/// change.
+/// change. An administrator also hears the job that the server starts itself
+/// (`metadata`, `changes:tmdb`), which may still run: its changes may come
+/// first, or share a frame with ours.
 async fn streams<S: super::app_tests_watch_party_socket::Io>(
     env: &Env,
     ws: &mut WebSocketStream<S>,
@@ -126,10 +128,20 @@ async fn streams<S: super::app_tests_watch_party_socket::Io>(
     env.app
         .db
         .announce(vec![moss_platform::changes::Change::job("j1")]);
-    assert_eq!(
-        recv(ws).await,
-        json!({"t": "change", "kind": "job", "ids": ["j1"]})
-    );
+    let ours = async {
+        loop {
+            let frame = recv(ws).await;
+            let ids = frame["ids"].clone();
+            assert_eq!(frame, json!({"t": "change", "kind": "job", "ids": ids}));
+            let ids: Vec<String> = serde_json::from_value(ids).expect("ids");
+            if ids.iter().any(|id| id == "j1") {
+                break;
+            }
+        }
+    };
+    tokio::time::timeout(LONG, ours)
+        .await
+        .expect("no j1 change");
 }
 
 /// RFC 8441, as for the Watch Party room socket.
