@@ -204,6 +204,11 @@ export function mergeLayers(layers) {
     if (u.libraries === 'all') continue
     for (const l of u.libraries) if (!libraries.has(l.toLowerCase())) throw new Error(`${u.where}: no layer has a library "${l}"`)
   }
+  const roots = new Map()
+  for (const l of seed.libraries) {
+    if (roots.has(l.root)) throw new Error(`${l.where}: the library "${roots.get(l.root)}" already uses ${l.root}`)
+    roots.set(l.root, l.name)
+  }
   // The user who makes the rest: an admin of the last layer that has one.
   const admins = seed.users.filter((u) => u.kind === 'admin').sort((a, b) => b.layer - a.layer)
   if (admins.length === 0) throw new Error(`no seed layer has an admin user (${layers.map((l) => path.join(l.dir, 'users.toml')).join(', ')})`)

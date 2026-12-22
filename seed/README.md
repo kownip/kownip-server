@@ -47,7 +47,22 @@ moves to another address its secret must be named, because moss does not send a 
 
 ## What a seed changes
 
-Everything is read, checked, fetched and built first; a conflict stops it with nothing changed. Then:
+Everything is read, fetched and built first. Then conflicts are looked for before the data folder is written to: a
+missing library root, two libraries at one root, an indexer whose client is not there, an admin who cannot sign in, a
+library with the same name elsewhere, a changed address without its secret. In a folder that has a database, moss runs on
+it for that check, and may migrate the database and do its scheduled jobs; the seed itself has written nothing then.
+
+What the check cannot see is a row that moss refuses when it is sent (a quality it does not know, say):
+
+- **`./dev seed`** stops there and keeps what came before; the next `./dev seed` goes on from there. A `seed.sql` goes in
+  whole or not at all.
+- **`./dev reset`** puts the old folder back as it was and deletes the new one.
+
+Ctrl-C (or TERM, HUP) does the same: the download or build stops, moss is stopped (30 s, then killed), and `./dev` says
+what is in the folder and exits non-zero. If `./dev reset` itself is killed (SIGKILL, power), the old data is in
+`.data-old/<stamp>`.
+
+How rows are changed:
 
 - Rows are found by name. Rows no layer names are left alone, and nothing is deleted.
 - An indexer or client changed in the app goes back to what the layer says; fields the layer does not name are kept.

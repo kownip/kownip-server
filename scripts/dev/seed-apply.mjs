@@ -2,9 +2,9 @@
 // libraries, users and what they may see. moss seals the secrets and hashes the passwords itself, so a schema change
 // does not break a seed.
 //
-// First everything is read and compared; a conflict stops the seed before anything is changed. Rows are found by name
-// and rows no layer names are left alone. A second run changes nothing: <data>/dev-seed-state.json remembers what was
-// sent (seed-state.mjs).
+// First everything is read and compared; a conflict stops the seed before anything is changed (checkSeed does only
+// that part). Rows are found by name and rows no layer names are left alone. A second run changes nothing:
+// <data>/dev-seed-state.json remembers what was sent (seed-state.mjs).
 //
 // An error names the call and moss's error code, never a value that was sent.
 
@@ -82,10 +82,50 @@ const SAME = Symbol('same')
 
 const byName = (rows, field = 'name') => new Map(rows.map((r) => [r[field].toLowerCase(), r]))
 
+const isDirectory = (dir) => !!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()
+const notAFolder = (lib) => new Error(`${lib.where}: ${lib.root} is not a folder`)
+const noClient = (row) => new Error(`${row.where}: there is no download client "${row.client}"`)
+
+// The conflicts of `seed` with a data folder that has no database yet, which can be seen without moss: there every
+// library, client and indexer is new. `isFolder(root)`: whether it will be one when the libraries are made.
+export function checkNewFolder(seed, isFolder) {
+  for (const lib of seed.libraries) if (!isFolder(lib.root)) throw notAFolder(lib)
+  const clients = new Set(seed.clients.map((c) => c.name.toLowerCase()))
+  for (const row of seed.indexers) if (row.client && !clients.has(row.client.toLowerCase())) throw noClient(row)
+}
+
+// Whether applySeed would go through as far as can be told without changing anything: it signs in, reads what moss has
+// and compares. Throws the first conflict. `isFolder` as in checkNewFolder.
+export async function checkSeed(options) {
+  await planSeed(options)
+}
+
 // Applies `seed` (its secrets read, readSecrets) to the moss at `origin` that runs on `dataDir`.
 // `wait`: return after the first scans of the new libraries. An aborted `signal` ends it before the next step.
 // Returns { made, changed, same, notes }.
-export async function applySeed({ origin, dataDir, seed, wait = false, signal }) {
+export async function applySeed({ wait = false, ...options }) {
+  const { moss, steps, scans, result } = await planSeed(options)
+  const { signal } = options
+  for (const s of steps) {
+    signal?.throwIfAborted()
+    let done
+    try { done = await s.run() } catch (e) { throw new Error(`${s.label}: ${e.message}${result.made.length + result.changed.length ? ' (what came before it is seeded)' : ''}`) }
+    if (done === SAME) result.same++
+    else result[s.kind].push(s.label)
+  }
+  for (const { name, id } of wait ? scans : []) {
+    for (;;) {
+      const { state: now } = await moss.get(`/libraries/${id}/scan`)
+      if (!['queued', 'running'].includes(now)) { result.notes.push(`scan of ${name}: ${now}`); break }
+      await new Promise((r) => setTimeout(r, 300))
+    }
+  }
+  return result
+}
+
+// Reads what moss has, throws on a conflict, and returns the steps that change it, in order. It changes nothing itself.
+// The steps add the scans they start to `scans`.
+async function planSeed({ origin, dataDir, seed, signal, isFolder = isDirectory }) {
   const moss = api(origin, signal)
   const state = readState(dataDir)
   const rows = [...seed.clients, ...seed.indexers]
@@ -160,7 +200,7 @@ export async function applySeed({ origin, dataDir, seed, wait = false, signal })
   for (const row of seed.indexers) {
     const cur = current.indexers.get(row.name.toLowerCase())
     const pin = row.client?.toLowerCase()
-    if (pin && !layerClients.has(pin) && !clientIds.has(pin)) throw new Error(`${row.where}: there is no download client "${row.client}"`)
+    if (pin && !layerClients.has(pin) && !clientIds.has(pin)) throw noClient(row)
     // The client's id is known once the client is made, so the body is built when it is sent.
     const body = () => indexerInput(row, { current: cur, secret: row.secret, clientId: pin ? clientIds.get(pin) ?? null : null })
     body()
@@ -186,7 +226,7 @@ export async function applySeed({ origin, dataDir, seed, wait = false, signal })
     if (!cur) {
       const taken = [...current.libraries.values()].find((l) => l.root_path === lib.root)
       if (taken) throw new Error(`${lib.where}: the library "${taken.name}" already uses ${lib.root}`)
-      if (!fs.statSync(lib.root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${lib.where}: ${lib.root} is not a folder`)
+      if (!isFolder(lib.root)) throw notAFolder(lib)
       step('made', `library ${lib.name}`, async () => {
         const { scan_schedule: schedule, ...rest } = lib.options
         const made = await moss.call('POST', '/libraries', { name: lib.name, kind: lib.kind, root_path: lib.root, ...(schedule === undefined ? {} : { scan_schedule: schedule }) })
@@ -260,20 +300,5 @@ export async function applySeed({ origin, dataDir, seed, wait = false, signal })
     if (same) result.same++
   }
 
-  // ---- change it
-  for (const s of steps) {
-    signal?.throwIfAborted()
-    let done
-    try { done = await s.run() } catch (e) { throw new Error(`${s.label}: ${e.message}${result.made.length + result.changed.length ? ' (what came before it is seeded)' : ''}`) }
-    if (done === SAME) result.same++
-    else result[s.kind].push(s.label)
-  }
-  for (const { name, id } of wait ? scans : []) {
-    for (;;) {
-      const { state: now } = await moss.get(`/libraries/${id}/scan`)
-      if (!['queued', 'running'].includes(now)) { result.notes.push(`scan of ${name}: ${now}`); break }
-      await new Promise((r) => setTimeout(r, 300))
-    }
-  }
-  return result
+  return { moss, steps, scans, result }
 }

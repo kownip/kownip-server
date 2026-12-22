@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -150,6 +151,89 @@ describe('./dev seed ended by a signal', () => {
     assert.equal(await seed.done, 129)
     assert.ok(fs.existsSync(path.join(box.data, 'fake-moss.stopped')))
     assert.deepEqual(processesIn(box.dir), [])
+  })
+})
+
+// Every file under `dir` with its content, to compare two moments.
+const contents = (dir) => Object.fromEntries(fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+  .map((e) => path.join(e.parentPath, e.name)).sort().map((f) => [path.relative(dir, f), fs.readFileSync(f).toString('base64')]))
+
+describe('a seed that cannot go through', () => {
+  test('./dev seed on a folder with another admin writes nothing there', async (t) => {
+    const box = sandbox(t)
+    assert.equal(await box.run(['seed']).done, 0)
+    const rows = path.join(box.data, 'fake-moss.json')
+    fs.writeFileSync(rows, fs.readFileSync(rows, 'utf8').replaceAll('"admin"', '"somebody"'))
+    fs.rmSync(path.join(box.data, 'dev-seed-state.json'))
+    fs.rmSync(path.join(box.data, 'fake-moss.stopped'))
+    write(path.join(box.layer, 'usenet-layouts', 'a.layout'), 'x')
+    write(path.join(box.layer, 'seed.sql'), "BEGIN;\nINSERT INTO custom_formats (id) VALUES ('from-the-seed');\nCOMMIT;\n")
+    const before = Object.keys(contents(box.data))
+    const seed = box.run(['seed'])
+    assert.equal(await seed.done, 1)
+    assert.match(seed.out, /cannot sign in as admin/)
+    assert.match(seed.out, /nothing of the seed was written/)
+    assert.deepEqual(Object.keys(contents(box.data)).filter((f) => f !== 'fake-moss.stopped'), before)
+    const db = new DatabaseSync(path.join(box.data, 'moss.db'), { readOnly: true })
+    assert.deepEqual(db.prepare('SELECT id FROM custom_formats').all(), [])
+    db.close()
+  })
+
+  test('./dev reset with a missing library root moves nothing', async (t) => {
+    const box = sandbox(t)
+    write(path.join(box.data, 'mine'), 'old')
+    fs.rmdirSync(path.join(box.dir, 'films'))
+    const reset = box.run(['reset'])
+    assert.equal(await reset.done, 1)
+    assert.match(reset.out, /films is not a folder/)
+    assert.match(reset.out, /nothing was changed/)
+    assert.deepEqual(contents(path.dirname(box.data)), { 'data/mine': Buffer.from('old').toString('base64') })
+  })
+
+  // moss refuses a row after the old folder was moved away; a signal ends it at the same point; and a legacy layer.
+  const LEGACY = { 'users.json': JSON.stringify({ users: [{ username: 'boss', display_name: 'Boss', password: 'a-scratch-password', is_admin: true }] }), 'seed.sql': 'BEGIN;\nINSERT INTO no_such_table VALUES (1);\nCOMMIT;\n' }
+  for (const [name, { env = {}, signal, legacy, code }] of Object.entries({
+    'that moss refuses half way': { env: { FAKE_MOSS_FAIL: 'POST /libraries' }, code: 1 },
+    'that is interrupted': { env: { FAKE_MOSS_SLOW_MS: '80', FAKE_MOSS_STOP_MS: '300' }, signal: 'SIGINT', code: 130 },
+    'of a legacy layer whose seed.sql does not apply': { legacy: true, code: 1 },
+  })) {
+    for (const had of [true, false]) {
+      test(`./dev reset ${name} ${had ? 'puts the old folder back' : 'leaves no folder where there was none'}`, async (t) => {
+        const box = sandbox(t)
+        if (legacy) {
+          fs.rmSync(box.layer, { recursive: true })
+          for (const [f, text] of Object.entries(LEGACY)) write(path.join(box.layer, f), text)
+        }
+        const around = path.dirname(box.data)
+        fs.mkdirSync(around, { recursive: true })
+        if (had) {
+          write(path.join(box.data, 'moss.db'), 'old rows')
+          write(path.join(box.data, 'usenet', 'layouts', 'a'), 'old layout')
+        }
+        const before = contents(around)
+        const reset = box.run(['reset'], env)
+        if (signal) {
+          await reset.shows('server listening')
+          await sleep(200)
+          reset.child.kill(signal)
+        }
+        assert.equal(await reset.done, code, reset.out)
+        assert.deepEqual(contents(around), before)
+        assert.deepEqual(fs.readdirSync(around), had ? ['data'] : [])
+        assert.match(reset.out, had ? /the old data is back in .*, as it was; nothing of the new one was kept/ : /there was no .* before; nothing of the new one was kept/)
+        assert.deepEqual(processesIn(box.dir), [])
+      })
+    }
+  }
+
+  test('./dev reset that goes through keeps the old folder in .data-old', async (t) => {
+    const box = sandbox(t)
+    write(path.join(box.data, 'mine'), 'old')
+    const reset = box.run(['reset'])
+    assert.equal(await reset.done, 0, reset.out)
+    const [stamp] = fs.readdirSync(path.join(box.data, '..', '.data-old'))
+    assert.equal(fs.readFileSync(path.join(box.data, '..', '.data-old', stamp, 'mine'), 'utf8'), 'old')
+    assert.ok(!fs.existsSync(path.join(box.data, 'mine')) && fs.existsSync(path.join(box.data, 'dev-seed-state.json')))
   })
 })
 

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
 import { makeFakeMoss } from './fake-moss.mjs'
-import { applySeed } from './seed-apply.mjs'
+import { applySeed, checkNewFolder, checkSeed } from './seed-apply.mjs'
 import { exportLayer } from './seed-export.mjs'
 import { BASE_DIR, MOCKS_KEY_FILE, extraDir, extraKind, forMocks, mergeLayers, readLayer, readSecrets } from './seed-layers.mjs'
 import { linkInstance, loadCatalogue, loadManifest, plan } from './seed-media.mjs'
@@ -114,6 +114,19 @@ describe('layers', () => {
   test('a user who names a library no layer has is an error', (t) => {
     const dir = layerDir(t, { 'seed.toml': `${SEED}drop = ["library:Sample shows"]\n` })
     assert.throws(() => seedOf(t, [dir]), /user "kids": no layer has a library "Sample shows"/)
+  })
+
+  test('two libraries at one root are an error', (t) => {
+    const dir = layerDir(t, { 'seed.toml': SEED, 'libraries.toml': '[[library]]\nname = "Same"\nkind = "movies"\nroot = "${SEED_MEDIA}/Movies/"\n' })
+    assert.throws(() => seedOf(t, [dir]), /library "Same": the library "Sample films" already uses/)
+  })
+
+  test('for a new data folder, a missing root and a client no layer has are found without moss', (t) => {
+    const indexer = '[[indexer]]\nname = "A"\nkind = "newznab"\nbase_url = "http://a.test/"\ndownload_client = "Mock SABnzbd"\n'
+    const { seed } = seedOf(t, [layerDir(t, { 'seed.toml': SEED, 'provision.toml': indexer })], { mocks: false }) // which has no mock client
+    assert.throws(() => checkNewFolder(seed, () => true), /indexer "A": there is no download client "Mock SABnzbd"/)
+    assert.throws(() => checkNewFolder(seedOf(t).seed, () => false), /library "Sample films": .* is not a folder/)
+    checkNewFolder(seedOf(t).seed, () => true)
   })
 
   test('an extra layer runs only on its hosts, and must name them', (t) => {
@@ -271,6 +284,26 @@ describe('applySeed', () => {
     const moss = await fakeMoss(t)
     await moss.apply(seedOf(t).seed)
     await assert.rejects(moss.apply(seedOf(t).seed), /does not change either; delete it in the app or rename one/) // another media folder
+    assert.deepEqual(moss.writes, [])
+  })
+
+  test('checkSeed finds what applySeed would stop at, and changes nothing', async (t) => {
+    const moss = await fakeMoss(t)
+    const media = tmp(t)
+    const { seed } = seedOf(t, [], { media })
+    const check = (s, more = {}) => checkSeed({ origin: moss.origin, dataDir: moss.dataDir, seed: s, ...more })
+    await check(seed)
+    assert.deepEqual([moss.writes, moss.users, fs.existsSync(path.join(moss.dataDir, 'dev-seed-state.json'))], [[], [], false])
+
+    // The folders of the sample media are not linked yet when it runs.
+    const later = { ...seed, libraries: seed.libraries.map((l) => ({ ...l, root: `${l.root}/later` })) }
+    await assert.rejects(check(later), /later is not a folder/)
+    await check(later, { isFolder: () => true })
+
+    await moss.apply(seed)
+    moss.setPassword(moss.user('admin').id, 'another password')
+    moss.writes.length = 0
+    await assert.rejects(check(seed), /cannot sign in as admin/)
     assert.deepEqual(moss.writes, [])
   })
 

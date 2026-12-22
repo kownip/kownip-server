@@ -2,16 +2,16 @@
 // Dev environment launcher for kownip. Usage: ./dev <preset> [flags]   (./dev list for presets; plain ./dev runs the default)
 import { spawn, spawnSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { watch, readdirSync, mkdirSync, mkdtempSync, existsSync, realpathSync, cpSync, rmSync, writeFileSync, readFileSync, chmodSync, renameSync, copyFileSync, accessSync, constants as fsConstants } from 'node:fs'
+import { watch, readdirSync, mkdirSync, mkdtempSync, existsSync, realpathSync, cpSync, rmSync, writeFileSync, readFileSync, chmodSync, renameSync, rmdirSync, copyFileSync, accessSync, statSync, constants as fsConstants } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { hostname, networkInterfaces, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { applySeed } from './scripts/dev/seed-apply.mjs'
+import { applySeed, checkNewFolder, checkSeed } from './scripts/dev/seed-apply.mjs'
 import { exportLayer } from './scripts/dev/seed-export.mjs'
 import { BASE_DIR, LAYER_SQL_TABLES, MOCKS_KEY_FILE, extraDir, extraKind, forMocks, mergeLayers, readLayer, readSecrets } from './scripts/dev/seed-layers.mjs'
-import { fetchSet, linkInstance, resolveCache } from './scripts/dev/seed-media.mjs'
+import { fetchSet, linkInstance, loadCatalogue, loadManifest, plan as planMedia, resolveCache } from './scripts/dev/seed-media.mjs'
 import { basePasswordUsers, lanRefusal, readState, sha256, writeState } from './scripts/dev/seed-state.mjs'
 
 // The checkout this script is in (the main one or a worktree): moss at its root, kow in kow/.
@@ -117,9 +117,9 @@ function pipeLines(label, stream, onPartial) {
 }
 
 // ---------- helpers ----------
-// The only place this script deletes anything is a throwaway folder it created itself with
-// makeThrowaway() in the OS temp dir. Media and content folders are only ever read by moss, and
-// the persistent .data folder is never removed.
+// This script deletes only folders it created itself: a throwaway one of makeThrowaway() in the OS temp dir, and the
+// half-made data folder of a ./dev reset that failed (putBack). Media and content folders are only ever read by moss,
+// and the persistent .data folder is never removed.
 const throwaways = new Set()
 function makeThrowaway() {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kownip-dev-')))
@@ -385,35 +385,56 @@ function logSeedResult({ made, changed, same, notes }) {
   for (const note of notes) log(`seed: ${note}`)
 }
 
-// Fills DATA_DIR from the layers. Everything is read, checked, fetched and built first; `prepare` is the first change
-// (./dev reset moves the old folder away there).
-async function seedFromLayers(cmd, { extra, set, prepare }) {
+// Fills DATA_DIR from the layers. Everything is read, fetched and built first, and every conflict that can be seen
+// without moss stops it there. `replace` (./dev reset) then moves the old folder away, and back when this fails. A folder
+// that has a database is checked by a moss that runs on it, before the seed writes anything there.
+async function seedFromLayers(cmd, { extra, set, replace = (fill) => fill() }) {
   const { seed: merged, skipped } = readLayers({ dataDir: DATA_DIR, extra, mocks: false })
   const seed = readSecrets(merged, process.env)
+  const isNew = cmd === 'reset' || !existsSync(join(DATA_DIR, 'moss.db'))
+  // What will be a folder when the libraries are made: one that is there and stays, or one the sample media brings.
+  const linked = planMedia(loadManifest(), loadCatalogue(), set).links.map((l) => join(seedMediaDir(DATA_DIR), l.rel))
+  const isFolder = (dir) => linked.some((file) => file.startsWith(`${dir}/`))
+    || (!(cmd === 'reset' && `${dir}/`.startsWith(`${DATA_DIR}/`)) && !!statSync(dir, { throwIfNoEntry: false })?.isDirectory())
+  if (isNew) checkNewFolder(seed, isFolder)
   const media = await fetchSeedMedia(seed, DATA_DIR, set)
   const svc = await buildMossForSeed(cmd)
-  if (!svc) throw new Error(`${cmd}: moss build failed; nothing was changed`)
+  if (!svc) throw new Error(`${cmd}: moss build failed`)
   interrupt.signal.throwIfAborted()
-  prepare?.()
-  leftBehind = `${DATA_DIR} keeps what was seeded before this; ./dev seed goes on from there`
-  mkdirSync(DATA_DIR, { recursive: true })
-  if (media) await linkSeedMedia(DATA_DIR, set)
-  if (extra) copySeedLayouts(extra)
 
-  // A layer's seed.sql goes in while moss is stopped, once per content, and before the rows of the TOML files: a base
-  // profile then stands beside the layer's own.
-  const remembered = readState(DATA_DIR).sql
-  const pending = seed.sql.filter(({ file, sql }) => remembered[file] !== sha256(sql))
-  if (pending.length) await withMoss(svc, cmd, {}, async () => {}) // makes or migrates the schema
-  for (const { file, sql } of pending) {
-    log(`seed: ${file} applied: ${applySeedSql(sql, cmd, LAYER_SQL_TABLES).join(', ')}`)
-    const state = readState(DATA_DIR)
-    state.sql[file] = sha256(sql)
-    writeState(DATA_DIR, state)
-  }
-  // moss takes these rows only with acquisition on. This is for the seeding run alone, and a choice stored in the app wins.
-  const needsAcquisition = seed.clients.length + seed.indexers.length + seed.profiles.length > 0
-  await withMoss(svc, cmd, needsAcquisition ? { KOWNIP_ACQUISITION_ENABLED: 'true' } : {}, async (port) => logSeedResult(await applySeed({ origin: `http://127.0.0.1:${port}`, dataDir: DATA_DIR, seed, wait: true, signal: interrupt.signal })))
+  await replace(async () => {
+    // moss takes some of the rows only with acquisition on. This is for the seeding run alone, and a choice stored in the
+    // app wins.
+    const env = seed.clients.length + seed.indexers.length + seed.profiles.length > 0 ? { KOWNIP_ACQUISITION_ENABLED: 'true' } : {}
+    const moss = (port) => ({ origin: `http://127.0.0.1:${port}`, dataDir: DATA_DIR, seed, signal: interrupt.signal })
+    const keeps = `${DATA_DIR} keeps what was seeded before this; ./dev seed goes on from there`
+    leftBehind = isNew ? keeps : `nothing of the seed was written to ${DATA_DIR}; moss ran on it, which can migrate its database`
+    mkdirSync(DATA_DIR, { recursive: true })
+    let checked = isNew
+    const check = async (port) => {
+      if (!checked) await checkSeed({ ...moss(port), isFolder })
+      checked = true
+    }
+    // A layer's seed.sql goes in while moss is stopped, once per content, and before the rows of the TOML files: a base
+    // profile then stands beside the layer's own.
+    const remembered = readState(DATA_DIR).sql
+    const pending = seed.sql.filter(({ file, sql }) => remembered[file] !== sha256(sql))
+    if (pending.length) await withMoss(svc, cmd, env, check) // also makes or migrates the schema
+    for (const { file, sql } of pending) {
+      log(`seed: ${file} applied: ${applySeedSql(sql, cmd, LAYER_SQL_TABLES).join(', ')}`)
+      leftBehind = keeps
+      const state = readState(DATA_DIR)
+      state.sql[file] = sha256(sql)
+      writeState(DATA_DIR, state)
+    }
+    await withMoss(svc, cmd, env, async (port) => {
+      await check(port)
+      leftBehind = keeps
+      if (media) await linkSeedMedia(DATA_DIR, set)
+      if (extra) copySeedLayouts(extra)
+      logSeedResult(await applySeed({ ...moss(port), wait: true }))
+    })
+  })
   if (skipped.length) log(`seed: left out ${skipped.join(', ')}: the mocks run only with ./dev mock`)
   const refused = lanRefusal(DATA_DIR)
   if (refused) log(`--lan and ./dev public are refused for now: ${refused}`)
@@ -760,7 +781,7 @@ async function legacySeed() {
   let svc = null
   if (needsInit) {
     svc = await buildMossForSeed('seed')
-    if (!svc) throw new Error('seed: moss build failed; nothing was changed')
+    if (!svc) throw new Error('seed: moss build failed')
   }
   leftBehind = needsInit ? `${DATA_DIR} may have only some of the seed's users; ./dev reset makes it anew` : `the rows of seed.sql are in ${DATA_DIR} all together or not at all`
   mkdirSync(DATA_DIR, { recursive: true })
@@ -778,19 +799,46 @@ function copySeedLayouts(dir = SEED_DIR) {
   }
 }
 
-// Moves DATA_DIR to <parent>/.data-old/<UTC stamp>/ (never deleted) and makes it anew, with what no seed holds.
-function moveDataAway() {
-  if (existsSync(DATA_DIR)) {
-    const old = join(dirname(DATA_DIR), '.data-old', new Date().toISOString().replace(/\.\d+Z$/, 'Z').replaceAll(':', '-'))
+// Moves DATA_DIR to <parent>/.data-old/<UTC stamp>/ (never deleted), makes it anew with what no seed holds, and runs
+// `fill`. When any of that fails, the new folder goes and the old one comes back.
+async function replaceDataDir(fill) {
+  const stamp = new Date().toISOString().replace(/\.\d+Z$/, 'Z').replaceAll(':', '-')
+  const old = existsSync(DATA_DIR) ? join(dirname(DATA_DIR), '.data-old', stamp) : null
+  if (old) {
     mkdirSync(dirname(old), { recursive: true })
     renameSync(DATA_DIR, old)
-    const size = spawnSync('du', ['-sh', old], { encoding: 'utf8' }).stdout.split('\t')[0]
-    log(`old data moved to ${old} (${size}); delete it yourself when it is no longer needed`)
-    mkdirSync(DATA_DIR)
-    if (existsSync(join(old, 'settings.toml'))) copyFileSync(join(old, 'settings.toml'), join(DATA_DIR, 'settings.toml'))
-    // The post lists of on-demand Usenet files: moss's daily usenet.layouts job brings each file back once its library is added.
-    if (existsSync(join(old, LAYOUTS))) cpSync(join(old, LAYOUTS), join(DATA_DIR, LAYOUTS), { recursive: true })
-  } else mkdirSync(DATA_DIR, { recursive: true })
+    log(`old data moved to ${old}`)
+  }
+  try {
+    mkdirSync(DATA_DIR, { recursive: true })
+    if (old) {
+      if (existsSync(join(old, 'settings.toml'))) copyFileSync(join(old, 'settings.toml'), join(DATA_DIR, 'settings.toml'))
+      // The post lists of on-demand Usenet files: moss's daily usenet.layouts job brings each file back once its library is added.
+      if (existsSync(join(old, LAYOUTS))) cpSync(join(old, LAYOUTS), join(DATA_DIR, LAYOUTS), { recursive: true })
+    }
+    await fill()
+  } catch (e) {
+    leftBehind = putBack(old, `${DATA_DIR}.failed-${stamp}`)
+    throw e
+  }
+  if (!old) return
+  const size = spawnSync('du', ['-sh', old], { encoding: 'utf8' }).stdout.split('\t')[0].trim()
+  log(`the old data is in ${old} (${size}); delete it yourself when it is no longer needed`)
+}
+
+// Takes back a reset that failed: `old` is DATA_DIR again, and the half-made folder is deleted (through `failed`, so the
+// old data is back first). Returns what to tell the user.
+function putBack(old, failed) {
+  const where = old ? `your old data is in ${old}` : 'there was no old data'
+  if (live.size > 0) return `moss still runs on the half-made ${DATA_DIR}, so it was left there; ${where}`
+  try { renameSync(DATA_DIR, failed) } catch (e) {
+    if (e.code !== 'ENOENT') return `the half-made ${DATA_DIR} could not be moved away (${e.message}); ${where}`
+  }
+  try { if (old) renameSync(old, DATA_DIR) } catch (e) { return `the old data could not be put back (${e.message}); ${where}, and the half-made folder in ${failed}` }
+  const back = old ? `the old data is back in ${DATA_DIR}, as it was` : `there was no ${DATA_DIR} before`
+  if (old) try { rmdirSync(dirname(old)) } catch { /* .data-old holds older ones */ }
+  try { rmSync(failed, { recursive: true, force: true }) } catch (e) { return `${back}; the half-made folder is still in ${failed} (${e.message})` }
+  return `${back}; nothing of the new one was kept`
 }
 
 // Recreates DATA_DIR from the seed. Prints counts and usernames, never seed values.
@@ -799,12 +847,16 @@ async function reset(flags) {
   const kind = flags.layers === 'base' ? 'none' : extraKind(EXTRA)
   if (kind !== 'legacy') {
     const extra = kind === 'toml' ? EXTRA.dir : null
-    return seedFromLayers('reset', { extra, set: mediaSet(flags, extra), prepare: moveDataAway })
+    return seedFromLayers('reset', { extra, set: mediaSet(flags, extra), replace: replaceDataDir })
   }
   const seed = readSeed('reset')
   const svc = await buildMossForSeed('reset')
-  if (!svc) throw new Error('reset: moss build failed; nothing was moved')
-  moveDataAway()
+  if (!svc) throw new Error('reset: moss build failed')
+  interrupt.signal.throwIfAborted()
+  await replaceDataDir(() => fillFromLegacy(svc, seed))
+}
+
+async function fillFromLegacy(svc, seed) {
   copySeedLayouts()
   if (seed.key) {
     copyFileSync(seed.key, join(DATA_DIR, 'secret.key'))
