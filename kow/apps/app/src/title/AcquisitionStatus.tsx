@@ -5,7 +5,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
-  CheckIcon, ChevronIcon, ChoiceList, ClockIcon, CloseIcon, ConfirmDialog, ExternalIcon, HeroIconButton, InfoIcon, PauseIcon, PlayIcon, RefreshIcon, SearchIcon, StopIcon, SwapIcon, UserIcon, WarningIcon,
+  CheckIcon, ChevronIcon, ChoiceList, ClockIcon, CloseIcon, ConfirmDialog, ExternalIcon, HeroIconButton, InfoIcon, PauseIcon, PlayIcon, RefreshIcon, SearchIcon, Spinner, StopIcon, SwapIcon, UserIcon, WarningIcon,
   type MenuEntry,
 } from '@kow/shared'
 import {
@@ -32,16 +32,6 @@ function Ring({ value }: { value: number }) {
     <svg className="acq-ring" viewBox="0 0 20 20" aria-hidden="true">
       <circle cx="10" cy="10" r="7" className="acq-ring-track" />
       <circle cx="10" cy="10" r="7" className="acq-ring-fill" pathLength={100} strokeDasharray={`${Math.round(value * 100)} 100`} transform="rotate(-90 10 10)" />
-    </svg>
-  )
-}
-
-/** Something that has no end to show: an arc that turns. */
-export function Spinner() {
-  return (
-    <svg className="acq-spin" viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="10" cy="10" r="7" className="acq-ring-track" />
-      <path d="M10 3a7 7 0 0 1 7 7" className="acq-ring-fill" />
     </svg>
   )
 }
