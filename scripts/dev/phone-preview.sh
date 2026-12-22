@@ -37,14 +37,23 @@ if [ "${1:-}" = stop ]; then stop_preview; echo "preview stopped"; exit 0; fi
 
 nc -z 127.0.0.1 "$MOSS_PORT" 2>/dev/null || { echo "moss is not running on :$MOSS_PORT (start ./dev)"; exit 1; }
 
-# The preview listens on the LAN: not while the data folder has users with the public passwords of seed/base.
-node "$REPO/scripts/dev/seed-state.mjs" lan-check "${DEV_DATA_DIR:-$(dirname "$(dirname "$COMMON")")/.data}" || exit 1
+# The preview listens on the LAN, and the router forwards the internet to it: not while the moss it forwards to has
+# users with the public passwords of seed/base, or when that cannot be told.
+check_moss() {
+  node "$REPO/scripts/dev/seed-state.mjs" lan-check "$MOSS_PORT" && return
+  if [ -f "$STATE/preview.pid" ] && kill -0 "$(cat "$STATE/preview.pid")" 2>/dev/null; then
+    echo "an earlier preview still runs on :$PORT; stop it with: scripts/dev/phone-preview.sh stop"
+  fi
+  exit 1
+}
+check_moss
 
 echo "building kow..."
 echo "kow: $KOW"
 (cd "$KOW" && KOWNIP_BUG_REPORTS=1 npm run build -w @kow/app >"$STATE/build.log" 2>&1) \
   || { tail -30 "$STATE/build.log"; echo "build failed; preview left as it was"; exit 1; }
 
+check_moss # again: another moss may have taken the port during the build
 stop_preview
 # perl starts a new session (so the pid is also the process group) and writes its own pid,
 # which exec keeps for vite.

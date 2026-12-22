@@ -2,20 +2,22 @@
 // of moss's API on 127.0.0.1), the state and the --lan guard (seed-state.mjs) and seed-export.mjs:
 // `node --test scripts/dev/`. No network, no moss build, and nothing outside temp folders.
 
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 
 import { makeFakeMoss } from './fake-moss.mjs'
 import { applySeed, checkNewFolder, checkSeed } from './seed-apply.mjs'
 import { exportLayer } from './seed-export.mjs'
 import { BASE_DIR, MOCKS_KEY_FILE, extraDir, extraKind, forMocks, mergeLayers, readLayer, readSecrets } from './seed-layers.mjs'
 import { linkInstance, loadCatalogue, loadManifest, plan } from './seed-media.mjs'
-import { basePasswordUsers, lanRefusal, readState } from './seed-state.mjs'
+import { basePasswordUsers, lanRefusal, mossDataDirs, readState } from './seed-state.mjs'
 import { parseToml } from './seed-media-toml.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -334,19 +336,31 @@ describe('applySeed', () => {
 })
 
 describe('the --lan guard', () => {
-  const check = (dir) => spawnSync(process.execPath, [path.join(REPO, 'scripts/dev/seed-state.mjs'), 'lan-check', dir], { encoding: 'utf8' })
+  const run = promisify(execFile)
+  const check = (port) => run(process.execPath, [path.join(REPO, 'scripts/dev/seed-state.mjs'), 'lan-check', String(port)]).then(() => null, (e) => { assert.equal(e.code, 1); return e.stderr })
 
   test('refuses while a base user has the public password, and not once each is changed or disabled', async (t) => {
     const moss = await fakeMoss(t)
     assert.equal(lanRefusal(moss.dataDir), null)
     await moss.apply(seedOf(t).seed)
     assert.match(lanRefusal(moss.dataDir), /password is public .*: admin, power, family, kids, guest/)
-    assert.equal(check(moss.dataDir).status, 1)
+    const { port } = moss.server.address()
+    assert.match(await check(port), /^refused: .*password is public .*: admin, power/)
     for (const u of moss.users.slice(1)) moss.setPassword(u.id, 'their own password')
     assert.deepEqual(basePasswordUsers(moss.dataDir), ['admin'])
     moss.db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(moss.user('admin').id)
     assert.equal(lanRefusal(moss.dataDir), null)
-    assert.equal(check(moss.dataDir).status, 0)
+    assert.equal(await check(port), null)
+  })
+
+  test('a port is refused when the data folder of what listens there cannot be told', async (t) => {
+    const other = net.createServer()
+    await new Promise((r) => other.listen(0, '127.0.0.1', r))
+    const { port } = other.address()
+    assert.match(await check(port), /cannot tell which data folder .*has no moss.db open/)
+    await new Promise((r) => other.close(r))
+    assert.match(await check(port), /cannot tell which data folder .*nothing listens there/)
+    assert.deepEqual((await fakeMoss(t).then((m) => mossDataDirs(m.server.address().port).map((d) => [d, fs.realpathSync(m.dataDir)]))).map(([a, b]) => a === b), [true])
   })
 })
 

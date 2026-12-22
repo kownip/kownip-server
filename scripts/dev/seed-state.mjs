@@ -5,8 +5,9 @@
 // The state holds no secret: a row is remembered as an HMAC of what was sent (with a random key per folder), so a
 // second seed can tell that nothing changed; a user as the sha256 of the password hash that the seed's password got.
 //
-//   node scripts/dev/seed-state.mjs lan-check <data folder>    exit 1 when a base user still has its public password
+//   node scripts/dev/seed-state.mjs lan-check <port>    exit 1 unless the moss on <port> may be served to the network
 
+import { spawnSync } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -64,9 +65,36 @@ export function lanRefusal(dataDir) {
   return `${dataDir} has users whose password is public (seed/base/users.toml): ${users.join(', ')}. Give them other passwords or disable them in the app, or set passwords in an extra seed layer (seed/README.md)`
 }
 
+// The data folder of each process that listens on `port`: where the moss.db is that it holds open. Asks the system, not
+// the settings of this shell: any ./dev preset may run there, on any folder. Throws when it cannot tell.
+export function mossDataDirs(port) {
+  const lsof = (...args) => {
+    const r = spawnSync('lsof', ['-nP', ...args], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'en_US.UTF-8' } })
+    if (r.error) throw new Error(`lsof does not run (${r.error.code})`)
+    return r.stdout.split('\n')
+  }
+  const pids = lsof(`-iTCP:${port}`, '-sTCP:LISTEN', '-Fp').filter((l) => l.startsWith('p')).map((l) => l.slice(1))
+  if (pids.length === 0) throw new Error('nothing listens there')
+  return [...new Set(pids.flatMap((pid) => {
+    const files = lsof('-a', '-p', pid, '-Fn').filter((l) => l.startsWith('n') && path.basename(l) === 'moss.db').map((l) => l.slice(1))
+    if (files.length === 0) throw new Error(`process ${pid} listens there and has no moss.db open`)
+    for (const file of files) if (!fs.existsSync(file)) throw new Error(`process ${pid} listens there, and its ${file} cannot be found`)
+    return files.map((file) => path.dirname(file))
+  }))]
+}
+
+// Why the moss that listens on `port` may not be served to the network, or null. What cannot be told is a reason.
+export function portRefusal(port) {
+  try {
+    return mossDataDirs(port).map(lanRefusal).find((why) => why !== null) ?? null
+  } catch (e) {
+    return `cannot tell which data folder the moss on :${port} uses, so its users may have public passwords (seed/base/users.toml): ${e.message}`
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [command, dataDir] = process.argv.slice(2)
-  if (command !== 'lan-check' || !dataDir) { console.error('usage: seed-state.mjs lan-check <data folder>'); process.exit(2) }
-  const why = lanRefusal(path.resolve(dataDir))
+  const [command, port] = process.argv.slice(2)
+  if (command !== 'lan-check' || !/^\d+$/.test(port ?? '')) { console.error('usage: seed-state.mjs lan-check <port>'); process.exit(2) }
+  const why = portRefusal(Number(port))
   if (why) { console.error(`refused: ${why}`); process.exit(1) }
 }

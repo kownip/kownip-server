@@ -237,6 +237,33 @@ describe('a seed that cannot go through', () => {
   })
 })
 
+describe('./dev kow', () => {
+  const OWN = { 'seed.toml': `name = "test"\nhosts = ["${HOST}"]\ndrop = ["user:admin", "user:power", "user:family", "user:kids", "user:guest", "library:Sample films", "library:Sample shows"]\n`, 'users.toml': '[[user]]\nusername = "owner"\nkind = "admin"\npassword_file = "p"\n', p: 'a-scratch-password' }
+
+  // Another folder than the one of the moss: what DEV_DATA_DIR says here is not what runs there.
+  for (const [name, layer, lan, why] of [
+    ['a moss with public passwords', {}, false, /127\.0\.0\.1 only: .*password is public/],
+    ['a moss without them', OWN, true, null],
+    ['no moss', null, false, /127\.0\.0\.1 only: cannot tell which data folder .*nothing listens there/],
+  ]) {
+    test(`beside ${name} listens on ${lan ? 'the LAN' : '127.0.0.1 only'}`, async (t) => {
+      const box = sandbox(t)
+      if (layer) {
+        for (const [f, text] of Object.entries(layer)) write(path.join(box.layer, f), text)
+        const seed = box.run(['seed'])
+        assert.equal(await seed.done, 0, seed.out)
+        await box.run(['moss', '--no-watch']).shows('moss ready')
+      }
+      const kow = box.run(['kow'], { DEV_DATA_DIR: path.join(box.dir, 'another') })
+      await kow.shows('kow ready')
+      const args = JSON.parse(fs.readFileSync(path.join(box.dir, 'npm.json')))
+      assert.equal(args.includes('--host'), !lan, args.join(' ')) // vite's own setting is every address
+      if (why) assert.match(kow.out, why)
+      else assert.doesNotMatch(kow.out, /127\.0\.0\.1 only/)
+    })
+  }
+})
+
 describe('./dev offline', () => {
   test('has the fake TMDB only: no indexer, no download client and no acquisition over the real library folders', async (t) => {
     const box = sandbox(t)
