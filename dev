@@ -868,7 +868,7 @@ async function shutdown(code = 0) {
   log('stopping…')
   rl?.close()
   for (const svc of services.values()) svc.watcher?.close()
-  await Promise.all([...services.values()].map(stopChild))
+  await Promise.all([...services.values()].map((svc) => stopChild(svc)))
   removeAllThrowaways()
   process.exit(code)
 }

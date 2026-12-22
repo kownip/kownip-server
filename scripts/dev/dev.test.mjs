@@ -91,6 +91,17 @@ function processesIn(dir) {
   return [...new Set(`${started}\n${open}`.split('\n').filter(Boolean).map(Number))].filter((pid) => pid !== process.pid)
 }
 
+describe('stopping a preset', () => {
+  test('gives moss its grace: it is not killed while it still stops', async (t) => {
+    const box = sandbox(t)
+    const dev = box.run(['moss', '--no-watch'], { FAKE_MOSS_STOP_MS: '700' })
+    await dev.shows('moss ready')
+    dev.child.kill('SIGTERM')
+    assert.equal(await dev.done, 0)
+    assert.ok(fs.existsSync(path.join(box.data, 'fake-moss.stopped')))
+  })
+})
+
 describe('./dev offline', () => {
   test('has the fake TMDB only: no indexer, no download client and no acquisition over the real library folders', async (t) => {
     const box = sandbox(t)
