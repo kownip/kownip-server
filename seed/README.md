@@ -55,7 +55,8 @@ it for that check, and may migrate the database and do its scheduled jobs; the s
 What the check cannot see is a row that moss refuses when it is sent (a quality it does not know, say):
 
 - **`./dev seed`** stops there and keeps what came before; the next `./dev seed` goes on from there. A `seed.sql` goes in
-  whole or not at all.
+  whole or not at all. (A legacy layer makes its users only in a folder that has none: when that stops half way, run
+  `./dev reset`.)
 - **`./dev reset`** puts the old folder back as it was and deletes the new one.
 
 Ctrl-C (or TERM, HUP) does the same: the download or build stops, moss is stopped (30 s, then killed), and `./dev` says
@@ -77,8 +78,10 @@ The base users' passwords are in `seed/base/users.toml` for everyone to read. Wh
 `./dev public` and `scripts/dev/phone-preview.sh` are refused, and kow listens on 127.0.0.1. `phone-preview.sh` and
 `./dev kow` forward to a moss they did not start: they look up the data folder of the one that listens on the port, and
 when they cannot tell, they refuse or stay on 127.0.0.1. They look when they start, so stop them before you start another
-moss on that port. Change the passwords or
-disable the users in the app, or replace or `drop` them in the extra layer before the folder is seeded.
+moss on that port.
+
+To open a folder up, change the passwords or disable the users in the app, or replace or `drop` them in the extra layer
+before the folder is seeded.
 
 ## A second instance
 
