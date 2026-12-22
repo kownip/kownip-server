@@ -264,8 +264,9 @@ KOWNIP_METADATA_TMDB_BASE_URL=http://127.0.0.1:18090/3 KOWNIP_METADATA_TMDB_API_
 ```
 
 `./dev mock` starts a whole instance on an empty throwaway folder: the mocks, kownip with sample films, shows and test
-users, and the web app. It needs no keys or accounts; the first run downloads 65 MB of media. `./dev offline` does the
-same on a throwaway copy of your data. What they are filled with is in [`seed/`](seed/README.md).
+users, and the web app. It needs no keys or accounts; the first run downloads 65 MB of media. `./dev offline` runs
+kownip on a throwaway copy of your data with only the fake TMDB and TVDB: no indexer and no download client, because the
+copy's libraries are your real folders. What `./dev mock` is filled with is in [`seed/`](seed/README.md).
 
 ## Credits and third-party code
 

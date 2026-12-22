@@ -81,21 +81,20 @@ const SAME = Symbol('same')
 const byName = (rows, field = 'name') => new Map(rows.map((r) => [r[field].toLowerCase(), r]))
 
 // Applies `seed` (its secrets read, readSecrets) to the moss at `origin` that runs on `dataDir`.
-// `provisionOnly`: only the indexers and download clients. `wait`: return after the first scans of the new libraries.
+// `wait`: return after the first scans of the new libraries.
 // Returns { made, changed, same, notes }.
-export async function applySeed({ origin, dataDir, seed, provisionOnly = false, wait = false }) {
+export async function applySeed({ origin, dataDir, seed, wait = false }) {
   const moss = api(origin)
   const state = readState(dataDir)
   const rows = [...seed.clients, ...seed.indexers]
   // moss answers 404 on all of these while acquisition is off. The rows need it; the profiles only matter with it.
-  let profiles = provisionOnly ? [] : seed.profiles
+  let { profiles } = seed
   const { acquisition } = rows.length + profiles.length > 0 ? await moss.get('/server') : { acquisition: true }
   if (!acquisition && rows.length > 0) {
     throw new Error(`moss has acquisition turned off in ${dataDir} (Settings, "Find and download media"), so it takes no indexers or download clients; turn it on or drop ${rows.map((r) => r.name).join(', ')}`)
   }
 
   const fresh = await moss.needsSetup()
-  if (fresh && provisionOnly) throw new Error(`${dataDir} has no users yet`)
   const me = fresh ? null : await moss.signIn(seed.admin)
   const result = { made: [], changed: [], same: 0, notes: [] }
   const scans = []
@@ -123,8 +122,8 @@ export async function applySeed({ origin, dataDir, seed, provisionOnly = false, 
     clients: await listed(rows.length > 0, '/admin/download-clients'),
     indexers: await listed(rows.length > 0, '/admin/indexers'),
     profiles: await listed(profiles.length > 0, '/admin/quality-profiles'),
-    libraries: await listed(!provisionOnly, '/libraries'),
-    users: await listed(!provisionOnly, '/admin/users', 'username'),
+    libraries: await listed(true, '/libraries'),
+    users: await listed(true, '/admin/users', 'username'),
   }
 
   // ---- download clients, then the indexers that name one
@@ -166,99 +165,97 @@ export async function applySeed({ origin, dataDir, seed, provisionOnly = false, 
     provision('indexer', '/admin/indexers', row, cur, [row.fields, row.secret, pin ?? null], body)
   }
 
-  if (!provisionOnly) {
-    // ---- quality profiles: one that is there stays as it is, so a change made in the app is kept
-    for (const profile of profiles) {
-      if (current.profiles.has(profile.name.toLowerCase())) result.same++
-      else step('made', `quality profile ${profile.name}`, async () => {
-        // An empty moss could not be asked before its first user was made, and a layer's seed.sql may have brought it.
-        if (fresh && (await listProfiles()).has(profile.name.toLowerCase())) return SAME
-        await moss.call('POST', '/admin/quality-profiles', profile.input)
+  // ---- quality profiles: one that is there stays as it is, so a change made in the app is kept
+  for (const profile of profiles) {
+    if (current.profiles.has(profile.name.toLowerCase())) result.same++
+    else step('made', `quality profile ${profile.name}`, async () => {
+      // An empty moss could not be asked before its first user was made, and a layer's seed.sql may have brought it.
+      if (fresh && (await listProfiles()).has(profile.name.toLowerCase())) return SAME
+      await moss.call('POST', '/admin/quality-profiles', profile.input)
+    })
+  }
+
+  // ---- libraries
+  const libraryIds = new Map([...current.libraries].map(([k, l]) => [k, l.id]))
+  for (const lib of seed.libraries) {
+    const key = `library:${lib.name.toLowerCase()}`
+    const cur = current.libraries.get(lib.name.toLowerCase())
+    const save = (id) => remember((s) => { s.rows[key] = { id, mac: mac(s, lib.options) } })
+    if (!cur) {
+      const taken = [...current.libraries.values()].find((l) => l.root_path === lib.root)
+      if (taken) throw new Error(`${lib.where}: the library "${taken.name}" already uses ${lib.root}`)
+      if (!fs.statSync(lib.root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${lib.where}: ${lib.root} is not a folder`)
+      step('made', `library ${lib.name}`, async () => {
+        const { scan_schedule: schedule, ...rest } = lib.options
+        const made = await moss.call('POST', '/libraries', { name: lib.name, kind: lib.kind, root_path: lib.root, ...(schedule === undefined ? {} : { scan_schedule: schedule }) })
+        libraryIds.set(lib.name.toLowerCase(), made.id)
+        if (Object.keys(rest).length) await moss.call('PATCH', `/libraries/${made.id}`, rest)
+        save(made.id)
+        await moss.call('POST', `/libraries/${made.id}/scan`)
+        scans.push({ name: lib.name, id: made.id })
+      })
+      continue
+    }
+    if (cur.kind !== lib.kind || cur.root_path !== lib.root) {
+      throw new Error(`${lib.where}: moss has a library with that name for ${cur.kind} at ${cur.root_path}, and does not change either; delete it in the app or rename one`)
+    }
+    const seen = state.rows[key]
+    if (Object.keys(lib.options).length === 0 || (seen?.id === cur.id && seen.mac === mac(state, lib.options))) { result.same++; continue }
+    step('changed', `library ${lib.name} (${Object.keys(lib.options).join(', ')})`, async () => {
+      await moss.call('PATCH', `/libraries/${cur.id}`, lib.options)
+      save(cur.id)
+    })
+  }
+
+  // ---- users. A user the seed did not make is left alone, and so is a password somebody changed in the app.
+  const hashes = passwordHashes(dataDir)
+  const layerLibraries = seed.libraries.map((l) => l.name.toLowerCase())
+  const namesFor = (user) => (user.kind === 'admin' ? [] : user.libraries === 'all' ? layerLibraries : user.libraries.map((l) => l.toLowerCase())) // an admin sees every library
+  const missingGrants = (user, granted) => namesFor(user).filter((n) => !libraryIds.has(n) || !granted.includes(libraryIds.get(n)))
+  // Adds what is missing and takes nothing away. The ids of new libraries are known when it runs.
+  const grant = (user, id, granted) => moss.call('PUT', `/admin/users/${id}/libraries`, { library_ids: [...new Set([...granted, ...namesFor(user).map((n) => libraryIds.get(n))])] })
+  for (const user of seed.users) {
+    if (fresh && user === seed.admin) continue
+    const { is_admin, permissions } = USER_KINDS[user.kind]
+    const cur = current.users.get(user.name)
+    if (!cur) {
+      step('made', `user ${user.name}`, async () => {
+        const { id } = await moss.call('POST', '/admin/users', { username: user.name, display_name: user.display_name, password: user.password, is_admin, permissions })
+        rememberUser(user, id)
+        if (missingGrants(user, []).length) await grant(user, id, [])
+      })
+      continue
+    }
+    const seen = state.users[cur.id]
+    if (!seen) {
+      result.notes.push(`user ${user.name} exists and was not made by a seed: left alone`)
+      continue
+    }
+    let same = true
+    if (seen.profile !== mac(state, [user.display_name, user.kind])) {
+      same = false
+      step('changed', `user ${user.name} (name, kind)`, async () => {
+        await moss.call('PATCH', `/admin/users/${cur.id}`, { display_name: user.display_name, is_admin, permissions })
+        remember((s) => { s.users[cur.id].profile = mac(s, [user.display_name, user.kind]) })
       })
     }
-
-    // ---- libraries
-    const libraryIds = new Map([...current.libraries].map(([k, l]) => [k, l.id]))
-    for (const lib of seed.libraries) {
-      const key = `library:${lib.name.toLowerCase()}`
-      const cur = current.libraries.get(lib.name.toLowerCase())
-      const save = (id) => remember((s) => { s.rows[key] = { id, mac: mac(s, lib.options) } })
-      if (!cur) {
-        const taken = [...current.libraries.values()].find((l) => l.root_path === lib.root)
-        if (taken) throw new Error(`${lib.where}: the library "${taken.name}" already uses ${lib.root}`)
-        if (!fs.statSync(lib.root, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${lib.where}: ${lib.root} is not a folder`)
-        step('made', `library ${lib.name}`, async () => {
-          const { scan_schedule: schedule, ...rest } = lib.options
-          const made = await moss.call('POST', '/libraries', { name: lib.name, kind: lib.kind, root_path: lib.root, ...(schedule === undefined ? {} : { scan_schedule: schedule }) })
-          libraryIds.set(lib.name.toLowerCase(), made.id)
-          if (Object.keys(rest).length) await moss.call('PATCH', `/libraries/${made.id}`, rest)
-          save(made.id)
-          await moss.call('POST', `/libraries/${made.id}/scan`)
-          scans.push({ name: lib.name, id: made.id })
-        })
-        continue
-      }
-      if (cur.kind !== lib.kind || cur.root_path !== lib.root) {
-        throw new Error(`${lib.where}: moss has a library with that name for ${cur.kind} at ${cur.root_path}, and does not change either; delete it in the app or rename one`)
-      }
-      const seen = state.rows[key]
-      if (Object.keys(lib.options).length === 0 || (seen?.id === cur.id && seen.mac === mac(state, lib.options))) { result.same++; continue }
-      step('changed', `library ${lib.name} (${Object.keys(lib.options).join(', ')})`, async () => {
-        await moss.call('PATCH', `/libraries/${cur.id}`, lib.options)
-        save(cur.id)
-      })
-    }
-
-    // ---- users. A user the seed did not make is left alone, and so is a password somebody changed in the app.
-    const hashes = passwordHashes(dataDir)
-    const layerLibraries = seed.libraries.map((l) => l.name.toLowerCase())
-    const namesFor = (user) => (user.kind === 'admin' ? [] : user.libraries === 'all' ? layerLibraries : user.libraries.map((l) => l.toLowerCase())) // an admin sees every library
-    const missingGrants = (user, granted) => namesFor(user).filter((n) => !libraryIds.has(n) || !granted.includes(libraryIds.get(n)))
-    // Adds what is missing and takes nothing away. The ids of new libraries are known when it runs.
-    const grant = (user, id, granted) => moss.call('PUT', `/admin/users/${id}/libraries`, { library_ids: [...new Set([...granted, ...namesFor(user).map((n) => libraryIds.get(n))])] })
-    for (const user of seed.users) {
-      if (fresh && user === seed.admin) continue
-      const { is_admin, permissions } = USER_KINDS[user.kind]
-      const cur = current.users.get(user.name)
-      if (!cur) {
-        step('made', `user ${user.name}`, async () => {
-          const { id } = await moss.call('POST', '/admin/users', { username: user.name, display_name: user.display_name, password: user.password, is_admin, permissions })
-          rememberUser(user, id)
-          if (missingGrants(user, []).length) await grant(user, id, [])
-        })
-        continue
-      }
-      const seen = state.users[cur.id]
-      if (!seen) {
-        result.notes.push(`user ${user.name} exists and was not made by a seed: left alone`)
-        continue
-      }
-      let same = true
-      if (seen.profile !== mac(state, [user.display_name, user.kind])) {
+    if (seen.mac !== mac(state, user.password)) {
+      if (hashes.get(cur.id)?.hash !== seen.hash) result.notes.push(`user ${user.name} has a password set in the app: kept`)
+      else {
         same = false
-        step('changed', `user ${user.name} (name, kind)`, async () => {
-          await moss.call('PATCH', `/admin/users/${cur.id}`, { display_name: user.display_name, is_admin, permissions })
-          remember((s) => { s.users[cur.id].profile = mac(s, [user.display_name, user.kind]) })
+        step('changed', `user ${user.name} (password)`, async () => {
+          // One's own password goes through the route that keeps the session that changes it.
+          if (cur.id === me.id) await moss.call('POST', '/auth/password', { current_password: me.password, new_password: user.password })
+          else await moss.call('PATCH', `/admin/users/${cur.id}`, { password: user.password })
+          rememberUser(user, cur.id)
         })
       }
-      if (seen.mac !== mac(state, user.password)) {
-        if (hashes.get(cur.id)?.hash !== seen.hash) result.notes.push(`user ${user.name} has a password set in the app: kept`)
-        else {
-          same = false
-          step('changed', `user ${user.name} (password)`, async () => {
-            // One's own password goes through the route that keeps the session that changes it.
-            if (cur.id === me.id) await moss.call('POST', '/auth/password', { current_password: me.password, new_password: user.password })
-            else await moss.call('PATCH', `/admin/users/${cur.id}`, { password: user.password })
-            rememberUser(user, cur.id)
-          })
-        }
-      }
-      if (missingGrants(user, cur.library_ids).length) {
-        same = false
-        step('changed', `libraries of ${user.name}`, () => grant(user, cur.id, cur.library_ids))
-      }
-      if (same) result.same++
     }
+    if (missingGrants(user, cur.library_ids).length) {
+      same = false
+      step('changed', `libraries of ${user.name}`, () => grant(user, cur.id, cur.library_ids))
+    }
+    if (same) result.same++
   }
 
   // ---- change it

@@ -57,7 +57,7 @@ const PRESETS = {
   clean: { desc: 'moss on a throwaway copy of .data (no download clients or indexers) in the OS temp dir (deleted on exit) + kow', backend: 'moss', fresh: true },
   mock: { desc: 'a whole instance with no network, keys or accounts: kownip-mocks + moss on an empty throwaway data folder with the base seed (sample films, test users, mock indexer and SABnzbd; seed/README.md) + kow; 127.0.0.1 only', backend: 'moss', mock: true, stub: true },
   slow: { desc: 'moss + kow through a slow-response proxy (real .data)', backend: 'moss', slowProxy: true },
-  offline: { desc: 'kownip-mocks (fake TMDB/TVDB on :18090 with the base seed catalogue; mock indexer and SABnzbd on :18091) + moss on a throwaway copy of .data (the mocks as its only indexer and download client; OS temp dir) + kow; no TMDB key', backend: 'moss', fresh: true, stub: true },
+  offline: { desc: 'fake TMDB/TVDB (kownip-mocks on :18090, with the base seed catalogue) + moss on a throwaway copy of .data (no download clients or indexers; OS temp dir) + kow; no TMDB key', backend: 'moss', fresh: true, stub: true },
   moss: { desc: 'real moss only', backend: 'moss', noKow: true },
   public: { desc: 'moss (real .data) + kow production build on :4174 via vite preview (LAN; what the phone and the port forward use)', backend: 'moss', preview: true },
   kow: { desc: 'kow only, proxying to a moss on :8080 you run yourself', backend: null },
@@ -392,29 +392,9 @@ async function seedFromLayers(cmd, { extra, set, prepare }) {
   // moss takes these rows only with acquisition on. This is for the seeding run alone, and a choice stored in the app wins.
   const needsAcquisition = seed.clients.length + seed.indexers.length + seed.profiles.length > 0
   await running(needsAcquisition ? { KOWNIP_ACQUISITION_ENABLED: 'true' } : {}, async () => logSeedResult(await applySeed({ origin: `http://127.0.0.1:${port}`, dataDir: DATA_DIR, seed, wait: true })))
-  if (skipped.length) log(`seed: left out ${skipped.join(', ')}: the mocks run only with ./dev mock and ./dev offline`)
+  if (skipped.length) log(`seed: left out ${skipped.join(', ')}: the mocks run only with ./dev mock`)
   const refused = lanRefusal(DATA_DIR)
   if (refused) log(`--lan and ./dev public are refused for now: ${refused}`)
-}
-
-// ./dev offline: the mock indexer and download client in the throwaway copy of .data. It signs in as the admin of the
-// layers (of users.json in a legacy extra folder); when that fails, or acquisition is off there, moss runs without
-// them, as ./dev offline did before there were mocks.
-function offlineSeed(dataDir) {
-  const kind = extraKind(EXTRA)
-  const { seed } = readLayers({ dataDir, extra: kind === 'toml' ? EXTRA.dir : null, mocks: true })
-  const mocksOnly = (rows) => rows.filter((r) => r.requires === 'mocks')
-  let { admin } = seed
-  if (kind === 'legacy' && existsSync(join(EXTRA.dir, 'users.json'))) {
-    const file = join(EXTRA.dir, 'users.json')
-    const own = readUsersJson(file, 'offline').users.find((u) => u.is_admin)
-    admin = { ...own, name: own.username, password: { value: own.password }, where: file }
-  }
-  return readSecrets({
-    ...seed, admin, users: [admin], libraries: [], clients: mocksOnly(seed.clients),
-    // The copy's libraries are the real folders, so nothing is grabbed into them unless someone picks a release.
-    indexers: mocksOnly(seed.indexers).map((r) => ({ ...r, fields: { ...r.fields, enable_automatic_search: false, rss: false } })),
-  }, process.env)
 }
 
 // ---------- legacy seed (an extra folder with no seed.toml) ----------
@@ -780,7 +760,7 @@ const COMMANDS = new Set(['seed', 'reset', 'seed-export'])
 
 // Which preset or command takes a flag with a value, and the values it takes.
 const VALUE_FLAGS = {
-  scenario: { for: ['mock', 'offline'], check: (v) => v !== '' },
+  scenario: { for: ['mock'], check: (v) => v !== '' },
   media: { for: ['mock', 'seed', 'reset'], check: (v) => v === 'lite' || v === 'full', what: 'lite or full' },
   layers: { for: ['seed', 'reset'], check: (v) => v === 'base' || v === 'all', what: 'base or all' },
 }
@@ -828,16 +808,16 @@ function usage(presetName) {
   if (presetName) {
     const preset = PRESETS[presetName]
     const lan = preset.backend === 'moss' && !preset.mock
-    console.log(`Usage: ./dev ${presetName}${preset.backend === 'moss' ? ' [--no-watch]' : ''}${lan ? ' [--lan]' : ''}${preset.stub ? ' [--scenario name|file.toml]' : ''}${preset.mock ? ' [--media lite|full]' : ''}${!preset.noKow ? ' [--https|--no-https]' : ''}${preset.slowProxy ? ' [--delay ms]' : ''}`)
+    console.log(`Usage: ./dev ${presetName}${preset.backend === 'moss' ? ' [--no-watch]' : ''}${lan ? ' [--lan]' : ''}${preset.mock ? ' [--scenario name|file.toml] [--media lite|full]' : ''}${!preset.noKow ? ' [--https|--no-https]' : ''}${preset.slowProxy ? ' [--delay ms]' : ''}`)
     console.log(`\n${preset.desc}\n\nOptions:`)
     if (preset.backend === 'moss') {
       console.log('  --no-watch   disable automatic moss rebuilds')
       if (lan) console.log('  --lan        bind moss to 0.0.0.0 so devices on the LAN (a real iPhone) can reach it')
     }
-    if (preset.stub) {
+    if (preset.mock) {
       console.log(`  --scenario   how the mock indexer and SABnzbd behave: ${scenarioNames().join(', ')}, or a .toml file (default: $KOWNIP_MOCKS_SCENARIO, else realistic)`)
+      console.log('  --media      the sample media: lite (65 MB, the default) or full (1.8 GB); fetched once into .seed-cache')
     }
-    if (preset.mock) console.log('  --media      the sample media: lite (65 MB, the default) or full (1.8 GB); fetched once into .seed-cache')
     if (!preset.noKow) {
       console.log('  --https      serve kow over HTTPS with a self-signed certificate')
       console.log('  --no-https   serve kow over HTTP (default)')
@@ -880,19 +860,6 @@ function scenarioArg(text) {
   }
   if (!existsSync(text)) throw new Error(`--scenario: ${text} does not exist`)
   return resolve(text)
-}
-
-// Seeds the running moss of ./dev mock (all of the base layer) or ./dev offline (the mock rows only). Offline runs on
-// a copy of real data, where the sign-in can fail or acquisition can be off: it goes on without the mocks, and says so.
-async function seedRunning(seed, dataDir, preset) {
-  const origin = `http://127.0.0.1:${mossPort}`
-  if (preset.mock) return logSeedResult(await applySeed({ origin, dataDir, seed }))
-  try {
-    logSeedResult(await applySeed({ origin, dataDir, seed, provisionOnly: true }))
-    log('a release you pick is imported into the real folder of its library; the mocks are off for automatic searches and RSS')
-  } catch (e) {
-    log(`no mock indexer and download client: ${e.message}`)
-  }
 }
 
 async function shutdown(code = 0) {
@@ -956,18 +923,16 @@ async function main() {
       // throwaway folder in the OS temp dir. It is deleted on exit.
       const dir = makeThrowaway()
       throwawayDir = dir
-      let seed = null
       if (preset.fresh) {
         seedDataDir()
         copyData(dir)
-        if (preset.stub) seed = offlineSeed(dir)
       } else if (preset.mock) {
-        seed = readSecrets(readLayers({ dataDir: dir, extra: null, mocks: true }).seed, process.env)
+        const seed = readSecrets(readLayers({ dataDir: dir, extra: null, mocks: true }).seed, process.env)
         const set = flags.media ?? 'lite'
         await fetchSeedMedia(seed, dir, set)
         await linkSeedMedia(dir, set)
+        onFirstReady = async () => logSeedResult(await applySeed({ origin: `http://127.0.0.1:${mossPort}`, dataDir: dir, seed }))
       }
-      if (seed) onFirstReady = () => seedRunning(seed, dir, preset)
       const tmp = join(dir, 'tmp')
       mkdirSync(tmp, { recursive: true })
       mossEnv.KOWNIP_SERVER_DATA_DIR = dir
@@ -989,8 +954,9 @@ async function main() {
     // Every preset builds moss the same way, so switching presets does not rebuild it.
     const cargoArgs = ['-p', 'moss', '--features', 'bug-reports']
     if (preset.stub) {
-      // The fake TMDB/TVDB of kownip-mocks on :18090, with the layers' catalogues, and the mock indexer and SABnzbd on
-      // :18091 (downloads land in the throwaway data dir). kownip-mocks is its own package and
+      // The fake TMDB/TVDB of kownip-mocks on :18090, with the layers' catalogues. ./dev mock also gets the mock indexer
+      // and SABnzbd on :18091 (downloads land in the throwaway data dir). ./dev offline never does: its libraries are the
+      // real folders, and an import can replace a file there. kownip-mocks is its own package and
       // moss does not depend on it, so `-p kownip-mocks` builds only its own tree: it never rebuilds
       // moss, and the moss build never rebuilds it (cargo keeps a shared dependency built with other
       // features beside the first). The throwaway data dir keeps the fake metadata out of .data.
@@ -998,22 +964,19 @@ async function main() {
       mossEnv.KOWNIP_METADATA_TMDB_API_KEY = 'offline-stub-key'
       mossEnv.KOWNIP_METADATA_TVDB_BASE_URL = `http://127.0.0.1:${TMDB_PORT}/tvdb/v4`
       mossEnv.KOWNIP_METADATA_TVDB_API_KEY = 'offline-stub-key'
-      // The mocks are an indexer and a download client, which moss has only with acquisition on. A choice stored in the
-      // app (the copy of .data) wins over this.
-      mossEnv.KOWNIP_ACQUISITION_ENABLED = 'true'
       const extraCatalogue = !preset.mock && extraKind(EXTRA) === 'toml' ? join(EXTRA.dir, 'catalogue') : null
       const catalogues = [join(BASE_DIR, 'catalogue'), ...(extraCatalogue && existsSync(join(extraCatalogue, 'titles.json')) ? [extraCatalogue] : [])]
+      const downloads = preset.mock ? [
+        '--mocks-addr', `127.0.0.1:${MOCKS_PORT}`, '--api-key', readFileSync(MOCKS_KEY_FILE, 'utf8').trim(),
+        '--complete-dir', join(throwawayDir, 'mocks-complete'), ...(scenario ? ['--scenario', scenario] : []),
+      ] : ['--tmdb-only']
+      // The mocks are an indexer and a download client, which moss has only with acquisition on.
+      if (preset.mock) mossEnv.KOWNIP_ACQUISITION_ENABLED = 'true'
       plan.push({
         name: 'mocks', pkg: 'kownip-mocks', binName: 'kownip-mocks', cwd: mossDir, cargo: true,
         cargoArgs: ['-p', 'kownip-mocks', '--bin', 'kownip-mocks'], sources: ['mocks/', 'crates/', 'vendor/'],
-        port: TMDB_PORT, alsoPorts: [MOCKS_PORT], ready: { port: MOCKS_PORT }, env: {},
-        args: [
-          '--tmdb-addr', `127.0.0.1:${TMDB_PORT}`, '--mocks-addr', `127.0.0.1:${MOCKS_PORT}`,
-          ...catalogues.flatMap((dir) => ['--catalogue', dir]),
-          '--api-key', readFileSync(MOCKS_KEY_FILE, 'utf8').trim(),
-          '--complete-dir', join(throwawayDir, 'mocks-complete'),
-          ...(scenario ? ['--scenario', scenario] : []),
-        ],
+        port: TMDB_PORT, alsoPorts: preset.mock ? [MOCKS_PORT] : [], ready: { port: preset.mock ? MOCKS_PORT : TMDB_PORT }, env: {},
+        args: ['--tmdb-addr', `127.0.0.1:${TMDB_PORT}`, ...catalogues.flatMap((dir) => ['--catalogue', dir]), ...downloads],
       })
     }
     plan.push({

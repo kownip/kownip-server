@@ -1,4 +1,4 @@
-# Indexers and download clients. `requires = "mocks"`: only where kownip-mocks runs (`./dev mock`, `./dev offline`).
+# Indexers and download clients. `requires = "mocks"`: only where kownip-mocks runs (`./dev mock`).
 # `mocks-api-key` is the mocks' public dev key (`./dev` starts kownip-mocks with it); it opens nothing else.
 
 [[download_client]]

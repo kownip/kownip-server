@@ -2,17 +2,15 @@
 // of moss's API on 127.0.0.1), the state and the --lan guard (seed-state.mjs) and seed-export.mjs:
 // `node --test scripts/dev/`. No network, no moss build, and nothing outside temp folders.
 
-import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 
+import { makeFakeMoss } from './fake-moss.mjs'
 import { applySeed } from './seed-apply.mjs'
 import { exportLayer } from './seed-export.mjs'
 import { BASE_DIR, MOCKS_KEY_FILE, extraDir, extraKind, forMocks, mergeLayers, readLayer, readSecrets } from './seed-layers.mjs'
@@ -52,129 +50,13 @@ function seedOf(t, extras = [], { mocks = true, env = {}, media } = {}) {
 }
 const names = (rows) => rows.map((r) => r.name)
 
-// ---------------------------------------------------------------------------------------------------------------
-// A fake of the routes seed-apply.mjs uses, with moss's rules for secrets, sessions and names. Its users are in a real
-// moss.db, which the seed reads for the password hashes. `writes` records every call that changes something.
-
-async function fakeMoss(t, { acquisition = true } = {}) {
-  const dataDir = tmp(t)
-  const db = new DatabaseSync(path.join(dataDir, 'moss.db'))
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, display_name TEXT, is_admin INTEGER, disabled INTEGER DEFAULT 0, created_at INTEGER);
-    CREATE TABLE credentials (user_id TEXT, password_hash TEXT);
-    CREATE TABLE user_permissions (user_id TEXT, permission TEXT);
-    CREATE TABLE access_grants (principal_id TEXT, scope_id TEXT);
-    CREATE TABLE download_clients (id TEXT, name_key TEXT, body TEXT, secret TEXT);
-    CREATE TABLE indexers (id TEXT, name_key TEXT, body TEXT, secret TEXT);
-    CREATE TABLE quality_profiles (id TEXT, name_key TEXT);
-    CREATE TABLE libraries (id TEXT, name TEXT, kind TEXT, root_path TEXT, scan_schedule TEXT, scan_interval_s INTEGER, auto_metadata INTEGER, watch_party_sharing INTEGER);`)
-  const moss = { dataDir, db, acquisition, writes: [], indexers: [], clients: [], profiles: [], libraries: [], users: [], fail: null }
-  const sessions = new Map()
-  let clock = 0
-  const passwords = new Map()
-  const setPassword = (id, password) => {
-    passwords.set(id, password)
-    db.prepare('DELETE FROM credentials WHERE user_id = ?').run(id)
-    db.prepare('INSERT INTO credentials VALUES (?, ?)').run(id, `salt-${++clock}`) // a hash is new each time
-  }
-  moss.setPassword = setPassword
-  const addUser = (b, is_admin) => {
-    const user = { id: randomUUID(), username: b.username, display_name: b.display_name, is_admin, permissions: b.permissions ?? [], library_ids: [] }
-    moss.users.push(user)
-    db.prepare('INSERT INTO users VALUES (?, ?, ?, ?, 0, ?)').run(user.id, user.username, user.display_name, is_admin ? 1 : 0, ++clock)
-    setPassword(user.id, b.password)
-    return user
-  }
-  const session = (user) => { const token = randomUUID(); sessions.set(token, user); return { token, user } }
-  const bad = (status, code, field) => Object.assign(new Error(code), { answer: { status, body: { error: { code, message: 'no', details: { field } } } } })
-  const address = (r) => (r.base_url ? new URL(r.base_url).host : `${r.host}:${r.port}`)
-  const shown = ({ secret, ...row }, key) => ({ ...row, [key]: !!secret })
-  // The rows with a secret: a PUT replaces the row, and one without the secret keeps it only for the same address.
-  const secretTable = (list, secretField, setField) => ({
-    GET: () => ({ items: list.map((r) => shown(r, setField)) }),
-    POST: (b) => { const { [secretField]: secret, ...rest } = b; const row = { ...rest, id: randomUUID(), secret, updated_at: ++clock }; list.push(row); return shown(row, setField) },
-    PUT: (b, id) => {
-      const row = list.find((r) => r.id === id)
-      const { [secretField]: secret, ...rest } = b
-      if (row.secret && secret === undefined && address(rest) !== address(row)) throw bad(400, 'secret_required', secretField)
-      Object.assign(row, rest, { secret: secret ?? row.secret, updated_at: ++clock })
-      return shown(row, setField)
-    },
-  })
-  const tables = { '/admin/indexers': secretTable(moss.indexers, 'api_key', 'api_key_set'), '/admin/download-clients': secretTable(moss.clients, 'secret', 'secret_set') }
-
-  const answer = (method, route, body, user) => {
-    if (route === '/auth/setup') {
-      if (method === 'GET') return { needs_setup: moss.users.length === 0 }
-      return session(addUser(body, true))
-    }
-    if (route === '/auth/login') {
-      const found = moss.users.find((u) => u.username === body.username)
-      if (!found || passwords.get(found.id) !== body.password) throw bad(401, 'invalid_credentials')
-      return session(found)
-    }
-    if (route === '/server') return { acquisition: moss.acquisition }
-    if (!user) throw bad(401, 'unauthenticated')
-    if (route === '/auth/password') { setPassword(user.id, body.new_password); return {} }
-    const [, base, id, sub] = /^(\/admin\/[a-z-]+|\/libraries)(?:\/([^/]+))?(?:\/([a-z]+))?$/.exec(route) ?? []
-    if (['/admin/indexers', '/admin/download-clients', '/admin/quality-profiles'].includes(base) && !moss.acquisition) throw bad(404, 'not_found')
-    if (tables[base]) return tables[base][method](body, id)
-    if (base === '/admin/quality-profiles') {
-      if (method === 'GET') return { items: moss.profiles }
-      if (moss.profiles.some((p) => p.name.toLowerCase() === body.name.toLowerCase())) throw bad(409, 'profile_name_taken', 'name')
-      moss.profiles.push({ id: randomUUID(), ...body })
-      return moss.profiles.at(-1)
-    }
-    if (base === '/libraries') {
-      if (sub === 'scan') return { state: 'completed' }
-      if (method === 'GET') return { items: moss.libraries }
-      if (method === 'POST') {
-        moss.libraries.push({ id: randomUUID(), ...body })
-        const l = moss.libraries.at(-1)
-        db.prepare("INSERT INTO libraries VALUES (?, ?, ?, ?, 'manual', 0, 1, 1)").run(l.id, l.name, l.kind, l.root_path)
-        return l
-      }
-      return Object.assign(moss.libraries.find((l) => l.id === id), body)
-    }
-    if (base === '/admin/users') {
-      // Two pages, so a listing that reads only the first one is caught.
-      if (method === 'GET') return route.includes('?') ? { items: moss.users.slice(1) } : { items: moss.users.slice(0, 1), next_cursor: 'more' }
-      if (method === 'POST') return addUser(body, body.is_admin)
-      const target = moss.users.find((u) => u.id === id)
-      if (sub === 'libraries') { target.library_ids = body.library_ids; return {} }
-      const { password, ...rest } = body
-      if (password) setPassword(id, password)
-      return Object.assign(target, rest)
-    }
-    throw bad(404, 'not_found')
-  }
-
-  const server = http.createServer(async (req, res) => {
-    const chunks = []
-    for await (const c of req) chunks.push(c)
-    const url = new URL(req.url, 'http://x')
-    const route = url.pathname.replace('/api/v1', '')
-    const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : undefined
-    let status = 200
-    let json
-    try {
-      if (req.method !== 'GET' && route !== '/auth/login') moss.writes.push(`${req.method} ${route}`)
-      if (moss.fail?.(req.method, route)) throw bad(500, 'internal')
-      json = url.search && route === '/admin/users'
-        ? { items: moss.users.slice(1) }
-        : answer(req.method, route, body, sessions.get(req.headers.authorization?.slice(7)))
-    } catch (e) {
-      if (!e.answer) throw e
-      status = e.answer.status
-      json = e.answer.body
-    }
-    res.writeHead(status, { 'content-type': 'application/json' })
-    res.end(JSON.stringify(json))
-  })
-  await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  t.after(() => { server.close(); server.closeAllConnections(); db.close() })
-  moss.origin = `http://127.0.0.1:${server.address().port}`
-  moss.apply = (seed, options = {}) => { moss.writes.length = 0; return applySeed({ origin: moss.origin, dataDir, seed, ...options }) }
-  moss.user = (name) => moss.users.find((u) => u.username === name)
+// The fake moss, listening, on a temp data folder; `apply` runs applySeed against it.
+async function fakeMoss(t, options) {
+  const moss = makeFakeMoss({ dataDir: tmp(t), ...options })
+  await new Promise((r) => moss.server.listen(0, '127.0.0.1', r))
+  t.after(() => { moss.server.close(); moss.server.closeAllConnections(); moss.db.close() })
+  moss.origin = `http://127.0.0.1:${moss.server.address().port}`
+  moss.apply = (seed, more = {}) => { moss.writes.length = 0; return applySeed({ origin: moss.origin, dataDir: moss.dataDir, seed, ...more }) }
   return moss
 }
 
@@ -407,15 +289,6 @@ describe('applySeed', () => {
     const out = await moss.apply(seedOf(t).seed)
     assert.ok(!out.made.some((m) => m.startsWith('quality profile')))
     assert.equal(moss.profiles.length, 1)
-  })
-
-  test('provisionOnly touches only indexers and clients, and needs a user', async (t) => {
-    const moss = await fakeMoss(t)
-    const { seed } = seedOf(t)
-    await assert.rejects(moss.apply(seed, { provisionOnly: true }), /has no users yet/)
-    await moss.apply(seedOf(t, [], { mocks: false }).seed)
-    const out = await moss.apply(seed, { provisionOnly: true })
-    assert.deepEqual(out.made, ['download client Mock SABnzbd', 'indexer Mock Newznab'])
   })
 
   test('a data folder with other users is refused without a value', async (t) => {

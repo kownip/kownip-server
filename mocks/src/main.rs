@@ -17,6 +17,9 @@
 //! Flags (Go syntax as the old tmdb-stub: `-name X`, `--name X`, `-name=X`;
 //! its `-addr` is still accepted for `--tmdb-addr`):
 //!
+//! - `--tmdb-only`: no indexer, no SABnzbd and no `--mocks-addr` listener
+//!   (`./dev offline`, where a download would land in real library folders);
+//!   the flags about them have no effect.
 //! - `--catalogue <dir>` (repeatable, one per seed layer, in order): loads
 //!   `<dir>/titles.json` and its `images/` over the built-in titles, for the
 //!   TMDB fake and as the titles the indexer lists releases for.
@@ -52,7 +55,8 @@ use kownip_mocks::scenario::{self, Scenario};
 use kownip_mocks::services::{Mocks, Setup, DEFAULT_API_KEY, DEFAULT_SEED};
 
 const NAME: &str = "kownip-mocks";
-const USAGE: &str = "usage: kownip-mocks [--tmdb-addr host:port] [--mocks-addr host:port] \
+const USAGE: &str =
+    "usage: kownip-mocks [--tmdb-addr host:port] [--mocks-addr host:port | --tmdb-only] \
 [--catalogue dir]... [--scenario name|file.toml] [--seed n] [--speed x] [--api-key key] \
 [--complete-dir dir] [--media-cache dir]";
 
@@ -64,8 +68,9 @@ const FALLBACK_CLIP: &[u8] = include_bytes!("../../tests/fixtures/media/two-audi
 struct Config {
     /// The fake TMDB and TVDB API, on a port of its own.
     tmdb: SocketAddr,
-    /// The indexer and download-client mocks, on one port.
-    mocks: SocketAddr,
+    /// The indexer and download-client mocks, on one port; none with
+    /// `--tmdb-only`.
+    mocks: Option<SocketAddr>,
     /// The seed catalogue layers, in order.
     catalogues: Vec<PathBuf>,
     /// A scenario name or file.
@@ -89,6 +94,7 @@ impl Config {
     ) -> Result<Config, String> {
         let mut tmdb = Self::DEFAULT_TMDB.to_string();
         let mut mocks = Self::DEFAULT_MOCKS.to_string();
+        let mut tmdb_only = false;
         let mut catalogues = Vec::new();
         let mut scenario = scenario_env
             .filter(|s| !s.trim().is_empty())
@@ -118,6 +124,7 @@ impl Config {
                 // `addr` is the old tmdb-stub flag.
                 "tmdb-addr" | "addr" => tmdb = value()?,
                 "mocks-addr" => mocks = value()?,
+                "tmdb-only" if inline.is_none() => tmdb_only = true,
                 "catalogue" => catalogues.push(PathBuf::from(value()?)),
                 "scenario" => scenario = value()?,
                 "seed" => {
@@ -150,7 +157,10 @@ impl Config {
         };
         Ok(Config {
             tmdb: parse("tmdb-addr", &tmdb)?,
-            mocks: parse("mocks-addr", &mocks)?,
+            mocks: match tmdb_only {
+                true => None,
+                false => Some(parse("mocks-addr", &mocks)?),
+            },
             catalogues,
             scenario,
             seed,
@@ -182,10 +192,68 @@ fn write_fallback(dir: &Path) -> Result<PathBuf, String> {
 
 /// Loads everything, binds every service, then serves them until one fails.
 async fn run(config: Config) -> Result<(), String> {
-    let scenario = Scenario::load(&config.scenario).map_err(|e| e.to_string())?;
     let catalogue = kownip_mocks::tmdb::Catalogue::with_layers(&config.catalogues)
         .map_err(|e| format!("catalogue: {e}"))?;
+    let downloads = match config.mocks {
+        Some(addr) => Some((load_mocks(&config, &catalogue)?, addr)),
+        None => None,
+    };
 
+    let tmdb = bind("tmdb", config.tmdb).await?;
+    let services = match downloads {
+        Some((loaded, addr)) => Some((loaded, addr, bind("mocks", addr).await?)),
+        None => None,
+    };
+
+    println!("{NAME}: tmdb: serving on http://{}", config.tmdb);
+    println!(
+        "{NAME}: tmdb: KOWNIP_METADATA_TMDB_BASE_URL=http://{}/3",
+        config.tmdb
+    );
+    for dir in &config.catalogues {
+        println!("{NAME}: tmdb: catalogue {}", dir.display());
+    }
+    println!("{NAME}: tmdb: {} titles", catalogue.titles().len());
+
+    let serve_mocks = async {
+        let Some((loaded, addr, listener)) = services else {
+            return Ok(());
+        };
+        loaded.describe(&config, addr);
+        tokio::spawn(watch_jobs(loaded.mocks.clone(), loaded.media));
+        let app = loaded
+            .mocks
+            .router()
+            .layer(axum::middleware::from_fn(log_request));
+        axum::serve(listener, app)
+            .await
+            .map_err(|e| format!("mocks: {e}"))
+    };
+    let serve_tmdb = async {
+        kownip_mocks::tmdb::serve(tmdb, catalogue.into_titles())
+            .await
+            .map_err(|e| format!("tmdb: {e}"))
+    };
+    tokio::try_join!(serve_mocks, serve_tmdb).map(|_| ())
+}
+
+/// The indexer and SABnzbd, and what they were loaded from.
+struct Loaded {
+    mocks: Mocks,
+    media: MediaSource,
+    complete_dir: PathBuf,
+    /// The `library/` tree of the seed media cache, when there is a cache.
+    library: Option<PathBuf>,
+    films: usize,
+    episodes: usize,
+}
+
+/// Loads the scenario and the seed media for the indexer and SABnzbd.
+fn load_mocks(
+    config: &Config,
+    catalogue: &kownip_mocks::tmdb::Catalogue,
+) -> Result<Loaded, String> {
+    let scenario = Scenario::load(&config.scenario).map_err(|e| e.to_string())?;
     let work = std::env::temp_dir().join(NAME);
     let complete_dir = config
         .complete_dir
@@ -214,68 +282,56 @@ async fn run(config: Config) -> Result<(), String> {
     setup.seed = config.seed;
     setup.clock = Clock::tokio_with_speed(config.speed);
     setup.scenario = scenario;
-    let mocks = Mocks::new(setup);
+    Ok(Loaded {
+        mocks: Mocks::new(setup),
+        media,
+        complete_dir,
+        library,
+        films: found.films,
+        episodes: found.episodes,
+    })
+}
 
-    let tmdb = bind("tmdb", config.tmdb).await?;
-    let services = bind("mocks", config.mocks).await?;
-
-    println!("{NAME}: tmdb: serving on http://{}", config.tmdb);
-    println!(
-        "{NAME}: tmdb: KOWNIP_METADATA_TMDB_BASE_URL=http://{}/3",
-        config.tmdb
-    );
-    for dir in &config.catalogues {
-        println!("{NAME}: tmdb: catalogue {}", dir.display());
+impl Loaded {
+    /// Prints what is served on `addr`.
+    fn describe(&self, config: &Config, addr: SocketAddr) {
+        let s = self.mocks.scenario();
+        println!("{NAME}: mocks: serving on http://{addr}");
+        println!(
+            "{NAME}: mocks: newznab http://{addr}/newznab, torznab http://{addr}/torznab ({} releases), sabnzbd http://{addr}/sabnzbd",
+            self.mocks.indexer().releases().len()
+        );
+        println!(
+            "{NAME}: mocks: api key {} (indexer and sabnzbd; a dev key, not a secret)",
+            config.api_key
+        );
+        println!(
+            "{NAME}: mocks: scenario {}: {} (seed {}, speed x{})",
+            s.name, s.description, config.seed, config.speed
+        );
+        println!(
+            "{NAME}: mocks: complete folder {}",
+            self.complete_dir.display()
+        );
+        match &self.library {
+            Some(library) if self.films + self.episodes > 0 => println!(
+                "{NAME}: mocks: media: {} films and {} episode files from {}; other releases get the bundled clip",
+                self.films,
+                self.episodes,
+                library.display()
+            ),
+            Some(library) => println!(
+                "{NAME}: mocks: media: no films in {} (run `node scripts/dev/seed-media.mjs fetch`); every download gets the bundled 15 KB clip",
+                library.display()
+            ),
+            None => println!(
+                "{NAME}: mocks: media: no seed media cache found; every download gets the bundled 15 KB clip"
+            ),
+        }
+        println!(
+            "{NAME}: mocks: control: GET http://{addr}/__mocks/state, PUT /__mocks/scenario, POST /__mocks/downloads/next"
+        );
     }
-    println!("{NAME}: tmdb: {} titles", catalogue.titles().len());
-    let addr = config.mocks;
-    let s = mocks.scenario();
-    println!("{NAME}: mocks: serving on http://{addr}");
-    println!(
-        "{NAME}: mocks: newznab http://{addr}/newznab, torznab http://{addr}/torznab ({} releases), sabnzbd http://{addr}/sabnzbd",
-        mocks.indexer().releases().len()
-    );
-    println!(
-        "{NAME}: mocks: api key {} (indexer and sabnzbd; a dev key, not a secret)",
-        config.api_key
-    );
-    println!(
-        "{NAME}: mocks: scenario {}: {} (seed {}, speed x{})",
-        s.name, s.description, config.seed, config.speed
-    );
-    println!("{NAME}: mocks: complete folder {}", complete_dir.display());
-    match &library {
-        Some(library) if found.films + found.episodes > 0 => println!(
-            "{NAME}: mocks: media: {} films and {} episode files from {}; other releases get the bundled clip",
-            found.films,
-            found.episodes,
-            library.display()
-        ),
-        Some(library) => println!(
-            "{NAME}: mocks: media: no films in {} (run `node scripts/dev/seed-media.mjs fetch`); every download gets the bundled 15 KB clip",
-            library.display()
-        ),
-        None => println!(
-            "{NAME}: mocks: media: no seed media cache found; every download gets the bundled 15 KB clip"
-        ),
-    }
-    println!(
-        "{NAME}: mocks: control: GET http://{addr}/__mocks/state, PUT /__mocks/scenario, POST /__mocks/downloads/next"
-    );
-
-    tokio::spawn(watch_jobs(mocks.clone(), media));
-    let app = mocks.router().layer(axum::middleware::from_fn(log_request));
-    let serve_mocks = async {
-        axum::serve(services, app)
-            .await
-            .map_err(|e| format!("mocks: {e}"))
-    };
-    let serve_tmdb = async {
-        kownip_mocks::tmdb::serve(tmdb, catalogue.into_titles())
-            .await
-            .map_err(|e| format!("tmdb: {e}"))
-    };
-    tokio::try_join!(serve_tmdb, serve_mocks).map(|_| ())
 }
 
 /// `query`, decoded, with every API key hidden: the `apikey` parameter and

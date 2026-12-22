@@ -14,6 +14,9 @@ and a download client. moss knows nothing about it: the rows go in through moss'
 | base | `seed/base/` (see its README) | the same everywhere, nothing secret: sample media, users with public passwords, a quality profile, the mocks |
 | extra | `$KOWNIP_SEED_DIR`, else `.secrets/moss-seed/` beside the main checkout | this machine's own rows. Never in a repo |
 
+`./dev offline` seeds nothing: it runs on a throwaway copy of `.data`, without its indexers and download clients, and
+with only the fake TMDB and TVDB. The copy's libraries are the real folders, so a mock download could replace a real file.
+
 The extra layer goes over the base: a row with the same name (ignoring case) replaces the base row, and `drop` removes
 one. `./dev mock` never reads the extra layer.
 
@@ -27,11 +30,11 @@ All but `seed.toml` may be left out. An unknown key is an error.
 | File | Rows |
 |---|---|
 | `seed.toml` | `name`; `hosts`: the machines it may run on (needed in an extra layer; with or without the domain); `drop`: `"indexer:NAME"`, `"client:NAME"`, `"profile:NAME"`, `"user:NAME"`, `"library:NAME"` |
-| `provision.toml` | `[[indexer]]` and `[[download_client]]` (with `[[download_client.account]]`), with the field names of `api/openapi.yaml`. `download_client` pins an indexer to a client by name. `requires = "mocks"`: only where the mocks run |
+| `provision.toml` | `[[indexer]]` and `[[download_client]]` (with `[[download_client.account]]`), with the field names of `api/openapi.yaml`. `download_client` pins an indexer to a client by name. `requires = "mocks"`: only in `./dev mock`, where the mocks run |
 | `profiles.toml` | `[[quality_profile]]`: `name`, `qualities` (worst first), `cutoff`, `upgrade_allowed` |
 | `users.toml` | `[[user]]`: `username`, `display_name`, `kind` (`admin`, `power`, `family`, `kids`, `guest`), `libraries` (`"all"` or names) and a password |
 | `libraries.toml` | `[[library]]`: `name`, `kind` (`movies`, `shows`), `root`, and optionally `scan_schedule`, `auto_metadata`, `watch_party_sharing` |
-| `catalogue/` | more titles for the TMDB/TVDB fake, as in `seed/base/catalogue` (`./dev offline`) |
+| `catalogue/` | more titles for the TMDB/TVDB fake, as in `seed/base/catalogue`, for `./dev offline` |
 | `seed.sql` | custom formats, quality profiles and quality sizes, from `./dev seed-export --sql` |
 | `usenet-layouts/` | copied into the data folder |
 
