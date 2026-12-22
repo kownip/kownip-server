@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { ApiError, Preview, Checkbox, Segmented, describeError } from '@kow/shared'
-import { scanLibrary } from '../../queries/libraries'
-import { type Library, type LibraryImportPreview, type LibraryImportResults, useCreateLibrary, useDetectFolder, useImportLibraries } from '../api/queries/libraries'
+import { ApiError, Preview, Checkbox, Segmented, Spinner, describeError, useToast } from '@kow/shared'
+import { type AddedLibraries, type LibraryImportPreview, useAddLibraries, useDetectFolder } from '../api/queries/libraries'
 import { useSettings } from '../api/queries/settings'
 import { settingsKey } from './settingsModel'
 import { FolderPicker } from './FolderPicker'
-import { describeSchedule } from './scheduleModel'
+import { describeSchedule, durationSeconds } from './scheduleModel'
 import { ScheduleInput } from '../components/ScheduleInput'
 import {
   DEFAULT_OPTIONS,
   foundText,
   finalName,
+  addedText,
   importRequest,
+  problemsOf,
   rowFor,
   type ImportOptions,
   type Kind,
@@ -80,26 +81,48 @@ function peekKindLine(d: LibraryImportPreview): string {
 const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`)
 const kindWord = (k: Kind) => (k === 'shows' ? 'Series' : 'Movies')
 
+const focusOnShow = (el: HTMLElement | null) => el?.focus()
+
 interface CreateLibraryWizardProps {
   onClose: () => void
-  onCreated: (library: Library) => void
-  /** Called when every chosen folder was added: how many, and whether all their scans started. */
-  onImported: (created: number, scanning: boolean) => void
 }
 
 /** Add libraries, a stage at a time. The folder comes first: moss looks inside it and the next stage arrives filled
-    in, for one library (name and type) or, when the folder holds several, for each of them. */
-export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLibraryWizardProps) {
-  const create = useCreateLibrary()
-  const doImport = useImportLibraries()
+    in, for one library (name and type) or, when the folder holds several, for each of them. A toast says what was
+    added; what did not work stays on screen until the person has read it. Closing the wizard while it adds stops
+    nothing: the toast then says everything. */
+export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
+  const toast = useToast()
+  const open = useRef(false)
+  useEffect(() => { open.current = true; return () => { open.current = false } }, [])
+  /** Set by the first submit, before React draws the disabled button, so a fast second one sends nothing. */
+  const adding = useRef(false)
+  const add = useAddLibraries({
+    onAdded: (added) => {
+      adding.current = false
+      const problems = problemsOf(added)
+      if (open.current && problems.length > 0) return setOutcome(added)
+      const several = mode === 'multi'
+      const said = [addedText(added, several), ...problems.map((p) => (several ? `${p.name}: ${p.text}` : p.text))].join(' ')
+      toast(said, problems.length > 0 ? { sticky: true, lasting: true, action: { label: 'Got it', onClick: () => undefined } } : { lasting: true })
+      if (open.current) onClose()
+    },
+    onError: (e) => {
+      adding.current = false
+      if (!open.current) toast(`Nothing was added. ${messageFor(e)}`, { lasting: true })
+    },
+  })
   const detect = useDetectFolder()
   const detectRef = useRef(detect)
   useEffect(() => { detectRef.current = detect })
-  const [peek, setPeek] = useState<{ path: string; preview: LibraryImportPreview }>()
+  const [peek, setPeek] = useState<{ path: string; preview?: LibraryImportPreview }>()
   const kindName = useId()
+  const soonId = useId()
+  const detectId = useId()
   const [idx, setIdx] = useState(0)
   const [reached, setReached] = useState(0)
   const [folder, setFolder] = useState('')
+  const folderNow = useRef('')
   const settings = useSettings()
   const mediaValue = settings.data?.items.find((s) => settingsKey(s.key) === 'KOWNIP_MEDIA_DIR')?.value
   const mediaDir = typeof mediaValue === 'string' && mediaValue.startsWith('/') ? mediaValue : undefined
@@ -114,14 +137,17 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
   const [scanSchedule, setScanSchedule] = useState('6h')
   const [scheduleOk, setScheduleOk] = useState(true)
   const [scanAfter, setScanAfter] = useState(true)
+  const [metadata, setMetadata] = useState(true)
+  const [segments, setSegments] = useState(true)
   const [advanced, setAdvanced] = useState(false)
   const [formError, setFormError] = useState<string>()
-  const [results, setResults] = useState<{ items: LibraryImportResults['results']; scanning: boolean }>()
+  const [outcome, setOutcome] = useState<AddedLibraries>()
 
   const steps = stepsFor(mode)
   const step = steps[idx]!
   const last = idx === steps.length - 1
-  const error = formError ?? (create.error ? messageFor(create.error) : undefined) ?? (doImport.error ? messageFor(doImport.error) : undefined)
+  const error = formError ?? (add.error ? messageFor(add.error) : undefined)
+  const pending = add.isPending
 
   const rows = (detected?.shape === 'collection' ? detected.items : []).map((c) => rowFor(c, edits[c.root_path], options))
   const chosen = rows.filter((r) => r.selected)
@@ -131,11 +157,11 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
 
   const edit = () => {
     setFormError(undefined)
-    if (create.isError) create.reset()
-    if (doImport.isError) doImport.reset()
+    if (add.isError) add.reset()
   }
 
   const pickFolder = useCallback((path: string | undefined) => {
+    folderNow.current = path ?? ''
     setFolder(path ?? '')
     setFormError(undefined)
   }, [])
@@ -165,6 +191,8 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
     setLooking(true)
     try {
       const d = await detect(folder)
+      // The person opened another folder while this one was checked: the answer is not about it.
+      if (folderNow.current !== folder) return
       if (d.existing_library) {
         setFormError(`This folder is already the library “${d.existing_library.name}”. Pick a different folder.`)
         return
@@ -178,7 +206,7 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
       setReached(1)
       go(1)
     } catch (e) {
-      setFormError(messageFor(e))
+      if (folderNow.current === folder) setFormError(messageFor(e))
     } finally {
       setLooking(false)
     }
@@ -191,12 +219,15 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
     const timer = setTimeout(() => {
       detectRef.current(folder).then(
         (d) => { if (live) setPeek({ path: folder, preview: d }) },
-        () => { if (live) setPeek(undefined) },
+        // A folder that cannot be checked says nothing here: Next checks it again and says why.
+        () => { if (live) setPeek({ path: folder }) },
       )
     }, 350)
     return () => { live = false; clearTimeout(timer) }
   }, [folder])
-  const peeked = step === 'folder' && peek?.path === folder ? peek.preview : undefined
+  const peeked = peek?.path === folder ? peek.preview : undefined
+  /** The one loading state of the folder stage, for the quiet look and for the one that Next asks for. */
+  const checking = looking || (folder.startsWith('/') && peek?.path !== folder)
 
   const next = () => {
     const why = blocker(step)
@@ -207,6 +238,7 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (adding.current) return
     if (!last) return next()
     for (let i = 0; i < steps.length; i++) {
       const why = blocker(steps[i]!)
@@ -215,23 +247,17 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
         return setFormError(why)
       }
     }
-    if (mode === 'multi') {
-      doImport.mutate(importRequest(rows, options, scanSchedule), {
-        onSuccess: async (res) => {
-          const created = res.results.filter((r) => r.status === 'created')
-          const scans = scanAfter
-            ? await Promise.allSettled(created.flatMap((r) => (r.library ? [scanLibrary(r.library.id)] : [])))
-            : []
-          const scanning = scans.length > 0 && scans.every((s) => s.status === 'fulfilled')
-          // Only a folder that was not added needs a screen; the page's toast says the rest.
-          if (created.length === res.results.length) onImported(created.length, scanning)
-          else setResults({ items: res.results, scanning })
-        },
-      })
-      return
-    }
-    create.mutate({ name: name.trim(), kind, root_path: folder, scan_schedule: scanSchedule }, { onSuccess: onCreated })
+    adding.current = true
+    add.mutate({
+      body: mode === 'multi'
+        ? importRequest(rows, options, scanSchedule)
+        : { name: name.trim(), kind, root_path: folder, scan_schedule: scanSchedule },
+      choices: { scan: scanAfter, metadata, segments },
+    })
   }
+
+  /** moss's timer scans a library on an interval at once when it was never scanned, whatever the box says. */
+  const firstScanSoon = !scanAfter && durationSeconds(scanSchedule) !== null
 
   const rowEdit = (path: string, change: RowEdit) => setEdits((m) => ({ ...m, [path]: { ...m[path], ...change } }))
   const option = (change: Partial<ImportOptions>) => setOptions((o) => ({ ...o, ...change }))
@@ -249,35 +275,33 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
     options: describeSchedule(scanSchedule),
   }
 
-  if (results) {
-    const count = (s: string) => results.items.filter((r) => r.status === s).length
-    const problems = results.items.filter((r) => r.status !== 'created')
+  if (outcome) {
+    const count = (s: string) => outcome.results.filter((r) => r.status === s).length
+    const scans = outcome.setUp.filter((s) => s.scanning).length
     return (
       <Preview title="Add libraries" className="lib-preview list-page" onClose={onClose}>
-        <div className="wiz-result">
+        <div className="wiz-result" role="alert">
           <h3>
             {count('created') === 0 ? 'No libraries added' : `Added ${count('created')} ${count('created') === 1 ? 'library' : 'libraries'}`}
           </h3>
           <p className="drawer-note">
             {count('exists') > 0 && `${count('exists')} already existed. `}
             {count('failed') > 0 && `${count('failed')} could not be added. `}
-            {results.scanning && 'Scans were started for the new libraries.'}
+            {scans > 0 && (scans === count('created') ? 'Scans were started for the new libraries.' : `${scans} of the new libraries ${scans === 1 ? 'is' : 'are'} being scanned.`)}
           </p>
           <ul className="failed-list">
-            {problems.map((r) => (
-              <li key={r.root_path} className="well">
-                <span>{r.name}</span>
-                <span className="m">{r.status === 'exists' ? 'Another library already uses this folder.' : r.error?.message}</span>
+            {problemsOf(outcome).map((p) => (
+              <li key={p.path} className="well">
+                <span>{p.name}</span>
+                <span className="m">{p.text}</span>
               </li>
             ))}
           </ul>
-          <button className="btn primary" type="button" onClick={onClose}>Done</button>
+          <button ref={focusOnShow} className="btn primary" type="button" onClick={onClose}>Done</button>
         </div>
       </Preview>
     )
   }
-
-  const pending = create.isPending || doImport.isPending
 
   return (
     <Preview title="Add library" className="lib-preview list-page" onClose={onClose}>
@@ -290,11 +314,13 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
                   type="button"
                   className="wiz-step"
                   aria-current={i === idx ? 'step' : undefined}
-                  disabled={i > reached || looking}
+                  disabled={i > reached || looking || pending}
                   onClick={() => {
                     if (i > idx) {
                       const why = blocker(step)
                       if (why) return setFormError(why)
+                      // The folder may be another one now, so the next stage must be filled in for it.
+                      if (step === 'folder') return void lookInside()
                     }
                     go(i)
                   }}
@@ -319,7 +345,9 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
                   <p>Open folders until you are in the one that holds your media. Kownip looks inside it for you: a folder of movies, a folder of series, or a folder holding several libraries.</p>
                 </header>
                 <p className="folder-peek" role="status" aria-live="polite">
-                  {!peeked
+                  {checking
+                    ? <><Spinner />Looking inside this folder…</>
+                    : !peeked
                     ? null
                     : peeked.existing_library
                       ? `Already the library “${peeked.existing_library.name}”.`
@@ -518,9 +546,25 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
                       />
                       <span className="field-hint">How often Kownip looks for new files. Manual means only when you start a scan.</span>
                     </div>
-                    {mode === 'multi' && (
-                      <Checkbox label="Scan each new library right away" checked={scanAfter} onChange={(e) => setScanAfter(e.target.checked)} />
-                    )}
+                    <div className="wiz-checks">
+                      <Checkbox
+                        label={mode === 'multi' ? 'Scan each new library right away' : 'Scan it right away'}
+                        checked={scanAfter}
+                        onChange={(e) => setScanAfter(e.target.checked)}
+                        aria-describedby={firstScanSoon ? soonId : undefined}
+                      />
+                      {firstScanSoon && (
+                        <span className="field-hint" id={soonId}>This schedule still starts the first scan within a minute. Choose “Manual only” to start it yourself.</span>
+                      )}
+                      <Checkbox label="Look up metadata for new titles" checked={metadata} onChange={(e) => setMetadata(e.target.checked)} />
+                      <Checkbox
+                        label="Detect intros and outros"
+                        checked={segments}
+                        onChange={(e) => setSegments(e.target.checked)}
+                        aria-describedby={detectId}
+                      />
+                      <span className="field-hint" id={detectId}>Kownip reads the video to find what a viewer can skip. Movies need a credits model for it.</span>
+                    </div>
                   </>
                 ) : (
                   <>
@@ -537,7 +581,6 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
                       </div>
                     )}
                     <p className="drawer-note">More settings arrive when Kownip has them.</p>
-                    <Checkbox disabled label="Fetch metadata after each scan" />
                     <Checkbox disabled label="Ignore hidden folders and sample files" />
                     <label className="wiz-field">
                       <span>Ignore patterns</span>
@@ -551,8 +594,10 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
 
           <footer className="wiz-foot">
             {error && <p className="form-error" role="alert">{error}</p>}
+            {/* The button shows this; a screen reader is not told that a button's text changed. */}
+            <p className="sr-only" role="status">{pending ? 'Adding…' : ''}</p>
             <div className="wiz-actions">
-              <button className="btn" data-material="control" type="button" disabled={looking} onClick={idx === 0 ? onClose : () => go(idx - 1)}>
+              <button className="btn" data-material="control" type="button" disabled={looking || pending} onClick={idx === 0 ? onClose : () => go(idx - 1)}>
                 {idx === 0 ? 'Cancel' : 'Back'}
               </button>
               {/* Separate keys: one shared button node would flip from type=button to type=submit during the very click
@@ -564,7 +609,7 @@ export function CreateLibraryWizard({ onClose, onCreated, onImported }: CreateLi
                 </button>
               ) : (
                 <button key="next" className="btn primary" type="button" disabled={looking} onClick={next}>
-                  {looking ? 'Looking inside…' : 'Next'}
+                  Next
                 </button>
               )}
             </div>

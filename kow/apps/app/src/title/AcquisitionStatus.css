@@ -2,10 +2,9 @@
    library" (and only that: the green watch bar is never used for a download), the warning colour is "paused or stuck". */
 
 /* ---- marks ---- */
-.acq-ring, .acq-spin { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.acq-ring { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .acq-ring-track { stroke: color-mix(in srgb, currentColor 28%, transparent); }
 .acq-ring-fill { transition: stroke-dasharray var(--dur-slow) var(--ease-out); }
-.acq-spin { animation: acq-turn var(--dur-loop) var(--ease-in-out) infinite; --reduced-animation: var(--reduced-pulse); }
 @keyframes acq-turn { to { rotate: 360deg; } }
 .acq-icon { flex: none; width: 18px; height: 18px; }
 

@@ -118,6 +118,7 @@
 .lib-preview .lib-cols { display: grid; gap: 24px; align-items: start; }
 .lib-preview .lib-side { display: grid; gap: 16px; align-content: start; }
 .lib-preview .folder-peek { margin: -8px 0 0; min-height: 22px; color: var(--accent); font-size: var(--fs-md); }
+.lib-preview .folder-peek:has(.kow-spinner) { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .lib-preview .folder-peek em { font-style: italic; color: inherit; }
 .lib-preview .lib-main { min-width: 0; }
 .lib-preview .lib-count { margin: 0; color: var(--faint); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
@@ -175,6 +176,10 @@
 .lib-preview .wiz-main { display: grid; gap: 20px; align-content: start; flex: 1; }
 .lib-preview .wiz-head h3 { margin: 0; font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.015em; }
 .lib-preview .wiz-head p { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-base); line-height: 22px; max-width: 56ch; }
+.lib-preview .wiz-checks { display: grid; }
+/* The edit form stacks every label (text under its field); a checkbox's label is a row. A hint sits under its box's text. */
+.lib-preview .wiz-checks .kow-check-row { display: inline-flex; justify-self: start; align-items: center; gap: 10px; color: var(--text); font-size: var(--fs-base); }
+.lib-preview .wiz-checks .field-hint { margin: -4px 0 8px 30px; }
 .lib-preview .wiz-field { display: grid; gap: 8px; }
 .lib-preview .wiz-field > span:first-child { font-weight: 500; }
 .lib-preview .wiz-field input, .lib-preview .wiz-field select { height: 44px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--active); color: var(--text); }
