@@ -2,12 +2,17 @@
 // Dev environment launcher for kownip. Usage: ./dev <preset> [flags]   (./dev list for presets; plain ./dev runs the default)
 import { spawn, spawnSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { watch, mkdirSync, mkdtempSync, existsSync, realpathSync, cpSync, rmSync, writeFileSync, readFileSync, chmodSync, renameSync, copyFileSync, accessSync, constants as fsConstants } from 'node:fs'
+import { watch, readdirSync, mkdirSync, mkdtempSync, existsSync, realpathSync, cpSync, rmSync, writeFileSync, readFileSync, chmodSync, renameSync, copyFileSync, accessSync, constants as fsConstants } from 'node:fs'
 import { connect, createServer } from 'node:net'
-import { networkInterfaces, tmpdir } from 'node:os'
+import { hostname, networkInterfaces, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { applySeed } from './scripts/dev/seed-apply.mjs'
+import { exportLayer } from './scripts/dev/seed-export.mjs'
+import { BASE_DIR, LAYER_SQL_TABLES, MOCKS_KEY_FILE, extraDir, extraKind, forMocks, mergeLayers, readLayer, readSecrets } from './scripts/dev/seed-layers.mjs'
+import { fetchSet, linkInstance, resolveCache } from './scripts/dev/seed-media.mjs'
+import { basePasswordUsers, lanRefusal, readState, sha256, writeState } from './scripts/dev/seed-state.mjs'
 
 // The checkout this script is in (the main one or a worktree): moss at its root, kow in kow/.
 const mossDir = dirname(fileURLToPath(import.meta.url))
@@ -29,10 +34,20 @@ const DATA_DIR = process.env.DEV_DATA_DIR ? resolve(process.env.DEV_DATA_DIR) : 
 // A KOWNIP_MEDIA_DIR already set in the shell wins. A media folder saved in the admin portal beats both.
 const MEDIA_DIR = process.env.KOWNIP_MEDIA_DIR || join(ROOT, '.content')
 
-const mossPort = 8080
-const KOW_PORT = 5174
-const SITE_PORT = 5175
-const PREVIEW_PORT = 4174
+// KOWNIP_DEV_PORT_OFFSET is added to every port, so a second instance runs beside the first.
+const PORT_OFFSET = portOffset()
+function portOffset() {
+  const text = process.env.KOWNIP_DEV_PORT_OFFSET || '0'
+  if (!/^\d{1,5}$/.test(text) || Number(text) > 40000) throw new Error('KOWNIP_DEV_PORT_OFFSET must be a number from 0 to 40000')
+  return Number(text)
+}
+const mossPort = 8080 + PORT_OFFSET
+const KOW_PORT = 5174 + PORT_OFFSET
+const SITE_PORT = 5175 + PORT_OFFSET
+const PREVIEW_PORT = 4174 + PORT_OFFSET
+const TMDB_PORT = 18090 + PORT_OFFSET
+const MOCKS_PORT = 18091 + PORT_OFFSET
+const SLOW_PROXY_PORT = 19081 + PORT_OFFSET
 
 // Presets: which services to run, and per-service options. Add new ones here.
 //   backend: 'moss' | null (kow alone, pointed at a moss you run yourself)
@@ -40,8 +55,9 @@ const PRESETS = {
   default: { desc: 'moss (persistent data in .data) + kow; what plain ./dev runs', backend: 'moss' },
   ephemeral: { desc: 'moss on an empty throwaway database and data folder in the OS temp dir (deleted on exit) + kow', backend: 'moss', ephemeral: true },
   clean: { desc: 'moss on a throwaway copy of .data (no download clients or indexers) in the OS temp dir (deleted on exit) + kow', backend: 'moss', fresh: true },
+  mock: { desc: 'a whole instance with no network, keys or accounts: kownip-mocks + moss on an empty throwaway data folder with the base seed (sample films, test users, mock indexer and SABnzbd; seed/README.md) + kow; 127.0.0.1 only', backend: 'moss', mock: true, stub: true },
   slow: { desc: 'moss + kow through a slow-response proxy (real .data)', backend: 'moss', slowProxy: true },
-  offline: { desc: 'kownip-mocks (fake TMDB/TVDB on :18090 with the base seed catalogue; mock indexer and SABnzbd on :18091) + moss on a throwaway copy of .data (no download clients or indexers; OS temp dir) + kow; no TMDB key', backend: 'moss', fresh: true, stub: true },
+  offline: { desc: 'kownip-mocks (fake TMDB/TVDB on :18090 with the base seed catalogue; mock indexer and SABnzbd on :18091) + moss on a throwaway copy of .data (the mocks as its only indexer and download client; OS temp dir) + kow; no TMDB key', backend: 'moss', fresh: true, stub: true },
   moss: { desc: 'real moss only', backend: 'moss', noKow: true },
   public: { desc: 'moss (real .data) + kow production build on :4174 via vite preview (LAN; what the phone and the port forward use)', backend: 'moss', preview: true },
   kow: { desc: 'kow only, proxying to a moss on :8080 you run yourself', backend: null },
@@ -299,13 +315,115 @@ function seedDataDir() {
   mkdirSync(DATA_DIR, { recursive: true })
 }
 
-// ---------- local seed (this host only) ----------
-// The rows a recreated .data gets back. The seed holds account logins
-// and test users: it lives in .secrets (in no repo), is never committed, and moss's code knows nothing about it.
-// DEV_SEED_DIR overrides it, for testing ./dev seed and ./dev reset against a copy.
+// ---------- seed layers ----------
+// What a data folder is filled with (seed/README.md): the base layer in seed/base, then this machine's extra layer.
+// moss's code knows nothing about either.
+const EXTRA = extraDir({ env: process.env, root: ROOT })
+
+// The library tree a layer's ${SEED_MEDIA} names. Each data folder has its own (hard links into the shared cache):
+// moss imports, renames and deletes in it.
+const seedMediaDir = (dataDir) => join(dataDir, 'seed-media')
+
+// Reads and checks the base layer and the extra one in `extra` (null: none) for a moss on `dataDir`. `mocks`: whether
+// kownip-mocks runs beside it; without them the rows that need them are left out.
+function readLayers({ dataDir, extra, mocks }) {
+  const options = { hostname: hostname(), vars: { SEED_MEDIA: seedMediaDir(dataDir), MOCKS_PORT } }
+  const layers = [readLayer(BASE_DIR, { ...options, base: true }), ...(extra ? [readLayer(extra, options)] : [])]
+  return forMocks(mergeLayers(layers), mocks)
+}
+
+// Fetches the media set into the shared cache when a library of `seed` lies in `dataDir`'s media tree. Whether one does.
+async function fetchSeedMedia(seed, dataDir, set) {
+  if (!seed.libraries.some((l) => l.root.startsWith(`${seedMediaDir(dataDir)}/`))) return false
+  log(`sample media (${set} set): checking ${resolveCache()}`)
+  await fetchSet({ set, cache: resolveCache(), log })
+  return true
+}
+
+async function linkSeedMedia(dataDir, set) {
+  const state = readState(dataDir)
+  const added = await linkInstance({ set, cache: resolveCache(), dest: seedMediaDir(dataDir), have: state.media })
+  if (added.length === 0) return
+  state.media.push(...added)
+  writeState(dataDir, state)
+}
+
+function logSeedResult({ made, changed, same, notes }) {
+  if (made.length) log(`seed: made ${made.join(', ')}`)
+  if (changed.length) log(`seed: changed ${changed.join(', ')}`)
+  if (made.length + changed.length === 0) log(`seed: nothing to change (${same} rows are as the layers say)`)
+  for (const note of notes) log(`seed: ${note}`)
+}
+
+// Fills DATA_DIR from the layers. Everything is read, checked, fetched and built first; `prepare` is the first change
+// (./dev reset moves the old folder away there).
+async function seedFromLayers(cmd, { extra, set, prepare }) {
+  const { seed: merged, skipped } = readLayers({ dataDir: DATA_DIR, extra, mocks: false })
+  const seed = readSecrets(merged, process.env)
+  const media = await fetchSeedMedia(seed, DATA_DIR, set)
+  const svc = await buildMossForSeed(cmd)
+  if (!svc) throw new Error(`${cmd}: moss build failed; nothing was changed`)
+  prepare?.()
+  mkdirSync(DATA_DIR, { recursive: true })
+  if (media) await linkSeedMedia(DATA_DIR, set)
+  if (extra) copySeedLayouts(extra)
+
+  const port = await freePort()
+  const running = async (env, run) => {
+    try {
+      await startResetMoss(svc, port, cmd, env)
+      await run()
+    } finally {
+      await stopChild(svc, 30000)
+    }
+    if (!svc.exited) throw new Error(`${cmd}: moss did not stop`)
+  }
+  // A layer's seed.sql goes in while moss is stopped, once per content, and before the rows of the TOML files: a base
+  // profile then stands beside the layer's own.
+  const remembered = readState(DATA_DIR).sql
+  const pending = seed.sql.filter(({ file, sql }) => remembered[file] !== sha256(sql))
+  if (pending.length) await running({}, async () => {}) // makes or migrates the schema
+  for (const { file, sql } of pending) {
+    log(`seed: ${file} applied: ${applySeedSql(sql, cmd, LAYER_SQL_TABLES).join(', ')}`)
+    const state = readState(DATA_DIR)
+    state.sql[file] = sha256(sql)
+    writeState(DATA_DIR, state)
+  }
+  // moss takes these rows only with acquisition on. This is for the seeding run alone, and a choice stored in the app wins.
+  const needsAcquisition = seed.clients.length + seed.indexers.length + seed.profiles.length > 0
+  await running(needsAcquisition ? { KOWNIP_ACQUISITION_ENABLED: 'true' } : {}, async () => logSeedResult(await applySeed({ origin: `http://127.0.0.1:${port}`, dataDir: DATA_DIR, seed, wait: true })))
+  if (skipped.length) log(`seed: left out ${skipped.join(', ')}: the mocks run only with ./dev mock and ./dev offline`)
+  const refused = lanRefusal(DATA_DIR)
+  if (refused) log(`--lan and ./dev public are refused for now: ${refused}`)
+}
+
+// ./dev offline: the mock indexer and download client in the throwaway copy of .data. It signs in as the admin of the
+// layers (of users.json in a legacy extra folder); when that fails, or acquisition is off there, moss runs without
+// them, as ./dev offline did before there were mocks.
+function offlineSeed(dataDir) {
+  const kind = extraKind(EXTRA)
+  const { seed } = readLayers({ dataDir, extra: kind === 'toml' ? EXTRA.dir : null, mocks: true })
+  const mocksOnly = (rows) => rows.filter((r) => r.requires === 'mocks')
+  let { admin } = seed
+  if (kind === 'legacy' && existsSync(join(EXTRA.dir, 'users.json'))) {
+    const file = join(EXTRA.dir, 'users.json')
+    const own = readUsersJson(file, 'offline').users.find((u) => u.is_admin)
+    admin = { ...own, name: own.username, password: { value: own.password }, where: file }
+  }
+  return readSecrets({
+    ...seed, admin, users: [admin], libraries: [], clients: mocksOnly(seed.clients),
+    // The copy's libraries are the real folders, so nothing is grabbed into them unless someone picks a release.
+    indexers: mocksOnly(seed.indexers).map((r) => ({ ...r, fields: { ...r.fields, enable_automatic_search: false, rss: false } })),
+  }, process.env)
+}
+
+// ---------- legacy seed (an extra folder with no seed.toml) ----------
+// Rows as SQL (seed.sql), the key that seals their secrets, and users.json: what a recreated .data got back before
+// there were layers. Such a folder is applied alone, without the base layer. It holds account logins and test users:
+// it lives in .secrets (in no repo) and is never committed.
 // Where moss keeps the post lists of on-demand Usenet files, under its data folder.
 const LAYOUTS = join('usenet', 'layouts')
-const SEED_DIR = process.env.DEV_SEED_DIR ? resolve(process.env.DEV_SEED_DIR) : join(ROOT, '.secrets', 'moss-seed')
+const SEED_DIR = EXTRA.dir
 const SEED_TABLES = ['download_clients', 'indexers', 'custom_formats', 'quality_profiles', 'quality_sizes', 'libraries']
 const SEALED_PREFIX = 'sealed:v1:'
 
@@ -325,8 +443,14 @@ function writePrivate(path, data) {
 }
 
 // Formats one exported row for seed.sql. Libraries upsert by id instead of deleting first so running
-// `./dev seed` on an existing database never triggers ON DELETE CASCADE on scanned media.
-function seedInsertSql(table, columns, row) {
+// `./dev seed` on an existing database never triggers ON DELETE CASCADE on scanned media. `upsert` does the same for
+// the tables of a TOML layer's seed.sql: titles and libraries refer to the profiles.
+function seedInsertSql(table, columns, row, { upsert = false } = {}) {
+  if (LAYER_SQL_TABLES.includes(table) && upsert) {
+    const key = columns.includes('id') ? 'id' : 'quality'
+    const updates = columns.filter((c) => c !== key).map((c) => `"${c}" = excluded."${c}"`).join(', ')
+    return `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map((c) => sqlLiteral(row[c])).join(', ')}) ON CONFLICT(${key}) DO UPDATE SET ${updates};`
+  }
   if (table === 'libraries') {
     const quotedCols = columns.map((c) => `"${c}"`).join(', ')
     const values = columns.map((c) => sqlLiteral(c === 'last_scan_at' ? null : row[c])).join(', ')
@@ -336,14 +460,48 @@ function seedInsertSql(table, columns, row) {
   return `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map((c) => sqlLiteral(row[c])).join(', ')});`
 }
 
-// Writes the seed tables of .data/moss.db (read-only, one snapshot) to .secrets/moss-seed/seed.sql, and copies
-// .data/secret.key when moss has made one. Prints row counts, never values.
-function seedExport() {
+// Makes the extra folder, readable by this user only.
+function makeSeedDir() {
+  mkdirSync(SEED_DIR, { recursive: true, mode: 0o700 })
+  const secrets = join(ROOT, '.secrets')
+  if (SEED_DIR.startsWith(`${secrets}/`)) chmodSync(secrets, 0o700)
+  chmodSync(SEED_DIR, 0o700)
+}
+
+function copyLayoutsToSeed() {
+  const layouts = join(DATA_DIR, LAYOUTS)
+  if (!existsSync(layouts)) return false
+  cpSync(layouts, join(SEED_DIR, 'usenet-layouts'), { recursive: true })
+  return true
+}
+
+// ./dev seed-export: the extra layer from .data. The format follows the folder: TOML files, or seed.sql for a legacy
+// folder (a seed.toml there would put the base layer under it). `--sql` always writes seed.sql.
+function seedExport({ sql }) {
+  const layer = existsSync(join(SEED_DIR, 'seed.toml'))
+  const legacy = !layer && ['seed.sql', 'users.json'].some((f) => existsSync(join(SEED_DIR, f)))
+  if (layer && sql) return sqlExport(LAYER_SQL_TABLES) // the TOML files hold the rest
+  if (sql || legacy) {
+    sqlExport(SEED_TABLES)
+    if (!sql) console.log(`(${SEED_DIR} has no seed.toml, so this is the SQL seed. For TOML files name a new folder: KOWNIP_SEED_DIR=<folder> ./dev seed-export)`)
+    return
+  }
+  const base = readLayer(BASE_DIR, { base: true, hostname: hostname(), vars: { SEED_MEDIA: seedMediaDir(DATA_DIR), MOCKS_PORT } })
+  makeSeedDir()
+  const { counts, missing } = exportLayer({ dataDir: DATA_DIR, dir: SEED_DIR, base, hostname: hostname() })
+  if (copyLayoutsToSeed()) counts['usenet layouts'] = 'copied'
+  console.log(`seed layer written to ${SEED_DIR}: ${Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(', ')}`)
+  console.log('custom formats, quality profiles and quality sizes are not in the TOML files: ./dev seed-export --sql adds them as seed.sql')
+  if (missing.length) console.log(`no secret is exported; write each one into its file (mode 600):\n${missing.map((f) => `  ${f}`).join('\n')}`)
+}
+
+// Writes `tables` of .data/moss.db (read-only, one snapshot) to seed.sql in the extra folder. With the tables that hold
+// secrets it also copies .data/secret.key when moss has made one. Prints row counts, never values.
+function sqlExport(tables) {
   const file = join(DATA_DIR, 'moss.db')
   if (!existsSync(file)) throw new Error(`seed-export: ${file} does not exist`)
-  mkdirSync(SEED_DIR, { recursive: true, mode: 0o700 })
-  chmodSync(join(ROOT, '.secrets'), 0o700)
-  chmodSync(SEED_DIR, 0o700)
+  makeSeedDir()
+  const layer = tables !== SEED_TABLES
 
   const db = new DatabaseSync(file, { readOnly: true, readBigInts: true })
   const lines = [`-- Local dev seed for this host. Never commit it. Written by ./dev seed-export on ${new Date().toISOString()}.`, 'BEGIN;']
@@ -351,23 +509,30 @@ function seedExport() {
   let sealed = 0
   try {
     db.exec('BEGIN') // one read snapshot for every table
-    for (const table of SEED_TABLES) {
+    for (const table of tables) {
       const columns = db.prepare(`PRAGMA table_info("${table}")`).all().map((c) => c.name)
       if (columns.length === 0) throw new Error(`seed-export: no table ${table} in ${file}`)
       const rows = db.prepare(`SELECT ${columns.map((c) => `"${c}"`).join(', ')} FROM "${table}" ORDER BY rowid`).all()
-      if (table !== 'libraries') lines.push(`DELETE FROM ${table};`) // replace any default rows a new schema has
+      if (table !== 'libraries' && !layer) lines.push(`DELETE FROM ${table};`) // replace any default rows a new schema has
       for (const row of rows) {
         if (typeof row.secret === 'string' && row.secret.startsWith(SEALED_PREFIX)) sealed++
-        lines.push(seedInsertSql(table, columns, row))
+        lines.push(seedInsertSql(table, columns, row, { upsert: layer }))
       }
       counts.push(`${table} ${rows.length}`)
     }
+    const chosen = layer && db.prepare('SELECT profile_id FROM acquisition_defaults WHERE id = 1').get()?.profile_id
+    if (chosen) lines.push(`INSERT INTO acquisition_defaults (id, profile_id) VALUES (1, ${sqlLiteral(chosen)}) ON CONFLICT(id) DO UPDATE SET profile_id = excluded.profile_id;`)
     db.exec('COMMIT')
   } finally {
     db.close()
   }
   lines.push('COMMIT;', '')
 
+  if (layer) {
+    writePrivate(join(SEED_DIR, 'seed.sql'), lines.join('\n'))
+    console.log(`seed.sql written to ${SEED_DIR}: ${counts.join(', ')}`)
+    return
+  }
   // A sealed secret opens only with the key it was sealed with (crates/platform/src/sealed.rs).
   const key = join(DATA_DIR, 'secret.key')
   const hasKey = existsSync(key)
@@ -375,11 +540,7 @@ function seedExport() {
   writePrivate(join(SEED_DIR, 'seed.sql'), lines.join('\n'))
   if (hasKey) writePrivate(join(SEED_DIR, 'secret.key'), readFileSync(key))
   else rmSync(join(SEED_DIR, 'secret.key'), { force: true }) // a stale key would not match these rows
-  const layouts = join(DATA_DIR, LAYOUTS)
-  if (existsSync(layouts)) {
-    cpSync(layouts, join(SEED_DIR, 'usenet-layouts'), { recursive: true })
-    counts.push('usenet layouts')
-  }
+  if (copyLayoutsToSeed()) counts.push('usenet layouts')
   console.log(`seed written to ${SEED_DIR}: ${counts.join(', ')}`)
   console.log(hasKey ? `secret.key copied (${sealed} sealed secrets)` : 'no secret.key yet: the secrets are plain text (moss seals them at its next start)')
 }
@@ -399,9 +560,18 @@ async function mossAnswers(port) {
 }
 
 async function ensureMossStopped(cmd) {
-  if (!process.env.DEV_DATA_DIR && (await mossAnswers(mossPort))) {
-    throw new Error(`${cmd}: a moss answers on :${mossPort} and may use ${DATA_DIR}; stop it first (./dev, ./dev moss or ./dev public)`)
+  if (process.env.DEV_DATA_DIR) return
+  for (const port of new Set([mossPort, mossPort - PORT_OFFSET])) {
+    if (await mossAnswers(port)) throw new Error(`${cmd}: a moss answers on :${port} and may use ${DATA_DIR}; stop it first (./dev, ./dev moss or ./dev public)`)
   }
+}
+
+// users.json of a legacy folder. A parse error of JSON.parse quotes the text, which may be a password.
+function readUsersJson(usersFile, cmd) {
+  let users
+  try { users = JSON.parse(readFileSync(usersFile, 'utf8')) } catch (e) { throw new Error(`${cmd}: ${usersFile} ${e instanceof SyntaxError ? 'is not valid JSON' : `cannot be read (${e.code})`}`) }
+  if (users.users?.filter((u) => u.is_admin).length !== 1) throw new Error(`${cmd}: ${usersFile} must list exactly one user with is_admin`)
+  return users
 }
 
 // Reads the seed files before anything is changed, so a missing or unreadable seed changes nothing.
@@ -418,15 +588,14 @@ function readSeed(cmd, { needUsers = true } = {}) {
   let users = null
   if (needUsers) {
     try { accessSync(usersFile, fsConstants.R_OK) } catch { throw new Error(`${cmd}: cannot read ${usersFile}; users.json is written by hand`) }
-    users = JSON.parse(readFileSync(usersFile, 'utf8'))
-    if (users.users?.filter((u) => u.is_admin).length !== 1) throw new Error(`${cmd}: ${usersFile} must list exactly one user with is_admin`)
+    users = readUsersJson(usersFile, cmd)
   }
   return { sql, users, key }
 }
 
 // Runs moss on DATA_DIR on `port` until it answers /healthz. Never 8080: a moss of another session may hold it.
-async function startResetMoss(svc, port, cmd) {
-  svc.env = { KOWNIP_SERVER_DATA_DIR: DATA_DIR, KOWNIP_SERVER_HTTP_ADDR: `127.0.0.1:${port}`, KOWNIP_MEDIA_DIR: MEDIA_DIR }
+async function startResetMoss(svc, port, cmd, env = {}) {
+  svc.env = { KOWNIP_SERVER_DATA_DIR: DATA_DIR, KOWNIP_SERVER_HTTP_ADDR: `127.0.0.1:${port}`, KOWNIP_MEDIA_DIR: MEDIA_DIR, ...env }
   svc.ready = { http: `http://127.0.0.1:${port}/healthz` }
   startChild(svc)
   if (!(await waitReady(svc))) throw new Error(`${cmd}: moss did not answer on 127.0.0.1:${port}`)
@@ -507,7 +676,7 @@ function syncSecretKey(seed, cmd, dbPath) {
 }
 
 // Applies seed.sql (one BEGIN/COMMIT) with foreign keys on. On an error nothing of it is kept.
-function applySeed(sql, cmd) {
+function applySeedSql(sql, cmd, tables = SEED_TABLES) {
   const db = new DatabaseSync(join(DATA_DIR, 'moss.db'))
   try {
     db.exec('PRAGMA foreign_keys = ON')
@@ -515,14 +684,25 @@ function applySeed(sql, cmd) {
       if (db.isTransaction) db.exec('ROLLBACK')
       throw new Error(`${cmd}: seed.sql did not apply (${e.message}); nothing from it was kept. Fix the seed (./dev seed-export, or edit it to match the schema)`)
     }
-    return SEED_TABLES.map((t) => `${t} ${db.prepare(`SELECT count(*) AS n FROM "${t}"`).get().n}`)
+    return tables.map((t) => `${t} ${db.prepare(`SELECT count(*) AS n FROM "${t}"`).get().n}`)
   } finally { db.close() }
 }
 
-// Applies the local seed from .secrets/moss-seed to DATA_DIR without wiping existing data.
-// If DATA_DIR has no database or no users yet, moss is initialized and seed users are created first.
-async function runSeed() {
+// The media set of ./dev seed and reset: everything on a machine with its own layer, the small set elsewhere.
+const mediaSet = (flags, extra) => flags.media ?? (extra ? 'full' : 'lite')
+
+// Seeds DATA_DIR without wiping existing data.
+async function runSeed(flags) {
   await ensureMossStopped('seed')
+  const kind = flags.layers === 'base' ? 'none' : extraKind(EXTRA)
+  if (kind === 'legacy') return legacySeed()
+  const extra = kind === 'toml' ? EXTRA.dir : null
+  return seedFromLayers('seed', { extra, set: mediaSet(flags, extra) })
+}
+
+// Applies a legacy extra folder. If DATA_DIR has no database or no users yet, moss is initialized and the seed users
+// are created first.
+async function legacySeed() {
   const dbPath = join(DATA_DIR, 'moss.db')
   const hasDb = existsSync(dbPath)
   let userCount = 0
@@ -544,26 +724,20 @@ async function runSeed() {
   mkdirSync(DATA_DIR, { recursive: true })
   syncSecretKey(seed, 'seed', hasDb ? dbPath : null)
   if (needsInit) await initSchemaAndUsers(svc, seed, 'seed')
-  log(`seed applied: ${applySeed(seed.sql, 'seed').join(', ')}`)
+  log(`seed applied: ${applySeedSql(seed.sql, 'seed').join(', ')}`)
   copySeedLayouts()
 }
 
 // Copies the seed's post lists of on-demand Usenet files into DATA_DIR, keeping any blob already there. moss's
 // usenet.layouts job (2 minutes after start, then daily) brings each file back once its library exists.
-function copySeedLayouts() {
-  if (existsSync(join(SEED_DIR, 'usenet-layouts'))) {
-    cpSync(join(SEED_DIR, 'usenet-layouts'), join(DATA_DIR, LAYOUTS), { recursive: true, force: false })
+function copySeedLayouts(dir = SEED_DIR) {
+  if (existsSync(join(dir, 'usenet-layouts'))) {
+    cpSync(join(dir, 'usenet-layouts'), join(DATA_DIR, LAYOUTS), { recursive: true, force: false })
   }
 }
 
-// Recreates DATA_DIR from the local seed. The old folder is moved to
-// <parent>/.data-old/<UTC stamp>/, never deleted. Prints counts and usernames, never seed values.
-async function reset() {
-  await ensureMossStopped('reset')
-  const seed = readSeed('reset')
-  const svc = await buildMossForSeed('reset')
-  if (!svc) throw new Error('reset: moss build failed; nothing was moved')
-
+// Moves DATA_DIR to <parent>/.data-old/<UTC stamp>/ (never deleted) and makes it anew, with what no seed holds.
+function moveDataAway() {
   if (existsSync(DATA_DIR)) {
     const old = join(dirname(DATA_DIR), '.data-old', new Date().toISOString().replace(/\.\d+Z$/, 'Z').replaceAll(':', '-'))
     mkdirSync(dirname(old), { recursive: true })
@@ -575,6 +749,20 @@ async function reset() {
     // The post lists of on-demand Usenet files: moss's daily usenet.layouts job brings each file back once its library is added.
     if (existsSync(join(old, LAYOUTS))) cpSync(join(old, LAYOUTS), join(DATA_DIR, LAYOUTS), { recursive: true })
   } else mkdirSync(DATA_DIR, { recursive: true })
+}
+
+// Recreates DATA_DIR from the seed. Prints counts and usernames, never seed values.
+async function reset(flags) {
+  await ensureMossStopped('reset')
+  const kind = flags.layers === 'base' ? 'none' : extraKind(EXTRA)
+  if (kind !== 'legacy') {
+    const extra = kind === 'toml' ? EXTRA.dir : null
+    return seedFromLayers('reset', { extra, set: mediaSet(flags, extra), prepare: moveDataAway })
+  }
+  const seed = readSeed('reset')
+  const svc = await buildMossForSeed('reset')
+  if (!svc) throw new Error('reset: moss build failed; nothing was moved')
+  moveDataAway()
   copySeedLayouts()
   if (seed.key) {
     copyFileSync(seed.key, join(DATA_DIR, 'secret.key'))
@@ -584,10 +772,19 @@ async function reset() {
   // moss creates the schema on its first start, and the users are made in that run. The seed rows come last, with
   // moss stopped: moss has no switch for its background jobs, so it never runs with the seed's accounts here.
   await initSchemaAndUsers(svc, seed, 'reset')
-  log(`seed applied: ${applySeed(seed.sql, 'reset').join(', ')}`)
+  log(`seed applied: ${applySeedSql(seed.sql, 'reset').join(', ')}`)
 }
 
 // ---------- main ----------
+const COMMANDS = new Set(['seed', 'reset', 'seed-export'])
+
+// Which preset or command takes a flag with a value, and the values it takes.
+const VALUE_FLAGS = {
+  scenario: { for: ['mock', 'offline'], check: (v) => v !== '' },
+  media: { for: ['mock', 'seed', 'reset'], check: (v) => v === 'lite' || v === 'full', what: 'lite or full' },
+  layers: { for: ['seed', 'reset'], check: (v) => v === 'base' || v === 'all', what: 'base or all' },
+}
+
 function parseArgs(argv) {
   const opts = { flags: {}, rest: [] }
   for (let i = 0; i < argv.length; i++) {
@@ -597,6 +794,14 @@ function parseArgs(argv) {
     else if (a === '--https') opts.flags.https = true
     else if (a === '--no-https') opts.flags.https = false
     else if (a === '--lan') opts.flags.lan = true
+    else if (a === '--sql') opts.flags.sql = true
+    else if (/^--(scenario|media|layers)(=|$)/.test(a)) {
+      const [, flag, inline] = /^--(\w+)(?:=(.*))?$/.exec(a)
+      const value = inline ?? argv[++i]
+      const { check, what } = VALUE_FLAGS[flag]
+      if (value === undefined || !check(value)) throw new Error(`--${flag} needs a value${what ? `: ${what}` : ''}`)
+      opts.flags[flag] = value
+    }
     else if (a === '--delay') {
       const value = argv[++i]
       if (value === undefined || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) > 2147483647) throw new Error('--delay requires a non-negative integer in milliseconds (at most 2147483647)')
@@ -622,12 +827,17 @@ function lanAddresses() {
 function usage(presetName) {
   if (presetName) {
     const preset = PRESETS[presetName]
-    console.log(`Usage: ./dev ${presetName}${preset.backend === 'moss' ? ' [--no-watch] [--lan]' : ''}${!preset.noKow ? ' [--https|--no-https]' : ''}${preset.slowProxy ? ' [--delay ms]' : ''}`)
+    const lan = preset.backend === 'moss' && !preset.mock
+    console.log(`Usage: ./dev ${presetName}${preset.backend === 'moss' ? ' [--no-watch]' : ''}${lan ? ' [--lan]' : ''}${preset.stub ? ' [--scenario name|file.toml]' : ''}${preset.mock ? ' [--media lite|full]' : ''}${!preset.noKow ? ' [--https|--no-https]' : ''}${preset.slowProxy ? ' [--delay ms]' : ''}`)
     console.log(`\n${preset.desc}\n\nOptions:`)
     if (preset.backend === 'moss') {
       console.log('  --no-watch   disable automatic moss rebuilds')
-      console.log('  --lan        bind moss to 0.0.0.0 so devices on the LAN (a real iPhone) can reach it')
+      if (lan) console.log('  --lan        bind moss to 0.0.0.0 so devices on the LAN (a real iPhone) can reach it')
     }
+    if (preset.stub) {
+      console.log(`  --scenario   how the mock indexer and SABnzbd behave: ${scenarioNames().join(', ')}, or a .toml file (default: $KOWNIP_MOCKS_SCENARIO, else realistic)`)
+    }
+    if (preset.mock) console.log('  --media      the sample media: lite (65 MB, the default) or full (1.8 GB); fetched once into .seed-cache')
     if (!preset.noKow) {
       console.log('  --https      serve kow over HTTPS with a self-signed certificate')
       console.log('  --no-https   serve kow over HTTP (default)')
@@ -643,15 +853,46 @@ function usage(presetName) {
   console.log('Presets:')
   for (const [n, p] of Object.entries(PRESETS)) console.log(`  ${n.padEnd(20)} ${p.desc}`)
   console.log('\nCommands:')
-  console.log(`  ${'seed-export'.padEnd(20)} write the local dev seed (download clients, indexers, formats, profiles, sizes, libraries) from .data to .secrets/moss-seed`)
-  console.log(`  ${'seed'.padEnd(20)} apply the local dev seed from .secrets/moss-seed to .data without wiping existing data (stop moss first)`)
-  console.log(`  ${'reset'.padEnd(20)} move .data to .data-old/<stamp>, recreate it and restore the seed from .secrets/moss-seed (stop moss first)`)
+  console.log(`  ${'seed'.padEnd(20)} fill .data from the seed layers without wiping what is there: seed/base, then this machine's extra layer (stop moss first) [--layers base] [--media lite|full]`)
+  console.log(`  ${'reset'.padEnd(20)} move .data to .data-old/<stamp>, recreate it and seed it (stop moss first) [--layers base] [--media lite|full]`)
+  console.log(`  ${'seed-export'.padEnd(20)} write this machine's extra layer from .data: TOML files, no secrets [--sql: seed.sql, as a folder without seed.toml always gets]`)
+  console.log('\nThe extra layer is in $KOWNIP_SEED_DIR (default .secrets/moss-seed beside the main checkout); an extra folder')
+  console.log('without a seed.toml is applied alone, as seed.sql and users.json. See seed/README.md.')
   console.log('\nOptions:')
   console.log('  --no-watch            disable automatic moss rebuilds')
   console.log('  --lan                 bind moss to 0.0.0.0 so devices on the LAN (a real iPhone) can reach it')
   console.log('  --https               serve kow over HTTPS with a self-signed certificate')
   console.log('  --no-https            serve kow over HTTP (default)')
   console.log('  --help                show this help, or preset-specific help after a preset')
+  console.log('\nEnvironment:')
+  console.log('  KOWNIP_DEV_PORT_OFFSET  added to every port, to run a second instance (set DEV_DATA_DIR too, except for mock)')
+  console.log('  DEV_DATA_DIR            the data folder, instead of .data')
+}
+
+const SCENARIOS = join(mossDir, 'mocks', 'scenarios')
+const scenarioNames = () => readdirSync(SCENARIOS).filter((f) => f.endsWith('.toml')).map((f) => f.slice(0, -5)).sort()
+
+// A scenario as kownip-mocks takes it: a built-in name, or a file (it runs in the repo root, so an absolute path).
+function scenarioArg(text) {
+  if (!text.endsWith('.toml') && !text.includes('/')) {
+    if (!scenarioNames().includes(text)) throw new Error(`no scenario "${text}": ${scenarioNames().join(', ')}, or a .toml file`)
+    return text
+  }
+  if (!existsSync(text)) throw new Error(`--scenario: ${text} does not exist`)
+  return resolve(text)
+}
+
+// Seeds the running moss of ./dev mock (all of the base layer) or ./dev offline (the mock rows only). Offline runs on
+// a copy of real data, where the sign-in can fail or acquisition can be off: it goes on without the mocks, and says so.
+async function seedRunning(seed, dataDir, preset) {
+  const origin = `http://127.0.0.1:${mossPort}`
+  if (preset.mock) return logSeedResult(await applySeed({ origin, dataDir, seed }))
+  try {
+    logSeedResult(await applySeed({ origin, dataDir, seed, provisionOnly: true }))
+    log('a release you pick is imported into the real folder of its library; the mocks are off for automatic searches and RSS')
+  } catch (e) {
+    log(`no mock indexer and download client: ${e.message}`)
+  }
 }
 
 async function shutdown(code = 0) {
@@ -669,15 +910,34 @@ async function main() {
   const { flags, rest } = parseArgs(process.argv.slice(2))
   const name = rest[0] ?? 'default'
   if (name === 'list' || name === 'help' || (flags.help && rest.length === 0)) return usage()
-  if (name === 'seed-export') return seedExport()
-  if (name === 'seed') return runSeed()
-  if (name === 'reset') return reset()
   const preset = PRESETS[name]
-  if (!preset) { console.error(`unknown preset "${name}"\n`); usage(); process.exit(2) }
+  if (!preset && !COMMANDS.has(name)) { console.error(`unknown preset "${name}"\n`); usage(); process.exit(2) }
+  for (const [flag, { for: takers }] of Object.entries(VALUE_FLAGS)) {
+    if (flags[flag] !== undefined && !takers.includes(name)) throw new Error(`--${flag} is only for ${takers.map((t) => `./dev ${t}`).join(', ')}`)
+  }
+  if (flags.sql && name !== 'seed-export') throw new Error('--sql is only for ./dev seed-export')
+  if (!preset && flags.help) return usage()
+  if (name === 'seed-export') return seedExport(flags)
+  if (name === 'seed') return runSeed(flags)
+  if (name === 'reset') return reset(flags)
 
   if (flags.help) return usage(name)
   if (flags.lan && preset.backend !== 'moss') throw new Error('--lan needs a preset that runs moss')
   if (flags.delay !== undefined && !preset.slowProxy) throw new Error('--delay is only supported with the slow preset')
+
+  if (flags.lan && preset.mock) throw new Error('./dev mock has users with public passwords, so it listens on 127.0.0.1 only: no --lan')
+  // The presets that run on .data itself: with an offset they would start a second moss on it.
+  if (PORT_OFFSET && !process.env.DEV_DATA_DIR && preset.backend === 'moss' && !preset.ephemeral && !preset.fresh && !preset.mock) {
+    throw new Error(`KOWNIP_DEV_PORT_OFFSET: ./dev ${name} runs on ${DATA_DIR}, which another moss may use; set DEV_DATA_DIR too`)
+  }
+  // Passwords from seed/base/users.toml are public: a data folder that still has one is not served to the network. kow
+  // forwards the API to moss, so it stays on 127.0.0.1 too.
+  const publicUsers = preset.mock || preset.ephemeral || preset.site ? [] : basePasswordUsers(DATA_DIR)
+  if (publicUsers.length > 0 && (flags.lan || preset.preview)) throw new Error(`${flags.lan ? '--lan' : `./dev ${name}`} is refused: ${lanRefusal(DATA_DIR)}`)
+  const loopbackKow = preset.mock || publicUsers.length > 0
+  if (publicUsers.length > 0 && !preset.noKow) log(`kow listens on 127.0.0.1 only: ${lanRefusal(DATA_DIR)}`)
+  if (!preset.noKow && !existsSync(join(KOW_DIR, 'node_modules'))) throw new Error(`${KOW_DIR} has no node_modules: run npm ci there first`)
+  const scenario = flags.scenario === undefined ? null : scenarioArg(flags.scenario)
 
   watching = !flags.noWatch
 
@@ -689,27 +949,36 @@ async function main() {
   const mossEnv = {}
   if (preset.backend === 'moss') {
     let throwawayDir = null
+    let onFirstReady
     mossEnv.KOWNIP_SERVER_HTTP_ADDR = `${flags.lan ? '0.0.0.0' : '127.0.0.1'}:${mossPort}`
-    if (preset.ephemeral || preset.fresh) {
+    if (preset.ephemeral || preset.fresh || preset.mock) {
       // Everything moss writes (database, logs, images, transcode work files, its TMPDIR) goes under one
       // throwaway folder in the OS temp dir. It is deleted on exit.
       const dir = makeThrowaway()
       throwawayDir = dir
+      let seed = null
       if (preset.fresh) {
         seedDataDir()
         copyData(dir)
+        if (preset.stub) seed = offlineSeed(dir)
+      } else if (preset.mock) {
+        seed = readSecrets(readLayers({ dataDir: dir, extra: null, mocks: true }).seed, process.env)
+        const set = flags.media ?? 'lite'
+        await fetchSeedMedia(seed, dir, set)
+        await linkSeedMedia(dir, set)
       }
+      if (seed) onFirstReady = () => seedRunning(seed, dir, preset)
       const tmp = join(dir, 'tmp')
       mkdirSync(tmp, { recursive: true })
       mossEnv.KOWNIP_SERVER_DATA_DIR = dir
       mossEnv.TMPDIR = tmp
-      log(`${preset.fresh ? 'throwaway copy of the database, without download clients and indexers,' : 'empty throwaway database'} in ${dir} (deleted on exit)`)
+      log(`${preset.fresh ? 'throwaway copy of the database, without its download clients and indexers,' : 'empty throwaway database'} in ${dir} (deleted on exit)`)
     } else {
       seedDataDir()
       mossEnv.KOWNIP_SERVER_DATA_DIR = DATA_DIR
       log(`data kept in ${relative(ROOT, DATA_DIR)} (survives restarts)`)
     }
-    mossEnv.KOWNIP_MEDIA_DIR = MEDIA_DIR
+    mossEnv.KOWNIP_MEDIA_DIR = preset.mock ? seedMediaDir(throwawayDir) : MEDIA_DIR
     // Passkeys and the OIDC provider need a public URL: the address in the browser, which is kow's
     // dev server (it forwards the API to moss). A KOWNIP_SERVER_PUBLIC_URL set in the shell wins.
     // Not with --lan: a phone uses an IP address, and passkeys refuse IP addresses.
@@ -720,44 +989,48 @@ async function main() {
     // Every preset builds moss the same way, so switching presets does not rebuild it.
     const cargoArgs = ['-p', 'moss', '--features', 'bug-reports']
     if (preset.stub) {
-      // Offline: the fake TMDB/TVDB of kownip-mocks on :18090, with the base seed's catalogue, and the mock
-      // indexer and SABnzbd on :18091 (scenario: $KOWNIP_MOCKS_SCENARIO, else realistic; downloads land in the
-      // throwaway data dir). kownip-mocks is its own package and
+      // The fake TMDB/TVDB of kownip-mocks on :18090, with the layers' catalogues, and the mock indexer and SABnzbd on
+      // :18091 (downloads land in the throwaway data dir). kownip-mocks is its own package and
       // moss does not depend on it, so `-p kownip-mocks` builds only its own tree: it never rebuilds
       // moss, and the moss build never rebuilds it (cargo keeps a shared dependency built with other
-      // features beside the first). The throwaway data copy (preset.fresh) keeps the fake metadata out of .data.
-      const tmdbPort = 18090
-      const mocksPort = 18091
-      mossEnv.KOWNIP_METADATA_TMDB_BASE_URL = `http://127.0.0.1:${tmdbPort}/3`
+      // features beside the first). The throwaway data dir keeps the fake metadata out of .data.
+      mossEnv.KOWNIP_METADATA_TMDB_BASE_URL = `http://127.0.0.1:${TMDB_PORT}/3`
       mossEnv.KOWNIP_METADATA_TMDB_API_KEY = 'offline-stub-key'
-      mossEnv.KOWNIP_METADATA_TVDB_BASE_URL = `http://127.0.0.1:${tmdbPort}/tvdb/v4`
+      mossEnv.KOWNIP_METADATA_TVDB_BASE_URL = `http://127.0.0.1:${TMDB_PORT}/tvdb/v4`
       mossEnv.KOWNIP_METADATA_TVDB_API_KEY = 'offline-stub-key'
+      // The mocks are an indexer and a download client, which moss has only with acquisition on. A choice stored in the
+      // app (the copy of .data) wins over this.
+      mossEnv.KOWNIP_ACQUISITION_ENABLED = 'true'
+      const extraCatalogue = !preset.mock && extraKind(EXTRA) === 'toml' ? join(EXTRA.dir, 'catalogue') : null
+      const catalogues = [join(BASE_DIR, 'catalogue'), ...(extraCatalogue && existsSync(join(extraCatalogue, 'titles.json')) ? [extraCatalogue] : [])]
       plan.push({
         name: 'mocks', pkg: 'kownip-mocks', binName: 'kownip-mocks', cwd: mossDir, cargo: true,
         cargoArgs: ['-p', 'kownip-mocks', '--bin', 'kownip-mocks'], sources: ['mocks/', 'crates/', 'vendor/'],
-        port: tmdbPort, alsoPorts: [mocksPort], ready: { port: mocksPort }, env: {},
+        port: TMDB_PORT, alsoPorts: [MOCKS_PORT], ready: { port: MOCKS_PORT }, env: {},
         args: [
-          '--tmdb-addr', `127.0.0.1:${tmdbPort}`, '--mocks-addr', `127.0.0.1:${mocksPort}`,
-          '--catalogue', join(mossDir, 'seed', 'base', 'catalogue'),
-          ...(throwawayDir ? ['--complete-dir', join(throwawayDir, 'mocks-complete')] : []),
+          '--tmdb-addr', `127.0.0.1:${TMDB_PORT}`, '--mocks-addr', `127.0.0.1:${MOCKS_PORT}`,
+          ...catalogues.flatMap((dir) => ['--catalogue', dir]),
+          '--api-key', readFileSync(MOCKS_KEY_FILE, 'utf8').trim(),
+          '--complete-dir', join(throwawayDir, 'mocks-complete'),
+          ...(scenario ? ['--scenario', scenario] : []),
         ],
       })
     }
     plan.push({
       name: 'moss', pkg: 'moss', binName: 'moss', cwd: mossDir, cargo: true, cargoArgs,
-      port: mossPort, ready: { http: `http://127.0.0.1:${mossPort}/healthz` }, env: mossEnv,
+      port: mossPort, ready: { http: `http://127.0.0.1:${mossPort}/healthz` }, env: mossEnv, onFirstReady,
     })
   }
 
   if (preset.slowProxy) {
     plan.push({
-      name: 'slow-proxy', cwd: mossDir, cmd: process.execPath, args: [join(mossDir, 'scripts', 'dev', 'slow-proxy.mjs'), String(flags.delay ?? 1500)],
-      port: 19081, ready: { port: 19081 }, env: { SLOW_PROXY_TARGET: `http://127.0.0.1:${mossPort}` },
+      name: 'slow-proxy', cwd: mossDir, cmd: process.execPath, args: [join(mossDir, 'scripts', 'dev', 'slow-proxy.mjs'), String(flags.delay ?? 1500), String(SLOW_PROXY_PORT)],
+      port: SLOW_PROXY_PORT, ready: { port: SLOW_PROXY_PORT }, env: { SLOW_PROXY_TARGET: `http://127.0.0.1:${mossPort}` },
     })
   }
 
   if (!preset.noKow) {
-    const target = preset.slowProxy ? 19081 : mossPort
+    const target = preset.slowProxy ? SLOW_PROXY_PORT : mossPort
     const https = flags.https ?? false
     if (preset.preview) {
       // The production build, served by `vite preview` on all interfaces. It forwards /api to moss
@@ -771,7 +1044,8 @@ async function main() {
         env: { KOW_API_TARGET: `http://127.0.0.1:${target}`, KOWNIP_BUG_REPORTS: '1', FORCE_COLOR: '0' },
       })
     } else plan.push({
-      name: 'kow', cwd: KOW_DIR, cmd: 'npm', args: ['run', 'dev'], port: KOW_PORT,
+      name: 'kow', cwd: KOW_DIR, cmd: 'npm', port: KOW_PORT,
+      args: ['run', 'dev', '-w', '@kow/app', '--', '--port', String(KOW_PORT), '--strictPort', ...(loopbackKow ? ['--host', '127.0.0.1'] : [])],
       ready: { port: KOW_PORT },
       env: { KOW_API_TARGET: `http://127.0.0.1:${target}`, KOWNIP_BUG_REPORTS: '1', ...(https ? { KOW_HTTPS: '1' } : {}), FORCE_COLOR: '0' },
     })
@@ -792,7 +1066,7 @@ async function main() {
   for (const p of plan) {
     for (const port of [p.port, ...(p.alsoPorts ?? [])]) {
       if (await portOpen(port)) {
-        console.error(`port ${port} is already in use (needed by ${p.name}); stop whatever is on it first`)
+        console.error(`port ${port} is already in use (needed by ${p.name}); stop whatever is on it first, or set KOWNIP_DEV_PORT_OFFSET`)
         process.exit(1)
       }
     }
@@ -818,6 +1092,7 @@ async function main() {
       return shutdown(1)
     }
     log(`${svc.name} ready`)
+    await svc.onFirstReady?.()
     if (svc.cargo) watchSources(svc)
   }
 
@@ -832,6 +1107,7 @@ async function main() {
   if (services.has('site')) urls.push(`site: http://localhost:${SITE_PORT}/`)
   if (services.has('moss')) {
     urls.push(`moss: http://127.0.0.1:${mossPort}/`)
+    if (preset.mock) urls.push('sign in as admin, power, family, kids or guest; the passwords are in seed/base/users.toml')
     if (flags.lan) {
       const lan = lanAddresses()
       if (lan.length === 0) urls.push('moss (LAN): no LAN IPv4 address found')

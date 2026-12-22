@@ -37,6 +37,9 @@ if [ "${1:-}" = stop ]; then stop_preview; echo "preview stopped"; exit 0; fi
 
 nc -z 127.0.0.1 "$MOSS_PORT" 2>/dev/null || { echo "moss is not running on :$MOSS_PORT (start ./dev)"; exit 1; }
 
+# The preview listens on the LAN: not while the data folder has users with the public passwords of seed/base.
+node "$REPO/scripts/dev/seed-state.mjs" lan-check "${DEV_DATA_DIR:-$(dirname "$(dirname "$COMMON")")/.data}" || exit 1
+
 echo "building kow..."
 echo "kow: $KOW"
 (cd "$KOW" && KOWNIP_BUG_REPORTS=1 npm run build -w @kow/app >"$STATE/build.log" 2>&1) \
