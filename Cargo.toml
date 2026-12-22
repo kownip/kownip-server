@@ -1,11 +1,12 @@
 # The moss workspace (M-L2): the `moss` package at the root (server, app, bins,
-# tests/, benches/, examples/) and the library crates under crates/.
+# tests/, benches/, examples/), the library crates under crates/, and the
+# kownip-mocks stand-ins under mocks/ (tests and ./dev only, never the product).
 [workspace]
 # The root package is a member by itself. Do not add ".": Cargo would then ignore
 # `exclude`. crates/vod/fuzz (cargo-fuzz) needs its own lockfile and a nightly toolchain.
-members = ["crates/*"]
+members = ["crates/*", "mocks"]
 exclude = ["crates/vod/fuzz"]
-default-members = [".", "crates/*"]
+default-members = [".", "crates/*", "mocks"]
 resolver = "2"
 
 [workspace.package]
@@ -30,12 +31,14 @@ moss-download = { path = "crates/download" }
 moss-metadata = { path = "crates/metadata" }
 moss-playback = { path = "crates/playback" }
 moss-scan = { path = "crates/scan" }
-moss-mock = { path = "crates/mock" }
 moss-vodengine = { path = "crates/vodengine" }
 moss-par2 = { path = "crates/par2" }
 moss-jellyfin = { path = "crates/jellyfin" }
 moss-usenet-api = { path = "crates/usenet-api" }
 vod = { path = "crates/vod" }
+# Stand-ins for tests and ./dev offline: a dev-dependency only
+# (scripts/check-mock-boundary.sh).
+kownip-mocks = { path = "mocks" }
 argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 async-trait = "0.1"
 aws-lc-rs = "1"
@@ -145,10 +148,6 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-# Test and offline-development stand-ins (the moss-mock crate), for the
-# tmdb-stub binary. Not part of the product: the release server is built
-# without them.
-mock = ["dep:moss-mock"]
 # The Linux library mount over FUSE (moss-files' `fuse` feature). Off by
 # default; it does nothing on other platforms.
 fuse = ["moss-files/fuse"]
@@ -171,12 +170,6 @@ name = "segments-dev"
 path = "src/bin/segments-dev.rs"
 test = false
 
-[[bin]]
-name = "tmdb-stub"
-path = "src/bin/tmdb-stub.rs"
-required-features = ["mock"]
-test = false
-
 [dependencies]
 moss-acquisition.workspace = true
 moss-admin.workspace = true
@@ -195,7 +188,6 @@ moss-jellyfin.workspace = true
 moss-usenet-api.workspace = true
 moss-release.workspace = true
 moss-vodengine.workspace = true
-moss-mock = { workspace = true, optional = true }
 async-trait.workspace = true
 axum.workspace = true
 base64.workspace = true
@@ -246,7 +238,7 @@ moss-catalog = { workspace = true, features = ["testing"] }
 moss-download = { workspace = true, features = ["testing"] }
 moss-metadata = { workspace = true, features = ["testing"] }
 moss-playback = { workspace = true, features = ["testing"] }
-moss-mock.workspace = true
+kownip-mocks.workspace = true
 jsonschema.workspace = true
 
 # nfsserve 0.11.0 with kownip's fixes (vendor/nfsserve/KOWNIP-PATCH.md): an

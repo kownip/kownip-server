@@ -159,6 +159,10 @@ pub struct Outbound {
     /// A local base URL the admin typed: any address, as the admin chose it.
     trusted: reqwest::Client,
     resolver: GuardResolver,
+    /// The longest any fetch waits, below what its caller asks (tests of a
+    /// slow indexer on a real clock).
+    #[cfg(any(test, feature = "testing"))]
+    max_timeout: Option<Duration>,
 }
 
 impl Default for Outbound {
@@ -192,6 +196,15 @@ impl Outbound {
         })
     }
 
+    /// The client with every fetch's wait cut to at most `max`, so a test
+    /// on a real clock sees an indexer that never answers time out without
+    /// waiting the real timeout.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn with_max_timeout(mut self, max: Duration) -> Outbound {
+        self.max_timeout = Some(max);
+        self
+    }
+
     fn build(resolver: GuardResolver) -> Outbound {
         let guarded = reqwest::Client::builder()
             .user_agent(moss_platform::USER_AGENT)
@@ -215,6 +228,8 @@ impl Outbound {
             guarded,
             trusted,
             resolver,
+            #[cfg(any(test, feature = "testing"))]
+            max_timeout: None,
         }
     }
 
@@ -255,6 +270,8 @@ impl Outbound {
         timeout: Duration,
         accept: Option<&str>,
     ) -> Result<reqwest::Response, OutboundError> {
+        #[cfg(any(test, feature = "testing"))]
+        let timeout = self.max_timeout.map_or(timeout, |max| timeout.min(max));
         let mut url = url::Url::parse(url).map_err(|_| OutboundError::BadUrl)?;
         // One deadline for the whole chain, the body read included (the
         // last hop's request timeout covers its body): ten slow hops must
@@ -337,7 +354,7 @@ impl Outbound {
             if let Some(name) = refused_name(&e) {
                 refused(name)
             } else {
-                OutboundError::Request(e.without_url().to_string())
+                OutboundError::Request(request_text(e))
             }
         })
     }
@@ -368,7 +385,7 @@ pub async fn read_body(mut response: reqwest::Response, max: usize) -> Result<Ve
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|e| BodyError::Read(e.without_url().to_string()))?
+        .map_err(|e| BodyError::Read(request_text(e)))?
     {
         if body.len() + chunk.len() > max {
             return Err(BodyError::TooLarge);
@@ -376,6 +393,18 @@ pub async fn read_body(mut response: reqwest::Response, max: usize) -> Result<Ve
         body.extend_from_slice(&chunk);
     }
     Ok(body)
+}
+
+/// What a failed request says, without the URL. reqwest's own text for a
+/// timeout is only "error sending request" (the cause is in its source), the
+/// same as for a refused connection, so a timeout is named here, as the
+/// deadline of [`Outbound::get`] names it.
+fn request_text(e: reqwest::Error) -> String {
+    if e.is_timeout() {
+        "timed out".into()
+    } else {
+        e.without_url().to_string()
+    }
 }
 
 /// Whether a redirect from `from` to `to` drops from `https` to `http`

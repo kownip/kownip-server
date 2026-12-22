@@ -44,7 +44,7 @@ md-5.workspace = true
 moss-catalog = { workspace = true, features = ["testing"] }
 moss-download = { workspace = true, features = ["testing"] }
 moss-metadata = { workspace = true, features = ["testing"] }
-moss-mock.workspace = true
+kownip-mocks.workspace = true
 moss-platform = { workspace = true, features = ["testing"] }
 moss-jobs = { workspace = true, features = ["testing"] }
 moss-vodengine = { workspace = true, features = ["testing"] }

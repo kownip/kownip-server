@@ -5,8 +5,8 @@ use serde_json::{json, Value};
 use tower::ServiceExt as _;
 
 use super::*;
+use kownip_mocks::http::{closed_port, ok, FakeHttp, Seen};
 use moss_acquisition::clients::store::Store;
-use moss_mock::http::{closed_port, ok, FakeHttp, Seen};
 use moss_platform::db::dbtest;
 use moss_platform::identity::{with_user, User};
 
@@ -107,11 +107,14 @@ const CAPS: &str = r#"<caps><limits max="100"/><searching>
   <movie-search available="yes" supportedParams="q,imdbid"/>
 </searching></caps>"#;
 
-fn indexer_responder(seen: &Seen) -> moss_mock::http::Reply {
+fn indexer_responder(seen: &Seen) -> kownip_mocks::http::Reply {
     if seen.q("apikey") != "k3y" {
         return ok(r#"<error code="100" description="Incorrect user credentials"/>"#);
     }
-    ok(CAPS)
+    match seen.q("t") {
+        "caps" => ok(CAPS),
+        _ => ok("<rss><channel></channel></rss>"),
+    }
 }
 
 #[tokio::test]
@@ -666,7 +669,7 @@ async fn grabs_are_sent_listed_and_refused() {
 
 /// A fake SABnzbd that takes grabs and lists them as downloading until
 /// they are deleted; it records every `mode=queue&name=delete`.
-fn queue_sab() -> impl Fn(&Seen) -> moss_mock::http::Reply + Send + Sync + 'static {
+fn queue_sab() -> impl Fn(&Seen) -> kownip_mocks::http::Reply + Send + Sync + 'static {
     let deleted = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     move |seen: &Seen| {
         if seen.path.starts_with("/get/") {
@@ -2034,11 +2037,12 @@ async fn an_indexer_test_sends_the_saved_key_only_to_its_address() {
     let (status, answer) = test(format!("{}/feed", home.url()), None).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(keys_sent(&home), ["k3y"]);
+    // A test asks twice: the caps, then the newest page.
+    assert_eq!(keys_sent(&home), ["k3y", "k3y"]);
 
     let (status, answer) = test(elsewhere.url(), Some("fresh")).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
-    assert_eq!(keys_sent(&elsewhere), ["fresh"]);
+    assert_eq!(keys_sent(&elsewhere), ["fresh", "fresh"]);
 }
 
 /// A replace that moves an indexer to another scheme, host or port with its

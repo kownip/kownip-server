@@ -23,7 +23,7 @@ once their lookup has ended.
 
 Preconditions:
 
-- `launch --fresh` and a `target/debug/tmdb-stub` built (`make tmdb-stub`) that `launch` can find. The run's `doctor` is all `ok`.
+- `launch --fresh` and a `kownip-mocks` binary built (`make mocks`) that `launch` can find. The run's `doctor` is all `ok`.
 - The journey stops the TMDB stub, adds the library `Late`, and starts the stub again. It takes about 4 minutes.
 
 ```sh

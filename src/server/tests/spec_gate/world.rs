@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use super::{get, post, Gate};
 use crate::app::tests::ProbeAnything;
 use crate::app::Deps;
-use moss_mock::tmdb;
+use kownip_mocks::tmdb;
 use moss_platform::secrets::Secret;
 use moss_vodengine::storage::stream::OnDemand;
 use moss_vodengine::MediaInfo;

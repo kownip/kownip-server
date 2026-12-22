@@ -7,7 +7,7 @@ use std::time::Duration;
 use http::StatusCode;
 
 use super::*;
-use moss_mock::http::{ok, FakeHttp as Fake, Reply, Seen};
+use kownip_mocks::http::{ok, FakeHttp as Fake, Reply, Seen};
 
 trait Connect {
     fn connection(&self, secret: &str) -> Connection;

@@ -1333,7 +1333,9 @@ export interface paths {
         put?: never;
         /**
          * Test an indexer
-         * @description Asks the indexer for its caps (`t=caps`). The body is an indexer,
+         * @description Asks the indexer for its caps (`t=caps`), then for its newest
+         *     releases (`t=search`, one page), since most indexers answer caps
+         *     without checking the API key. The body is an indexer,
          *     saved or not; with `id`, a left-out `api_key` uses the saved key only
          *     on the scheme, host and port it was saved with (else 400
          *     `secret_required`, `details.field` `api_key`, and nothing is sent), and

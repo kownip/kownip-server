@@ -14,6 +14,8 @@ mod tasks;
 mod timer;
 mod walk;
 
+#[cfg(test)]
+mod seed_catalogue_tests;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 #[cfg(test)]

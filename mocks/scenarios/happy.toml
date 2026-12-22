@@ -1,0 +1,13 @@
+# Everything works, fast: the indexer answers at once and every download completes.
+description = "Fast and clean: the indexer answers at once, every download completes in seconds."
+
+[indexer]
+
+[downloads]
+speed_bytes_per_sec = 524288000
+queued_secs = 0.0
+verify_secs = 0.5
+extract_secs = 0.5
+
+[downloads.shares]
+ok = 1.0

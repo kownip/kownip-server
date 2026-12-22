@@ -1,0 +1,24 @@
+# The indexer works; no download comes out right. Each failure step and each corrupt kind is equally likely, so
+# moss's failure handling and import checks see all of them.
+description = "Every download goes wrong: fails at each step (all five SABnzbd messages) or completes corrupt (all five kinds)."
+
+[indexer]
+
+[downloads]
+speed_bytes_per_sec = 104857600
+verify_secs = 2.0
+repair_secs = 3.0
+extract_secs = 2.0
+
+[downloads.shares]
+ok = 0.0
+not_on_server = 1.0
+verify_failed = 1.0
+repair_failed = 1.0
+unpack_failed = 1.0
+password = 1.0
+truncated = 1.0
+wrong_extension = 1.0
+sample_only = 1.0
+different_title = 1.0
+garbage = 1.0

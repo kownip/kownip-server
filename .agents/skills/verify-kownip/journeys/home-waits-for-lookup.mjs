@@ -64,8 +64,8 @@ export default async function homeWaitsForLookup({ page, api, app, expect, step,
   // A new process, in its own session so it outlives this drive. `stop` kills it by the pid in the state file.
   // The binary `launch` started (state.stubBin): the checkout the drive runs from may have no build of its own.
   const bin = run.stubBin
-  if (!bin || !existsSync(bin)) throw new Error(`no tmdb-stub binary in the run's state (${bin}): stop, then launch --fresh again`)
-  const child = spawn('sh', ['-c', `nohup "${bin}" -addr 127.0.0.1:${run.stubPort} </dev/null >/dev/null 2>&1 & echo $!`], { stdio: ['ignore', 'pipe', 'ignore'] })
+  if (!bin || !existsSync(bin)) throw new Error(`no kownip-mocks binary (the TMDB stub) in the run's state (${bin}): stop, then launch --fresh again`)
+  const child = spawn('sh', ['-c', `nohup "${bin}" --tmdb-addr 127.0.0.1:${run.stubPort} </dev/null >/dev/null 2>&1 & echo $!`], { stdio: ['ignore', 'pipe', 'ignore'] })
   let pid = ''
   child.stdout.on('data', (d) => { pid += d })
   await new Promise((r) => child.on('close', r))

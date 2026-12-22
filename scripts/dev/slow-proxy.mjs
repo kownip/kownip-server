@@ -3,6 +3,7 @@ import http from 'node:http'
 
 const target = new URL(process.env.SLOW_PROXY_TARGET ?? 'http://127.0.0.1:8080')
 const delay = Number(process.argv[2] ?? 1500)
+const port = Number(process.argv[3] ?? 19081)
 if (!Number.isFinite(delay) || delay < 0) throw new Error('delay must be a non-negative number')
 
 http.createServer((req, res) => {
@@ -24,4 +25,4 @@ http.createServer((req, res) => {
   })
   req.on('aborted', () => upstream.destroy())
   req.pipe(upstream)
-}).listen(19081, '127.0.0.1', () => console.log(`delaying responses by ${delay}ms; proxying to ${target.origin}`))
+}).listen(port, '127.0.0.1', () => console.log(`delaying responses by ${delay}ms; proxying to ${target.origin}`))

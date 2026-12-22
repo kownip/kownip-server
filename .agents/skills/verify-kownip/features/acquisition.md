@@ -56,7 +56,7 @@ cover parts of the server side.
 - The download client that the journey adds is at a closed local port. It reaches no account.
 - The sections of Settings have no ARIA name. The journey finds `Acquisition` by its heading.
 - The switch's accessible name is its state (`On` or `Off`), not the setting's name.
-- The online titles and their missing posters come from `tmdb-stub`, not from TMDB.
+- The online titles and their missing posters come from the TMDB stub (`kownip-mocks`), not from TMDB.
 - `usenet.layouts` ("Usenet post list cleanup") stays registered while acquisition is off, by design: on-demand files
   read through the Usenet runtime then too (`src/app/mod.rs`), and moss's own test lists the 7 schedules that go
   (`src/app/acquisition_tests.rs`). Until 2026-12-17 this map called it an app bug and the journey failed on it; the

@@ -51,7 +51,7 @@ Chromium.
    file.
 
 `launch --fresh` is for what a new install does. It needs no data folder, but it needs `ffmpeg` and the TMDB stub
-(`make tmdb-stub`). Instead of steps 1 and 2 it makes two movies (`Test Movie`, and `Track Test` with three audio and two subtitle tracks, library `Films`) and two series
+(the `kownip-mocks` binary: `make mocks`). Instead of steps 1 and 2 it makes two movies (`Test Movie`, and `Track Test` with three audio and two subtitle tracks, library `Films`) and two series
 (`Test Show` and `Breaking Bad`, library `Shows`, one episode each), does the first-run setup, and starts the stub as the metadata provider. No `KOWNIP_`
 variable of your shell reaches that moss, so every setting has its default. Acquisition is thus off. A run on a copy
 always has it on.

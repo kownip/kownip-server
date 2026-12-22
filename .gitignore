@@ -6,6 +6,8 @@ target/
 .env
 .env.*
 /data/
+# the seed media cache (scripts/dev/seed-media.mjs)
+/.seed-cache/
 
 # internal docs stay local; never published to the remote
 *.md
@@ -21,6 +23,8 @@ target/
 !/CLAUDE.md
 !/kow/**/*.md
 !/.agents/**/*.md
+# the base seed's readme and credits
+!/seed/**/*.md
 /.claude/settings.local.json
 /.claude/worktrees/
 /.taste-skill/

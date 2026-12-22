@@ -111,7 +111,40 @@ pub fn at_place<T>(
         .or_else(|| items.iter().find(|i| alternate(i) == Some(at)))
 }
 
-/// One episode row's places, for [`at_place`].
+/// The item a file names by a number with no season, in a season folder
+/// (`Season 2/Show - 005.mkv`, read as season 2, number 5), when
+/// [`at_place`] finds none at that season and number: the item whose
+/// absolute number it is, if that item airs in the folder's season.
+/// Sonarr's anime naming puts absolute numbers in season folders. A place
+/// the guide has comes first (`Season 2/Show - 05.mkv` is S02E05 when the
+/// guide lists one), and a name that gives its season (`S02E05`) never
+/// comes here. `None` for a number the guide has no episode for, or whose
+/// episode airs in another season.
+pub fn at_absolute_in_season<T>(
+    items: &[T],
+    (season, number): (i64, i64),
+    absolute: impl Fn(&T) -> Option<i64>,
+    aired: impl Fn(&T) -> i64,
+) -> Option<&T> {
+    items
+        .iter()
+        .find(|i| absolute(i) == Some(number) && aired(i) == season)
+}
+
+/// The season an episode airs in, from its place in the series' episode
+/// order and its place in the other order: one of the two is its place in
+/// absolute order, `(1, absolute)`, the other its aired season and number.
+/// Season 1's episodes are at `(1, absolute)` in both.
+pub fn aired_season(place: (i64, i64), alternate: Option<(i64, i64)>, absolute: i64) -> i64 {
+    if place == (1, absolute) {
+        alternate.map_or(1, |a| a.0)
+    } else {
+        place.0
+    }
+}
+
+/// One episode row's places, for [`at_place`] and
+/// [`at_absolute_in_season`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EpisodePlace {
     /// The episode id.
@@ -120,6 +153,19 @@ pub struct EpisodePlace {
     pub place: (i64, i64),
     /// Its season and number in the other episode order.
     pub alternate: Option<(i64, i64)>,
+    /// Its absolute number; `None` when no guide gave it one.
+    pub absolute: Option<i64>,
+}
+
+impl EpisodePlace {
+    /// The season it airs in ([`aired_season`]); its own season when no
+    /// guide placed it.
+    pub fn aired_season(&self) -> i64 {
+        match self.absolute {
+            Some(absolute) => aired_season(self.place, self.alternate, absolute),
+            None => self.place.0,
+        }
+    }
 }
 
 /// One stored row as the regroup sees it.
@@ -132,6 +178,9 @@ struct RegroupRow {
     filed: bool,
     absolute: Option<i64>,
     alternate: (Option<i64>, Option<i64>),
+    /// It has files, and none of their names gives a season: its number
+    /// may be an absolute one ([`at_absolute_in_season`]).
+    unseasoned: bool,
 }
 
 impl Store {
@@ -139,6 +188,9 @@ impl Store {
     /// `plan.target`, in one transaction. A row is found by its season and
     /// number in the source guide that places the most rows (else in the
     /// other sources), which gives its absolute number and so its new place.
+    /// A row no source places, whose files give its number with no season
+    /// (`Season 2/Show - 005.mkv`), is the episode of that absolute number
+    /// when it airs in the row's season ([`at_absolute_in_season`]).
     /// The row keeps its id, so its files, watch state, flags and links
     /// stay. Every placed row gets its absolute number and its place in the
     /// other order. Specials, manual rows and rows no source places stay as
@@ -173,6 +225,22 @@ impl Store {
             .bind(series_id.to_string())
             .fetch_all_tx(&mut tx)
             .await?;
+        // Whether any file of each filed row gives its season in its name.
+        let files = tx
+            .query(&self.q("SELECT f.owner_id, f.rel_path FROM video_files f \
+                 JOIN episodes e ON e.id = f.owner_id \
+                 WHERE f.owner_kind = ? AND e.series_id = ?"))
+            .bind(OWNER_EPISODE)
+            .bind(series_id.to_string())
+            .fetch_all_tx(&mut tx)
+            .await?;
+        let mut named_season: HashMap<String, bool> = HashMap::new();
+        for file in &files {
+            let owner: String = file.get("owner_id")?;
+            let rel: String = file.get("rel_path")?;
+            let named = crate::parse::parse_show(&rel).named_season;
+            *named_season.entry(owner).or_insert(false) |= named;
+        }
         let mut seasons: BTreeMap<i64, String> = BTreeMap::new();
         let mut rows: Vec<RegroupRow> = Vec::new();
         // Every row's place, specials and manual rows too: a move must not
@@ -188,8 +256,10 @@ impl Store {
                 held.insert((season, number), usize::MAX);
                 continue;
             }
+            let id: String = row.get("id")?;
+            let unseasoned = named_season.get(&id) == Some(&false);
             rows.push(RegroupRow {
-                id: row.get("id")?,
+                id,
                 season_id,
                 season,
                 number,
@@ -197,6 +267,7 @@ impl Store {
                 filed: row.get("filed")?,
                 absolute: row.get("absolute_number")?,
                 alternate: (row.get("alt_season")?, row.get("alt_number")?),
+                unseasoned,
             });
         }
         let index: Vec<HashMap<(i64, i64), usize>> = plan
@@ -213,8 +284,14 @@ impl Store {
                 (hits, std::cmp::Reverse(*i))
             })
             .unwrap_or(0);
+        // Every episode (its index in the lists), for a number a file gives
+        // with no season.
+        let episodes: Vec<usize> = (0..plan.target.len()).collect();
         // Each row's episodes (its index in the lists) by source, the main
-        // source first, each once, with whether the main source gave it.
+        // source first, each once, with whether the main source gave it. A
+        // row no source places whose files give no season is the episode
+        // its number is the absolute number of, when that one airs in its
+        // season ([`at_absolute_in_season`]).
         let candidates = |r: &RegroupRow| -> Vec<(usize, bool)> {
             let key = (r.season, r.number);
             let mut out: Vec<(usize, bool)> = Vec::new();
@@ -225,6 +302,21 @@ impl Store {
                         out.push((*i, s == main));
                     }
                 }
+            }
+            if out.is_empty() && r.unseasoned {
+                let found = at_absolute_in_season(
+                    &episodes,
+                    key,
+                    |i| Some(*i as i64 + 1),
+                    |i| {
+                        aired_season(
+                            plan.target[*i],
+                            plan.alternate.get(*i).copied(),
+                            *i as i64 + 1,
+                        )
+                    },
+                );
+                out.extend(found.map(|i| (*i, false)));
             }
             out
         };
@@ -427,7 +519,8 @@ impl Store {
         let rows = self
             .db
             .query(&self.q(
-                "SELECT e.id, e.number, e.alt_season, e.alt_number, se.number AS season_number \
+                "SELECT e.id, e.number, e.alt_season, e.alt_number, e.absolute_number, \
+                 se.number AS season_number \
                  FROM episodes e JOIN seasons se ON se.id = e.season_id WHERE e.series_id = ? \
                  ORDER BY se.number, e.number",
             ))
@@ -442,6 +535,7 @@ impl Store {
                     id: row.get("id")?,
                     place: (row.get("season_number")?, row.get("number")?),
                     alternate: alt_season.zip(alt_number),
+                    absolute: row.get("absolute_number")?,
                 })
             })
             .collect()

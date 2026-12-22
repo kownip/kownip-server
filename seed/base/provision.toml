@@ -1,0 +1,19 @@
+# Indexers and download clients. `requires = "mocks"`: only where kownip-mocks runs (`./dev mock`).
+# `mocks-api-key` is the mocks' public dev key (`./dev` starts kownip-mocks with it); it opens nothing else.
+
+[[download_client]]
+name = "Mock SABnzbd"
+requires = "mocks"
+kind = "sabnzbd"
+host = "127.0.0.1"
+port = "${MOCKS_PORT}"
+url_base = "/sabnzbd"
+secret_file = "mocks-api-key"
+
+[[indexer]]
+name = "Mock Newznab"
+requires = "mocks"
+kind = "newznab"
+base_url = "http://127.0.0.1:${MOCKS_PORT}/newznab"
+api_key_file = "mocks-api-key"
+download_client = "Mock SABnzbd"

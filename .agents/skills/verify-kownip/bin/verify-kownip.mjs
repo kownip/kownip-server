@@ -278,7 +278,7 @@ async function launch(mode) {
   const bin = mossBinary()
   const src = fresh || usenet ? null : dataSource()
   const seed = usenet ? seedSource() : null
-  const stubBin = fresh && (builtBinary('tmdb-stub') ?? die('no tmdb-stub binary: run `make tmdb-stub` in the repo root'))
+  const stubBin = fresh && (builtBinary('kownip-mocks') ?? die('no kownip-mocks binary (the TMDB stub): run `make mocks` in the repo root'))
   const run = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const evidence = join(STATE_DIR, 'evidence', run)
   mkdirSync(evidence, { recursive: true })
@@ -331,7 +331,7 @@ async function launch(mode) {
     save()
     await waitOk(`${state.appUrl}/app/`, 'kow', 60_000, kow)
     if (fresh) {
-      const stub = await start(stubBin, ['-addr', `127.0.0.1:${state.stubPort}`], {}, root, join(evidence, 'tmdb-stub.log'))
+      const stub = await start(stubBin, ['--tmdb-addr', `127.0.0.1:${state.stubPort}`], {}, root, join(evidence, 'tmdb-stub.log'))
       state.pids.push(stub.pid)
       save()
       await setUpFresh(state)

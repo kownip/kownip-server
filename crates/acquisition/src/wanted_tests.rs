@@ -9,12 +9,12 @@ use super::wanted::{self, RssResult, Wanted, WantedResult};
 use crate::clients::model::{ClientSettings, IndexerSettings};
 use crate::clients::store::Store as AcqStore;
 use crate::quality::Store as QualityStore;
+use kownip_mocks::http::{ok, FakeHttp, Seen};
 use moss_catalog::{
     Episode, Library, Movie, Season, Series, VideoFile, KIND_MOVIES, KIND_SHOWS, OWNER_EPISODE,
     OWNER_MOVIE, TITLE_MOVIE, TITLE_SERIES,
 };
 use moss_jobs::tasks::{JobState, Options, Scheduler, Store as TaskStore};
-use moss_mock::http::{ok, FakeHttp, Seen};
 use moss_platform::db::dbtest;
 use moss_platform::secrets::Secret;
 use moss_platform::timestamp::Timestamp;
@@ -91,7 +91,7 @@ impl Pause {
     }
 }
 
-fn responder(feed: Feed, pause: Arc<Pause>) -> impl Fn(&Seen) -> moss_mock::http::Reply {
+fn responder(feed: Feed, pause: Arc<Pause>) -> impl Fn(&Seen) -> kownip_mocks::http::Reply {
     move |seen: &Seen| {
         if seen.path.starts_with("/get/") {
             pause.pass(Pause::FILE);

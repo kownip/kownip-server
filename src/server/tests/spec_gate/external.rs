@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 
 use super::{delete, get, post, put, Answer, Gate, Report, Req};
-use moss_mock::oidc::Provider as MockProvider;
+use kownip_mocks::oidc::Provider as MockProvider;
 
 const PUBLIC: &str = "https://media.example.com";
 const PROVIDERS: &str = "/api/v1/admin/sign-in-providers";

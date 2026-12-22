@@ -1,0 +1,29 @@
+# A bad connection: the indexer is slow, sometimes times out or answers 5xx or broken XML; downloads crawl and
+# stall, and some stalls never resume.
+description = "A bad connection: slow indexer with timeouts, 5xx and broken XML; downloads crawl and stall."
+
+[indexer]
+latency_ms = 800
+jitter_ms = 2500
+timeout_share = 0.08
+server_error_share = 0.15
+malformed_share = 0.03
+
+[downloads]
+speed_bytes_per_sec = 3145728
+speed_jitter = 0.7
+queued_secs = 5.0
+verify_secs = 10.0
+repair_secs = 20.0
+extract_secs = 10.0
+
+[downloads.shares]
+ok = 0.55
+stall = 0.35
+not_on_server = 0.05
+repair_failed = 0.05
+
+[downloads.stall]
+at = 0.3
+lasts_secs = 300.0
+resumes = 0.6

@@ -1,0 +1,417 @@
+# Sample media for the base seed: what `scripts/dev/seed-media.mjs` fetches, checks and generates.
+# Format and rules: seed/base/README.md. Licences and credit lines: seed/base/CREDITS.md.
+#
+# Every download is pinned by size and sha256 and tried on each mirror in order. `{path}` is the entry's path on
+# Blender's server, `{file}` its file name. The kownip-seed-media R2 bucket (seed.kownip.com) holds the same bytes
+# as Blender's server, so one sha256 covers every mirror. Its r2.dev address is rate-limited and is not a mirror.
+#
+# Sets: `lite` (the default) is Big Buck Bunny 320x180 only, 64.7 MB. `full` is everything below: 1.80 GB of
+# downloads (1.69 GB of films and subtitles, 108 MB of Pioneer One clips). That is over the 1.5 GB budget because
+# it keeps Big Buck Bunny 720p, the same film as lite; dropping it gives 1.38 GB. Unpacking the three zips adds
+# 1.16 GB on disk. Generated media is made in both sets.
+mirrors = [
+  "https://download.blender.org/{path}",
+  "https://seed.kownip.com/{file}",
+]
+
+[[film]]
+id = "big-buck-bunny-lite"
+set = "lite"
+tmdb = 10378
+title = "Big Buck Bunny"
+year = 2008
+path = "peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4.zip"
+size = 64657225
+sha256 = "109e3ede8790bd633f374ca311d9cc61dce8d7f98f5b0797ca98199c9fbceedf"
+unpacks_to = { file = "BigBuckBunny_320x180.mp4", size = 64657027, sha256 = "f78f39603e6774907f2faafabf26a667f4a6fc31769ec304a8a8f7c62d280508" }
+# h264 320x180 + aac, 9:56
+licence = "CC BY 3.0"
+credit = "(c) copyright 2008, Blender Foundation / www.bigbuckbunny.org"
+
+# The next three are not on R2 yet (over wrangler's 300 MiB limit; they need a multipart upload). R2 stays in their
+# mirror list, where a 404 only falls through, but nothing depends on it: Blender's server is their only source.
+
+[[film]]
+id = "big-buck-bunny"
+set = "full"
+tmdb = 10378
+title = "Big Buck Bunny"
+year = 2008
+path = "peach/bigbuckbunny_movies/big_buck_bunny_720p_h264.mov.zip"
+size = 416751396
+sha256 = "b0c9ade80b086179feee41514929de583966eec87c703575d97f051f88b33b67"
+unpacks_to = { file = "big_buck_bunny_720p_h264.mov", size = 416751190, sha256 = "45c8bafeb9a53df7f491198d2e71529701bcf1cd51805782089fac1d32869f9b" }
+# h264 1280x720 + aac + a data track, 9:56. A second file of the lite film: the library holds both versions.
+licence = "CC BY 3.0"
+credit = "(c) copyright 2008, Blender Foundation / www.bigbuckbunny.org"
+
+[[film]]
+id = "sintel"
+set = "full"
+tmdb = 45745
+title = "Sintel"
+year = 2010
+path = "durian/movies/Sintel.2010.720p.mkv.zip"
+size = 681285470
+sha256 = "d252f898641b20f51c64206f31063e659c28b152a9d988936736d1b56e6e4db3"
+unpacks_to = { file = "Sintel.2010.720p.mkv", size = 681285280, sha256 = "f12c070e295b38cfc94ebd61ac3357c3bac82d1015985f1e8da93a4c6496c46d" }
+# h264 1280x544 + ac3, 10 embedded SRT tracks (ger eng spa fre ita dut pol por rus vie), 14:48
+licence = "CC BY 3.0"
+credit = "(c) copyright Blender Foundation | durian.blender.org"
+
+[[film]]
+id = "tears-of-steel"
+set = "full"
+tmdb = 133701
+title = "Tears of Steel"
+year = 2012
+path = "demo/movies/ToS/tears_of_steel_720p.mov"
+size = 372178639
+sha256 = "efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f"
+# h264 1280x534 + mp3, 12:14; sidecar subtitles below (on R2 too)
+licence = "CC BY 3.0"
+credit = "(CC) Blender Foundation | mango.blender.org"
+# Blender's copyright.txt: the soundtrack files (not used here) are CC BY-ND 3.0, (C) Joram Letwory.
+subtitles = [
+  { lang = "en", path = "demo/movies/ToS/subtitles/TOS-en.srt", size = 4764, sha256 = "ce9578f6fe098a5821045a38884b229160f9e7ba27890448a92f5be330c6e6fe" },
+  { lang = "de", path = "demo/movies/ToS/subtitles/TOS-de.srt", size = 4851, sha256 = "666685daa9064a5a59144e47bddd2d570bbdda199df6e4e39f3273e479ab1f4b" },
+  { lang = "es", path = "demo/movies/ToS/subtitles/TOS-es.srt", size = 4948, sha256 = "b1936989cf42eda28988ec9120a80b7303562ea6429e49441160ba688da39a5c" },
+  { lang = "fr", path = "demo/movies/ToS/subtitles/TOS-fr-orig.srt", size = 4908, sha256 = "94cc887d34c83ee909dfe141edaccc2afc1ae8c23c7929b60e2f73905968c708" },
+  { lang = "it", path = "demo/movies/ToS/subtitles/TOS-it.srt", size = 4744, sha256 = "6b8f6023b88b16acadea52d1664aa92ef132d7481e3e1957f1f334260477c870" },
+  { lang = "nl", path = "demo/movies/ToS/subtitles/TOS-nl.srt", size = 4534, sha256 = "1146fe8a924306d680d9b7c82cf652e56e9f1ed28c81142fa477daee04b45b58" },
+]
+
+[[film]]
+id = "elephants-dream"
+set = "full"
+tmdb = 9761
+title = "Elephants Dream"
+year = 2006
+path = "ED/elephantsdream-720-h264-st-aac.mov"
+size = 152496338
+sha256 = "6fc295e0e92835316ec95929ccfc664b05ed2434f673e6f5e684f98f7558a547"
+# h264 720x405 + aac, 10:58
+licence = "CC BY 2.5"
+credit = "Orange Open Movie Project, (c) Blender Foundation | orange.blender.org"
+
+# Pioneer One, the real TV show: the first minutes of each episode of VODO's season 1 release, cut by us.
+# CC BY-NC-SA 3.0: the clips carry the same licence and credit and are not used commercially.
+[[show]]
+id = "pioneer-one"
+set = "full"
+tmdb = 33050
+title = "Pioneer One"
+year = 2010
+licence = "CC BY-NC-SA 3.0"
+credit = "Pioneer One, directed by Bracey Smith, released by VODO under CC BY-NC-SA 3.0"
+# The clips are our own cuts, so R2 is their only mirror.
+mirrors = ["https://seed.kownip.com/{file}"]
+# When R2 fails, a clip is rebuilt: the source episode is downloaded from archive.org (checked by size and sha1),
+# cut with `ffmpeg -i <source> -map 0 -c copy -t <cut_s> -movflags +faststart <file>`, and the result is checked
+# by duration (within 0.5 s of duration_s) and streams (h264 854x480 + aac), not by sha256, since another ffmpeg
+# version may write other bytes. The source is deleted after the cut.
+rebuild_from = "https://archive.org/download/pioneer.one.season1.720p.x264-vodo/Pioneer.One.SEASON1.720p.x264-VODO/{source}"
+streams = { video = "h264", width = 854, height = 480, audio = "aac" }
+
+[[show.episode]]
+season = 1
+episode = 1
+file = "pioneer-one-s01e01-clip.mp4"
+size = 18154524
+sha256 = "d0133209ffb6afeb3ef81d8a97955e84a59f25dd82714fe336d96c8a03e0c12f"
+cut_s = 201
+duration_s = 201.084237
+source = "Pioneer.One.S01E01.720p.x264-VODO.mp4"
+source_size = 180998866
+source_sha1 = "8c4c704f08639fdd7d1b8b06dc9e9db16157e641"
+source_duration_s = 1896.358
+
+[[show.episode]]
+season = 1
+episode = 2
+file = "pioneer-one-s01e02-clip.mp4"
+size = 14677922
+sha256 = "818d89c5762b79c4bdb27bd65aa24f9dd479feb552f7ff2f2947bdf9746df17e"
+cut_s = 167
+duration_s = 167.097581
+source = "Pioneer.One.S01E02.720p.x264-VODO.mp4"
+source_size = 224326718
+source_sha1 = "89d042ba83c3b777b23b1372d42fa78aa1aa3924"
+source_duration_s = 2321.886
+
+[[show.episode]]
+season = 1
+episode = 3
+file = "pioneer-one-s01e03-clip.mp4"
+size = 22815930
+sha256 = "a9ec3d7697b62e9df4075ff40edeeb1459606ded505a5755cc9f966c3fb01490"
+cut_s = 238
+duration_s = 238.115096
+source = "Pioneer.One.S01E03.720p.x264-VODO.mp4"
+source_size = 183579869
+source_sha1 = "f214ade6c6bc67a936aa54498926f4b48e32f956"
+source_duration_s = 1906.380317
+
+# The catalogue gives this episode the full episode's runtime (34 min) for its 2:33 clip (case runtime-mismatch).
+[[show.episode]]
+season = 1
+episode = 4
+file = "pioneer-one-s01e04-clip.mp4"
+size = 13809185
+sha256 = "178637d4a7a0157355d2f6dc8c8ed85ea1c6f3c4af51c760a28b3084286b2b13"
+cut_s = 153
+duration_s = 153.085905
+source = "Pioneer.One.S01E04.720p.x264-VODO.mp4"
+source_size = 197431188
+source_sha1 = "ecec46cb521d6533265218b70c13e381e4ebc073"
+source_duration_s = 2057.152
+
+[[show.episode]]
+season = 1
+episode = 5
+file = "pioneer-one-s01e05-clip.mp4"
+size = 17751962
+sha256 = "896acca2a08b884adacd3d71604d89af0cdd2158257591bc4ae464dec2f6654b"
+cut_s = 189.4
+duration_s = 189.491243
+source = "Pioneer.One.S01E05.720p.x264-VODO.mp4"
+source_size = 232555099
+source_sha1 = "7f9bbdbf3b4a5ecc82c6271cc2c888399039e210"
+source_duration_s = 2416.124
+
+[[show.episode]]
+season = 1
+episode = 6
+file = "pioneer-one-s01e06-clip.mp4"
+size = 20944972
+sha256 = "c5573f7ea88bf3473d411d4f9dce3ed908507be884c019cf35cbbb4bef95ab87"
+cut_s = 224
+duration_s = 224.10342
+source = "Pioneer.One.S01E06.720p.x264-VODO.mp4"
+source_size = 256467554
+source_sha1 = "4b2abc39c079ee9eae5e6622121ac9a79fe393a3"
+source_duration_s = 2674.937448
+
+# Generated media: tiny clips made with ffmpeg's lavfi test sources (`source` is the video source, a sine tone is
+# the audio), no download, made in every set. Each is checked with ffprobe (duration within 0.1 s of `seconds`,
+# one h264 video of the size below, one aac audio), not by hash. Names come from the catalogue record `tmdb`
+# (seed/base/catalogue/titles.json), so the library matches the catalogue; an entry without `tmdb` names itself.
+# `files` is "all" (every catalogue episode) or a list: "S01E01", or "S01E01-E02" for one file of two episodes.
+# `naming = "absolute"` names episode files by their catalogue `absolute` number instead of SxxEyy.
+[generated]
+width = 160
+height = 90
+fps = 24
+
+[[generated.title]]
+id = "test-pattern-theatre"
+kind = "show"
+tmdb = 990000201
+source = "testsrc2"
+seconds = 4
+container = "mkv"
+files = "all"
+
+[[generated.title]]
+id = "the-signal-hour"
+kind = "show"
+tmdb = 990000202
+source = "smptehdbars"
+seconds = 5
+container = "mp4"
+files = "all"
+
+[[generated.title]]
+id = "long-runner"
+kind = "show"
+tmdb = 990000211
+source = "rgbtestsrc"
+seconds = 2
+container = "mkv"
+files = "all"
+
+[[generated.title]]
+id = "extras-included"
+kind = "show"
+tmdb = 990000212
+source = "testsrc"
+seconds = 3
+container = "mkv"
+files = "all"
+
+# The catalogue has seasons 1 to 3; season 2 is missing on disk.
+[[generated.title]]
+id = "gap-year"
+kind = "show"
+tmdb = 990000213
+source = "yuvtestsrc"
+seconds = 3
+container = "mkv"
+files = ["S01E01", "S01E02", "S03E01", "S03E02"]
+
+[[generated.title]]
+id = "blank-frame"
+kind = "show"
+tmdb = 990000214
+source = "smptebars"
+seconds = 3
+container = "mkv"
+files = "all"
+
+[[generated.title]]
+id = "two-halves"
+kind = "show"
+tmdb = 990000215
+source = "mandelbrot"
+seconds = 6
+container = "mkv"
+files = ["S01E01-E02", "S01E03"]
+
+[[generated.title]]
+id = "star-courier-rin"
+kind = "show"
+tmdb = 990000216
+source = "cellauto"
+seconds = 3
+container = "mkv"
+files = "all"
+naming = "absolute"
+
+[[generated.title]]
+id = "nothing-to-see"
+kind = "movie"
+tmdb = 990000101
+source = "testsrc2"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "lost-poster"
+kind = "movie"
+tmdb = 990000102
+source = "smptebars"
+seconds = 3
+container = "mp4"
+
+[[generated.title]]
+id = "tall-order"
+kind = "movie"
+tmdb = 990000103
+source = "rgbtestsrc"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "echo-1994"
+kind = "movie"
+tmdb = 990000104
+source = "life"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "echo-2023"
+kind = "movie"
+tmdb = 990000105
+source = "life"
+seconds = 4
+container = "mkv"
+
+[[generated.title]]
+id = "long-title"
+kind = "movie"
+tmdb = 990000106
+source = "testsrc"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "one-character"
+kind = "movie"
+tmdb = 990000107
+source = "yuvtestsrc"
+seconds = 3
+container = "mp4"
+
+[[generated.title]]
+id = "right-to-left"
+kind = "movie"
+tmdb = 990000108
+source = "smptehdbars"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "cjk"
+kind = "movie"
+tmdb = 990000109
+source = "mandelbrot"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "emoji-and-combining"
+kind = "movie"
+tmdb = 990000110
+source = "cellauto"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "punctuation"
+kind = "movie"
+tmdb = 990000111
+source = "testsrc2"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "many-words"
+kind = "movie"
+tmdb = 990000112
+source = "rgbtestsrc"
+seconds = 3
+container = "mp4"
+
+[[generated.title]]
+id = "no-time-at-all"
+kind = "movie"
+tmdb = 990000113
+source = "smptebars"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "not-out-yet"
+kind = "movie"
+tmdb = 990000114
+source = "testsrc"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "undated"
+kind = "movie"
+tmdb = 990000115
+source = "yuvtestsrc"
+seconds = 3
+container = "mkv"
+
+[[generated.title]]
+id = "draft-title"
+kind = "movie"
+tmdb = 990000116
+source = "mandelbrot"
+seconds = 3
+container = "mp4"
+
+# A file that matches nothing: no catalogue record. Also listed in catalogue/unmatched.json for the tests.
+[[generated.title]]
+id = "unmatched"
+case = "unmatched"
+kind = "movie"
+title = "Nobody Filed This One"
+year = 2009
+source = "life"
+seconds = 3
+container = "mkv"

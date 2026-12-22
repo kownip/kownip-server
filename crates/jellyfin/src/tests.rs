@@ -43,9 +43,9 @@ pub(crate) struct Harness {
 pub(crate) const TEST_VTT: &str =
     "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOne\n\n00:00:03.000 --> 00:00:04.500\n<i>Two</i>\n";
 
-/// The engine of the tests: moss-mock's canned engine, which also answers
+/// The engine of the tests: the canned engine of kownip-mocks, which also answers
 /// the whole WebVTT and ASS documents of every subtitle track.
-pub(crate) struct TestEngine(moss_mock::vod::Engine);
+pub(crate) struct TestEngine(kownip_mocks::vod::Engine);
 
 #[async_trait::async_trait]
 impl moss_vodengine::Engine for TestEngine {
@@ -232,7 +232,7 @@ impl Harness {
             Arc::new(move || url.clone()),
         );
         let engine = Arc::new(TestEngine(
-            moss_mock::vod::new(std::collections::BTreeMap::new()).build(),
+            kownip_mocks::vod::new(std::collections::BTreeMap::new()).build(),
         ));
         let signer = Arc::new(
             moss_playback::signedlink::Signer::new(&moss_platform::secrets::Secret::new(

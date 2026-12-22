@@ -12,7 +12,7 @@ use super::store::UnknownUsers;
 use super::Service;
 use crate::signin::SignIn;
 use crate::users;
-use moss_mock::oidc::Provider as MockProvider;
+use kownip_mocks::oidc::Provider as MockProvider;
 use moss_platform::config::publicurl::PublicUrl;
 use moss_platform::db::dbtest::{open_test_db, TestDb};
 use moss_platform::secrets::Secret;

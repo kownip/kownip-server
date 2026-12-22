@@ -1,0 +1,11 @@
+# ${SEED_MEDIA} is the instance's own tree of the sample media (hard links into the seed media cache).
+
+[[library]]
+name = "Sample films"
+kind = "movies"
+root = "${SEED_MEDIA}/Movies"
+
+[[library]]
+name = "Sample shows"
+kind = "shows"
+root = "${SEED_MEDIA}/Shows"

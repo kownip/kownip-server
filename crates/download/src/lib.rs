@@ -40,6 +40,8 @@ mod engine_usenet_unpack_tests;
 #[cfg(test)]
 mod engine_viewers_tests;
 #[cfg(test)]
+mod sabnzbd_mock_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(any(test, feature = "testing"))]
 pub mod usenet_testkit;

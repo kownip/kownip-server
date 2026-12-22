@@ -6,7 +6,7 @@ use crate::tmdb::{Client, Config};
 use crate::{Provider, Query, SeriesProvider};
 use moss_platform::secrets::Secret;
 
-use moss_mock::tmdb::Server;
+use kownip_mocks::tmdb::Server;
 
 /// The stub must answer moss's own TMDB client the way TMDB does.
 #[tokio::test]

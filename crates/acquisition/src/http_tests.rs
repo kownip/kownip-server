@@ -14,7 +14,7 @@ use super::http::Handler;
 use super::requests::{RequestRecord, RequestStore, Requests, TitleOptions};
 use crate::clients::model::{ClientSettings, IndexerSettings};
 use crate::clients::store::Store as ClientStore;
-use moss_mock::http::{closed_port, ok, FakeHttp, Seen};
+use kownip_mocks::http::{closed_port, ok, FakeHttp, Seen};
 use moss_platform::api;
 use moss_platform::db::{dbtest, Db};
 use moss_platform::identity::{with_user, User};
@@ -23,7 +23,7 @@ use moss_platform::timestamp::Timestamp;
 use moss_release::Protocol;
 
 /// A SABnzbd that downloads `nzo_1` and lists nothing else.
-fn sab(seen: &Seen) -> moss_mock::http::Reply {
+fn sab(seen: &Seen) -> kownip_mocks::http::Reply {
     match seen.q("mode") {
         "queue" => ok(r#"{"queue": {"paused": false, "slots": [
             {"nzo_id": "nzo_1", "filename": "Show.S02", "cat": "kownip", "status": "Downloading",

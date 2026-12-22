@@ -1,0 +1,38 @@
+# Test users, one per kind. Their passwords are public (this file is in the repo): `./dev` keeps an instance that
+# still has one of them on 127.0.0.1. Inline passwords are allowed here only; another layer uses password_file or
+# password_env.
+
+[[user]]
+username = "admin"
+display_name = "Base Admin"
+kind = "admin"
+password = "kownip-base-admin"
+
+[[user]]
+username = "power"
+display_name = "Power User"
+kind = "power"
+password = "kownip-base-power"
+libraries = "all"
+
+[[user]]
+username = "family"
+display_name = "Family"
+kind = "family"
+password = "kownip-base-family"
+libraries = "all"
+
+[[user]]
+username = "kids"
+display_name = "Kids"
+kind = "kids"
+password = "kownip-base-kids"
+libraries = ["Sample shows"]
+
+# Sees no library: the empty state.
+[[user]]
+username = "guest"
+display_name = "Guest"
+kind = "guest"
+password = "kownip-base-guest"
+libraries = []

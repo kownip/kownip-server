@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use super::world::World;
 use super::{post, Gate};
-use moss_mock::http::{ok, FakeHttp, Reply, Seen};
+use kownip_mocks::http::{ok, FakeHttp, Reply, Seen};
 
 const CAPS: &str = r#"<caps><limits max="100"/><searching>
   <search available="yes" supportedParams="q"/>

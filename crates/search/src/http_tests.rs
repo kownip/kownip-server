@@ -781,7 +781,7 @@ async fn online_search_retries_a_query_that_finds_nothing() {
 #[tokio::test]
 async fn sweep_titles() {
     let e = new_env().await;
-    let stub = moss_mock::tmdb::Server::start(Vec::new()).await;
+    let stub = kownip_mocks::tmdb::Server::start(Vec::new()).await;
     let client = moss_metadata::tmdb::new_client("stub", stub.url()).expect("client");
     let dir = tempfile::tempdir().expect("tempdir");
     let service = moss_metadata::Service::new(

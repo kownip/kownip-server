@@ -5,7 +5,8 @@
 //! Routes (all administrator only):
 //! - `GET`, `POST /api/v1/admin/indexers`; `GET`, `PUT`, `DELETE
 //!   /api/v1/admin/indexers/{id}`.
-//! - `POST /api/v1/admin/indexer-tests`: asks the indexer for its caps.
+//! - `POST /api/v1/admin/indexer-tests`: asks the indexer for its caps and
+//!   its newest releases.
 //! - `GET`, `POST /api/v1/admin/download-clients`; `GET`, `PUT`, `DELETE
 //!   /api/v1/admin/download-clients/{id}`.
 //! - `GET /api/v1/admin/download-clients/{id}/items`: the client's items in
@@ -1077,7 +1078,7 @@ async fn test_indexer(
             .map_err(map_error(INDEXER_TAKEN))?;
     }
     let feed = settings.feed(&secret, base_local == Some(true));
-    match indexer::fetch_caps(&h.indexer_http, &feed).await {
+    match test_feed(&h.indexer_http, &feed).await {
         Ok(caps) => {
             // Keep the caps when they belong to the saved indexer as it
             // is stored (same server and key).
@@ -1109,6 +1110,17 @@ async fn test_indexer(
             &json!({ "ok": false, "error": indexer_problem(&e) }),
         )),
     }
+}
+
+/// Asks `feed` for its caps, then reads its newest page. Caps need no API
+/// key (the Newznab spec, and most Torznab servers), so a wrong or missing
+/// key shows only on the second call: without it a test passed and every
+/// search then failed.
+async fn test_feed(http: &indexer::Outbound, feed: &indexer::Feed) -> Result<Caps, FetchError> {
+    let caps = indexer::fetch_caps(http, feed).await?;
+    let mut calls = 0;
+    indexer::fetch_results(http, feed, &caps, &indexer::Query::Recent, 1, &mut calls).await?;
+    Ok(caps)
 }
 
 async fn list_clients(State(h): State<Arc<Handler>>) -> Result<Response, Failure> {
@@ -1570,5 +1582,7 @@ pub(super) fn no_content() -> Response {
 mod client_dependents_tests;
 #[cfg(test)]
 mod downloader_tests;
+#[cfg(test)]
+mod mock_indexer_tests;
 #[cfg(test)]
 mod tests;

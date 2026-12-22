@@ -1,0 +1,12 @@
+# moss makes no quality profile itself, and judges no release without one. The first profile made is the default.
+# `qualities` worst first, every one allowed; the keys are those of crates/release/src/quality.rs.
+
+[[quality_profile]]
+name = "Anything up to 4K"
+qualities = [
+  "sdtv", "dvd", "webdl-480p", "webrip-480p", "bluray-480p", "bluray-576p",
+  "hdtv-720p", "webdl-720p", "webrip-720p", "bluray-720p",
+  "hdtv-1080p", "webdl-1080p", "webrip-1080p", "bluray-1080p", "remux-1080p",
+  "hdtv-2160p", "webdl-2160p", "webrip-2160p", "bluray-2160p", "remux-2160p",
+]
+cutoff = "bluray-1080p"

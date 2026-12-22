@@ -46,7 +46,7 @@ moss-catalog = { workspace = true, features = ["testing"] }
 moss-config.workspace = true
 moss-download = { workspace = true, features = ["testing"] }
 moss-metadata = { workspace = true, features = ["testing"] }
-moss-mock.workspace = true
+kownip-mocks.workspace = true
 moss-platform = { workspace = true, features = ["testing"] }
 moss-jobs = { workspace = true, features = ["testing"] }
 moss-playback = { workspace = true, features = ["testing"] }
