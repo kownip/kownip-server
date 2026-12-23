@@ -9,7 +9,7 @@ import { useLoadingId, useRawPlay } from './context'
 import { StageSlot } from './stage'
 import { useState } from 'react'
 import { loadEpisode, loadFiles, loadSeriesEpisodes } from '../queries/titleCalls'
-import { ApiError, serverInfoKeys } from '@kow/shared'
+import { ApiError, Drawer, serverInfoKeys } from '@kow/shared'
 import { SyncContext, type RoomSync } from './transport'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
@@ -1465,6 +1465,91 @@ describe('previous and next episode controls', () => {
     const onSlider = new Event('touchmove', { bubbles: true, cancelable: true })
     slider.dispatchEvent(onSlider)
     expect(onSlider.defaultPrevented).toBe(false)
+  })
+})
+
+describe('the corner card over a dialog', () => {
+  // jsdom does not know `:modal`. The shim's showModal is the only way a dialog opens here.
+  beforeEach(() => {
+    const matches = HTMLElement.prototype.matches
+    vi.spyOn(HTMLDialogElement.prototype, 'matches').mockImplementation(function (this: HTMLDialogElement, selector: string) { return selector === ':modal' ? this.open : matches.call(this, selector) })
+  })
+  afterEach(() => { vi.mocked(HTMLDialogElement.prototype.matches).mockRestore() })
+  /** The browser's Back, and a sheet that is a native modal dialog, as every sheet and dialog of the app is. */
+  function Under() {
+    const navigate = useNavigate()
+    const [sheets, setSheets] = useState(0)
+    return (
+      <>
+        <button type="button" onClick={() => void navigate(-1)}>Browser back</button>
+        <button type="button" onClick={() => setSheets((n) => n + 1)}>Open sheet</button>
+        <button type="button" onClick={() => setSheets((n) => n - 1)}>Close sheet</button>
+        {sheets > 0 && <Drawer title="Title" onClose={() => setSheets(0)}>
+          <button type="button">Sheet button</button>
+          {sheets > 1 && <Drawer title="Info" onClose={() => setSheets(1)}>Info</Drawer>}
+        </Drawer>}
+      </>
+    )
+  }
+  const press = async (name: string) => { fireEvent.click(screen.getByRole('button', { name, hidden: true })); await advance(0) }
+  const sheet = (name: string) => screen.getByRole('dialog', { name })
+  const controls = () => screen.getByRole('group', { name: 'Mini player' })
+  async function playing() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/title/m1', '/watch/m1?title=Movie']} initialIndex={1}><PlayerProvider><Where /><Under /></PlayerProvider></MemoryRouter></QueryClientProvider>)
+    await advance(0)
+    fake(video()).readyState = 4
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+  }
+
+  it.each([['the browser Back', 'Browser back'], ['Minimise', 'Minimise to a small window']])('after %s onto a sheet, the controls are inside the sheet and work, and the video stays where it is', async (_, leave) => {
+    await playing()
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    const el = video(), parent = el.parentElement
+    await press('Open sheet') // the page under the player draws its sheet again as the player leaves it
+    await press(leave)
+    expect(screen.getByTestId('where').textContent).toBe('/title/m1')
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    // Outside the open modal dialog everything is inert: a button there cannot be pressed.
+    expect(sheet('Title')).toContainElement(controls())
+    expect(within(root()).queryByRole('button', { name: 'Close' })).toBeNull() // one set of controls
+    fireEvent.click(within(controls()).getByRole('button', { name: 'Pause' }))
+    expect(fake(el).paused).toBe(true)
+    fireEvent.click(within(controls()).getByRole('button', { name: 'Play' }))
+    expect(fake(el).paused).toBe(false)
+    expect(video()).toBe(el)
+    expect(el.parentElement).toBe(parent)
+  })
+
+  it('follows a second dialog, goes back when that one closes, and is on the page again when the sheet closes', async () => {
+    await playing()
+    await press('Browser back')
+    expect(screen.queryByRole('group', { name: 'Mini player' })).toBeNull()
+    await press('Open sheet')
+    expect(sheet('Title')).toContainElement(controls())
+    await press('Open sheet')
+    expect(sheet('Info')).toContainElement(controls())
+    await press('Close sheet')
+    expect(sheet('Title')).toContainElement(controls())
+    await press('Close sheet')
+    expect(screen.queryByRole('group', { name: 'Mini player' })).toBeNull()
+    expect(within(root()).getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    expect(fake(video()).paused).toBe(false)
+  })
+
+  it('Close on the card ends the stream and leaves the sheet; a click on the picture opens the player', async () => {
+    await playing()
+    await press('Browser back')
+    await press('Open sheet')
+    fireEvent.click(controls())
+    await advance(0)
+    expect(root()).toHaveAttribute('data-mode', 'full')
+    await press('Browser back')
+    fireEvent.click(within(controls()).getByRole('button', { name: 'Close' }))
+    await advance(0)
+    expect(document.querySelector('video')).toBeNull()
+    expect(sheet('Title')).toBeInTheDocument()
   })
 })
 

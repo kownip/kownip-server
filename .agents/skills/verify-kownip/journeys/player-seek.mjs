@@ -206,7 +206,10 @@ export default async function playerSeek({ page, app, expect, step, evidence, sa
   await ensureControlsUp()
   await player.getByRole('button', { name: 'Minimise to a small window' }).click()
   await expect(player).toHaveAttribute('data-mode', 'mini')
-  if (!phone) await player.hover()
+  if (phone) { // the title sheet is under the card: close it, so the card has its full width
+    await page.keyboard.press('Escape')
+    await expect(page.locator('dialog[open]')).toHaveCount(0)
+  } else await player.hover()
   const miniBack = player.getByRole('button', { name: 'Back 15 seconds' })
   await expect(miniBack).toBeVisible()
   await expect(player.getByRole('button', { name: 'Forward 15 seconds' })).toBeVisible()

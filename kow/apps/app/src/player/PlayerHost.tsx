@@ -1,9 +1,10 @@
 import { trackNote } from './trackNote'
 import { lazy, Suspense, useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import type { ErrorDescription } from '@kow/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider } from '@kow/shared'
+import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, useTopModal } from '@kow/shared'
 import { KeyList } from '../help/KeyList'
 import { PROFILE, QUALITIES, audioPickFor, fileOfPick, reportPlayback, requestPlayback, saveProgress, stopPlayback, saveSubtitle, saveItemAudio, type AudioPick, type Quality, type SavedPick, type SubtitlePick } from '../title/playback'
 import { audioChoices, heightClass, resolution, subtitleChoices, type AudioChoice } from '../title/specs'
@@ -34,6 +35,7 @@ import './PlayerHost.css'
 import { enterFullscreen, useCast, useNativeFullscreen, useNowPlaying, useNowPlayingArt, useStreamSubtitles, useZoomCompensation } from './host/hooks'
 import { CLOSE_MS, FADE_MS, HOLD_MS, LATE_MS, ROOM_HOLD_MAX, SHORTCUTS, SKIP, TALLY_FADE_MS, TALLY_MS, TURN_MS, isTextEntry, playerKeys } from './host/constants'
 import { useMiniBox } from './host/useMiniBox'
+import { useOverModal } from './host/overModal'
 import { useStageBox } from './host/useStageBox'
 import { StageContext, type StageSlotInfo } from './stage'
 import { usePictureTap } from './host/usePictureTap'
@@ -344,7 +346,13 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const mode = full ? 'full' : stage ? 'stage' : 'mini'
   // The stage shows, hides and wakes its controls as the full player does.
   const large = mode !== 'mini'
-  const mini = useMiniBox(root, mode === 'mini')
+  // The open modal dialog that the corner card must stay above, or null.
+  const over = useTopModal(mode === 'mini')
+  const overControls = useRef<HTMLDivElement>(null)
+  const mini = useMiniBox(root, mode === 'mini', over)
+  useOverModal(root, overControls, over)
+  const [arrived, setArrived] = useState(false) // the card's entrance has run
+  if (arrived && mode !== 'mini') setArrived(false)
   useStageBox(root, stage)
   // Full screen belongs to the player page. The app's own Back leaves it, but the browser's Back does not.
   useEffect(() => {
@@ -610,9 +618,57 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
     />
   )
 
+  // What the styles of the player go by; the card's controls over a dialog take them too.
+  const looks = {
+    'data-mode': mode, 'data-up': !!failed || up || opening || undefined, 'data-opening': opening || undefined, 'data-locked': locked || undefined, 'data-hush': hush || undefined,
+    'data-late': late || undefined, 'data-boot': booting ? '' : undefined, 'data-pour': pouring ? '' : undefined, 'data-failed': failed ? '' : undefined,
+  }
+  const cornerEl = (
+    <div className="pl-corner">
+      <div className="pl-corner-top">
+        <Btn label={['Medium window', 'Large window', 'Small window'][mini.size]!} onClick={mini.cycle} className="pl-size"><ResizeIcon level={(['small', 'medium', 'large'] as const)[mini.size]} /></Btn>
+        <span className="pl-sp" />
+        <Btn label="Close" onClick={stop}><CloseIcon /></Btn>
+      </div>
+      <div className="pl-corner-mid">
+        <Btn label={`Back ${skipSeconds} seconds`} onClick={() => skip(-skipSeconds)} className="pl-more"><SkipBackIcon seconds={skipSeconds} /></Btn>
+        <Btn label={showPause ? 'Pause' : 'Play'} onClick={toggle} className="pl-play">{showPause ? <PauseIcon /> : <PlayIcon />}</Btn>
+        <Btn label={`Forward ${skipSeconds} seconds`} onClick={() => skip(skipSeconds)} className="pl-more"><SkipForwardIcon seconds={skipSeconds} /></Btn>
+      </div>
+      <div className="pl-corner-title">{session.title}</div>
+      <div className="pl-corner-open"><Btn label="Open player" onClick={openPage}><OpenPlayerIcon /></Btn></div>
+      <CornerLine controller={controller} />
+    </div>
+  )
+  const errorEl = failed && (
+    <div className="pl-error" role="alert">
+      <div className="pl-error-card">
+        <span className="pl-error-mark" aria-hidden="true"><WarningIcon /></span>
+        <h2>Can't play this</h2><p>{failed.message}</p>
+        <div className="pl-actions">
+          <button type="button" className="btn primary" onClick={() => controller.retry()}>Retry</button>
+          <button type="button" className="btn" onClick={stop}>Close</button>
+        </div>
+        {/* The panel opens above the links, so they stay the last line. */}
+        {detailsOpen && <pre className="pl-error-details" id={detailsId}>{failed.details}</pre>}
+        {(failed.details || full) && (
+          <div className="pl-error-more">
+            {failed.details && (
+              <button type="button" className="pl-error-link" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsFor(detailsOpen ? null : failed)}>
+                Technical details<DisclosureChevronIcon className="pl-error-chev" />
+              </button>
+            )}
+            {full && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, session, controller.diagnostics()))}>Report problem</button>}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- it holds the controls and is not one itself: the handlers wake them, take the shortcuts and drag the corner card
-    <div ref={root} className="pl" data-mode={mode} data-up={!!failed || up || opening || undefined} data-opening={opening || undefined} data-locked={locked || undefined} data-hush={hush || undefined} data-late={late || undefined} data-boot={booting ? '' : undefined} data-pour={pouring ? '' : undefined} data-failed={failed ? '' : undefined}
+    <div ref={root} className="pl" {...looks} data-arrived={arrived || undefined} popover={over && HAS_POPOVER ? 'manual' : undefined}
+      onAnimationEnd={(e) => { if (mode === 'mini' && e.target === e.currentTarget) setArrived(true) }}
       style={mode === 'mini' ? mini.style : undefined} onPointerDown={mode === 'mini' ? mini.start : undefined}
       onPointerMove={large ? (e) => { if (e.pointerType === 'mouse') wake() } : undefined} onFocus={large ? onFocus : undefined} onKeyDown={onKeyDown} onKeyUp={full ? spaceUp : undefined} tabIndex={-1} aria-label="Player">
       {/* eslint-disable-next-line jsx-a11y/media-has-caption -- the page draws the subtitles in its own layer */}
@@ -745,23 +801,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
           {toast && <div className="kow-glass kow-glass--toast pl-toast" data-material="toast" role="status">{toast}</div>}
           {driven && <StageUpNext />}
         </>
-      ) : (
-        <div className="pl-corner">
-          <div className="pl-corner-top">
-            <Btn label={['Medium window', 'Large window', 'Small window'][mini.size]!} onClick={mini.cycle} className="pl-size"><ResizeIcon level={(['small', 'medium', 'large'] as const)[mini.size]} /></Btn>
-            <span className="pl-sp" />
-            <Btn label="Close" onClick={stop}><CloseIcon /></Btn>
-          </div>
-          <div className="pl-corner-mid">
-            <Btn label={`Back ${skipSeconds} seconds`} onClick={() => skip(-skipSeconds)} className="pl-more"><SkipBackIcon seconds={skipSeconds} /></Btn>
-            <Btn label={showPause ? 'Pause' : 'Play'} onClick={toggle} className="pl-play">{showPause ? <PauseIcon /> : <PlayIcon />}</Btn>
-            <Btn label={`Forward ${skipSeconds} seconds`} onClick={() => skip(skipSeconds)} className="pl-more"><SkipForwardIcon seconds={skipSeconds} /></Btn>
-          </div>
-          <div className="pl-corner-title">{session.title}</div>
-          <div className="pl-corner-open"><Btn label="Open player" onClick={openPage}><OpenPlayerIcon /></Btn></div>
-          <CornerLine controller={controller} />
-        </div>
-      )}
+      ) : !over && cornerEl}
 
       {full && helpOpen && <Preview title="Keyboard shortcuts" className="pl-keys" container={root} onClose={() => setHelpOpen(false)}><KeyList keys={playerKeys(skipSeconds)} /></Preview>}
       {full && confirmExit && (
@@ -770,29 +810,15 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
         </ConfirmDialog>
       )}
       {report && <ErrorDialog error={report} onClose={() => setReport(null)} onDone={setToast} />}
-      {failed && (
-        <div className="pl-error" role="alert">
-          <div className="pl-error-card">
-            <span className="pl-error-mark" aria-hidden="true"><WarningIcon /></span>
-            <h2>Can't play this</h2><p>{failed.message}</p>
-            <div className="pl-actions">
-              <button type="button" className="btn primary" onClick={() => controller.retry()}>Retry</button>
-              <button type="button" className="btn" onClick={stop}>Close</button>
-            </div>
-            {/* The panel opens above the links, so they stay the last line. */}
-            {detailsOpen && <pre className="pl-error-details" id={detailsId}>{failed.details}</pre>}
-            {(failed.details || full) && (
-              <div className="pl-error-more">
-                {failed.details && (
-                  <button type="button" className="pl-error-link" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsFor(detailsOpen ? null : failed)}>
-                    Technical details<DisclosureChevronIcon className="pl-error-chev" />
-                  </button>
-                )}
-                {full && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, session, controller.diagnostics()))}>Report problem</button>}
-              </div>
-            )}
-          </div>
-        </div>
+      {!over && errorEl}
+      {over && createPortal(
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- the picture's click, as on the video; the keyboard has the Open player button
+        <div ref={overControls} className="pl pl-over" popover={HAS_POPOVER ? 'manual' : undefined} role="group" aria-label="Mini player" {...looks} style={mini.style}
+          onClick={(e) => { if (e.target === e.currentTarget && !mini.moved.current) openPage() }}>
+          {cornerEl}
+          {errorEl}
+        </div>,
+        over,
       )}
     </div>
   )

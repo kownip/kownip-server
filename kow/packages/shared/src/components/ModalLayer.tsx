@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import './ModalLayer.css'
 
 /** The open modal `<dialog>` that holds the current subtree, or null on the page. While a modal dialog is open,
@@ -9,6 +9,31 @@ const OverlayRoot = createContext<HTMLElement | null>(null)
 /** Where a portalled panel goes: the open modal dialog that holds the caller, or `<body>`. */
 export function useOverlayRoot(): HTMLElement {
   return useContext(OverlayRoot) ?? document.body
+}
+
+/** The open modal dialog drawn last (a sheet over the page, a dialog over the sheet), or null. The page under a modal
+    dialog is covered and inert, so what must stay in use while one is open (a toast, the mini player) goes inside it. */
+export function topModal(): HTMLDialogElement | null {
+  if (typeof document === 'undefined') return null
+  const open = [...document.getElementsByTagName('dialog')].filter((d) => {
+    if (!d.open) return false
+    try { return d.matches(':modal') } catch { return true }
+  })
+  return open[open.length - 1] ?? null
+}
+
+/** Tells when a dialog opens, closes, or leaves the page, whoever made it. */
+function watchDialogs(tell: () => void): () => void {
+  const observer = new MutationObserver(tell)
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] })
+  return () => observer.disconnect()
+}
+const watchNothing = () => () => {}
+const noModal = () => null
+
+/** `topModal`, followed as dialogs open and close. It watches the whole page, so turn it on only while it is needed. */
+export function useTopModal(on: boolean): HTMLDialogElement | null {
+  return useSyncExternalStore(on ? watchDialogs : watchNothing, on ? topModal : noModal)
 }
 
 interface ModalLayerOptions {

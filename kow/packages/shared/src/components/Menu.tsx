@@ -113,7 +113,8 @@ interface MenuProps {
 type FocusTarget = 'first' | 'last' | 'selected' | null
 
 /** Without the Popover API the panel stays a fixed element with a z-index. jsdom has none either. */
-const HAS_POPOVER = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function'
+/** The browser has the Popover API (the top layer without a dialog). */
+export const HAS_POPOVER = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function'
 
 const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
 

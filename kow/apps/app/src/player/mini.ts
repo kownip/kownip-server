@@ -29,6 +29,37 @@ export function clampWidth(w: number, vw: number, vh: number): number {
   return Math.round(Math.min(maxWidth(vw, vh), Math.max(MIN, w)))
 }
 
+/** The space between the card and the edge of the window. */
+const EDGE = 16
+/** How far apart the places are that `freeSpot` tries along a side of the window. */
+const STEP = 16
+
+/** A control that the card must not cover. A `main` one (a close button, the pinned buttons, the first action) counts more. */
+export interface Taken { x: number; y: number; w: number; h: number; main?: boolean }
+
+/** Where a card `width` wide covers no control of a dialog: where it is (`from`) when that is free, else a corner, else a place along
+    the right or left side. When no place is free, the one that covers least. `safe`: the notch and the home bar. */
+export function freeSpot(width: number, from: { x: number; y: number } | null, vw: number, vh: number, taken: readonly Taken[], safe = { top: 0, bottom: 0 }): Box {
+  const w = clampWidth(width, vw, vh)
+  const h = heightOf(w)
+  const right = vw - w - EDGE, top = safe.top + EDGE, bottom = vh - safe.bottom - h - EDGE
+  const spots = [...(from ? [from] : []), { x: right, y: bottom }, { x: right, y: top }, { x: EDGE, y: bottom }, { x: EDGE, y: top }]
+  for (let y = bottom - STEP; y > top; y -= STEP) spots.push({ x: right, y }, { x: EDGE, y })
+  const covered = (b: Box) => taken.reduce((sum, t) => {
+    const across = Math.min(b.x + b.w, t.x + t.w) - Math.max(b.x, t.x)
+    const down = Math.min(b.y + h, t.y + t.h) - Math.max(b.y, t.y)
+    return across > 0 && down > 0 ? sum + across * down * (t.main ? 10 : 1) : sum
+  }, 0)
+  let best: { box: Box; cost: number } | undefined
+  for (const spot of spots) {
+    const box = clampBox({ ...spot, w }, vw, vh)
+    const cost = covered(box)
+    if (!best || cost < best.cost) best = { box, cost }
+    if (cost === 0) break
+  }
+  return best!.box
+}
+
 /** Keeps the whole card inside the window. */
 export function clampBox(b: Box, vw: number, vh: number): Box {
   const w = clampWidth(b.w, vw, vh)

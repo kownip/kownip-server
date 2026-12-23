@@ -42,6 +42,6 @@ node --no-warnings $V drive mini-player-scroll --phone
 ## Gotchas
 
 - With `touch-action: none` on the card, `mps-phone-scroll` fails: the page does not scroll (2026-12-23).
-- On a phone, `Minimise` from a player that was opened from a title sheet goes back to the sheet, which covers the card
-  (player-seek.md, Gotchas). This journey starts at the Home title.
+- On a phone, `Minimise` from a player that was opened from a title sheet goes back to the sheet, with the card over it
+  (mini-player-sheet.md). This journey starts at the Home title.
 - A browser check does not show what a real iPhone or a pen does.

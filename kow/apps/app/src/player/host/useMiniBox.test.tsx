@@ -3,9 +3,9 @@ import { useRef } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { useMiniBox } from './useMiniBox'
 
-function Card({ on = true }: { on?: boolean }) {
+function Card({ on = true, over }: { on?: boolean; over?: HTMLElement }) {
   const root = useRef<HTMLDivElement>(null)
-  const mini = useMiniBox(root, on)
+  const mini = useMiniBox(root, on, over)
   return <div ref={root} data-testid="card" style={mini.style} onPointerDown={mini.start} />
 }
 const place = () => { const { left, top } = screen.getByTestId('card').style; return { left, top } }
@@ -64,6 +64,15 @@ describe('useMiniBox', () => {
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 150, clientY: 120 }) // the first finger still has the card
     expect(place()).toEqual({ left: '50px', top: '20px' })
     fireEvent.pointerUp(window, { pointerId: 1 })
+  })
+
+  it('over a dialog, takes the card with a finger that goes up or down, as nothing scrolls under it', () => {
+    const dialog = document.createElement('dialog')
+    render(<Card over={dialog} />)
+    press('touch')
+    move(100, 140)
+    expect(place()).toEqual({ left: '0px', top: '40px' })
+    fireEvent.pointerUp(window)
   })
 
   it('ends a press when the corner card goes away under it', () => {

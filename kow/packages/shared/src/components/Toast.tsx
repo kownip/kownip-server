@@ -1,5 +1,6 @@
 import { useLayoutEffect, useReducer, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { topModal } from './ModalLayer'
 import './Toast.css'
 
 export interface ToastAction {
@@ -13,16 +14,6 @@ export interface ToastProps {
   action?: ToastAction
   /** True while the pointer or focus is on the toast: it then stays until both leave. */
   onHold?: (held: boolean) => void
-}
-
-/** The open modal dialog drawn last (a sheet over the page, a dialog over the sheet), or null. The page under a modal
-    dialog is covered and inert, so a toast shown while one is open goes inside it. */
-function topModal(): HTMLDialogElement | null {
-  if (typeof document === 'undefined') return null
-  const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => {
-    try { return d.matches(':modal') } catch { return true }
-  })
-  return open[open.length - 1] ?? null
 }
 
 export function Toast({ message, action, onHold }: ToastProps) {
