@@ -272,9 +272,9 @@ export class PlayerController implements EventListenerObject {
         this.placed = true
         this.setLine({ length: el.duration })
         this.findSegment()
+        const at = this.startsAt()
         const h = this.handoff
         this.handoff = null
-        const at = h ? h.at : this.options.startMs / 1000
         if (at > 0) this.seek(at, 'auto')
         if (h?.play) void this.play('auto').catch(() => {})
         break
@@ -489,7 +489,12 @@ export class PlayerController implements EventListenerObject {
   private attach(src: string): void {
     this.placed = false
     this.detachEngine?.()
-    this.detachEngine = attachPlayback(this.el!, src, (failed) => this.fail(failed))
+    this.detachEngine = attachPlayback(this.el!, src, this.startsAt(), (failed) => this.fail(failed))
+  }
+
+  /** Where the stream that loads begins, in seconds: where the one before it was, else where the player was opened. */
+  private startsAt(): number {
+    return this.handoff ? this.handoff.at : this.options.startMs / 1000
   }
 
   /** What the player knows about the stream and the element, as lines of text for an issue sent to the admin. No

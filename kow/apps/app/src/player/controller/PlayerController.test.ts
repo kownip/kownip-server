@@ -65,6 +65,8 @@ const flush = () => vi.advanceTimersByTimeAsync(0)
 const loaded = async (o: Partial<PlayerOptions> = {}) => { make(o); controller.begin({}); await flush() }
 const NEXT = { id: 'e5', series_id: 's1', season_id: 'z1', season_number: 1, number: 5, title: 'Five' }
 const MISSING = { id: 'e4', season_number: 1, number: 4, title: 'Four' }
+/** Where each stream was told to begin, in seconds. */
+const starts = () => vi.mocked(attachPlayback).mock.calls.map(([, , at]) => at)
 const streams = () => vi.mocked(attachPlayback).mock.calls.map(([, src]) => src)
 
 beforeEach(() => {
@@ -203,6 +205,21 @@ describe('the stream', () => {
     controller.pauseLoading()
     vid.fire('loadedmetadata')
     expect(vid.play).toHaveBeenCalledTimes(2)
+  })
+
+  it('each stream loads from where it begins: the saved position, then where the one before was', async () => {
+    await loaded({ startMs: 900_000 })
+    expect(starts()).toEqual([900])
+    fetch.mockResolvedValue(answer('/b.m3u8', { mode: 'transcode' }))
+    controller.setQuality('720p') // before the metadata: the stream has no position yet
+    await flush()
+    expect(starts()).toEqual([900, 900])
+    vid.fire('loadedmetadata')
+    expect(vid.currentTime).toBe(900)
+    vid.currentTime = 1200
+    controller.setQuality('480p')
+    await flush()
+    expect(starts()).toEqual([900, 900, 1200])
   })
 
   it('ends the session of a stream it replaces, of one it does not load, and its own when it closes', async () => {
@@ -496,7 +513,7 @@ describe('a room', () => {
     it('reports a failure of the engine, and says first_frame when a picture showed', async () => {
       await loaded({ report, stop })
       vid.fire('playing')
-      vi.mocked(attachPlayback).mock.calls[0]![2]({ message: 'Network', details: 'HLS.js: networkError (manifestLoadError)' })
+      vi.mocked(attachPlayback).mock.calls[0]![3]({ message: 'Network', details: 'HLS.js: networkError (manifestLoadError)' })
       expect(report).toHaveBeenCalledWith('s1', { first_frame: true, error: { code: 'HLS.js: networkError (manifestLoadError)', message: 'Network' } })
     })
 

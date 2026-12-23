@@ -58,8 +58,9 @@ export function hlsStats(video: HTMLVideoElement): HlsStats | undefined {
   }
 }
 
-/** Own the transport for one source; disposing also aborts its requests/workers. */
-export function attachPlayback(video: HTMLVideoElement, src: string, onFailure: (failure: PlaybackFailure) => void): () => void {
+/** Own the transport for one source; disposing also aborts its requests/workers. `startAt` (seconds) is where playback
+    begins: HLS.js loads from there. Native HLS has no such option and starts at 0, so the caller still seeks to it. */
+export function attachPlayback(video: HTMLVideoElement, src: string, startAt: number, onFailure: (failure: PlaybackFailure) => void): () => void {
   let player: Hls | undefined
   const abort = new AbortController()
   const start = (engine: PlaybackEngine) => {
@@ -69,6 +70,7 @@ export function attachPlayback(video: HTMLVideoElement, src: string, onFailure: 
       return
     }
     player = new Hls({
+      startPosition: startAt,
       // Kow loads the selected subtitle document and draws it with Preferences.
       enableWebVTT: false,
       enableIMSC1: false,

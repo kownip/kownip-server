@@ -155,9 +155,9 @@ impl UsenetRuntime {
         path: &str,
         layout: &StoredLayout,
     ) -> Result<Pin<Box<dyn Stream>>, Error> {
-        let stream = self.open_stored(layout, path, Some(job))?;
-        Ok(self
-            .open_streams
-            .track(&format!("{job}/{path}"), path, stream))
+        self.open_streams
+            .track(&format!("{job}/{path}"), path, |received| {
+                self.open_counted(layout, path, Some(job), Some(received))
+            })
     }
 }

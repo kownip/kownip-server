@@ -27,7 +27,7 @@ use tokio::sync::watch;
 
 use crate::archive::{detect, Format, Member, MemberError, MemberReader};
 use crate::layout::{Layout, Segment};
-use crate::nntp::{self, Body, BodyOpts, Client, Workload};
+use crate::nntp::{self, Body, BodyOpts, Client, Received, Workload};
 use crate::nzb::{self, Nzb};
 use crate::password::Passwords;
 use crate::reader::{BlockingReader, Budget, Cache, Gaps, ReaderOpts, Report, SegmentReader};
@@ -273,6 +273,16 @@ impl SourceReader {
         match self {
             Self::Plain(r) => Self::Plain(Box::new(r.with_report(report))),
             Self::Member(r) => Self::Member(r.with_report(report)),
+        }
+    }
+
+    /// Tells `received` the size of every article providers deliver for this reader (see
+    /// [`SegmentReader::with_received`]).
+    #[must_use]
+    pub fn with_received(self, received: Received) -> Self {
+        match self {
+            Self::Plain(r) => Self::Plain(Box::new(r.with_received(received))),
+            Self::Member(r) => Self::Member(r.with_received(received)),
         }
     }
 

@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, AsyncSeek, ReadBuf};
 
 use super::crypt::{Cipher, Crypt, BLOCK};
 use crate::layout::{self, Layout};
-use crate::nntp::Client;
+use crate::nntp::{Client, Received};
 use crate::reader::{seek_target, Budget, Cache, Gaps, ReaderOpts, Report, SegmentReader};
 
 /// Where a stored (uncompressed) member's bytes are: spans of its volumes, in order,
@@ -208,6 +208,13 @@ impl MemberReader {
     #[must_use]
     pub fn with_report(mut self, report: Report) -> Self {
         self.inner_reader_mut().set_report(report);
+        self
+    }
+
+    /// Tells `received` the size of every article providers deliver for this reader.
+    #[must_use]
+    pub fn with_received(mut self, received: Received) -> Self {
+        self.inner_reader_mut().set_received(received);
         self
     }
 

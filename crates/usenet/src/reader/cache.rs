@@ -12,6 +12,15 @@
 //! policy loses here: every article is read once by each reader, so the first reader's
 //! articles all look cold and went long before the second reader came for them.
 //!
+//! In between are the articles a reader may reach: those ahead of it, but further than it
+//! is expected to read. A second viewer who starts some way behind the first finds there
+//! what the first one read. The one it reaches last goes first. The least recently used
+//! is the wrong choice here: it is the one this viewer needs next, so each article it had
+//! to fetch pushed out the next, and it fetched all of them again. Two readers get no such
+//! room, as they would hold for a long time what others could use: one more than
+//! [`FOLLOW`] times the memory behind, and one that has not read while a whole memory of
+//! articles came in (a probe, an ffmpeg that has ended, a player that is paused).
+//!
 //! A reader is expected to read on only as far as it has scheduled, or as far as it has
 //! already read in order (the evidence its read-ahead grows on): a reader that read a
 //! header or an index and stopped would otherwise claim the whole file after it, and the
@@ -61,6 +70,8 @@ pub struct Cache {
     memory: Mutex<Memory>,
     cursors: Mutex<Cursors>,
     inflight: Mutex<Inflight>,
+    /// Bytes ever kept: how long ago a reader last read ([`Span::read_at`]).
+    came_in: AtomicU64,
     memory_hits: AtomicU64,
     joined: AtomicU64,
     misses: AtomicU64,
@@ -97,11 +108,21 @@ struct Open {
     opening: Arc<AtomicBool>,
 }
 
-/// The bytes `pos..until` of its file a reader is expected to read.
-#[derive(Default)]
+/// The bytes `pos..until` of its file a reader is expected to read, and `until..may` it
+/// may read after them.
 struct Span {
     pos: AtomicU64,
     until: AtomicU64,
+    may: AtomicU64,
+    /// [`Cache::came_in`] when the reader last read.
+    read_at: AtomicU64,
+}
+
+/// What a reader reads next, as its [`Span`] says at one time.
+struct Reach {
+    pos: u64,
+    until: u64,
+    may: u64,
 }
 
 /// A reader's place in its file, which the memory keeps the articles ahead of. Dropping it
@@ -130,10 +151,25 @@ impl Cursor {
         self.opening.store(false, Ordering::Relaxed);
     }
 
-    /// The reader now stands at byte `pos` of its file and is expected to read on to `until`.
-    pub(super) fn moved(&self, pos: u64, until: u64) {
+    /// The reader now stands at byte `pos` of its file, is expected to read on to `until`
+    /// and may read on to `may`.
+    pub(super) fn moved(&self, pos: u64, until: u64, may: u64) {
         self.span.pos.store(pos, Ordering::Relaxed);
         self.span.until.store(until, Ordering::Relaxed);
+        self.span.may.store(may, Ordering::Relaxed);
+        let now = self.cache.came_in.load(Ordering::Relaxed);
+        self.span.read_at.store(now, Ordering::Relaxed);
+    }
+
+    /// The reader is not expected to read on from byte `pos`. If it does after all, it
+    /// reads what it was expected to read until now.
+    pub(super) fn stopped(&self, pos: u64) {
+        let until = self.span.until.swap(pos, Ordering::Relaxed);
+        self.span.pos.store(pos, Ordering::Relaxed);
+        // One stopped before has it in `may`.
+        if until > pos {
+            self.span.may.store(until, Ordering::Relaxed);
+        }
     }
 }
 
@@ -181,6 +217,9 @@ struct WeakFlight {
     workload: Workload,
 }
 
+/// How far ahead of a reader, in memories, the articles it may reach are kept for it.
+const FOLLOW: u64 = 2;
+
 /// Counters since start, and what the cache holds now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CacheStats {
@@ -207,9 +246,11 @@ impl Memory {
     }
 
     /// Lets go of one body: the least recently used that no reader will read, else the one
-    /// the readers reach last (the least recently used of those as far ahead). One that
-    /// opened a file still read counts as at most [`PROBE_BYTES`] ahead.
+    /// the readers reach last of those they may read, then of those they are expected to
+    /// read (the least recently used of those as far ahead). One that opened a file still
+    /// read counts as expected, at most [`PROBE_BYTES`] ahead.
     fn evict(&mut self, readers: &Readers) {
+        let follow = self.capacity.saturating_mul(FOLLOW);
         let victim = self
             .kept
             .iter()
@@ -219,9 +260,13 @@ impl Memory {
                 };
                 let opened =
                     (place.opening && readers.contains_key(&place.file)).then_some(PROBE_BYTES);
-                match next_read(place, readers).into_iter().chain(opened).min() {
-                    Some(distance) => (1, u64::MAX - distance, kept.used),
-                    None => (0, 0, kept.used),
+                let expected = next_read(place, readers, |reader| reader.until);
+                if let Some(distance) = expected.into_iter().chain(opened).min() {
+                    return (2, u64::MAX - distance, kept.used);
+                }
+                match next_read(place, readers, |reader| reader.may) {
+                    Some(distance) if distance <= follow => (1, u64::MAX - distance, kept.used),
+                    _ => (0, 0, kept.used),
                 }
             })
             .map(|(key, _)| Arc::clone(key));
@@ -232,14 +277,16 @@ impl Memory {
         }
     }
 
-    fn fit(&mut self, room: u64, cursors: &Mutex<Cursors>) {
+    fn fit(&mut self, room: u64, cache: &Cache) {
         if self.weight + room <= self.capacity {
             return;
         }
-        let readers = cursors
+        let came_in = cache.came_in.load(Ordering::Relaxed);
+        let readers = cache
+            .cursors
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .positions();
+            .positions(came_in, self.capacity);
         while self.weight + room > self.capacity && !self.kept.is_empty() {
             self.evict(&readers);
         }
@@ -247,29 +294,41 @@ impl Memory {
 }
 
 impl Cursors {
-    /// What the open readers are expected to read, `(pos, until)` by file.
-    fn positions(&self) -> Readers {
+    /// What the open readers read next, by file. One that has not read while `capacity`
+    /// bytes came in ([`Cache::came_in`]) reaches no further than expected.
+    fn positions(&self, came_in: u64, capacity: u64) -> Readers {
         let mut by_file: Readers = HashMap::new();
         for open in self.open.values() {
-            by_file.entry(Arc::clone(&open.file)).or_default().push((
-                open.span.pos.load(Ordering::Relaxed),
-                open.span.until.load(Ordering::Relaxed),
-            ));
+            let span = &open.span;
+            let until = span.until.load(Ordering::Relaxed);
+            let since = came_in.saturating_sub(span.read_at.load(Ordering::Relaxed));
+            by_file
+                .entry(Arc::clone(&open.file))
+                .or_default()
+                .push(Reach {
+                    pos: span.pos.load(Ordering::Relaxed),
+                    until,
+                    may: if since < capacity {
+                        span.may.load(Ordering::Relaxed)
+                    } else {
+                        until
+                    },
+                });
         }
         by_file
     }
 }
 
-type Readers = HashMap<Arc<str>, Vec<(u64, u64)>>;
+type Readers = HashMap<Arc<str>, Vec<Reach>>;
 
-/// Bytes from the nearest open reader of `place`'s file on its way to the article to the
-/// article; `None` when no reader is (every one has read past it, or stops before it).
-fn next_read(place: &Place, readers: &Readers) -> Option<u64> {
+/// Bytes to the article from the nearest open reader of `place`'s file that reads on to
+/// it; `None` when no reader does (every one has read past it, or its `end` is before it).
+fn next_read(place: &Place, readers: &Readers, end: fn(&Reach) -> u64) -> Option<u64> {
     readers
         .get(&place.file)?
         .iter()
-        .filter(|&&(pos, until)| pos < place.end && place.start < until)
-        .map(|&(pos, _)| place.start.saturating_sub(pos))
+        .filter(|reader| reader.pos < place.end && place.start < end(reader))
+        .map(|reader| place.start.saturating_sub(reader.pos))
         .min()
 }
 
@@ -289,6 +348,7 @@ impl Cache {
             }),
             cursors: Mutex::default(),
             inflight: Mutex::default(),
+            came_in: AtomicU64::new(0),
             memory_hits: AtomicU64::new(0),
             joined: AtomicU64::new(0),
             misses: AtomicU64::new(0),
@@ -324,6 +384,8 @@ impl Cache {
         let span = Arc::new(Span {
             pos: AtomicU64::new(pos),
             until: AtomicU64::new(until),
+            may: AtomicU64::new(until),
+            read_at: AtomicU64::new(self.came_in.load(Ordering::Relaxed)),
         });
         let mut cursors = self.cursors.lock().unwrap_or_else(PoisonError::into_inner);
         let opening = cursors
@@ -357,7 +419,7 @@ impl Cache {
     pub fn set_capacity(&self, capacity: u64) {
         let mut memory = self.memory();
         memory.capacity = capacity;
-        memory.fit(0, &self.cursors);
+        memory.fit(0, self);
     }
 
     /// Keeps a decoded body for later readers, as one no open reader waits for.
@@ -377,7 +439,8 @@ impl Cache {
         if room > memory.capacity {
             return;
         }
-        memory.fit(room, &self.cursors);
+        memory.fit(room, self);
+        self.came_in.fetch_add(room, Ordering::Relaxed);
         memory.tick += 1;
         let used = memory.tick;
         memory.weight += room;

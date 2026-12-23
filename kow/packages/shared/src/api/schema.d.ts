@@ -12461,12 +12461,13 @@ export interface components {
             opened_at: string;
             /**
              * Format: int64
-             * @description Bytes its readers have read from the accounts since `opened_at`.
+             * @description Bytes the accounts delivered for it since `opened_at`, the read-ahead too. What its
+             *     readers got from the article cache is not in it.
              */
             bytes_read: number;
             /**
              * Format: int64
-             * @description Bytes its readers read per second, over the last 5 whole seconds.
+             * @description Bytes its readers read per second, from the accounts or the article cache, over the last 5 whole seconds.
              */
             rate_bytes_per_second: number;
             /** @description Readers of the file open now (at least 1). */

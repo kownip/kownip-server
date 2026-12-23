@@ -32,7 +32,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 pub use article::{Body, MAX_DECODED_LEN};
-pub use client::{BodyOpts, BodySink, Client, ProviderState, RepairFuture, RepairLookup};
+pub use client::{BodyOpts, BodySink, Client, ProviderState, Received, RepairFuture, RepairLookup};
 pub use connection::Progress;
 pub use metrics::{Metrics, NoMetrics, Outcome, Reason, Workload};
 
