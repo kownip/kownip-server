@@ -64,6 +64,7 @@ pub fn validate_hw_settings(s: &HWSettings) -> Result<()> {
 pub struct HWState {
     state: Mutex<State>,
     cfg: hw::Config,
+    host: hw::HostFs,
     info: ffargs::Info,
     root: Context,
     stop: CancelFunc,
@@ -119,6 +120,7 @@ pub fn new_hw_state(
             ffmpeg: ffmpeg.into(),
             ..Default::default()
         },
+        host: hw::HostFs::default(),
         info,
         root,
         stop,
@@ -141,6 +143,18 @@ impl HWState {
         if let Some(logger) = &self.logger {
             logger.info(message, "");
         }
+    }
+
+    fn log_probe(&self, status: &hw::Status) {
+        self.log(&format!(
+            "hardware probe backend={} device={} usable={} reason={} speed={} detail={:?}",
+            status.name,
+            status.profile.device,
+            status.usable,
+            status.reason,
+            status.speed,
+            status.detail
+        ));
     }
 
     /// probe starts a background probe, replacing one that is still running:
@@ -196,8 +210,10 @@ impl HWState {
         // lists all of them. A named backend is probed even if enumeration did
         // not list it: the admin asked for it, and the probe says whether it
         // works (plan §4.1).
-        let fsys = hw::OsFS;
-        let mut cands = hw::candidates(&goos, &fsys, &device);
+        let hw::Candidates {
+            profiles: mut cands,
+            unmatched,
+        } = hw::candidates(&goos, &self.host, &device);
         if !mode.is_empty()
             && mode != HW_ACCEL_NONE
             && mode != HW_ACCEL_SMART
@@ -210,18 +226,23 @@ impl HWState {
                 ..Default::default()
             });
         }
-        let mut statuses: Vec<hw::Status> = Vec::new();
+        for gpu in &unmatched {
+            self.log_probe(gpu);
+        }
+        let mut statuses = unmatched;
         for profile in cands {
             let encoder = profile.encoder();
             if encoder.is_empty() || !self.info.encoders.contains(&encoder) {
                 let experimental = hw::experimental(&profile.backend, &goos);
-                statuses.push(hw::Status {
+                let status = hw::Status {
                     name: profile.backend.clone(),
                     profile,
                     experimental,
                     reason: hw::REASON_ENCODER_MISSING.into(),
                     ..Default::default()
-                });
+                };
+                self.log_probe(&status);
+                statuses.push(status);
                 continue;
             }
             let mut status = hw::probe(&ctx, &self.cfg, &profile);
@@ -247,10 +268,7 @@ impl HWState {
                     }
                 }
             }
-            self.log(&format!(
-                "hardware probe backend={} usable={} reason={} speed={}",
-                status.name, status.usable, status.reason, status.speed
-            ));
+            self.log_probe(&status);
             statuses.push(status);
         }
         // Software is measured too: "prefer speed" compares against it.
@@ -362,6 +380,7 @@ impl HWState {
             .iter()
             .map(|s| HWBackendStatus {
                 name: s.name.clone(),
+                device: s.profile.device.clone(),
                 usable: s.usable,
                 reason: s.reason.clone(),
                 detail: s.detail.clone(),
@@ -428,6 +447,16 @@ impl HWState {
         info: ffargs::Info,
         cfg: hw::Config,
     ) -> Arc<HWState> {
+        Self::test_state_on(hw::HostFs::default(), mode, goos, info, cfg)
+    }
+    /// [`HWState::test_state`] on a host whose files are under another root.
+    pub(crate) fn test_state_on(
+        host: hw::HostFs,
+        mode: &str,
+        goos: &str,
+        info: ffargs::Info,
+        cfg: hw::Config,
+    ) -> Arc<HWState> {
         let (root, stop) = Context::background().with_cancel();
         Arc::new(HWState {
             state: Mutex::new(State {
@@ -445,6 +474,7 @@ impl HWState {
                 generation: 0,
             }),
             cfg,
+            host,
             info,
             root,
             stop,

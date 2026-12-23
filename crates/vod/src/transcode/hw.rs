@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 /// Failure reasons (plan §7.2). Empty means usable.
 pub const REASON_ENCODER_MISSING: &str = "encoder_missing";
 pub const REASON_DEVICE_MISSING: &str = "device_missing";
+/// A GPU is there, but no backend is for its vendor.
+pub const REASON_NO_BACKEND: &str = "no_backend";
 pub const REASON_PERMISSION_DENIED: &str = "permission_denied";
 pub const REASON_DRIVER_ERROR: &str = "driver_error";
 pub const REASON_SESSION_LIMIT: &str = "session_limit";
@@ -22,7 +24,11 @@ pub const REASON_TONEMAP_FAILED: &str = "tonemap_failed";
 pub const REASON_TIMEOUT: &str = "timeout";
 pub const REASON_UNKNOWN: &str = "unknown";
 
-/// Status is one row of the probe report (plan §7.4). Software has a row too.
+/// The name of a report row for a GPU that no backend is for.
+pub const UNMATCHED_GPU: &str = "gpu";
+
+/// Status is one row of the probe report (plan §7.4). Software has a row too,
+/// and so has a GPU that no backend is for ([`UNMATCHED_GPU`]).
 #[derive(Clone, Debug, Default)]
 pub struct Status {
     pub name: String,
@@ -364,64 +370,75 @@ pub fn encoder(backend: &str) -> String {
     .encoder()
 }
 
-/// FS is the part of the file system enumeration reads, so tests can fake a
-/// host (plan §7.1).
-pub trait FS: Send + Sync {
-    fn glob(&self, pattern: &str) -> Vec<String>;
-    fn read_file(&self, name: &str) -> Option<String>;
+/// The part of the host's file system that the enumeration reads. `root` is
+/// `/`; a test points it at a folder tree of its own, so it reads with the same
+/// code as a real host. A lookup names one directory and the start of an
+/// entry's name: there is no pattern that could match nothing by mistake.
+pub struct HostFs {
+    root: PathBuf,
 }
 
-pub struct OsFS;
-impl FS for OsFS {
-    fn glob(&self, pattern: &str) -> Vec<String> {
-        let mut out = Vec::new();
-        if let Some(dir) = Path::new(pattern).parent() {
-            let name = Path::new(pattern)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let Ok(entries) = std::fs::read_dir(if dir.as_os_str().is_empty() {
-                Path::new(".")
-            } else {
-                dir
-            }) else {
-                return out;
-            };
-            for entry in entries.flatten() {
-                let file_name = entry.file_name().to_string_lossy().into_owned();
-                if glob_match(&name, &file_name) {
-                    out.push(entry.path().to_string_lossy().into_owned());
-                }
-            }
-            out.sort();
-        }
+impl Default for HostFs {
+    fn default() -> Self {
+        Self::at("/")
+    }
+}
+
+impl HostFs {
+    pub fn at(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    fn real(&self, name: &str) -> PathBuf {
+        self.root.join(name.trim_start_matches('/'))
+    }
+
+    fn exists(&self, name: &str) -> bool {
+        self.real(name).exists()
+    }
+
+    /// The entries of `dir` whose name starts with `prefix`, sorted.
+    fn entries(&self, dir: &str, prefix: &str) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(self.real(dir)) else {
+            return Vec::new();
+        };
+        let mut out: Vec<String> = entries
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(prefix))
+            .map(|n| format!("{dir}/{n}"))
+            .collect();
+        out.sort();
         out
     }
-    fn read_file(&self, name: &str) -> Option<String> {
-        std::fs::read_to_string(name)
+
+    /// The PCI vendor id of a render node ("0x8086"), `None` when the kernel
+    /// names none. The node may be a link, as in `/dev/dri/by-path`.
+    fn vendor(&self, node: &str) -> Option<String> {
+        let target = std::fs::read_link(self.real(node)).unwrap_or_else(|_| node.into());
+        let name = target.file_name()?.to_string_lossy().into_owned();
+        let file = format!("/sys/class/drm/{name}/device/vendor");
+        std::fs::read_to_string(self.real(&file))
             .ok()
-            .map(|s| s.trim().to_string())
+            .map(|v| v.trim().to_string())
     }
 }
 
-fn glob_match(pattern: &str, name: &str) -> bool {
-    // Supports the simple "*" patterns the probe enumeration uses.
-    fn helper(p: &[u8], n: &[u8]) -> bool {
-        match (p.first(), n.first()) {
-            (None, None) => true,
-            (Some(b'*'), _) => helper(&p[1..], n) || (!n.is_empty() && helper(p, &n[1..])),
-            (Some(a), Some(b)) if a == b => helper(&p[1..], &n[1..]),
-            _ => false,
-        }
-    }
-    helper(pattern.as_bytes(), name.as_bytes())
+/// What the enumeration found.
+#[derive(Debug, Default)]
+pub struct Candidates {
+    /// The profiles worth probing.
+    pub profiles: Vec<Profile>,
+    /// A report row for each render node that no backend is for, so an admin
+    /// sees that the GPU was found.
+    pub unmatched: Vec<Status>,
 }
 
 /// Candidates lists the profiles worth probing on goos (plan §7.1), cheaply and
 /// without running ffmpeg. device overrides the render node or device index; ""
-/// means each backend's default.
-pub fn candidates(goos: &str, fsys: &dyn FS, device: &str) -> Vec<Profile> {
-    match goos {
+/// means every render node, and each backend's default device.
+pub fn candidates(goos: &str, host: &HostFs, device: &str) -> Candidates {
+    let profiles = match goos {
         "darwin" => vec![Profile {
             backend: ffargs::BACKEND_VIDEOTOOLBOX.into(),
             ..Default::default()
@@ -442,67 +459,94 @@ pub fn candidates(goos: &str, fsys: &dyn FS, device: &str) -> Vec<Profile> {
                 ..Default::default()
             },
         ],
-        "linux" => linux_candidates(fsys, device),
+        "linux" => return linux_candidates(host, device),
         _ => Vec::new(),
+    };
+    Candidates {
+        profiles,
+        unmatched: Vec::new(),
     }
 }
 
-fn linux_candidates(fsys: &dyn FS, device: &str) -> Vec<Profile> {
-    let mut out = Vec::new();
-    let nodes = fsys.glob("/dev/dri/renderD*");
-    let mut node = device.to_string();
-    if node.is_empty() && !nodes.is_empty() {
-        node = nodes[0].clone();
-    }
-    let (mut intel, mut amd, mut nvidia) = (false, false, false);
-    for v in fsys.glob("/sys/class/drm/card*/device/vendor") {
-        match fsys.read_file(&v).as_deref() {
-            Some("0x8086") => intel = true,
-            Some("0x1002") => amd = true,
+/// Each render node is matched to the backends of its own vendor, so with two
+/// GPUs neither is probed through the other's node.
+fn linux_candidates(host: &HostFs, device: &str) -> Candidates {
+    let mut out = Candidates::default();
+    let on_node = |backend: &str, node: &str, amd: bool| Profile {
+        backend: backend.into(),
+        device: node.into(),
+        amd,
+        ..Default::default()
+    };
+    // A device index is for nvenc; only a path names a render node.
+    let nodes = if device.starts_with('/') {
+        vec![device.to_string()]
+    } else {
+        host.entries("/dev/dri", "renderD")
+    };
+    let mut nvidia = host.exists("/dev/nvidia0");
+    let mut unnamed = Vec::new();
+    for node in &nodes {
+        match host.vendor(node).as_deref() {
+            Some("0x8086") => {
+                out.profiles.push(on_node(ffargs::BACKEND_QSV, node, false));
+                out.profiles
+                    .push(on_node(ffargs::BACKEND_VAAPI, node, false));
+            }
+            Some("0x1002") => out
+                .profiles
+                .push(on_node(ffargs::BACKEND_VAAPI, node, true)),
             Some("0x10de") => nvidia = true,
-            _ => {}
+            Some(vendor) => out.unmatched.push(unmatched(
+                node,
+                format!("no backend is for GPU vendor {vendor}"),
+            )),
+            None => unnamed.push(node),
         }
     }
-    if intel && !node.is_empty() {
-        out.push(Profile {
-            backend: ffargs::BACKEND_QSV.into(),
-            device: node.clone(),
-            ..Default::default()
-        });
-        out.push(Profile {
-            backend: ffargs::BACKEND_VAAPI.into(),
-            device: node.clone(),
-            ..Default::default()
-        });
-    }
-    if amd && !node.is_empty() {
-        out.push(Profile {
-            backend: ffargs::BACKEND_VAAPI.into(),
-            device: node.clone(),
-            amd: true,
-            ..Default::default()
-        });
-    }
-    if nvidia || !fsys.glob("/dev/nvidia0").is_empty() {
-        out.push(Profile {
+    if nvidia {
+        out.profiles.push(Profile {
             backend: ffargs::BACKEND_NVENC.into(),
             device: device.into(),
             ..Default::default()
         });
     }
-    if !fsys.glob("/dev/mpp_service").is_empty() {
-        out.push(Profile {
+    let boards = out.profiles.len();
+    if host.exists("/dev/mpp_service") {
+        out.profiles.push(Profile {
             backend: ffargs::BACKEND_RKMPP.into(),
             ..Default::default()
         });
     }
-    if !fsys.glob("/dev/video*").is_empty() {
-        out.push(Profile {
+    if !host.entries("/dev", "video").is_empty() {
+        out.profiles.push(Profile {
             backend: ffargs::BACKEND_V4L2M2M.into(),
             ..Default::default()
         });
     }
+    // The GPU of a board with its own video encoder (a Raspberry Pi, a
+    // Rockchip) has no PCI vendor, and it is not what encodes there.
+    if out.profiles.len() == boards {
+        out.unmatched.extend(
+            unnamed
+                .into_iter()
+                .map(|node| unmatched(node, "the GPU's vendor cannot be read".into())),
+        );
+    }
     out
+}
+
+fn unmatched(node: &str, detail: String) -> Status {
+    Status {
+        name: UNMATCHED_GPU.into(),
+        reason: REASON_NO_BACKEND.into(),
+        detail,
+        profile: Profile {
+            device: node.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 /// SmartMinSpeed is the floor `smart` applies (plan §7.3): below it a backend
@@ -695,7 +739,6 @@ fn which(name: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
 
     fn fake(stderr: &str, err: Option<Error>) -> Runner {
         let stderr = stderr.to_string();
@@ -718,81 +761,175 @@ mod tests {
         }
     }
 
-    struct FakeFS(BTreeMap<String, String>);
-    impl FS for FakeFS {
-        fn glob(&self, pattern: &str) -> Vec<String> {
-            self.0
-                .keys()
-                .filter(|k| glob_match(pattern, k))
-                .cloned()
-                .collect()
+    /// A folder tree that looks like a Linux host. Real sysfs has a link from
+    /// `renderD128` to a device folder that holds `vendor`; a folder reads the
+    /// same.
+    struct Host(tempfile::TempDir);
+    impl Host {
+        fn new(devices: &[&str]) -> Host {
+            let host = Host(tempfile::tempdir().unwrap());
+            for device in devices {
+                host.file(device, "");
+            }
+            host
         }
-        fn read_file(&self, name: &str) -> Option<String> {
-            self.0.get(name).cloned()
+        fn gpu(self, node: &str, vendor: &str) -> Host {
+            self.file(&format!("/dev/dri/{node}"), "");
+            self.file(
+                &format!("/sys/class/drm/{node}/device/vendor"),
+                &format!("{vendor}\n"),
+            );
+            self
         }
-    }
-    fn fs(pairs: &[(&str, &str)]) -> FakeFS {
-        FakeFS(
-            pairs
-                .iter()
-                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
-                .collect(),
-        )
+        fn file(&self, name: &str, text: &str) {
+            let path = self.0.path().join(name.trim_start_matches('/'));
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        fn found(&self, goos: &str, device: &str) -> (String, String) {
+            let c = candidates(goos, &HostFs::at(self.0.path()), device);
+            let node = |p: &Profile| p.device.trim_start_matches("/dev/dri/").to_string();
+            let profiles = c.profiles.iter().map(|p| {
+                let kind = match (p.amd, p.windows) {
+                    (true, _) => "-amd",
+                    (_, true) => "-win",
+                    _ => "",
+                };
+                format!("{}{kind}@{}", p.backend, node(p))
+            });
+            let unmatched = c.unmatched.iter().map(|s| {
+                assert_eq!(s.reason, REASON_NO_BACKEND);
+                assert!(!s.usable);
+                format!("{}: {}", node(&s.profile), s.detail)
+            });
+            (
+                profiles.collect::<Vec<_>>().join(" "),
+                unmatched.collect::<Vec<_>>().join(" "),
+            )
+        }
     }
 
     #[test]
     fn test_candidates() {
-        let names = |ps: Vec<Profile>| {
-            ps.iter()
-                .map(|p| {
-                    let mut n = p.backend.clone();
-                    if p.amd {
-                        n.push_str("-amd");
-                    }
-                    if p.windows {
-                        n.push_str("-win");
-                    }
-                    n
-                })
-                .collect::<Vec<_>>()
-                .join(",")
-        };
-        let intel = fs(&[
-            ("/dev/dri/renderD128", ""),
-            ("/sys/class/drm/card0/device/vendor", "0x8086"),
-        ]);
-        let amd = fs(&[
-            ("/dev/dri/renderD128", ""),
-            ("/sys/class/drm/card0/device/vendor", "0x1002"),
-        ]);
-        let nv = fs(&[
-            ("/sys/class/drm/card0/device/vendor", "0x10de"),
-            ("/dev/nvidia0", ""),
-        ]);
-        let rk = fs(&[("/dev/mpp_service", "")]);
-        let pi = fs(&[("/dev/video10", "")]);
-        let bare = fs(&[]);
-        for (name, goos, f, want) in [
-            ("mac", "darwin", &bare as &dyn FS, "videotoolbox"),
-            ("intel", "linux", &intel, "qsv,vaapi"),
-            ("amd", "linux", &amd, "vaapi-amd"),
-            ("nvidia", "linux", &nv, "nvenc"),
-            ("rockchip", "linux", &rk, "rkmpp"),
-            ("pi", "linux", &pi, "v4l2m2m"),
-            ("bare", "linux", &bare, ""),
-            ("windows", "windows", &bare, "qsv-win,nvenc,amf"),
-            ("other os", "plan9", &bare, ""),
+        let bare = || Host::new(&[]);
+        for (name, goos, host, device, want, want_unmatched) in [
+            ("mac", "darwin", bare(), "", "videotoolbox@", ""),
+            ("windows", "windows", bare(), "", "qsv-win@ nvenc@ amf@", ""),
+            ("other os", "plan9", bare(), "", "", ""),
+            ("bare", "linux", bare(), "", "", ""),
+            (
+                "intel",
+                "linux",
+                bare().gpu("renderD128", "0x8086"),
+                "",
+                "qsv@renderD128 vaapi@renderD128",
+                "",
+            ),
+            (
+                "amd",
+                "linux",
+                bare().gpu("renderD128", "0x1002"),
+                "",
+                "vaapi-amd@renderD128",
+                "",
+            ),
+            (
+                "each vendor on its own node",
+                "linux",
+                bare()
+                    .gpu("renderD128", "0x1002")
+                    .gpu("renderD129", "0x8086"),
+                "",
+                "vaapi-amd@renderD128 qsv@renderD129 vaapi@renderD129",
+                "",
+            ),
+            (
+                "the chosen node",
+                "linux",
+                bare()
+                    .gpu("renderD128", "0x1002")
+                    .gpu("renderD129", "0x8086"),
+                "/dev/dri/renderD129",
+                "qsv@renderD129 vaapi@renderD129",
+                "",
+            ),
+            (
+                "nvidia, one backend for its two devices",
+                "linux",
+                Host::new(&["/dev/nvidia0"]).gpu("renderD128", "0x10de"),
+                "",
+                "nvenc@",
+                "",
+            ),
+            (
+                "an nvidia device index is not a render node",
+                "linux",
+                Host::new(&["/dev/nvidia0"]).gpu("renderD128", "0x8086"),
+                "1",
+                "qsv@renderD128 vaapi@renderD128 nvenc@1",
+                "",
+            ),
+            (
+                "rockchip",
+                "linux",
+                Host::new(&["/dev/mpp_service", "/dev/dri/renderD128"]),
+                "",
+                "rkmpp@",
+                "",
+            ),
+            (
+                "pi",
+                "linux",
+                Host::new(&["/dev/video10", "/dev/dri/renderD128"]),
+                "",
+                "v4l2m2m@",
+                "",
+            ),
+            (
+                "a virtual GPU",
+                "linux",
+                bare().gpu("renderD128", "0x1af4"),
+                "",
+                "",
+                "renderD128: no backend is for GPU vendor 0x1af4",
+            ),
+            (
+                "no vendor to read",
+                "linux",
+                Host::new(&["/dev/dri/renderD128"]),
+                "",
+                "",
+                "renderD128: the GPU's vendor cannot be read",
+            ),
         ] {
-            assert_eq!(names(candidates(goos, f, "")), want, "{}", name);
+            assert_eq!(
+                host.found(goos, device),
+                (want.to_string(), want_unmatched.to_string()),
+                "{name}"
+            );
         }
-        assert_eq!(
-            candidates("linux", &intel, "/dev/dri/renderD129")[0].device,
-            "/dev/dri/renderD129"
-        );
         assert!(!experimental(ffargs::BACKEND_VIDEOTOOLBOX, "darwin"));
         assert!(experimental(ffargs::BACKEND_NVENC, "linux"));
         assert!(experimental(ffargs::BACKEND_QSV, "windows"));
         assert!(!experimental(ffargs::BACKEND_QSV, "linux"));
+    }
+
+    /// `/dev/dri/by-path` names a GPU by its slot, with a link to the node.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_render_node_has_the_vendor_of_its_target() {
+        let host = Host::new(&[]).gpu("renderD129", "0x8086");
+        let link = "/dev/dri/by-path/pci-0000:00:02.0-render";
+        std::fs::create_dir_all(host.0.path().join("dev/dri/by-path")).unwrap();
+        std::os::unix::fs::symlink(
+            "../renderD129",
+            host.0.path().join(link.trim_start_matches('/')),
+        )
+        .unwrap();
+        assert_eq!(
+            host.found("linux", link).0,
+            "qsv@by-path/pci-0000:00:02.0-render vaapi@by-path/pci-0000:00:02.0-render"
+        );
     }
 
     fn luma_runner(control: f64, chain: f64, fail: &str) -> Runner {

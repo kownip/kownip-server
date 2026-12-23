@@ -7,16 +7,6 @@ use crate::transcode::hw;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-struct EmptyFs;
-impl hw::FS for EmptyFs {
-    fn glob(&self, _: &str) -> Vec<String> {
-        Vec::new()
-    }
-    fn read_file(&self, _: &str) -> Option<String> {
-        None
-    }
-}
-
 fn vt_info() -> ffargs::Info {
     ffargs::Info {
         encoders: HashSet::from(["h264_videotoolbox".into()]),
@@ -177,5 +167,60 @@ fn hw_state_configure_live() {
     });
     assert_eq!(state.active(), ffargs::BACKEND_SOFTWARE);
     assert!(state.codecs().is_empty());
+    state.close();
+}
+
+/// What the admin sees when a GPU cannot be used: a row for each backend that
+/// was tried, with its device and why it failed, and a row for a GPU that no
+/// backend is for.
+#[test]
+fn every_gpu_is_in_the_report() {
+    let dir = tempfile::tempdir().unwrap();
+    for (node, vendor) in [
+        ("renderD128", "0x8086"),
+        ("renderD129", "0x1002"),
+        ("renderD130", "0x1af4"),
+    ] {
+        let sys = dir.path().join(format!("sys/class/drm/{node}/device"));
+        std::fs::create_dir_all(&sys).unwrap();
+        std::fs::write(sys.join("vendor"), vendor).unwrap();
+        std::fs::create_dir_all(dir.path().join("dev/dri")).unwrap();
+        std::fs::write(dir.path().join("dev/dri").join(node), "").unwrap();
+    }
+    let state = HWState::test_state_on(
+        hw::HostFs::at(dir.path()),
+        HW_ACCEL_NONE,
+        "linux",
+        ffargs::Info {
+            encoders: HashSet::from(["h264_vaapi".into()]),
+            ..Default::default()
+        },
+        hw::Config {
+            run: Some(Arc::new(|_: &Context, argv: &[String]| {
+                if argv.iter().any(|a| a == "vaapi=hw:/dev/dri/renderD129") {
+                    let text = "/dev/dri/renderD129: Permission denied";
+                    return (text.into(), Some(crate::error::Error::new("exit 1")));
+                }
+                (String::new(), None)
+            })),
+            ..config()
+        },
+    );
+    state.run_once(&Context::background());
+    let rows: Vec<String> = state
+        .report()
+        .iter()
+        .map(|r| format!("{} {} {} {}", r.name, r.device, r.usable, r.reason))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "gpu /dev/dri/renderD130 false no_backend",
+            "qsv /dev/dri/renderD128 false encoder_missing",
+            "vaapi /dev/dri/renderD128 true ",
+            "vaapi /dev/dri/renderD129 false permission_denied",
+            "software  true ",
+        ]
+    );
     state.close();
 }
