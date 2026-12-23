@@ -32,7 +32,8 @@ export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?
     case 'download-queue': return { kind: 'grab' }
     case 'download-history': return { kind: 'grab' }
     case 'title-requests': return a === 'one' ? row('request', b) : { kind: 'request' }
-    case myRequestsQuery().queryKey[0]: return { kind: 'request' }
+    // How many episodes a request has, and the title that holds it, change with the library.
+    case myRequestsQuery().queryKey[0]: return { kind: 'request', also: 'library' }
     // Home, search, progress and library views, and the monitored flags of a series (a request and the first guide fill
     // set them). A library or access change makes them old.
     case libraryKeys.all[0]:

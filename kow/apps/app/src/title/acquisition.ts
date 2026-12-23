@@ -263,7 +263,7 @@ export function episodesLine(r: { episodes_total: number | null; episodes_covere
 }
 
 /** "No releases were found · Tries again in 5 h". */
-export function notFoundLine(r: TitleAcquisitionRequest | null, now = Date.now()): string {
+export function notFoundLine(r: Pick<TitleAcquisitionRequest, 'reason' | 'next_search_at'> | null, now = Date.now()): string {
   const reason = r?.reason ? capital(r.reason) : ''
   const next = r?.next_search_at ? `Tries again ${until(r.next_search_at, now)}` : ''
   return [reason, next].filter(Boolean).join(' · ') || 'Waiting for the next search'

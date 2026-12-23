@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { requestOptionsQuery } from '../queries/requests'
+import { myRequestsQuery, requestOptionsQuery } from '../queries/requests'
 import { createQueryClient, libraryKeys } from '@kow/shared'
 import { calendarKeys } from '../queries/calendar'
 import { searchKeys } from '../queries/search'
@@ -22,6 +22,10 @@ test('library change frames cover libraries, search, home rows, titles and progr
   expect(coveredBy(['title-acquisition', 'm1'])).toEqual({ kind: 'library' })
   expect(coveredBy(requestOptionsQuery('m1').queryKey)).toEqual({ kind: 'library' })
   expect(coveredBy(monitoringQuery('s1').queryKey)).toEqual({ kind: 'library' })
+})
+
+test('the caller\'s own requests are read again when a request changes and when the library changes', () => {
+  expect(coveredBy(myRequestsQuery().queryKey)).toEqual({ kind: 'request', also: 'library' })
 })
 
 test('the calendar is read again when its series change and when the library changes', async () => {

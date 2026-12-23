@@ -23,7 +23,7 @@ export interface PosterItem {
 
 /** A poster, or the title's first letter when there is none or it fails to load: moss serves art only after a
     metadata fetch, so a library often starts with none. */
-function Poster({ item }: { item: PosterItem }) {
+export function Poster({ item }: { item: Pick<PosterItem, 'title' | 'posterUrl' | 'flag'> }) {
   const [failed, setFailed] = useState(false)
   // A provider poster (a discovery title) is a full URL; a moss path gets the API base.
   const src = item.posterUrl && !failed
