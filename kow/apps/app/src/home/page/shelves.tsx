@@ -40,7 +40,7 @@ export function usePlayTitle() {
       const id = entry?.item_id ?? (t.saved ? undefined : t.playId) ?? (t.kind === 'movie' ? t.id : (await loadSeriesProgress(t.id)).next_episode_id)
       if (!id) return toast('Nothing to play in this series yet.')
       const label = entry ? (entry.kind === 'episode' ? `${entry.season_number ? `S${entry.season_number} ` : ''}E${entry.episode_number}` : '') : t.saved ? undefined : t.resume?.label
-      start({ id, title: t.title, sub: label || undefined, onNavigate: origin ? () => rememberCardFocus(origin) : onNavigate })
+      start({ id, title: t.title, sub: label || undefined, startMs: entry ? entry.position_ms : t.saved ? undefined : t.resume?.at, onNavigate: origin ? () => rememberCardFocus(origin) : onNavigate })
     } catch (err) {
       showError(err, "Couldn't start this")
     }

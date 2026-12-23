@@ -698,7 +698,7 @@ const savedCard = (id: string) => ({ id, title: id, year: 2020, kind: 'movie', g
 const mine = () => `${location.origin}:u2`
 
 const savedContinue = (id: string, title: string, playId: string, label: string, kind: 'movie' | 'series' = 'series') => ({
-  ...savedCard(id), title, kind, playId, resume: { label, pos: 0.9, left: '1 min left' },
+  ...savedCard(id), title, kind, playId, resume: { label, pos: 0.9, at: 1000, left: '1 min left' },
 })
 /** The player needs a text track list, which jsdom does not have. */
 async function withPlayer(run: () => Promise<void>) {
@@ -722,7 +722,20 @@ test('Play on a saved card never plays the saved item: it waits for moss and pla
     expect(where()).toBe('/') // moss has not answered: nothing plays, and not the saved item
     open()
     await waitFor(() => expect(where()).toMatch(/^\/watch\/e1/))
+    expect(new URLSearchParams(where()!.split('?')[1]).get('t')).toBe('600000')
     expect(fetched.some((call) => call.includes('/e0'))).toBe(false)
+  })
+})
+
+test('Resume in the hero starts at the saved place', async () => {
+  await withPlayer(async () => {
+    await home(true)
+    const hero = await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })
+    fireEvent.click(within(hero).getByRole('button', { name: /^Resume/ }))
+    await waitFor(() => expect(where()).toMatch(/^\/watch\/e1/))
+    expect(new URLSearchParams(where()!.split('?')[1]).get('t')).toBe('600000')
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' })) // Home comes back at this hero, once
+    await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })
   })
 })
 

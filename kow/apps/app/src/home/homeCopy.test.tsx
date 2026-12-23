@@ -87,7 +87,7 @@ test('the same answers a second time write nothing', async () => {
   expect(copyWrites(set)).toBe(0)
 })
 
-const resuming = (id: string, playId: string): Title => card(id, { kind: 'series', playId, resume: { label: 'S1 E2', pos: 0.5, left: '10 min left' } })
+const resuming = (id: string, playId: string): Title => card(id, { kind: 'series', playId, resume: { label: 'S1 E2', pos: 0.5, at: 600_000, left: '10 min left' } })
 
 test('a dropped title leaves the saved Continue watching, as the title or as the item it plays, and its hero', () => {
   saveHomeCopy(A, { fixed: {}, shelves: [], deferred: {}, continue: [resuming('s1', 'e1'), resuming('s2', 'e2')], heroes: { 'series:s1': { tagline: 'a' }, 'series:s2': { tagline: 'b' } } })
