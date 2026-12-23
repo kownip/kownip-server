@@ -186,3 +186,35 @@ test.each([
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
+
+test('a mouse press on a link in the grab area leaves the pointer to the link; only a drag takes it', async () => {
+  const onClose = vi.fn()
+  render(<Drawer variant="bottom" title="Film" onClose={onClose}><div data-drawer-grab=""><a href="#/title/1">Open</a><p>Name</p></div></Drawer>)
+  const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
+  Object.defineProperty(panel, 'offsetHeight', { value: 400 })
+  let held = false
+  panel.setPointerCapture = () => { held = true }
+  panel.hasPointerCapture = () => held
+  const mouse = (type: string, target: Element, clientY: number, buttons = 1) =>
+    fireEvent(target, new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons, clientY }))
+
+  const link = screen.getByRole('link', { name: 'Open' })
+  mouse('pointerdown', link, 100)
+  mouse('pointermove', link, 103)
+  expect(held).toBe(false)
+  mouse('pointerup', link, 103, 0)
+
+  // Let go outside the sheet: the next move without a button is not a drag.
+  const name = screen.getByText('Name')
+  mouse('pointerdown', name, 100)
+  mouse('pointermove', name, 200, 0)
+  mouse('pointermove', name, 300)
+  expect(held).toBe(false)
+
+  mouse('pointerdown', name, 100)
+  mouse('pointermove', name, 110)
+  expect(held).toBe(true)
+  mouse('pointermove', name, 310)
+  mouse('pointerup', name, 310, 0)
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+})
