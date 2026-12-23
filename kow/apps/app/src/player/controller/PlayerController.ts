@@ -158,6 +158,7 @@ export class PlayerController implements EventListenerObject {
   private wantSub: number | undefined // the track the viewer picked, to tell when moss chose another
   private wantAudio: number | undefined
   private upNext = false // the end of the file offers the next episode here (not in a room)
+  private parked: { at: number; play: boolean } | null = null // where the stream was when the page went away
   private session: string | undefined // the playback session of the loaded stream
   private reported: string | undefined // the session whose failure was reported: one report for each
   private reportFailure: ((reason: string) => void) | undefined
@@ -217,10 +218,30 @@ export class PlayerController implements EventListenerObject {
     for (const t of MEDIA_EVENTS) el.addEventListener(t, this, { signal })
     // A phone can drop a hidden page without another event, so hiding it counts as leaving.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.save() }, { signal })
-    window.addEventListener('pagehide', () => this.save(), { signal })
+    window.addEventListener('pagehide', () => this.leavePage(), { signal })
+    window.addEventListener('pageshow', (e) => { if (e.persisted) this.comeBack() }, { signal })
     el.muted = this.state.muted
     if (this.src) this.attach(this.src)
     this.request()
+  }
+
+  /** The page closes, reloads or goes to another address: nobody plays this stream any more. moss learns it now, with a request
+      that the browser finishes without the page. A paused player sends no requests, so moss cannot see the difference by itself,
+      and the file's transcodes run on while the session is listed. A page that is only hidden (another tab, a phone in the
+      pocket) can play on, so `visibilitychange` does not do this. */
+  private leavePage(): void {
+    this.save()
+    if (this.el && this.src) this.parked ??= this.handoff ?? { at: this.placed ? this.el.currentTime : this.options.startMs / 1000, play: !this.el.paused }
+    this.stopRequest?.abort()
+    this.endSession(this.session)
+    this.session = undefined
+    this.applied = null
+  }
+
+  /** The browser shows the page again from its back-forward cache, with a stream that has no session: ask for a new one, which
+      goes on where the old one was. */
+  private comeBack(): void {
+    if (this.begun) this.retry()
   }
 
   /** Ends every listener and timer and drops the stream. */
@@ -452,7 +473,10 @@ export class PlayerController implements EventListenerObject {
   /** Plays `src`. `keepPlace`: a new stream of the same title, which goes on where the old one was. */
   private load(src: string, keepPlace: boolean): void {
     const el = this.el
-    if (keepPlace && el) {
+    if (this.parked) {
+      this.handoff = this.parked
+      this.parked = null
+    } else if (keepPlace && el) {
       // A stream that is replaced before its metadata came has no position yet: the new one takes over where it would start.
       if (this.placed) this.handoff = { at: el.currentTime, play: !el.paused }
       else if (this.handoff) this.handoff.play ||= !el.paused

@@ -355,6 +355,59 @@ describe('the stream', () => {
     })
   })
 
+  describe('the page goes away', () => {
+    const leave = (type: string, persisted: boolean) => window.dispatchEvent(Object.assign(new Event(type), { persisted }))
+    const setup = async () => {
+      const calls: string[] = []
+      let n = 0
+      fetch.mockImplementation(async () => answer(`/${++n}.m3u8`, { session_id: `s${n}` }))
+      await loaded({ save: (p) => { calls.push(`save ${p}`) }, stop: (id) => { calls.push(`stop ${id}`) } })
+      vid.fire('loadedmetadata')
+      void controller.play('user')
+      vid.currentTime = 90
+      return calls
+    }
+
+    it('its session ends once, after the last position is saved', async () => {
+      const calls = await setup()
+      leave('pagehide', false)
+      expect(calls).toEqual(['save 90000', 'stop s1'])
+      controller.dispose()
+      expect(calls).toEqual(['save 90000', 'stop s1'])
+    })
+
+    it('a hidden page keeps its session: the sound goes on in the background', async () => {
+      const calls = await setup()
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(calls).toEqual(['save 90000'])
+      hidden.mockRestore()
+    })
+
+    it('back from the browser cache it asks for a new stream, at the same position and playing', async () => {
+      const calls = await setup()
+      leave('pagehide', true)
+      vid.pause() // the browser stops the picture of a cached page
+      expect(streams()).toEqual(['/1.m3u8'])
+      leave('pageshow', true)
+      await flush()
+      expect(streams()).toEqual(['/1.m3u8', '/2.m3u8'])
+      vid.currentTime = 0 // the new stream begins
+      vid.fire('loadedmetadata')
+      expect(vid.currentTime).toBe(90)
+      expect(vid.paused).toBe(false)
+      controller.dispose()
+      expect(calls.filter((c) => c.startsWith('stop'))).toEqual(['stop s1', 'stop s2'])
+    })
+
+    it('the first show of a page is not a return', async () => {
+      await setup()
+      leave('pageshow', false)
+      await flush()
+      expect(streams()).toEqual(['/1.m3u8'])
+    })
+  })
+
   it('a stream that breaks because the title was removed says so, and a network problem stays one', async () => {
     const gone = vi.fn(async () => false)
     await loaded({ gone })
