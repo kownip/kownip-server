@@ -150,7 +150,6 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
       </div>}
       {sheet && (
         <Drawer variant="bottom" title="Sort and filter" onClose={() => setSheet(false)} className="lp-sheet">
-          <h2 className="lp-sheet-title">Sort and filter</h2>
           <SheetChoices label="Sort by" items={sorts} />
           {genres.length > 0 && <SheetChoices label="Genre" items={genreItems} />}
           {collections.length > 0 && <SheetChoices label="Collection" items={collectionItems} />}

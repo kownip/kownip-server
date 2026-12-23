@@ -88,7 +88,6 @@ html[data-reduced-motion] .lp-item :is(.lp-art, .lp-card-more) { transform: none
 .lp-chip:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 2px; }
 
 /* The sort and filter sheet: a list of choices per group, the chosen one checked. */
-.lp-sheet-title { margin: 4px 0 8px; font-size: var(--fs-lg); font-weight: 600; }
 .lp-sheet-group { display: grid; gap: 4px; margin-top: 12px; }
 .lp-sheet-group h3 { margin: 0 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
 .lp-sheet-group ul { list-style: none; margin: 0; padding: 0; }
