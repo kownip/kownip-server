@@ -63,6 +63,11 @@ pub enum Kind {
     /// stream sends it to the users whose list of rooms it changes, and never
     /// names a room to a user whose list hides it.
     WatchParty,
+    /// What users have asked for in a library changed (a request came, went
+    /// or covers other seasons). The id is the library. Every user who may
+    /// see it hears of it, so their "already requested" is not stale. It says
+    /// nothing of who asked or which request.
+    Asked,
 }
 
 impl Kind {
@@ -80,6 +85,7 @@ impl Kind {
             Kind::Calendar => "calendar",
             Kind::Library => "library",
             Kind::WatchParty => "watch_party",
+            Kind::Asked => "asked",
         }
     }
 }
@@ -177,6 +183,16 @@ impl Change {
         let id = id.into();
         Change {
             kind: Kind::Library,
+            id: id.clone(),
+            audience: Audience::Library(id),
+        }
+    }
+
+    /// What is asked for in library `id`; every user who may see it.
+    pub fn asked(id: impl Into<String>) -> Change {
+        let id = id.into();
+        Change {
+            kind: Kind::Asked,
             id: id.clone(),
             audience: Audience::Library(id),
         }

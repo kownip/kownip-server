@@ -9,7 +9,7 @@ import { useLoadingId, useRawPlay } from './context'
 import { StageSlot } from './stage'
 import { useState } from 'react'
 import { loadEpisode, loadFiles, loadSeriesEpisodes } from '../queries/titleCalls'
-import { ApiError, serverInfoKeys } from '@kow/shared'
+import { ApiError, Drawer, NetworkError, serverInfoKeys } from '@kow/shared'
 import { SyncContext, type RoomSync } from './transport'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
@@ -20,14 +20,14 @@ import { DOUBLE_TAP_MS, TALLY_MS, TAP_ACT_MS } from './host/constants'
 
 const NO_SEGMENTS: PlaybackSegment[] = []
 
-const farewellState = vi.hoisted(() => ({ text: null as string | null, auto: false, claim: vi.fn(), release: vi.fn() }))
+const farewellState = vi.hoisted(() => ({ text: null as string | null, auto: false, room: null as string | null, claim: vi.fn(), release: vi.fn() }))
 vi.mock('../watch-party/session', async (importOriginal) => {
   const real = await importOriginal<typeof import('../watch-party/session')>()
   return {
     ...real,
     useWatchPartySession: () => ({
       ...real.useWatchPartySession(),
-      entered: farewellState.auto ? { id: 'r1', auto: true } : null,
+      entered: farewellState.auto ? { id: 'r1', auto: true } : farewellState.room ? { id: farewellState.room } : null,
       claim: farewellState.claim,
       release: farewellState.release,
       farewell: farewellState.text,
@@ -310,6 +310,90 @@ describe('PlayerHost', () => {
     expect(report).toContain('stream path: /stream/a.m3u8')
   })
 
+  describe('a stream that cannot start', () => {
+    const refuse = (err: Error) => vi.mocked(requestPlayback).mockImplementation(async () => { throw err })
+    const notFound = () => new ApiError(404, 'not_found', 'item not found')
+
+    it('a title that is not there or not allowed: no name, no Retry, no report', async () => {
+      refuse(notFound())
+      await open('/watch/m1')
+      expect(screen.getByRole('alert')).toHaveTextContent('This title is not available to you, or it was removed.')
+      expect(screen.queryByText('Playing')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Report problem' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    })
+
+    it('a server that cannot be reached: Retry and the report are there', async () => {
+      refuse(new NetworkError('x'))
+      await open('/watch/m1')
+      expect(screen.getByRole('alert')).toHaveTextContent("The server can't be reached.")
+      expect(screen.getByRole('button', { name: 'Report problem' })).toBeInTheDocument()
+      answerWith({})
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      await advance(0)
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it.each([['the title is not there', notFound()], ['the server is down', new NetworkError('x')]])('leaving it ends it, also by the browser (%s)', async (_, err) => {
+      refuse(err)
+      await open('/watch/m1', null, null, ['/title/m9'])
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a small window' }))
+      await advance(0)
+      expect(screen.getByTestId('where').textContent).toBe('/title/m9')
+      expect(document.querySelector('.pl')).toBeNull()
+    })
+
+    it('a stream that broke after its start stays in the corner, with Retry', async () => {
+      await opened('/watch/m1?title=Movie', null, ['/title/m9'])
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+      Object.defineProperty(video(), 'error', { configurable: true, value: { code: 2, message: '' } })
+      await fire(video(), 'error')
+      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a small window' }))
+      await advance(0)
+      expect(root()).toHaveAttribute('data-mode', 'mini')
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    })
+
+    it("a member of a room asks with the room's pass, for the room's title only", async () => {
+      const room = makeWatchParty({ room: makeRoom({ item_id: 'm1', host: 'u1' }), memberId: 'u2:d2', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })] })
+      farewellState.room = 'r1'
+      try {
+        await open('/watch/m1?title=Movie', null, room)
+        expect(vi.mocked(requestPlayback).mock.lastCall).toEqual(['m1', expect.objectContaining({ room: 'r1' })])
+        cleanup()
+        await open('/watch/m2?title=Other', null, room)
+        expect(vi.mocked(requestPlayback).mock.lastCall).toEqual(['m2', expect.not.objectContaining({ room: 'r1' })])
+      } finally { farewellState.room = null }
+    })
+  })
+
+  it('the keys work after the control that had the focus goes away (Retry), and only for the full player', async () => {
+    vi.mocked(requestPlayback).mockImplementationOnce(async () => { throw new ApiError(500, 'internal', 'x') })
+    await open('/watch/m1?title=Movie', null, null, ['/title/m9'])
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    retry.focus()
+    fireEvent.click(retry)
+    await advance(0)
+    expect(document.body).toHaveFocus() // the button is gone
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    expect(video().paused).toBe(false)
+    const press = (k: string) => fireEvent.keyDown(document.activeElement!, { key: k })
+    press(' ')
+    expect(video().paused).toBe(true)
+    expect(root()).toHaveFocus()
+    press(' ')
+    expect(video().paused).toBe(false) // once for each press
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+    press('i')
+    await advance(0)
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(video().paused).toBe(false) // the page's own key
+  })
+
   it('shows the room farewell in the player', async () => {
     try {
       await opened()
@@ -342,7 +426,7 @@ describe('PlayerHost', () => {
 
   it('Esc asks before it closes the player: focus starts on Close, the arrows reach Cancel, Esc cancels', async () => {
     await opened('/watch/m1?title=Movie', null, ['/title/m1'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     key('Escape')
     const dialog = () => screen.queryByRole('alertdialog', { name: 'Close the player?' })
     expect(dialog()).toBeInTheDocument()
@@ -1483,7 +1567,7 @@ describe('previous and next episode controls', () => {
       expect(send).toHaveBeenCalledWith({ t: 'here', auto: true }) // nobody asked: another device that watches keeps the place
       expect(send).not.toHaveBeenCalledWith({ t: 'away' })
       // Closing as host must clear the room item instead of leaving a ghost title.
-      vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
       fireEvent.click(screen.getByRole('button', { name: 'Back' }))
       await advance(10)
       expect(send).toHaveBeenCalledWith({ t: 'clear_item' })
@@ -1504,7 +1588,7 @@ describe('previous and next episode controls', () => {
       })
       await opened('/watch/e2?title=Middle', hostRoom, ['/watch-party'])
       const el = video()
-      vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
       if (how === 'Back') fireEvent.click(screen.getByRole('button', { name: 'Back' }))
       else fireEvent.keyDown(root(), { key: 'Escape' })
       await advance(10)
@@ -1521,21 +1605,31 @@ describe('previous and next episode controls', () => {
   it("closing the room's title goes to the Watch Party page, not to the page it was opened from; another title goes back", async () => {
     const room = () => makeWatchParty({ room: makeRoom({ item_id: 'm1', host: 'u1' }), memberId: 'u2:d2', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })] })
     await opened('/watch/m1?title=Movie', room(), ['/title/m9'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await advance(0)
     expect(screen.getByTestId('where').textContent).toBe('/watch-party')
     cleanup()
     await opened('/watch/m2?title=Other', room(), ['/title/m9'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await advance(0)
     expect(screen.getByTestId('where').textContent).toBe('/title/m9')
   })
 
+  it.each([['Minimise to a small window', 'mini'], ['Back', null]])('%s on a player opened by a link stays in the app: the page before it belongs to another site', async (name, mode) => {
+    await opened('/watch/m1?title=Movie', null, ['/title/another-site'])
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(5)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 0 }) // the router's first entry
+    fireEvent.click(screen.getByRole('button', { name }))
+    await advance(0)
+    expect(screen.getByTestId('where').textContent).toBe('/')
+    expect(document.querySelector('.pl')?.getAttribute('data-mode') ?? null).toBe(mode)
+  })
+
   it('exits stacked /watch/* history entries in a single stop', async () => {
     await opened('/watch/m1?title=Movie', null, ['/', '/watch/m1?title=Movie', '/watch/m1?title=Movie'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(4)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 3 })
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await advance(0)
     expect(screen.getByTestId('where')).toHaveTextContent('/')
@@ -1555,6 +1649,91 @@ describe('previous and next episode controls', () => {
     const onSlider = new Event('touchmove', { bubbles: true, cancelable: true })
     slider.dispatchEvent(onSlider)
     expect(onSlider.defaultPrevented).toBe(false)
+  })
+})
+
+describe('the corner card over a dialog', () => {
+  // jsdom does not know `:modal`. The shim's showModal is the only way a dialog opens here.
+  beforeEach(() => {
+    const matches = HTMLElement.prototype.matches
+    vi.spyOn(HTMLDialogElement.prototype, 'matches').mockImplementation(function (this: HTMLDialogElement, selector: string) { return selector === ':modal' ? this.open : matches.call(this, selector) })
+  })
+  afterEach(() => { vi.mocked(HTMLDialogElement.prototype.matches).mockRestore() })
+  /** The browser's Back, and a sheet that is a native modal dialog, as every sheet and dialog of the app is. */
+  function Under() {
+    const navigate = useNavigate()
+    const [sheets, setSheets] = useState(0)
+    return (
+      <>
+        <button type="button" onClick={() => void navigate(-1)}>Browser back</button>
+        <button type="button" onClick={() => setSheets((n) => n + 1)}>Open sheet</button>
+        <button type="button" onClick={() => setSheets((n) => n - 1)}>Close sheet</button>
+        {sheets > 0 && <Drawer title="Title" onClose={() => setSheets(0)}>
+          <button type="button">Sheet button</button>
+          {sheets > 1 && <Drawer title="Info" onClose={() => setSheets(1)}>Info</Drawer>}
+        </Drawer>}
+      </>
+    )
+  }
+  const press = async (name: string) => { fireEvent.click(screen.getByRole('button', { name, hidden: true })); await advance(0) }
+  const sheet = (name: string) => screen.getByRole('dialog', { name })
+  const controls = () => screen.getByRole('group', { name: 'Mini player' })
+  async function playing() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/title/m1', '/watch/m1?title=Movie']} initialIndex={1}><PlayerProvider><Where /><Under /></PlayerProvider></MemoryRouter></QueryClientProvider>)
+    await advance(0)
+    fake(video()).readyState = 4
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+  }
+
+  it.each([['the browser Back', 'Browser back'], ['Minimise', 'Minimise to a small window']])('after %s onto a sheet, the controls are inside the sheet and work, and the video stays where it is', async (_, leave) => {
+    await playing()
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+    const el = video(), parent = el.parentElement
+    await press('Open sheet') // the page under the player draws its sheet again as the player leaves it
+    await press(leave)
+    expect(screen.getByTestId('where').textContent).toBe('/title/m1')
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    // Outside the open modal dialog everything is inert: a button there cannot be pressed.
+    expect(sheet('Title')).toContainElement(controls())
+    expect(within(root()).queryByRole('button', { name: 'Close' })).toBeNull() // one set of controls
+    fireEvent.click(within(controls()).getByRole('button', { name: 'Pause' }))
+    expect(fake(el).paused).toBe(true)
+    fireEvent.click(within(controls()).getByRole('button', { name: 'Play' }))
+    expect(fake(el).paused).toBe(false)
+    expect(video()).toBe(el)
+    expect(el.parentElement).toBe(parent)
+  })
+
+  it('follows a second dialog, goes back when that one closes, and is on the page again when the sheet closes', async () => {
+    await playing()
+    await press('Browser back')
+    expect(screen.queryByRole('group', { name: 'Mini player' })).toBeNull()
+    await press('Open sheet')
+    expect(sheet('Title')).toContainElement(controls())
+    await press('Open sheet')
+    expect(sheet('Info')).toContainElement(controls())
+    await press('Close sheet')
+    expect(sheet('Title')).toContainElement(controls())
+    await press('Close sheet')
+    expect(screen.queryByRole('group', { name: 'Mini player' })).toBeNull()
+    expect(within(root()).getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    expect(fake(video()).paused).toBe(false)
+  })
+
+  it('Close on the card ends the stream and leaves the sheet; a click on the picture opens the player', async () => {
+    await playing()
+    await press('Browser back')
+    await press('Open sheet')
+    fireEvent.click(controls())
+    await advance(0)
+    expect(root()).toHaveAttribute('data-mode', 'full')
+    await press('Browser back')
+    fireEvent.click(within(controls()).getByRole('button', { name: 'Close' }))
+    await advance(0)
+    expect(document.querySelector('video')).toBeNull()
+    expect(sheet('Title')).toBeInTheDocument()
   })
 })
 

@@ -284,6 +284,134 @@ async fn writes_check_the_request_the_item_and_the_file() {
     assert_eq!(stored.video_file_id, "f1");
 }
 
+/// Files of movie "m1" with these ids and durations.
+async fn add_files(env: &Env, files: &[(&str, i64)]) {
+    let db = env.store.db();
+    db.query(
+        "INSERT INTO libraries (id, name, kind, root_path, created_at)
+		VALUES ('lib', 'Films', 'movies', '/films', 0)",
+    )
+    .execute(db)
+    .await
+    .expect("library");
+    for (id, duration) in files {
+        db.query(
+            "INSERT INTO video_files
+			(id, owner_kind, owner_id, library_id, rel_path, size, mtime_ms, version, duration_ms, added_at)
+			VALUES (?, 'movie', 'm1', 'lib', ?, 1, 0, 'v', ?, 0)",
+        )
+        .bind(id.to_string())
+        .bind(id.to_string())
+        .bind(*duration)
+        .execute(db)
+        .await
+        .expect("file");
+    }
+}
+
+/// 147 minutes, and the 13 hours a browser once found for such a film.
+const FILM_MS: i64 = 8_820_000;
+const WRONG_MS: i64 = 47_789_000;
+
+#[tokio::test]
+async fn a_save_takes_the_duration_of_the_file_not_the_players() {
+    let env = Env::new().await;
+    let service = service(&env);
+    add_files(&env, &[("f1", FILM_MS)]).await;
+    let at = |position_ms, duration_ms| Save {
+        position_ms,
+        duration_ms,
+        ..Save::default()
+    };
+    // (the client's position and duration, the stored position and mark)
+    for (position, duration, stored_position, watched) in [
+        (600_000, WRONG_MS, 600_000, false),
+        (8_100_000, WRONG_MS, 8_100_000, true),
+        (FILM_MS + 400, FILM_MS + 500, FILM_MS, true),
+        // "Mark watched" sends the end by the catalog's runtime, or 1 of 1.
+        (8_880_000, 8_880_000, FILM_MS, true),
+        (1, 1, FILM_MS, true),
+    ] {
+        let stored = service
+            .save(&user(), "m1", at(position, duration))
+            .await
+            .expect("save");
+        assert_eq!(
+            (stored.position_ms, stored.duration_ms, stored.watched),
+            (stored_position, FILM_MS, watched),
+            "{position} of {duration}"
+        );
+    }
+    let kept = service.save(&user(), "m1", at(600_000, FILM_MS)).await;
+    let kept = kept.expect("save");
+    assert!(matches!(
+        service
+            .save(&user(), "m1", at(WRONG_MS - 50_000, WRONG_MS))
+            .await,
+        Err(ServiceError::PastTheEnd {
+            duration_ms: FILM_MS
+        })
+    ));
+    let stored = env.store.get("local", KIND_MOVIE, "m1").await;
+    assert_eq!(stored.expect("stored"), kept);
+    // A report has no refusal for a late position: it is the end.
+    let mut late = report(Some(FILM_MS + 60_000));
+    late.duration_ms = WRONG_MS;
+    let stored = service.report(&user(), "m1", late).await.expect("report");
+    let stored = stored.expect("stored");
+    assert_eq!((stored.position_ms, stored.duration_ms), (FILM_MS, FILM_MS));
+}
+
+#[tokio::test]
+async fn a_row_with_a_wrong_duration_reads_right() {
+    let env = Env::new().await;
+    // Two cuts: the wrong duration is nearer to neither, so the longer one.
+    add_files(&env, &[("f1", FILM_MS), ("f2", FILM_MS - 1_200_000)]).await;
+    let row = |position_ms, duration_ms, watched, file: &str| Entry {
+        user_id: "local".to_string(),
+        owner_kind: KIND_MOVIE.to_string(),
+        owner_id: "m1".to_string(),
+        video_file_id: file.to_string(),
+        position_ms,
+        duration_ms,
+        watched,
+        updated_at: Timestamp::ZERO,
+    };
+    for (stored, position, duration) in [
+        (row(13_000, WRONG_MS, false, ""), 13_000, FILM_MS),
+        (
+            row(13_000, WRONG_MS, false, "f2"),
+            13_000,
+            FILM_MS - 1_200_000,
+        ),
+        (
+            row(13_000, FILM_MS - 1_200_100, false, ""),
+            13_000,
+            FILM_MS - 1_200_000,
+        ),
+        // A position the film does not have: nothing to resume.
+        (row(WRONG_MS - 50_000, WRONG_MS, false, ""), 0, FILM_MS),
+        (row(WRONG_MS - 50_000, WRONG_MS, true, ""), FILM_MS, FILM_MS),
+    ] {
+        let what = format!("{stored:?}");
+        env.upsert(stored).await;
+        let one = env.store.get("local", KIND_MOVIE, "m1").await.expect("get");
+        assert_eq!(
+            (one.position_ms, one.duration_ms),
+            (position, duration),
+            "{what}"
+        );
+        let ids = ["m1".to_string()];
+        let listed = env.store.list_for_owners("local", KIND_MOVIE, &ids).await;
+        assert_eq!(listed.expect("list"), std::slice::from_ref(&one), "{what}");
+        assert_eq!(
+            env.store.list_recent(5).await.expect("recent"),
+            [one],
+            "{what}"
+        );
+    }
+}
+
 /// Lets user "local" see no library at all.
 struct SeesNothing;
 

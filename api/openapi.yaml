@@ -3370,6 +3370,13 @@ paths:
         record was made or widened, 200 when an open one already covered
         everything asked.
 
+        A user who is not an administrator is never given another user's
+        record, also when their request widened it or is covered by it. The
+        answer holds their own records only. When none of the answering
+        records is theirs, it is 409 `request_exists` with no details: it is
+        asked for already, and `others` of `listRequests` says so from then
+        on.
+
         The POST only checks the body, stores the records and, for a request
         approved at once, adds the title to the library: it makes no
         provider call and no indexer search. `title_id` is then the
@@ -3431,6 +3438,15 @@ paths:
         title). The tags are added to the title's tags; the others replace
         its settings. `folder` names the title folder at import.
 
+        A series request that names no `monitor_new_seasons` sets it only on
+        a series that the request adds to the library: `all` when it asks
+        for every season but the specials, `none` when it asks for some. A
+        series that the library had keeps its setting. A season that the
+        guide listed when the request was made, and that no open request
+        asks for, stays unmonitored also when it has not aired: it is not a
+        new season. So a later request for another season adds that season
+        and nothing else.
+
         `monitor` (series; default `all`) picks the episodes to monitor
         with the rule of the series preset of the same name (`first` is
         `first_season`, `latest` is `last_season`): `all` every episode,
@@ -3489,7 +3505,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: The `folder` is taken (`folder_taken`), or the film already has an open request in the library (`request_exists`, `error.details.request_id`).
+          description: The `folder` is taken (`folder_taken`), or it is already requested in that library (`request_exists`; `error.details.request_id` only when the request is the caller's own, or for an administrator).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -3504,6 +3520,11 @@ paths:
         `created_at`; any other filter, or none, lists the most recently
         changed first, by `updated_at`. `total` counts the requests the
         filter picks before `limit`.
+
+        `others` is what the open requests of other users ask for in the
+        libraries the caller may see: the caller cannot ask for it again. It
+        names no user and no request. It does not follow `state` or `limit`,
+        and it is empty with `all=true`.
       tags: [user]
       security:
         - bearerAuth: []
@@ -3537,7 +3558,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, total]
+                required: [items, total, others]
                 properties:
                   items:
                     type: array
@@ -3545,6 +3566,9 @@ paths:
                   total:
                     type: integer
                     description: How many requests the filter picks, before `limit`.
+                  others:
+                    type: array
+                    items: { $ref: "#/components/schemas/RequestedByOthers" }
         "400":
           description: "`invalid_state` or `invalid_limit`."
           content:
@@ -5205,10 +5229,14 @@ paths:
         backend new streams use; it is empty when streams are encoded in
         software, which is the case when `KOWNIP_TRANSCODE_HWACCEL` is `none`, when no
         backend passed, or while the probe is still running. `backends` is empty
-        in those cases too. A backend that failed carries a `reason`
+        while transcoding is off or the probe is still running; it does not
+        depend on `KOWNIP_TRANSCODE_HWACCEL`. A backend that failed carries a `reason`
         (`encoder_missing`, `device_missing`, `permission_denied`,
         `driver_error`, `session_limit`, `grid_failed`, `timeout` or `unknown`)
-        and a `detail` taken from ffmpeg's output. `experimental` means the
+        and a `detail` taken from ffmpeg's output. A GPU that kownip has no
+        backend for is listed too, with the name `gpu` and the reason
+        `no_backend`. With two GPUs a backend can be listed once for each
+        `device`. `experimental` means the
         project has not verified that backend on real hardware. `speed` is video
         seconds encoded per wall second at 1080p, and `first_segment` the
         seconds to the first segment.
@@ -8525,6 +8553,10 @@ paths:
         - `request` (administrators, and the user who made it): a request was
           made, or changed state, scope, options or search (`listRequests`,
           `getRequest`).
+        - `asked` (every user who may see that library, and administrators):
+          a request came, went, or covers other seasons (`others` of
+          `listRequests`). The id is the library; the event says nothing of
+          who asked or which request.
         - `preference` (the signed-in user only, not administrators): the user
           saved or cleared a preference, from any device. The id is the key
           (`getPreference`); refetch it.
@@ -9460,6 +9492,9 @@ paths:
       description: |
         Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
         duration marks the item watched.
+
+        A position past the end of the item's file is refused
+        (`invalid_position`).
 
         Requests can arrive out of order. With `player`, a save that is not
         newer than the stored one from the same player changes nothing, and the
@@ -13869,8 +13904,8 @@ components:
             t: { type: string, enum: [change] }
             kind:
               type: string
-              enum: [job, grab, request, preference, calendar, library, watch_party]
-              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) reaches every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed."
+              enum: [job, grab, request, preference, calendar, library, asked, watch_party]
+              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed."
             ids:
               type: array
               minItems: 1
@@ -14158,7 +14193,9 @@ components:
             a new season is monitored when the series is and the season is
             new: it has no air date, or airs on or after the day the series
             was added (so the first guide fill does not monitor the seasons
-            that aired before). With `none` it is not. A new season 0
+            that aired before). With `none` it is not. A season
+            that an open request asks for is monitored, and one that a request
+            listed and did not ask for is not. A new season 0
             (specials) is never monitored on its own. A new episode takes its
             season's flag, except that an open request for its season
             monitors it when asked for and holds back an unlisted episode
@@ -14482,7 +14519,7 @@ components:
         - `provider_label_taken` (409): Another sign-in provider has the label.
         - `public_url_required` (409): Outside sign-in needs KOWNIP_SERVER_PUBLIC_URL: the provider sends people back to it.
         - `reauthentication_required` (409): The app asked the user to sign in again; sign in and retry.
-        - `request_exists` (409): The film already has an open request in that library; `details.request_id` names it.
+        - `request_exists` (409): It is already requested in that library. `details.request_id` names the request when it is the caller's own, or for an administrator.
         - `request_state` (409): The request is not in a state that allows this.
         - `sign_in_lockout` (409): After the change of the sign-in settings the caller, or every administrator, could not sign in. `details.fix` says what to do first and `details.key` names the setting.
         - `signin_provider_off` (409): The sign-in provider is turned off.
@@ -16586,11 +16623,17 @@ components:
           type: array
           items:
             type: object
-            required: [kind, id, library_id]
+            required: [kind, id, library_id, playable]
             properties:
               kind: { type: string, enum: [movie, series, episode] }
               id: { type: string }
               library_id: { type: string }
+              playable:
+                type: boolean
+                description: |
+                  It has something to play: a file for a movie or episode, an
+                  episode with a file for a series. A request adds the row
+                  before there is one.
     TitleDetails:
       description: A title's row, with what its provider says beyond it.
       allOf:
@@ -18345,7 +18388,9 @@ components:
           type: integer
           format: int64
           minimum: 1
-          description: Must be at least `position_ms`.
+          description: |
+            Must be at least `position_ms`. When the server knows the duration
+            of the item's file, it stores that one instead.
         file_id: { type: string }
         watched:
           type: boolean
@@ -19246,7 +19291,8 @@ components:
       type: object
       required: [name, usable, experimental, codecs, speed, first_segment]
       properties:
-        name: { type: string, description: "videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software." }
+        name: { type: string, description: "videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software; gpu for a GPU that no backend is for." }
+        device: { type: string, description: "The device that was tried, such as `/dev/dri/renderD128`. Omitted for a backend's default device." }
         usable: { type: boolean }
         reason: { type: string, description: "Why it is not usable. Omitted when it is." }
         detail: { type: string, description: "The tail of ffmpeg's error output." }
@@ -21001,7 +21047,7 @@ components:
           enum: [all, future, missing, existing, first, latest, none]
           default: all
           description: "Series: which episodes of the asked seasons to monitor (see `createRequest`)."
-        monitor_new_seasons: { type: string, enum: [all, none], description: "Series: the title's `monitor_new_seasons`." }
+        monitor_new_seasons: { type: string, enum: [all, none], description: "Series: the title's `monitor_new_seasons`: seasons that are not in the guide yet. Left out, a series that the request adds takes `all` when every season is asked for, else `none` (see `createRequest`)." }
         series_type: { type: string, enum: [standard, daily, anime], description: "Series: the title's `series_type`." }
         minimum_availability: { type: string, enum: [announced, in_cinemas, released], description: "Film: the title's `minimum_availability`." }
     TitleRequestOptions:
@@ -21014,6 +21060,8 @@ components:
         folder: { type: string }
         monitor: { type: string, enum: [all, future, missing, existing, first, latest, none] }
         monitor_new_seasons: { type: string, enum: [all, none] }
+        new_seasons_default: { type: string, enum: [all, none], description: "Series: set by the server, for `monitor_new_seasons` left out." }
+        listed_seasons: { type: array, items: { type: integer }, description: "Set by the server for some seasons of a series that was in no library: the seasons the guide listed then." }
         series_type: { type: string, enum: [standard, daily, anime] }
         minimum_availability: { type: string, enum: [announced, in_cinemas, released] }
         search: { type: boolean }
@@ -21031,6 +21079,15 @@ components:
               type: boolean
               description: The later step (details, split, series type, monitor, search) runs after this answer.
           required: [searching]
+    RequestedByOthers:
+      type: object
+      required: [metadata_id, library_id, season]
+      properties:
+        metadata_id: { type: string }
+        library_id: { type: string }
+        season:
+          type: [integer, "null"]
+          description: A series season; null for a film, or for every season but the specials.
     RequestOptions:
       type: object
       required: [metadata_id, kind, advanced, libraries, profiles, clients, tags, seasons, defaults]
@@ -21096,17 +21153,20 @@ components:
             folder: { type: "null", description: Always null; the library's naming scheme names the folder. }
             search: { type: boolean }
             monitor: { type: [string, "null"], description: Series only. }
-            monitor_new_seasons: { type: [string, "null"], description: Series only. }
+            monitor_new_seasons: { type: [string, "null"], description: "Always null: left out, it follows the seasons asked for (see `TitleRequestInput`)." }
             series_type: { type: [string, "null"], description: Series only. }
             minimum_availability: { type: [string, "null"], description: Film only. }
             seasons: { type: array, items: { type: integer }, description: Series only; every season of the default library's `seasons` but 0. }
     RequestSeason:
       type: object
-      required: [number, name, episode_count, air_date]
+      required: [number, name, episode_count, available_count, air_date]
       properties:
         number: { type: integer }
         name: { type: string }
         episode_count: { type: integer }
+        available_count:
+          type: integer
+          description: The episodes with a file in the library; 0 when the title is not in it.
         air_date: { type: [string, "null"], format: date }
     UserAddress:
       type: object

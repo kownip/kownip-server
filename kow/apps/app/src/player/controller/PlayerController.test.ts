@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@kow/shared'
 import { attachPlayback } from '../engine'
+import { UNAVAILABLE } from '../startFailure'
 import { PlayerController, type PlayerOptions } from './PlayerController'
 
 vi.mock('../engine', () => ({ attachPlayback: vi.fn() }))
@@ -339,7 +340,7 @@ describe('the stream', () => {
     make()
     controller.begin({})
     await flush()
-    expect(controller.snapshot().failed).toEqual({ message: "The server didn't start the stream. Check that it is reachable." })
+    expect(controller.snapshot().failed).toEqual({ message: "The player can't use the answer of the server. Reload the page and try again.", retry: false })
   })
 
   it('reports invalid_stream_layout with its error code in technical details', async () => {
@@ -350,7 +351,88 @@ describe('the stream', () => {
     expect(controller.snapshot().failed).toEqual({
       message: "This file's download data can't be read, so it can't be played. Grab it again to play.",
       details: 'invalid_stream_layout',
+      retry: false,
     })
+  })
+
+  describe('the page goes away', () => {
+    const leave = (type: string, persisted: boolean) => window.dispatchEvent(Object.assign(new Event(type), { persisted }))
+    const setup = async () => {
+      const calls: string[] = []
+      let n = 0
+      fetch.mockImplementation(async () => answer(`/${++n}.m3u8`, { session_id: `s${n}` }))
+      await loaded({ save: (p) => { calls.push(`save ${p}`) }, stop: (id) => { calls.push(`stop ${id}`) } })
+      vid.fire('loadedmetadata')
+      void controller.play('user')
+      vid.currentTime = 90
+      return calls
+    }
+
+    it('its session ends once, after the last position is saved', async () => {
+      const calls = await setup()
+      leave('pagehide', false)
+      expect(calls).toEqual(['save 90000', 'stop s1'])
+      controller.dispose()
+      expect(calls).toEqual(['save 90000', 'stop s1'])
+    })
+
+    it('a hidden page keeps its session: the sound goes on in the background', async () => {
+      const calls = await setup()
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(calls).toEqual(['save 90000'])
+      hidden.mockRestore()
+    })
+
+    it('back from the browser cache it asks for a new stream, at the same position and playing', async () => {
+      const calls = await setup()
+      leave('pagehide', true)
+      vid.pause() // the browser stops the picture of a cached page
+      expect(streams()).toEqual(['/1.m3u8'])
+      leave('pageshow', true)
+      await flush()
+      expect(streams()).toEqual(['/1.m3u8', '/2.m3u8'])
+      vid.currentTime = 0 // the new stream begins
+      vid.fire('loadedmetadata')
+      expect(vid.currentTime).toBe(90)
+      expect(vid.paused).toBe(false)
+      controller.dispose()
+      expect(calls.filter((c) => c.startsWith('stop'))).toEqual(['stop s1', 'stop s2'])
+    })
+
+    it('the first show of a page is not a return', async () => {
+      await setup()
+      leave('pageshow', false)
+      await flush()
+      expect(streams()).toEqual(['/1.m3u8'])
+    })
+  })
+
+  it('a stream that breaks because the title was removed says so, and a network problem stays one', async () => {
+    const gone = vi.fn(async () => false)
+    await loaded({ gone })
+    vid.error = { code: 2, message: '' } as MediaError
+    vid.fire('error')
+    await flush()
+    expect(controller.snapshot().failed?.message).toMatch(/network problem/)
+    gone.mockResolvedValue(true)
+    vid.fire('error')
+    await flush()
+    expect(controller.snapshot().failed).toEqual(UNAVAILABLE)
+  })
+
+  it("a member with only the room's pass asks with the room, and its broken stream is not called removed", async () => {
+    const gone = vi.fn(async () => true) // moss answers 404 for the title itself
+    make({ gone })
+    controller.configure({ saving: false, reportFailure: undefined, upNext: false, room: 'r1' })
+    controller.begin({})
+    await flush()
+    expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ room: 'r1' }))
+    vid.error = { code: 2, message: '' } as MediaError
+    vid.fire('error')
+    await flush()
+    expect(gone).not.toHaveBeenCalled()
+    expect(controller.snapshot().failed?.message).toMatch(/network problem/)
   })
 
   it('the end of the hold plays only a picture that played before it, muted when the browser refuses the sound', async () => {

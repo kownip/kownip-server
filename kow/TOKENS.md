@@ -567,6 +567,15 @@ a 44px glass circle with the initials right on the glass in `--text`, and no nam
   line of `--font-display` text at the same size (`.auth-name`: `height: 1em; vertical-align: -0.2em`). The sign-in
   title uses it when the server has no name.
 
+## Short windows
+
+`@media (max-height: 500px)`: a phone held sideways, a short laptop window, a zoomed one. The name and Play show
+without a scroll. The billboard on Home and on a title page drops its minimum heights (Home's `620px`, the title's
+`clamp(572px, …)` and the copy's `340px`): it is as high as the window allows, or as its content when that is more.
+The logo box is 72px, the synopsis and tagline are left out, Home's first shelf follows the hero instead of lying over
+it, and the phone's and the title sheet's picture is `44svh`. Taller windows are as before. A media query cannot read a
+custom property, so the 500px is written where it is used (`HomePage.css`, `TitleDetail.css`).
+
 ## Added with the phone sheets
 
 - `--phone-btn-h`: `40px`, a compact phone action: the Home hero's Play and its round Details and More buttons.

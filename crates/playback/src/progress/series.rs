@@ -116,7 +116,7 @@ pub(super) async fn series_progress(
         missing: Vec<&'a str>,
     }
     let version = Version {
-        format: "series-progress-v1",
+        format: "series-progress-v2",
         user: &user.id,
         revision,
         episodes: &episodes,

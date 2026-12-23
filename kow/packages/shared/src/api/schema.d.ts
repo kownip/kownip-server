@@ -2084,6 +2084,11 @@ export interface paths {
          *     `created_at`; any other filter, or none, lists the most recently
          *     changed first, by `updated_at`. `total` counts the requests the
          *     filter picks before `limit`.
+         *
+         *     `others` is what the open requests of other users ask for in the
+         *     libraries the caller may see: the caller cannot ask for it again. It
+         *     names no user and no request. It does not follow `state` or `limit`,
+         *     and it is empty with `all=true`.
          */
         get: operations["listRequests"];
         put?: never;
@@ -2113,6 +2118,13 @@ export interface paths {
          *     (`error.details.request_id` names it). The answer is 201 when a
          *     record was made or widened, 200 when an open one already covered
          *     everything asked.
+         *
+         *     A user who is not an administrator is never given another user's
+         *     record, also when their request widened it or is covered by it. The
+         *     answer holds their own records only. When none of the answering
+         *     records is theirs, it is 409 `request_exists` with no details: it is
+         *     asked for already, and `others` of `listRequests` says so from then
+         *     on.
          *
          *     The POST only checks the body, stores the records and, for a request
          *     approved at once, adds the title to the library: it makes no
@@ -2174,6 +2186,15 @@ export interface paths {
          *     request first monitors it (at approval, or when the scan links the
          *     title). The tags are added to the title's tags; the others replace
          *     its settings. `folder` names the title folder at import.
+         *
+         *     A series request that names no `monitor_new_seasons` sets it only on
+         *     a series that the request adds to the library: `all` when it asks
+         *     for every season but the specials, `none` when it asks for some. A
+         *     series that the library had keeps its setting. A season that the
+         *     guide listed when the request was made, and that no open request
+         *     asks for, stays unmonitored also when it has not aired: it is not a
+         *     new season. So a later request for another season adds that season
+         *     and nothing else.
          *
          *     `monitor` (series; default `all`) picks the episodes to monitor
          *     with the rule of the series preset of the same name (`first` is
@@ -3330,10 +3351,14 @@ export interface paths {
          *     backend new streams use; it is empty when streams are encoded in
          *     software, which is the case when `KOWNIP_TRANSCODE_HWACCEL` is `none`, when no
          *     backend passed, or while the probe is still running. `backends` is empty
-         *     in those cases too. A backend that failed carries a `reason`
+         *     while transcoding is off or the probe is still running; it does not
+         *     depend on `KOWNIP_TRANSCODE_HWACCEL`. A backend that failed carries a `reason`
          *     (`encoder_missing`, `device_missing`, `permission_denied`,
          *     `driver_error`, `session_limit`, `grid_failed`, `timeout` or `unknown`)
-         *     and a `detail` taken from ffmpeg's output. `experimental` means the
+         *     and a `detail` taken from ffmpeg's output. A GPU that kownip has no
+         *     backend for is listed too, with the name `gpu` and the reason
+         *     `no_backend`. With two GPUs a backend can be listed once for each
+         *     `device`. `experimental` means the
          *     project has not verified that backend on real hardware. `speed` is video
          *     seconds encoded per wall second at 1080p, and `first_segment` the
          *     seconds to the first segment.
@@ -5380,6 +5405,10 @@ export interface paths {
          *     - `request` (administrators, and the user who made it): a request was
          *       made, or changed state, scope, options or search (`listRequests`,
          *       `getRequest`).
+         *     - `asked` (every user who may see that library, and administrators):
+         *       a request came, went, or covers other seasons (`others` of
+         *       `listRequests`). The id is the library; the event says nothing of
+         *       who asked or which request.
          *     - `preference` (the signed-in user only, not administrators): the user
          *       saved or cleared a preference, from any device. The id is the key
          *       (`getPreference`); refetch it.
@@ -6385,6 +6414,9 @@ export interface paths {
          * Save watch progress
          * @description Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
          *     duration marks the item watched.
+         *
+         *     A position past the end of the item's file is refused
+         *     (`invalid_position`).
          *
          *     Requests can arrive out of order. With `player`, a save that is not
          *     newer than the stored one from the same player changes nothing, and the
@@ -8842,10 +8874,10 @@ export interface components {
             /** @enum {string} */
             t: "change";
             /**
-             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) reaches every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed.
+             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed.
              * @enum {string}
              */
-            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library" | "watch_party";
+            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library" | "asked" | "watch_party";
             /** @description The changed rows, each once. */
             ids: string[];
         } | {
@@ -9051,7 +9083,9 @@ export interface components {
              *     a new season is monitored when the series is and the season is
              *     new: it has no air date, or airs on or after the day the series
              *     was added (so the first guide fill does not monitor the seasons
-             *     that aired before). With `none` it is not. A new season 0
+             *     that aired before). With `none` it is not. A season
+             *     that an open request asks for is monitored, and one that a request
+             *     listed and did not ask for is not. A new season 0
              *     (specials) is never monitored on its own. A new episode takes its
              *     season's flag, except that an open request for its season
              *     monitors it when asked for and holds back an unlisted episode
@@ -9353,7 +9387,7 @@ export interface components {
          *     - `provider_label_taken` (409): Another sign-in provider has the label.
          *     - `public_url_required` (409): Outside sign-in needs KOWNIP_SERVER_PUBLIC_URL: the provider sends people back to it.
          *     - `reauthentication_required` (409): The app asked the user to sign in again; sign in and retry.
-         *     - `request_exists` (409): The film already has an open request in that library; `details.request_id` names it.
+         *     - `request_exists` (409): It is already requested in that library. `details.request_id` names the request when it is the caller's own, or for an administrator.
          *     - `request_state` (409): The request is not in a state that allows this.
          *     - `sign_in_lockout` (409): After the change of the sign-in settings the caller, or every administrator, could not sign in. `details.fix` says what to do first and `details.key` names the setting.
          *     - `signin_provider_off` (409): The sign-in provider is turned off.
@@ -11091,6 +11125,12 @@ export interface components {
                 kind: "movie" | "series" | "episode";
                 id: string;
                 library_id: string;
+                /**
+                 * @description It has something to play: a file for a movie or episode, an
+                 *     episode with a file for a series. A request adds the row
+                 *     before there is one.
+                 */
+                playable: boolean;
             }[];
         };
         /** @description A title's row, with what its provider says beyond it. */
@@ -12618,7 +12658,8 @@ export interface components {
             position_ms: number;
             /**
              * Format: int64
-             * @description Must be at least `position_ms`.
+             * @description Must be at least `position_ms`. When the server knows the duration
+             *     of the item's file, it stores that one instead.
              */
             duration_ms: number;
             file_id?: string;
@@ -13414,8 +13455,10 @@ export interface components {
             backends: components["schemas"]["TranscodeBackend"][];
         };
         TranscodeBackend: {
-            /** @description videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software. */
+            /** @description videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software; gpu for a GPU that no backend is for. */
             name: string;
+            /** @description The device that was tried, such as `/dev/dri/renderD128`. Omitted for a backend's default device. */
+            device?: string;
             usable: boolean;
             /** @description Why it is not usable. Omitted when it is. */
             reason?: string;
@@ -15157,7 +15200,7 @@ export interface components {
              */
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /**
-             * @description Series: the title's `monitor_new_seasons`.
+             * @description Series: the title's `monitor_new_seasons`: seasons that are not in the guide yet. Left out, a series that the request adds takes `all` when every season is asked for, else `none` (see `createRequest`).
              * @enum {string}
              */
             monitor_new_seasons?: "all" | "none";
@@ -15181,6 +15224,13 @@ export interface components {
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /** @enum {string} */
             monitor_new_seasons?: "all" | "none";
+            /**
+             * @description Series: set by the server, for `monitor_new_seasons` left out.
+             * @enum {string}
+             */
+            new_seasons_default?: "all" | "none";
+            /** @description Set by the server for some seasons of a series that was in no library: the seasons the guide listed then. */
+            listed_seasons?: number[];
             /** @enum {string} */
             series_type?: "standard" | "daily" | "anime";
             /** @enum {string} */
@@ -15194,6 +15244,12 @@ export interface components {
             also_created?: components["schemas"]["TitleRequest"][];
             /** @description The later step (details, split, series type, monitor, search) runs after this answer. */
             searching: boolean;
+        };
+        RequestedByOthers: {
+            metadata_id: string;
+            library_id: string;
+            /** @description A series season; null for a film, or for every season but the specials. */
+            season: number | null;
         };
         RequestOptions: {
             metadata_id: string;
@@ -15245,7 +15301,7 @@ export interface components {
                 search: boolean;
                 /** @description Series only. */
                 monitor: string | null;
-                /** @description Series only. */
+                /** @description Always null: left out, it follows the seasons asked for (see `TitleRequestInput`). */
                 monitor_new_seasons: string | null;
                 /** @description Series only. */
                 series_type: string | null;
@@ -15259,6 +15315,8 @@ export interface components {
             number: number;
             name: string;
             episode_count: number;
+            /** @description The episodes with a file in the library; 0 when the title is not in it. */
+            available_count: number;
             /** Format: date */
             air_date: string | null;
         };
@@ -19587,6 +19645,7 @@ export interface operations {
                         items: components["schemas"]["TitleRequest"][];
                         /** @description How many requests the filter picks, before `limit`. */
                         total: number;
+                        others: components["schemas"]["RequestedByOthers"][];
                     };
                 };
             };
@@ -19644,7 +19703,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The `folder` is taken (`folder_taken`), or the film already has an open request in the library (`request_exists`, `error.details.request_id`). */
+            /** @description The `folder` is taken (`folder_taken`), or it is already requested in that library (`request_exists`; `error.details.request_id` only when the request is the caller's own, or for an administrator). */
             409: {
                 headers: {
                     [name: string]: unknown;

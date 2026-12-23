@@ -11,7 +11,8 @@
 
 /* The actions are the last part of the page. On a phone they stay at the foot of the screen, just above the tab bar: a
    short page puts them at the bottom edge, a long page keeps them pinned while the content scrolls under them. */
-.wpp-foot { display: grid; }
+/* minmax(0, 1fr): a text field's own width must not widen the foot past a 320px phone. */
+.wpp-foot { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 760px) {
   .lgp { display: flex; flex-direction: column; }
   .wpp-main { display: flex; flex: 1; flex-direction: column; width: 100%; }

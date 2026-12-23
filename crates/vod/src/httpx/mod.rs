@@ -98,6 +98,8 @@ mod cues_tests;
 #[cfg(test)]
 mod poison_tests;
 #[cfg(test)]
+mod presentation_tests;
+#[cfg(test)]
 mod segment_window_tests;
 
 #[cfg(test)]

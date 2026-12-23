@@ -338,7 +338,7 @@ test('episode arrows visit its controls before the menu and return to the episod
 
 test('Enter plays the focused episode and Escape restores it', async () => {
   const tracks = Object.assign([], { addEventListener: vi.fn(), removeEventListener: vi.fn() })
-  const historyLength = vi.spyOn(window.history, 'length', 'get').mockReturnValue(3)
+  const historyState = vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 2 })
   const original = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'textTracks')
   Object.defineProperty(HTMLMediaElement.prototype, 'textTracks', { configurable: true, get: () => tracks })
   try {
@@ -361,7 +361,7 @@ test('Enter plays the focused episode and Escape restores it', async () => {
       expect(restored).toHaveAttribute('aria-expanded', 'true')
     })
   } finally {
-    historyLength.mockRestore()
+    historyState.mockRestore()
     if (original) Object.defineProperty(HTMLMediaElement.prototype, 'textTracks', original)
     else Reflect.deleteProperty(HTMLMediaElement.prototype, 'textTracks')
   }

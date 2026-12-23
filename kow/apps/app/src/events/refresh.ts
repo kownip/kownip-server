@@ -3,7 +3,7 @@ import type { Query, QueryClient, QueryKey } from '@tanstack/react-query'
 import { jobKeys, jobsKeys, jobTaskKeys, libraryKeys, taskKeys, titleMetadataKeys } from '@kow/shared'
 import { DEFERRED_ROW_KEY } from '../home/useHomeRows'
 import { calendarKeys } from '../queries/calendar'
-import { myRequestsQuery } from '../queries/requests'
+import { myRequestsQuery, requestOptionsQuery } from '../queries/requests'
 import { homeCollectionsQuery } from '../queries/rows'
 import { searchKeys } from '../queries/search'
 import { WATCH_PARTY_KEYS } from '../queries/watchParty'
@@ -33,7 +33,8 @@ export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?
     case 'download-queue': return { kind: 'grab' }
     case 'download-history': return { kind: 'grab' }
     case 'title-requests': return a === 'one' ? row('request', b) : { kind: 'request' }
-    case myRequestsQuery().queryKey[0]: return { kind: 'request' }
+    // The caller's requests, and what others have asked for.
+    case myRequestsQuery().queryKey[0]: return { kind: 'request', also: 'asked' }
     // Home, search, progress and library views, and the monitored flags of a series (a request and the first guide fill
     // set them). A library or access change makes them old.
     case libraryKeys.all[0]:
@@ -42,6 +43,7 @@ export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?
     case titleMetadataKeys.all[0]:
     case 'title-details':
     case 'title-acquisition':
+    case requestOptionsQuery('').queryKey[0]: // the libraries a request can go into
     case 'series-monitoring':
     case 'files':
     case 'row':
