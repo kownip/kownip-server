@@ -302,6 +302,14 @@ test('Manual Search: no releases, and a failed search with Try again', async () 
   expect(load.mock.calls).toEqual([[false], [true]])
 })
 
+test('Manual Search: no row of the table has a blur layer of its own, so a long answer paints', async () => {
+  server(true)
+  mountModal()
+  const rows = (await screen.findByRole('table')).querySelector('tbody')!
+  // Popovers are not painted until they open, so their menu material costs nothing.
+  expect(rows.querySelectorAll('[data-material]:not([popover])')).toHaveLength(0)
+})
+
 test('Manual Search: a cached answer says how old it is, from the oldest fetch', async () => {
   server(true)
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()

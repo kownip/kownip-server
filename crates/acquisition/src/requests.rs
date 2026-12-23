@@ -953,6 +953,7 @@ impl RequestStore {
             .execute(&self.db)
             .await?;
         self.announce(r);
+        self.db.announce(vec![Change::asked(r.library_id.as_str())]);
         Ok(())
     }
 
@@ -1294,6 +1295,7 @@ impl RequestStore {
             .execute(&self.db)
             .await?;
         self.announce(r);
+        self.db.announce(vec![Change::asked(r.library_id.as_str())]);
         Ok(())
     }
 
@@ -1314,13 +1316,21 @@ impl RequestStore {
             .db
             .query(
                 "UPDATE requests SET episodes = ?, updated_at = ? \
-                 WHERE id = ? AND COALESCE(episodes, '') = ? RETURNING user_id",
+                 WHERE id = ? AND COALESCE(episodes, '') = ? RETURNING user_id, library_id",
             )
             .bind(json(episodes))
             .bind(updated_at.0)
             .bind(id)
             .bind(json(old).unwrap_or_default());
-        Ok(self.update_returning_owner(id, query).await? > 0)
+        let rows = query.fetch_all(&self.db).await?;
+        for row in &rows {
+            // A widened request can now ask for a whole season.
+            self.db.announce(vec![
+                Change::request(id, row.get::<String>("user_id")?),
+                Change::asked(row.get::<String>("library_id")?),
+            ]);
+        }
+        Ok(!rows.is_empty())
     }
 
     /// Updates the options only.
@@ -1363,6 +1373,7 @@ impl RequestStore {
             "UPDATE requests SET state = ?, reason = ?, grab_id = ?, approved_by = ?, \
              searched_at = ?, updated_at = ? WHERE id = ?{and}"
         );
+        let was_open = self.get(&r.id).await?.map(|old| old.is_open());
         let saved = self
             .db
             .query(&sql)
@@ -1378,6 +1389,11 @@ impl RequestStore {
             > 0;
         if saved {
             self.announce(r);
+            // A search saves often; others hear only of a request that came
+            // or went.
+            if was_open != Some(r.is_open()) {
+                self.db.announce(vec![Change::asked(r.library_id.as_str())]);
+            }
         }
         Ok(saved)
     }
@@ -1577,6 +1593,7 @@ async fn remap_requests(
     if !changed {
         return Ok(());
     }
+    tx.announce(Change::asked(library_id.as_str()));
     for r in &open {
         tx.announce(Change::request(r.id.as_str(), r.user_id.as_str()));
     }
@@ -1822,6 +1839,8 @@ async fn reopen_purged(tx: &mut db::Tx, purge: &moss_catalog::Purge) -> Result<(
         .execute_tx(tx)
         .await?;
         tx.announce(Change::request(r.id.as_str(), r.user_id.as_str()));
+        // An available request that waits again, or one that went.
+        tx.announce(Change::asked(r.library_id.as_str()));
         if r.is_open() {
             open.push(r);
         }
@@ -2150,9 +2169,10 @@ pub enum RequestError {
     /// folder.
     #[error("request: the folder {0:?} is taken")]
     FolderTaken(String),
-    /// The film already has an open request in the library: its id.
+    /// The film already has an open request in the library: the request and
+    /// whose it is. Only its owner and an administrator learn which.
     #[error("request: the film already has an open request")]
-    Exists(String),
+    Exists { id: String, owner: String },
     /// A store failed.
     #[error("request: {0}")]
     Store(String),
@@ -3019,7 +3039,10 @@ impl Requests {
                 .collect();
             if movie {
                 if let Some(o) = open.into_iter().next() {
-                    return Err(RequestError::Exists(o.id));
+                    return Err(RequestError::Exists {
+                        id: o.id,
+                        owner: o.user_id,
+                    });
                 }
             } else {
                 if season.is_some_and(|s| s > 0) {

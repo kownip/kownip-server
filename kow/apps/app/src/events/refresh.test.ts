@@ -24,8 +24,17 @@ test('library change frames cover libraries, search, home rows, titles and progr
   expect(coveredBy(monitoringQuery('s1').queryKey)).toEqual({ kind: 'library' })
 })
 
-test('the caller\'s own requests are read again when a request changes and when the library changes', () => {
-  expect(coveredBy(myRequestsQuery().queryKey)).toEqual({ kind: 'request', also: 'library' })
+test.each([['request', 'r1'], ['asked', 'm1'], ['library', 'lib-1']] as const)('the caller\'s requests are read again on a change of the kind %s', async (kind, id) => {
+  const client = createQueryClient()
+  const { queryKey } = myRequestsQuery()
+  const refresher = new StreamRefresher(client, ['request', 'asked', 'library', 'calendar'])
+  await client.fetchQuery({ queryKey, queryFn: async () => ({ items: [], total: 0, others: [] }) })
+  const old = () => client.getQueryState(queryKey)!.isInvalidated
+  refresher.change('calendar', ['s1'])
+  expect(old()).toBe(false)
+  refresher.change(kind, [id])
+  expect(old()).toBe(true)
+  refresher.stop()
 })
 
 test('the calendar is read again when its series change and when the library changes', async () => {

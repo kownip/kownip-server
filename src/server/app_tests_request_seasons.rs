@@ -373,3 +373,194 @@ async fn chosen_new_seasons_take_only_the_ones_the_guide_did_not_list() {
     add_season(&env, &series, 5).await;
     assert_eq!(monitored(&env, &series).await, [1, 5]);
 }
+
+/// A server with [`long_show`] and a film, one library of each, and the
+/// users `asker` and `other`, who see both.
+struct TwoUsers {
+    env: Env,
+    _stub: Server,
+    show: serde_json::Value,
+    film: serde_json::Value,
+    shows: String,
+    asker: String,
+    other: String,
+}
+
+async fn two_users() -> TwoUsers {
+    let film = Title {
+        kind: "movie".into(),
+        title: "Night Train".into(),
+        date: "2001-02-03".into(),
+        id: 6000,
+        imdb_id: Some("tt6000".into()),
+        ..Title::default()
+    };
+    let stub = Server::start(vec![long_show(), film]).await;
+    let base = stub.url().to_string();
+    let env = new_env_with(|cfg| {
+        cfg.tmdb_api_key = moss_platform::secrets::Secret::new("stub-key");
+        cfg.tmdb_base_url = base;
+    })
+    .await;
+    let shows = env.create_library("Shows", moss_catalog::KIND_SHOWS).await;
+    let films = env.create_library("Films", moss_catalog::KIND_MOVIES).await;
+    let (status, body, _) = env
+        .call(
+            Method::POST,
+            "/api/v1/admin/quality-profiles",
+            Some(json!({
+                "name": "HD",
+                "items": [{"qualities": ["webdl-1080p"], "allowed": true}],
+                "cutoff": 0,
+                "upgrade_allowed": false,
+                "formats": {"min": 0, "cutoff": 0, "min_upgrade": 1},
+            })),
+        )
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let mut hits = Vec::new();
+    for query in ["long+show", "night+train"] {
+        let path = format!("/api/v1/search/online?q={query}");
+        let (_, found, _) = env.call(Method::GET, &path, None).await;
+        hits.push(found["items"][0]["id"].clone());
+    }
+    let asker = sign_in(&env, "asker", false).await;
+    let other = sign_in(&env, "other", false).await;
+    for user in ["asker", "other"] {
+        let id = env.user_id(user).await;
+        let (status, body, _) = env
+            .call(
+                Method::PUT,
+                &format!("/api/v1/admin/users/{id}/libraries"),
+                Some(json!({ "library_ids": [shows, films] })),
+            )
+            .await;
+        assert_eq!(status, 200, "{body}");
+    }
+    TwoUsers {
+        show: hits.remove(0),
+        film: hits.remove(0),
+        env,
+        _stub: stub,
+        shows,
+        asker,
+        other,
+    }
+}
+
+async fn post(env: &Env, token: &str, body: serde_json::Value) -> (u16, serde_json::Value) {
+    let (status, answer, _) = env
+        .call_with(Some(token), Method::POST, "/api/v1/requests", Some(body))
+        .await;
+    (status, answer)
+}
+
+/// The error of an answer that must tell nothing of another user's request.
+fn assert_asked_already(status: u16, answer: &serde_json::Value) {
+    assert_eq!(status, 409, "{answer}");
+    let error = answer["error"].as_object().expect("an error");
+    assert_eq!(error["code"], "request_exists", "{answer}");
+    assert!(!error.contains_key("details"), "{answer}");
+}
+
+#[tokio::test]
+async fn another_users_film_request_is_only_said_to_exist() {
+    let t = two_users().await;
+    let film = json!({"metadata_id": t.film});
+    let (status, mine) = post(&t.env, &t.asker, film.clone()).await;
+    assert_eq!(status, 201, "{mine}");
+
+    let (status, answer) = post(&t.env, &t.other, film.clone()).await;
+    assert_asked_already(status, &answer);
+    // The owner and an administrator learn which request it is.
+    for token in [&t.asker, &t.env.token] {
+        let (status, answer) = post(&t.env, token, film.clone()).await;
+        assert_eq!(status, 409, "{answer}");
+        assert_eq!(answer["error"]["details"]["request_id"], mine["id"]);
+    }
+}
+
+#[tokio::test]
+async fn a_series_request_answers_with_the_callers_records_only() {
+    let t = two_users().await;
+    let ask = |extra: serde_json::Value| {
+        let mut body = json!({"metadata_id": t.show, "library_id": t.shows});
+        for (key, value) in extra.as_object().expect("an object") {
+            body[key] = value.clone();
+        }
+        body
+    };
+    let (status, first) = post(&t.env, &t.asker, ask(json!({"seasons": [1]}))).await;
+    assert_eq!(status, 201, "{first}");
+
+    // Covered by the other's record alone.
+    let (status, answer) = post(&t.env, &t.other, ask(json!({"seasons": [1]}))).await;
+    assert_asked_already(status, &answer);
+
+    // Partly: only the season that is the caller's own now.
+    let (status, mine) = post(&t.env, &t.other, ask(json!({"seasons": [1, 2]}))).await;
+    assert_eq!(status, 201, "{mine}");
+    assert_eq!(mine["season"], 2, "{mine}");
+    assert!(mine.get("also_created").is_none(), "{mine}");
+    let text = mine.to_string();
+    assert!(
+        !text.contains(first["id"].as_str().expect("an id")),
+        "{text}"
+    );
+
+    // The owner and an administrator get the covering record.
+    for token in [&t.asker, &t.env.token] {
+        let (status, answer) = post(&t.env, token, ask(json!({"seasons": [1]}))).await;
+        assert_eq!(status, 200, "{answer}");
+        assert_eq!(answer["id"], first["id"]);
+    }
+
+    // Widening another's record says no more.
+    let (status, part) = post(&t.env, &t.asker, ask(json!({"season": 3, "episodes": [1]}))).await;
+    assert_eq!(status, 201, "{part}");
+    let (status, answer) = post(&t.env, &t.other, ask(json!({"seasons": [3]}))).await;
+    assert_asked_already(status, &answer);
+    let path = format!("/api/v1/requests/{}", part["id"].as_str().expect("an id"));
+    let (_, widened, _) = t.env.call(Method::GET, &path, None).await;
+    assert_eq!(widened["episodes"], json!([]), "{widened}");
+    assert!(others(&t.env, &t.other)
+        .await
+        .contains(&(t.shows.clone(), Some(3))));
+    // Nothing of it through the routes by id.
+    for (method, path) in [(Method::GET, path.clone()), (Method::DELETE, path)] {
+        let (status, body, _) = t.env.call_with(Some(&t.other), method, &path, None).await;
+        assert_eq!(status, 404, "{body}");
+    }
+}
+
+#[tokio::test]
+async fn others_hear_that_what_is_asked_changed_and_nothing_else() {
+    use moss_platform::changes::{Audience, Kind};
+    let t = two_users().await;
+    let mut changes = t.env.app.db.changes().subscribe();
+    let mut heard = move || {
+        let mut out = Vec::new();
+        while let Ok(batch) = changes.try_recv() {
+            out.extend(batch.iter().filter(|c| c.kind == Kind::Asked).cloned());
+        }
+        out
+    };
+    let film = json!({"metadata_id": t.film});
+    let (status, mine) = post(&t.env, &t.asker, film).await;
+    assert_eq!(status, 201, "{mine}");
+    let library = mine["library_id"].as_str().expect("a library").to_string();
+    let made = heard();
+    assert!(!made.is_empty(), "a new request");
+    for change in &made {
+        assert_eq!(change.id, library);
+        assert_eq!(change.audience, Audience::Library(library.clone()));
+    }
+
+    let path = format!("/api/v1/requests/{}", mine["id"].as_str().expect("an id"));
+    let (status, body, _) = t
+        .env
+        .call_with(Some(&t.asker), Method::DELETE, &path, None)
+        .await;
+    assert_eq!(status, 200, "{body}");
+    assert!(!heard().is_empty(), "a cancelled request");
+}

@@ -1,4 +1,5 @@
 use super::{add, Profile, BACKEND_QSV, BACKEND_VAAPI, BACKEND_VIDEOTOOLBOX};
+use crate::transcode::spec;
 use std::collections::HashSet;
 
 pub const TONE_MAP_NONE: &str = "";
@@ -64,6 +65,51 @@ pub fn tone_map_chain(t: &str) -> &'static str {
         TONE_MAP_QSV => "format=p010le,hwupload=extra_hw_frames=64,vpp_qsv=tonemap=1:format=nv12",
         TONE_MAP_VT => "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709", _ => "",
     }
+}
+/// The arguments that prove a burn-in of an HDR source on a hardware encoder:
+/// the overlay and the software-frame chain `tm`, then the upload and the
+/// encoder, as [`build`](super::build) puts them in one graph. A chain that
+/// works alone can still fail here: `tonemap_opencl` takes the filter device
+/// that the encoder's upload needs.
+pub fn burn_probe_args(ffmpeg: &str, tm: &str, enc: &Profile, sample: &str) -> Vec<String> {
+    let mut enc = enc.clone();
+    enc.full = false;
+    let mut argv = Vec::new();
+    add(
+        &mut argv,
+        &[
+            ffmpeg,
+            "-hide_banner",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+        ],
+    );
+    argv.extend(enc.init_args());
+    argv.extend(tone_map_init(tm));
+    if sample.is_empty() {
+        add(&mut argv, &["-f", "lavfi", "-i", SAMPLE]);
+    } else {
+        add(&mut argv, &["-i", sample]);
+    }
+    // Decoded picture subtitles are RGB with alpha.
+    let subtitles = "color=c=black@0.0:size=1280x720:rate=1,format=bgra";
+    let graph = format!(
+        "[0:v][1:v]overlay=eof_action=pass[ov];[ov]{},{}[v]",
+        tone_map_chain(tm),
+        enc.pixel_filter()
+    );
+    add(&mut argv, &["-f", "lavfi", "-i", subtitles, "-t", "1"]);
+    add(&mut argv, &["-filter_complex", &graph, "-map", "[v]"]);
+    argv.extend(enc.encoder_args(
+        "veryfast",
+        spec::level(720),
+        spec::default_bitrate(720),
+        "4.000",
+    ));
+    add(&mut argv, &["-f", "null", "-"]);
+    argv
 }
 const SAMPLE: &str = "testsrc2=size=1280x720:rate=25,format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv";
 pub fn tone_map_probe_args(

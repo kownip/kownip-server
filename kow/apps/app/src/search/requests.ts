@@ -193,7 +193,8 @@ export function createdText({ created, existing }: CreateAnswer): string {
   return created.searching ? 'Added to your library. Searching for releases.' : 'Added to your library.'
 }
 
-/** moss refused a film that has an open request in the library (409 `request_exists`). */
+/** moss refused what is already requested in the library (409 `request_exists`): a film with an open request, or
+    seasons that only other users' requests cover. */
 export const isRequestExists = (err: unknown) => err instanceof ApiError && err.code === 'request_exists'
 
 /** The request mutation for one title, shared by the card and the Request dialog. On success it

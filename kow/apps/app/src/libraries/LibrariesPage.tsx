@@ -50,7 +50,7 @@ export function LibrariesPage() {
     jobsChanged(queryClient)
     void list.refetch()
   }
-  const body = list.isError ? <ErrorPanel error={list.error} title="Couldn't load the libraries" onRetry={() => void list.refetch()} />
+  const body = list.isLoadingError ? <ErrorPanel error={list.error} title="Couldn't load the libraries" onRetry={() => void list.refetch()} />
     : list.isPending ? <Surface className="lb-skeleton" aria-hidden="true">{[70, 55, 62, 48].map((w) => <SkeletonBar key={w} width={`${w}%`} />)}</Surface>
     : all.length === 0 ? <EmptyState>{scope === 'pinned' ? 'Nothing is pinned. Pin a library to keep it in this list.' : 'No libraries yet.'}</EmptyState>
     : <LibraryShelves v={v} />
@@ -58,7 +58,7 @@ export function LibrariesPage() {
   // A phone gets only the list: no intro and no shelves.
   if (phone) return (
     <AppShell>
-      {list.isError ? <ErrorPanel error={list.error} title="Couldn't load the libraries" onRetry={() => void list.refetch()} />
+      {list.isLoadingError ? <ErrorPanel error={list.error} title="Couldn't load the libraries" onRetry={() => void list.refetch()} />
         : list.isPending ? <Surface className="lb-skeleton" aria-hidden="true">{[70, 55, 62, 48].map((w) => <SkeletonBar key={w} width={`${w}%`} />)}</Surface>
         : <PhoneLibraries servers={servers} libs={libs} serverId={scope === 'all' || scope === 'pinned' ? undefined : scope} isPinned={isPinned} onPin={toggle} onInfo={(lib, server) => setInfo({ lib, server })} />}
       {info && <LibraryInfo lib={info.lib} server={info.server} onClose={() => setInfo(undefined)} />}

@@ -24,8 +24,11 @@ pub trait Source: Send + Sync {
 /// One probed backend. Software is listed last when it was probed.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Backend {
-    /// The backend's name.
+    /// The backend's name; "gpu" for a GPU that no backend is for.
     pub name: String,
+    /// The device that was tried; omitted for a backend's default device.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub device: String,
     /// Whether the probe found it usable.
     pub usable: bool,
     /// Why it is not usable; omitted when it is.
@@ -102,6 +105,7 @@ pub(super) async fn get(State(h): State<Arc<Handler>>) -> Response {
 fn backend_of(status: &moss_vodengine::HWBackendStatus) -> Backend {
     Backend {
         name: status.name.clone(),
+        device: status.device.clone(),
         usable: status.usable,
         reason: status.reason.clone(),
         detail: status.detail.clone(),

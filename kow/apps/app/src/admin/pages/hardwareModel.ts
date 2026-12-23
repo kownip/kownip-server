@@ -1,8 +1,9 @@
 import type { TranscodeBackend } from '../api/queries/settings'
 
-/** The backends the probe found usable on this machine. Software is the fallback, never a choice. */
+/** The backends the probe found usable on this machine. Software is the fallback, never a choice. Two GPUs can pass with
+    the same backend: kownip encodes on the first one, so only that one counts. */
 export const usableBackends = (backends: TranscodeBackend[] | undefined): TranscodeBackend[] =>
-  (backends ?? []).filter((b) => b.usable && b.name !== 'software')
+  (backends ?? []).filter((b, i, all) => b.usable && b.name !== 'software' && all.findIndex((o) => o.usable && o.name === b.name) === i)
 
 /** What the hardware encoding choice lists: the usable backends, plus the saved value when it is not among them
     (a legacy `smart`, or a backend that failed this time), so the row still shows what is set. */

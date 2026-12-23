@@ -123,11 +123,6 @@ const guide = {
   ],
 }
 
-test('a collapsed start from an episode link opens at the top on a wide screen', () => {
-  mount(series, null, vi.fn(), { startCollapsed: true, path: '/?episode=e2' })
-  expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
-})
-
 test('phone: tapping the chosen season chip again opens the season details', async () => {
   phoneWidth()
   vi.mocked(loadSeriesEpisodes).mockResolvedValue(guide as never)

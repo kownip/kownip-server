@@ -16,7 +16,10 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
-      queries: { retry: shouldRetry, staleTime: 30_000, refetchOnWindowFocus: true },
+      // 'always': a query runs although the browser says it is offline, and fails as it does when the server is down.
+      // Paused, it is neither loading nor failed, and a page shows nothing. A reconnect asks again (not the default
+      // with 'always'). Mutations still wait for the connection.
+      queries: { retry: shouldRetry, staleTime: 30_000, refetchOnWindowFocus: true, networkMode: 'always', refetchOnReconnect: true },
       mutations: { retry: false },
     },
   })

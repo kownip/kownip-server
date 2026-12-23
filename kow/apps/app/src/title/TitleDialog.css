@@ -51,7 +51,7 @@
 /* History: a well per event, the event and the episode, the date at the right; the release under them. */
 .tdh { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .tdh-row { display: grid; gap: 4px; padding: 10px 14px; border-radius: var(--radius-nested); }
-.tdh-head { display: flex; align-items: baseline; gap: 10px; font-size: var(--fs-sm); }
+.tdh-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: var(--fs-sm); }
 .tdh-event { font-weight: 600; }
 .tdh-event[data-event='download_failed'] { color: var(--pill-negative-ink); }
 .tdh-ep { color: var(--muted); font-variant-numeric: tabular-nums; }
