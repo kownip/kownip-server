@@ -51,12 +51,15 @@ export function specLine(file: VideoFile | undefined): string {
 }
 
 /** Whether moss has to transcode this file for this browser: its video, or the default audio track, is a codec the
-    browser's profile does not list (HEVC, Opus, E-AC-3 against h264 and aac). It mirrors moss's own choice; moss decides. */
+    browser's profile does not list (HEVC, Opus, E-AC-3 against h264 and aac), or its picture needs a Dolby Vision decoder
+    the browser does not have. It mirrors moss's own choice; moss decides. */
 export function needsTranscode(file: VideoFile | undefined): boolean {
   if (!file) return false
   const fits = (t: Track | undefined, allowed: string[]) => !t?.codec || allowed.includes(t.codec.toLowerCase())
   const video = file.tracks.find((t) => t.type === 'video')
   const audio = file.tracks.filter((t) => t.type === 'audio')
+  const dolbyVision = PROFILE.video_limits.some((l) => l.hdr?.includes('dolby_vision'))
+  if (video?.hdr_format === 'dolby_vision' && !video.hdr_base && !dolbyVision) return true
   return !fits(video, PROFILE.video_codecs) || !fits(audio.find((t) => t.default) ?? audio[0], PROFILE.audio_codecs)
 }
 

@@ -3,7 +3,7 @@ import pkg from '../../package.json'
 import { deleteProgress, fileDownload, putProgress, startPlayback, type PlaybackRequest, type Progress } from '../queries/playback'
 import { loadPreference, savePreference } from '../queries/preferences'
 import { randomId } from '../randomId'
-import { codecsFor, playbackProbe } from './capabilities'
+import { codecsFor, playbackProbe, playsDolbyVision, videoLimits } from './capabilities'
 import { fileOfPick, type AudioPick, type SubtitlePick } from './picks'
 
 export { fileOfPick, type AudioPick, type SubtitlePick }
@@ -18,6 +18,7 @@ export const PROFILE = {
   packagers: ['mpegts', 'fmp4'],
   video_codecs: codecs.video,
   audio_codecs: codecs.audio,
+  video_limits: videoLimits(playsDolbyVision()),
 } satisfies components['schemas']['ClientProfile']
 
 /** Where a play request starts: the saved position, or the beginning. */
