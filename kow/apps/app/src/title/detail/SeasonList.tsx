@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BookmarkIcon, BookmarkOffIcon, WatchedIcon, Checkbox, ChevronIcon, ScanIcon, SearchIcon, isKeyboardInput, useAuth, scrollBehavior, reducedMotion, type MenuEntry } from '@kow/shared'
+import { BookmarkIcon, BookmarkOffIcon, WatchedIcon, Checkbox, ChevronIcon, ScanIcon, SearchIcon, isKeyboardInput, useAuth, scrollBehavior, reducedMotion, type MenuEntry, SkeletonBar } from '@kow/shared'
 import { seriesResumeQuery } from '../../queries/titles'
 import { titleFilesQuery } from '../../queries/titleAdmin'
 import { DeleteEpisodeDialog } from './DeleteEpisodeDialog'
@@ -402,7 +402,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
         <span className="td-lhead-end">
           {/* A phone's table has no header row: the box that marks all sits before the count. */}
           {admin && phone && <span className="td-all" data-open={table || undefined} inert={!table}><span><Checkbox aria-label="Select all episodes" checked={allMarked} indeterminate={!allMarked && marked.size > 0} onChange={() => markAll(!allMarked)} /></span></span>}
-          <span key={String(table)} className="td-count" data-moved={shownView.moved || undefined}>{table && seasonCount ? <SeasonSummary count={seasonCount} /> : <>{items.length} {items.length === 1 ? 'episode' : 'episodes'}</>}</span>
+          <span key={String(table)} className="td-count" data-moved={shownView.moved || undefined}>{table && seasonCount ? <SeasonSummary count={seasonCount} /> : guide.data ? <>{items.length} {items.length === 1 ? 'episode' : 'episodes'}</> : !guide.isError && <SkeletonBar width={80} />}</span>
           {(phone || !fillViewport) && viewSwitch}
         </span>
       </div>

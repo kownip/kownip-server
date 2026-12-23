@@ -36,6 +36,9 @@ built the same way, so read both. Read `apps/app/src/admin/pages/Libraries.tsx` 
 4. **Panels** (`Panel`, `Surface`) for anything below the table. Content is a quiet surface,
    never glass.
 
+A new page opens at its top, and Back or Forward returns to where it was left. One rule does this for every page
+(`apps/app/src/routeScroll.tsx`), for the window and for the Shell's canvas: a page does not scroll itself to the top.
+
 ## Form pages (Settings)
 
 `apps/app/src/admin/pages/Settings.tsx` is the reference for a page that edits values instead of listing rows. It
@@ -1235,6 +1238,8 @@ arithmetic of their own.
 - **State of a release**: no mark (not in the library), a ring (some episodes), a dot (all), a check (watched). What is over is dimmed.
 - **Add shows** (`AddShowsDialog`): a series goes in or out with one press, at once (`useSetInCalendar` puts it back if moss
   refuses). The title page has the same action (`useSeriesCalendar`).
+- **No series library** for the account: no Add shows. With no library at all the page is `HomeEmpty`; with movie
+  libraries only it says why, in the words of the request card (`noLibraryText`).
 - **Accent**: today, and the chosen view. Nothing else on the page takes it.
 - **Off** (Preferences, Calendar): `useCalendarEnabled` hides the header button, the phone tab, the `g c` key with its help line,
   and the title page's action. `CalendarGate` then shows at `#/calendar` how to turn it on.
@@ -1416,8 +1421,15 @@ change. The admin portal keeps its own frame.
   panel: a modal, or a bottom sheet on a phone. The order is the same at every width; a wide panel puts the facts beside
   the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a series in the library, its poster, how much of it is here and its cast. A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
-  actions follow the state: in your library (Open), requested (the status), or not requested (Quick request and
-  Request…). Quick request sends only `metadata_id`. `#/discover/:id` is a link to the card: it opens over the Search
+  actions follow the state of the title (one model in `search/requests.ts`, shared with the Request dialog and the
+  search rows). "In your library." means that a library has something to play (`playable`); a row with no file yet
+  shows the request instead, with Open as a second button. A title that nobody asked for has Quick request and
+  Request…; Quick request sends only `metadata_id`. The caller's open requests are told by season ("Season 1 requested.
+  Waiting for approval."), each group with its Cancel. While seasons are left that are neither in the library nor
+  asked for, Request more… opens the dialog, which marks the others "Requested" or "In library". Another user's
+  request is told without who made it (`others` of `GET /requests`), and its search row reads "Requested". With no
+  library for the title open to the user (`GET /requests/options`), there are no request buttons and the state line
+  says why. `#/discover/:id` is a link to the card: it opens over the Search
   page, and closing it goes back, or to Search when there is no page to go back to. Without acquisition, an old
   `#/discover/:id` link opens Home.
 - **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Request… replaces the card with it. The dialog has
@@ -1451,7 +1463,8 @@ change. The admin portal keeps its own frame.
   three-column poster grid and one Sort and filter chip that opens a bottom sheet.
 - **Bottom sheets**: `Drawer variant="bottom"`, which always opens to just under the top safe area (every bottom sheet is as tall as the title sheet). A grab bar, then a header
   with the X (or `back`) on the left, the title in the middle and `actions` on the right (`head="float"`: no grab bar
-  and no header row, only a round X over the content). Drag down by the grab bar, the header or the body at its top:
+  and no header row, only a round X over the content; once a bottom sheet's body is scrolled, the ground fades in across
+  its top edge, so the words pass under the X and are not cut by it). Drag down by the grab bar, the header or the body at its top:
   past 30% of the height or a fast flick closes it, otherwise it springs back. Only a tap that starts and ends on the
   backdrop closes it (a drag does not). Focus goes back to the opener without a scroll.
 - **Empty states**: the shared `EmptyState` (centred muted text, an optional icon and `title` above and action below). At phone
