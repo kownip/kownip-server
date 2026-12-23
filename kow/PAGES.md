@@ -1235,6 +1235,8 @@ arithmetic of their own.
 - **State of a release**: no mark (not in the library), a ring (some episodes), a dot (all), a check (watched). What is over is dimmed.
 - **Add shows** (`AddShowsDialog`): a series goes in or out with one press, at once (`useSetInCalendar` puts it back if moss
   refuses). The title page has the same action (`useSeriesCalendar`).
+- **No series library** for the account: no Add shows. With no library at all the page is `HomeEmpty`; with movie
+  libraries only it says why, in the words of the request card (`noLibraryText`).
 - **Accent**: today, and the chosen view. Nothing else on the page takes it.
 - **Off** (Preferences, Calendar): `useCalendarEnabled` hides the header button, the phone tab, the `g c` key with its help line,
   and the title page's action. `CalendarGate` then shows at `#/calendar` how to turn it on.

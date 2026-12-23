@@ -25,11 +25,13 @@ export const requestable = (hit: SearchHit) => !!hit.discovery && hasInfo(hit)
 export function useNoLibraryReason(options: RequestOptions | undefined): string | null {
   const { state } = useAuth()
   if (!options || options.libraries.length > 0) return null
-  const what = options.kind === 'series' ? 'series' : 'movies'
-  return state.status === 'signedIn' && state.user.is_admin
-    ? `This server has no library for ${what}. Add one in the admin portal, under Libraries.`
-    : `You have no library for ${what}. Ask an administrator for access.`
+  return noLibraryText(options.kind === 'series' ? 'series' : 'movies', state.status === 'signedIn' && state.user.is_admin)
 }
+
+/** The words for [`useNoLibraryReason`], also for the pages that read the libraries themselves. */
+export const noLibraryText = (what: 'movies' | 'series', admin: boolean): string => admin
+  ? `This server has no library for ${what}. Add one in the admin portal, under Libraries.`
+  : `You have no library for ${what}. Ask an administrator for access.`
 
 /* ---- the state of a title ----
    One model for the card, the Request dialog and the search rows, from moss's answers: the caller's requests and what
