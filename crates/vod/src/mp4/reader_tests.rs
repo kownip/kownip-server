@@ -1146,6 +1146,54 @@ fn trun_v0_and_styp_v1() {
     assert_eq!(header[trun], 0);
 }
 
+/// The version byte and the composition offsets of the only trun in a header.
+fn trun_offsets(header: &[u8]) -> (u8, Vec<u32>) {
+    let at = header.windows(4).position(|w| w == b"trun").unwrap() + 4;
+    let count = be32(&header[at + 4..]) as usize;
+    // Flags 0xf01: a data offset, then duration, size, flags and offset for each sample.
+    let offsets = (0..count).map(|i| be32(&header[at + 12 + i * 16 + 12..]));
+    (header[at], offsets.collect())
+}
+
+/// A frame with a smaller delay than the first one has a negative offset,
+/// which only a version 1 trun can hold: a reader takes a version 0 offset as
+/// unsigned (ISO/IEC 14496-12, 8.8.8.3). HLS asks for version 0 (`version: 0`).
+#[test]
+fn a_negative_composition_offset_makes_the_trun_signed() {
+    let header = |delays: &[u32]| {
+        let frames = delays.iter().map(|&pts_delay| crate::media::Frame {
+            pts_delay,
+            duration: 3754,
+            size: 1,
+            ..Default::default()
+        });
+        let info = crate::media::MediaInfo {
+            media_type: crate::media::MediaType::Video,
+            timescale: 90000,
+            ..Default::default()
+        };
+        let params = FragmentParams {
+            initial_pts_delay: 7508,
+            tracks: vec![FragmentTrack {
+                info,
+                frames: frames.collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        build_fragment_header(&params).unwrap().0
+    };
+    assert_eq!(
+        trun_offsets(&header(&[7508, 11262, 7508])),
+        (0, vec![0, 3754, 0])
+    );
+    // A B-frame, and a key frame whose delay rounds one tick lower than the first one's.
+    let (version, offsets) = trun_offsets(&header(&[7507, 18769, 0]));
+    assert_eq!(version, 1);
+    let signed: Vec<i32> = offsets.iter().map(|&o| o as i32).collect();
+    assert_eq!(signed, [-1, 11261, -7508]);
+}
+
 /// avc_aac.mp4 with the single elst entry of track 0 (video) and track 1
 /// (audio) set to the given media_time in milliseconds, converted to each
 /// track's own timescale.
