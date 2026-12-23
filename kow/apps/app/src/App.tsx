@@ -55,10 +55,15 @@ export function AppRoutes() {
   const [calendar] = useCalendarEnabled()
   // At phone width a title is a sheet over the page it was opened from (the background location). That page keeps
   // rendering underneath, so closing the sheet finds it as it was. A direct load or a reload has Home underneath.
+  // A title stays the sheet or the page it was opened as until it closes. A phone that turns crosses the phone width, and
+  // the change would mount the title again, which drops its open dialogs and what was typed in them.
   const phone = usePhoneLayout()
-  const sheet = phone && !!matchPath('/title/:id', pathname)
+  const titleOpen = !!matchPath('/title/:id', pathname)
+  const [asSheet, setAsSheet] = useState(phone)
+  if (!titleOpen && asSheet !== phone) setAsSheet(phone)
+  const sheet = titleOpen && asSheet
   const [under, setUnder] = useState<Location | null>(null)
-  if (!matchPath('/title/:id', pathname) && under?.key !== location.key) setUnder(location)
+  if (!titleOpen && under?.key !== location.key) setUnder(location)
   const home: Location = { pathname: '/', search: '', hash: '', state: null, key: 'home' }
   const background = sheet ? under ?? home : location
   const closeSheet = () => closeTitle(navigate, () => (under ? navigate(-1) : navigate('/', { replace: true })))

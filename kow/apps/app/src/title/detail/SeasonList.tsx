@@ -9,6 +9,7 @@ import { useEpisodeMonitorToggle, useSeriesMonitoring } from '../Monitoring'
 import { episodeActivity, useAcquisitionActions, useImportRefresh, useTitleAcquisition } from '../acquisition'
 import { ChipCount, type SeasonCount } from '../AcquisitionStatus'
 import { usePhoneLayout } from '../../phone/PhoneChrome'
+import { useTitlePhone } from '../TitleSheet'
 import { mainFile } from '../titleMore'
 import { setWatchedLabel } from '../watchedLabel'
 import { SegmentsDialog } from '../SegmentsDialog'
@@ -107,7 +108,9 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   const [details, setDetails] = useState<string>()
   /** The number of the season whose details are open (from the info button on its chip). */
   const [seasonInfo, setSeasonInfo] = useState<number>()
-  const phone = usePhoneLayout()
+  const phone = useTitlePhone()
+  /** The table follows the width alone (TitleDetail.css). */
+  const narrow = usePhoneLayout()
   /** The table is an administrator's view, on a phone too. */
   const table = admin && view === 'table'
   /** Intro and credits found for each episode, for the table (the admin answer covers the regular seasons). */
@@ -401,7 +404,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
         </div>
         <span className="td-lhead-end">
           {/* A phone's table has no header row: the box that marks all sits before the count. */}
-          {admin && phone && <span className="td-all" data-open={table || undefined} inert={!table}><span><Checkbox aria-label="Select all episodes" checked={allMarked} indeterminate={!allMarked && marked.size > 0} onChange={() => markAll(!allMarked)} /></span></span>}
+          {admin && narrow && <span className="td-all" data-open={table || undefined} inert={!table}><span><Checkbox aria-label="Select all episodes" checked={allMarked} indeterminate={!allMarked && marked.size > 0} onChange={() => markAll(!allMarked)} /></span></span>}
           <span key={String(table)} className="td-count" data-moved={shownView.moved || undefined}>{table && seasonCount ? <SeasonSummary count={seasonCount} /> : <>{items.length} {items.length === 1 ? 'episode' : 'episodes'}</>}</span>
           {(phone || !fillViewport) && viewSwitch}
         </span>
@@ -430,10 +433,10 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
       </ul>
       )}
       {table && <SeasonSteps seasons={seasons} current={season.number} onStep={chooseSeason} />}
-      {phone && sheetEp && <EpisodeSheet ep={sheetEp} season={season} enter={typeof sheet !== 'string'} adminEntries={adminEntries(sheetEp)} onDelete={deleteOf(sheetEp)} links={(full) => episodeLinks(series, sheetEp, full)} progress={isOwned(sheetEp) ? progress.get(sheetEp.id) : undefined} eyebrow={episodeEyebrow(series.title, season, sheetEp)} play={play} onClose={() => setSheet(undefined)}
+      {sheetEp && <EpisodeSheet ep={sheetEp} season={season} enter={typeof sheet !== 'string'} adminEntries={adminEntries(sheetEp)} onDelete={deleteOf(sheetEp)} links={(full) => episodeLinks(series, sheetEp, full)} progress={isOwned(sheetEp) ? progress.get(sheetEp.id) : undefined} eyebrow={episodeEyebrow(series.title, season, sheetEp)} play={play} onClose={() => setSheet(undefined)}
         acq={activityOf(sheetEp)} admin={admin} actions={acqActions} onChoose={searches.choose(sheetEp)}
         rememberReturn={isOwned(sheetEp) ? () => { returningEpisode = { seriesId: series.id, season: season.number, episodeId: sheetEp.id } } : undefined} />}
-      {!phone && details && items.some((e) => episodeKey(e) === details) && <EpisodeDetails items={items} current={details} onStep={(key) => { setDetails(key); select(key) }} series={series} season={season} progress={progress} play={play}
+      {details && items.some((e) => episodeKey(e) === details) && <EpisodeDetails items={items} current={details} onStep={(key) => { setDetails(key); select(key) }} series={series} season={season} progress={progress} play={play}
         adminEntries={adminEntries} onClose={() => setDetails(undefined)} rememberReturn={(id) => { returningEpisode = { seriesId: series.id, season: season.number, episodeId: id } }} />}
       {seasonInfo !== undefined && seasons.some((s) => s.number === seasonInfo) && (
         <SeasonDetails series={series} seasons={seasons} number={seasonInfo} episodes={guide.data?.items ?? []} progress={progress} play={play}

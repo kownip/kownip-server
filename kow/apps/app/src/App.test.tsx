@@ -145,3 +145,41 @@ test('with Watch Party off a join link shows a notice; turning it on shows the r
   expect(await screen.findByRole('heading', { name: 'Join a room' })).toBeInTheDocument()
   expect(watchPartyEnabled(viewer.id)).toBe(true)
 })
+
+/** A window whose width can change: `turn` tells the page, as a phone that turns does. */
+function phone() {
+  let narrow = true
+  const heard = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    media,
+    get matches() { return narrow && media.includes('max-width: 760px') },
+    addEventListener: (_: string, tell: () => void) => heard.add(tell),
+    removeEventListener: (_: string, tell: () => void) => heard.delete(tell),
+  }))
+  return (upright: boolean) => act(() => { narrow = upright; heard.forEach((tell) => tell()) })
+}
+
+test('a phone that turns keeps the open title, its dialog and the typed text', async () => {
+  const turn = phone()
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderAt('/title/t1')
+  fireEvent.click(await screen.findByRole('button', { name: /^More/ }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Report a problem' }))
+  fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'The sound is late' } })
+  turn(false)
+  expect(screen.getByRole('textbox', { name: /Note/ })).toHaveValue('The sound is late')
+  expect(document.querySelector('.td-sheet-page')).toBeInTheDocument()
+  turn(true)
+  expect(screen.getByRole('textbox', { name: /Note/ })).toHaveValue('The sound is late')
+})
+
+test('a title that is opened on a wide window stays a page when the window narrows', async () => {
+  const turn = phone()
+  turn(false)
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderAt('/title/t1')
+  await screen.findByRole('heading', { name: 'Ashfall Tapes' })
+  turn(true)
+  expect(document.querySelector('.td-sheet-page')).toBeNull()
+  expect(document.querySelector('.td--phone')).toBeInTheDocument()
+})
