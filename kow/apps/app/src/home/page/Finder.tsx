@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { GlobeIcon, Keycap, LibrariesIcon, LibraryIcon, SearchIcon, SettingsIcon, RECENT_SEARCHES, clearRecentSearches, getConfig, imageWidthFor, posterSrc, rememberSearch, searchHitPath, settingSuggestions, useAcquisition, useAuth, useScrollMark, useStored, type SearchHit } from '@kow/shared'
+import { GlobeIcon, Keycap, LibrariesIcon, LibraryIcon, SearchIcon, SettingsIcon, RECENT_SEARCHES, clearRecentSearches, getConfig, imageWidthFor, posterSrc, rememberSearch, searchHitPath, settingSuggestions, useAcquisition, useAuth, useScrollMark, useStored, SEARCH_MAX, type SearchHit } from '@kow/shared'
 import { useChrome } from '../chrome'
 import { useCatalogSearch } from '../useCatalogSearch'
 import { adminHitPath, useAdminSearch } from '../adminHits'
@@ -241,7 +241,7 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
         </span>
       </button>
       <div className="hm-search">
-        <label className="hm-field"><SearchIcon /><input ref={field} type="search" placeholder="Search titles, libraries, settings" aria-label="Search" aria-keyshortcuts="/" value={q} onChange={(e) => setQ(e.target.value)} />{!q && <Keycap aria-hidden="true">/</Keycap>}</label>
+        <label className="hm-field"><SearchIcon /><input ref={field} type="search" placeholder="Search titles, libraries, settings" aria-label="Search" maxLength={SEARCH_MAX} aria-keyshortcuts="/" value={q} onChange={(e) => setQ(e.target.value)} />{!q && <Keycap aria-hidden="true">/</Keycap>}</label>
         <button type="button" className="hm-go" aria-label="Open search page" title="Open search page" onClick={toSearch}><SearchIcon /></button>
       </div>
       <div className="hm-chips" role="group" aria-label="Filter results">

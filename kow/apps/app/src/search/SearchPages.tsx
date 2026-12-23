@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import {
   ApiError, Drawer, ErrorPanel, SlidersIcon, describeError, Panel, PosterGrid, SearchIcon, ViewSwitch, getConfig,
   imageWidthFor, posterSrc, titleMetadataQuery, rememberSearch, searchHitPath, useAcquisition, useServerInfo, useStored,
-  type SearchHit, type SearchKind,
+  SEARCH_MAX, searchText, type SearchHit, type SearchKind,
 } from '@kow/shared'
 import { useLibraries } from '../home/useHomeRows'
 import { AppShell } from '../AppShell'
@@ -92,7 +92,7 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const libraries = useLibraries()
-  const q = params.get('q')?.trim() ?? ''
+  const q = searchText(params.get('q') ?? '')
   const kinds = (params.get('kind') ?? '').split(',').filter(Boolean)
   const libraryId = params.get('library') ?? ''
   const acquisition = useAcquisition()
@@ -186,7 +186,7 @@ export function SearchPage() {
     <Frame title="Search">
       <div className="sr-bar sr-wide">
         <form className="sr-form" role="search" onSubmit={submit}>
-          <label className="sr-field"><SearchIcon /><input type="search" aria-label="Search" placeholder="Title, library or setting" value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
+          <label className="sr-field"><SearchIcon /><input type="search" aria-label="Search" maxLength={SEARCH_MAX} placeholder="Title, library or setting" value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
           <button type="submit" className="btn primary">Search</button>
           {!phone && <button type="button" className="btn" aria-expanded={advanced} aria-controls="sr-advanced" onClick={() => setAdvanced((v) => !v)}>Advanced</button>}
         </form>
