@@ -1705,3 +1705,12 @@ fn the_history_keeps_twenty_titles_the_latest_first_without_repeats() {
     assert_eq!(history[0], "t20");
     assert_eq!(history.iter().filter(|h| *h == "t20").count(), 1);
 }
+
+/// The end of the room is not the end of the title: a last state with the
+/// phase Ended would pause every player just before it leaves the room.
+#[test]
+fn a_room_that_ends_sends_no_last_state() {
+    let mut sim = Sim::playing_with(&["a", "b"]);
+    let outs = sim.cmd("a", Command::End);
+    assert!(matches!(outs[..], [Out::Ended { .. }]), "{outs:?}");
+}

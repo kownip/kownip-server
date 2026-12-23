@@ -1219,7 +1219,7 @@ impl Room {
 
     /// Applies one event and returns what to send: any direct replies, then
     /// `State` when the snapshot changed, then `Members` when the member
-    /// list changed.
+    /// list changed. A room that is over sends neither.
     pub fn handle(&mut self, now: Timestamp, event: Event) -> Vec<Out> {
         if self.over {
             return Vec::new();
@@ -1229,12 +1229,13 @@ impl Room {
         let before_prompt = self.prompt_ids();
         let mut outs = self.apply(now, event);
         if outs.iter().any(|o| matches!(o, Out::Ended { .. })) {
+            // The devices go on alone: a last state, which says that the title
+            // ended, would pause their players just before they leave.
             self.over = true;
+            return outs;
         }
-        if !self.over {
-            self.update_acting(now);
-            self.prune_requests();
-        }
+        self.update_acting(now);
+        self.prune_requests();
         let after = self.snapshot();
         if after != before {
             outs.push(Out::State(Box::new(after)));
