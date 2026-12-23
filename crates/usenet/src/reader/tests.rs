@@ -526,8 +526,9 @@ async fn what_a_read_waits_for_goes_before_read_ahead() {
 }
 
 /// The player left a film after it read far into it: the reader at the old place gives up
-/// the read-ahead no provider was asked for, and the cache makes room there first. It can
-/// still read on. A reader that only opened the file keeps its short window.
+/// the read-ahead no provider was asked for, and what it has holds no room that the reader
+/// at the new place needs. It can still read on. A reader that only opened the file keeps
+/// its short window.
 #[tokio::test]
 async fn a_reader_left_behind_asks_for_no_more_and_holds_no_room() {
     const ARTICLE: usize = 512 << 10;
@@ -592,7 +593,8 @@ async fn a_reader_left_behind_asks_for_no_more_and_holds_no_room() {
         let ahead = &corpus.articles[read..read + WINDOW];
         let asked: usize = requests(&server, ahead).iter().sum();
         assert!(asked <= DEPTH + answered, "{asked} asked for ahead");
-        assert!(!landed(&cache, ahead), "the cache holds room for it");
+        let there = requests(&server, &corpus.articles[place]);
+        assert!(there.iter().all(|&n| n == 1), "no room for it: {there:?}");
 
         let mut buf = vec![0; 2 * ARTICLE];
         old.read_exact(&mut buf).await.unwrap();
@@ -874,6 +876,42 @@ async fn two_readers_of_one_file_fetch_each_article_once_over_a_long_play() {
         "the cache holds {} bytes, over its bound of {capacity}",
         stats.memory_bytes
     );
+}
+
+/// A second viewer starts a film when the first is one and a half memories into it, and
+/// follows at that distance. It fetches again the third that is gone and little more, and
+/// finds the rest. Before, it fetched 80 of these 96 articles again: the least recently
+/// used article went first, which was always the one it needed next.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_viewer_far_behind_another_finds_what_the_memory_still_has() {
+    const BEHIND: usize = CACHE_ARTICLES * 3 / 2;
+    const ARTICLES: usize = 2 * BEHIND;
+    let (film, film_posted, layout) = posted("film", 33, ARTICLES);
+    let server = LoopbackServer::start(film_posted.clone()).await.unwrap();
+    let client = testkit::client(&[&server], 4);
+    let cache = Arc::new(Cache::new((CACHE_ARTICLES * ARTICLE_SIZE) as u64));
+    let open = || {
+        SegmentReader::new(
+            Arc::clone(&client),
+            Arc::clone(&layout),
+            playback(8),
+            budget(),
+        )
+        .with_cache(Arc::clone(&cache))
+    };
+    let mut first = open();
+    for at in 0..BEHIND {
+        read_article(&mut first, &film, at).await;
+    }
+    assert_eq!(fetched(&server, &film_posted, 0..BEHIND), BEHIND);
+
+    let mut second = open();
+    for at in 0..BEHIND {
+        read_article(&mut first, &film, BEHIND + at).await;
+        read_article(&mut second, &film, at).await;
+    }
+    let again = fetched(&server, &film_posted, 0..BEHIND) - BEHIND;
+    assert!(again <= BEHIND * 5 / 8, "fetched {again} of {BEHIND} again");
 }
 
 /// After both readers of a file seek far ahead with the cache full of what they read
@@ -1215,6 +1253,119 @@ fn the_cache_lets_go_of_what_no_reader_will_read_first() {
     );
     let stats = cache.stats();
     assert_eq!((stats.memory_items, stats.memory_bytes), (4, 4 * SIZE));
+}
+
+/// Two viewers of one film, the second far enough behind that the memory does not hold all
+/// the film between them: what it still holds ahead of the second stays, the nearest
+/// longest, though the second one has only begun and is not yet expected to read that far.
+/// Before, the least recently read went first: always what the second viewer needed next.
+#[test]
+fn the_cache_keeps_what_a_second_viewer_reaches() {
+    const SIZE: u64 = super::PROBE_BYTES;
+    let cache = Arc::new(Cache::new(10 * SIZE));
+    let file: Arc<str> = "film".into();
+    let keep = |index: u64| {
+        let place = super::Place {
+            file: Arc::clone(&file),
+            start: index * SIZE,
+            end: (index + 1) * SIZE,
+            opening: false,
+        };
+        let body = bytes::Bytes::from(vec![0; SIZE as usize]);
+        cache.keep(&format!("a{index}"), body, Some(place));
+    };
+    let held = |indexes: std::ops::Range<u64>| -> Vec<u64> {
+        indexes
+            .filter(|index| cache.holds(&format!("a{index}")))
+            .collect()
+    };
+    // The first viewer reads two articles ahead, and stands at 30.
+    let first = cache.cursor(Arc::clone(&file), 0, 0);
+    first.moved(30 * SIZE, 32 * SIZE, u64::MAX);
+    (0..32).for_each(keep);
+    assert_eq!(held(0..32), (22..32).collect::<Vec<_>>());
+
+    // The second viewer begins at 18: it fetches 18 to 21, and finds the rest.
+    let second = cache.cursor(Arc::clone(&file), 0, 0);
+    for index in 18..22 {
+        second.moved(index * SIZE, (index + 1) * SIZE, u64::MAX);
+        keep(index);
+    }
+    // What it read goes first; before that is read, the last it reaches.
+    assert_eq!(held(0..32), [21, 22, 23, 24, 25, 26, 27, 28, 30, 31]);
+
+    // The first viewer reads on, and is told that its player may have left (that was the
+    // second one's start). What it read ahead stays before what the second reaches later,
+    // and goes before what the second reads now.
+    first.moved(30 * SIZE, 32 * SIZE, u64::MAX);
+    first.stopped(30 * SIZE);
+    first.stopped(30 * SIZE);
+    second.moved(21 * SIZE, 22 * SIZE, u64::MAX);
+    keep(40);
+    assert_eq!(held(0..41), [21, 22, 23, 24, 25, 26, 27, 30, 31, 40]);
+    second.moved(21 * SIZE, 41 * SIZE, u64::MAX);
+    keep(29);
+    assert_eq!(held(0..41), [21, 22, 23, 24, 25, 26, 27, 29, 30, 31]);
+
+    // Its range ends: a reader that only looks at a few bytes reaches nothing after them.
+    second.moved(21 * SIZE, 22 * SIZE, 22 * SIZE);
+    keep(41);
+    assert!(!held(0..42).contains(&22), "the least recently used");
+}
+
+/// A stream that nobody reads any more, and nobody told so (an ffmpeg that has ended),
+/// reaches nothing once a whole memory of articles has come in since it last read: the
+/// memory holds what the viewers read last, not what lies next to that stream.
+#[test]
+fn the_cache_holds_nothing_for_a_stream_that_reads_no_more() {
+    const SIZE: u64 = 10;
+    let cache = Arc::new(Cache::new(4 * SIZE));
+    let file: Arc<str> = "film".into();
+    let ended = cache.cursor(Arc::clone(&file), 0, 0);
+    ended.moved(0, SIZE, u64::MAX);
+    let viewer = cache.cursor(Arc::clone(&file), 0, 0);
+    for index in 1..9 {
+        viewer.moved(index * SIZE, (index + 1) * SIZE, u64::MAX);
+        let place = super::Place {
+            file: Arc::clone(&file),
+            start: index * SIZE,
+            end: (index + 1) * SIZE,
+            opening: false,
+        };
+        let body = bytes::Bytes::from(vec![0; SIZE as usize]);
+        cache.keep(&format!("a{index}"), body, Some(place));
+    }
+    let held: Vec<u64> = (0..9)
+        .filter(|index| cache.holds(&format!("a{index}")))
+        .collect();
+    assert_eq!(held, [5, 6, 7, 8]);
+}
+
+/// A viewer more than twice the memory behind another does not keep the memory for itself:
+/// the articles just read stay, for one that follows nearer.
+#[test]
+fn the_cache_holds_nothing_for_a_viewer_too_far_behind() {
+    const SIZE: u64 = 10;
+    let cache = Arc::new(Cache::new(4 * SIZE));
+    let file: Arc<str> = "film".into();
+    let far = cache.cursor(Arc::clone(&file), 0, 0);
+    far.moved(0, SIZE, u64::MAX);
+    let near = cache.cursor(Arc::clone(&file), 0, 0);
+    for index in 9..40 {
+        near.moved(index * SIZE, (index + 1) * SIZE, u64::MAX);
+        let place = super::Place {
+            file: Arc::clone(&file),
+            start: index * SIZE,
+            end: (index + 1) * SIZE,
+            opening: false,
+        };
+        let body = bytes::Bytes::from(vec![0; SIZE as usize]);
+        cache.keep(&format!("a{index}"), body, Some(place));
+    }
+    let held: Vec<u64> = (0..40)
+        .filter(|index| cache.holds(&format!("a{index}")))
+        .collect();
+    assert_eq!(held, [36, 37, 38, 39]);
 }
 
 /// The stream of an ffmpeg that has ended stands at the head and nobody reads it on: the
