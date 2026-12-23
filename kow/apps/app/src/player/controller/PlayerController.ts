@@ -503,7 +503,7 @@ export class PlayerController implements EventListenerObject {
 
   /** Where the stream that loads begins, in seconds: where the one before it was, else where the player was opened. */
   private startsAt(): number {
-    return this.handoff?.at ?? (this.options.startMs ?? this.savedMs) / 1000
+    return this.handoff?.at ?? this.sync?.startsAt() ?? (this.options.startMs ?? this.savedMs) / 1000
   }
 
   /** What the player knows about the stream and the element, as lines of text for an issue sent to the admin. No

@@ -10,6 +10,8 @@ export interface RoomSync {
   /** The room lets go of a player that stays open: it gives the element back paused or playing as the room had it, at the
       room's position and at normal speed. Returns whether the picture plays on, or undefined when the room never drove it. */
   release(): boolean | undefined
+  /** The room's position now, in seconds, for a stream that is about to load; undefined while the room has none. */
+  startsAt(): number | undefined
   userPlay(): Promise<void>
   userPause(): void
   userSeek(seconds: number): void

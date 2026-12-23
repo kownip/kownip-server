@@ -25,6 +25,7 @@ export interface WatchPartyProviderProps {
 const idle: RoomSync = {
   attach: () => {},
   release: () => undefined,
+  startsAt: () => undefined,
   userPlay: () => Promise.resolve(),
   userPause: () => {},
   userSeek: () => {},

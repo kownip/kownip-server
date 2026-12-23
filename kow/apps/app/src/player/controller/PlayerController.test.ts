@@ -472,7 +472,7 @@ describe('the stream', () => {
 describe('the saved place', () => {
   const inRoom = () => {
     make()
-    controller.attachSync({ attach: () => {}, release: () => false, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
+    controller.attachSync({ attach: () => {}, release: () => false, startsAt: () => undefined, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
   }
   /** The room plays the element for a moment and puts it back. */
   const warmUp = () => { void vid.play(); vid.advance(0.5); vid.pause(); vid.seekTo(0); vi.advanceTimersByTime(1000) }
@@ -491,7 +491,7 @@ describe('the saved place', () => {
 
   it('stays when the viewer leaves the room before anything was watched', () => {
     make()
-    const leave = controller.attachSync({ attach: () => {}, release: () => false, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
+    const leave = controller.attachSync({ attach: () => {}, release: () => false, startsAt: () => undefined, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
     warmUp()
     leave()
     vid.seekTo(0)
@@ -510,8 +510,35 @@ describe('the saved place', () => {
   })
 })
 
+describe('where the first stream starts', () => {
+  const saved = async () => answer('/a.m3u8', { resume_position_ms: 240_000 })
+  const inRoom = (at: number | undefined) => ({ attach: () => {}, release: () => undefined, startsAt: () => at, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
+  /** The room has the element before the answer comes, as in the app. */
+  const opened = async (o: Partial<PlayerOptions>, sync?: ReturnType<typeof inRoom>) => {
+    make({ fetch: saved, ...o })
+    if (sync) controller.attachSync(sync)
+    controller.begin({})
+    await flush()
+    return starts()
+  }
+
+  it('at the saved place when the page asked for none, and at 0 when it asked for 0', async () => {
+    expect(await opened({ startMs: undefined })).toEqual([240])
+    vi.mocked(attachPlayback).mockClear()
+    expect(await opened({ startMs: 0 })).toEqual([0])
+  })
+
+  it('at the position of the room, before the places of the person', async () => {
+    expect(await opened({ startMs: 0 }, inRoom(1800))).toEqual([1800])
+  })
+
+  it('where the person was, while the room has no position yet', async () => {
+    expect(await opened({ startMs: 95_000 }, inRoom(undefined))).toEqual([95])
+  })
+})
+
 describe('a room', () => {
-  const room = () => ({ attach: vi.fn(), release: vi.fn(() => undefined), userPlay: vi.fn(async () => {}), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 70) })
+  const room = () => ({ attach: vi.fn(), release: vi.fn(() => undefined), startsAt: () => undefined, userPlay: vi.fn(async () => {}), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 70) })
 
   it("sends the viewer's commands to the room first, and drops the player's own", async () => {
     make()

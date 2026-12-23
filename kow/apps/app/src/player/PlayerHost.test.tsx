@@ -2045,7 +2045,7 @@ describe('the stage', () => {
   })
 
   it('Open player while the room plays: the room never stops the picture, and the opening still ends in Pause', async () => {
-    const sync: RoomSync = { attach: vi.fn(), release: vi.fn(() => undefined), userPlay: vi.fn(() => Promise.resolve()), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 0) }
+    const sync: RoomSync = { attach: vi.fn(), release: vi.fn(() => undefined), startsAt: () => undefined, userPlay: vi.fn(() => Promise.resolve()), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 0) }
     await playing(inRoom('u1:d1'), sync)
     fireEvent.click(within(root()).getByRole('button', { name: 'Open player' }))
     await advance(OPENING_MS)

@@ -117,6 +117,14 @@ export class Driver implements EventListenerObject {
     this.element()
   }
 
+  /** The room's position (RoomSync). Only where the load starts: the driver still lands the element once it has data. */
+  startsAt(): number | undefined {
+    const room = this.room
+    if (!room || room.item_id === null || room.phase === 'idle' || room.phase === 'ended') return undefined
+    if (room.phase === 'playing' && !this.clock.ready) return undefined
+    return expectedPosition(room, this.clock.serverNow()) / 1000
+  }
+
   /** The page leaves the room and the player stays (RoomSync). A room that plays and only has not started this element yet
       (a landing, a start that is planned) plays on; every other element that is paused stays paused. */
   release(): boolean | undefined {

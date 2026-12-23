@@ -979,6 +979,24 @@ describe('the player in a room', () => {
 })
 
 // Each change of the rate costs WebKit a part of the picture, with its own HLS and with hls.js.
+describe('where a stream that loads in a room starts', () => {
+  it('at the position of the room, which moves while it plays', () => {
+    setup()
+    expect(driver.startsAt()).toBeUndefined() // no room yet
+    welcome(room({ phase: 'paused', position_ms: 90_000 }))
+    expect(driver.startsAt()).toBe(90)
+    state(room({ rev: 9, phase: 'playing', position_ms: 90_000, anchor: clock.serverNow() }))
+    vi.advanceTimersByTime(4000)
+    expect(driver.startsAt()).toBeCloseTo(94, 1)
+  })
+
+  it.each([{ phase: 'idle' as const, item_id: null }, { phase: 'ended' as const }])('nowhere in a room that is $phase', (o) => {
+    setup()
+    welcome(room(o))
+    expect(driver.startsAt()).toBeUndefined()
+  })
+})
+
 describe('the end of the room for the player', () => {
   /** The player joins `r`, runs for `ms`, and then the room lets go of it. */
   const leave = (r: Room, ms: number, before?: () => void) => {
