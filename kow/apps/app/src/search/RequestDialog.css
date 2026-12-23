@@ -26,6 +26,9 @@
 .rqd-season-list .rqd-season-row { border-top: 1px solid var(--surface-line); }
 .rqd-season-row.is-head { min-height: 44px; background: var(--active); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
 .rqd-season-name { overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+/* A season that is asked for or in the library cannot be picked. */
+.rqd-season-row:has(input:disabled) { cursor: default; }
+.rqd-season-asked { margin-inline-start: 8px; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 
 /* The row that opens More options. */
 .rqd-more { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 14px; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }

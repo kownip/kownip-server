@@ -540,9 +540,9 @@ async fn load_chunk(
                 "SELECT m.id, m.library_id, m.title, m.sort_title, m.year, m.match_status,
 			m.original_title, m.overview, m.tagline, m.genres, m.keywords, m.production_companies,
 			m.collection_name, m.metadata_id, m.original_language,
-			EXISTS (SELECT 1 FROM video_files f
-				WHERE f.owner_kind = ? AND f.owner_id = m.id AND f.removed_at IS NULL)
-			FROM movies m WHERE m.id IN ({in_list})"
+			{live}
+			FROM movies m WHERE m.id IN ({in_list})",
+                live = moss_catalog::has_live_file_sql("?", "m.id")
             );
             args = vec![Value::from(moss_catalog::OWNER_MOVIE)];
             args.extend(text_args(ids));
@@ -552,10 +552,9 @@ async fn load_chunk(
                 "SELECT s.id, s.library_id, s.title, s.sort_title, s.year, s.match_status,
 			s.original_title, s.overview, s.tagline, s.genres, s.keywords, s.production_companies,
 			s.networks, s.metadata_id, s.original_language,
-			EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = s.id AND EXISTS (
-				SELECT 1 FROM video_files f
-				WHERE f.owner_kind = ? AND f.owner_id = e.id AND f.removed_at IS NULL))
-			FROM series s WHERE s.id IN ({in_list})"
+			{live}
+			FROM series s WHERE s.id IN ({in_list})",
+                live = moss_catalog::series_has_live_file_sql("?", "s.id")
             );
             args = vec![Value::from(moss_catalog::OWNER_EPISODE)];
             args.extend(text_args(ids));

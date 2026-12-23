@@ -2085,6 +2085,11 @@ export interface paths {
          *     `created_at`; any other filter, or none, lists the most recently
          *     changed first, by `updated_at`. `total` counts the requests the
          *     filter picks before `limit`.
+         *
+         *     `others` is what the open requests of other users ask for in the
+         *     libraries the caller may see: the caller cannot ask for it again. It
+         *     names no user and no request. It does not follow `state` or `limit`,
+         *     and it is empty with `all=true`.
          */
         get: operations["listRequests"];
         put?: never;
@@ -2175,6 +2180,15 @@ export interface paths {
          *     request first monitors it (at approval, or when the scan links the
          *     title). The tags are added to the title's tags; the others replace
          *     its settings. `folder` names the title folder at import.
+         *
+         *     A series request that names no `monitor_new_seasons` sets it only on
+         *     a series that the request adds to the library: `all` when it asks
+         *     for every season but the specials, `none` when it asks for some. A
+         *     series that the library had keeps its setting. A season that the
+         *     guide listed when the request was made, and that no open request
+         *     asks for, stays unmonitored also when it has not aired: it is not a
+         *     new season. So a later request for another season adds that season
+         *     and nothing else.
          *
          *     `monitor` (series; default `all`) picks the episodes to monitor
          *     with the rule of the series preset of the same name (`first` is
@@ -4955,11 +4969,12 @@ export interface paths {
          *     finds Spider-Man). Every word of `q` must match. A common English
          *     word (`from`, `the`, `in`) matches in titles only, never in a
          *     description, and is not required beside another word when the match
-         *     is outside the title. Text is plain: no
+         *     is outside the title; a year at the end of `q` ("it 2017") does not
+         *     count as another word. Text is plain: no
          *     operators, and quotes or symbols are ignored. `S02E03` (any case,
          *     optional space) restricts the hits to that episode number, and the
          *     remaining words then also match the series title. A 4-digit year in
-         *     `q` ranks titles of that year first. Typos are not tolerated.
+         *     `q` matches the year of a title and ranks titles of that year first. Typos are not tolerated.
          *     CJK and Thai text matches only at the start of a run of characters.
          *
          *     Order: `tier` (`exact` title, `title_prefix`, `word_prefix` of the
@@ -5122,17 +5137,22 @@ export interface paths {
          *     then sort each group by popularity.
          *
          *     The same query (per provider, kind and year) is answered from memory
-         *     for 10 minutes. Users who are not administrators need online search
+         *     for 10 minutes, as long as every title in the answer is still stored.
+         *     Users who are not administrators need online search
          *     allowed (`admin.settings.search.online_for_users`, on by default) and
          *     are limited to `admin.settings.search.online_per_minute` provider
          *     requests a minute; answers from memory do not count.
          *
          *     A provider answers only when every word of `q` is in a title, so one
          *     wrong word ("was" for "got") hides the title. When every provider
-         *     answered and none found anything, shorter queries are tried in turn
-         *     (`q` without filler words such as "the" or "was", then, for 3 to 8
-         *     words, `q` without one other word at a time), at most 4 of them. The
-         *     first that finds something is the answer, and `retried_query` names it.
+         *     answered and none found anything, other queries are tried in turn, at
+         *     most 4 of them. When `q` ends with a year from 1870 to next year, also
+         *     in brackets ("home alone (1990)"), they start with the title of that
+         *     year, then of any year; `year` wins over the year in `q`. Then come
+         *     shorter queries (the title without filler words such as "the" or "was",
+         *     then, for 3 to 8 words, without one other word at a time). The first
+         *     that finds something is the answer. `retried_query` names it, unless it
+         *     is the title of the year in `q`, which is all that was asked for.
          *     Each retry counts against the per-user limit; a retry over the limit
          *     ends the retries with the empty answer.
          */
@@ -6371,6 +6391,9 @@ export interface paths {
          * Save watch progress
          * @description Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
          *     duration marks the item watched.
+         *
+         *     A position past the end of the item's file is refused
+         *     (`invalid_position`).
          *
          *     Requests can arrive out of order. With `player`, a save that is not
          *     newer than the stored one from the same player changes nothing, and the
@@ -9037,7 +9060,9 @@ export interface components {
              *     a new season is monitored when the series is and the season is
              *     new: it has no air date, or airs on or after the day the series
              *     was added (so the first guide fill does not monitor the seasons
-             *     that aired before). With `none` it is not. A new season 0
+             *     that aired before). With `none` it is not. A season
+             *     that an open request asks for is monitored, and one that a request
+             *     listed and did not ask for is not. A new season 0
              *     (specials) is never monitored on its own. A new episode takes its
              *     season's flag, except that an open request for its season
              *     monitors it when asked for and holds back an unlisted episode
@@ -11078,6 +11103,12 @@ export interface components {
                 kind: "movie" | "series" | "episode";
                 id: string;
                 library_id: string;
+                /**
+                 * @description It has something to play: a file for a movie or episode, an
+                 *     episode with a file for a series. A request adds the row
+                 *     before there is one.
+                 */
+                playable: boolean;
             }[];
         };
         /** @description A title's row, with what its provider says beyond it. */
@@ -12605,7 +12636,8 @@ export interface components {
             position_ms: number;
             /**
              * Format: int64
-             * @description Must be at least `position_ms`.
+             * @description Must be at least `position_ms`. When the server knows the duration
+             *     of the item's file, it stores that one instead.
              */
             duration_ms: number;
             file_id?: string;
@@ -15149,7 +15181,7 @@ export interface components {
              */
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /**
-             * @description Series: the title's `monitor_new_seasons`.
+             * @description Series: the title's `monitor_new_seasons`: seasons that are not in the guide yet. Left out, a series that the request adds takes `all` when every season is asked for, else `none` (see `createRequest`).
              * @enum {string}
              */
             monitor_new_seasons?: "all" | "none";
@@ -15173,6 +15205,13 @@ export interface components {
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /** @enum {string} */
             monitor_new_seasons?: "all" | "none";
+            /**
+             * @description Series: set by the server, for `monitor_new_seasons` left out.
+             * @enum {string}
+             */
+            new_seasons_default?: "all" | "none";
+            /** @description Set by the server for some seasons of a series that was in no library: the seasons the guide listed then. */
+            listed_seasons?: number[];
             /** @enum {string} */
             series_type?: "standard" | "daily" | "anime";
             /** @enum {string} */
@@ -15186,6 +15225,12 @@ export interface components {
             also_created?: components["schemas"]["TitleRequest"][];
             /** @description The later step (details, split, series type, monitor, search) runs after this answer. */
             searching: boolean;
+        };
+        RequestedByOthers: {
+            metadata_id: string;
+            library_id: string;
+            /** @description A series season; null for a film, or for every season but the specials. */
+            season: number | null;
         };
         RequestOptions: {
             metadata_id: string;
@@ -15237,7 +15282,7 @@ export interface components {
                 search: boolean;
                 /** @description Series only. */
                 monitor: string | null;
-                /** @description Series only. */
+                /** @description Always null: left out, it follows the seasons asked for (see `TitleRequestInput`). */
                 monitor_new_seasons: string | null;
                 /** @description Series only. */
                 series_type: string | null;
@@ -15251,6 +15296,8 @@ export interface components {
             number: number;
             name: string;
             episode_count: number;
+            /** @description The episodes with a file in the library; 0 when the title is not in it. */
+            available_count: number;
             /** Format: date */
             air_date: string | null;
         };
@@ -19584,6 +19631,7 @@ export interface operations {
                         items: components["schemas"]["TitleRequest"][];
                         /** @description How many requests the filter picks, before `limit`. */
                         total: number;
+                        others: components["schemas"]["RequestedByOthers"][];
                     };
                 };
             };
@@ -23649,8 +23697,9 @@ export interface operations {
                         items: components["schemas"]["SearchHit"][];
                         providers: components["schemas"]["ProviderStatus"][];
                         /**
-                         * @description Present only when `q` found nothing and a shorter query
-                         *     found `items`: that query, as sent to the providers.
+                         * @description Present only when nothing matched `q` and a query that
+                         *     leaves out a part of it found `items`: that query, as
+                         *     sent to the providers.
                          *     Clients show it ("Showing results for ...").
                          */
                         retried_query?: string;

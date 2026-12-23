@@ -435,6 +435,41 @@ async fn a_common_word_matches_names_only() {
     e.want_titles("from s01e01", &["Long Day's Journey"]).await;
 }
 
+/// A title and its year, as people type them, find the title in a library.
+/// A number that is part of the title stays part of it.
+#[tokio::test]
+async fn a_title_with_its_year_is_found_in_the_library() {
+    let e = new_env().await;
+    let films = e.library("Films", KIND_MOVIES).await;
+    for (title, year) in [
+        ("Home Alone", 1990),
+        ("Home Alone 2: Lost in New York", 1992),
+        ("La Jetée", 1962),
+        ("It", 2017),
+        ("Blade Runner 2049", 2017),
+        ("1917", 2019),
+        ("2012", 2009),
+        ("Wonder Woman 1984", 2020),
+    ] {
+        e.movie(&films, title, year, MovieUpdate::default()).await;
+    }
+    for (query, want) in [
+        ("home alone 1990", "Home Alone"),
+        ("home alone (1990)", "Home Alone"),
+        ("home alone 1992", "Home Alone 2: Lost in New York"),
+        ("la jetée 1962", "La Jetée"),
+        ("it 2017", "It"),
+        ("blade runner 2049", "Blade Runner 2049"),
+        ("blade runner 2049 2017", "Blade Runner 2049"),
+        ("1917", "1917"),
+        ("1917 2019", "1917"),
+        ("2012", "2012"),
+        ("wonder woman 1984", "Wonder Woman 1984"),
+    ] {
+        e.want_titles(query, &[want]).await;
+    }
+}
+
 // --- discovery_test.go -------------------------------------------------------
 
 impl Env {

@@ -3,11 +3,12 @@
 // right (the account menu, given by the app through PhoneBarActions).
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { rememberSearch } from '../api/search'
+import { rememberSearch, SEARCH_MAX, searchText } from '../api/search'
 import { BackIcon } from '../icons/BackIcon'
 import { CloseIcon } from '../icons/CloseIcon'
 import { KownipMark } from '../icons/KownipMark'
 import { SearchIcon } from '../icons/SearchIcon'
+import { goBack } from './origin'
 import './PhoneTopBar.css'
 
 /** The buttons at the right of the phone top bar: the app puts them here once, so every page that uses the bar shows the
@@ -24,7 +25,7 @@ export interface SearchArrival { focusSearch?: boolean }
 function LiveSearch({ open, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
-  const q = params.get('q') ?? ''
+  const q = searchText(params.get('q') ?? '')
   const [draft, setDraft] = useState(q)
   const [seen, setSeen] = useState(q)
   // A query set from somewhere else (a recent search, a link) replaces the draft.
@@ -43,7 +44,7 @@ function LiveSearch({ open, onOpen, onClose }: { open: boolean; onOpen: () => vo
   return (
     <form className="ph-search" role="search" onSubmit={submit}>
       <SearchIcon />
-      <input ref={input} type="search" enterKeyHint="search" aria-label="Search" placeholder="Search" value={draft} onFocus={onOpen} onChange={(e) => setDraft(e.target.value)}
+      <input ref={input} type="search" enterKeyHint="search" aria-label="Search" placeholder="Search" maxLength={SEARCH_MAX} value={draft} onFocus={onOpen} onChange={(e) => setDraft(e.target.value)}
         // A tap outside an empty field is a cancel, as the empty X is. With text the field stays open. (The X keeps the
         // focus, so it never blurs the field.)
         onBlur={() => { if (!draft.trim()) onClose() }} />
@@ -82,8 +83,7 @@ export function PhoneTopBar({ hidden, onBack, backLabel = 'Back' }: { hidden: bo
   if (page !== pathname) { setPage(pathname); setSearching(false) }
   const close = () => {
     setSearching(false)
-    if (window.history.length > 1) void navigate(-1)
-    else void navigate('/')
+    void goBack(navigate, '/')
   }
   return (
     <header className="ph-bar" data-material="bar" data-hidden={hidden || undefined} data-searching={searching || undefined}>

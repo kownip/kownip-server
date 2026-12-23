@@ -1,11 +1,12 @@
 import { type CSSProperties } from 'react'
-import { WatchedIcon, ChevronIcon, DotsIcon, Drawer, HeroActions, HeroButton, HeroMenu, DownloadIcon, PlayIcon, RefreshIcon, useAcquisition, type MenuEntry } from '@kow/shared'
+import { WatchedIcon, ChevronIcon, DotsIcon, Drawer, HeroActions, HeroButton, HeroMenu, DownloadIcon, OpenPlayerIcon, PlayIcon, RefreshIcon, useAcquisition, type MenuEntry } from '@kow/shared'
 import { heroSrc } from '../titleImages'
 import { usePosterTint } from '../posterTint'
 import { clock, isPartial, resumeAt, type Progress } from '../playback'
 import { mainFile, useDownload } from '../titleMore'
 import { setWatchedLabel } from '../watchedLabel'
 import { EpisodeFacts } from '../EpisodeFacts'
+import { useOpenItem } from '../../player/context'
 import { usePhoneLayout } from '../../phone/PhoneChrome'
 import { type Episode, type EpisodeListItem, type Link, type OwnedEpisode, type Play, type Season, type Series, art, episodeEyebrow, episodeKey, episodePlace, isOwned, left, seasonLabel, seasonName } from './model'
 import { useEpisode, useSeason, useWatchedToggle } from './hooks'
@@ -38,7 +39,8 @@ export function EpisodeDetails({ items, current, onStep, series, season, progres
   const full = useEpisode(ep.id)
   const download = useDownload()
   const p = owned ? progress.get(ep.id) : undefined
-  const partial = isPartial(p)
+  const inPlayer = useOpenItem() === ep.id && !!ep.id // open in the player already: Play would not start it again
+  const partial = isPartial(p) && !inPlayer
   const watched = !!p?.watched
   const toggleWatched = useWatchedToggle()
   const title = ep.title || `Episode ${ep.number}`
@@ -73,7 +75,7 @@ export function EpisodeDetails({ items, current, onStep, series, season, progres
             <HeroActions className="td-hero-acts">
               {ep.playable && (
                 <HeroButton primary onClick={() => start(resumeAt(p ?? null))}>
-                  <PlayIcon filled />{partial ? 'Resume' : 'Play'}{partial && p && <span className="td-left">{left(p)}</span>}
+                  {inPlayer ? <><OpenPlayerIcon />Open player</> : <><PlayIcon filled />{partial ? 'Resume' : 'Play'}</>}{partial && p && <span className="td-left">{left(p)}</span>}
                 </HeroButton>
               )}
               <HeroButton aria-pressed={watched} onClick={toggle}><WatchedIcon on={watched} /><span data-state-text>{setWatchedLabel(watched)}</span></HeroButton>
@@ -119,7 +121,8 @@ export function SeasonDetails({ series, seasons, number, episodes, progress, pla
   const items = episodes.filter((e) => e.season_number === number)
   const current = seasonCurrent(items, progress)
   const p = current ? progress.get(current.id) : undefined
-  const partial = isPartial(p)
+  const inPlayer = useOpenItem() === current?.id && !!current
+  const partial = isPartial(p) && !inPlayer
   const name = seasonName(season)
   const aired = items.filter((e) => e.availability !== 'unaired')
   const total = season.episode_count
@@ -168,7 +171,7 @@ export function SeasonDetails({ series, seasons, number, episodes, progress, pla
           {current?.playable && (
             <HeroActions className="td-hero-acts">
               <HeroButton primary onClick={start}>
-                <PlayIcon filled />{partial ? 'Resume' : 'Play'} {episodePlace(season, current.number)}{partial && p && <span className="td-left">{left(p)}</span>}
+                {inPlayer ? <><OpenPlayerIcon />Open player</> : <><PlayIcon filled />{partial ? 'Resume' : 'Play'} {episodePlace(season, current.number)}</>}{partial && p && <span className="td-left">{left(p)}</span>}
               </HeroButton>
             </HeroActions>
           )}

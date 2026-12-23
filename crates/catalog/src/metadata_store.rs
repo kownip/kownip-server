@@ -1021,7 +1021,7 @@ impl Store {
     pub async fn title_guide_seasons(
         &self,
         metadata_id: &str,
-    ) -> Result<Vec<(i64, String, i64, String)>> {
+    ) -> Result<Vec<(i64, String, i64, String, i64)>> {
         let rows = self
             .db
             .query(&self.q(
@@ -1034,14 +1034,14 @@ impl Store {
             .bind(TITLE_EPISODE)
             .fetch_all(&self.db)
             .await?;
-        let mut out: Vec<(i64, String, i64, String)> = Vec::new();
+        let mut out: Vec<(i64, String, i64, String, i64)> = Vec::new();
         for row in &rows {
             let kind: String = row.get("kind")?;
             let number = row.get::<Option<i64>>("season_number")?.unwrap_or(0);
             let at = match out.iter().position(|s| s.0 == number) {
                 Some(i) => i,
                 None => {
-                    out.push((number, String::new(), 0, String::new()));
+                    out.push((number, String::new(), 0, String::new(), 0));
                     out.len() - 1
                 }
             };
@@ -1064,16 +1064,18 @@ impl Store {
         &self,
         metadata_id: &str,
         library_id: &str,
-    ) -> Result<Option<Vec<(i64, String, i64, String)>>> {
+    ) -> Result<Option<Vec<(i64, String, i64, String, i64)>>> {
+        let live = crate::has_live_file_sql(&format!("'{}'", crate::OWNER_EPISODE), "e.id");
         let rows = self
             .db
-            .query(&self.q(
-                "SELECT s.number, s.title, s.air_date, COUNT(e.id) AS episodes \
+            .query(&self.q(&format!(
+                "SELECT s.number, s.title, s.air_date, COUNT(e.id) AS episodes, \
+                 COUNT(CASE WHEN {live} THEN 1 END) AS available \
                  FROM seasons s JOIN series r ON r.id = s.series_id \
                  LEFT JOIN episodes e ON e.season_id = s.id \
                  WHERE r.metadata_id = ? AND r.library_id = ? \
-                 GROUP BY s.id, s.number, s.title, s.air_date ORDER BY s.number",
-            ))
+                 GROUP BY s.id, s.number, s.title, s.air_date ORDER BY s.number"
+            )))
             .bind(metadata_id.to_string())
             .bind(library_id.to_string())
             .fetch_all(&self.db)
@@ -1088,6 +1090,7 @@ impl Store {
                 row.get::<Option<String>>("title")?.unwrap_or_default(),
                 row.get::<i64>("episodes")?,
                 row.get::<Option<String>>("air_date")?.unwrap_or_default(),
+                row.get::<i64>("available")?,
             ));
         }
         Ok(Some(out))

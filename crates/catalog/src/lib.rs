@@ -1239,6 +1239,22 @@ pub struct TitleAlias {
     pub text: String,
 }
 
+/// SQL that is true when the item has a live file: something to play. `kind`
+/// and `id` are SQL expressions for the file's owner. Search and the title's
+/// library links read the same rule.
+pub fn has_live_file_sql(kind: &str, id: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM video_files f \
+         WHERE f.owner_kind = {kind} AND f.owner_id = {id} AND f.removed_at IS NULL)"
+    )
+}
+
+/// [`has_live_file_sql`] for a series: true when one of its episodes has one.
+pub fn series_has_live_file_sql(episode_kind: &str, series_id: &str) -> String {
+    let file = has_live_file_sql(episode_kind, "le.id");
+    format!("EXISTS (SELECT 1 FROM episodes le WHERE le.series_id = {series_id} AND {file})")
+}
+
 /// A library item linked to a [`TitleMetadata`] row.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TitleLink {
@@ -1248,4 +1264,6 @@ pub struct TitleLink {
     pub owner_id: String,
     /// The library the item belongs to.
     pub library_id: String,
+    /// Whether it has something to play ([`has_live_file_sql`]).
+    pub playable: bool,
 }

@@ -4,21 +4,24 @@
 // and genres and the request buttons beside it; under them the overview, the cast, the key crew and the seasons, a table
 // of facts with links out (at the side when the panel is wide), and the whole crew folded. The panel takes the poster's colour. The stored row
 // shows at once; what the provider says beyond it (the backdrop, the cast, the seasons) fills in when it arrives. A
-// title that is not requested has two actions: Quick request (only `metadata_id`, so moss takes every default and
-// searches now) and Request…, which opens the Request dialog. Neither waits for the provider. The buttons follow the
-// state: a requested title has Cancel request; a title in a library has Open, and none on the title's own page
-// (`canOpen={false}`), where the title is already open.
-import { useEffect, useState, type CSSProperties } from 'react'
+// title that nobody asked for and no library can play has two actions: Quick request (only `metadata_id`, so moss takes
+// every default and searches now) and Request…, which opens the Request dialog. Neither waits for the provider. What the
+// card says and offers comes from the title's state (requests.ts): the caller's requests by season, each with Cancel;
+// that others asked (never who); Request more… for the seasons that are left. A library row that has something to play
+// reads "In your library."; Open leads to the title page of any row, and there is none on that page itself
+// (`canOpen={false}`). A title with no library of its kind open to the caller has no request buttons: the state line
+// says why.
+import { Fragment, useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Collapse, Drawer, FoldToggle, HeroActions, HeroButton, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, type SearchHit, type components } from '@kow/shared'
+import { Collapse, Drawer, FoldToggle, HeroActions, HeroButton, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, useAcquisition, type SearchHit, type components } from '@kow/shared'
 import { CrewFolds, EpisodeFacts, Fold } from '../title/EpisodeFacts'
 import { episodeCredits } from '../title/episodeCredits'
 import { heroSrc } from '../title/titleImages'
 import { usePosterTintState } from '../title/posterTint'
 import { RequestDialog } from './RequestDialog'
-import { openRequest, requestRefusal, requestStateText, seasonFacts, seasonName, useCreateRequest, useRequestInFlight } from './requests'
-import { cancelRequest, myRequestsQuery } from '../queries/requests'
+import { isRequestExists, openRequests, requestGroups, requestOffer, requestRefusal, seasonFacts, seasonName, useCreateRequest, useNoLibraryReason, useRequestInFlight } from './requests'
+import { cancelRequest, myRequestsQuery, requestOptionsQuery } from '../queries/requests'
 import { seasonQuery, titleQuery } from '../queries/titles'
 // The hero's own CSS (TitleDetail.css) is always loaded: App.tsx imports the title page.
 import './RequestCard.css'
@@ -104,8 +107,8 @@ function useLoaded(src: string | undefined): { src?: string; done: boolean } {
   return { src: loaded, done: !src || finished === src }
 }
 
-/** How long the band waits for its pictures and tint before it shows what it has (ms). */
-const ART_WAIT = 1000
+/** How long the card waits for its pictures, tint and library check before it shows what it has (ms). */
+const CARD_WAIT = 1000
 
 /** The cast strip before it comes: the strip's own boxes, so it has the strip's height at every width. */
 function CastSkeleton({ what }: { what: string }) {
@@ -187,7 +190,12 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   const metadataId = libraryItem ? linked : hit.id
   const meta = useQuery(titleMetadataQuery(metadataId))
   const details = useQuery({ ...titleDetailsQuery(metadataId ?? ''), enabled: !!metadataId })
-  const mine = useQuery(myRequestsQuery())
+  const acquisition = useAcquisition()
+  const mine = useQuery({ ...myRequestsQuery(), enabled: acquisition })
+  // Which libraries can take the title, and which seasons they have: asked with the rest, so the buttons do not wait
+  // for one call after another. The Request dialog reads the same answer.
+  const options = useQuery({ ...requestOptionsQuery(metadataId ?? ''), enabled: !!metadataId && acquisition })
+  const noLibrary = useNoLibraryReason(options.data)
   const quick = useCreateRequest(metadataId ?? '')
   const inFlight = useRequestInFlight(metadataId ?? '')
   const [granular, setGranular] = useState(false)
@@ -201,31 +209,48 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   const backdropImage = useLoaded(heroSrc(details.data?.backdrop_url))
   const backdrop = backdropImage.src
   // The band (the blurred poster, the backdrop over it) and the panel's tint show together, in one fade, once each has
-  // come or failed, or after ART_WAIT, whichever is first. Each showing on its own arrival made the top of the panel
+  // come or failed, or after CARD_WAIT, whichever is first. Each showing on its own arrival made the top of the panel
   // change brightness two or three times while it loaded. What comes after the wait still fades in over what is there.
-  const [artLate, setArtLate] = useState(false)
-  useEffect(() => { const timer = window.setTimeout(() => setArtLate(true), ART_WAIT); return () => window.clearTimeout(timer) }, [])
+  const [waited, setWaited] = useState(false)
+  useEffect(() => { const timer = window.setTimeout(() => setWaited(true), CARD_WAIT); return () => window.clearTimeout(timer) }, [])
   // An unmatched library title has no details to wait for.
   const detailsSettled = metadataId ? !details.isPending : !libraryItem || !library.isPending
   const artReady = posterImage.done && (!poster || tintState.done) && detailsSettled && backdropImage.done
-  const artShown = artReady || artLate
+  const artShown = artReady || waited
   const tint = artShown ? tintState.color : undefined
   const name = t?.title ?? hit.title
-  const request = openRequest(mine.data?.items, metadataId ?? '')
+  const series = (t?.kind ?? hit.kind) === 'series'
+  const groups = requestGroups(openRequests(mine.data?.items, metadataId ?? ''))
   const cancel = useMutation({
-    mutationFn: () => cancelRequest(request!.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: myRequestsQuery().queryKey }),
+    mutationFn: (ids: string[]) => Promise.all(ids.map(cancelRequest)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: myRequestsQuery().queryKey }),
   })
 
   if (granular && metadataId) return <RequestDialog metadataId={metadataId} title={name} onClose={() => setGranular(false)} />
 
-  const series = (t?.kind ?? hit.kind) === 'series'
-  // The stored row says who holds the title: a request reads it again (recordCreated), the details stay as they are.
-  const owned = libraryItem ? { id: hit.id } : meta.data?.library_items.find((i) => i.kind !== 'episode')
-  const state = owned ? 'available' : request ? 'requested' : 'none'
-  const loading = !owned && (meta.isPending || mine.isPending)
-  const stateText = owned ? 'In your library.' : request ? requestStateText(request) : loading ? 'Checking your library…' : 'Not in your library. Not requested.'
-  const cancelable = request && (request.state === 'pending' || request.state === 'wanted')
+  // The stored row says which libraries hold the title and whether there is something to play: a request reads it again
+  // (recordCreated), the details stay as they are.
+  const rows = meta.data?.library_items.filter((i) => i.kind !== 'episode') ?? []
+  const row = libraryItem ? rows.find((i) => i.id === hit.id) : rows.find((i) => i.playable) ?? rows[0]
+  // A library title with no metadata row is one a scan found: it has its files.
+  const playable = rows.some((i) => i.playable) || (!!libraryItem && !metadataId && !library.isPending)
+  const openId = libraryItem ? hit.id : row?.id
+  // The library check holds the buttons back, so they do not show and then go. A check that failed once or takes
+  // long does not: moss refuses a request that cannot go anywhere.
+  const checkingLibraries = options.isLoading && options.failureCount === 0 && !waited
+  const loading = !playable && ((!!libraryItem && library.isPending) || (!!metadataId && meta.isPending) || mine.isLoading || checkingLibraries)
+  const { offer, others } = requestOffer({ data: mine.data, metadataId: metadataId ?? '', series, options: options.data, playable })
+  // What the title is, then what was asked for.
+  const lines = playable ? ['In your library.', ...groups.map((g) => g.text), others]
+    : groups.length > 0 ? [...groups.map((g) => g.text), others]
+      : loading ? ['Checking your library…']
+        : [`Not in your library. ${noLibrary ?? others ?? 'Not requested.'}`]
+  const state = playable ? 'available' : groups.length > 0 || (offer === 'none' && others) ? 'requested' : 'none'
+  // Buttons that are still unsure keep their place unseen. A title that plays shows none until it is sure.
+  const hidden = loading
+  const asks = acquisition && !!metadataId && (hidden ? groups.length === 0 : offer !== 'none' && !(playable && !options.data))
+  const cancels = groups.filter((g) => g.cancel.length > 0)
+  const opens = canOpen && !!openId
 
   const seasons = details.data?.seasons ?? []
   const count = seasons.filter((s) => s.number > 0).length
@@ -265,29 +290,36 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
             {line.length > 0 && <p className="rqc-line">{line.map((part, i) => <span key={i}>{part}</span>)}</p>}
           </div>
           <div className="rqc-acts-row">
-            {owned ? (
-              canOpen && (
-                <HeroActions className="td-hero-acts">
-                  <Link className="btn hero-btn primary" to={`/title/${owned.id}`}>Open</Link>
-                </HeroActions>
-              )
-            ) : request ? (
-              cancelable && (
-                <HeroActions className="td-hero-acts rqc-acts">
-                  <HeroButton disabled={cancel.isPending} onClick={() => cancel.mutate()}>{cancel.isPending ? 'Canceling…' : 'Cancel request'}</HeroButton>
-                </HeroActions>
-              )
-            ) : (
+            {(asks || cancels.length > 0 || opens) && (
               <HeroActions className="td-hero-acts rqc-acts">
-                <HeroButton disabled={loading || inFlight} onClick={() => setGranular(true)}>Request…</HeroButton>
-                <HeroButton primary disabled={loading || inFlight} onClick={() => quick.mutate({ metadata_id: metadataId ?? '' })}>
-                  {quick.isPending ? 'Requesting…' : 'Quick request'}
-                </HeroButton>
+                {opens && playable && <Link className="btn hero-btn primary" to={`/title/${openId}`}>Open</Link>}
+                {asks && (
+                  <>
+                    <HeroButton data-checking={hidden || undefined} disabled={hidden || inFlight} onClick={() => setGranular(true)}>
+                      {!hidden && offer === 'more' && series ? 'Request more…' : 'Request…'}
+                    </HeroButton>
+                    {(hidden || offer === 'new') && (
+                      <HeroButton primary data-checking={hidden || undefined} disabled={hidden || inFlight} onClick={() => quick.mutate({ metadata_id: metadataId ?? '' })}>
+                        {quick.isPending ? 'Requesting…' : 'Quick request'}
+                      </HeroButton>
+                    )}
+                  </>
+                )}
+                {cancels.map((g) => (
+                  <HeroButton key={g.key} disabled={cancel.isPending} onClick={() => cancel.mutate(g.cancel)}>
+                    {cancel.isPending && cancel.variables === g.cancel ? 'Canceling…' : g.seasons ? `Cancel request for ${g.seasons}` : 'Cancel request'}
+                  </HeroButton>
+                ))}
+                {/* A title with no file can still be opened on purpose, to monitor it or to search it. */}
+                {opens && !playable && <Link className="btn hero-btn" to={`/title/${openId}`}>Open</Link>}
               </HeroActions>
             )}
-            {state === 'none' && quick.isError && <p className="tdf-error rqc-error" role="alert">{requestRefusal(quick.error)}</p>}
+            {/* "Already requested" is said by the state line, which the refusal reads again. */}
+            {quick.isError && !isRequestExists(quick.error) && <p className="tdf-error rqc-error" role="alert">{requestRefusal(quick.error)}</p>}
             {cancel.isError && <p className="tdf-error rqc-error" role="alert">{requestRefusal(cancel.error)}</p>}
-            <p className="rqc-state" data-state={state} role="status">{stateText}</p>
+            <p className="rqc-state" data-state={state} role="status">
+              {lines.filter((line): line is string => !!line).map((line, i) => <Fragment key={line}>{i > 0 && ' '}<span>{line}</span></Fragment>)}
+            </p>
           </div>
         </div>
         {/* One order for every width: the overview, the cast, the key crew, the seasons, the facts, the whole crew. A wide
@@ -310,7 +342,7 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
                 {crew.map(([job, names]) => <div key={job}><dt>{job}</dt><dd>{names}</dd></div>)}
               </dl>
             )}
-            {seasons.length > 0 && <Seasons seasons={seasons} seriesId={owned?.id} />}
+            {seasons.length > 0 && <Seasons seasons={seasons} seriesId={openId} />}
           </div>
           {(facts.length > 0 || links.length > 0) && (
             <div className="rqc-side">

@@ -824,7 +824,7 @@ async fn create(
             MINIMUM_AVAILABILITY,
         )?,
         search: body.search.unwrap_or(true),
-        applied: false,
+        ..TitleOptions::default()
     };
     let new = NewRequest {
         metadata_id,
@@ -895,7 +895,9 @@ async fn options(
 /// are ignored for anyone else). `state` (a comma list, repeatable)
 /// keeps those states; `limit` caps the items, and `total` counts them
 /// before the cap. Exactly `state=pending` (the approval queue) comes
-/// oldest first; anything else most recently changed first.
+/// oldest first; anything else most recently changed first. `others` is
+/// what other users have asked for already (see
+/// [`Requests::asked_by_others`]); empty with `all=true`, which lists them.
 async fn list(
     State(h): State<Arc<Handler>>,
     CurrentUser(user): CurrentUser,
@@ -959,9 +961,17 @@ async fn list(
         .iter()
         .map(|r| view(r, &names, h.requests.is_searching(&r.id)))
         .collect();
+    let others = if all && actor.is_admin {
+        Vec::new()
+    } else {
+        h.requests
+            .asked_by_others(&actor)
+            .await
+            .map_err(map_error(""))?
+    };
     Ok(api::write_json(
         StatusCode::OK,
-        &json!({ "items": items, "total": listed.total }),
+        &json!({ "items": items, "total": listed.total, "others": others }),
     ))
 }
 

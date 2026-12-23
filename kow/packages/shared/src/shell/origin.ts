@@ -23,6 +23,15 @@ function nameOf(path: string) {
   return 'app'
 }
 
+/** Is the history entry before this one a page of the app? The router numbers its entries from 0 in `history.state.idx` (`pageIndex` leaves out those of open dialogs), and the
+    number survives a reload. `history.length` also counts what the tab showed before the app (another site, the new tab page),
+    so a step back by it can leave the app. An entry without a number (an address typed over the app's) counts as the first. */
+export const cameFromApp = () => (pageIndex() ?? 0) > 0
+
+/** Leaves a page: back to the page of the app that led here, else to `to` in this page's place. The one way to go back:
+    a plain `navigate(-1)` leaves the app when the page was opened by a link. */
+export const goBack = (navigate: NavigateFunction, to: string) => (cameFromApp() ? navigate(-1) : navigate(to, { replace: true }))
+
 /** Call once under the router: remembers each page that is not Preferences, System or sign-in. */
 export function useTrackOrigin() {
   const { pathname, search } = useLocation()

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { AuthProvider, writeStored } from '@kow/shared'
 import { CALENDAR_ENABLED } from './storageKeys'
 import { AppRoutes } from './App'
@@ -182,4 +182,23 @@ test('a title that is opened on a wide window stays a page when the window narro
   turn(true)
   expect(document.querySelector('.td-sheet-page')).toBeNull()
   expect(document.querySelector('.td--phone')).toBeInTheDocument()
+})
+
+test('phone: a title sheet that the person comes back to from the player closes to the page under it, never to the player', async () => {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  const none = () => json(404, { error: { code: 'not_found', message: 'no' } }) // the sheet says so; how it closes is the same
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer), ...Object.fromEntries(['movies', 'series', 'episodes'].map((kind) => [`GET /api/v1/${kind}/m1`, none])) })
+  const Go = () => { const go = useNavigate(); return <>{['/search', '/watch/m1', '/title/m1'].map((to) => <button key={to} type="button" onClick={() => void go(to)}>go {to}</button>)}</> }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider><MemoryRouter><AppRoutes /><Location /><Go /></MemoryRouter></AuthProvider>
+    </QueryClientProvider>,
+  )
+  for (const to of ['/search', '/watch/m1', '/title/m1']) {
+    fireEvent.click(screen.getByRole('button', { name: `go ${to}`, hidden: true }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(to))
+  }
+  await waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
+  fireEvent(document.querySelector('dialog[open]')!, new Event('cancel', { cancelable: true }))
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/search'))
 })
