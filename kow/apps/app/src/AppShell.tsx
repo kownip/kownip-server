@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { Outlet, matchPath, useLocation, useNavigate } from 'react-router'
-import { AccountMenu, BrowseIcon, SearchIcon, SettingsIcon, Shell, UserIcon, slideTo, useAuth } from '@kow/shared'
+import { ACCOUNT_ITEMS, AccountMenu, BrowseIcon, SearchIcon, SettingsIcon, Shell, UserIcon, revealFrom, slideTo, useAuth } from '@kow/shared'
 import { loadAdmin } from './adminChunk'
 import { ChromeProvider } from './home/chrome'
 import { tokensChrome } from './home/TokensChrome'
@@ -10,8 +10,8 @@ import { LibraryTree } from './libraries/LibraryTree'
 import { PhoneChrome } from './phone/PhoneChrome'
 
 /** The client's browse frame: the left side rail (Back to home, then Search, Browse with its libraries underneath, and below a
-    divider Preferences and System) under the same top nav as Home. Search and the library pages sit in it.
-    The account menu lists the same items. */
+    divider Preferences and System) under the same top nav as Home. Search, the library pages and My requests sit in it.
+    My requests has no rail item: the account menu (and More on a phone) opens it. */
 /** The header the admin portal gets through `ShellBar`: the same top nav (Home, Browse, Search; `/` opens Search) and the same Watch Party button as the app. No item is marked as the current page. */
 export const SYSTEM_BAR = {
   middle: <ChromeProvider value={tokensChrome}><TopNav current={null} /></ChromeProvider>,
@@ -25,7 +25,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 const InFrame = createContext(false)
 
-/** The route that keeps the frame mounted across Search, Browse, and a library, so moving between them does
+/** The route that keeps the frame mounted across Search, Browse, a library and My requests, so moving between them does
     not rebuild the header and side rail (which flickered). The pages still wrap themselves in `AppShell`, which then
     does nothing. */
 export function AppLayout() {
@@ -48,6 +48,9 @@ function AppFrame({ children }: { children: ReactNode }) {
   }, [admin])
   // Only an admin sees System; it slides over, and the system chunk is fetched first.
   const openSystem = () => void slideTo(navigate, '/admin/dashboard', 'fade', loadAdmin)
+  // On a phone a library is one step in from the libraries, and My requests one step in from More.
+  const back = pathname.startsWith('/library/') ? () => void slideTo(navigate, '/library', 'fade')
+    : pathname === ACCOUNT_ITEMS.requests.to ? () => revealFrom(navigate, '/more', 'close') : undefined
   return (
     <ChromeProvider value={tokensChrome}>
       <Shell
@@ -68,7 +71,7 @@ function AppFrame({ children }: { children: ReactNode }) {
         brandLabel="Back to Home"
         middle={<TopNav current={current} />}
         actions={<WatchPartyWidget />}
-        phone={(hidden) => <PhoneChrome hidden={hidden} onBack={pathname.startsWith('/library/') ? () => void slideTo(navigate, '/library', 'fade') : undefined} />}
+        phone={(hidden) => <PhoneChrome hidden={hidden} onBack={back} />}
         account={<AccountMenu navigate={(to) => void slideTo(navigate, to, 'fade')} onSettings={admin ? openSystem : undefined} />}
       >
         <InFrame.Provider value>{children}</InFrame.Provider>

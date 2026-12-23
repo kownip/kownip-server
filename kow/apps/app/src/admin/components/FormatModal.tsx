@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { AddIcon, CloneIcon, ConfirmDialog, Drawer, Select, TextInput } from '@kow/shared'
+import { AddIcon, CloneIcon, ConfirmDialog, Drawer, Select, TextInput, DrawerCancel, useChanged } from '@kow/shared'
 import { FormRow } from './FormRow'
 import { FormGroup, FormNotice, ToggleList, ToggleRow } from './ModalForm'
 import { ImportDialog } from './RuleTransfer'
@@ -40,6 +40,8 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
   /** The condition view, shown in the dialog in place of the format: choosing a type for a new condition, or editing
       one (`index` is undefined for a new one). */
   const [step, setStep] = useState<{ kind: 'pick' } | { kind: 'edit'; index?: number; condition: DraftCondition }>()
+  /** The condition view holds changes that are not in the format yet. */
+  const [conditionChanged, setConditionChanged] = useState(false)
   const body = useRef<HTMLDivElement>(null)
   /** The control that opened the condition view. Focus goes back to it when the view closes. */
   const opener = useRef<HTMLElement | null>(null)
@@ -50,6 +52,8 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
   }
   const closeStep = () => setStep(undefined)
 
+  // What came from a file is nowhere else yet, so it counts as changed from the start.
+  const changed = useChanged(toInput(draft)) || !!start
   const change = (next: Draft) => { setDraft(next); setProblem(undefined) }
 
   const submit = (event: FormEvent) => {
@@ -92,7 +96,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
           Delete
         </button>
       )}
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={save.isPending}>
         {save.isPending ? 'Saving…' : format ? 'Save' : 'Add format'}
       </button>
@@ -132,7 +136,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
           {index !== undefined && (
             <button className="btn danger drawer-foot-start" type="button" onClick={() => { change(removeCondition(draft, index)); closeStep() }}>Delete</button>
           )}
-          <button className="btn" type="button" onClick={closeStep}>Cancel</button>
+          <DrawerCancel />
           <button className="btn primary" type="submit" form={conditionFormId}>{index === undefined ? 'Add' : 'Save'}</button>
         </>
       ),
@@ -141,6 +145,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
           key={step.condition.key}
           formId={conditionFormId}
           initial={step.condition}
+          onChanged={setConditionChanged}
           onType={(type) => setStep({ ...step, condition: { ...step.condition, type } })}
           onSave={(condition) => {
             const conditions = [...draft.conditions]
@@ -158,7 +163,8 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
     <Drawer
       title={view?.title ?? title}
       onClose={view ? closeStep : onClose}
-      back={view ? { label: 'Back to the format', onBack: closeStep } : undefined}
+      unsaved={view ? conditionChanged : changed && !save.isPending && !remove.isPending}
+      back={view ? { label: 'Back to the format', onBack: closeStep, asks: true } : undefined}
       variant="modal"
       footer={view ? view.footer : footer}
       bodyRef={body}
@@ -266,6 +272,8 @@ interface ConditionEditorProps {
   /** The form's id: the dialog's footer holds its submit button. */
   formId: string
   initial: DraftCondition
+  /** Told whether the form differs from `initial`, so that the dialog asks before it drops the change. */
+  onChanged: (changed: boolean) => void
   /** Called when the type changes, so the dialog's title can name it. */
   onType: (type: DraftCondition['type']) => void
   onSave: (condition: DraftCondition) => void
@@ -273,8 +281,13 @@ interface ConditionEditorProps {
 
 /** One condition, as a view in the format dialog: its type, its value (the entry depends on the type), and the two
     switches. It changes the format only on Save. */
-function ConditionEditor({ formId, initial, onType, onSave }: ConditionEditorProps) {
+function ConditionEditor({ formId, initial, onChanged, onType, onSave }: ConditionEditorProps) {
   const [condition, setCondition] = useState(initial)
+  const changed = useChanged(condition)
+  useEffect(() => {
+    onChanged(changed)
+    return () => onChanged(false)
+  }, [changed, onChanged])
   const [problem, setProblem] = useState<string>()
   const info = typeInfo(condition.type)
   const id = useId()

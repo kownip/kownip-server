@@ -5,7 +5,7 @@ import { BarList, CHART_COLOR, LineChart } from '../../components/charts'
 import { Rows } from '../../components/Rows'
 import { ISSUES_PATH } from '../../components/navItems'
 import { Link } from '../../router'
-import { endReasonText, refusalText } from './deliveryModel'
+import { endReasonText, methodText, refusalText } from './deliveryModel'
 import { Card, CardEmpty, Item, Kpis, MiniTable, Pair, TabBody, type TabProps } from './InsightsParts'
 import { BUCKET_WORD, bucketNames, count, countTick, formatDuration, momentText, plural, shareOf, sinceHistory } from './insightsModel'
 
@@ -178,7 +178,7 @@ export function ProblemsTab({ filters, all }: TabProps) {
                       name={f.title}
                       desc={`${f.user} · ${f.client_name}`}
                       meta={<time dateTime={f.started_at}>{momentText(f.started_at)}</time>}
-                      end={<Pill>{f.mode === 'direct' ? 'Direct play' : f.mode === 'remux' ? 'Direct stream' : 'Transcode'}</Pill>}
+                      end={<Pill>{methodText(f.play_method)}</Pill>}
                     />
                   ))}
                 </Rows>

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useLayerEntry } from '../shell/useLayerEntry'
 import './ModalLayer.css'
 
 /** The open modal `<dialog>` that holds the current subtree, or null on the page. While a modal dialog is open,
@@ -39,6 +40,9 @@ export function useTopModal(on: boolean): HTMLDialogElement | null {
 interface ModalLayerOptions {
   /** Called when the person asks to close: Escape, the Android back gesture, or another close request. */
   onClose: () => void
+  /** The layer has an address of its own (a route, or a parameter that a link sets), so Back leaves it already. Else Back
+      asks it to close, as Escape does (shell/layerHistory.ts). */
+  addressed?: boolean
   /** Where focus goes when the dialog opens. The dialog itself when it returns null. */
   initialFocus?: (dialog: HTMLDialogElement) => HTMLElement | null
   /** Where focus goes when the dialog closes and its opener is no longer in the page. */
@@ -71,6 +75,7 @@ export function ModalLayer({
   describedBy,
   role,
   onClose,
+  addressed,
   initialFocus,
   fallbackFocus,
   children,
@@ -88,14 +93,18 @@ export function ModalLayer({
     latest.current = { onClose, initialFocus, fallbackFocus }
   })
   const opener = useRef<HTMLElement | null>(null)
+  useLayerEntry(dialog, onClose, addressed)
 
   // Return focus after the whole unmount commit, not in the layout cleanup below: the opener can unmount in the same
   // commit (a bulk remove clears the selection, and the toolbar button that opened the dialog goes with it), and it
   // is still in the page while layout cleanups run. Fall back when it is gone.
   useEffect(() => () => {
     const back = opener.current
+    // Not opened yet: StrictMode runs this cleanup once before the dialog is up. Moving the focus here would make the
+    // fallback the opener.
+    if (!back) return
     // Without a scroll: the opener was on the screen when it was pressed, and the page is put back where it was.
-    if (back?.isConnected) back.focus({ preventScroll: true })
+    if (back.isConnected) back.focus({ preventScroll: true })
     else latest.current.fallbackFocus?.()?.focus({ preventScroll: true })
   }, [])
 

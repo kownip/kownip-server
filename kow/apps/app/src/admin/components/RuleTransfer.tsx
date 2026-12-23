@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Checkbox, Drawer, Select, SkeletonBar, TextInput, describeError } from '@kow/shared'
+import { Checkbox, Drawer, Select, SkeletonBar, TextInput, describeError, DrawerCancel } from '@kow/shared'
 import { ExportText, ImportText } from './FileText'
 import { FormNotice } from './ModalForm'
 import type { CustomFormatInput } from '../api/queries/formats'
@@ -93,13 +93,14 @@ export function ImportDialog({ kind, onClose, onSaved, onFormat }: ImportDialogP
       <Drawer
         title={`Import ${WORDS[kind].many}`}
         onClose={onClose}
+        unsaved={!save.isPending}
         variant="modal"
         className="rule-transfer"
-        back={{ label: 'Back to the file', onBack: back }}
+        back={{ label: 'Back to the file', onBack: back, asks: JSON.stringify(choices) !== JSON.stringify(startChoices(reading)) }}
         footer={
           <>
             {error && <FormNotice tone="negative">{error}</FormNotice>}
-            <button className="btn" type="button" onClick={onClose}>Cancel</button>
+            <DrawerCancel />
             {single
               ? <button className="btn primary" type="button" onClick={() => { const format = formatToAdd(single); if (format) onFormat?.(format) }}>Open in the editor</button>
               : !nothing && (

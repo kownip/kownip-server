@@ -9,7 +9,7 @@ import { Link } from '../../router'
 import { ago } from '../dashboard/model'
 import { streamTitle } from '../dashboard/series'
 import { Card, CardEmpty, Item, Kpis, TitleLink } from '../insights/InsightsParts'
-import { methodText, type PlayMethod } from '../insights/deliveryModel'
+import { methodText } from '../insights/deliveryModel'
 import { playedText } from '../insights/historyModel'
 import { count, filtersOf, formatDuration, momentText, plural } from '../insights/insightsModel'
 import { accessOf } from '../usersModel'
@@ -19,7 +19,6 @@ import './OverviewTab.css'
 const RECENT = 5
 const LIBRARIES_SHOWN = 3
 const OPEN_REQUESTS = ['pending', 'wanted', 'grabbed'] as const
-const STREAM_METHOD: Record<StreamSession['mode'], PlayMethod> = { direct: 'direct_play', remux: 'direct_stream', transcode: 'transcode' }
 
 const figure = (pending: boolean, error: boolean, value: () => ReactNode): ReactNode =>
   pending ? <SkeletonBar width={48} /> : error ? '—' : value()
@@ -82,7 +81,7 @@ function WatchingNow({ sessions }: { sessions: StreamSession[] }) {
             key={s.id}
             icon={<PlayIcon />}
             name={streamTitle(s.item)}
-            desc={[methodText(STREAM_METHOD[s.mode]), s.client?.name].filter(Boolean).join(' · ')}
+            desc={[methodText(s.play_method), s.client?.name].filter(Boolean).join(' · ')}
             end={<span className="ins-muted">{s.idle ? 'Idle' : `Started ${ago(s.started_at, now)}`}</span>}
           />
         ))}
@@ -169,7 +168,7 @@ export function OverviewTab({ user }: UserTabProps) {
         />
         <Tile
           label="Transcodes now"
-          value={figure(streams.isPending, streamsFailed, () => count(mine.filter((s) => s.mode === 'transcode').length))}
+          value={figure(streams.isPending, streamsFailed, () => count(mine.filter((s) => s.play_method === 'transcode').length))}
           note={streamsFailed ? failedNote : cappedNote}
         />
         <Tile

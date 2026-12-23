@@ -320,8 +320,9 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
   .td-lede[data-open] .hero-lede { max-height: var(--lede-full-height); }
   /* Play takes the space left on the row; My list, watched and more sit to its right as icons. A movie's selectors wrap below. */
   .td .hero { --hero-btn-h: 48px; }
-  .hero-actions > .btn.primary { flex: 1 1 120px; min-width: 120px; justify-content: center; }
-  .hero-actions > .btn.hero-btn:not(.primary) { width: var(--hero-btn-h); min-width: var(--hero-btn-h); padding: 0; }
+  /* The title page's row and the details modals' (.td-hero-acts), not Home's hero. `:where` adds no specificity. */
+  .hero-actions:where(.td *, .td-hero-acts) > .btn.primary { flex: 1 1 120px; min-width: 120px; justify-content: center; }
+  .hero-actions:where(.td *, .td-hero-acts) > .btn.hero-btn:not(.primary) { width: var(--hero-btn-h); min-width: var(--hero-btn-h); padding: 0; }
   .td-ep { grid-template-columns: 136px minmax(0, 1fr) 40px; }
   .td-ep.is-sel { grid-template-columns: 136px minmax(0, 1fr) 40px; }
   .td-ep .td-txt { display: contents; }
@@ -602,65 +603,64 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
   .td:not(.td--sheet) :is(.td-list, .td-sec) { position: relative; z-index: 1; }
 }
 
-/* ---- phone (760px and below): no hero. One page that scrolls: the header, the season chips, the episodes, then the
-   rest. The phone chrome's top bar and tab strip frame it (HomePage.css pads the page for them). ---- */
-@media (max-width: 760px) {
-  .hm.td.td--phone { --td-inset: 0px; --td-row-inset: 0px; }
-  .hm.td.td--phone::after { display: none; }
-  .td--phone .td-list { min-height: 0; }
+/* ---- phone (760px and below, and a title sheet at any width: these classes are on the phone's markup alone): no hero.
+   One page that scrolls: the header, the season chips, the episodes, then the rest. The phone chrome's top bar and tab
+   strip frame it (HomePage.css pads the page for them). ---- */
+.hm.td.td--phone { --td-inset: 0px; --td-row-inset: 0px; }
+.hm.td.td--phone::after { display: none; }
+.td--phone .td-list { min-height: 0; }
 
-  /* The header: the backdrop across the top (about half the screen, under the top bar), blending into the ground, with
-     the clear art centred near its foot; then the centred facts, genres and actions, then the overview. The backdrop
-     lags and dims on scroll (--bd-y, --bd-o from phone/backdropScroll.ts), as Home's hero does. */
-  .td-ph { position: relative; display: grid; gap: 12px; margin: calc(-1 * (var(--phone-bar-h) + env(safe-area-inset-top, 0px) + 8px)) calc(-1 * var(--gap)) 20px; }
-  .td-ph-top { position: relative; display: grid; align-items: end; justify-items: center; height: 48svh; min-height: 300px; overflow: clip; }
-  .td-ph-art { position: absolute; inset: 0; overflow: clip; }
-  .td-ph-back { position: absolute; inset: 0; background-size: cover !important; background-position: center top !important; transform: translate3d(0, var(--bd-y, 0px), 0); opacity: var(--bd-o, 1); }
-  /* Run by the browser in step with the scroll where it can (phone/backdropScroll.css); the script is the fallback. */
-  .td-ph-back { --bd-h: max(300px, 48svh); }
-  @supports (animation-timeline: scroll()) {
-    .td-ph-back { will-change: transform, opacity; animation: bd-lag linear both, bd-dim linear both; animation-timeline: scroll(nearest), scroll(nearest); animation-range: 0 var(--bd-h), 0 calc(var(--bd-h) / 2); }
-  }
-  .td-ph-shade { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--ground) 50%, transparent) 0%, transparent 22%, transparent 45%, color-mix(in srgb, var(--ground) 60%, transparent) 72%, var(--ground) 100%); }
-  /* The opening card's poster while the backdrop loads: soft and dimmed (it is small, and only a stand-in), over-sized so
-     the blur has no light edge, then it fades into the backdrop. */
-  .td-ph-peek { position: absolute; inset: -24px; filter: blur(14px) brightness(0.8); transition: opacity var(--dur-slow) var(--ease-soft); }
-  .td-ph-peek > .td-ph-back { background-size: cover !important; background-position: center 20% !important; }
-  .td-ph-peek[data-gone] { opacity: 0; }
-  .td-ph-title { --hero-title-lines: 3; position: relative; display: grid; place-items: end center; width: min(70vw, 440px); max-height: 90px; margin: 0 0 8px; overflow: hidden; font-size: var(--fs-title); line-height: 1.1; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
-  .td-ph-title img { display: block; max-width: 100%; max-height: 90px; object-fit: contain; }
-  .td-ph-body { display: grid; gap: 4px; padding: 0 var(--gap); text-align: center; }
-  .td-ph-facts { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-  .td-ph-genres { margin: 0; overflow: hidden; color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
-  /* The Play row and the labelled icon row (LabelledActions.css) set their own spacing. */
-  .td-ph-acts { display: grid; justify-items: stretch; }
-  .td-ph-lede { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--meta); font: inherit; font-size: var(--fs-sm); line-height: 1.45; text-align: left; cursor: pointer; }
-  .td-ph-lede span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
-  .td-ph-lede[data-open] span { display: block; }
-  .td-ph-lede:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 4px; border-radius: var(--radius-item); }
-  /* The loading header (PhoneTitleSkeleton): bars at the size of what they stand for. */
-  .td-sk-ph-title { height: 28px; border-radius: var(--radius-item); }
-  .td-sk-ph-small { height: 10px; }
-  .td-sk-ph-play { display: block; flex: 1; height: var(--phone-action); border-radius: var(--radius-control); }
-  .td-sk-ph-disc { width: var(--phone-action); height: var(--phone-action); border-radius: 50%; }
-  .td-sk-ph-lede { display: grid; gap: 9px; padding-top: 4px; }
-
-  /* The season chips: small pills in one row that scrolls sideways, right above the episodes. Not sticky. */
-  .td--phone .td-lhead { flex-direction: column; align-items: stretch; gap: 6px; margin-bottom: 4px; }
-  /* Block padding keeps the chosen chip and the focus ring clear of the scroller's clipping edges. */
-  .td--phone .td-chips { flex: none; gap: 6px; margin: -6px calc(-1 * var(--gap)) 0; padding: 6px var(--gap) 8px; }
-  .td--phone .td-chip { height: 32px; padding: 0 14px; font-size: var(--fs-sm); }
-  .td--phone .td-count { font-size: var(--fs-xs); }
-  /* One row: the box that marks all (the table only) and the count at the start, the view switch at the end. The box
-     lines up with the boxes of the rows. */
-  .td--phone .td-lhead-end { gap: 12px; }
-  .td--phone .td-all[data-open] { margin-left: 14px; }
-  .td--phone .td-lhead-end > .kow-segmented { margin-left: auto; }
-  /* The episodes are part of the page: no inner scroller, no faded edges. */
-  .td--phone .td-scroll { max-height: none; padding: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
-  .td--phone .td-sec h2 { margin-left: 0; }
-  .td--phone .td-sec .hm-row { padding-left: var(--gap); scroll-padding-left: var(--gap); }
+/* The header: the backdrop across the top (about half the screen, under the top bar), blending into the ground, with
+   the clear art centred near its foot; then the centred facts, genres and actions, then the overview. The backdrop
+   lags and dims on scroll (--bd-y, --bd-o from phone/backdropScroll.ts), as Home's hero does. */
+.td-ph { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: calc(-1 * (var(--phone-bar-h) + env(safe-area-inset-top, 0px) + 8px)) calc(-1 * var(--gap)) 20px; }
+.td-ph-top { position: relative; display: grid; align-items: end; justify-items: center; height: 48svh; min-height: 300px; overflow: clip; }
+.td-ph-art { position: absolute; inset: 0; overflow: clip; }
+.td-ph-back { position: absolute; inset: 0; background-size: cover !important; background-position: center top !important; transform: translate3d(0, var(--bd-y, 0px), 0); opacity: var(--bd-o, 1); }
+/* Run by the browser in step with the scroll where it can (phone/backdropScroll.css); the script is the fallback. */
+.td-ph-back { --bd-h: max(300px, 48svh); }
+@supports (animation-timeline: scroll()) {
+  .td-ph-back { will-change: transform, opacity; animation: bd-lag linear both, bd-dim linear both; animation-timeline: scroll(nearest), scroll(nearest); animation-range: 0 var(--bd-h), 0 calc(var(--bd-h) / 2); }
 }
+.td-ph-shade { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--ground) 50%, transparent) 0%, transparent 22%, transparent 45%, color-mix(in srgb, var(--ground) 60%, transparent) 72%, var(--ground) 100%); }
+/* The opening card's poster while the backdrop loads: soft and dimmed (it is small, and only a stand-in), over-sized so
+   the blur has no light edge, then it fades into the backdrop. */
+.td-ph-peek { position: absolute; inset: -24px; filter: blur(14px) brightness(0.8); transition: opacity var(--dur-slow) var(--ease-soft); }
+.td-ph-peek > .td-ph-back { background-size: cover !important; background-position: center 20% !important; }
+.td-ph-peek[data-gone] { opacity: 0; }
+.td-ph-title { --hero-title-lines: 3; position: relative; display: grid; place-items: end center; width: min(70vw, 440px); max-height: 90px; margin: 0 0 8px; overflow: hidden; font-size: var(--fs-title); line-height: 1.1; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+.td-ph-title img { display: block; max-width: 100%; max-height: 90px; object-fit: contain; }
+.td-ph-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0 var(--gap); text-align: center; }
+.td-ph-facts { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.td-ph-genres { margin: 0; overflow: hidden; color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
+/* The Play row and the labelled icon row (LabelledActions.css) set their own spacing. */
+.td-ph-acts { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+.td-ph-lede { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--meta); font: inherit; font-size: var(--fs-sm); line-height: 1.45; text-align: left; cursor: pointer; }
+.td-ph-lede span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.td-ph-lede[data-open] span { display: block; }
+.td-ph-lede:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 4px; border-radius: var(--radius-item); }
+/* The loading header (PhoneTitleSkeleton): bars at the size of what they stand for. */
+.td-sk-ph-title { height: 28px; border-radius: var(--radius-item); }
+.td-sk-ph-small { height: 10px; }
+.td-sk-ph-play { display: block; flex: 1; height: var(--phone-action); border-radius: var(--radius-control); }
+.td-sk-ph-disc { width: var(--phone-action); height: var(--phone-action); border-radius: 50%; }
+.td-sk-ph-lede { display: grid; gap: 9px; padding-top: 4px; }
+
+/* The season chips: small pills in one row that scrolls sideways, right above the episodes. Not sticky. */
+.td--phone .td-lhead { flex-direction: column; align-items: stretch; gap: 6px; margin-bottom: 4px; }
+/* Block padding keeps the chosen chip and the focus ring clear of the scroller's clipping edges. */
+.td--phone .td-chips { flex: none; gap: 6px; margin: -6px calc(-1 * var(--gap)) 0; padding: 6px var(--gap) 8px; }
+.td--phone .td-chip { height: 32px; padding: 0 14px; font-size: var(--fs-sm); }
+.td--phone .td-count { font-size: var(--fs-xs); }
+/* One row: the box that marks all (the table only) and the count at the start, the view switch at the end. The box
+   lines up with the boxes of the rows. */
+.td--phone .td-lhead-end { gap: 12px; }
+.td--phone .td-all[data-open] { margin-left: 14px; }
+.td--phone .td-lhead-end > .kow-segmented { margin-left: auto; }
+/* The episodes are part of the page: no inner scroller, no faded edges. */
+.td--phone .td-scroll { max-height: none; padding: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.td--phone .td-sec h2 { margin-left: 0; }
+.td--phone .td-sec .hm-row { padding-left: var(--gap); scroll-padding-left: var(--gap); }
 
 /* The episode sheet (EpisodeSheet, a bottom Drawer). */
 .td-sheet { --ef-bleed: var(--gap); }
@@ -668,7 +668,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
    into the sheet, and the season and episode, the title and the facts sit over its faded foot, as on the title page. */
 .td-sheet.drawer-float .drawer-body { padding: 0 var(--gap) calc(20px + env(safe-area-inset-bottom, 0px)); }
 .td-sheet-hero { position: relative; display: grid; margin: 0 calc(-1 * var(--gap)) 14px; }
-.td-sheet-still { grid-area: 1 / 1; aspect-ratio: 16 / 10; background-size: cover !important; background-position: center !important; -webkit-mask-image: linear-gradient(180deg, #000 0, #000 45%, rgba(0, 0, 0, 0.55) 72%, transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 45%, rgba(0, 0, 0, 0.55) 72%, transparent 100%); }
+.td-sheet-still { grid-area: 1 / 1; aspect-ratio: 16 / 10; max-height: 60svh; width: 100%; background-size: cover !important; background-position: center !important; -webkit-mask-image: linear-gradient(180deg, #000 0, #000 45%, rgba(0, 0, 0, 0.55) 72%, transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 45%, rgba(0, 0, 0, 0.55) 72%, transparent 100%); }
 .td-sheet-copy { position: relative; display: grid; gap: 2px; margin-top: -72px; padding: 0 var(--gap); text-shadow: 0 1px 12px var(--scrim); }
 .td-sheet-place { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; }
 .td-sheet-title { display: -webkit-box; margin: 0; overflow: hidden; font-size: var(--fs-lg); line-height: 1.25; font-weight: 600; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
@@ -872,4 +872,22 @@ td.td-tc-lead .kow-check { opacity: 0; transition: opacity var(--dur-fast) var(-
   .td-tr.is-marked + .td-tr.is-marked { border-top-left-radius: 0; border-top-right-radius: 0; }
   .td-tr.is-marked:has(+ .td-tr.is-marked) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   html[data-phone-tabs] .td-bar { bottom: calc(var(--phone-tabs-h) + env(safe-area-inset-bottom, 0px) + 12px); }
+}
+
+/* ---- a short window (as on Home, HomePage.css): the name and Play show without a scroll. ---- */
+@media (max-height: 500px) {
+  .td:not(.td--sheet):not(.td--phone) .hero { min-height: calc(100vh - var(--bar-h) - 4 * var(--gap)); }
+  /* The top padding keeps the name below Back. */
+  .td:not(.td--sheet):not(.td--phone) .hero-copy { min-height: 0; padding-block: calc(var(--control-height) + 2 * var(--gap)) var(--gap); }
+  .td:not(.td--sheet):not(.td--phone) .hero-copy h1 { height: 72px; }
+  .td:not(.td--sheet):not(.td--phone) .hero-copy h1 .hero-logo { height: 68px; }
+  .td:not(.td--sheet):not(.td--phone) :is(.td-tagline, .td-lede, .td-specs) { display: none; }
+  /* The `?` button (and a testers' build's bug button) is fixed in the bottom right corner, where the action row now
+     ends: the row stops short of it. */
+  html:has(.kb-help) .td:not(.td--sheet):not(.td--phone) .hero-actions { margin-right: 24px; }
+  html:has(.kb-help ~ .bug-btn) .td:not(.td--sheet):not(.td--phone) .hero-actions { margin-right: 76px; }
+  /* A phone and the title sheet: the picture gives up height to the actions under it. */
+  .td--phone .td-ph-top { height: 44svh; min-height: 0; }
+  .td--phone .td-ph-back { --bd-h: 44svh; }
+  .td--phone .td-ph-title, .td--phone .td-ph-title img { max-height: 64px; }
 }

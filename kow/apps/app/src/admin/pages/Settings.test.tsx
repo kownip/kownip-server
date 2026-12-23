@@ -128,6 +128,28 @@ const probe = {
   ],
 }
 
+test('the report says why each GPU cannot be used', async () => {
+  hwMount({ enabled: true, active: '', backends: [
+    { name: 'gpu', device: '/dev/dri/renderD129', usable: false, reason: 'no_backend', detail: 'no backend is for GPU vendor 0x1af4', experimental: false, codecs: [], speed: 0, first_segment: 0 },
+    { name: 'vaapi', device: '/dev/dri/renderD128', usable: false, reason: 'permission_denied', experimental: false, codecs: [], speed: 0, first_segment: 0 },
+    probe.backends[3],
+  ] })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
+  const report = await screen.findByRole('list', { name: 'Encoders tried' })
+  const rows = within(report).getAllByRole('listitem').map((r) => r.textContent)
+  expect(rows[0]).toBe('GPU/dev/dri/renderD129kownip has no encoder for this GPUno backend is for GPU vendor 0x1af4')
+  expect(rows[1]).toBe('vaapi/dev/dri/renderD128no permission to use the device')
+})
+
+test('two GPUs with one backend are listed apart, and the first is in use', async () => {
+  const gpu = (device: string) => ({ ...probe.backends[1], device })
+  hwMount({ enabled: true, active: 'vaapi', backends: [gpu('/dev/dri/renderD128'), gpu('/dev/dri/renderD129'), probe.backends[3]] })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
+  const rows = within(await screen.findByRole('list', { name: 'Encoders tried' })).getAllByRole('listitem')
+  expect(rows.map((r) => !!within(r).queryByText('In use'))).toEqual([true, false, false])
+  expect(screen.getByText(/One hardware encoder is usable on this machine: vaapi/)).toBeTruthy()
+})
+
 test('switching it off saves none', async () => {
   const patched: unknown[] = []
   mount((url, init) => {
@@ -230,4 +252,11 @@ test('Settings has the Diagnostics and API tabs, which show without settings of 
 test.each([['/developer', 'API'], ['/developer?area=diagnostics', 'Diagnostics']])('an old link to %s opens the %s tab of Settings', async (path, tab) => {
   mount((url) => (url.includes('/logs/status') ? json({ debug_until: null }) : json({ items })), path)
   expect(await screen.findByRole('tab', { name: tab, selected: true })).toBeTruthy()
+})
+
+test('the count of the settings that can change here is of the tab on screen', async () => {
+  localStorage.setItem('kow.settings.advanced', '1')
+  mount(() => json({ items }), '/settings')
+  // The General tab has these two, both set outside the portal. The page has more settings on its other tabs.
+  expect(await screen.findByText(/^0 of 2 settings can be changed here\./)).toBeInTheDocument()
 })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ConfirmDialog } from '@kow/shared'
+import { opensPage } from '../shell/layerHistory'
+import { ConfirmDialog } from './ConfirmDialog'
 
 const pathOf = (hash: string) => (hash.replace(/^#/, '') || '/').split('?')[0]
 
@@ -30,14 +31,15 @@ export function LeaveGuard({ what, onDiscard }: {
     const { navigation } = window
     const onNavigate = (event: NavigateEvent) => {
       const { destination, navigationType } = event
-      if (leaving.current || !event.cancelable || !destination.sameDocument) return
+      if (leaving.current || event.defaultPrevented || !event.cancelable || !destination.sameDocument) return
       const to = new URL(destination.url).hash
       if (pathOf(to) === pathOf(window.location.hash)) return // another query on this page keeps the changes
       event.preventDefault()
       const { key } = destination
+      const replace = navigationType === 'replace' && !opensPage()
       setGo(() => () => {
         if (navigationType === 'traverse') navigation.traverseTo(key)
-        else void navigate(to.slice(1) || '/', { replace: navigationType === 'replace' })
+        else void navigate(to.slice(1) || '/', { replace })
       })
     }
     navigation.addEventListener('navigate', onNavigate)

@@ -170,3 +170,19 @@ fn stop_ends_the_callers_session() {
     let later = t0().add(secs(TEST_DROP + 1));
     assert!(registry.stop(&second, "local", later).is_some(), "dropped");
 }
+
+#[test]
+fn only_a_session_that_re_encodes_the_video_counts_as_a_transcode() {
+    let registry = new_registry();
+    for play_method in ["direct_play", "direct_stream", "transcode"] {
+        let session = Session {
+            // An audio-only conversion has this mode too.
+            mode: "transcode".to_string(),
+            play_method: play_method.to_string(),
+            expires_at: t0().add(secs(3600)),
+            ..Session::default()
+        };
+        registry.start(session, t0());
+    }
+    assert_eq!(registry.counts(t0()), (3, 1));
+}

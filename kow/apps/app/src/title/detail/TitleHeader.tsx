@@ -9,10 +9,9 @@ import { ChromeProvider } from '../../home/chrome'
 import { tokensChrome } from '../../home/TokensChrome'
 import { useRoomPlay } from '../../watch-party/roomPlay'
 import { TITLE_ART, arrivedByCard, closeTitle, titlePeek } from '../transition'
-import { useInTitleSheet } from '../TitleSheet'
+import { useInTitleSheet, useTitlePhone } from '../TitleSheet'
 import { loadSeriesProgress } from '../../queries/titleCalls'
 import { moreTitlesQuery } from '../../queries/titles'
-import { usePhoneLayout } from '../../phone/PhoneChrome'
 import { useBackdropScroll } from '../../phone/backdropScroll'
 import { type Movie, type Series, airDate, art, hue, language, minutes } from './model'
 import { useListedSeasons } from './hooks'
@@ -45,7 +44,7 @@ export function MoreTitles({ libraryId, selfId, library }: { libraryId: string; 
   const toast = useToast()
   const showError = useErrorToast()
   const more = useQuery(moreTitlesQuery(libraryId))
-  const width = cardCssWidth('medium', false, usePhoneLayout(), useWindowCardScale())
+  const width = cardCssWidth('medium', false, useTitlePhone(), useWindowCardScale())
   const items = (more.data ?? []).filter((t) => t.id !== selfId).slice(0, 20)
   if (!items.length) return null
   return (
@@ -311,7 +310,7 @@ function PhoneTitleSkeleton({ id }: { id: string }) {
     so opening a title fills in rather than flashing a different page first. */
 export function TitleLoading({ id = '', collapsed }: { id?: string; collapsed: boolean }) {
   const navigate = useNavigate()
-  const phone = usePhoneLayout()
+  const phone = useTitlePhone()
   const inSheet = useInTitleSheet()
   const peekPoster = titlePeek(id)?.poster
   if (phone) return (

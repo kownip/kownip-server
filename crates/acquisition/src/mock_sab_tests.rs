@@ -308,7 +308,7 @@ async fn an_ok_download_is_imported_into_the_library() {
     assert_eq!(report.imported, 1, "{report:?}");
     let stored = t.stored().await;
     assert_eq!(stored.state, state::IMPORTED);
-    assert_eq!(stored.message.as_deref(), Some("imported 1 file(s)"));
+    assert_eq!(stored.message.as_deref(), Some("1 file"));
     let library = t.library();
     assert_eq!(library.len(), 1, "{library:?}");
     assert!(

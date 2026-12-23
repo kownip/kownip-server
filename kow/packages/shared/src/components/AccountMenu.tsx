@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../api/auth'
+import { useAcquisition } from '../api/passkeys'
 import { ChevronIcon } from '../icons'
 import { ACCOUNT_ITEMS, useSignOut } from './accountItems'
 import { Avatar } from './Avatar'
 import { Menu, type MenuEntry } from './Menu'
 
 /** The header's account button and its menu, the same in the app and the system portal: every page of the app
-    (Search, Browse, Preferences), then System, then Sign out. `navigate` takes an app path; each side
+    (Search, Browse, My requests while the server has acquisition, Preferences), then System, then Sign out. `navigate` takes an app path; each side
     says where System goes (its own routing), and leaving `onSettings` out hides System from someone who cannot
     manage the server. */
 export function AccountMenu({ navigate, onSettings, keyboardNavigation }: { navigate: (to: string) => void; onSettings?: () => void; keyboardNavigation?: boolean }) {
   const { state } = useAuth()
   const leave = useSignOut()
+  const acquisition = useAcquisition()
   const [navigationHint, setNavigationHint] = useState<boolean | undefined>(undefined)
   useEffect(() => {
     const onHint = (event: Event) => setNavigationHint((event as CustomEvent<boolean>).detail)
@@ -25,6 +27,7 @@ export function AccountMenu({ navigate, onSettings, keyboardNavigation }: { navi
   const items: MenuEntry[] = [
     ...([ACCOUNT_ITEMS.search, ACCOUNT_ITEMS.browse] as const).map((item) => ({ label: item.label, icon: item.icon, shortcut: item === ACCOUNT_ITEMS.browse ? 'L' : undefined, onSelect: () => navigate(item.to) })),
     'separator',
+    ...(acquisition ? [{ label: ACCOUNT_ITEMS.requests.label, icon: ACCOUNT_ITEMS.requests.icon, onSelect: () => navigate(ACCOUNT_ITEMS.requests.to) }] : []),
     { label: ACCOUNT_ITEMS.preferences.label, icon: ACCOUNT_ITEMS.preferences.icon, shortcut: ',', onSelect: () => navigate(ACCOUNT_ITEMS.preferences.to) },
     ...(onSettings ? ['separator' as const, { ...ACCOUNT_ITEMS.settings, shortcut: '.', onSelect: onSettings }] : []),
     'separator',

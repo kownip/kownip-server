@@ -10,13 +10,15 @@ import { TitleDialog } from '../title/TitleDialog'
 import { TagField } from '../title/TagField'
 import { AVAILABILITY, NEW_SEASONS, Row, SERIES_TYPES } from '../title/EditTitleDialog'
 import { normalizeTag, refusedField, tagProblem } from '../title/titleAdmin'
-import { MONITORS, draftFrom, folderProblem, isRequestExists, knownServers, libraryProfile, librarySeasons, moreSummary, requestBody, requestRefusal, seasonName, seasonsForLibrary, useCreateRequest, useRequestInFlight, type RequestDraft } from './requests'
-import { requestOptionsQuery, type RequestOptions, type TitleRequestCreated } from '../queries/requests'
+import { MONITORS, draftFrom, folderProblem, isRequestExists, knownServers, libraryProfile, librarySeasons, moreSummary, requestBody, requestRefusal, seasonName, seasonsForLibrary, takenIn, useCreateRequest, useNoLibraryReason, useRequestInFlight, type RequestDraft, type Taken } from './requests'
+import { myRequestsQuery, requestOptionsQuery, type RequestOptions, type TitleRequestCreated } from '../queries/requests'
 import './RequestDialog.css'
 
 const choose = <T extends string>(options: Array<{ value: T; label: string }>, value: T, set: (v: T) => void) =>
   options.map((o) => ({ label: o.label, checked: o.value === value, onSelect: () => set(o.value) }))
 const labelOf = <T extends string>(options: Array<{ value: T; label: string }>, value: T) => options.find((o) => o.value === value)?.label ?? value
+
+const REQUEST_NEW_SEASONS: Array<{ value: 'auto' | 'all' | 'none'; label: string }> = [{ value: 'auto', label: 'Automatic' }, ...NEW_SEASONS]
 
 const PROTOCOL: Record<string, string> = { usenet: 'Usenet', torrent: 'Torrent' }
 
@@ -48,6 +50,7 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
   const [draft, setDraft] = useState<RequestDraft | null>(null)
   const [tagText, setTagText] = useState('')
   const o = options.data
+  const noLibrary = useNoLibraryReason(o)
   const form = draft ?? (o ? draftFrom(o) : null)
   const set: SetDraft = (change) => {
     if (!form) return
@@ -60,9 +63,15 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
   const tagError = pendingTag ? tagProblem(pendingTag) : null
   const folderError = form ? folderProblem(form.folder) : null
   const series = o?.kind === 'series'
-  const noSeasons = !!(o && series && form && librarySeasons(o, form.library_id).length > 0 && form.seasons.length === 0)
+  const requests = useQuery(myRequestsQuery()).data
+  const taken = o && form ? takenIn(requests, metadataId, form.library_id, !!series, librarySeasons(o, form.library_id)) : null
 
-  const final = form && pendingTag && !tagError && !form.tags.includes(pendingTag) ? { ...form, tags: [...form.tags, pendingTag].toSorted() } : form
+  const tagged = form && pendingTag && !tagError && !form.tags.includes(pendingTag) ? { ...form, tags: [...form.tags, pendingTag].toSorted() } : form
+  // A season that is asked for or here already is not asked for.
+  const final = tagged && taken ? { ...tagged, seasons: tagged.seasons.filter((n) => !taken.requested.has(n) && !taken.complete.has(n)) } : tagged
+  // The specials of a series can still be picked when nothing else is left.
+  const nothingLeft = !!taken?.all && !(series && final && final.seasons.length > 0)
+  const noSeasons = !nothingLeft && !!(o && series && final && librarySeasons(o, final.library_id).length > 0 && final.seasons.length === 0)
 
   const more = view.name === 'more'
   const showMore = () => setView({ name: 'more', motion: 'forward' })
@@ -112,22 +121,26 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
   const footer = more ? <button type="button" className="btn primary" onClick={showMain}>Done</button> : (
     <>
       {refusal && !refusal.field && <p className="tdf-error drawer-foot-start" role="alert">{refusal.text}</p>}
-      <button type="button" className="btn" onClick={onClose}>Cancel</button>
-      <button type="button" className="btn primary" disabled={!o || sending || noSeasons || !!folderError || !form?.library_id} onClick={() => void send()}>
-        {create.isPending ? 'Requesting…' : noSeasons ? 'Select seasons' : 'Request'}
-      </button>
+      <button type="button" className="btn" onClick={onClose}>{noLibrary ? 'Close' : 'Cancel'}</button>
+      {!noLibrary && (
+        <button type="button" className="btn primary" disabled={!o || sending || nothingLeft || noSeasons || !!folderError || !form?.library_id} onClick={() => void send()}>
+          {create.isPending ? 'Requesting…' : noSeasons ? 'Select seasons' : 'Request'}
+        </button>
+      )}
     </>
   )
 
   let content
   if (options.isError) content = <p className="tdf-note" role="alert">{requestRefusal(options.error)}</p>
   else if (!o || !form || !final) content = <p className="tdf-note">Loading…</p>
+  // No choice in the form can work without a library, so the reason stands in its place.
+  else if (noLibrary) content = <p className="tdf-note" role="alert">{noLibrary}</p>
   else {
     content = (
       <div key={view.name} className="tdf rqd-view" data-motion={view.motion}>
         {more
           ? <MoreOptions o={o} form={form} set={set} refusal={refusal} folderError={folderError} />
-          : <MainChoices o={o} form={form} set={set} tagText={tagText} setTagText={setTagText} refusal={refusal}
+          : <MainChoices o={o} form={form} set={set} taken={taken} nothingLeft={nothingLeft} tagText={tagText} setTagText={setTagText} refusal={refusal}
             summary={moreSummary(o, final)} folderError={folderError} onMore={showMore} moreButton={moreButton} />}
       </div>
     )
@@ -144,10 +157,14 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
   )
 }
 
-function MainChoices({ o, form, set, tagText, setTagText, refusal, summary, folderError, onMore, moreButton }: {
+function MainChoices({ o, form, set, taken, nothingLeft, tagText, setTagText, refusal, summary, folderError, onMore, moreButton }: {
   o: RequestOptions
   form: RequestDraft
   set: SetDraft
+  /** What cannot be asked for in the picked library. */
+  taken: Taken | null
+  /** Nothing is left to ask for in the picked library. */
+  nothingLeft: boolean
   tagText: string
   setTagText: (text: string) => void
   refusal: Refusal | null
@@ -164,7 +181,7 @@ function MainChoices({ o, form, set, tagText, setTagText, refusal, summary, fold
 
   return (
     <>
-      {o.kind === 'series' && <SeasonPicker o={o} form={form} set={set} />}
+      {o.kind === 'series' && <SeasonPicker o={o} form={form} set={set} taken={taken} />}
       <div className="rqd-grid">
         {o.advanced && (
           <Row label="Quality profile">
@@ -172,8 +189,8 @@ function MainChoices({ o, form, set, tagText, setTagText, refusal, summary, fold
               items={o.profiles.map((p) => ({ label: p.name, checked: p.id === profileId, onSelect: () => set({ profile_id: p.id }) }))} />
           </Row>
         )}
-        <Row label="Library" hint={o.libraries.length === 0 ? 'No library can hold this title.' : undefined}>
-          <Select field name="Library" value={library?.name ?? (o.libraries.length > 0 ? 'Pick a library' : 'None')}
+        <Row label="Library" hint={nothingLeft ? 'Nothing is left to request in this library.' : undefined}>
+          <Select field name="Library" value={library?.name ?? 'Pick a library'}
             items={o.libraries.map((l) => ({ label: l.name, checked: l.id === form.library_id, onSelect: () => set({ library_id: l.id, profile_id: null, seasons: seasonsForLibrary(o, form, l.id) }) }))} />
         </Row>
       </div>
@@ -194,12 +211,13 @@ function MainChoices({ o, form, set, tagText, setTagText, refusal, summary, fold
   )
 }
 
-function SeasonPicker({ o, form, set }: { o: RequestOptions; form: RequestDraft; set: SetDraft }) {
+function SeasonPicker({ o, form, set, taken }: { o: RequestOptions; form: RequestDraft; set: SetDraft; taken: Taken | null }) {
   const uid = useId()
   const seasons = librarySeasons(o, form.library_id)
-  const numbers = seasons.map((s) => s.number)
+  const mark = (n: number) => (taken?.requested.has(n) ? 'Requested' : taken?.complete.has(n) ? 'In library' : null)
+  const numbers = seasons.map((s) => s.number).filter((n) => !mark(n))
   const picked = new Set(form.seasons)
-  const all = numbers.every((n) => picked.has(n))
+  const all = numbers.length > 0 && numbers.every((n) => picked.has(n))
   const toggle = (n: number, on: boolean) => set({ seasons: on ? [...form.seasons, n] : form.seasons.filter((s) => s !== n) })
 
   return (
@@ -210,8 +228,8 @@ function SeasonPicker({ o, form, set }: { o: RequestOptions; form: RequestDraft;
       ) : (
         <div className="rqd-season-table" data-material="well">
           <label className="rqd-season-row is-head" htmlFor={`${uid}-all`}>
-            <Checkbox id={`${uid}-all`} aria-label="All seasons" checked={all} indeterminate={form.seasons.length > 0 && !all}
-              onChange={(e) => set({ seasons: e.currentTarget.checked ? numbers : [] })} />
+            <Checkbox id={`${uid}-all`} aria-label="All seasons" checked={all} indeterminate={numbers.some((n) => picked.has(n)) && !all}
+              disabled={numbers.length === 0} onChange={(e) => set({ seasons: e.currentTarget.checked ? numbers : [] })} />
             <span>Season</span>
             <span>Episodes</span>
             <span>Year</span>
@@ -221,8 +239,8 @@ function SeasonPicker({ o, form, set }: { o: RequestOptions; form: RequestDraft;
               <li key={s.number}>
                 <label className="rqd-season-row">
                   <Checkbox aria-label={seasonName({ number: s.number })} aria-describedby={`${uid}-${s.number}-count ${uid}-${s.number}-year`}
-                    checked={picked.has(s.number)} onChange={(e) => toggle(s.number, e.currentTarget.checked)} />
-                  <span className="rqd-season-name">{seasonName(s)}</span>
+                    checked={picked.has(s.number) && !mark(s.number)} disabled={!!mark(s.number)} onChange={(e) => toggle(s.number, e.currentTarget.checked)} />
+                  <span className="rqd-season-name">{seasonName(s)}{mark(s.number) && <span className="rqd-season-asked">{mark(s.number)}</span>}</span>
                   <span id={`${uid}-${s.number}-count`}>{s.episode_count}<span className="sr">{s.episode_count === 1 ? ' episode' : ' episodes'}</span></span>
                   <span id={`${uid}-${s.number}-year`}>{s.air_date?.slice(0, 4)}</span>
                 </label>
@@ -265,9 +283,9 @@ function MoreOptions({ o, form, set, refusal, folderError }: {
           <Row label="Monitor" hint="The episodes of the selected seasons that kownip monitors.">
             <Select field name="Monitor" value={labelOf(MONITORS, form.monitor)} items={choose(MONITORS, form.monitor, (monitor) => set({ monitor }))} />
           </Row>
-          <Row label="Monitor new seasons" hint="Whether a season that is added later is monitored.">
-            <Select field name="Monitor new seasons" value={labelOf(NEW_SEASONS, form.monitor_new_seasons)}
-              items={choose(NEW_SEASONS, form.monitor_new_seasons, (monitor_new_seasons) => set({ monitor_new_seasons }))} />
+          <Row label="Monitor new seasons" hint="Seasons that are not listed yet. Automatic: on when you request every season. A series in your library keeps its setting.">
+            <Select field name="Monitor new seasons" value={labelOf(REQUEST_NEW_SEASONS, form.monitor_new_seasons ?? 'auto')}
+              items={choose(REQUEST_NEW_SEASONS, form.monitor_new_seasons ?? 'auto', (value) => set({ monitor_new_seasons: value === 'auto' ? null : value }))} />
           </Row>
           <Row label="Series type" hint="How episodes are numbered in release names.">
             <Select field name="Series type" value={labelOf(SERIES_TYPES, form.series_type)} items={choose(SERIES_TYPES, form.series_type, (series_type) => set({ series_type }))} />

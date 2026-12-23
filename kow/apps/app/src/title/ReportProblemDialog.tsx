@@ -4,7 +4,7 @@ import { useId, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ApiError, ChoiceList, ConfirmDialog, NOTE_MAX, WhatIsSent, describeError, issueKeys, issueSummaryKeys, issuesKeys, recentFailures,
-  sendIssue, useAuth, useToast, waitText, type Choice,
+  sendIssue, useAuth, useToast, useUnsaved, waitText, type Choice,
 } from '@kow/shared'
 
 export type ReportKind = 'movie' | 'series' | 'episode'
@@ -47,6 +47,7 @@ export function ReportProblemDialog({ kind, id, name, onClose }: { kind: ReportK
   const [failure, setFailure] = useState<string | null>(null)
   const noteId = useId()
   const picked = choices.find((c) => c.value === problem)
+  const { leave, question } = useUnsaved(note.trim() !== '' && !pending)
   // "Something else" says nothing on its own: it needs a note.
   const ready = !!picked && (problem !== 'other' || note.trim() !== '')
 
@@ -81,7 +82,7 @@ export function ReportProblemDialog({ kind, id, name, onClose }: { kind: ReportK
       pending={pending}
       pendingLabel={admin ? 'Saving…' : 'Sending…'}
       onConfirm={send}
-      onCancel={onClose}
+      onCancel={() => leave(onClose)}
     >
       <div className="error-form">
         <p>
@@ -111,6 +112,7 @@ export function ReportProblemDialog({ kind, id, name, onClose }: { kind: ReportK
         </WhatIsSent>
       </div>
       {failure && <p className="confirm-error" role="alert">{failure}</p>}
+      {question}
     </ConfirmDialog>
   )
 }

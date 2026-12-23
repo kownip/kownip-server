@@ -171,10 +171,9 @@ interface JobsTableProps extends ColumnContext {
   pagerExtra?: ReactNode
   page: number
   onPageChange: (page: number) => void
-  onPagesChange: (pages: number) => void
 }
 
-export function JobsTable({ rows, prefs, loading = false, onRowSelect, onRowLongPress, selecting, onOrderChange, pageSize, pagerExtra, page, onPageChange, onPagesChange, ...context }: JobsTableProps) {
+export function JobsTable({ rows, prefs, loading = false, onRowSelect, onRowLongPress, selecting, onOrderChange, pageSize, pagerExtra, page, onPageChange, ...context }: JobsTableProps) {
   return (
     <DataTable
       className="live-table dt-flat jobs-table"
@@ -196,7 +195,6 @@ export function JobsTable({ rows, prefs, loading = false, onRowSelect, onRowLong
       pagerExtra={pagerExtra}
       page={page}
       onPageChange={onPageChange}
-      onPagesChange={onPagesChange}
     />
   )
 }

@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { ChoiceList, ConfirmDialog, Drawer, unreachableText } from '@kow/shared'
+import { ChoiceList, ConfirmDialog, Drawer, unreachableText, DrawerCancel } from '@kow/shared'
 import { useDeleteProvider, useSaveProvider, useTestProvider, type SignInProvider } from '../api/queries/signInProviders'
 import { Link } from '../router'
 import {
@@ -82,7 +82,7 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
   const notice = result
     ? <FormNotice tone={result.ok ? 'positive' : 'negative'}>{result.text}</FormNotice>
     : refusal && !refusal.field
-      ? <FormNotice tone="negative">{refusal.text}{refusal.publicUrl && <> <Link to={PUBLIC_URL_LINK} onClick={onClose}>Open the public URL setting</Link>.</>}</FormNotice>
+      ? <FormNotice tone="negative">{refusal.text}{refusal.publicUrl && <> <Link to={PUBLIC_URL_LINK}>Open the public URL setting</Link>.</>}</FormNotice>
       : null
 
   const footer = (
@@ -90,7 +90,7 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
       {notice}
       {provider && <button className="btn danger drawer-foot-start" type="button" onClick={() => setDeleting('ask')}>Delete</button>}
       {provider && <button className="btn" type="button" onClick={runTest} disabled={test.isPending}>{test.isPending ? 'Testing…' : 'Test connection'}</button>}
-      <button className="btn" type="button" onClick={onClose}>{provider && !dirty ? 'Close' : 'Cancel'}</button>
+      <DrawerCancel>{provider && !dirty ? 'Close' : 'Cancel'}</DrawerCancel>
       <button className="btn primary" type="submit" form={formId} disabled={save.isPending || (!!provider && !dirty)}>{save.isPending ? 'Saving…' : 'Save'}</button>
     </>
   )
@@ -100,6 +100,7 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
       title={title}
       description="People sign in to kownip with their account at this provider: Pocket ID, Authelia, Authentik or any OpenID Connect server."
       onClose={onClose}
+      unsaved={dirty && !save.isPending && !remove.isPending}
       variant="modal"
       className="signin-provider-modal"
       footer={footer}
@@ -129,7 +130,7 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
                 </span>
               ) : provider ? (
                 <span className="signin-redirect-none">
-                  The redirect URI shows when the public URL is set. <Link to={PUBLIC_URL_LINK} onClick={onClose}>Set the public URL</Link>.
+                  The redirect URI shows when the public URL is set. <Link to={PUBLIC_URL_LINK}>Set the public URL</Link>.
                 </span>
               ) : (
                 <span className="signin-redirect-none">Shows after you save the provider.</span>

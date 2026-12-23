@@ -25,6 +25,7 @@ export function PersonSheet({ userId, filters, all, historyTo, onClose }: {
   const name = query.data?.user.name ?? 'Person'
   return (
     <Drawer
+      addressed
       variant={phone ? 'bottom' : 'side'}
       title={name}
       description={query.data ? `Person · ${rangeText(query.data.range)}` : 'Person · Loading their figures'}
@@ -43,7 +44,7 @@ export function PersonSheet({ userId, filters, all, historyTo, onClose }: {
                 <Tile label="Plays" value={count(summary.plays)} note={`${plural(summary.sessions, 'session', 'sessions')} · ${plural(summary.titles, 'title', 'titles')}`} />
                 <Tile label="Watch time" value={formatDuration(summary.watch_ms)} />
                 <Tile label="Finished" value={formatShare(summary.completed_pct / 100)} note={`${count(summary.completed)} of ${plural(summary.plays, 'play', 'plays')}`} />
-                <Tile label="Direct play" value={formatShare(summary.direct_pct / 100)} note="Sent as the file is" />
+                <Tile label="Not transcoded" value={formatShare(summary.direct_pct / 100)} note="The video was sent as it is" />
               </Kpis>
               <PlaysOverTime series={series} range={range} all={all} what={user.name} empty={`${user.name} played nothing in this range.`} />
               <Card title="Watched most" about="The movies and shows with the most watch time, top 10.">
@@ -66,7 +67,7 @@ export function PersonSheet({ userId, filters, all, historyTo, onClose }: {
                   items={clients.map((c) => ({
                     key: c.name || CLIENT_UNKNOWN,
                     name: c.name || CLIENT_UNKNOWN,
-                    detail: `${formatShare(c.direct_pct / 100)} direct play`,
+                    detail: `${formatShare(c.direct_pct / 100)} not transcoded`,
                     value: c.sessions,
                     display: plural(c.sessions, 'session', 'sessions'),
                   }))}

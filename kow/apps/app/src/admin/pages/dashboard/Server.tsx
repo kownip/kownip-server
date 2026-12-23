@@ -133,7 +133,7 @@ const LOGS_TO = '/logs?level=error&since=24h'
 
 /** Errors in the log: how many the last 24 hours had, and the newest ones. */
 export function LogErrorsWidget({ size }: { size: WidgetSize }) {
-  const { query } = useLogs(LOG_FILTER, 25)
+  const { query } = useLogs(LOG_FILTER, 1, 25)
   const now = useNow()
   if (size === 'small') {
     return (

@@ -799,6 +799,7 @@ test('closing the wizard while it adds a library still sets the library up, and 
   const dialog = await atOptions({ 'POST /api/v1/libraries': create.wait })
   untick(dialog, DETECT)
   addIt(dialog)
+  await within(dialog).findByRole('button', { name: 'Adding…' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   await act(async () => create.answer(json(lib('n0', 'documentaries'), 201)))
@@ -811,6 +812,7 @@ test('closing the wizard does not hide a setting or a library that failed', asyn
   const dialog = await atOptions({ 'PATCH /api/v1/libraries/n0': patch.wait })
   untick(dialog, METADATA)
   addIt(dialog)
+  await within(dialog).findByRole('button', { name: 'Adding…' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
   await act(async () => patch.answer(refused()))
   expect(await screen.findByText(/^Added documentaries\. Kownip could not turn off the metadata lookup\./)).toBeInTheDocument()
@@ -819,9 +821,21 @@ test('closing the wizard does not hide a setting or a library that failed', asyn
   const create = held()
   const again = await atOptions({ 'POST /api/v1/libraries': create.wait })
   addIt(again)
+  await within(again).findByRole('button', { name: 'Adding…' })
   fireEvent.click(within(again).getByRole('button', { name: 'Close' }))
   await act(async () => create.answer(json({ error: { code: 'library_exists', message: 'x' } }, 409)))
   expect(await screen.findByText('Nothing was added. Another library already uses that folder.')).toBeInTheDocument()
+})
+
+test('the buttons of the wizard stay under its scrolling body, and Cancel asks once a step was made', async () => {
+  const dialog = await atOptions()
+  for (const name of ['Back', 'Cancel', 'Add library']) expect(within(dialog).getByRole('button', { name }).closest('.preview-body')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }))
+  expect(within(dialog).getByRole('button', { name: 'Add library' })).toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 })
 
 test('with the scan box off, an interval schedule says that the first scan still comes', async () => {

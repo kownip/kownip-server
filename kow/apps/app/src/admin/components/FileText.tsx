@@ -1,7 +1,7 @@
 /* The two dialogs of a file as text: one to copy or save it, one to paste or choose it. Rules (RuleTransfer.tsx) and the
    layout of the Dashboard (LayoutTransfer.tsx) use them. */
 import { useId, useRef, type ReactNode } from 'react'
-import { CloneIcon, DownloadIcon, Drawer, UploadIcon, copyText, downloadText } from '@kow/shared'
+import { CloneIcon, DownloadIcon, Drawer, UploadIcon, copyText, downloadText, DrawerCancel } from '@kow/shared'
 import './RuleTransfer.css'
 
 /** A file as text, with Copy and Download. */
@@ -79,12 +79,13 @@ export function ImportText({ title, note, example, text, maxBytes, tooLarge, err
     <Drawer
       title={title}
       onClose={onClose}
+      unsaved={text !== ''}
       variant="modal"
       className="rule-transfer"
       footer={
         <>
           <button className="btn drawer-foot-start" type="button" onClick={() => picker.current?.click()}><UploadIcon /> Choose a file</button>
-          <button className="btn" type="button" onClick={onClose}>Cancel</button>
+          <DrawerCancel />
           <button className="btn primary" type="button" disabled={!text.trim() || reading || blocked} onClick={() => onRead(text)}>{reading ? 'Reading…' : 'Continue'}</button>
         </>
       }

@@ -75,8 +75,12 @@ pub struct Session {
     pub file_id: String,
     /// Whether only a Watch Party room pass covers the file.
     pub via_pass: bool,
-    /// "remux" or "transcode".
+    /// "direct", "remux" or "transcode": how the engine makes the stream. An
+    /// audio-only conversion is a "transcode" here.
     pub mode: String,
+    /// How the stream reaches the player, as the playback history names it
+    /// (`start::delivery`): only a re-encoded video is a transcode.
+    pub play_method: String,
     /// Why the stream transcodes; set for transcodes.
     pub transcode_reason: String,
     /// "hls" or "dash".
@@ -434,7 +438,7 @@ impl Registry {
     }
 
     /// Returns how many sessions are listed at `now` and how many of them
-    /// transcode.
+    /// re-encode the video.
     pub fn counts(&self, now: Timestamp) -> (usize, usize) {
         let mut inner = self.inner.lock().expect("sessions: lock");
         sweep(&mut inner, now, self.is_followed());
@@ -445,7 +449,7 @@ impl Registry {
                 continue;
             }
             active += 1;
-            if session.mode == "transcode" {
+            if session.play_method == crate::start::delivery::PLAY_TRANSCODE {
                 transcodes += 1;
             }
         }

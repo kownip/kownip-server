@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
-import { Checkbox, Drawer, GroupIcon, Menu, MenuIcon, MoreIcon, Select, TextInput, useDebounced, type MenuEntry } from '@kow/shared'
+import { Checkbox, Drawer, GroupIcon, Menu, MenuIcon, MoreIcon, Select, TextInput, useDebounced, type MenuEntry, DrawerCancel, useChanged } from '@kow/shared'
 import type { CustomFormat } from '../api/queries/formats'
 import { type QualityProfile, type SizeLimits, useSaveQualityProfile } from '../api/queries/qualities'
 import { DeleteProfileDialog } from './DeleteProfileDialog'
@@ -49,6 +49,7 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
   const nameId = useId()
   const cutoffId = useId()
   const [draft, setDraft] = useState<Draft>(() => (profile ? fromProfile(profile) : clone ? cloneDraft(clone) : newDraft(qualities)))
+  const changed = useChanged(toInput(draft))
   const [problem, setProblem] = useState<Problem>()
   const [deleting, setDeleting] = useState(false)
   const [grouping, setGrouping] = useState(false)
@@ -230,7 +231,7 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
           Delete
         </button>
       )}
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={save.isPending}>
         {save.isPending ? 'Saving…' : profile ? 'Save' : 'Add profile'}
       </button>
@@ -238,7 +239,7 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
   )
 
   return (
-    <Drawer title={title} description="The qualities kownip accepts, and when it stops looking for a better file." onClose={onClose} variant="modal" footer={footer}>
+    <Drawer title={title} description="The qualities kownip accepts, and when it stops looking for a better file." onClose={onClose} unsaved={changed && !save.isPending} variant="modal" footer={footer}>
       <form id={formId} className="edit-form acq-form mform profile-form" onSubmit={submit} aria-label={title}>
         <div className="acq-cols">
           <div className="acq-col acq-settings">

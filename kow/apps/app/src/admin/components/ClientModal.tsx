@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Drawer, DrawerCancel, ExternalIcon, KownipWordmark, Segmented, SettingsIcon, TrashIcon, usePhoneLayout } from '@kow/shared'
+import { Drawer, DrawerCancel, ExternalIcon, KownipWordmark, Segmented, SettingsIcon, TrashIcon, usePhoneLayout, useChanged } from '@kow/shared'
 import { kindInfo, useTestClient, type ClientKind, type DownloadClient, type DownloadClientInput, type DownloadClientTestResult, type PathMapping } from '../api/queries/downloadClients'
 import { TestNotice, refusalFor, useClientWrites, type Refusal } from './clientWrites'
 import { CLIENT_SECRET_UNREADABLE_TEXT } from '../../queries/releases'
@@ -108,6 +108,7 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
     // The client's tags stay as they are: this form does not edit them.
     ...(client ? { tags: client.tags } : {}),
   })
+  const changed = useChanged([input(), remote, local])
   const edit = () => { setRefusal(undefined); setResult(undefined) }
 
   /** Shows a refusal, and opens the section of its field. */
@@ -462,7 +463,7 @@ export function ClientModal({ client, torrentTaken, onClose, onSaved, onNative }
   }))
 
   return (
-    <Drawer title={title} onClose={onClose} variant={phone ? 'bottom' : 'modal'} className="acq-form-modal acq-client-modal" footer={footer}>
+    <Drawer title={title} onClose={onClose} unsaved={changed && !writes.saving} variant={phone ? 'bottom' : 'modal'} className="acq-form-modal acq-client-modal" footer={footer}>
       <form id={formId} className="mform" onSubmit={submit} aria-label={title}>
         {client?.secret_problem === 'secret_unreadable' && <FormNotice tone="warning">{CLIENT_SECRET_UNREADABLE_TEXT}</FormNotice>}
         <div ref={stepRef} key={step} className="acq-step" data-moved={moved}>

@@ -108,7 +108,7 @@ export const WIDGETS = {
     group: 'playback', icon: PlayIcon, sketch: 'cards', sizes: ['medium', 'large', 'wide'], start: 'wide', wideRows: 1, narrowRows: 1,
   },
   playback: {
-    name: 'Playback activity', text: 'Streams or plays over time, by direct play and transcode.',
+    name: 'Playback activity', text: 'Streams or plays over time, transcoded or not.',
     group: 'playback', icon: InsightsIcon, sketch: 'columns', sizes: ['medium', 'large', 'extra-large', 'wide'], start: 'large', wideRows: 2, choice: LIVE_CHOICE,
   },
   egress: {

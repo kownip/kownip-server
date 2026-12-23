@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { AddIcon, CheckIcon, EmptyState, ErrorPanel, SearchIcon, SkeletonBar, useAcquisition, useDebounced, usePhoneLayout } from '@kow/shared'
+import { AddIcon, CheckIcon, EmptyState, ErrorPanel, SearchIcon, SEARCH_MAX, SkeletonBar, useAcquisition, useDebounced, usePhoneLayout } from '@kow/shared'
 import { calendarSeriesQuery, calendarSuggestionsQuery, useSetInCalendar, type CalendarSubject } from '../queries/calendar'
 import { seriesSearchQuery } from '../queries/search'
 import { TitleDialog } from '../title/TitleDialog'
@@ -71,7 +71,7 @@ export function AddShowsDialog({ onClose }: { onClose: () => void }) {
   const searching = q !== '' && (q !== asked || found.isPending)
   return (
     <TitleDialog title="Add shows" className="cal-add" onClose={onClose}>
-      <label className="cal-find"><SearchIcon /><input type="search" data-autofocus={phone ? undefined : ''} aria-label="Find a series in your library" placeholder="Find a series in your library" value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <label className="cal-find"><SearchIcon /><input type="search" data-autofocus={phone ? undefined : ''} aria-label="Find a series in your library" maxLength={SEARCH_MAX} placeholder="Find a series in your library" value={text} onChange={(e) => setText(e.target.value)} /></label>
       {q ? (
         searching ? <ShowsSkeleton />
           : found.isError ? <ErrorPanel error={found.error} title="Couldn't search your library" onRetry={() => void found.refetch()} />

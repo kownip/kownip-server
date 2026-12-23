@@ -58,6 +58,11 @@ pub enum Kind {
     /// artwork changed. The id is the library. Announced with every move of
     /// the library's stamp (`libraries.updated_at`).
     Library,
+    /// What users have asked for in a library changed (a request came, went
+    /// or covers other seasons). The id is the library. Every user who may
+    /// see it hears of it, so their "already requested" is not stale. It says
+    /// nothing of who asked or which request.
+    Asked,
 }
 
 impl Kind {
@@ -74,6 +79,7 @@ impl Kind {
             Kind::Preference => "preference",
             Kind::Calendar => "calendar",
             Kind::Library => "library",
+            Kind::Asked => "asked",
         }
     }
 }
@@ -171,6 +177,16 @@ impl Change {
         let id = id.into();
         Change {
             kind: Kind::Library,
+            id: id.clone(),
+            audience: Audience::Library(id),
+        }
+    }
+
+    /// What is asked for in library `id`; every user who may see it.
+    pub fn asked(id: impl Into<String>) -> Change {
+        let id = id.into();
+        Change {
+            kind: Kind::Asked,
             id: id.clone(),
             audience: Audience::Library(id),
         }

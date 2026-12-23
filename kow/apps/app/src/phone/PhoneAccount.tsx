@@ -12,10 +12,10 @@ function closeMore(navigate: NavigateFunction, arrival: MoreArrival | null, pres
   revealFrom(navigate, arrival?.over ? -1 : '/', 'close', undefined, pressed)
 }
 
-/** The pages one step or more in from More: its Preferences and System lists, and the pages those open. */
-const underMore = (pathname: string) => /^\/(more|preferences|admin)\//.test(`${pathname}/`)
+/** The pages one step or more in from More: My requests, its Preferences and System lists, and the pages those open. */
+const underMore = (pathname: string) => /^\/(more|requests|preferences|admin)\//.test(`${pathname}/`)
 
-/** The account button at the right of the phone top bar: the avatar. It opens the More screen (the person, Preferences, System, Sign out), which slides in from the right. On a page under More (the
+/** The account button at the right of the phone top bar: the avatar. It opens the More screen (the person, My requests, Preferences, System, Sign out), which slides in from the right. On a page under More (My requests, the
     lists, a preference page, a System page) it goes back to More: that page slides out to the right. On More it stays, marked as
     the current page, and closes More. */
 export function PhoneAccount() {

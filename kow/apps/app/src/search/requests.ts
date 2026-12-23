@@ -1,9 +1,9 @@
 // The request mutation of the request card and the Request dialog, the body the dialog sends, and the text for
 // moss's refusals.
-import { useIsMutating, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
-import { ApiError, getConfig, titleMetadataKeys, useToast, type SearchHit } from '@kow/shared'
-import { createRequest, myRequestsQuery, type CreateAnswer, type RequestBody, type RequestOptions, type TitleRequest, type TitleRequestCreated } from '../queries/requests'
+import { ApiError, getConfig, titleMetadataKeys, useAcquisition, useAuth, useToast, type SearchHit } from '@kow/shared'
+import { createRequest, myRequestsQuery, type CreateAnswer, type RequestBody, type RequestList, type RequestOptions, type TitleRequest, type TitleRequestCreated } from '../queries/requests'
 import { episodesLine, refreshAcquisition, until } from '../title/acquisition'
 import { refusalText } from '../title/titleAdmin'
 
@@ -19,6 +19,145 @@ export const hasInfo = (hit: SearchHit) => hit.kind === 'movie' || hit.kind === 
 /** Whether a search hit is a film or series that no library holds. */
 export const requestable = (hit: SearchHit) => !!hit.discovery && hasInfo(hit)
 
+/** Why the caller cannot request the title: GET /requests/options lists no library of its kind for them. moss lists
+    every library for an administrator, so for one the server has none. null when a library is listed, and while there
+    is no answer: moss then judges the request. */
+export function useNoLibraryReason(options: RequestOptions | undefined): string | null {
+  const { state } = useAuth()
+  if (!options || options.libraries.length > 0) return null
+  return noLibraryText(options.kind === 'series' ? 'series' : 'movies', state.status === 'signedIn' && state.user.is_admin)
+}
+
+/** The words for [`useNoLibraryReason`], also for the pages that read the libraries themselves. */
+export const noLibraryText = (what: 'movies' | 'series', admin: boolean): string => admin
+  ? `This server has no library for ${what}. Add one in the admin portal, under Libraries.`
+  : `You have no library for ${what}. Ask an administrator for access.`
+
+/* ---- the state of a title ----
+   One model for the card, the Request dialog and the search rows, from moss's answers: the caller's requests and what
+   others asked for (GET /requests), the libraries with their seasons (GET /requests/options) and whether a library row
+   has something to play (GET /metadata/{id}). */
+
+/** The states of a request that is still on its way. */
+const OPEN: ReadonlySet<TitleRequest['state']> = new Set(['pending', 'wanted', 'grabbed'])
+
+export const isOpenRequest = (r: TitleRequest) => OPEN.has(r.state)
+
+/** The caller's open requests for the title. */
+export const openRequests = (requests: TitleRequest[] | undefined, metadataId: string): TitleRequest[] =>
+  requests?.filter((r) => r.metadata_id === metadataId && OPEN.has(r.state)) ?? []
+
+/** Whether anybody has asked for the title: the caller, or another user in a library the caller can see. */
+export const isRequested = (data: RequestList | undefined, metadataId: string) =>
+  openRequests(data?.items, metadataId).length > 0 || !!data?.others?.some((o) => o.metadata_id === metadataId)
+
+/** `hits` with "Requested" in the line of a title somebody asked for, in place of moss's "Not in your libraries".
+    One call serves the whole list. */
+export function useMarkRequested(hits: SearchHit[]): SearchHit[] {
+  const acquisition = useAcquisition()
+  const { data } = useQuery({ ...myRequestsQuery(), enabled: acquisition && hits.some((h) => h.discovery) })
+  return hits.map((h) => (h.discovery && isRequested(data, h.id) ? { ...h, subtitle: [h.year, 'Requested'].filter(Boolean).join(' · ') } : h))
+}
+
+/** "Season 2", "Seasons 1–3 and 5", "Specials and Season 1". */
+export function seasonsName(numbers: number[]): string {
+  const sorted = [...new Set(numbers)].sort((a, b) => a - b)
+  const runs: Array<[number, number]> = []
+  for (const n of sorted.filter((n) => n > 0)) {
+    const last = runs.at(-1)
+    if (last && n === last[1] + 1) last[1] = n
+    else runs.push([n, n])
+  }
+  const parts = runs.flatMap(([from, to]) => (to - from < 2 ? [...new Set([from, to])].map(String) : [`${from}–${to}`]))
+  const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)!}`)
+  const named = parts.length === 0 ? '' : `${sorted.filter((n) => n > 0).length === 1 ? 'Season' : 'Seasons'} ${list(parts)}`
+  return [sorted.includes(0) ? 'Specials' : '', named].filter(Boolean).join(' and ')
+}
+
+/** Open requests of the caller that read the same, said once. Cancel takes all of them. */
+export type RequestGroup = {
+  key: string
+  /** The seasons, by name; null for a film, or a request for every season. */
+  seasons: string | null
+  /** The seasons and the state, in one line. */
+  text: string
+  /** The state alone. */
+  state: string
+  requests: TitleRequest[]
+  /** The requests that Cancel takes; empty once a release is found. */
+  cancel: string[]
+}
+
+export function requestGroups(requests: TitleRequest[], now = Date.now()): RequestGroup[] {
+  const groups = new Map<string, TitleRequest[]>()
+  for (const r of requests) {
+    const key = `${r.state} ${r.season === null ? 'all' : 'some'} ${r.state === 'wanted' ? r.reason ?? '' : ''}`
+    groups.set(key, [...(groups.get(key) ?? []), r])
+  }
+  return [...groups].map(([key, list]) => {
+    const seasons = list.flatMap((r) => (r.season === null ? [] : [r.season]))
+    const sum = (field: 'episodes_total' | 'episodes_covered') =>
+      list.every((r) => r[field] === null) ? null : list.reduce((n, r) => n + (r[field] ?? 0), 0)
+    const next = list.flatMap((r) => (r.next_search_at ? [r.next_search_at] : [])).sort()[0] ?? null
+    const name = seasons.length === 0 ? null : seasonsName(seasons)
+    const text = requestStateText({ ...list[0]!, episodes_total: sum('episodes_total'), episodes_covered: sum('episodes_covered'), next_search_at: next }, now)
+    return {
+      key,
+      seasons: name,
+      text: name ? `${name} requested. ${text.replace(/^Requested\. /, '')}` : text,
+      state: text,
+      requests: list,
+      cancel: list.filter((r) => r.state === 'pending' || r.state === 'wanted').map((r) => r.id),
+    }
+  })
+}
+
+/** What can no longer be asked for in one library: `requested` by someone, or `complete` there already (a series).
+    `all`: nothing is left. The specials are asked for on their own, so they do not count. */
+export type Taken = { all: boolean; requested: Set<number>; complete: Set<number> }
+
+export function takenIn(data: RequestList | undefined, metadataId: string, libraryId: string | null, series: boolean,
+  seasons: Array<{ number: number; episode_count: number; available_count: number }>): Taken {
+  const asked = [
+    ...openRequests(data?.items, metadataId).filter((r) => r.library_id === libraryId && r.episodes.length === 0),
+    ...(data?.others ?? []).filter((o) => o.metadata_id === metadataId && o.library_id === libraryId),
+  ]
+  if (!series) return { all: asked.length > 0, requested: new Set(), complete: new Set() }
+  const regular = seasons.map((s) => s.number).filter((n) => n > 0)
+  // A request with no season stands for every season.
+  const every = asked.some((r) => r.season === null)
+  const requested = new Set(every ? regular : asked.flatMap((r) => (r.season === null ? [] : [r.season])))
+  const complete = new Set(seasons.filter((s) => s.episode_count > 0 && s.available_count >= s.episode_count).map((s) => s.number))
+  return { all: every || (regular.length > 0 && regular.every((n) => requested.has(n) || complete.has(n))), requested, complete }
+}
+
+/** What the card can ask for. `new`: nothing is asked for or here, so Request… and Quick request. `more`: some is, so
+    only the dialog, which leaves that out. */
+export type Offer = 'new' | 'more' | 'none'
+
+export function requestOffer({ data, metadataId, series, options, playable }: {
+  data: RequestList | undefined
+  metadataId: string
+  series: boolean
+  options: RequestOptions | undefined
+  /** A library row of the title has something to play. */
+  playable: boolean
+}): { offer: Offer; others: string | null } {
+  const theirs = data?.others?.filter((o) => o.metadata_id === metadataId) ?? []
+  // Without the options (the call failed, or is slow) the libraries are the ones the requests name.
+  const libraries = options?.libraries
+    ?? [...new Set([...theirs, ...openRequests(data?.items, metadataId)].map((r) => r.library_id))].map((id) => ({ id, seasons: [] }))
+  const taken = libraries.map((l) => takenIn(data, metadataId, l.id, series, l.seasons))
+  const blocked = taken.length > 0 && taken.every((t) => t.all)
+  const some = playable || taken.some((t) => t.all || t.requested.size > 0 || t.complete.size > 0)
+  const others = theirs.length === 0 ? null
+    : blocked && openRequests(data?.items, metadataId).length === 0 ? 'Already requested on this server.'
+      : series ? 'Some seasons are already requested on this server.' : 'Already requested on this server for one of your libraries.'
+  // A film that plays needs no request. A series that plays needs the options to say which seasons are missing.
+  const none = blocked || (playable && (!series || !options)) || options?.libraries.length === 0
+  return { offer: none ? 'none' : some ? 'more' : 'new', others }
+}
+
 /** A season's name: the provider's, else "Season 2" or "Specials". */
 export const seasonName = (s: { number: number; name?: string | null }) => s.name || (s.number === 0 ? 'Specials' : `Season ${s.number}`)
 
@@ -30,14 +169,15 @@ export const seasonFacts = (s: { episode_count?: number; air_date?: string | nul
 export const useRequestInFlight = (metadataId: string) => useIsMutating({ mutationKey: createRequestKey(metadataId) }) > 0
 
 /** Puts the request records in the caller's request list (so the card shows them at once), then reloads it. A record
-    that is in the list already (moss gave back an open request) is replaced, not added twice. */
-export function recordCreated(client: QueryClient, created: TitleRequestCreated) {
+    that is in the list already (moss gave back an open request) is replaced, not added twice. moss can also answer with
+    another user's request that covers what was asked: that one is not the caller's, so it stays out. */
+export function recordCreated(client: QueryClient, created: TitleRequestCreated, userId: string | undefined) {
   const { also_created: more = [], ...first } = created
-  const records: TitleRequest[] = [first, ...more]
+  const records: TitleRequest[] = [first, ...more].filter((r) => r.user_id === userId)
   const ids = new Set(records.map((r) => r.id))
   client.setQueryData(myRequestsQuery().queryKey, (old) => {
     const items = [...records, ...(old?.items ?? []).filter((r) => !ids.has(r.id))]
-    return { items, total: items.length }
+    return { items, total: items.length, others: old?.others ?? [] }
   })
   void client.invalidateQueries({ queryKey: myRequestsQuery().queryKey })
   // The card shows "In your library" when moss added the title.
@@ -53,7 +193,8 @@ export function createdText({ created, existing }: CreateAnswer): string {
   return created.searching ? 'Added to your library. Searching for releases.' : 'Added to your library.'
 }
 
-/** moss refused a film that has an open request in the library (409 `request_exists`). */
+/** moss refused what is already requested in the library (409 `request_exists`): a film with an open request, or
+    seasons that only other users' requests cover. */
 export const isRequestExists = (err: unknown) => err instanceof ApiError && err.code === 'request_exists'
 
 /** The request mutation for one title, shared by the card and the Request dialog. On success it
@@ -63,11 +204,13 @@ export function useCreateRequest(metadataId: string) {
   const client = useQueryClient()
   const toast = useToast()
   const navigate = useNavigate()
+  const { state } = useAuth()
+  const userId = state.status === 'signedIn' ? state.user.id : undefined
   return useMutation({
     mutationKey: createRequestKey(metadataId),
     mutationFn: createRequest,
     onSuccess: (answer) => {
-      recordCreated(client, answer.created)
+      recordCreated(client, answer.created, userId)
       const titleId = answer.created.title_id
       toast(createdText(answer), titleId ? { action: { label: 'Open', onClick: () => void navigate(`/title/${titleId}`) } } : undefined)
     },
@@ -85,12 +228,6 @@ export function knownServers(): Array<{ id: string; name: string }> {
   let name = base
   try { name = new URL(base || window.location.origin, window.location.href).host } catch { /* keep the raw value */ }
   return [{ id: base, name: name || 'This server' }]
-}
-
-/** The request of the caller that is still open for the title, if any: the newest pending, wanted or grabbed one. Its
-    `season` can be null for a series (every season, until moss splits it). */
-export function openRequest(requests: TitleRequest[] | undefined, metadataId: string): TitleRequest | undefined {
-  return requests?.find((r) => r.metadata_id === metadataId && (r.state === 'pending' || r.state === 'wanted' || r.state === 'grabbed'))
 }
 
 /** A request's state for the person who made it, in the stage names of the title page. */
@@ -135,7 +272,8 @@ export type RequestDraft = {
   search: boolean
   seasons: number[]
   monitor: Monitor
-  monitor_new_seasons: 'all' | 'none'
+  /** Null follows the seasons asked for: moss sets it. */
+  monitor_new_seasons: 'all' | 'none' | null
   series_type: 'standard' | 'daily' | 'anime'
   minimum_availability: 'announced' | 'in_cinemas' | 'released'
 }
@@ -152,7 +290,7 @@ export function draftFrom(o: RequestOptions): RequestDraft {
     search: d.search,
     seasons: d.seasons,
     monitor: (d.monitor as Monitor | null) ?? 'all',
-    monitor_new_seasons: (d.monitor_new_seasons as RequestDraft['monitor_new_seasons'] | null) ?? 'all',
+    monitor_new_seasons: null,
     series_type: (d.series_type as RequestDraft['series_type'] | null) ?? 'standard',
     minimum_availability: (d.minimum_availability as RequestDraft['minimum_availability'] | null) ?? 'released',
   }
@@ -191,7 +329,7 @@ export function requestBody(o: RequestOptions, draft: RequestDraft): RequestBody
   if (draft.search !== d.search) body.search = draft.search
   if (series) {
     if (draft.monitor !== (d.monitor ?? 'all')) body.monitor = draft.monitor
-    if (draft.monitor_new_seasons !== (d.monitor_new_seasons ?? 'all')) body.monitor_new_seasons = draft.monitor_new_seasons
+    if (draft.monitor_new_seasons) body.monitor_new_seasons = draft.monitor_new_seasons
     if (draft.series_type !== (d.series_type ?? 'standard')) body.series_type = draft.series_type
   } else if (draft.minimum_availability !== (d.minimum_availability ?? 'released')) {
     body.minimum_availability = draft.minimum_availability

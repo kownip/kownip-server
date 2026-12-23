@@ -2,7 +2,7 @@
 // the series with a rule of their own. Detection and what it reads per library are in Settings.tsx and SegmentScopes.tsx.
 import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { TextInput, useDebounced } from '@kow/shared'
+import { SEARCH_MAX, TextInput, useDebounced } from '@kow/shared'
 import { useSegmentScope, useSegmentTitleSearch, seriesInfoQuery } from '../../queries/segments'
 import { Link } from '../router'
 import { RULE_LABEL, itemPath, ruleOf, seriesPath } from './segmentsModel'
@@ -16,7 +16,7 @@ export function SegmentTitleSearch() {
   const hits = (res.data?.items ?? []).filter((h) => h.kind === 'series' || h.kind === 'movie' || h.kind === 'episode')
   return (
     <div className="seg-search">
-      <TextInput type="search" aria-label="Series, movie or episode" placeholder="Series, movie or episode" value={q} onChange={(e) => setQ(e.target.value)} />
+      <TextInput type="search" aria-label="Series, movie or episode" maxLength={SEARCH_MAX} placeholder="Series, movie or episode" value={q} onChange={(e) => setQ(e.target.value)} />
       {debounced !== '' && (
         res.isError ? <p className="drawer-note" role="alert">Search is not available.</p>
           : hits.length === 0 ? <p className="drawer-note" role="status">{res.isFetching ? 'Searching…' : 'No series, movie or episode has that name.'}</p>

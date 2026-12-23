@@ -177,7 +177,8 @@ match `dialog[open]` as well as `[role="dialog"]`.
 change it, an image). The same heavy-glass panel floating `--stage-inset-x` / `--stage-inset-y` (10vw / 10vh) from the edges, so it is 80% of the
 window each way and the page still shows around it, like an image preview, with a short scale-in (a fade under reduced motion); under 520px it fills the
 screen. Escape, the close button and the backdrop close it; focus goes in and returns to the opener. `actions` puts
-controls (a switch, say) in the header's right end beside the close button. Used by the subtitle designer and the
+controls (a switch, say) in the header's right end beside the close button. `footer` pins buttons under the scrolling body, as
+`Drawer`'s does. Used by the Add library wizard, the subtitle designer and the
 keyboard shortcuts preview.
 
 **Sheen** — the shimmer on a glass edge says "you can interact with this" and the whole edge lighting says "you can click it"; a disabled control shows neither (MATERIALS.md, Sheen). `--sheen-rim` (white 34%) is the colour of the pointer-lit edge and `--sheen-radius` (200px; 480px and a gentler fade for large surfaces) is how far
@@ -566,6 +567,15 @@ a 44px glass circle with the initials right on the glass in `--text`, and no nam
 - `KownipName` (`packages/shared/src/icons/KownipName.tsx`): the logo's "kownip." alone, one em tall, so it sits in a
   line of `--font-display` text at the same size (`.auth-name`: `height: 1em; vertical-align: -0.2em`). The sign-in
   title uses it when the server has no name.
+
+## Short windows
+
+`@media (max-height: 500px)`: a phone held sideways, a short laptop window, a zoomed one. The name and Play show
+without a scroll. The billboard on Home and on a title page drops its minimum heights (Home's `620px`, the title's
+`clamp(572px, …)` and the copy's `340px`): it is as high as the window allows, or as its content when that is more.
+The logo box is 72px, the synopsis and tagline are left out, Home's first shelf follows the hero instead of lying over
+it, and the phone's and the title sheet's picture is `44svh`. Taller windows are as before. A media query cannot read a
+custom property, so the 500px is written where it is used (`HomePage.css`, `TitleDetail.css`).
 
 ## Added with the phone sheets
 

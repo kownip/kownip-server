@@ -1,9 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { HashRouter, Route, Routes, matchPath, useLocation, useNavigate, type Location } from 'react-router'
-import { AuthPending, AuthProvider, Backdrop, createQueryClient, ErrorBoundary, Login, onSessionEnd, PhoneBarActions, RequireAuth, ShellBar, ToastProvider, useAuth, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
+import { Route, Routes, matchPath, useLocation, useNavigate, unstable_HistoryRouter as HistoryRouter, type Location } from 'react-router'
+import { AuthPending, AuthProvider, Backdrop, createLayerHistory, createQueryClient, ErrorBoundary, Login, onSessionEnd, PhoneBarActions, RequireAuth, ShellBar, ToastProvider, useAuth, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
 import { AppLayout, SYSTEM_BAR } from './AppShell'
 import { HomePage } from './home/HomePage'
+import { RouteScroll } from './routeScroll'
 import { PreferencesPage } from './preferences/PreferencesPage'
 import { DiscoverPage, SearchPage } from './search/SearchPages'
 import { LibrariesPage } from './libraries/LibrariesPage'
@@ -31,6 +32,7 @@ import { closeTitle } from './title/transition'
 import { forgetHomeCopies } from './home/homeCopy'
 import { CalendarPage } from './calendar/CalendarPage'
 import { CalendarGate } from './calendar/CalendarGate'
+import { MyRequestsPage } from './requests/MyRequestsPage'
 import { useCalendarEnabled } from './calendar/settings'
 import { PHONE_BAR_ACTIONS, usePhoneLayout } from './phone/PhoneChrome'
 
@@ -56,10 +58,16 @@ export function AppRoutes() {
   // At phone width a title is a sheet over the page it was opened from (the background location). That page keeps
   // rendering underneath, so closing the sheet finds it as it was. A direct load or a reload has Home underneath. The
   // player's address has no page of its own: a sheet that the person comes back to from the player keeps the page it had.
+  // A title stays the sheet or the page it was opened as until it closes. A phone that turns crosses the phone width, and
+  // the change would mount the title again, which drops its open dialogs and what was typed in them.
   const phone = usePhoneLayout()
-  const sheet = phone && !!matchPath('/title/:id', pathname)
+  const titleOpen = !!matchPath('/title/:id', pathname)
+  const elsewhere = !titleOpen && !matchPath('/watch/:id', pathname)
+  const [asSheet, setAsSheet] = useState(phone)
+  if (elsewhere && asSheet !== phone) setAsSheet(phone)
+  const sheet = titleOpen && asSheet
   const [under, setUnder] = useState<Location | null>(null)
-  if (!matchPath('/title/:id', pathname) && !matchPath('/watch/:id', pathname) && under?.key !== location.key) setUnder(location)
+  if (elsewhere && under?.key !== location.key) setUnder(location)
   const home: Location = { pathname: '/', search: '', hash: '', state: null, key: 'home' }
   const background = sheet ? under ?? home : location
   const closeSheet = () => closeTitle(navigate, under ? `${under.pathname}${under.search}` : '/')
@@ -143,6 +151,7 @@ export function AppRoutes() {
   return (
     <>
     <Backdrop />
+    <RouteScroll at={background} />
     {/* A render error on one screen shows the error panel there; going to another route clears it. */}
     <ErrorBoundary resetKey={background.pathname}>
     <Routes location={background}>
@@ -157,6 +166,7 @@ export function AppRoutes() {
       <Route element={<RequireAuth><ToastProvider><AppLayout /></ToastProvider></RequireAuth>}>
         <Route path="search" element={<SearchPage />} />
         <Route path="discover/:id" element={<DiscoverPage />} />
+        <Route path="requests" element={<MyRequestsPage />} />
         <Route path="library" element={<LibrariesPage />} />
         <Route path="library/:id" element={<LibraryPage />} />
       </Route>
@@ -181,11 +191,13 @@ export function AppRoutes() {
 
 export function App() {
   const [client] = useState(createQueryClient)
+  // The address is in the hash, and Back closes an open dialog before it leaves the page.
+  const [history] = useState(createLayerHistory)
   return (
     <QueryClientProvider client={client}>
       <AuthProvider>
         <EventStreamProvider>
-          <HashRouter useTransitions={false}>
+          <HistoryRouter history={history} useTransitions={false}>
             <WatchPartyRoot>
               <PlayerProvider>
                 {/* The phone top bar's right slot (the account menu; on a phone Watch Party is on the More page) and the header's middle and actions, for the app and the admin portal alike. */}
@@ -195,7 +207,7 @@ export function App() {
                 {__BUG_REPORTS__ && BugButton && <ErrorBoundary fallback={() => null}><Suspense><BugButton /></Suspense></ErrorBoundary>}
               </PlayerProvider>
             </WatchPartyRoot>
-          </HashRouter>
+          </HistoryRouter>
         </EventStreamProvider>
       </AuthProvider>
     </QueryClientProvider>

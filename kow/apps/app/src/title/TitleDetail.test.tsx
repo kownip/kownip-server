@@ -110,6 +110,11 @@ test('the collapsed header has a More menu on the right with the same entries as
   expect(await screen.findByRole('dialog', { name: 'History' })).toBeInTheDocument()
 })
 
+test('a series whose list is still loading gives no episode count', () => {
+  mount(series, null)
+  expect(screen.getByRole('region', { name: 'Episodes' })).not.toHaveTextContent('0 episodes')
+})
+
 /* ---- phone width (760px and below) ---- */
 
 const phoneWidth = () => vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
@@ -122,11 +127,6 @@ const guide = {
     { id: 'e3', series_id: 's1', season_number: 2, number: 1, title: 'Return', availability: 'available', playable: true, files: [] },
   ],
 }
-
-test('a collapsed start from an episode link opens at the top on a wide screen', () => {
-  mount(series, null, vi.fn(), { startCollapsed: true, path: '/?episode=e2' })
-  expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
-})
 
 test('phone: tapping the chosen season chip again opens the season details', async () => {
   phoneWidth()
