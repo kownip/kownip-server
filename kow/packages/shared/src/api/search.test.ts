@@ -51,3 +51,20 @@ test('settingSuggestions completes areas and keys in the dotted form', () => {
   expect(settingSuggestions(AREAS, 'nothing.x')).toEqual([])
   expect(settingSuggestions(AREAS, '.', 2)).toHaveLength(2)
 })
+
+test('a text with no letter or digit finds nothing and asks moss nothing', async () => {
+  const { searchCatalog, searchOnline, adminSearch } = await import('./search')
+  for (const q of ['🎬', ' ?! ', '.']) {
+    await expect(searchCatalog({ q })).resolves.toEqual({ items: [], next_cursor: null })
+    await expect(searchOnline({ q })).resolves.toEqual({ items: [], providers: [] })
+    await expect(adminSearch(q)).resolves.toEqual({ items: [] })
+  }
+  expect(calls).not.toHaveBeenCalled()
+})
+
+test('a search text is cut to what moss takes, by characters', async () => {
+  const { searchText, SEARCH_MAX } = await import('./search')
+  expect(searchText(`  ${'a'.repeat(500)}  `)).toBe('a'.repeat(SEARCH_MAX))
+  expect([...searchText('𝔸'.repeat(300))]).toHaveLength(SEARCH_MAX)
+  expect(searchText(' dune ')).toBe('dune')
+})

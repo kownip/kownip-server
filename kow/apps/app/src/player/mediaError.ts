@@ -4,6 +4,10 @@ export interface PlaybackFailure {
   details?: string
   /** The id moss gave the request that failed, when a request failed (not the browser on its own). */
   requestId?: string
+  /** False: the same try gives the same answer, so Retry is not offered. */
+  retry?: false
+  /** False: there is nothing for an admin to look at, so Report problem is not offered. */
+  report?: false
 }
 
 /** MediaError codes describe broad failure categories, not a diagnosis of the source file. */

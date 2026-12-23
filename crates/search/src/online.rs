@@ -5,7 +5,7 @@
 //! Online search (decision Q1a, task 13.7) runs only when a user asks to search
 //! online; type-ahead never calls it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -17,6 +17,7 @@ use thiserror::Error as ThisError;
 
 use super::details::{Cache, DetailsProvider};
 use super::http::{to_hit_json, HitJson};
+use super::normalize::trailing_year;
 use super::{fold, Handler, Index, KIND_MOVIE, KIND_SERIES, MAX_QUERY_LEN};
 use moss_catalog::{Store, TitleMetadata};
 use moss_platform::api::{self, Failure, Query as QueryString};
@@ -101,12 +102,23 @@ pub struct OnlineResult {
 pub trait OnlineStore: Send + Sync {
     /// Inserts or updates `t`, and fills in its id.
     async fn upsert_title_metadata(&self, t: &mut TitleMetadata) -> moss_catalog::Result<()>;
+
+    /// Which of `ids` still have a row.
+    async fn title_metadata_present(&self, ids: &[String])
+        -> moss_catalog::Result<HashSet<String>>;
 }
 
 #[async_trait]
 impl OnlineStore for Store {
     async fn upsert_title_metadata(&self, t: &mut TitleMetadata) -> moss_catalog::Result<()> {
         Store::upsert_title_metadata(self, t).await
+    }
+
+    async fn title_metadata_present(
+        &self,
+        ids: &[String],
+    ) -> moss_catalog::Result<HashSet<String>> {
+        Store::title_metadata_present(self, ids).await
     }
 }
 
@@ -174,7 +186,7 @@ pub struct OnlineAnswer {
     /// Why the search failed, if it did.
     pub error: Option<OnlineError>,
     /// The query that found the results when the one asked for found nothing
-    /// and a shorter one was tried (see [`retry_queries`]).
+    /// and they do not match all of it (see [`retries`]).
     pub retried_query: Option<String>,
 }
 
@@ -197,7 +209,7 @@ const SENT_MAX_USERS: usize = 10_000;
 /// The status error of a provider that has no credentials.
 const NOT_CONFIGURED: &str = "not configured";
 
-/// The most shorter queries one online search tries after it found nothing.
+/// The most other queries one online search tries after it found nothing.
 /// Each goes to every provider and kind, and counts against the per-user limit.
 pub const MAX_RETRIES: usize = 4;
 
@@ -245,9 +257,58 @@ pub fn retry_queries(query: &str) -> Vec<String> {
     out
 }
 
+/// Another way to ask for a query that found nothing.
+struct Retry {
+    query: String,
+    year: i64,
+    /// It asks for all that the person typed, so its results need no remark.
+    as_asked: bool,
+}
+
+/// What to try, in order, when `query` with the year filter `year` (0 none)
+/// found nothing. A query that ends with a year is a title and its year: first
+/// the title of that year, then the title of any year. A `year` filter wins over
+/// the year in the text. Then the [`retry_queries`] of the title.
+fn retries(query: &str, year: i64, now: Timestamp) -> Vec<Retry> {
+    let mut out = Vec::new();
+    let mut title = query;
+    if let Some((words, typed)) = trailing_year(query, now) {
+        title = words;
+        let filter = if year == 0 { typed } else { year };
+        out.push(Retry {
+            query: title.to_string(),
+            year: filter,
+            as_asked: filter == typed,
+        });
+        if year == 0 {
+            out.push(Retry {
+                query: title.to_string(),
+                year: 0,
+                as_asked: false,
+            });
+        }
+    }
+    out.extend(retry_queries(title).into_iter().map(|query| Retry {
+        query,
+        year,
+        as_asked: false,
+    }));
+    out
+}
+
 enum SearchBatch<'a> {
     Single(&'a str),
     Mixed(&'a dyn MixedOnlineProvider),
+}
+
+/// One question for one provider.
+struct Ask<'a> {
+    provider: &'a dyn OnlineProvider,
+    batch: SearchBatch<'a>,
+    key: String,
+    /// The cached answer, when it can be used. Decided once, before the
+    /// per-user limit is counted.
+    cached: Option<Vec<String>>,
 }
 
 /// Runs online searches.
@@ -321,11 +382,11 @@ impl Online {
     }
 
     /// Asks the providers (or the cache) and stores the results. When every
-    /// provider answered and none found anything, shorter queries from
-    /// [`retry_queries`] are tried in turn, at most [`MAX_RETRIES`] of them; the
-    /// first that finds something is the answer, with `retried_query` set. Each
-    /// retry counts against the per-user limit like any other search, and a
-    /// retry that fails ends the retries with the first, empty, answer.
+    /// provider answered and none found anything, the queries of [`retries`] are
+    /// tried in turn, at most [`MAX_RETRIES`] of them; the first that finds
+    /// something is the answer. Each retry counts against the per-user limit
+    /// like any other search, and a retry that fails ends the retries with the
+    /// first, empty, answer.
     pub async fn search(
         &self,
         user: &identity::User,
@@ -341,13 +402,18 @@ impl Online {
         if answer.error.is_some() || !answer.ids.is_empty() || !every_provider_answered {
             return answer;
         }
-        for candidate in retry_queries(query).into_iter().take(MAX_RETRIES) {
-            let mut retried = self.search_once(user, &candidate, kinds, year).await;
+        for retry in retries(query, year, (self.now)())
+            .into_iter()
+            .take(MAX_RETRIES)
+        {
+            let mut retried = self
+                .search_once(user, &retry.query, kinds, retry.year)
+                .await;
             if retried.error.is_some() {
                 break;
             }
             if !retried.ids.is_empty() {
-                retried.retried_query = Some(candidate);
+                retried.retried_query = (!retry.as_asked).then_some(retry.query);
                 return retried;
             }
         }
@@ -372,64 +438,63 @@ impl Online {
             }
         };
         let folded = fold(query);
-        let mut jobs = Vec::new();
-        {
-            let now = (self.now)();
-            let Ok(mut state) = self.state.lock() else {
+        let mut asks: Vec<Ask<'_>> = Vec::new();
+        for provider in self.providers.iter().map(Arc::as_ref) {
+            let mixed = if year == 0
+                && kinds.len() == 2
+                && kinds.iter().all(|kind| provider.serves(kind))
+            {
+                provider.as_mixed()
+            } else {
+                None
+            };
+            if let Some(mixed) = mixed {
+                asks.push(Ask {
+                    provider,
+                    batch: SearchBatch::Mixed(mixed),
+                    key: format!("{}|mixed|{folded}|0", provider.name()),
+                    cached: None,
+                });
+                continue;
+            }
+            for kind in kinds.iter().filter(|kind| provider.serves(kind)) {
+                asks.push(Ask {
+                    provider,
+                    batch: SearchBatch::Single(kind),
+                    key: format!("{}|{kind}|{folded}|{year}", provider.name()),
+                    cached: None,
+                });
+            }
+        }
+        if let Err(error) = self.fill_from_cache(&mut asks).await {
+            tracing::warn!(%error, "search: read the rows of cached online answers");
+            return OnlineAnswer {
+                error: Some(OnlineError::AllFailed),
+                ..OnlineAnswer::default()
+            };
+        }
+        if asks.iter().any(|ask| ask.cached.is_none()) {
+            if let Err(error) = take(&self.sent, user, &policy) {
                 return OnlineAnswer {
-                    error: Some(OnlineError::AllFailed),
+                    error: Some(error),
                     ..OnlineAnswer::default()
                 };
-            };
-            state
-                .cache
-                .retain(|_, c| now.0 - c.at.0 <= ONLINE_CACHE_TTL);
-            let mut misses = 0;
-            for provider in &self.providers {
-                let mixed = if year == 0
-                    && kinds.len() == 2
-                    && kinds.iter().all(|kind| provider.serves(kind))
-                {
-                    provider.as_mixed()
-                } else {
-                    None
-                };
-                if let Some(mixed) = mixed {
-                    let key = format!("{}|mixed|{folded}|0", provider.name());
-                    misses += usize::from(!state.cache.contains_key(&key));
-                    jobs.push((provider, SearchBatch::Mixed(mixed), key));
-                    continue;
-                }
-                for kind in kinds {
-                    if !provider.serves(kind) {
-                        continue;
-                    }
-                    let key = format!("{}|{}|{}|{}", provider.name(), kind, folded, year);
-                    misses += usize::from(!state.cache.contains_key(&key));
-                    jobs.push((provider, SearchBatch::Single(kind), key));
-                }
-            }
-            if misses > 0 {
-                if let Err(error) = take(&self.sent, user, &policy) {
-                    return OnlineAnswer {
-                        error: Some(error),
-                        ..OnlineAnswer::default()
-                    };
-                }
             }
         }
 
         // The providers are queried concurrently, as Go's one goroutine per
         // (provider, kind) did; results stay in that same order (handoff O19).
-        let futures = jobs.iter().map(|(provider, batch, key)| async move {
-            let hit = {
-                let state = self.state.lock().ok();
-                state.and_then(|s| s.cache.get(key).cloned())
-            };
+        let futures = asks.iter().map(|ask| async move {
+            let Ask {
+                provider,
+                batch,
+                key,
+                cached,
+            } = ask;
             let mut outcome: (Vec<String>, bool, bool, Option<ProviderError>) =
                 (Vec::new(), false, false, None);
-            if let Some(cached) = hit {
-                return (cached.ids, true, false, None);
+            if let Some(ids) = cached {
+                return (ids.clone(), true, false, None);
             }
             let results = match batch {
                 SearchBatch::Mixed(mixed) => mixed.search_mixed(query).await,
@@ -477,9 +542,9 @@ impl Online {
         let mut status: HashMap<String, ProviderStatus> = HashMap::new();
         let mut order: Vec<String> = Vec::new();
         let (mut failed, mut answered) = (0i64, 0i64);
-        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut seen: HashSet<String> = HashSet::new();
         for (i, (ids, was_cached, skipped, error)) in outcomes.into_iter().enumerate() {
-            let name = jobs[i].0.name().to_string();
+            let name = asks[i].provider.name().to_string();
             let st = status.entry(name.clone()).or_insert_with(|| {
                 order.push(name.clone());
                 ProviderStatus {
@@ -523,6 +588,39 @@ impl Online {
             answer.error = Some(OnlineError::AllFailed);
         }
         answer
+    }
+
+    /// Sets the cached answer of each ask that has a usable one. An answer is
+    /// not usable when one of its titles has no `titles_metadata` row any more
+    /// (the title was deleted, or the metadata sweep removed it): the provider
+    /// must be asked again, which stores the row again. The rows are read in one
+    /// query, after the state lock is released.
+    async fn fill_from_cache(&self, asks: &mut [Ask<'_>]) -> moss_catalog::Result<()> {
+        if let Ok(mut state) = self.state.lock() {
+            let now = (self.now)();
+            state
+                .cache
+                .retain(|_, c| now.0 - c.at.0 <= ONLINE_CACHE_TTL);
+            for ask in asks.iter_mut() {
+                ask.cached = state.cache.get(&ask.key).map(|c| c.ids.clone());
+            }
+        }
+        let ids: Vec<String> = asks
+            .iter()
+            .flat_map(|ask| ask.cached.iter().flatten().cloned())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let present = self.store.title_metadata_present(&ids).await?;
+        for ask in asks {
+            if ask.cached.iter().flatten().any(|id| !present.contains(id)) {
+                ask.cached = None;
+            }
+        }
+        Ok(())
     }
 
     /// The policy now, when it lets `user` ask the providers.
@@ -710,7 +808,7 @@ impl Index {
 struct OnlineResponse {
     items: Vec<HitJson>,
     providers: Vec<ProviderStatus>,
-    /// The query that found `items` when the one asked for found nothing.
+    /// The query that found `items` when nothing matched the one asked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     retried_query: Option<String>,
 }

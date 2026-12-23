@@ -192,12 +192,12 @@ pub(crate) fn ts_query(tokens: &[String], weights: &str) -> String {
 }
 
 /// The words a hit outside the title must have. A common word ("from") must be
-/// in a name, and counts only when the query has no other word or names an
-/// episode of a series.
+/// in a name, and counts only when the query has no other word but a year at its
+/// end ("it 2017"), or names an episode of a series.
 fn required(p: &super::normalize::ParsedQuery) -> (Vec<String>, Vec<String>) {
     let (common, telling): (Vec<String>, Vec<String>) =
         p.tokens.iter().cloned().partition(|t| is_common_word(t));
-    if telling.is_empty() || p.has_sxe {
+    if telling.len() == usize::from(p.ends_with_year) || p.has_sxe {
         (common, telling)
     } else {
         (Vec::new(), telling)

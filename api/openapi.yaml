@@ -3431,6 +3431,15 @@ paths:
         title). The tags are added to the title's tags; the others replace
         its settings. `folder` names the title folder at import.
 
+        A series request that names no `monitor_new_seasons` sets it only on
+        a series that the request adds to the library: `all` when it asks
+        for every season but the specials, `none` when it asks for some. A
+        series that the library had keeps its setting. A season that the
+        guide listed when the request was made, and that no open request
+        asks for, stays unmonitored also when it has not aired: it is not a
+        new season. So a later request for another season adds that season
+        and nothing else.
+
         `monitor` (series; default `all`) picks the episodes to monitor
         with the rule of the series preset of the same name (`first` is
         `first_season`, `latest` is `last_season`): `all` every episode,
@@ -3504,6 +3513,11 @@ paths:
         `created_at`; any other filter, or none, lists the most recently
         changed first, by `updated_at`. `total` counts the requests the
         filter picks before `limit`.
+
+        `others` is what the open requests of other users ask for in the
+        libraries the caller may see: the caller cannot ask for it again. It
+        names no user and no request. It does not follow `state` or `limit`,
+        and it is empty with `all=true`.
       tags: [user]
       security:
         - bearerAuth: []
@@ -3537,7 +3551,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, total]
+                required: [items, total, others]
                 properties:
                   items:
                     type: array
@@ -3545,6 +3559,9 @@ paths:
                   total:
                     type: integer
                     description: How many requests the filter picks, before `limit`.
+                  others:
+                    type: array
+                    items: { $ref: "#/components/schemas/RequestedByOthers" }
         "400":
           description: "`invalid_state` or `invalid_limit`."
           content:
@@ -7881,11 +7898,12 @@ paths:
         finds Spider-Man). Every word of `q` must match. A common English
         word (`from`, `the`, `in`) matches in titles only, never in a
         description, and is not required beside another word when the match
-        is outside the title. Text is plain: no
+        is outside the title; a year at the end of `q` ("it 2017") does not
+        count as another word. Text is plain: no
         operators, and quotes or symbols are ignored. `S02E03` (any case,
         optional space) restricts the hits to that episode number, and the
         remaining words then also match the series title. A 4-digit year in
-        `q` ranks titles of that year first. Typos are not tolerated.
+        `q` matches the year of a title and ranks titles of that year first. Typos are not tolerated.
         CJK and Thai text matches only at the start of a run of characters.
 
         Order: `tier` (`exact` title, `title_prefix`, `word_prefix` of the
@@ -8115,17 +8133,22 @@ paths:
         then sort each group by popularity.
 
         The same query (per provider, kind and year) is answered from memory
-        for 10 minutes. Users who are not administrators need online search
+        for 10 minutes, as long as every title in the answer is still stored.
+        Users who are not administrators need online search
         allowed (`admin.settings.search.online_for_users`, on by default) and
         are limited to `admin.settings.search.online_per_minute` provider
         requests a minute; answers from memory do not count.
 
         A provider answers only when every word of `q` is in a title, so one
         wrong word ("was" for "got") hides the title. When every provider
-        answered and none found anything, shorter queries are tried in turn
-        (`q` without filler words such as "the" or "was", then, for 3 to 8
-        words, `q` without one other word at a time), at most 4 of them. The
-        first that finds something is the answer, and `retried_query` names it.
+        answered and none found anything, other queries are tried in turn, at
+        most 4 of them. When `q` ends with a year from 1870 to next year, also
+        in brackets ("home alone (1990)"), they start with the title of that
+        year, then of any year; `year` wins over the year in `q`. Then come
+        shorter queries (the title without filler words such as "the" or "was",
+        then, for 3 to 8 words, without one other word at a time). The first
+        that finds something is the answer. `retried_query` names it, unless it
+        is the title of the year in `q`, which is all that was asked for.
         Each retry counts against the per-user limit; a retry over the limit
         ends the retries with the empty answer.
       tags: [user, admin]
@@ -8166,8 +8189,9 @@ paths:
                   retried_query:
                     type: string
                     description: |
-                      Present only when `q` found nothing and a shorter query
-                      found `items`: that query, as sent to the providers.
+                      Present only when nothing matched `q` and a query that
+                      leaves out a part of it found `items`: that query, as
+                      sent to the providers.
                       Clients show it ("Showing results for ...").
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -9444,6 +9468,9 @@ paths:
       description: |
         Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
         duration marks the item watched.
+
+        A position past the end of the item's file is refused
+        (`invalid_position`).
 
         Requests can arrive out of order. With `player`, a save that is not
         newer than the stored one from the same player changes nothing, and the
@@ -14142,7 +14169,9 @@ components:
             a new season is monitored when the series is and the season is
             new: it has no air date, or airs on or after the day the series
             was added (so the first guide fill does not monitor the seasons
-            that aired before). With `none` it is not. A new season 0
+            that aired before). With `none` it is not. A season
+            that an open request asks for is monitored, and one that a request
+            listed and did not ask for is not. A new season 0
             (specials) is never monitored on its own. A new episode takes its
             season's flag, except that an open request for its season
             monitors it when asked for and holds back an unlisted episode
@@ -16570,11 +16599,17 @@ components:
           type: array
           items:
             type: object
-            required: [kind, id, library_id]
+            required: [kind, id, library_id, playable]
             properties:
               kind: { type: string, enum: [movie, series, episode] }
               id: { type: string }
               library_id: { type: string }
+              playable:
+                type: boolean
+                description: |
+                  It has something to play: a file for a movie or episode, an
+                  episode with a file for a series. A request adds the row
+                  before there is one.
     TitleDetails:
       description: A title's row, with what its provider says beyond it.
       allOf:
@@ -18329,7 +18364,9 @@ components:
           type: integer
           format: int64
           minimum: 1
-          description: Must be at least `position_ms`.
+          description: |
+            Must be at least `position_ms`. When the server knows the duration
+            of the item's file, it stores that one instead.
         file_id: { type: string }
         watched:
           type: boolean
@@ -20985,7 +21022,7 @@ components:
           enum: [all, future, missing, existing, first, latest, none]
           default: all
           description: "Series: which episodes of the asked seasons to monitor (see `createRequest`)."
-        monitor_new_seasons: { type: string, enum: [all, none], description: "Series: the title's `monitor_new_seasons`." }
+        monitor_new_seasons: { type: string, enum: [all, none], description: "Series: the title's `monitor_new_seasons`: seasons that are not in the guide yet. Left out, a series that the request adds takes `all` when every season is asked for, else `none` (see `createRequest`)." }
         series_type: { type: string, enum: [standard, daily, anime], description: "Series: the title's `series_type`." }
         minimum_availability: { type: string, enum: [announced, in_cinemas, released], description: "Film: the title's `minimum_availability`." }
     TitleRequestOptions:
@@ -20998,6 +21035,8 @@ components:
         folder: { type: string }
         monitor: { type: string, enum: [all, future, missing, existing, first, latest, none] }
         monitor_new_seasons: { type: string, enum: [all, none] }
+        new_seasons_default: { type: string, enum: [all, none], description: "Series: set by the server, for `monitor_new_seasons` left out." }
+        listed_seasons: { type: array, items: { type: integer }, description: "Set by the server for some seasons of a series that was in no library: the seasons the guide listed then." }
         series_type: { type: string, enum: [standard, daily, anime] }
         minimum_availability: { type: string, enum: [announced, in_cinemas, released] }
         search: { type: boolean }
@@ -21015,6 +21054,15 @@ components:
               type: boolean
               description: The later step (details, split, series type, monitor, search) runs after this answer.
           required: [searching]
+    RequestedByOthers:
+      type: object
+      required: [metadata_id, library_id, season]
+      properties:
+        metadata_id: { type: string }
+        library_id: { type: string }
+        season:
+          type: [integer, "null"]
+          description: A series season; null for a film, or for every season but the specials.
     RequestOptions:
       type: object
       required: [metadata_id, kind, advanced, libraries, profiles, clients, tags, seasons, defaults]
@@ -21080,17 +21128,20 @@ components:
             folder: { type: "null", description: Always null; the library's naming scheme names the folder. }
             search: { type: boolean }
             monitor: { type: [string, "null"], description: Series only. }
-            monitor_new_seasons: { type: [string, "null"], description: Series only. }
+            monitor_new_seasons: { type: [string, "null"], description: "Always null: left out, it follows the seasons asked for (see `TitleRequestInput`)." }
             series_type: { type: [string, "null"], description: Series only. }
             minimum_availability: { type: [string, "null"], description: Film only. }
             seasons: { type: array, items: { type: integer }, description: Series only; every season of the default library's `seasons` but 0. }
     RequestSeason:
       type: object
-      required: [number, name, episode_count, air_date]
+      required: [number, name, episode_count, available_count, air_date]
       properties:
         number: { type: integer }
         name: { type: string }
         episode_count: { type: integer }
+        available_count:
+          type: integer
+          description: The episodes with a file in the library; 0 when the title is not in it.
         air_date: { type: [string, "null"], format: date }
     UserAddress:
       type: object

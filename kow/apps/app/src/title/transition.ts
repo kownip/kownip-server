@@ -1,4 +1,4 @@
-import { reducedMotion } from '@kow/shared'
+import { goBack, reducedMotion } from '@kow/shared'
 import { flushSync } from 'react-dom'
 import type { NavigateFunction } from 'react-router'
 
@@ -117,11 +117,11 @@ export function openTitle(navigate: NavigateFunction, card: HTMLElement, to: str
   }
 }
 
-/** Back from a title page (`back` goes there; by default the history's previous page): fade the whole page, including the hero, into the previous page. On a phone, a title opened
+/** Back from a title page (`goBack`: the app's previous page, else `to`): fade the whole page, including the hero, into the previous page. On a phone, a title opened
     from a card shrinks its header back into that card instead (the card takes the name again: `shrinkName`). */
-export function closeTitle(navigate: NavigateFunction, back?: () => void) {
+export function closeTitle(navigate: NavigateFunction, to = '/') {
   if (heroFold) { heroFold.skipTransition(); finishHeroFold() }
-  const leave = back ?? (() => (history.length > 1 ? navigate(-1) : navigate('/')))
+  const leave = () => goBack(navigate, to)
   // The title sheet already slid out (a swipe down): there is nothing left to morph.
   if (document.querySelector('.td-sheet-page[data-closing]')) { lastOpened = null; opened = null; leave(); return }
   // The title sheet: the root is not photographed, so the page under the sheet takes taps while the sheet fades
@@ -130,7 +130,7 @@ export function closeTitle(navigate: NavigateFunction, back?: () => void) {
   const sheet = layer ? keepPageLive() : undefined
   // Back (navigate(-1)) removes the sheet later, on popstate. The sheet must give up its name in the new state now:
   // a named element that leaves while the transition runs ends it at once.
-  const to = layer ? () => { leave(); layer.style.viewTransitionName = 'none' } : leave
+  const change = layer ? () => { leave(); layer.style.viewTransitionName = 'none' } : leave
   if (phoneWidth() && lastOpened && canMorph() && document.querySelector('.td-ph-top')) {
     shrinkTo = lastOpened
     lastOpened = null
@@ -140,7 +140,7 @@ export function closeTitle(navigate: NavigateFunction, back?: () => void) {
     document.documentElement.setAttribute('data-closing-title', '')
     // At phone width the page under the title sheet stays mounted: its card takes the name in the same update.
     const card = document.querySelector<HTMLElement>(`[data-card="${CSS.escape(`${shrinkTo.shelf}:${shrinkTo.id}`)}"] .hm-art`)
-    const t = inTransition(() => { to(); if (card) { top.style.viewTransitionName = ''; card.style.viewTransitionName = TITLE_ART } })
+    const t = inTransition(() => { change(); if (card) { top.style.viewTransitionName = ''; card.style.viewTransitionName = TITLE_ART } })
     sheet?.(t)
     const done = () => { shrinkTo = null; document.documentElement.removeAttribute('data-closing-title'); document.querySelectorAll<HTMLElement>('.hm-art').forEach((el) => { if (el.style.viewTransitionName === TITLE_ART) el.style.viewTransitionName = '' }) }
     void t?.finished.then(done, done)
@@ -152,7 +152,7 @@ export function closeTitle(navigate: NavigateFunction, back?: () => void) {
     if (hero.style.viewTransitionName === TITLE_ART) hero.style.viewTransitionName = 'none'
   })
   opened = null
-  const t = inTransition(to)
+  const t = inTransition(change)
   sheet?.(t)
 }
 

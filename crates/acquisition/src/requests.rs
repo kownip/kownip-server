@@ -254,6 +254,15 @@ pub struct TitleOptions {
     /// One of [`MINIMUM_AVAILABILITY`](super::titles::MINIMUM_AVAILABILITY) (film).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub minimum_availability: Option<String>,
+    /// The `monitor_new_seasons` of a series the request adds, when
+    /// `monitor_new_seasons` is left out (set by the server): `all` when it
+    /// asks for every season, else `none`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new_seasons_default: Option<String>,
+    /// For some seasons of a series that was in no library (set by the
+    /// server): the seasons the guide listed then, but the specials.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub listed_seasons: Vec<u32>,
     /// Whether to search when the request is made or approved; when false
     /// the sweep searches it after [`RESEARCH_AFTER`].
     pub search: bool,
@@ -271,6 +280,8 @@ impl Default for TitleOptions {
             monitor_new_seasons: None,
             series_type: None,
             minimum_availability: None,
+            new_seasons_default: None,
+            listed_seasons: Vec::new(),
             search: true,
             applied: false,
         }
@@ -286,6 +297,9 @@ pub struct SeasonFacts {
     pub name: String,
     /// How many episodes the guide lists.
     pub episode_count: u32,
+    /// How many of them have a file in the library; 0 when the title is
+    /// not in it.
+    pub available_count: u32,
     /// When it first aired (`YYYY-MM-DD`), when known.
     pub air_date: Option<String>,
 }
@@ -499,11 +513,12 @@ impl Titles for moss_catalog::Store {
         };
         Ok(rows
             .into_iter()
-            .filter_map(|(number, name, count, date)| {
+            .filter_map(|(number, name, count, date, available)| {
                 Some(SeasonFacts {
                     number: u32::try_from(number).ok()?,
                     name,
                     episode_count: u32::try_from(count).unwrap_or(0),
+                    available_count: u32::try_from(available).unwrap_or(0),
                     air_date: (!date.is_empty()).then(|| date.chars().take(10).collect()),
                 })
             })
@@ -2143,6 +2158,19 @@ pub enum RequestError {
     Store(String),
 }
 
+/// What an open request of another user asks for, without who asked or which
+/// request it is: the caller cannot ask for it again.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct AskedByOthers {
+    /// The titles_metadata row.
+    pub metadata_id: String,
+    /// The library it goes into.
+    pub library_id: String,
+    /// The season of a series; `None` for a film, or for every season but the
+    /// specials.
+    pub season: Option<u32>,
+}
+
 /// What a caller may pick when requesting a title, with the defaults: the
 /// `GET /api/v1/requests/options` answer.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -2230,7 +2258,8 @@ pub struct OptionDefaults {
     pub search: bool,
     /// Series: `all`.
     pub monitor: Option<String>,
-    /// Series: `all`.
+    /// Always `None`: left out, it follows the seasons asked for (see
+    /// [`TitleOptions::new_seasons_default`]).
     pub monitor_new_seasons: Option<String>,
     /// Series: `standard`.
     pub series_type: Option<String>,
@@ -2764,6 +2793,35 @@ impl Requests {
         })
     }
 
+    /// What the open requests of users other than `actor` ask for in the
+    /// libraries `actor` may see, each once. A request for some episodes of a
+    /// season is not listed: the season can still be asked for, and that
+    /// widens it (see [`Self::place`]).
+    pub async fn asked_by_others(&self, actor: &Actor) -> Result<Vec<AskedByOthers>, RequestError> {
+        let visible = self.visible(actor).await?;
+        let listed = self
+            .store
+            .list(&ListFilter {
+                user_id: None,
+                states: &[state::PENDING, state::WANTED, state::GRABBED],
+                limit: None,
+            })
+            .await
+            .map_err(store_err)?;
+        let asked: std::collections::BTreeSet<AskedByOthers> = listed
+            .items
+            .into_iter()
+            .filter(|r| r.user_id != actor.id && r.episodes.is_empty())
+            .filter(|r| visible.as_ref().is_none_or(|v| v.contains(&r.library_id)))
+            .map(|r| AskedByOthers {
+                metadata_id: r.metadata_id,
+                library_id: r.library_id,
+                season: r.season,
+            })
+            .collect();
+        Ok(asked.into_iter().collect())
+    }
+
     /// The libraries of a title of `title_kind` that `actor` may see, by
     /// name (for display only; [`Self::default_library`] picks the default).
     async fn libraries_for(
@@ -3138,6 +3196,28 @@ impl Requests {
             .library_title(&new.metadata_id, &library_id)
             .await
             .map_err(store_err)?;
+        // Both are the server's to set, never the caller's.
+        options.new_seasons_default = None;
+        options.listed_seasons = Vec::new();
+        if !movie {
+            // A caller that never read the options has no stored guide yet.
+            let mut listed: Vec<u32> = self
+                .known_seasons(&new.metadata_id, Some(&library_id))
+                .await?
+                .iter()
+                .map(|s| s.number)
+                .filter(|n| *n > 0)
+                .collect();
+            let every = seasons == [None]
+                || (new.episodes.is_empty()
+                    && !listed.is_empty()
+                    && listed.iter().all(|n| seasons.contains(&Some(*n))));
+            options.new_seasons_default = Some(if every { "all" } else { "none" }.into());
+            if !every && in_library.is_none() {
+                listed.sort_unstable();
+                options.listed_seasons = listed;
+            }
+        }
         if !movie && options.series_type.is_none() {
             // A series already in the library keeps its own type.
             options.series_type = in_library.as_ref().and_then(|t| t.series_type.clone());
@@ -3596,7 +3676,7 @@ impl Requests {
                 folder: None,
                 search: true,
                 monitor: (!movie).then(|| "all".into()),
-                monitor_new_seasons: (!movie).then(|| "all".into()),
+                monitor_new_seasons: None,
                 series_type: (!movie).then(|| title.default_series_type().into()),
                 minimum_availability: movie.then(|| "released".into()),
                 seasons: seasons

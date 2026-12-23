@@ -12,6 +12,16 @@ export type SearchKind = 'movie' | 'series' | 'episode' | 'library' | 'setting'
 export type SearchHit = components['schemas']['SearchHit']
 export type AdminSearchHit = components['schemas']['AdminSearchHit']
 
+/** The longest search text moss takes (`q`, at most this many characters). Every search box takes at most this. */
+export const SEARCH_MAX = 200
+
+/** `q` as moss takes it: without the outer spaces, cut to [`SEARCH_MAX`]. Text from the address can be longer. */
+export const searchText = (q: string): string => [...q.trim()].slice(0, SEARCH_MAX).join('')
+
+/** moss matches letters and digits only. A text with none (an emoji, punctuation) finds nothing, and moss refuses
+    it online, so no search is sent for it. */
+const searchable = (q: string): boolean => /[\p{L}\p{Nd}]/u.test(q)
+
 export interface SearchParams {
   q: string
   kinds?: SearchKind[]
@@ -22,9 +32,11 @@ export interface SearchParams {
 }
 
 /** One page of search hits, best first. moss filters them to what the signed-in user may see. */
-export const searchCatalog = ({ q, kinds, libraryId, limit, cursor }: SearchParams) =>
+export const searchCatalog = ({ q, kinds, libraryId, limit, cursor }: SearchParams): Promise<ApiAnswer<'get', '/api/v1/search'>> =>
   // The kinds go in one value (`movie,series`).
-  api.get('/api/v1/search', { query: { q, kind: kinds?.length ? [kinds.join(',')] : undefined, library_id: libraryId || undefined, limit: limit || undefined, cursor: cursor || undefined } })
+  searchable(q)
+    ? api.get('/api/v1/search', { query: { q: searchText(q), kind: kinds?.length ? [kinds.join(',')] : undefined, library_id: libraryId || undefined, limit: limit || undefined, cursor: cursor || undefined } })
+    : Promise.resolve({ items: [], next_cursor: null })
 
 /** A poster URL a page can load: moss paths get the API base, provider URLs (discovery hits) stay as they are. With
     `width`, a moss picture is asked for at that width (see images.ts). */
@@ -36,8 +48,10 @@ export function posterSrc(url: string | undefined, apiBase: string, width?: numb
 
 /** Asks moss to search the metadata providers (TMDB) for `q`. moss stores what they return, so later type-ahead
     finds it too. Answers 429 `rate_limited` (with `retryAfter`) and 403 `online_search_disabled` per its policy. */
-export const searchOnline = ({ q, kinds, year }: { q: string; kinds?: ('movie' | 'series')[]; year?: number }) =>
-  api.get('/api/v1/search/online', { query: { q, kind: kinds, year: year || undefined } })
+export const searchOnline = ({ q, kinds, year }: { q: string; kinds?: ('movie' | 'series')[]; year?: number }): Promise<ApiAnswer<'get', '/api/v1/search/online'>> =>
+  searchable(q)
+    ? api.get('/api/v1/search/online', { query: { q: searchText(q), kind: kinds, year: year || undefined } })
+    : Promise.resolve({ items: [], providers: [] })
 
 export const getTitleMetadata = (id: string) => api.get('/api/v1/metadata/{id}', { path: { id } })
 
@@ -79,7 +93,8 @@ export function settingSuggestions(areas: SettingArea[], query: string, max = 5)
     .slice(0, max)
 }
 
-export const adminSearch = (q: string, limit = 5) => api.get('/api/v1/admin/search', { query: { q, limit } })
+export const adminSearch = (q: string, limit = 5): Promise<ApiAnswer<'get', '/api/v1/admin/search'>> =>
+  searchable(q) ? api.get('/api/v1/admin/search', { query: { q: searchText(q), limit } }) : Promise.resolve({ items: [] })
 
 /** Recent searches: newest first, de-duplicated, capped. They follow the user (moss key `recent-searches`). */
 export const RECENT_MAX = 8

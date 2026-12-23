@@ -3,7 +3,7 @@ import type { Query, QueryClient, QueryKey } from '@tanstack/react-query'
 import { jobKeys, jobsKeys, jobTaskKeys, libraryKeys, taskKeys, titleMetadataKeys } from '@kow/shared'
 import { DEFERRED_ROW_KEY } from '../home/useHomeRows'
 import { calendarKeys } from '../queries/calendar'
-import { myRequestsQuery } from '../queries/requests'
+import { myRequestsQuery, requestOptionsQuery } from '../queries/requests'
 import { homeCollectionsQuery } from '../queries/rows'
 import { searchKeys } from '../queries/search'
 import { continueKeys, episodeKeys, oneLibraryKeys, progressKeys, seriesEpisodesKeys, seriesProgressKeys, titleKeys } from '../queries/titles'
@@ -41,6 +41,7 @@ export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?
     case titleMetadataKeys.all[0]:
     case 'title-details':
     case 'title-acquisition':
+    case requestOptionsQuery('').queryKey[0]: // the libraries a request can go into
     case 'series-monitoring':
     case 'files':
     case 'row':

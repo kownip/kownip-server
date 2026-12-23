@@ -1238,6 +1238,8 @@ arithmetic of their own.
 - **State of a release**: no mark (not in the library), a ring (some episodes), a dot (all), a check (watched). What is over is dimmed.
 - **Add shows** (`AddShowsDialog`): a series goes in or out with one press, at once (`useSetInCalendar` puts it back if moss
   refuses). The title page has the same action (`useSeriesCalendar`).
+- **No series library** for the account: no Add shows. With no library at all the page is `HomeEmpty`; with movie
+  libraries only it says why, in the words of the request card (`noLibraryText`).
 - **Accent**: today, and the chosen view. Nothing else on the page takes it.
 - **Off** (Preferences, Calendar): `useCalendarEnabled` hides the header button, the phone tab, the `g c` key with its help line,
   and the title page's action. `CalendarGate` then shows at `#/calendar` how to turn it on.
@@ -1362,7 +1364,10 @@ change. The admin portal keeps its own frame.
 - **Tab bar** (`PhoneTabs`): Home (`#/`), Library (`library/*`), Calendar (`calendar`, while it is on in Preferences), More (`more` and `preferences/*`). It is the settings
   pages' phone tab bar: the markup and CSS of the Shell's phone side rail (`Shell.css`, the `.ph-rail` box). The page
   keeps `--phone-tabs-h` (plus the bottom safe area) free at the bottom. The mini player and toasts sit above it; the
-  full player hides it. A swipe up or down on the mini player scrolls the page; a sideways drag moves the player.
+  full player hides it. A swipe up or down on the mini player scrolls the page; a sideways drag moves the player
+  and keeps its size: 340px, or the width of a small phone less its margins.
+  Over a sheet or a dialog the mini player stays on top and in use (`player/host/overModal.ts`): it takes a place that covers no
+  control, and a drag in any direction moves it.
 - **Shell pages** (Library, Search, Shortcuts, Preferences) pass the chrome through `Shell`'s `phone` prop. The Shell then
   hides its own header and side rail at 760px and below. Home, a title, More and Watch Party render
   `WindowPhoneChrome` through `TopBar`.
@@ -1416,8 +1421,15 @@ change. The admin portal keeps its own frame.
   panel: a modal, or a bottom sheet on a phone. The order is the same at every width; a wide panel puts the facts beside
   the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a series in the library, its poster, how much of it is here and its cast. A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
-  actions follow the state: in your library (Open), requested (the status), or not requested (Quick request and
-  Request…). Quick request sends only `metadata_id`. `#/discover/:id` is a link to the card: it opens over the Search
+  actions follow the state of the title (one model in `search/requests.ts`, shared with the Request dialog and the
+  search rows). "In your library." means that a library has something to play (`playable`); a row with no file yet
+  shows the request instead, with Open as a second button. A title that nobody asked for has Quick request and
+  Request…; Quick request sends only `metadata_id`. The caller's open requests are told by season ("Season 1 requested.
+  Waiting for approval."), each group with its Cancel. While seasons are left that are neither in the library nor
+  asked for, Request more… opens the dialog, which marks the others "Requested" or "In library". Another user's
+  request is told without who made it (`others` of `GET /requests`), and its search row reads "Requested". With no
+  library for the title open to the user (`GET /requests/options`), there are no request buttons and the state line
+  says why. `#/discover/:id` is a link to the card: it opens over the Search
   page, and closing it goes back, or to Search when there is no page to go back to. Without acquisition, an old
   `#/discover/:id` link opens Home.
 - **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Request… replaces the card with it. The dialog has

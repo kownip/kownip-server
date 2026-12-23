@@ -25,5 +25,3 @@ export function sourceUnavailableText(err: ApiError, kind: ItemKind, onDemandOff
       return err.message
   }
 }
-
-export const isSourceUnavailable = (err: unknown): err is ApiError => err instanceof ApiError && err.code === 'source_unavailable'
