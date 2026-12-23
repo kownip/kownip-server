@@ -320,8 +320,9 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
   .td-lede[data-open] .hero-lede { max-height: var(--lede-full-height); }
   /* Play takes the space left on the row; My list, watched and more sit to its right as icons. A movie's selectors wrap below. */
   .td .hero { --hero-btn-h: 48px; }
-  .hero-actions > .btn.primary { flex: 1 1 120px; min-width: 120px; justify-content: center; }
-  .hero-actions > .btn.hero-btn:not(.primary) { width: var(--hero-btn-h); min-width: var(--hero-btn-h); padding: 0; }
+  /* The title page's row and the details modals' (.td-hero-acts), not Home's hero. `:where` adds no specificity. */
+  .hero-actions:where(.td *, .td-hero-acts) > .btn.primary { flex: 1 1 120px; min-width: 120px; justify-content: center; }
+  .hero-actions:where(.td *, .td-hero-acts) > .btn.hero-btn:not(.primary) { width: var(--hero-btn-h); min-width: var(--hero-btn-h); padding: 0; }
   .td-ep { grid-template-columns: 136px minmax(0, 1fr) 40px; }
   .td-ep.is-sel { grid-template-columns: 136px minmax(0, 1fr) 40px; }
   .td-ep .td-txt { display: contents; }
