@@ -1414,7 +1414,9 @@ change. The admin portal keeps its own frame.
   the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a series in the library, its poster, how much of it is here and its cast. A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
   actions follow the state: in your library (Open), requested (the status), or not requested (Quick request and
-  Request…). Quick request sends only `metadata_id`. `#/discover/:id` is a link to the card: it opens over the Search
+  Request…). Quick request sends only `metadata_id`. When `GET /requests/options` lists no
+  library for the title, the card has no request buttons and its state line says why (`useNoLibraryReason` in
+  `search/requests.ts`, which the Request dialog shows too). `#/discover/:id` is a link to the card: it opens over the Search
   page, and closing it goes back, or to Search when there is no page to go back to. Without acquisition, an old
   `#/discover/:id` link opens Home.
 - **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Request… replaces the card with it. The dialog has

@@ -10,7 +10,7 @@ import { TitleDialog } from '../title/TitleDialog'
 import { TagField } from '../title/TagField'
 import { AVAILABILITY, NEW_SEASONS, Row, SERIES_TYPES } from '../title/EditTitleDialog'
 import { normalizeTag, refusedField, tagProblem } from '../title/titleAdmin'
-import { MONITORS, draftFrom, folderProblem, isRequestExists, knownServers, libraryProfile, librarySeasons, moreSummary, requestBody, requestRefusal, seasonName, seasonsForLibrary, useCreateRequest, useRequestInFlight, type RequestDraft } from './requests'
+import { MONITORS, draftFrom, folderProblem, isRequestExists, knownServers, libraryProfile, librarySeasons, moreSummary, requestBody, requestRefusal, seasonName, seasonsForLibrary, useCreateRequest, useNoLibraryReason, useRequestInFlight, type RequestDraft } from './requests'
 import { requestOptionsQuery, type RequestOptions, type TitleRequestCreated } from '../queries/requests'
 import './RequestDialog.css'
 
@@ -48,6 +48,7 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
   const [draft, setDraft] = useState<RequestDraft | null>(null)
   const [tagText, setTagText] = useState('')
   const o = options.data
+  const noLibrary = useNoLibraryReason(o)
   const form = draft ?? (o ? draftFrom(o) : null)
   const set: SetDraft = (change) => {
     if (!form) return
@@ -112,16 +113,20 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
   const footer = more ? <button type="button" className="btn primary" onClick={showMain}>Done</button> : (
     <>
       {refusal && !refusal.field && <p className="tdf-error drawer-foot-start" role="alert">{refusal.text}</p>}
-      <button type="button" className="btn" onClick={onClose}>Cancel</button>
-      <button type="button" className="btn primary" disabled={!o || sending || noSeasons || !!folderError || !form?.library_id} onClick={() => void send()}>
-        {create.isPending ? 'Requesting…' : noSeasons ? 'Select seasons' : 'Request'}
-      </button>
+      <button type="button" className="btn" onClick={onClose}>{noLibrary ? 'Close' : 'Cancel'}</button>
+      {!noLibrary && (
+        <button type="button" className="btn primary" disabled={!o || sending || noSeasons || !!folderError || !form?.library_id} onClick={() => void send()}>
+          {create.isPending ? 'Requesting…' : noSeasons ? 'Select seasons' : 'Request'}
+        </button>
+      )}
     </>
   )
 
   let content
   if (options.isError) content = <p className="tdf-note" role="alert">{requestRefusal(options.error)}</p>
   else if (!o || !form || !final) content = <p className="tdf-note">Loading…</p>
+  // No choice in the form can work without a library, so the reason stands in its place.
+  else if (noLibrary) content = <p className="tdf-note" role="alert">{noLibrary}</p>
   else {
     content = (
       <div key={view.name} className="tdf rqd-view" data-motion={view.motion}>
@@ -172,8 +177,8 @@ function MainChoices({ o, form, set, tagText, setTagText, refusal, summary, fold
               items={o.profiles.map((p) => ({ label: p.name, checked: p.id === profileId, onSelect: () => set({ profile_id: p.id }) }))} />
           </Row>
         )}
-        <Row label="Library" hint={o.libraries.length === 0 ? 'No library can hold this title.' : undefined}>
-          <Select field name="Library" value={library?.name ?? (o.libraries.length > 0 ? 'Pick a library' : 'None')}
+        <Row label="Library">
+          <Select field name="Library" value={library?.name ?? 'Pick a library'}
             items={o.libraries.map((l) => ({ label: l.name, checked: l.id === form.library_id, onSelect: () => set({ library_id: l.id, profile_id: null, seasons: seasonsForLibrary(o, form, l.id) }) }))} />
         </Row>
       </div>

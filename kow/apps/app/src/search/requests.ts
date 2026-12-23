@@ -2,7 +2,7 @@
 // moss's refusals.
 import { useIsMutating, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
-import { ApiError, getConfig, titleMetadataKeys, useToast, type SearchHit } from '@kow/shared'
+import { ApiError, getConfig, titleMetadataKeys, useAuth, useToast, type SearchHit } from '@kow/shared'
 import { createRequest, myRequestsQuery, type CreateAnswer, type RequestBody, type RequestOptions, type TitleRequest, type TitleRequestCreated } from '../queries/requests'
 import { episodesLine, refreshAcquisition, until } from '../title/acquisition'
 import { refusalText } from '../title/titleAdmin'
@@ -18,6 +18,18 @@ export const hasInfo = (hit: SearchHit) => hit.kind === 'movie' || hit.kind === 
 
 /** Whether a search hit is a film or series that no library holds. */
 export const requestable = (hit: SearchHit) => !!hit.discovery && hasInfo(hit)
+
+/** Why the caller cannot request the title: GET /requests/options lists no library of its kind for them. moss lists
+    every library for an administrator, so for one the server has none. null when a library is listed, and while there
+    is no answer: moss then judges the request. */
+export function useNoLibraryReason(options: RequestOptions | undefined): string | null {
+  const { state } = useAuth()
+  if (!options || options.libraries.length > 0) return null
+  const what = options.kind === 'series' ? 'series' : 'movies'
+  return state.status === 'signedIn' && state.user.is_admin
+    ? `This server has no library for ${what}. Add one in the admin portal, under Libraries.`
+    : `You have no library for ${what}. Ask an administrator for access.`
+}
 
 /** A season's name: the provider's, else "Season 2" or "Specials". */
 export const seasonName = (s: { number: number; name?: string | null }) => s.name || (s.number === 0 ? 'Specials' : `Season ${s.number}`)

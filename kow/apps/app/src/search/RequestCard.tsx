@@ -7,7 +7,8 @@
 // title that is not requested has two actions: Quick request (only `metadata_id`, so moss takes every default and
 // searches now) and Request…, which opens the Request dialog. Neither waits for the provider. The buttons follow the
 // state: a requested title has Cancel request; a title in a library has Open, and none on the title's own page
-// (`canOpen={false}`), where the title is already open.
+// (`canOpen={false}`), where the title is already open. A title with no library of its kind open to the caller has no
+// request buttons: the state line says why.
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -17,8 +18,8 @@ import { episodeCredits } from '../title/episodeCredits'
 import { heroSrc } from '../title/titleImages'
 import { usePosterTintState } from '../title/posterTint'
 import { RequestDialog } from './RequestDialog'
-import { openRequest, requestRefusal, requestStateText, seasonFacts, seasonName, useCreateRequest, useRequestInFlight } from './requests'
-import { cancelRequest, myRequestsQuery } from '../queries/requests'
+import { openRequest, requestRefusal, requestStateText, seasonFacts, seasonName, useCreateRequest, useNoLibraryReason, useRequestInFlight } from './requests'
+import { cancelRequest, myRequestsQuery, requestOptionsQuery } from '../queries/requests'
 import { seasonQuery, titleQuery } from '../queries/titles'
 // The hero's own CSS (TitleDetail.css) is always loaded: App.tsx imports the title page.
 import './RequestCard.css'
@@ -104,8 +105,8 @@ function useLoaded(src: string | undefined): { src?: string; done: boolean } {
   return { src: loaded, done: !src || finished === src }
 }
 
-/** How long the band waits for its pictures and tint before it shows what it has (ms). */
-const ART_WAIT = 1000
+/** How long the card waits for its pictures, tint and library check before it shows what it has (ms). */
+const CARD_WAIT = 1000
 
 /** The cast strip before it comes: the strip's own boxes, so it has the strip's height at every width. */
 function CastSkeleton({ what }: { what: string }) {
@@ -188,6 +189,10 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   const meta = useQuery(titleMetadataQuery(metadataId))
   const details = useQuery({ ...titleDetailsQuery(metadataId ?? ''), enabled: !!metadataId })
   const mine = useQuery(myRequestsQuery())
+  // Which libraries can take the title, asked with the rest so the buttons do not wait for one call after another.
+  // The Request dialog reads the same answer. A library title needs none.
+  const options = useQuery({ ...requestOptionsQuery(metadataId ?? ''), enabled: !!metadataId && !libraryItem })
+  const noLibrary = useNoLibraryReason(options.data)
   const quick = useCreateRequest(metadataId ?? '')
   const inFlight = useRequestInFlight(metadataId ?? '')
   const [granular, setGranular] = useState(false)
@@ -201,14 +206,14 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   const backdropImage = useLoaded(heroSrc(details.data?.backdrop_url))
   const backdrop = backdropImage.src
   // The band (the blurred poster, the backdrop over it) and the panel's tint show together, in one fade, once each has
-  // come or failed, or after ART_WAIT, whichever is first. Each showing on its own arrival made the top of the panel
+  // come or failed, or after CARD_WAIT, whichever is first. Each showing on its own arrival made the top of the panel
   // change brightness two or three times while it loaded. What comes after the wait still fades in over what is there.
-  const [artLate, setArtLate] = useState(false)
-  useEffect(() => { const timer = window.setTimeout(() => setArtLate(true), ART_WAIT); return () => window.clearTimeout(timer) }, [])
+  const [waited, setWaited] = useState(false)
+  useEffect(() => { const timer = window.setTimeout(() => setWaited(true), CARD_WAIT); return () => window.clearTimeout(timer) }, [])
   // An unmatched library title has no details to wait for.
   const detailsSettled = metadataId ? !details.isPending : !libraryItem || !library.isPending
   const artReady = posterImage.done && (!poster || tintState.done) && detailsSettled && backdropImage.done
-  const artShown = artReady || artLate
+  const artShown = artReady || waited
   const tint = artShown ? tintState.color : undefined
   const name = t?.title ?? hit.title
   const request = openRequest(mine.data?.items, metadataId ?? '')
@@ -223,8 +228,12 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   // The stored row says who holds the title: a request reads it again (recordCreated), the details stay as they are.
   const owned = libraryItem ? { id: hit.id } : meta.data?.library_items.find((i) => i.kind !== 'episode')
   const state = owned ? 'available' : request ? 'requested' : 'none'
-  const loading = !owned && (meta.isPending || mine.isPending)
-  const stateText = owned ? 'In your library.' : request ? requestStateText(request) : loading ? 'Checking your library…' : 'Not in your library. Not requested.'
+  // The library check holds the buttons back, so they do not show and then go. A check that failed once or takes
+  // long does not: moss refuses a request that cannot go anywhere.
+  const checkingLibraries = options.isLoading && options.failureCount === 0 && !waited
+  const loading = !owned && (meta.isPending || mine.isPending || checkingLibraries)
+  const stateText = owned ? 'In your library.' : request ? requestStateText(request) : loading ? 'Checking your library…'
+    : `Not in your library. ${noLibrary ?? 'Not requested.'}`
   const cancelable = request && (request.state === 'pending' || request.state === 'wanted')
 
   const seasons = details.data?.seasons ?? []
@@ -277,8 +286,9 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
                   <HeroButton disabled={cancel.isPending} onClick={() => cancel.mutate()}>{cancel.isPending ? 'Canceling…' : 'Cancel request'}</HeroButton>
                 </HeroActions>
               )
-            ) : (
-              <HeroActions className="td-hero-acts rqc-acts">
+            ) : (loading || !noLibrary) && (
+              // Unseen while the card checks: the buttons keep their place, and none shows that would then go.
+              <HeroActions className={`td-hero-acts rqc-acts${loading ? ' is-checking' : ''}`}>
                 <HeroButton disabled={loading || inFlight} onClick={() => setGranular(true)}>Request…</HeroButton>
                 <HeroButton primary disabled={loading || inFlight} onClick={() => quick.mutate({ metadata_id: metadataId ?? '' })}>
                   {quick.isPending ? 'Requesting…' : 'Quick request'}

@@ -402,6 +402,70 @@ function held(answer: Answer) {
   return { reply: async (): Promise<Answer> => { await wait; return answer }, release: () => release() }
 }
 
+/* ---- no library open to the caller ---- */
+
+const NOT_ADMIN: Answer = [200, { id: 'u2', username: 'kit', display_name: 'Kit', is_admin: false }]
+const noLibraries = (o: RequestOptions): Answer => [200, { ...o, libraries: [], seasons: [], defaults: { ...o.defaults, library_id: null } }]
+const requestButtons = () => card().queryAllByRole('button', { name: /^(Quick request|Request…)$/ })
+const actions = () => document.querySelector('.rqc-acts')
+
+test('card: a user with no library for the title gets the reason and no request buttons, and none shows first', async () => {
+  const options = held(noLibraries(FILM_OPTIONS(false)))
+  server({ 'GET /api/v1/auth/me': NOT_ADMIN, 'GET /api/v1/requests/options': options.reply })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  // The rest of the card has loaded; the library check still holds the buttons back, unseen.
+  expect(await screen.findByText('A train at night.')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('Checking your library…')
+  expect(actions()).toHaveClass('is-checking')
+  options.release()
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not in your library. You have no library for movies. Ask an administrator for access.'))
+  expect(requestButtons()).toEqual([])
+})
+
+test('card: a series asked by a user who has no series library names series', async () => {
+  server({ 'GET /api/v1/auth/me': NOT_ADMIN, 'GET /api/v1/requests/options': noLibraries(SERIES_OPTIONS(false)) })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('You have no library for series. Ask an administrator for access.'))
+  expect(requestButtons()).toEqual([])
+})
+
+test('card: an administrator of a server with no library of the kind is told to add one', async () => {
+  server({ 'GET /api/v1/requests/options': noLibraries(FILM_OPTIONS(true)) })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not in your library. This server has no library for movies. Add one in the admin portal, under Libraries.'))
+  expect(requestButtons()).toEqual([])
+})
+
+test('card: a user with a library gets both request buttons once the check ends', async () => {
+  server({ 'GET /api/v1/auth/me': NOT_ADMIN, 'GET /api/v1/requests/options': [200, FILM_OPTIONS(false)] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not in your library. Not requested.'))
+  expect(actions()).not.toHaveClass('is-checking')
+  expect(cardButton('Quick request')).toBeEnabled()
+  expect(cardButton('Request…')).toBeEnabled()
+})
+
+test('card: a failed or slow library check does not block the request', async () => {
+  server({ 'GET /api/v1/requests/options': [500, { error: { code: 'internal', message: 'no' } }] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(cardButton('Quick request')).toBeEnabled())
+  expect(actions()).not.toHaveClass('is-checking')
+  cleanup()
+  server({ 'GET /api/v1/requests/options': held([200, FILM_OPTIONS(false)]).reply })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(cardButton('Quick request')).toBeEnabled(), { timeout: 3000 })
+  expect(actions()).not.toHaveClass('is-checking')
+})
+
+test('dialog: with no library open, the reason stands in place of the form and there is no Request button', async () => {
+  server({ 'GET /api/v1/auth/me': NOT_ADMIN, 'GET /api/v1/requests/options': noLibraries(SERIES_OPTIONS(false)) })
+  mount(<RequestDialog metadataId="s1" title="Ashfall" onClose={vi.fn()} />)
+  expect(await screen.findByText('You have no library for series. Ask an administrator for access.')).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Request' })).toBeNull()
+  expect(footButton('Close')).toBeEnabled()
+})
+
 /** A request button of another component for the same title. */
 function OtherRequest() {
   const quick = useCreateRequest('m1')
