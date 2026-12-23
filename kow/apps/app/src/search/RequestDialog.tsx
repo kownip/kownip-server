@@ -18,6 +18,8 @@ const choose = <T extends string>(options: Array<{ value: T; label: string }>, v
   options.map((o) => ({ label: o.label, checked: o.value === value, onSelect: () => set(o.value) }))
 const labelOf = <T extends string>(options: Array<{ value: T; label: string }>, value: T) => options.find((o) => o.value === value)?.label ?? value
 
+const REQUEST_NEW_SEASONS: Array<{ value: 'auto' | 'all' | 'none'; label: string }> = [{ value: 'auto', label: 'Automatic' }, ...NEW_SEASONS]
+
 const PROTOCOL: Record<string, string> = { usenet: 'Usenet', torrent: 'Torrent' }
 
 /** The fields a refusal is shown under, and whether the field is in More options. Any other refusal shows in the footer. */
@@ -281,9 +283,9 @@ function MoreOptions({ o, form, set, refusal, folderError }: {
           <Row label="Monitor" hint="The episodes of the selected seasons that kownip monitors.">
             <Select field name="Monitor" value={labelOf(MONITORS, form.monitor)} items={choose(MONITORS, form.monitor, (monitor) => set({ monitor }))} />
           </Row>
-          <Row label="Monitor new seasons" hint="Whether a season that is added later is monitored.">
-            <Select field name="Monitor new seasons" value={labelOf(NEW_SEASONS, form.monitor_new_seasons)}
-              items={choose(NEW_SEASONS, form.monitor_new_seasons, (monitor_new_seasons) => set({ monitor_new_seasons }))} />
+          <Row label="Monitor new seasons" hint="Seasons that are not listed yet. Automatic: on when you request every season. A series in your library keeps its setting.">
+            <Select field name="Monitor new seasons" value={labelOf(REQUEST_NEW_SEASONS, form.monitor_new_seasons ?? 'auto')}
+              items={choose(REQUEST_NEW_SEASONS, form.monitor_new_seasons ?? 'auto', (value) => set({ monitor_new_seasons: value === 'auto' ? null : value }))} />
           </Row>
           <Row label="Series type" hint="How episodes are numbered in release names.">
             <Select field name="Series type" value={labelOf(SERIES_TYPES, form.series_type)} items={choose(SERIES_TYPES, form.series_type, (series_type) => set({ series_type }))} />

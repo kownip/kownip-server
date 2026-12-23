@@ -824,7 +824,7 @@ async fn create(
             MINIMUM_AVAILABILITY,
         )?,
         search: body.search.unwrap_or(true),
-        applied: false,
+        ..TitleOptions::default()
     };
     let new = NewRequest {
         metadata_id,
