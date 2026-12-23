@@ -1,7 +1,7 @@
 # kownip verification map
 
 This folder is the maintained list of what kownip does for a user and what proves that it works. Read this index,
-then use the feature file as the recipe. The map covers search, the Home layout on wide windows, the ultrawide layout, the settings pages at every width, the Segments tab, the Reduce motion preference, the calendar, player seeking, the Player settings page, the player subtitle size, the player's quality names and PGS subtitles, the player's debug info, the acquisition switch, what the app hides while acquisition is off, reporting problems to the admin (issues), signing in a device with a code, a 4K film from Usenet on demand on a new server, films, seasons, episodes and anime downloaded from Usenet into a
+then use the feature file as the recipe. The map covers search, the Home layout on wide windows, the ultrawide layout, the settings pages at every width, the Segments tab, the Reduce motion preference, the calendar, player seeking, the page scroll under the mini player, the Player settings page, the player subtitle size, the player's quality names and PGS subtitles, the player's debug info, the acquisition switch, what the app hides while acquisition is off, reporting problems to the admin (issues), signing in a device with a code, a 4K film from Usenet on demand on a new server, films, seasons, episodes and anime downloaded from Usenet into a
 library on a real server (kn-dev), the admin Insights page, every button and menu of a title page, every control of
 the player, and the one place of an account in a Watch Party room. The Usenet features use a new title each run and delete the previous one (SKILL.md, A real server). Add other features with the same shape.
 
@@ -53,6 +53,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | Calendar: add series, month, week and list, the settings and the switch, 1024 to 3440 px and phone | [calendar.md](./calendar.md) | `calendar`, then `calendar --phone` | passes, desktop and `--phone` (2026-12-19) |
 | Reduce motion: only fades, desktop and phone | [reduce-motion.md](./reduce-motion.md) | `reduce-motion`, and `reduce-motion --phone` | passes, desktop and `--phone` (2026-12-17) |
 | Player seek interval and all seek methods | [player-seek.md](./player-seek.md) | `player-seek` | passes on desktop; `--phone` fails at `seek-mini`: the mini player is under the title sheet (app bug, player-controls.md, Gotchas) (2026-12-17) |
+| The page scrolls under the mini player, and a drag moves the card | [mini-player-scroll.md](./mini-player-scroll.md) | `mini-player-scroll`, and `mini-player-scroll --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | Player settings: Video and Audio rows that work, and the player following them | [player-settings.md](./player-settings.md) | `player-settings` | passes, desktop and `--phone` (2026-12-17, after the phone tap on Open) |
 | Player subtitle size against the picture when the window changes shape | [player-subtitle-size.md](./player-subtitle-size.md) | `player-subtitle-size` | passes (2026-12-17) |
 | Player quality names (4K, Original tag) and PGS subtitles drawn in the browser | [player-quality-pgs.md](./player-quality-pgs.md) | `player-quality-pgs` | passes (2026-12-17) |
