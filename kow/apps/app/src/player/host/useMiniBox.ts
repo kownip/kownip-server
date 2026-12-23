@@ -5,7 +5,8 @@ import { clampBox, heightOf, sizeIndex, sizes, type Box } from '../mini'
 let remembered: Box | null = null
 
 /** Dragging the card by its picture, and stepping it through its three sizes. A drag past a few pixels is not a click, so the
-    picture's click (open the player page) checks `moved` first. */
+    picture's click (open the player page) checks `moved` first. On a phone the card covers most of the width, so a finger that
+    goes up or down scrolls the page (`touch-action: pan-y`), and one that goes sideways first takes the card, then moves it anywhere. */
 export function useMiniBox(root: RefObject<HTMLDivElement | null>, on: boolean) {
   const [box, setBoxState] = useState<Box | null>(remembered)
   const moved = useRef(false)
@@ -28,18 +29,21 @@ export function useMiniBox(root: RefObject<HTMLDivElement | null>, on: boolean) 
     moved.current = false
     const onMove = (m: PointerEvent) => {
       const dx = m.clientX - x0, dy = m.clientY - y0
-      if (!moved.current && Math.hypot(dx, dy) < 4) return
+      if (!moved.current && (Math.hypot(dx, dy) < 4 || (e.pointerType === 'touch' && Math.abs(dy) >= Math.abs(dx)))) return
       moved.current = true
       setBox(clampBox({ ...from, x: from.x + dx, y: from.y + dy }, innerWidth, innerHeight))
     }
+    // The browser cancels the pointer when it takes the touch to scroll the page.
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       // The click that follows the release is the drag's own; let it go by before clicks count again.
       window.setTimeout(() => { moved.current = false }, 0)
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }
   const size = sizeIndex(box?.w ?? sizes(innerWidth, innerHeight)[1], innerWidth, innerHeight)
   /** Small, medium, large, then back to small. The bottom-right corner stays where it is, so the card grows up and left. */

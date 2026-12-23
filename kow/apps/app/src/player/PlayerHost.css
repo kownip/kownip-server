@@ -12,7 +12,8 @@ html:has(.pl[data-mode="full"]) body { overflow: hidden; overscroll-behavior: no
 .pl[data-mode="mini"] {
   right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
   width: min(340px, calc(100vw - 32px)); aspect-ratio: 16 / 9; border-radius: var(--radius-panel); box-shadow: var(--shadow-float);
-  animation: pl-in var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); container-type: inline-size; cursor: grab; touch-action: none;
+  animation: pl-in var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); container-type: inline-size; cursor: grab;
+  touch-action: pan-y; /* a swipe up or down on the card scrolls the page; a sideways drag moves the card (useMiniBox) */
 }
 /* On the stage: docked over the Watch Party page's screen (stage.tsx). useStageBox keeps --stage-* on the slot's box; the top bar
    covers the part of the picture that scrolls under it (--stage-clip). Its controls are the full player's, closer to the edges. */
