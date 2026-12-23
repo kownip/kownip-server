@@ -33,13 +33,15 @@ export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?
     case 'download-history': return { kind: 'grab' }
     case 'title-requests': return a === 'one' ? row('request', b) : { kind: 'request' }
     case myRequestsQuery().queryKey[0]: return { kind: 'request' }
-    // Home, search, progress and library views. A library or access change makes them old.
+    // Home, search, progress and library views, and the monitored flags of a series (a request and the first guide fill
+    // set them). A library or access change makes them old.
     case libraryKeys.all[0]:
     case searchKeys.all[0]:
     case 'search-online':
     case titleMetadataKeys.all[0]:
     case 'title-details':
     case 'title-acquisition':
+    case 'series-monitoring':
     case 'files':
     case 'row':
     case DEFERRED_ROW_KEY[0]:

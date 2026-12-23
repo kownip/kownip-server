@@ -2,11 +2,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAcquisition, useAuth, useErrorToast } from '@kow/shared'
 import { monitoringQuery, setEpisodesMonitored, setSeasonMonitored, type SeriesMonitoring } from '../queries/titleAdmin'
 
-/** moss's rule: search wants an episode only when the series, its season and the episode are all monitored. */
+/** moss's rule: search wants an episode only when the series, its season and the episode are all monitored. An episode
+    that the flags do not hold has no row in the library (moss adds the rows of a new series after the series), so search
+    does not look for it. */
 export function isWanted(data: SeriesMonitoring, seasonNumber: number, number: number): boolean {
   const e = data.episodes.find((x) => x.season === seasonNumber && x.number === number)
   const s = data.seasons.find((x) => x.number === seasonNumber)
-  return data.monitored && (!s || s.monitored) && (!e || e.monitored)
+  return data.monitored && !!s?.monitored && !!e?.monitored
 }
 
 /** The monitored flags of a series, to dim the rows that search does not want. For an administrator of a server with
@@ -41,6 +43,8 @@ export function useEpisodeMonitorToggle(seriesId: string) {
   const showError = useErrorToast()
   const key = monitoringQuery(seriesId).queryKey
   return async (seasonNumber: number, numbers: readonly number[], monitored: boolean) => {
+    // A read that is on its way has the flags from before the change, and would put them back.
+    await client.cancelQueries({ queryKey: key })
     const before = client.getQueryData(key)
     const eps = new Set(before?.episodes.filter((e) => e.season === seasonNumber && numbers.includes(e.number)))
     if (!before || eps.size === 0) return
