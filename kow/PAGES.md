@@ -1256,6 +1256,23 @@ arithmetic of their own.
 - **Off** (Preferences, Calendar): `useCalendarEnabled` hides the header button, the phone tab, the `g c` key with its help line,
   and the title page's action. `CalendarGate` then shows at `#/calendar` how to turn it on.
 
+## My requests
+
+`#/requests` (`apps/app/src/requests/`) lists what the signed-in person asked for. It shows only their own requests, for an
+administrator too (never `all=true`): the portal's Requests page has everybody's. It sits in the frame of the library pages.
+
+- **Ways in**: My requests in the account menu (in the portal too), before Preferences, and on More on a phone. It has no item in
+  the rail, the top bar or the tab bar, and no key.
+- **Two lists**: In progress (waiting, searched, downloading), then Finished (added, declined, cancelled), each with the newest change
+  first. `model.ts` makes the rows. The open requests of a title are joined as on its request card; finished seasons are joined only
+  when they were asked for together and ended for one reason.
+- **Words**: the state is the request card's own (`requestGroups` in `search/requests.ts`), so a state has one name. Under it: what
+  the last search found and when the next one is, or the server's reason, unchanged.
+- **A row** opens the title's page, or its request card when no library has it. Cancel (waiting or searched) asks first and takes every
+  season of the row. Request again (declined or cancelled, with no later request in its place) opens the Request dialog.
+- **Live**: the event stream makes the list old when a request, what others asked for (`asked`) or a library changes. The page does not poll.
+- **Without acquisition** there is no way in, and the route opens Home.
+
 ## The Watch Party widget
 
 `WatchPartyWidget` sits in the Shell `actions` slot (and the Home top bar). Not in a room it lists rooms (a locked room asks for
@@ -1383,9 +1400,9 @@ change. The admin portal keeps its own frame.
 - **Shell pages** (Library, Search, Shortcuts, Preferences) pass the chrome through `Shell`'s `phone` prop. The Shell then
   hides its own header and side rail at 760px and below. Home, a title, More and Watch Party render
   `WindowPhoneChrome` through `TopBar`.
-- **The account button** opens More over the page, from the right. On a page under More (`more/*`, `preferences/*`,
+- **The account button** opens More over the page, from the right. On a page under More (`more/*`, `requests`, `preferences/*`,
   `admin/*`) More is the way back, so that page slides out to the right instead.
-- **More** (`#/more`, phone only; wider screens go to Home): a profile card, then the preference pages, System (admins),
+- **More** (`#/more`, phone only; wider screens go to Home): a profile card, then My requests (only with acquisition), the preference pages, System (admins),
   Watch Party (opens `#/watch-party`), and Sign out last in the danger colour. Sign out asks first everywhere (`useSignOut` gives the `dialog`). The list, rows and card are the shared
   `MoreScreen`, `ProfileCard` and `MoreGroup` (`packages/shared/src/components/MoreList.tsx`). The admin portal's More
   uses them too.

@@ -1,5 +1,5 @@
-// `#/more`: the phone's More tab. A card for the signed-in person, then Settings (Preferences, and
-// System for an admin) and Sign out. `#/more/preferences` and `#/more/system` are the Preferences and System lists, each a
+// `#/more`: the phone's More tab. A card for the signed-in person, then My requests (only with
+// acquisition), Settings (Preferences, and System for an admin) and Sign out. `#/more/preferences` and `#/more/system` are the Preferences and System lists, each a
 // screen of its own one step in.
 import { Navigate, useNavigate } from 'react-router'
 import { ACCOUNT_ITEMS, MoreGroup, NavIcon, MoreScreen, ProfileCard, revealFrom, useAcquisition, useAuth, useServerInfo, useSignOut, type MoreGroupData } from '@kow/shared'
@@ -12,9 +12,10 @@ import './MorePage.css'
 export const MORE_PREFERENCES = '/more/preferences'
 export const MORE_SYSTEM = '/more/system'
 
-/** The groups of rows in order: Settings (Preferences; System for an admin), then Sign out alone. */
-export function moreGroups({ admin, openPreferences, openSystem, signOut, signingOut = false }: { admin: boolean; openPreferences: () => void; openSystem: () => void; signOut: () => void; signingOut?: boolean }): MoreGroupData[] {
+/** The groups of rows in order: My requests alone (without `openRequests` there is none), Settings (Preferences; System for an admin), then Sign out alone. */
+export function moreGroups({ admin, openRequests, openPreferences, openSystem, signOut, signingOut = false }: { admin: boolean; openRequests?: () => void; openPreferences: () => void; openSystem: () => void; signOut: () => void; signingOut?: boolean }): MoreGroupData[] {
   return [
+    ...(openRequests ? [{ label: 'Requests', hideLabel: true, items: [{ key: 'requests', label: ACCOUNT_ITEMS.requests.label, icon: ACCOUNT_ITEMS.requests.icon, navigates: true, onSelect: openRequests }] }] : []),
     { label: 'Settings', items: [
       { key: 'preferences', label: ACCOUNT_ITEMS.preferences.label, icon: ACCOUNT_ITEMS.preferences.icon, navigates: true, onSelect: openPreferences },
       ...(admin ? [{ key: 'system', label: ACCOUNT_ITEMS.settings.label, icon: ACCOUNT_ITEMS.settings.icon, navigates: true, onSelect: openSystem }] : []),
@@ -42,6 +43,7 @@ export function MorePage() {
   const { state } = useAuth()
   const leave = useSignOut()
   const server = useServerInfo()
+  const acquisition = useAcquisition()
   if (!phone) return <Navigate to="/" replace />
   const user = state.status === 'signedIn' ? state.user : null
   const admin = !!user?.is_admin
@@ -49,6 +51,7 @@ export function MorePage() {
   const groups = moreGroups({
     admin,
     // Each step in comes from the right and each step back leaves to the right, as More itself does.
+    openRequests: acquisition ? () => revealFrom(navigate, ACCOUNT_ITEMS.requests.to, 'open') : undefined,
     openPreferences: () => revealFrom(navigate, MORE_PREFERENCES, 'open'),
     openSystem: () => revealFrom(navigate, MORE_SYSTEM, 'open'),
     signOut: leave.signOut,

@@ -41,6 +41,8 @@ export const noLibraryText = (what: 'movies' | 'series', admin: boolean): string
 /** The states of a request that is still on its way. */
 const OPEN: ReadonlySet<TitleRequest['state']> = new Set(['pending', 'wanted', 'grabbed'])
 
+export const isOpenRequest = (r: TitleRequest) => OPEN.has(r.state)
+
 /** The caller's open requests for the title. */
 export const openRequests = (requests: TitleRequest[] | undefined, metadataId: string): TitleRequest[] =>
   requests?.filter((r) => r.metadata_id === metadataId && OPEN.has(r.state)) ?? []
@@ -77,7 +79,11 @@ export type RequestGroup = {
   key: string
   /** The seasons, by name; null for a film, or a request for every season. */
   seasons: string | null
+  /** The seasons and the state, in one line. */
   text: string
+  /** The state alone. */
+  state: string
+  requests: TitleRequest[]
   /** The requests that Cancel takes; empty once a release is found. */
   cancel: string[]
 }
@@ -99,6 +105,8 @@ export function requestGroups(requests: TitleRequest[], now = Date.now()): Reque
       key,
       seasons: name,
       text: name ? `${name} requested. ${text.replace(/^Requested\. /, '')}` : text,
+      state: text,
+      requests: list,
       cancel: list.filter((r) => r.state === 'pending' || r.state === 'wanted').map((r) => r.id),
     }
   })
