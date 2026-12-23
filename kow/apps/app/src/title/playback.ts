@@ -132,9 +132,10 @@ export function setWatched(itemId: string, watched: boolean, durationMs: number)
     : deleteProgress(itemId)
 }
 
-/** Saves where the viewer is in an item, also when the page closes; past nine tenths it counts as watched. */
+/** Saves where the viewer is in an item, also when the page closes. moss decides whether that counts as watched: it knows
+    the file's duration, and `durationMs` is only what the player found. */
 export function saveProgress(itemId: string, positionMs: number, durationMs: number): Promise<unknown> {
-  return putProgress(itemId, { position_ms: positionMs, duration_ms: durationMs, watched: positionMs > durationMs * 0.9, player: nextSave() }, true)
+  return putProgress(itemId, { position_ms: positionMs, duration_ms: durationMs, player: nextSave() }, true)
 }
 
 /** Per-item track choices. Subtitle track numbers are tied to the selected file. */
