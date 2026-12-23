@@ -11,7 +11,7 @@ use crate::transcode::hw;
 use crate::transcode::policy;
 use crate::transcode::session::Logger;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
     thread::{self, JoinHandle},
 };
@@ -82,10 +82,17 @@ struct State {
     decode: bool,
     report: Vec<hw::Status>,
     soft_spd: f64,
-    tone_maps: HashMap<String, String>,
-    tone_map_stat: Vec<hw::ToneMapStatus>,
+    tone_maps: ToneMaps,
     goos: String,
     generation: u64,
+}
+
+/// The HDR to SDR chain of each backend; "software" is a backend here.
+#[derive(Default)]
+struct ToneMaps {
+    streams: HashMap<String, String>,
+    /// The chains for streams with burned-in subtitles, for hardware backends.
+    burn: HashMap<String, String>,
 }
 
 /// newHWState starts the background probe. It runs when hardware is off too:
@@ -111,8 +118,7 @@ pub fn new_hw_state(
             decode: false,
             report: Vec::new(),
             soft_spd: 0.0,
-            tone_maps: HashMap::new(),
-            tone_map_stat: Vec::new(),
+            tone_maps: ToneMaps::default(),
             goos: hw::goos().into(),
             generation: 0,
         }),
@@ -275,7 +281,7 @@ impl HWState {
         let software = hw::probe(&ctx, &self.cfg, &Profile::default());
         statuses.push(software.clone());
         // Tone-map chains are probed with hardware off too.
-        let (tone_maps, tone_map_stat) = self.probe_tone_maps(&ctx, &statuses);
+        let tone_maps = self.probe_tone_maps(&ctx, &statuses);
         {
             let mut state = self.state.lock().unwrap();
             // A probe that was replaced or stopped while it ran would store a
@@ -284,7 +290,6 @@ impl HWState {
                 state.report = statuses;
                 state.soft_spd = software.speed;
                 state.tone_maps = tone_maps;
-                state.tone_map_stat = tone_map_stat;
             }
         }
         self.log(&format!(
@@ -294,54 +299,71 @@ impl HWState {
     }
 
     /// probeToneMaps test-runs every HDR to SDR chain the build has (plan §10):
-    /// the software-frame chains once, each device chain on the backend it
-    /// belongs to.
-    fn probe_tone_maps(
-        &self,
-        ctx: &Context,
-        statuses: &[hw::Status],
-    ) -> (HashMap<String, String>, Vec<hw::ToneMapStatus>) {
-        let mut out: HashMap<String, String> = HashMap::new();
-        let mut stat = Vec::new();
-        let mut soft: HashMap<&str, bool> = HashMap::new();
+    /// the software-frame chains once, and each device chain on the backend it
+    /// belongs to. A software-frame chain counts for a hardware backend only
+    /// when it also works together with that encoder: burned-in subtitles
+    /// always need one, and other HDR uses it when no device chain works.
+    fn probe_tone_maps(&self, ctx: &Context, statuses: &[hw::Status]) -> ToneMaps {
+        let mut out = ToneMaps::default();
+        let mut soft: Vec<&str> = Vec::new();
         for &tm in ffargs::TONE_MAPS {
             if ffargs::tone_map_available(tm, &self.info.filters)
                 && !ffargs::tone_map_hardware_output(tm)
             {
                 let r = hw::probe_tone_map(ctx, &self.cfg, tm, &Profile::default());
-                soft.insert(tm, r.usable);
-                stat.push(r.clone());
-                if r.usable && !out.contains_key("software") {
-                    out.insert("software".into(), tm.into());
+                self.log(&format!(
+                    "tone-map probe chain={tm} usable={} reason={} detail={:?}",
+                    r.usable, r.reason, r.detail
+                ));
+                if r.usable {
+                    soft.push(tm);
                 }
             }
         }
+        if let Some(tm) = soft.first() {
+            out.streams.insert("software".into(), (*tm).into());
+        }
+        let mut seen = HashSet::new();
         for status in statuses {
-            if !status.usable || status.profile.backend == ffargs::BACKEND_SOFTWARE {
+            // With two GPUs the policy uses the first usable one of a name.
+            if !status.usable
+                || status.profile.backend == ffargs::BACKEND_SOFTWARE
+                || !seen.insert(&status.name)
+            {
                 continue;
             }
-            for &tm in ffargs::TONE_MAPS {
-                if !ffargs::tone_map_available(tm, &self.info.filters)
+            let burn = soft.iter().find(|tm| {
+                let failed = hw::probe_burn(ctx, &self.cfg, tm, &status.profile);
+                let (reason, detail) = failed.clone().unwrap_or_default();
+                self.log(&format!(
+                    "burn-in tone-map probe backend={} chain={tm} usable={} reason={reason} detail={detail:?}",
+                    status.name,
+                    failed.is_none(),
+                ));
+                failed.is_none()
+            });
+            let device = ffargs::TONE_MAPS.iter().find(|tm| {
+                if !ffargs::tone_map_hardware_output(tm)
+                    || !ffargs::tone_map_available(tm, &self.info.filters)
                     || !ffargs::tone_map_fits(tm, &status.profile.backend)
                 {
-                    continue;
+                    return false;
                 }
-                let mut ok = soft.get(tm).copied().unwrap_or(false);
-                if ffargs::tone_map_hardware_output(tm) {
-                    let r = hw::probe_tone_map(ctx, &self.cfg, tm, &status.profile);
-                    stat.push(r.clone());
-                    ok = r.usable;
-                }
-                if ok {
-                    out.insert(status.name.clone(), tm.into());
-                    break;
-                }
+                let r = hw::probe_tone_map(ctx, &self.cfg, tm, &status.profile);
+                self.log(&format!(
+                    "tone-map probe backend={} chain={tm} usable={} reason={} detail={:?}",
+                    status.name, r.usable, r.reason, r.detail
+                ));
+                r.usable
+            });
+            if let Some(tm) = burn {
+                out.burn.insert(status.name.clone(), (*tm).into());
+            }
+            if let Some(tm) = device.or(burn) {
+                out.streams.insert(status.name.clone(), (*tm).into());
             }
         }
-        for (tm, ok) in &soft {
-            self.log(&format!("tone-map probe chain={tm} usable={ok}"));
-        }
-        (out, stat)
+        out
     }
 
     /// policyBase is the engine-owned part of the policy input.
@@ -355,7 +377,8 @@ impl HWState {
             software_spd: state.soft_spd,
             max_sessions: state.max,
             decode: state.decode,
-            tone_map: state.tone_maps.clone(),
+            tone_map: state.tone_maps.streams.clone(),
+            burn_tone_map: state.tone_maps.burn.clone(),
             ..Default::default()
         }
     }
@@ -431,9 +454,9 @@ impl HWState {
     pub fn tone_map_any(&self) -> bool {
         let state = self.state.lock().unwrap();
         if state.off {
-            return state.tone_maps.contains_key("software");
+            return state.tone_maps.streams.contains_key("software");
         }
-        !state.tone_maps.is_empty()
+        !state.tone_maps.streams.is_empty()
     }
 }
 
@@ -468,8 +491,7 @@ impl HWState {
                 decode: false,
                 report: Vec::new(),
                 soft_spd: 0.0,
-                tone_maps: HashMap::new(),
-                tone_map_stat: Vec::new(),
+                tone_maps: ToneMaps::default(),
                 goos: goos.into(),
                 generation: 0,
             }),
@@ -505,15 +527,8 @@ impl HWState {
     pub(crate) fn device(&self) -> String {
         self.state.lock().unwrap().device.clone()
     }
-    pub(crate) fn probe_tone_maps_for_test(
-        &self,
-        ctx: &Context,
-        statuses: &[hw::Status],
-    ) -> (HashMap<String, String>, Vec<hw::ToneMapStatus>) {
-        self.probe_tone_maps(ctx, statuses)
-    }
     pub(crate) fn set_tone_maps(&self, maps: HashMap<String, String>) {
-        self.state.lock().unwrap().tone_maps = maps;
+        self.state.lock().unwrap().tone_maps.streams = maps;
     }
 }
 

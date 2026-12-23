@@ -706,6 +706,56 @@ pub fn probe_tone_map(ctx: &Context, c: &Config, tm: &str, enc: &Profile) -> Ton
     st
 }
 
+/// Test-runs a burn-in of the generated PQ sample with the software-frame chain
+/// `tm` and the hardware encoder `enc` together. `None` when it works, else the
+/// reason and ffmpeg's output. What the chain does to the picture is checked by
+/// [`probe_tone_map`].
+pub fn probe_burn(ctx: &Context, c: &Config, tm: &str, enc: &Profile) -> Option<(String, String)> {
+    let timeout = if c.timeout.is_zero() {
+        Duration::from_secs(60)
+    } else {
+        c.timeout
+    };
+    let run = |ctx: &Context, argv: &[String]| match &c.run {
+        Some(run) => run(ctx, argv),
+        None => exec_runner(ctx, argv),
+    };
+    let tmp = if c.temp_dir.is_empty() {
+        std::env::temp_dir()
+    } else {
+        c.temp_dir.clone().into()
+    };
+    let dir = match tempfile::Builder::new()
+        .prefix("vod-burnprobe-")
+        .tempdir_in(&tmp)
+    {
+        Ok(d) => d,
+        Err(err) => return Some((REASON_UNKNOWN.into(), err.to_string())),
+    };
+    let (probe_ctx, cancel) = ctx.with_timeout(timeout);
+    let sample = dir.path().join("sample.mkv").to_string_lossy().into_owned();
+    // Without libx265 there is no sample file: the generated picture is used.
+    let (_, err) = run(
+        &probe_ctx,
+        &ffargs::tone_map_sample_args(&c.ffmpeg, &sample),
+    );
+    let sample = if err.is_some() { String::new() } else { sample };
+    let (stderr, err) = run(
+        &probe_ctx,
+        &ffargs::burn_probe_args(&c.ffmpeg, tm, enc, &sample),
+    );
+    let failed = err.map(|_| {
+        let reason = if probe_ctx.err().is_some() {
+            REASON_TIMEOUT.into()
+        } else {
+            classify(&stderr)
+        };
+        (reason, tail(&stderr))
+    });
+    cancel.cancel();
+    failed
+}
+
 /// meanYAVG averages the lavfi.signalstats.YAVG values of a metadata=print file.
 pub fn mean_yavg(s: &str) -> Option<f64> {
     let mut sum = 0.0;

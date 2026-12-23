@@ -224,3 +224,75 @@ fn every_gpu_is_in_the_report() {
     );
     state.close();
 }
+
+/// An HDR source with burned-in subtitles is encoded on the GPU with the first
+/// software-frame chain that works together with that encoder, while the same
+/// source without them keeps the GPU's own chain. When no chain works with the
+/// encoder, the burn-in is encoded in software.
+#[test]
+fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
+    for (broken, want_backend, want_chain) in [
+        (&["libplacebo"][..], "qsv", "zscale"),
+        (&[][..], "qsv", "libplacebo"),
+        (&["libplacebo", "zscale"][..], "", "libplacebo"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, text) in [
+            ("dev/dri/renderD128", ""),
+            ("sys/class/drm/renderD128/device/vendor", "0x8086"),
+        ] {
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        // ffmpeg stand-in: every graph works, except a broken chain together
+        // with the QSV encoder; a tone map moves the mean luma.
+        let run = move |_: &Context, argv: &[String]| {
+            let line = argv.join(" ");
+            if line.contains("overlay=") && broken.iter().any(|b| line.contains(b)) {
+                return (String::new(), Some(crate::error::Error::new("exit 1")));
+            }
+            if let Some((_, file)) = line.split_once("file=") {
+                let file = file.split(' ').next().unwrap();
+                let luma = if line.contains("-vf format=yuv420p,signalstats") {
+                    60
+                } else {
+                    120
+                };
+                let _ = std::fs::write(file, format!("lavfi.signalstats.YAVG={luma}\n"));
+            }
+            (String::new(), None)
+        };
+        let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect();
+        let state = HWState::test_state_on(
+            hw::HostFs::at(dir.path()),
+            "qsv",
+            "linux",
+            ffargs::Info {
+                encoders: names(&["h264_qsv"]),
+                filters: names(&["libplacebo", "zscale", "tonemap", "vpp_qsv"]),
+                ..Default::default()
+            },
+            hw::Config {
+                run: Some(Arc::new(run)),
+                ..config()
+            },
+        );
+        state.run_once(&Context::background());
+        let mut input = state.policy_base();
+        input.source.hdr = true;
+        let plain = policy::choose(&input);
+        assert_eq!(
+            (&*plain.profile.backend, &*plain.tone_map),
+            ("qsv", "vpp_qsv")
+        );
+        input.burn = true;
+        let burn = policy::choose(&input);
+        assert_eq!(
+            (&*burn.profile.backend, &*burn.tone_map),
+            (want_backend, want_chain),
+            "broken: {broken:?}"
+        );
+        state.close();
+    }
+}
