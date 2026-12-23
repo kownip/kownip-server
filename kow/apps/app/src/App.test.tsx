@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation, useNavigate } from 'react-router'
-import { AuthProvider, writeStored } from '@kow/shared'
+import { MemoryRouter, unstable_HistoryRouter as HistoryRouter, useLocation, useNavigate } from 'react-router'
+import { AuthProvider, createLayerHistory, writeStored } from '@kow/shared'
 import { CALENDAR_ENABLED } from './storageKeys'
 import { AppRoutes } from './App'
 import { watchPartyEnabled, setWatchPartyEnabled } from './watch-party/enabled'
@@ -201,4 +201,46 @@ test('phone: a title sheet that the person comes back to from the player closes 
   await waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
   fireEvent(document.querySelector('dialog[open]')!, new Event('cancel', { cancelable: true }))
   await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/search'))
+})
+
+/** The app with the browser's own history, as `App` makes it. */
+function renderInBrowser(address: string) {
+  window.history.pushState(null, '', `#${address}`)
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider><HistoryRouter history={createLayerHistory()}><AppRoutes /></HistoryRouter></AuthProvider>
+    </QueryClientProvider>,
+  )
+}
+/** Until the open layers have their history entries. */
+const layers = (count: number) => waitFor(() => expect((window.history.state as { kowLayer?: number }).kowLayer ?? 0).toBe(count))
+
+test('phone: browser Back closes the card of a search result and keeps the search', async () => {
+  phone()
+  const hit = { id: 'm9', kind: 'movie', title: 'Harvest Moon', year: 2020, library_id: 'l1', library_name: 'Movies' }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/v1/auth/me') return json(200, viewer)
+    return url.startsWith('/api/v1/search?') ? json(200, { items: [hit] }) : json(200, { items: [] })
+  }))
+  renderInBrowser('/search?q=harvest')
+  fireEvent.click(await screen.findByText('Harvest Moon'))
+  await layers(1)
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
+  act(() => window.history.back())
+  await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+  expect(window.location.hash).toBe('#/search?q=harvest')
+  expect(screen.getByText('Harvest Moon')).toBeInTheDocument()
+})
+
+test('phone: browser Back closes the episode sheet and keeps the title sheet under it', async () => {
+  phone()
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderInBrowser('/title/t1')
+  fireEvent.click((await screen.findAllByText('Windfall'))[0]!)
+  await layers(1)
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(2)
+  act(() => window.history.back())
+  await waitFor(() => expect(document.querySelectorAll('dialog[open]')).toHaveLength(1))
+  expect(document.querySelector('.td-sheet-page')).toBeInTheDocument()
+  expect(window.location.hash).toBe('#/title/t1')
 })
