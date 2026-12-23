@@ -80,3 +80,33 @@ test('the log has pages: their count, a page by its number, and the size of a pa
   await waitFor(() => expect([asked().get('limit'), asked().get('offset')]).toEqual(['50', '0']))
   expect(await pager.findByRole('button', { name: 'Page 1 of 2' })).toBeInTheDocument()
 })
+
+test('the page of the log is in the address, and another filter starts at the newest page', async () => {
+  renderAt('/logs?page=3')
+  const pager = within(await screen.findByRole('navigation', { name: 'Log pages' }))
+  expect(await pager.findByRole('button', { name: 'Page 3 of 3' })).toBeInTheDocument()
+  const asked = () => new URL(calls.filter((c) => c.startsWith('/api/v1/admin/logs?')).at(-1)!, 'http://moss').searchParams
+  expect(asked().get('offset')).toBe('50')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Text' }), { target: { value: 'boom' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Find' }))
+  await waitFor(() => expect([asked().get('q'), asked().get('offset')]).toEqual(['boom', '0']))
+  cleanup()
+  // After the end: the last page there is.
+  renderAt('/logs?page=9')
+  await waitFor(() => expect(asked().get('offset')).toBe('50'))
+})
+
+test('a search in the log takes no more than moss does, and a refused id is said in words with no Retry', async () => {
+  renderAt(`/logs?q=${'x'.repeat(300)}`)
+  await screen.findByText('60 rows · filtered')
+  expect(new URL(calls.filter((c) => c.startsWith('/api/v1/admin/logs?')).at(-1)!, 'http://moss').searchParams.get('q')).toHaveLength(200)
+  expect(screen.getByRole('textbox', { name: 'Text' })).toHaveAttribute('maxlength', '200')
+  cleanup()
+  const answer = fakeServer()
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.startsWith('/api/v1/admin/logs?')
+    ? new Response(JSON.stringify({ error: { code: 'invalid_id', message: 'request_id is not a valid id' } }), { status: 400 })
+    : answer(url)))
+  renderAt('/logs?request_id=a%20b')
+  expect(await screen.findByText(/^kownip cannot search the log for this/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+})

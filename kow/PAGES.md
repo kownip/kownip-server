@@ -1185,6 +1185,8 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
 - A list page's root takes `list-page`; its shared rules (states, banner, drawer facts and
   stats, pills, progress cells) live in `components/ListPage.css`, so a new page imports
   nothing from `Libraries.css`.
+- Pages of a table that moss cuts (Jobs, Logs) are in the address: `usePageParams` keeps `?page=` and `?size=`, so Back, a reload and a
+  shared link show the same rows. `useLastPage` goes to the last page when the asked one is past it.
 - Tables: pass `className="dt-flat"` to `DataTable` for the flat table with hairline rows and
   the card list at 1320px and below; page-specific cell rules go in the page's own CSS.
 - Phone table: for a long list that people scan (the download History and Blocklist), pass `phoneColumns` to `DataTable`.

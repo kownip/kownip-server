@@ -11,7 +11,7 @@ export const PEOPLE_SORTS: readonly InsightsPeopleSort[] = ['watch', 'plays', 'l
 export const isPeopleSort = (v: string | null): v is InsightsPeopleSort => PEOPLE_SORTS.some((s) => s === v)
 export const DEFAULT_PEOPLE_SORT: InsightsPeopleSort = 'watch'
 
-/** The table column that shows each order. Direct play and Finished have none: moss cannot sort by them. */
+/** The table column that shows each order. Not transcoded and Finished have none: moss cannot sort by them. */
 export type PeopleColumnId = 'name' | 'plays' | 'watch' | 'direct' | 'finished' | 'top' | 'seen'
 export const SORT_OF_COLUMN: Partial<Record<PeopleColumnId, InsightsPeopleSort>> = { name: 'name', plays: 'plays', watch: 'watch', seen: 'last_seen' }
 export const COLUMN_OF_SORT: Record<InsightsPeopleSort, PeopleColumnId> = { name: 'name', plays: 'plays', watch: 'watch', last_seen: 'seen' }
@@ -27,12 +27,6 @@ export const PEOPLE_SEARCH_MAX = 200
 export function peopleParams(q: string, sort: InsightsPeopleSort, page: number): InsightsPeopleParams {
   const text = q.trim().slice(0, PEOPLE_SEARCH_MAX)
   return { ...(text ? { q: text } : {}), sort, limit: PEOPLE_PAGE_SIZE, offset: (Math.max(1, page) - 1) * PEOPLE_PAGE_SIZE }
-}
-
-/** A page number from the address: 1 or more, else 1. */
-export function parsePage(value: string | null): number {
-  const n = Number(value)
-  return Number.isInteger(n) && n >= 1 ? n : 1
 }
 
 export const pagesOf = (total: number) => pagesFor(total, PEOPLE_PAGE_SIZE)
