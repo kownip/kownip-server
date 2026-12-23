@@ -149,7 +149,7 @@ function TableRow({ ep, marked, onMark, progress, eyebrow, play, monitor, adminE
       <td className="td-tc-date"><span>{airDate(ep.air_date) || none}</span></td>
       <td className="td-tc-run"><span>{minutes(ep.runtime_s) || none}</span></td>
       <td className="td-tc-status" data-state={state.kind}><EpisodeStateMark state={state} /></td>
-      <td className="td-tc-video">{video?.codec ? <><span className="td-badge td-badge-fact">{videoCodecName(video.codec)}</span>{hdr && <span className="td-badge td-badge-hdr">{hdr}</span>}</> : none}</td>
+      <td className="td-tc-video">{video?.codec ? <><span className="td-badge td-badge-fact">{videoCodecName(video.codec)}</span>{hdr && <span className="td-badge td-badge-hdr" title={hdr === 'DV' ? 'Dolby Vision' : undefined}>{hdr}</span>}</> : none}</td>
       <td className="td-tc-audio">{audio ? <><span className="td-badge td-badge-fact">{audioFormat(audio)}</span>{audios.length > 1 && <span className="td-tmore"> +{audios.length - 1}</span>}</> : none}</td>
       <td className="td-tc-subs">{subBadges || (owned ? <span className="td-tnone">None</span> : none)}</td>
       {showSegments && (

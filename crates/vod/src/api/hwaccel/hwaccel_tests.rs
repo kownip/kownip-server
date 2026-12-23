@@ -231,10 +231,18 @@ fn every_gpu_is_in_the_report() {
 /// encoder, the burn-in is encoded in software.
 #[test]
 fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
-    for (broken, want_backend, want_chain) in [
-        (&["libplacebo"][..], "qsv", "zscale"),
-        (&[][..], "qsv", "libplacebo"),
-        (&["libplacebo", "zscale"][..], "", "libplacebo"),
+    // The last two columns: the same for a source that needs its Dolby Vision
+    // RPU applied, which zscale does not do.
+    for (broken, want_backend, want_chain, dovi_backend, dovi_chain) in [
+        (&["libplacebo"][..], "qsv", "zscale", "qsv", "tonemapx"),
+        (&[][..], "qsv", "libplacebo", "qsv", "libplacebo"),
+        (
+            &["libplacebo", "zscale", "tonemapx"][..],
+            "",
+            "libplacebo",
+            "",
+            "libplacebo",
+        ),
     ] {
         let dir = tempfile::tempdir().unwrap();
         for (path, text) in [
@@ -270,7 +278,7 @@ fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
             "linux",
             ffargs::Info {
                 encoders: names(&["h264_qsv"]),
-                filters: names(&["libplacebo", "zscale", "tonemap", "vpp_qsv"]),
+                filters: names(&["libplacebo", "zscale", "tonemap", "tonemapx", "vpp_qsv"]),
                 ..Default::default()
             },
             hw::Config {
@@ -293,6 +301,17 @@ fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
             (want_backend, want_chain),
             "broken: {broken:?}"
         );
+        input.source.dovi = true;
+        for burn in [false, true] {
+            input.burn = burn;
+            let dovi = policy::choose(&input);
+            assert_eq!(
+                (&*dovi.profile.backend, &*dovi.tone_map),
+                (dovi_backend, dovi_chain),
+                "broken: {broken:?}, burn-in: {burn}"
+            );
+        }
+        assert!(state.dovi_tone_map_any());
         state.close();
     }
 }

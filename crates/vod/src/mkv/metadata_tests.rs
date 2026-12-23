@@ -391,3 +391,65 @@ fn frame_rate_comes_from_the_declared_nanosecond_duration() {
         assert_eq!(track.frame_duration_ns, ns);
     }
 }
+
+/// An HEVC TrackEntry with a BlockAdditionMapping of `typ` and `record`.
+fn hevc_with_mapping(transfer: u64, typ: &[u8; 4], record: &[u8]) -> Vec<u8> {
+    let mut mapping = elem(ID_BLOCK_ADD_ID_TYPE, typ);
+    mapping.extend(elem(ID_BLOCK_ADD_ID_EXTRA_DATA, record));
+    let mut v = elem(ID_VIDEO_PIXEL_WIDTH, &uint(640));
+    v.extend(elem(ID_VIDEO_PIXEL_HEIGHT, &uint(360)));
+    v.extend(elem(
+        ID_VIDEO_COLOUR,
+        &elem(ID_VIDEO_TRANSFER_CHARACTERISTICS, &uint(transfer)),
+    ));
+    let mut fields = Vec::new();
+    for (id, bytes) in [
+        (ID_TRACK_NUMBER, uint(1)),
+        (ID_TRACK_TYPE, uint(1)),
+        (ID_TRACK_CODEC_ID, b"V_MPEGH/ISO/HEVC".to_vec()),
+        (ID_TRACK_CODEC_PRIVATE, vec![1]),
+        (ID_TRACK_DEFAULT_DURATION, uint(41_666_666)),
+        (ID_TRACK_VIDEO, v),
+        (ID_BLOCK_ADDITION_MAPPING, mapping),
+    ] {
+        fields.extend(elem(id, &bytes));
+    }
+    // The entry is longer than the one-byte size of `elem`.
+    let mut out = ID_TRACK_ENTRY.to_be_bytes()[3..].to_vec();
+    out.extend_from_slice(&(0x4000 | fields.len() as u16).to_be_bytes());
+    out.extend(fields);
+    out
+}
+
+/// Matroska carries Dolby Vision's configuration as a block addition mapping.
+/// A picture that only a Dolby Vision decoder shows right is reported and
+/// named as Dolby Vision; one with a compatible base layer stays that layer.
+#[test]
+fn dolby_vision_configuration() {
+    let read = |transfer, typ: &[u8; 4], record: &[u8]| {
+        let mut tracks = build(&[hevc_with_mapping(transfer, typ, record)]).unwrap();
+        tracks.pop().expect("one track")
+    };
+    let hdr = |t: &media::Track| crate::api::probe_hdr(media::FormatId::MKV, t);
+    let format = |t: &media::Track| t.media_info.format.to_le_bytes();
+    // The record of the 4K episode that played in purple and green.
+    let five = [1, 0, 0x0a, 0x35, 0x00];
+    let t = read(2, b"dvcC", &five);
+    assert_eq!(hdr(&t), "dolby_vision");
+    assert_eq!(&format(&t), b"dvh1");
+    assert_eq!(crate::codec::codec_name(&t.media_info, None), "dvh1.05.06");
+    for (transfer, typ, record, want) in [
+        (16, b"dvcC", [1, 0, 0x0e, 0x37, 0x60], "hdr10"),
+        (16, b"dvvC", [1, 0, 0x10, 0x35, 0x10], "hdr10"),
+        // A stream that names no transfer: the compatibility id does.
+        (2, b"dvvC", [1, 0, 0x10, 0x35, 0x10], "hdr10"),
+        (2, b"dvvC", [1, 0, 0x10, 0x35, 0x40], "hlg"),
+        (1, b"dvvC", [1, 0, 0x10, 0x35, 0x20], ""),
+        // Another kind of mapping (HDR10+ is ITU T.35 metadata, type 4).
+        (16, b"\0\0\0\x04", five, "hdr10"),
+    ] {
+        let t = read(transfer, typ, &record);
+        assert_eq!(hdr(&t), want, "{typ:?} {record:?}");
+        assert_eq!(&format(&t), b"hvc1", "{typ:?} {record:?}");
+    }
+}

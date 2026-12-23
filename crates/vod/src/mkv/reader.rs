@@ -168,6 +168,7 @@ pub(super) struct RawTrack {
     /// At least one ContentEncoding of the track is encryption.
     pub protected: bool,
     pub encodings: Vec<RawEncoding>,
+    pub dovi: Option<media::DoviConfig>,
 }
 /// One ContentEncoding.
 #[derive(Clone, Debug)]
@@ -249,6 +250,21 @@ fn parse_encoding(c: &mut ebml::Cursor<'_>) -> Result<(RawEncoding, bool), Error
     let encrypted = encryption || e.typ == 1;
     Ok((e, encrypted))
 }
+/// The Dolby Vision configuration of one BlockAdditionMapping, when it is one:
+/// its BlockAddIDType is the four characters of the MP4 box, its extra data
+/// the box's payload.
+fn parse_dovi_mapping(c: &mut ebml::Cursor<'_>) -> Result<Option<media::DoviConfig>, Error> {
+    let mut typ = 0;
+    let mut extra = Vec::new();
+    c.parse_master(&mut [
+        ebml::Spec::uint(ID_BLOCK_ADD_ID_TYPE, |v| typ = v.uint),
+        ebml::Spec::binary(ID_BLOCK_ADD_ID_EXTRA_DATA, |v| extra = v.str.to_vec()),
+    ])?;
+    let is_dovi = media::DOVI_BOXES
+        .iter()
+        .any(|name| u64::from(u32::from_be_bytes(**name)) == typ);
+    Ok(media::DoviConfig::parse(&extra).filter(|_| is_dovi))
+}
 pub(super) fn parse_tracks(payload: &[u8]) -> Result<Vec<RawTrack>, Error> {
     use std::cell::RefCell;
     let mut tracks = Vec::new();
@@ -319,6 +335,12 @@ pub(super) fn parse_tracks(payload: &[u8]) -> Result<Vec<RawTrack>, Error> {
                         ),
                     ],
                 ),
+                ebml::Spec::custom(ID_BLOCK_ADDITION_MAPPING, |c, _| {
+                    let dovi = parse_dovi_mapping(c)?;
+                    let mut t = track.borrow_mut();
+                    t.dovi = t.dovi.or(dovi);
+                    Ok(())
+                }),
                 ebml::Spec::master(
                     ID_CONTENT_ENCODINGS,
                     vec![ebml::Spec::custom(ID_CONTENT_ENCODING, |c, _| {
@@ -600,6 +622,7 @@ pub(super) fn build_tracks(
                 width,
                 height,
                 colour_transfer: u8::try_from(t.transfer_char).unwrap_or(0),
+                dovi: t.dovi,
                 ..Default::default()
             }));
         } else if typ == M::Audio {
@@ -635,7 +658,12 @@ pub(super) fn build_tracks(
         };
         info.media_type = typ;
         info.codec_id = codec.codec;
-        info.format = codec.format;
+        info.format = match &info.video {
+            // An ordinary HEVC decoder shows this picture in wrong colours,
+            // so its sample entry and codec string name a Dolby Vision one.
+            Some(v) if codec.codec == C::HEVC && v.needs_dovi_decoder() => FORMAT_DVH1,
+            _ => codec.format,
+        };
         info.track_id = track_id;
         info.timescale = timescale;
         info.frames_timescale = timescale;

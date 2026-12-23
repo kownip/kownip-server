@@ -6,7 +6,8 @@
 //! same URL grammar and the same bytes as the vod binary.
 use super::capability::{
     can_serve_with, capability_matrix, check_transcode_target, missing_transcode_decoders,
-    sort_capability_entries, transcode_capabilities_for, transcode_entries, CAPABILITIES_VERSION,
+    sort_capability_entries, transcode_capabilities_for, transcode_entries, ToneMapping,
+    CAPABILITIES_VERSION,
 };
 use super::hwaccel::{new_hw_state, validate_hw_settings, HWState};
 use super::location::location;
@@ -344,11 +345,20 @@ impl Engine {
         sort_capability_entries(&mut caps.entries);
         let mut section = transcode_caps.clone();
         section.video_codecs.extend(extra);
-        section.hdr = self.hw.as_ref().is_some_and(|hw| hw.tone_map_any());
+        let tone_map = self.tone_mapping();
+        section.hdr = tone_map.hdr;
+        section.dolby_vision = tone_map.dolby_vision;
         section.hwaccel = self.hw.as_ref().map_or_else(String::new, |hw| hw.active());
         section.hw_backends = self.hw.as_ref().map_or_else(Vec::new, |hw| hw.report());
         caps.transcode = Some(section);
         caps
+    }
+
+    fn tone_mapping(&self) -> ToneMapping {
+        ToneMapping {
+            hdr: self.hw.as_ref().is_some_and(|hw| hw.tone_map_any()),
+            dolby_vision: self.hw.as_ref().is_some_and(|hw| hw.dovi_tone_map_any()),
+        }
     }
 
     /// CanServe reports whether t can serve info, the same answer as the
@@ -359,7 +369,7 @@ impl Engine {
             info,
             target,
             self.transcode_on,
-            self.hw.as_ref().is_some_and(|hw| hw.tone_map_any()),
+            self.tone_mapping(),
             self.ffmpeg.as_ref(),
         )
     }

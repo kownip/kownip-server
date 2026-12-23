@@ -525,6 +525,37 @@ async fn probe_now() {
     f.stop().await;
 }
 
+/// A stored probe that an older prober may have got wrong (a 10-bit HEVC file
+/// from before Dolby Vision was read) is made again when the file is played.
+/// A scan leaves it alone: for an on-demand file every probe costs downloads.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stale_probe_is_made_again_on_play_only() {
+    let f = Fixture::movies().await;
+    f.write("Old (2000).mkv", "xx");
+    f.scan().await;
+    let mut old = f.file("Old (2000).mkv").await;
+    old.media_info = serde_json::json!({
+        "container": "matroska",
+        "tracks": [{"type": "video", "codec": "hvc1.2.4.H150.b0", "video": {"hdr": ""}}],
+    })
+    .to_string();
+    f.store
+        .save_video_file(&mut old, &mut [])
+        .await
+        .expect("an old probe");
+    let before = f.engine.probes();
+    f.scan().await;
+    assert_eq!(f.engine.probes(), before, "a scan read the file again");
+    for _ in 0..2 {
+        let got = super::probe::probe_now(&f.scanner, &old.id)
+            .await
+            .expect("probe now");
+        assert!(moss_catalog::probe::current(&got));
+        assert_eq!(f.engine.probes(), before + 1);
+    }
+    f.stop().await;
+}
+
 /// A probe error the parser says is final is permanent: one attempt, no
 /// backoff.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

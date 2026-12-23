@@ -93,6 +93,19 @@ struct ToneMaps {
     streams: HashMap<String, String>,
     /// The chains for streams with burned-in subtitles, for hardware backends.
     burn: HashMap<String, String>,
+    /// The software-frame chain for a source that needs its Dolby Vision RPU
+    /// applied, with and without burned-in subtitles.
+    dovi: HashMap<String, String>,
+}
+
+impl State {
+    /// Whether one of `chains` is one a stream would use.
+    fn converts(&self, chains: &HashMap<String, String>) -> bool {
+        if self.off {
+            return chains.contains_key("software");
+        }
+        !chains.is_empty()
+    }
 }
 
 /// newHWState starts the background probe. It runs when hardware is off too:
@@ -323,6 +336,10 @@ impl HWState {
         if let Some(tm) = soft.first() {
             out.streams.insert("software".into(), (*tm).into());
         }
+        let applies_dovi = |tm: &&&str| ffargs::tone_map_applies_dovi(tm);
+        if let Some(tm) = soft.iter().find(applies_dovi) {
+            out.dovi.insert("software".into(), (*tm).into());
+        }
         let mut seen = HashSet::new();
         for status in statuses {
             // With two GPUs the policy uses the first usable one of a name.
@@ -332,7 +349,7 @@ impl HWState {
             {
                 continue;
             }
-            let burn = soft.iter().find(|tm| {
+            let with_encoder = |tm: &&&str| {
                 let failed = hw::probe_burn(ctx, &self.cfg, tm, &status.profile);
                 let (reason, detail) = failed.clone().unwrap_or_default();
                 self.log(&format!(
@@ -341,7 +358,12 @@ impl HWState {
                     failed.is_none(),
                 ));
                 failed.is_none()
-            });
+            };
+            let burn = soft.iter().find(with_encoder);
+            // The same chain needs no second run when it applies the RPU.
+            let dovi = burn
+                .filter(applies_dovi)
+                .or_else(|| soft.iter().filter(applies_dovi).find(with_encoder));
             let device = ffargs::TONE_MAPS.iter().find(|tm| {
                 if !ffargs::tone_map_hardware_output(tm)
                     || !ffargs::tone_map_available(tm, &self.info.filters)
@@ -356,6 +378,9 @@ impl HWState {
                 ));
                 r.usable
             });
+            if let Some(tm) = dovi {
+                out.dovi.insert(status.name.clone(), (*tm).into());
+            }
             if let Some(tm) = burn {
                 out.burn.insert(status.name.clone(), (*tm).into());
             }
@@ -379,6 +404,7 @@ impl HWState {
             decode: state.decode,
             tone_map: state.tone_maps.streams.clone(),
             burn_tone_map: state.tone_maps.burn.clone(),
+            dovi_tone_map: state.tone_maps.dovi.clone(),
             ..Default::default()
         }
     }
@@ -453,10 +479,13 @@ impl HWState {
     /// stream (`policy::choose`).
     pub fn tone_map_any(&self) -> bool {
         let state = self.state.lock().unwrap();
-        if state.off {
-            return state.tone_maps.streams.contains_key("software");
-        }
-        !state.tone_maps.streams.is_empty()
+        state.converts(&state.tone_maps.streams)
+    }
+
+    /// The same for a source that needs its Dolby Vision RPU applied.
+    pub fn dovi_tone_map_any(&self) -> bool {
+        let state = self.state.lock().unwrap();
+        state.converts(&state.tone_maps.dovi)
     }
 }
 

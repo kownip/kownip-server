@@ -712,7 +712,7 @@ pub fn track_transfer(format: FormatId, info: &MediaInfo) -> u8 {
         }
         _ => 0,
     };
-    match format {
+    let named = match format {
         FormatId::MP4 => parameter_sets(),
         // 2 is "unspecified".
         FormatId::MKV if !matches!(v.colour_transfer, 0 | 2) => v.colour_transfer,
@@ -721,6 +721,12 @@ pub fn track_transfer(format: FormatId, info: &MediaInfo) -> u8 {
             chr => chr,
         },
         _ => 0,
+    };
+    // Dolby Vision's own promise about the base layer stands in for a stream
+    // that names no transfer.
+    match v.dovi.map_or(0, |d| d.base_transfer()) {
+        promised @ 1.. if matches!(named, 0 | 2) => promised,
+        _ => named,
     }
 }
 

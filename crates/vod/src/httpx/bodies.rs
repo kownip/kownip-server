@@ -1299,7 +1299,7 @@ pub fn hls_tracks(asset: &Asset, tracks: &[media::Track]) -> Vec<crate::hls::Tra
                 || asset.format == media::FormatId::MKV)
                 && info.media_type == media::MediaType::Subtitle;
             if let Some(video) = &info.video {
-                out.is_dovi = video.dovi_profile != 0 || video.dovi_level != 0;
+                out.is_dovi = video.needs_dovi_decoder();
                 out.transfer_chr = crate::codec::track_transfer(asset.format, info);
             }
             out

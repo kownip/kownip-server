@@ -17,13 +17,13 @@ use serde::Serialize;
 
 use crate::selection::{self, ClientProfile, DefaultsHolder, Preferences};
 use crate::{NextLookup, SkippedEpisode};
-use moss_catalog::probe::Prober;
+use moss_catalog::probe::{probed, stale, Prober};
 use moss_catalog::VideoFile;
 use moss_metadata::segments::store::PlaybackSegment;
 use moss_platform::db::{Db, DbConn, DbRef};
 use moss_platform::identity;
 use moss_platform::timestamp::{Duration, Timestamp};
-use moss_vodengine::{MediaInfo, Target, TranscodeSpec};
+use moss_vodengine::{MediaInfo, Target, TranscodeSpec, TRACK_AUDIO, TRACK_VIDEO};
 
 pub use delivery::Delivery;
 pub use facts::{
@@ -936,6 +936,93 @@ impl Service {
 }
 
 impl Service {
+    /// Asks the engine how `file` would play. Its source is checked, and it is
+    /// probed when the stored probe is missing or out of date.
+    async fn plan_file(&self, mut file: VideoFile, ask: &Ask) -> Result<Planned, StartError> {
+        if let Some(sources) = &self.sources {
+            sources
+                .check(&file)
+                .await
+                .map_err(|why| check_failure(&file.id, why))?;
+        }
+        if !probed(&file) || (self.prober.is_some() && stale(&file)) {
+            file = self.probe_now(&file).await?;
+        }
+
+        let info: MediaInfo = serde_json::from_str(&file.media_info).map_err(|e| {
+            StartError::Internal(format!("decode media info for file {}: {e}", file.id))
+        })?;
+
+        let mut defaults = self
+            .defaults
+            .as_ref()
+            .map(|holder| holder.get())
+            .unwrap_or_default();
+        // The user's choices sit between the server defaults and the request:
+        // the request's own preferences still win inside selection.
+        defaults = ask.user_choices.overlay(defaults, &info);
+        defaults = ask.series_choices.overlay(defaults, &info);
+
+        // One hop for the whole conversation: capabilities, the verdict per
+        // target selection tries, and the manifest location (O31).
+        let answers = self
+            .engine
+            .plan(EnginePlan {
+                file_id: file.id.clone(),
+                info: info.clone(),
+                profile: ask.profile.clone(),
+                preferences: ask.preferences.clone(),
+                quality: ask.quality.clone(),
+                burn: ask.burn,
+                defaults,
+            })
+            .await
+            .map_err(|e| StartError::Internal(format!("plan playback of file {}: {e}", file.id)))?;
+        Ok(Planned {
+            file,
+            info,
+            answers,
+        })
+    }
+
+    /// Another file of the item to play in place of `chosen`, whose Dolby Vision
+    /// picture this client cannot show as it is: one of the same edition that
+    /// plays with no video conversion and, when `chosen` could be converted, in
+    /// the same audio language. When `chosen` cannot play at all, one that is
+    /// converted will do. A file that fails here is passed over: the start
+    /// goes on with `chosen`.
+    async fn plan_other_file(
+        &self,
+        files: &[VideoFile],
+        chosen: &Planned,
+        ask: &Ask,
+    ) -> Option<Planned> {
+        let refused = chosen.mode().is_none();
+        let mut others: Vec<&VideoFile> = files
+            .iter()
+            .filter(|f| f.id != chosen.file.id && f.edition == chosen.file.edition && probed(f))
+            .collect();
+        // The files that need no new probe first: it costs time and downloads.
+        others.sort_by_key(|f| stale(f));
+        let mut converted = None;
+        for file in others {
+            let Ok(other) = self.plan_file(file.clone(), ask).await else {
+                continue;
+            };
+            let Some(mode) = other.mode() else { continue };
+            if !refused && other.audio_language() != chosen.audio_language() {
+                continue;
+            }
+            if mode != moss_vodengine::MODE_TRANSCODE {
+                return Some(other);
+            }
+            if refused && converted.is_none() {
+                converted = Some(other);
+            }
+        }
+        converted
+    }
+
     /// Starts playback of `item_id` for `user` (`None` when no one is signed
     /// in): checks the request, picks the file, probes it when needed, plans
     /// the target with the engine, opens the session and signs the URL. A
@@ -1067,73 +1154,32 @@ impl Service {
         // go first, so it never sits idle while vod runs (O34).
         drop(held);
 
-        let mut file = choose_file(&item.files, &file_id, self.prober.is_some())?;
-        if let Some(sources) = &self.sources {
-            sources
-                .check(&file)
-                .await
-                .map_err(|why| check_failure(&file.id, why))?;
-        }
-        if !probed(&file) {
-            file = self.probe_now(&file).await?;
-        }
-
-        let info: MediaInfo = serde_json::from_str(&file.media_info).map_err(|e| {
-            StartError::Internal(format!("decode media info for file {}: {e}", file.id))
-        })?;
-
-        let mut defaults = self
-            .defaults
-            .as_ref()
-            .map(|holder| holder.get())
-            .unwrap_or_default();
-        // The user's choices sit between the server defaults and the request:
-        // the request's own preferences still win inside selection.
-        defaults = user_choices.overlay(defaults, &info);
-        defaults = series_choices.overlay(defaults, &info);
-
-        // One hop for the whole conversation: capabilities, the verdict per
-        // target selection tries, and the manifest location (O31).
-        let answers = self
-            .engine
-            .plan(EnginePlan {
-                file_id: file.id.clone(),
-                info: info.clone(),
-                profile,
-                preferences,
-                quality,
-                burn,
-                defaults,
-            })
-            .await
-            .map_err(|e| StartError::Internal(format!("plan playback of file {}: {e}", file.id)))?;
-        let selection = match answers.selection {
-            Ok(selection) => selection,
-            Err(selection::Error::InvalidSubtitle(e)) => {
-                // The request names a burn-in or a subtitle track, never both.
-                return Err(StartError::Invalid(if burn > 0 {
-                    InvalidRequest::BurnSubtitleTrack(e)
-                } else {
-                    InvalidRequest::SubtitleTrack {
-                        out_of_range: false,
-                    }
-                }));
-            }
-            Err(selection::Error::InvalidAudio(_)) => {
-                return Err(StartError::Invalid(InvalidRequest::AudioTrack {
-                    out_of_range: false,
-                }));
-            }
-            Err(selection::Error::CannotPlay(e)) => return Err(StartError::CannotPlay(e)),
-            // Profile and preference validation already happened above, so this
-            // is an engine or programming failure and not the client's fault.
-            Err(e) => {
-                return Err(StartError::Internal(format!(
-                    "select target for file {}: {e}",
-                    file.id
-                )))
-            }
+        let ask = Ask {
+            profile,
+            preferences,
+            quality,
+            burn,
+            user_choices,
+            series_choices,
         };
+        let file = choose_file(&item.files, &file_id, self.prober.is_some())?;
+        let mut planned = self.plan_file(file, &ask).await?;
+        // A track number is of the chosen file, so another file cannot stand in.
+        let any_file = file_id.is_empty()
+            && burn == 0
+            && ask.preferences.audio_track == 0
+            && ask.preferences.subtitle_track == 0;
+        if any_file && planned.shows_wrong_unconverted() {
+            if let Some(better) = self.plan_other_file(&item.files, &planned, &ask).await {
+                planned = better;
+            }
+        }
+        let Planned {
+            file,
+            info,
+            answers,
+        } = planned;
+        let selection = answers.selection.map_err(|e| refusal(&file.id, burn, e))?;
 
         let direct = selection.mode == selection::MODE_DIRECT;
         // plan_on answers the location exactly when selection chose vod.
@@ -1332,9 +1378,10 @@ impl Service {
         })
     }
 
-    /// The skip segments of the file a start would play, or of `file_id` when
-    /// it is not empty, with the start's access check. A Watch Party room member
-    /// names the room in `watch_party`.
+    /// The skip segments of the item's default file, or of `file_id` when it is
+    /// not empty, with the start's access check. A Watch Party room member
+    /// names the room in `watch_party`. A start can play another file than the
+    /// default one (`plan_other_file`), so its caller names the file it got.
     pub async fn segments(
         &self,
         user: Option<&identity::User>,
@@ -1675,6 +1722,85 @@ fn kind_name(kind: &str) -> &'static str {
     }
 }
 
+/// The part of a start request that is the same for every file of the item.
+struct Ask {
+    profile: ClientProfile,
+    preferences: Preferences,
+    quality: String,
+    burn: i64,
+    user_choices: user_defaults::UserChoices,
+    series_choices: user_defaults::UserChoices,
+}
+
+/// One file of the item, and how the engine would play it.
+struct Planned {
+    file: VideoFile,
+    info: MediaInfo,
+    answers: EngineAnswers,
+}
+
+impl Planned {
+    /// The mode selection chose, `None` when nothing can be served.
+    fn mode(&self) -> Option<&str> {
+        self.answers
+            .selection
+            .as_ref()
+            .ok()
+            .map(|s| s.mode.as_str())
+    }
+
+    /// The language of the audio selection chose.
+    fn audio_language(&self) -> Option<&str> {
+        let number = self.answers.selection.as_ref().ok()?.audio;
+        let mut audio = self
+            .info
+            .tracks
+            .iter()
+            .filter(|t| t.track_type == TRACK_AUDIO);
+        audio
+            .find(|t| t.number == number)
+            .map(|t| t.language.as_str())
+    }
+
+    /// Whether the client gets this file only through a conversion of its
+    /// Dolby Vision picture, or not at all.
+    fn shows_wrong_unconverted(&self) -> bool {
+        match &self.answers.selection {
+            Ok(selection) => {
+                selection.mode == moss_vodengine::MODE_TRANSCODE
+                    && selection.transcode_reason != selection::TRANSCODE_REASON_QUALITY
+                    && selection::needs_dolby_vision(&self.info, selection.video)
+            }
+            Err(selection::Error::CannotPlay(_)) => self.info.tracks.iter().any(|track| {
+                track.track_type == TRACK_VIDEO
+                    && selection::needs_dolby_vision(&self.info, track.number)
+            }),
+            Err(_) => false,
+        }
+    }
+}
+
+/// The start's answer to a selection that found nothing to serve.
+fn refusal(file_id: &str, burn: i64, error: selection::Error) -> StartError {
+    match error {
+        // The request names a burn-in or a subtitle track, never both.
+        selection::Error::InvalidSubtitle(e) => StartError::Invalid(if burn > 0 {
+            InvalidRequest::BurnSubtitleTrack(e)
+        } else {
+            InvalidRequest::SubtitleTrack {
+                out_of_range: false,
+            }
+        }),
+        selection::Error::InvalidAudio(_) => StartError::Invalid(InvalidRequest::AudioTrack {
+            out_of_range: false,
+        }),
+        selection::Error::CannotPlay(e) => StartError::CannotPlay(e),
+        // The profile and the preferences were validated before the plan, so
+        // this is an engine or programming failure and not the client's fault.
+        e => StartError::Internal(format!("select target for file {file_id}: {e}")),
+    }
+}
+
 /// Returns the requested file, or picks one deterministically: only probed
 /// files are eligible, an empty edition wins over a labeled one, and ties go to
 /// the lowest `rel_path`. The store already returns the list in `rel_path`
@@ -1728,16 +1854,6 @@ pub fn choose_file(
         return Ok(file.clone());
     }
     Err(StartError::NotProbed(None))
-}
-
-/// Whether the file has usable probe data. `media_info` is stored as JSON, so a
-/// JSON null and a zero `probed_at` both mean "not probed".
-fn probed(file: &VideoFile) -> bool {
-    if file.probed_at.is_zero() {
-        return false;
-    }
-    let raw = file.media_info.trim();
-    !raw.is_empty() && raw != "null"
 }
 
 /// The source subtitles a selection offers: the selected text or PGS track of
@@ -1824,6 +1940,8 @@ impl SubtitleDocument<'_> {
     }
 }
 
+#[cfg(test)]
+mod dolby_vision_tests;
 #[cfg(test)]
 mod hand_off_tests;
 #[cfg(test)]

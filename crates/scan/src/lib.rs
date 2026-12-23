@@ -285,7 +285,7 @@ pub(crate) fn tracks_from(info: &moss_vodengine::MediaInfo) -> Vec<moss_catalog:
         if let Some(video) = &t.video {
             track.width = video.width;
             track.height = video.height;
-            track.hdr_format = video.hdr.clone();
+            track.hdr_format = moss_catalog::probe::hdr_format(video);
         }
         if let Some(audio) = &t.audio {
             track.channels = audio.channels;

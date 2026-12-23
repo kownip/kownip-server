@@ -375,6 +375,7 @@ fn synchronous_capabilities() -> Capabilities {
             burn_in: vec!["pgs".into(), "vobsub".into()],
             max_height: 2160,
             hdr: false,
+            dolby_vision: false,
             hwaccel: String::new(),
             ffmpeg: "stub".into(),
             ..moss_vodengine::TranscodeCapabilities::default()
@@ -708,5 +709,6 @@ pub fn video_info(width: i64, height: i64, frame_rate: f64, hdr: &str) -> VideoI
         height,
         frame_rate,
         hdr: hdr.to_string(),
+        dolby_vision: None,
     }
 }

@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use moss_catalog::probe::hdr_format;
 use moss_catalog::reads::FileDetail;
 use moss_vodengine::MediaInfo;
 use serde::Serialize;
@@ -413,7 +414,7 @@ fn tracks(file: &FileDetail) -> Vec<Track> {
                 width: t.video.as_ref().map_or(0, |v| v.width),
                 height: t.video.as_ref().map_or(0, |v| v.height),
                 frame_rate: t.video.as_ref().map_or(0.0, |v| v.frame_rate),
-                hdr: t.video.as_ref().map(|v| v.hdr.clone()).unwrap_or_default(),
+                hdr: t.video.as_ref().map(hdr_format).unwrap_or_default(),
                 channels: t.audio.as_ref().map_or(0, |a| a.channels),
                 sample_rate: t.audio.as_ref().map_or(0, |a| a.sample_rate),
                 layout: t
@@ -625,6 +626,9 @@ fn video_range(hdr: &str, codec_string: &str) -> (&'static str, &'static str) {
         "hdr10" => ("HDR", "HDR10"),
         "hlg" => ("HDR", "HLG"),
         "dolby_vision" => ("HDR", "DOVI"),
+        "dolby_vision_hdr10" => ("HDR", "DOVIWithHDR10"),
+        "dolby_vision_hlg" => ("HDR", "DOVIWithHLG"),
+        "dolby_vision_sdr" => ("SDR", "DOVIWithSDR"),
         _ if dolby => ("HDR", "DOVI"),
         _ => ("SDR", "SDR"),
     }
@@ -810,5 +814,11 @@ mod tests {
         assert_eq!(video_range("hlg", ""), ("HDR", "HLG"));
         assert_eq!(video_range("dolby_vision", ""), ("HDR", "DOVI"));
         assert_eq!(video_range("", "dvh1.08.06"), ("HDR", "DOVI"));
+        assert_eq!(
+            video_range("dolby_vision_hdr10", "hvc1.2.4.L153.B0"),
+            ("HDR", "DOVIWithHDR10")
+        );
+        assert_eq!(video_range("dolby_vision_hlg", ""), ("HDR", "DOVIWithHLG"));
+        assert_eq!(video_range("dolby_vision_sdr", ""), ("SDR", "DOVIWithSDR"));
     }
 }

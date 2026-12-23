@@ -148,10 +148,11 @@ impl Engine {
             ));
         }
         let hdr = transcode_hdr(asset, &video);
+        let dovi = transcode_dovi(&video);
         let hdr_ok = self
             .transcode
             .as_ref()
-            .is_some_and(|runtime| runtime.manager.hdr_ok());
+            .is_some_and(|runtime| runtime.manager.hdr_ok(dovi));
         if hdr_refused(hdr, hdr_ok) {
             return Err(super::not_found(
                 "the video stream is HDR and no tone-mapping chain passed the probe",
@@ -192,6 +193,7 @@ impl Engine {
             source_cut: asset.tracks.iter().any(|t| t.edit_cut),
             fmp4: container == crate::hls::ContainerFormat::Fmp4,
             hdr,
+            dovi,
             ..Default::default()
         };
         Ok(TranscodePlan {
@@ -813,11 +815,20 @@ fn transcode_hdr(asset: &super::Asset, t: &media::Track) -> bool {
     let Some(v) = &t.media_info.video else {
         return false;
     };
-    if v.dovi_profile != 0 || v.dovi_level != 0 {
+    if v.needs_dovi_decoder() {
         return true;
     }
     let chr = crate::codec::track_transfer(asset.format, &t.media_info);
     chr == 16 || chr == 18
+}
+
+/// Whether the source's picture is right only with its Dolby Vision RPU
+/// applied.
+fn transcode_dovi(t: &media::Track) -> bool {
+    t.media_info
+        .video
+        .as_ref()
+        .is_some_and(|v| v.needs_dovi_decoder())
 }
 
 pub(super) fn asset_version(asset: &super::Asset) -> String {

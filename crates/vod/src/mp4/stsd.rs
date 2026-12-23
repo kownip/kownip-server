@@ -155,22 +155,18 @@ fn skip_stsd_audio(mp: &mut MetaParse, entry: &[u8], mut pos: usize) -> Result<u
 }
 
 /// Ports mp4_parser_parse_video_extra_data_atom (vod/mp4/mp4_parser.c:2001-2037):
-/// avcc/hvcc/vpcc/av1c verbatim become extra_data; dvcc/dvvc feed the DOVI
-/// profile/level. The C also unwraps sinf; parse_stsd refuses those entries.
+/// avcC/hvcC/vpcC/av1C verbatim become extra_data; dvcC/dvvC/dvwC are the
+/// Dolby Vision configuration. The C also unwraps sinf; parse_stsd refuses those entries.
 /// port of mp4_parser_parse_video_extra_data_atom (vod/mp4/mp4_parser.c:2001)
 fn parse_video_extra_atom(mp: &mut MetaParse, moov: &[u8], child: &AtomInfo) -> Result<(), Error> {
     let payload = child.payload(moov);
     match &child.name {
-        b"dvcc" | b"dvvc" => {
-            if payload.len() <= 3 {
-                return Ok(());
-            }
+        name if media::DOVI_BOXES.contains(&name) => {
             let v = mp
                 .info
                 .video
                 .get_or_insert_with(|| Box::new(VideoInfo::default()));
-            v.dovi_profile = payload[2] >> 1;
-            v.dovi_level = ((payload[2] & 1) << 5) | (payload[3] >> 3);
+            v.dovi = media::DoviConfig::parse(payload);
             Ok(())
         }
         b"avcC" | b"hvcC" | b"vpcC" | b"av1C" => {
