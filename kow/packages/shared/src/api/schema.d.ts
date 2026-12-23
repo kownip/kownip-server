@@ -2084,6 +2084,11 @@ export interface paths {
          *     `created_at`; any other filter, or none, lists the most recently
          *     changed first, by `updated_at`. `total` counts the requests the
          *     filter picks before `limit`.
+         *
+         *     `others` is what the open requests of other users ask for in the
+         *     libraries the caller may see: the caller cannot ask for it again. It
+         *     names no user and no request. It does not follow `state` or `limit`,
+         *     and it is empty with `all=true`.
          */
         get: operations["listRequests"];
         put?: never;
@@ -2174,6 +2179,15 @@ export interface paths {
          *     request first monitors it (at approval, or when the scan links the
          *     title). The tags are added to the title's tags; the others replace
          *     its settings. `folder` names the title folder at import.
+         *
+         *     A series request that names no `monitor_new_seasons` sets it only on
+         *     a series that the request adds to the library: `all` when it asks
+         *     for every season but the specials, `none` when it asks for some. A
+         *     series that the library had keeps its setting. A season that the
+         *     guide listed when the request was made, and that no open request
+         *     asks for, stays unmonitored also when it has not aired: it is not a
+         *     new season. So a later request for another season adds that season
+         *     and nothing else.
          *
          *     `monitor` (series; default `all`) picks the episodes to monitor
          *     with the rule of the series preset of the same name (`first` is
@@ -9045,7 +9059,9 @@ export interface components {
              *     a new season is monitored when the series is and the season is
              *     new: it has no air date, or airs on or after the day the series
              *     was added (so the first guide fill does not monitor the seasons
-             *     that aired before). With `none` it is not. A new season 0
+             *     that aired before). With `none` it is not. A season
+             *     that an open request asks for is monitored, and one that a request
+             *     listed and did not ask for is not. A new season 0
              *     (specials) is never monitored on its own. A new episode takes its
              *     season's flag, except that an open request for its season
              *     monitors it when asked for and holds back an unlisted episode
@@ -11085,6 +11101,12 @@ export interface components {
                 kind: "movie" | "series" | "episode";
                 id: string;
                 library_id: string;
+                /**
+                 * @description It has something to play: a file for a movie or episode, an
+                 *     episode with a file for a series. A request adds the row
+                 *     before there is one.
+                 */
+                playable: boolean;
             }[];
         };
         /** @description A title's row, with what its provider says beyond it. */
@@ -15152,7 +15174,7 @@ export interface components {
              */
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /**
-             * @description Series: the title's `monitor_new_seasons`.
+             * @description Series: the title's `monitor_new_seasons`: seasons that are not in the guide yet. Left out, a series that the request adds takes `all` when every season is asked for, else `none` (see `createRequest`).
              * @enum {string}
              */
             monitor_new_seasons?: "all" | "none";
@@ -15176,6 +15198,13 @@ export interface components {
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /** @enum {string} */
             monitor_new_seasons?: "all" | "none";
+            /**
+             * @description Series: set by the server, for `monitor_new_seasons` left out.
+             * @enum {string}
+             */
+            new_seasons_default?: "all" | "none";
+            /** @description Set by the server for some seasons of a series that was in no library: the seasons the guide listed then. */
+            listed_seasons?: number[];
             /** @enum {string} */
             series_type?: "standard" | "daily" | "anime";
             /** @enum {string} */
@@ -15189,6 +15218,12 @@ export interface components {
             also_created?: components["schemas"]["TitleRequest"][];
             /** @description The later step (details, split, series type, monitor, search) runs after this answer. */
             searching: boolean;
+        };
+        RequestedByOthers: {
+            metadata_id: string;
+            library_id: string;
+            /** @description A series season; null for a film, or for every season but the specials. */
+            season: number | null;
         };
         RequestOptions: {
             metadata_id: string;
@@ -15240,7 +15275,7 @@ export interface components {
                 search: boolean;
                 /** @description Series only. */
                 monitor: string | null;
-                /** @description Series only. */
+                /** @description Always null: left out, it follows the seasons asked for (see `TitleRequestInput`). */
                 monitor_new_seasons: string | null;
                 /** @description Series only. */
                 series_type: string | null;
@@ -15254,6 +15289,8 @@ export interface components {
             number: number;
             name: string;
             episode_count: number;
+            /** @description The episodes with a file in the library; 0 when the title is not in it. */
+            available_count: number;
             /** Format: date */
             air_date: string | null;
         };
@@ -19582,6 +19619,7 @@ export interface operations {
                         items: components["schemas"]["TitleRequest"][];
                         /** @description How many requests the filter picks, before `limit`. */
                         total: number;
+                        others: components["schemas"]["RequestedByOthers"][];
                     };
                 };
             };

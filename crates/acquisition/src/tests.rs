@@ -1843,6 +1843,7 @@ mod request_flow {
                     format!("Season {number}")
                 },
                 episode_count,
+                available_count: 0,
                 air_date: (number > 0).then(|| format!("200{number}-01-20")),
             };
             Ok(match id {

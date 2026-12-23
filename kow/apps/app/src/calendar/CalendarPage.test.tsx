@@ -15,6 +15,8 @@ const NOW = new Date(2026, 11, 19, 12)
 
 let episodes: CalendarEpisode[]
 let mine: CalendarSeries[]
+/** The kinds of the libraries open to the signed-in user. */
+let libraries: string[]
 let library: CalendarSeries[]
 let refuse: boolean
 let requests: string[]
@@ -28,6 +30,7 @@ async function moss(input: RequestInfo | URL, init?: RequestInit): Promise<Respo
   const method = init?.method ?? 'GET'
   requests.push(`${method} ${path}${url.search}`)
   const inMine = (id: string) => mine.some((s) => s.id === id)
+  if (path === '/libraries') return json({ items: libraries.map((kind) => ({ id: kind, name: kind, kind })) })
   if (path === '/me/calendar') {
     const [from, to] = [url.searchParams.get('from')!, url.searchParams.get('to')!]
     return json({ items: episodes.filter((e) => inMine(e.series_id) && e.air_date >= from && e.air_date <= to).sort((a, b) => a.air_date.localeCompare(b.air_date)) })
@@ -51,6 +54,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   requests = []
   refuse = false
+  libraries = ['movies', 'shows']
   play.mockReset()
   episodes = [
     episode({ id: 'sev5', series_id: 'sev', series_title: 'Severance', season_number: 2, number: 5, title: 'Trojan’s Horse', air_date: '2026-12-25' }),
@@ -314,4 +318,21 @@ test('a sideways swipe on the phone month turns it, and a vertical one does not'
   expect(screen.getByRole('heading', { level: 1, name: 'December 2026' })).toBeInTheDocument()
   swipe(-150, 10)
   expect(screen.getByRole('heading', { level: 1, name: 'January 2027' })).toBeInTheDocument()
+})
+
+test('with no library the calendar says what Home says and offers no Add shows', async () => {
+  libraries = []
+  mine = []
+  mount()
+  expect(await screen.findByRole('heading', { name: 'Nothing to watch yet' })).toBeInTheDocument()
+  expect(screen.getByText('Titles appear here when an admin adds them. Ask your admin if you expected to see some.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Add shows' })).toBeNull()
+})
+
+test.each([false, true])('with movie libraries only the calendar says there is no series library (phone %s)', async (phone) => {
+  libraries = ['movies']
+  mine = []
+  mount({ phone })
+  expect(await screen.findByText('You have no library for series. Ask an administrator for access.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Add shows' })).toBeNull()
 })

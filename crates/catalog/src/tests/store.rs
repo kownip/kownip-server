@@ -745,3 +745,56 @@ async fn media_info_lives_in_its_own_table() {
         .expect("delete");
     assert_eq!(count().await, 0, "the probe goes with its file");
 }
+
+/// A library row with nothing to play is not `playable`, and a season counts
+/// only the episodes that have a live file.
+#[tokio::test]
+async fn a_title_and_its_seasons_count_only_live_files() {
+    let (store, _db) = store().await;
+    let shows = show_library(&store).await;
+    let series = super::series(&store, &shows, "Fawlty Towers", 1975).await;
+    let season = super::season(&store, &series, 1).await;
+    let first = episode(&store, &season, 1, "A Touch of Class").await;
+    episode(&store, &season, 2, "The Builders").await;
+    let mut title = TitleMetadata {
+        kind: TITLE_SERIES.to_string(),
+        provider: "tmdb".to_string(),
+        provider_id: "1".to_string(),
+        title: "Fawlty Towers".to_string(),
+        ..TitleMetadata::default()
+    };
+    store
+        .upsert_title_metadata(&mut title)
+        .await
+        .expect("title");
+    store
+        .link_metadata(OWNER_SERIES, &series.id, &title.id, &[])
+        .await
+        .expect("link");
+
+    let playable = || async {
+        let links = store.title_links(&title.id).await.expect("links");
+        links.iter().map(|l| l.playable).collect::<Vec<_>>()
+    };
+    let available = || async {
+        let seasons = store
+            .library_seasons(&title.id, &shows.id)
+            .await
+            .expect("seasons")
+            .expect("in the library");
+        (seasons[0].2, seasons[0].4)
+    };
+    assert_eq!(playable().await, [false]);
+    assert_eq!(available().await, (2, 0));
+
+    let file = episode_file(&store, &shows, &first, "e1.mkv").await;
+    assert_eq!(playable().await, [true]);
+    assert_eq!(available().await, (2, 1));
+
+    store
+        .mark_file_removed(&file.id, Timestamp(5_000))
+        .await
+        .expect("remove");
+    assert_eq!(playable().await, [false]);
+    assert_eq!(available().await, (2, 0));
+}
