@@ -22,6 +22,8 @@ const AHEAD = 2
 const MAX_IN_FLIGHT = 2
 /** The waits before each new try of a request the server answered 503 (its read of that part of the file is still running). */
 export const RETRY_MS = [1000, 2000]
+/** The tries of one segment of pictures whose bytes the server cannot get: about half a minute. */
+const SOURCE_TRIES = 15
 /** A track of pictures fails when this many segments in a row cannot be read. */
 const BROKEN_IN_ROW = 3
 /** The empty rule's span of fetched media, in seconds. */
@@ -101,9 +103,13 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 /** An answer of the server that is not the content. */
 class StatusError extends Error {
   readonly status: number
-  constructor(status: number, url: string) {
-    super(`subtitles: HTTP ${status} for ${url}`)
-    this.status = status
+  /** The wait that the server asks for (`Retry-After`), in ms. */
+  readonly retryAfter: number | undefined
+  constructor(res: Response, url: string) {
+    super(`subtitles: HTTP ${res.status} for ${url}`)
+    this.status = res.status
+    const seconds = Number(res.headers.get('Retry-After'))
+    this.retryAfter = seconds > 0 ? seconds * 1000 : undefined
   }
 }
 const statusOf = (err: unknown) => (err instanceof StatusError ? err.status : undefined)
@@ -113,19 +119,20 @@ export const asBytes = async (res: Response) => new Uint8Array(await res.arrayBu
 
 async function get<T>(url: string, signal: AbortSignal, read: (res: Response) => Promise<T>): Promise<T> {
   const res = await fetch(url, { signal })
-  if (!res.ok) throw new StatusError(res.status, url)
+  if (!res.ok) throw new StatusError(res, url)
   return await read(res)
 }
 
 /** The wait before the next try after the `tried`th one ended in `err`; undefined when there is none. A 503 says that the
     server still reads that part of the file: words are tried again after each wait of `RETRY_MS`, pictures for as long as they
-    are wanted. For pictures a 502 (the server could not get the bytes) can pass too, and a network that is away comes back. */
+    are wanted. For pictures a network that is away comes back too, and a 502 (the server could not get the bytes from the disk
+    or the provider) can pass, but not for ever. */
 function waitAfter(err: unknown, tried: number, pictures: boolean): number | undefined {
   const status = statusOf(err)
-  if (status === 503 || (pictures && status === 502)) {
-    return RETRY_MS[tried - 1] ?? (pictures && status === 503 ? RETRY_MS.at(-1) : undefined)
-  }
-  return pictures && status === undefined && err instanceof TypeError ? RETRY_MS.at(-1) : undefined
+  const again = status === 503 ? pictures || tried <= RETRY_MS.length
+    : pictures && (status === 502 ? tried < SOURCE_TRIES : err instanceof TypeError)
+  if (!again) return undefined
+  return (err instanceof StatusError && err.retryAfter) || (RETRY_MS[tried - 1] ?? RETRY_MS.at(-1))
 }
 
 /** Why a track cannot be shown: the server refused the link (it ended, or the access was taken away), or the track is bad. */

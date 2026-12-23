@@ -21,8 +21,8 @@ and the menu showed a 4K file as "1080p".
 - `pgs-sync` in a gap from the `.sup`, the canvas is empty.
 - `pgs-back` a seek back to the first subtitle draws it again.
 - `pgs-quality` after a change to 720p (a new stream, so new segments) the subtitle and the gap are right again.
-- Not in the journey yet: a track that cannot be shown (unit test only: a 4K video asks before moss converts it, any other is burned in), PGS in an MP4 (burned in), the mini
-  player, phone width, WebKit, and AirPlay or Safari's own fullscreen (no PGS there: it is not in the stream).
+- Not in the journey yet: a track that cannot be shown (unit test only: a 4K video asks before moss converts it, any other is burned in), PGS in an MP4 (burned in), PGS in the mini
+  player, WebKit, and AirPlay or Safari's own fullscreen (no PGS there: it is not in the stream).
 
 ## How to get to it (user POV)
 
@@ -41,6 +41,7 @@ Preconditions:
 
 ```sh
 node --no-warnings $V drive player-quality-pgs   # about 15 s
+node --no-warnings $V drive player-quality-pgs --phone
 ```
 
 Evidence: `pq-4k.playback.json` (the answer that decides the tag), `pq-*.options.json` (label, tag, checked),

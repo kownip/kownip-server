@@ -38,7 +38,7 @@ const LENGTH = 10
 const COUNT = 200
 const PLAYLIST = `#EXTM3U\n${Array.from({ length: COUNT }, (_, i) => `#EXTINF:${LENGTH},\nseg-${i}-t3.sup\n`).join('')}#EXT-X-ENDLIST\n`
 
-type Answer = Uint8Array | number | 'away'
+type Answer = Uint8Array | Response | number | 'away'
 /** The server: what it answers for a segment now (`undefined`: no pictures), and the segments asked for. */
 function serve(answer: (index: number) => Answer | Promise<Answer> | undefined, playlist = 200) {
   const asked: number[] = []
@@ -49,6 +49,7 @@ function serve(answer: (index: number) => Answer | Promise<Answer> | undefined, 
     asked.push(index)
     const a = await Promise.race([answer(index), new Promise<never>((_, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)))])
     if (a === 'away') throw new TypeError('Failed to fetch')
+    if (a instanceof Response) return a
     return typeof a === 'number' ? new Response('no', { status: a }) : new Response((a ?? new Uint8Array()) as BodyInit)
   })
   return asked
@@ -197,6 +198,17 @@ test('a busy server and a network that is away are waited out, for as long as it
   expect(pgs.shown).toBe(1)
 })
 
+test('a busy server says when to ask again', async () => {
+  const asked = serve((i) => (i === 0 ? new Response('busy', { status: 503, headers: { 'Retry-After': '5' } }) : undefined))
+  const v = video(4)
+  await mount(v)
+  const first = () => asked.filter((i) => i === 0).length
+  await v.wait(4900)
+  expect(first()).toBe(1)
+  await v.wait(200)
+  expect(first()).toBe(2)
+})
+
 test('a seek does not wait for the segments of the old place', async () => {
   serve((i) => (i < 10 ? new Promise<Answer>(() => {}) : i === 100 ? sup(set(1003, 7)) : undefined))
   const v = video(4)
@@ -238,7 +250,9 @@ test('a track that cannot be read fails once: no playlist, no segment, or bytes 
   const v = video(5)
   const gone = await mount(v)
   expect(gone.onFail).not.toHaveBeenCalled()
-  await v.wait(10_000)
+  await v.wait(20_000)
+  expect(gone.onFail).not.toHaveBeenCalled()
+  await v.wait(20_000)
   expect(gone.onFail.mock.calls).toEqual([['broken']])
 })
 
