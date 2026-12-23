@@ -269,7 +269,8 @@ export type RequestDraft = {
   search: boolean
   seasons: number[]
   monitor: Monitor
-  monitor_new_seasons: 'all' | 'none'
+  /** Null follows the seasons asked for: moss sets it. */
+  monitor_new_seasons: 'all' | 'none' | null
   series_type: 'standard' | 'daily' | 'anime'
   minimum_availability: 'announced' | 'in_cinemas' | 'released'
 }
@@ -286,7 +287,7 @@ export function draftFrom(o: RequestOptions): RequestDraft {
     search: d.search,
     seasons: d.seasons,
     monitor: (d.monitor as Monitor | null) ?? 'all',
-    monitor_new_seasons: (d.monitor_new_seasons as RequestDraft['monitor_new_seasons'] | null) ?? 'all',
+    monitor_new_seasons: null,
     series_type: (d.series_type as RequestDraft['series_type'] | null) ?? 'standard',
     minimum_availability: (d.minimum_availability as RequestDraft['minimum_availability'] | null) ?? 'released',
   }
@@ -325,7 +326,7 @@ export function requestBody(o: RequestOptions, draft: RequestDraft): RequestBody
   if (draft.search !== d.search) body.search = draft.search
   if (series) {
     if (draft.monitor !== (d.monitor ?? 'all')) body.monitor = draft.monitor
-    if (draft.monitor_new_seasons !== (d.monitor_new_seasons ?? 'all')) body.monitor_new_seasons = draft.monitor_new_seasons
+    if (draft.monitor_new_seasons) body.monitor_new_seasons = draft.monitor_new_seasons
     if (draft.series_type !== (d.series_type ?? 'standard')) body.series_type = draft.series_type
   } else if (draft.minimum_availability !== (d.minimum_availability ?? 'released')) {
     body.minimum_availability = draft.minimum_availability

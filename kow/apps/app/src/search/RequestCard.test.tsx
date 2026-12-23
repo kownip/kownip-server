@@ -51,7 +51,7 @@ const SERIES_OPTIONS = (advanced: boolean, animeSeasons = GUIDE_SEASONS): Reques
   clients: advanced ? [{ id: 'c1', name: 'SABnzbd', protocol: 'usenet', default: true }] : [],
   tags: advanced ? ['anime', 'kids'] : [],
   seasons: GUIDE_SEASONS,
-  defaults: { ...DEFAULTS, monitor: 'all', monitor_new_seasons: 'all', series_type: 'standard', minimum_availability: null, seasons: [1, 2] },
+  defaults: { ...DEFAULTS, monitor: 'all', monitor_new_seasons: null, series_type: 'standard', minimum_availability: null, seasons: [1, 2] },
 })
 const FILM_OPTIONS = (advanced: boolean): RequestOptions => ({
   metadata_id: 'm1', kind: 'movie', advanced,
@@ -746,7 +746,7 @@ test('dialog, series with request_advanced: the body has the changed advanced fi
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'SABnzbd (Usenet)' }))
   fireEvent.click(screen.getByRole('button', { name: 'Monitor: All Episodes' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Future Episodes' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Monitor new seasons: All Seasons' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Monitor new seasons: Automatic' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'None' }))
   fireEvent.click(screen.getByRole('button', { name: 'Series type: Standard' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Anime' }))

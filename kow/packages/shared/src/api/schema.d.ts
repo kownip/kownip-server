@@ -2180,6 +2180,15 @@ export interface paths {
          *     title). The tags are added to the title's tags; the others replace
          *     its settings. `folder` names the title folder at import.
          *
+         *     A series request that names no `monitor_new_seasons` sets it only on
+         *     a series that the request adds to the library: `all` when it asks
+         *     for every season but the specials, `none` when it asks for some. A
+         *     series that the library had keeps its setting. A season that the
+         *     guide listed when the request was made, and that no open request
+         *     asks for, stays unmonitored also when it has not aired: it is not a
+         *     new season. So a later request for another season adds that season
+         *     and nothing else.
+         *
          *     `monitor` (series; default `all`) picks the episodes to monitor
          *     with the rule of the series preset of the same name (`first` is
          *     `first_season`, `latest` is `last_season`): `all` every episode,
@@ -9047,7 +9056,9 @@ export interface components {
              *     a new season is monitored when the series is and the season is
              *     new: it has no air date, or airs on or after the day the series
              *     was added (so the first guide fill does not monitor the seasons
-             *     that aired before). With `none` it is not. A new season 0
+             *     that aired before). With `none` it is not. A season
+             *     that an open request asks for is monitored, and one that a request
+             *     listed and did not ask for is not. A new season 0
              *     (specials) is never monitored on its own. A new episode takes its
              *     season's flag, except that an open request for its season
              *     monitors it when asked for and holds back an unlisted episode
@@ -15159,7 +15170,7 @@ export interface components {
              */
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /**
-             * @description Series: the title's `monitor_new_seasons`.
+             * @description Series: the title's `monitor_new_seasons`: seasons that are not in the guide yet. Left out, a series that the request adds takes `all` when every season is asked for, else `none` (see `createRequest`).
              * @enum {string}
              */
             monitor_new_seasons?: "all" | "none";
@@ -15183,6 +15194,13 @@ export interface components {
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /** @enum {string} */
             monitor_new_seasons?: "all" | "none";
+            /**
+             * @description Series: set by the server, for `monitor_new_seasons` left out.
+             * @enum {string}
+             */
+            new_seasons_default?: "all" | "none";
+            /** @description Set by the server for some seasons of a series that was in no library: the seasons the guide listed then. */
+            listed_seasons?: number[];
             /** @enum {string} */
             series_type?: "standard" | "daily" | "anime";
             /** @enum {string} */
@@ -15253,7 +15271,7 @@ export interface components {
                 search: boolean;
                 /** @description Series only. */
                 monitor: string | null;
-                /** @description Series only. */
+                /** @description Always null: left out, it follows the seasons asked for (see `TitleRequestInput`). */
                 monitor_new_seasons: string | null;
                 /** @description Series only. */
                 series_type: string | null;
