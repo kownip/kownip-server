@@ -1354,6 +1354,44 @@ describe('a file whose source is not available', () => {
   })
 })
 
+describe('a title that some members cannot open', () => {
+  const asks = (phase: 'idle' | 'paused' = 'idle') => {
+    const party = makeWatchParty({
+      members: [makeMember()], memberId: 'u1:d1',
+      room: makeRoom(phase === 'idle' ? { item_id: null, file_id: null, phase } : { item_id: 'm1', phase }),
+      sharePrompt: { t: 'share_prompt', kind: 'item', users: [{ user_id: 'u2', name: 'Sam' }], item_id: 'm2', shareable: false },
+    })
+    party.send = vi.fn()
+    party.dismissSharePrompt = vi.fn()
+    return party
+  }
+
+  it('asks its host on the page where the title was picked, with no player open', async () => {
+    const party = asks()
+    await open('/title/m2', null, party)
+    expect(screen.getByRole('alertdialog', { name: 'Share this title' })).toHaveTextContent("Sam can't access this title.")
+    expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull() // moss says it cannot be shared
+    fireEvent.click(screen.getByRole('button', { name: 'Continue without them' }))
+    expect(party.send).toHaveBeenLastCalledWith({ t: 'next_decision', choice: 'without' })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(party.send).toHaveBeenLastCalledWith({ t: 'next_decision', choice: 'stop' })
+    expect(party.dismissSharePrompt).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks once in the full player, which has its own prompt', async () => {
+    await open(undefined, null, asks('paused'))
+    expect(screen.getAllByRole('button', { name: 'Continue without them' })).toHaveLength(1)
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  it('does not ask a member who is not the host', async () => {
+    const party = asks()
+    party.room = { ...party.room!, host: 'u9' }
+    await open('/title/m2', null, party)
+    expect(screen.queryByText(/can't access/)).toBeNull()
+  })
+})
+
 describe('leaving a room', () => {
   /** The room `m1` plays in, with the real driver, and the way out. */
   async function inRoomWith(phase: 'paused' | 'playing', solo = false) {
