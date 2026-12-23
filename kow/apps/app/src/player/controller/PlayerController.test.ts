@@ -370,6 +370,47 @@ describe('the stream', () => {
   })
 })
 
+describe('the saved place', () => {
+  const inRoom = () => {
+    make()
+    controller.attachSync({ attach: () => {}, release: () => false, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
+  }
+  /** The room plays the element for a moment and puts it back. */
+  const warmUp = () => { void vid.play(); vid.advance(0.5); vid.pause(); vid.seekTo(0); vi.advanceTimersByTime(1000) }
+
+  it('stays until something was watched in a room: the moves of its start (a warm-up, the seeks) save nothing', () => {
+    inRoom()
+    warmUp()
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saves).toEqual([])
+    void vid.play()
+    vid.advance(3)
+    vid.pause()
+    expect(saves).toEqual([[3000, 600_000]])
+  })
+
+  it('stays when the viewer leaves the room before anything was watched', () => {
+    make()
+    const leave = controller.attachSync({ attach: () => {}, release: () => false, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
+    warmUp()
+    leave()
+    vid.seekTo(0)
+    vi.advanceTimersByTime(1000)
+    controller.save()
+    expect(saves).toEqual([])
+  })
+
+  it("is the viewer's again after their own seek, also one to the start", () => {
+    inRoom()
+    warmUp()
+    controller.seek(0, 'user')
+    vid.seekTo(0)
+    vi.advanceTimersByTime(1000)
+    expect(saves).toEqual([[0, 600_000]])
+  })
+})
+
 describe('a room', () => {
   const room = () => ({ attach: vi.fn(), release: vi.fn(() => undefined), userPlay: vi.fn(async () => {}), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 70) })
 

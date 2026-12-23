@@ -105,7 +105,7 @@ export type ClientMsg =
   | { t: 'resume_now' }
   | { t: 'next_now' }
   | { t: 'cancel_next' }
-  | { t: 'set_item'; item_id: Id; file_id?: Id }
+  | { t: 'set_item'; item_id: Id; file_id?: Id; position_ms?: number }
   | { t: 'queue_add'; item_id: Id; at: 'next' | 'end' }
   | { t: 'queue_request'; item_id: Id }
   | { t: 'request_answer'; id: number; accept: boolean }

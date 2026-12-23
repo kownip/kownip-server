@@ -17,7 +17,7 @@
     "wait_for": { "t": "wait_for", "user_id": "u7" },
     "resume_now": { "t": "resume_now" },
     "next_now": { "t": "next_now" },
-    "set_item": { "t": "set_item", "item_id": "item-4242", "file_id": "file-4242" },
+    "set_item": { "t": "set_item", "item_id": "item-4242", "file_id": "file-4242", "position_ms": 90000 },
     "queue_add": { "t": "queue_add", "item_id": "item-4243", "at": "next" },
     "queue_request": { "t": "queue_request", "item_id": "item-4244" },
     "request_answer": { "t": "request_answer", "id": 2, "accept": true },

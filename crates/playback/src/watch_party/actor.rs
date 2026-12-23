@@ -520,8 +520,16 @@ impl Actor {
             }
             Msg::Event(Event::Command {
                 member,
-                command: Command::SetItem { item_id, file_id },
-            }) => self.set_item(member, item_id, file_id).await,
+                command:
+                    Command::SetItem {
+                        item_id,
+                        file_id,
+                        position_ms,
+                    },
+            }) => {
+                self.set_item(member, item_id, file_id, position_ms.unwrap_or(0))
+                    .await;
+            }
             Msg::Event(Event::Command {
                 member,
                 command: Command::QueueAdd { item_id, at },
@@ -685,8 +693,9 @@ impl Actor {
         };
         self.process(Work::Event(join)).await;
         if !was_member {
-            if let Some((by, item_id, file_id)) = self.room.take_pending_item() {
-                self.set_item(by, item_id, Some(file_id)).await;
+            if let Some((by, item)) = self.room.take_pending_item() {
+                self.set_item(by, item.item_id, Some(item.file_id), item.start_ms)
+                    .await;
             }
         }
         let views = self.room.member_views();
@@ -780,6 +789,7 @@ impl Actor {
             duration_ms: file.duration_ms,
             no_access,
             host_has_access,
+            start_ms: 0,
         }
     }
 
@@ -879,7 +889,13 @@ impl Actor {
     /// Resolves a `set_item` request and feeds the room the result. The
     /// sender must be a host device; the file must exist; the sender must
     /// have their own access (a room pass does not count).
-    async fn set_item(&mut self, member: MemberId, item_id: String, file_id: Option<String>) {
+    async fn set_item(
+        &mut self,
+        member: MemberId,
+        item_id: String,
+        file_id: Option<String>,
+        start_ms: i64,
+    ) {
         let deny = |actor: &Self, code: &'static str| {
             if let Some(c) = actor.conns.get(&member) {
                 let _ = c.tx.try_send(ServerEvent::Error(code));
@@ -907,6 +923,7 @@ impl Actor {
             duration_ms: file.duration_ms,
             no_access,
             host_has_access,
+            start_ms,
         };
         self.process(Work::Event(Event::SetItem { member, item }))
             .await;

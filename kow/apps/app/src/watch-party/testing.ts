@@ -38,7 +38,7 @@ export function expectWire(frame: Record<string, unknown> & { t: string }): bool
     expect(kind(frame[key]), `${frame.t}.${key}`).toBe(kind(example![key]))
   }
   if (frame.t !== 'set_settings') {
-    for (const key of Object.keys(example!)) if (!(frame.t === 'set_item' && key === 'file_id')) expect(Object.keys(frame), `"${frame.t}" lacks "${key}"`).toContain(key)
+    for (const key of Object.keys(example!)) if (!(frame.t === 'set_item' && (key === 'file_id' || key === 'position_ms'))) expect(Object.keys(frame), `"${frame.t}" lacks "${key}"`).toContain(key)
   }
   return true
 }

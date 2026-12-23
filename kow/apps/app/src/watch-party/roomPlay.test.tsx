@@ -12,12 +12,12 @@ afterEach(cleanup)
 const host = { id: 'u1:d1', user_id: 'u1', name: 'Alex' }
 const guest = { id: 'u2:d2', user_id: 'u2', name: 'Sam' }
 
-function Pick() {
+function Pick({ from }: { from?: number }) {
   const play = useRoomPlay()
-  return <button type="button" onClick={() => play({ id: 'm2', title: 'Arrival' })}>Play Arrival</button>
+  return <button type="button" onClick={() => play({ id: 'm2', title: 'Arrival', startMs: from })}>Play Arrival</button>
 }
 
-function mount(o: { me: 'host' | 'guest'; rule?: QueueAdds; itemId?: string | null }) {
+function mount(o: { me: 'host' | 'guest'; rule?: QueueAdds; itemId?: string | null; from?: number }) {
   const send = vi.fn()
   const raw = vi.fn()
   const watchParty: WatchParty = makeWatchParty({
@@ -29,7 +29,7 @@ function mount(o: { me: 'host' | 'guest'; rule?: QueueAdds; itemId?: string | nu
   render(
     <ToastProvider>
       <PlayContext.Provider value={raw}>
-        <WatchPartyContext.Provider value={watchParty}><Pick /><SetItemAnswers /></WatchPartyContext.Provider>
+        <WatchPartyContext.Provider value={watchParty}><Pick from={o.from} /><SetItemAnswers /></WatchPartyContext.Provider>
       </PlayContext.Provider>
     </ToastProvider>,
   )
@@ -65,6 +65,16 @@ test('the host of an idle room sets the title straight away', () => {
   const { send } = mount({ me: 'host', itemId: null })
   expect(send).toHaveBeenCalledWith({ t: 'set_item', item_id: 'm2' })
   expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+})
+
+test('the host who resumes a title starts the room at their place, straight away and from the prompt', () => {
+  const resumed = { t: 'set_item', item_id: 'm2', position_ms: 90_000 }
+  let m = mount({ me: 'host', itemId: null, from: 90_000 })
+  expect(m.send).toHaveBeenCalledWith(resumed)
+  cleanup()
+  m = mount({ me: 'host', from: 90_000 })
+  press('Play now')
+  expect(m.send).toHaveBeenLastCalledWith(resumed)
 })
 
 test('a member under "anyone" adds to the queue', () => {

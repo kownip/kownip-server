@@ -17,6 +17,7 @@ import type { Origin, RoomSync } from '../transport'
 
 const SAVE_EVERY = 10 // seconds of played time between two saves
 const SEEK_SAVE_MS = 400 // a seek is saved once no other follows it for this long (a held arrow key, a drag)
+const WATCHED = 1 // seconds of play that a room's warm-up of the element never reaches
 const MAX_STEP = 5 // seconds; a larger move between two timeupdates is not play
 
 export type Phase = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'upnext' | 'missing'
@@ -147,6 +148,8 @@ export class PlayerController implements EventListenerObject {
   private saving = true
   private seekSave: ReturnType<typeof setTimeout> | undefined
   private played = 0 // seconds played since the last save
+  private watched = 0 // seconds played in all
+  private untouched = false // a room moved the element, and the viewer has not watched or sought yet: their saved place stays
   private lastTime: number | undefined
   private begun = false // the saved choices are in: streams may be asked for
   private applied: Choice | null = null // what the loaded stream was asked for
@@ -260,7 +263,11 @@ export class PlayerController implements EventListenerObject {
         this.setLine({ time: t, buffered: b.length ? b.end(b.length - 1) : 0 })
         if (!el.paused && !el.seeking && this.lastTime !== undefined) {
           const step = t - this.lastTime
-          if (step > 0 && step < MAX_STEP) this.played += step
+          if (step > 0 && step < MAX_STEP) {
+            this.played += step
+            this.watched += step
+            if (this.watched >= WATCHED) this.untouched = false
+          }
         }
         this.lastTime = t
         this.findSegment()
@@ -563,6 +570,7 @@ export class PlayerController implements EventListenerObject {
   attachSync(sync: RoomSync): () => void {
     this.detachSync()
     this.sync = sync
+    this.untouched = this.watched < WATCHED
     sync.attach(() => this.el)
     return () => {
       if (this.sync !== sync) return
@@ -604,6 +612,7 @@ export class PlayerController implements EventListenerObject {
   }
 
   seek(seconds: number, origin: Origin): void {
+    if (origin === 'user') this.untouched = false
     if (this.sync) { if (origin === 'user') this.sync.userSeek(seconds) }
     else if (this.el) this.el.currentTime = seconds
     // The bar follows the time, which moves only at the next timeupdate: it stays where the viewer put it.
@@ -613,6 +622,7 @@ export class PlayerController implements EventListenerObject {
   /** Moves by `by` seconds, kept inside the video. */
   skip(by: number): void {
     const el = this.el
+    this.untouched = false
     if (this.sync) this.setLine({ time: this.sync.userSkip(by) })
     else if (el) {
       el.currentTime = seekTo(el.currentTime, by, el.duration)
@@ -695,14 +705,15 @@ export class PlayerController implements EventListenerObject {
   // Progress
 
 
-  /** Saves the position now. Position 0 counts only after a seek to it: a stream that has not started is at 0 too. */
+  /** Saves the position now. Position 0 counts only after a seek to it: a stream that has not started is at 0 too. A room's
+      start (its warm-up and seeks) saves nothing: the place that the viewer had stays until they watch or seek. */
   save(): void {
     const el = this.el
     const sought = this.seekSave !== undefined
     clearTimeout(this.seekSave)
     this.seekSave = undefined
     this.played = 0
-    if (!el || !this.saving || !el.duration || (!el.currentTime && !sought)) return
+    if (!el || !this.saving || this.untouched || !el.duration || (!el.currentTime && !sought)) return
     this.options.save(Math.round(el.currentTime * 1000), Math.round(el.duration * 1000))
   }
 }

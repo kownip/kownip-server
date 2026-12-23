@@ -8588,7 +8588,8 @@ paths:
         `buffering {position_ms}`, `buffered {position_ms}`,
         `in_sync {position_ms, at}`, `restarting {}`, `cant_play {reason}`,
         `rejoin_gate {}`, `report {position_ms, at}`, `wait_for {user_id}`,
-        `resume_now {}`, `set_item {item_id, file_id?}`, `clear_item {}`,
+        `resume_now {}`, `set_item {item_id, file_id?, position_ms?}`,
+        `clear_item {}`,
         `here {auto?}`, `away {}`, `next_now {}`, `cancel_next {}`,
         `next_decision {choice: share|without|stop}`, `share {user_ids}`,
         `share_decision {user_id, allow}`, `invite {user_ids}`,
@@ -8623,7 +8624,8 @@ paths:
         removes them with `removed {reason: "no_access"}`, `stop` cancels); no
         answer in 60 s counts as `stop`, and the room keeps its state while
         the question is open. Applying the change ends the room's old passes,
-        cancels up next, and sets position 0 with phase `waiting` (`resume`
+        cancels up next, and sets the position to `position_ms` (the sender's
+        own place in the title, kept inside it; 0 when absent) with phase `waiting` (`resume`
         false), then `paused`; `changed_by` is the sender.
 
         `clear_item {}` (the host, or the acting host while the host is away;

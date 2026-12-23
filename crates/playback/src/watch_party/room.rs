@@ -476,6 +476,9 @@ pub struct NextItem {
     /// host's user if set, else the host, for the next item; the sender, for
     /// `set_item`.
     pub host_has_access: bool,
+    /// Where it starts, in ms: the place of the person who picked it. 0 for
+    /// a title that follows another.
+    pub start_ms: i64,
 }
 
 /// The host's answer when members cannot access the next item.
@@ -620,6 +623,8 @@ pub enum Command {
         item_id: String,
         /// A file of the item; the default file when `None`.
         file_id: Option<String>,
+        /// Where the title starts (a resume); at 0 when `None`.
+        position_ms: Option<i64>,
     },
     /// Queue a title. The actor resolves the file and the sender's access
     /// and feeds the room [`Event::QueueAdd`]; the room ignores this form.
@@ -3151,15 +3156,13 @@ impl Room {
         self.pending_item.as_ref().map(|p| p.item.item_id.as_str())
     }
 
-    /// Takes the pending title's sender device, item id and file id so the actor can
+    /// Takes the pending title and its sender device so the actor can
     /// re-evaluate member access after a new user joins.
-    pub fn take_pending_item(&mut self) -> Option<(MemberId, String, String)> {
-        self.pending_item
-            .take()
-            .map(|p| (p.by.device, p.item.item_id, p.item.file_id))
+    pub fn take_pending_item(&mut self) -> Option<(MemberId, NextItem)> {
+        self.pending_item.take().map(|p| (p.by.device, p.item))
     }
 
-    /// Moves the room to `item` at 0, in a gate that waits for every watching
+    /// Moves the room to `item` at its start position, in a gate that waits for every watching
     /// member. Resumes into playback when switching from an active/ended item
     /// (e.g. clicking Next episode), and holds paused when starting from Idle
     /// or Paused. The room's old passes end; `passes` are the users who get
@@ -3195,7 +3198,7 @@ impl Room {
         self.file_id = Some(item.file_id);
         self.duration_ms = item.duration_ms;
         self.passes = passes;
-        self.position_ms = 0;
+        self.position_ms = item.start_ms.clamp(0, item.duration_ms.max(0));
         self.anchor = now;
         self.phase = Phase::Waiting {
             resume,

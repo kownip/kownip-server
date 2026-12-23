@@ -56,10 +56,11 @@ fn every_client_message_maps_to_its_command() {
             },
         ),
         (
-            json!({"t":"set_item","item_id":"i2","file_id":"f2"}),
+            json!({"t":"set_item","item_id":"i2","file_id":"f2","position_ms":9000}),
             Command::SetItem {
                 item_id: "i2".into(),
                 file_id: Some("f2".into()),
+                position_ms: Some(9000),
             },
         ),
         (
@@ -67,6 +68,7 @@ fn every_client_message_maps_to_its_command() {
             Command::SetItem {
                 item_id: "i2".into(),
                 file_id: None,
+                position_ms: None,
             },
         ),
         (json!({"t":"restarting"}), Command::Restarting),

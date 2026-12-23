@@ -295,6 +295,7 @@ fn set_item(item: &str) -> Command {
     Command::SetItem {
         item_id: item.into(),
         file_id: None,
+        position_ms: None,
     }
 }
 
