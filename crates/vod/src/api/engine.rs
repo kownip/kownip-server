@@ -376,11 +376,12 @@ impl Engine {
         self.engine.invalidate(id.as_ref());
     }
 
-    /// Release stops the transcode runs of id that no request is reading from:
-    /// call it when the file's last viewer stopped watching. Returns how many
-    /// runs it stopped.
-    pub fn release(&self, id: impl AsRef<[u8]>) -> usize {
-        self.engine.release(id.as_ref())
+    /// Release stops the transcode runs that `viewer` used and nobody else
+    /// uses: call it when that viewer stopped watching, with the name its
+    /// requests carried ([`Request::viewer`]). Returns how many runs it
+    /// stopped.
+    pub fn release(&self, viewer: &str) -> usize {
+        self.engine.release(viewer)
     }
 
     /// SetHardware changes the hardware settings of a running engine.

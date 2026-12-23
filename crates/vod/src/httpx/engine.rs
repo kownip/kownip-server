@@ -398,12 +398,12 @@ impl Engine {
     pub fn invalidate(&self, id: impl AsRef<[u8]>) {
         self.cache.invalidate(&Id::new(id.as_ref()));
     }
-    /// Release stops the transcode runs of id that no request is reading from
+    /// Release stops the transcode runs that only `viewer` used
     /// (see `transcode::session::Manager::release`). Without transcoding there
     /// is nothing to stop. Returns how many runs it stopped.
-    pub fn release(&self, id: impl AsRef<[u8]>) -> usize {
+    pub fn release(&self, viewer: &str) -> usize {
         match &self.transcode {
-            Some(t) => t.manager.release(&Id::new(id.as_ref())),
+            Some(t) => t.manager.release(viewer),
             None => 0,
         }
     }

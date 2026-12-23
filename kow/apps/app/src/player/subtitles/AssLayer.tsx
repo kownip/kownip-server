@@ -9,7 +9,7 @@ import modernWasmWorkerUrl from 'jassub/dist/wasm/jassub-worker-modern.js?url'
 import defaultFontUrl from 'jassub/dist/default.woff2?url'
 import { folderOf, streamAttachmentFonts } from './fonts'
 import { dialogueLines } from './ass'
-import { startFeed, type SubtitleSegments } from './feed'
+import { asText, startFeed, type SubtitleSegments } from './feed'
 
 interface AssLayerProps {
   video: RefObject<HTMLVideoElement | null>
@@ -57,6 +57,7 @@ export default function AssLayer({ video, segments, onFail, onMissing }: AssLaye
       video: el,
       segments,
       signal: abort.signal,
+      read: asText,
       onFail: () => missing(),
       onHeader: (header) => {
         drawing = (async () => {

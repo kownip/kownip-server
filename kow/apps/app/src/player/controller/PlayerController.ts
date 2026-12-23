@@ -28,8 +28,8 @@ export type Phase = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'upnex
     answer it is the file that plays. */
 export interface Choice { quality: Quality; subtitle: SubtitlePick | undefined; audio: AudioPick | undefined; fileId?: string }
 
-/** The subtitle moss chose: a text track (ass, vtt) in segments, or a pgs track as one raw document at `url`. */
-export interface ShownSubtitle { format: 'ass' | 'pgs' | 'vtt'; segments?: SubtitleSegments; url?: string }
+/** The subtitle moss chose, in segments: words (ass, vtt) or pictures (pgs). */
+export interface ShownSubtitle { format: 'ass' | 'pgs' | 'vtt'; segments?: SubtitleSegments }
 
 type Processing = 'direct' | 'remux' | 'transcode'
 export interface StreamMode {
@@ -414,7 +414,7 @@ export class PlayerController implements EventListenerObject {
     this.set({
       activeAudio: res.tracks.audio,
       stream: { mode: res.mode, reason: res.transcode_reason, processing: res.processing, fileId: res.file_id, protocol: res.protocol, packager: res.packager },
-      subtitle: !s ? null : s.segments ? { format: s.format, segments: absoluteSegments(s.segments, base) } : { format: s.format, url: s.url === undefined ? undefined : `${base}${s.url}` },
+      subtitle: !s ? null : { format: s.format, segments: s.segments && absoluteSegments(s.segments, base) },
       activeSub: shown,
       next: res.next_episode,
       nextMissing: res.next_missing,

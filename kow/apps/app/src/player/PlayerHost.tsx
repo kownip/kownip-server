@@ -11,6 +11,8 @@ import { audioChoices, heightClass, resolution, subtitleChoices, type AudioChoic
 import { OpenItemContext, PlayContext, PlayLoadingContext, useRawPlay, type PlayFn } from './context'
 import { adjacentEpisodes, nextUpOf, targetFromNext, type EpisodeTarget } from './upNext'
 import { watchChanged } from '../changed'
+import { BurnInPrompt } from './subtitles/BurnInPrompt'
+import type { FeedFailure } from './subtitles/feed'
 import { MissingNextPrompt, UpNextPrompt } from './UpNextPrompt'
 import { PlayerController, type Choice } from './controller/PlayerController'
 import type { PlaybackFailure } from './mediaError'
@@ -296,6 +298,9 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   ]
   const shownQuality = snap.noOriginal && quality === 'original' ? qualities[0]?.id : quality
   const audioNote = trackNote(stream, 'audio', audioWhy)
+  /** The PGS track that could not be shown, by its URL, while the person has not answered the prompt. */
+  const [unshown, setUnshown] = useState<string>()
+  const askBurnIn = unshown !== undefined && unshown === subtitle?.segments?.segment_url && snap.phase !== 'upnext' && snap.phase !== 'missing'
   const [debugInfo, setDebugInfo] = useStored(PLAYER_DEBUG_INFO)
   const [up, setUp] = useState(true)
   // A pause brings the controls up, and so does the end of the opening (it held them up): the idle hide starts from there.
@@ -529,6 +534,20 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
     controller.setSubtitle(next, n === activeSub ? undefined : n || undefined)
     void saveSubtitle(session.id, saved, file?.id).then(() => queryClient.invalidateQueries({ queryKey: itemSubtitleKeys.one(session.id) })).catch(() => setToast("Couldn't save subtitle choice"))
   }
+  // moss can burn a PGS track that the player cannot show into the video. This is the one place that decides if it does so by
+  // itself: never when that converts the video in 4K, which can slow down the whole server. Then the person chooses.
+  const burnsIn4k = sourceHeight === 2160 && quality === 'original' && !snap.noOriginal
+  const burnIn = () => { if (file && activeSub) controller.setSubtitle({ burn: activeSub, fileId: file.id }) }
+  const pgsFailed = (why: FeedFailure) => {
+    if (why === 'refused' || !file) { setToast("Couldn't load the subtitles"); return }
+    if (burnsIn4k) {
+      setUnshown(subtitle?.segments?.segment_url)
+      if (!full) setToast('The player cannot show these subtitles')
+      return
+    }
+    setToast("Couldn't show the subtitles. They are burned into the video instead")
+    burnIn()
+  }
   // A pick of the track that plays is saved, and the stream stays (unless another pick is still on its way).
   const pickAudio = (a: AudioChoice) => {
     if (!file) return
@@ -720,14 +739,10 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
           onFallback={() => setToast("Couldn't draw the subtitles in the file's own look")}
           onFail={() => setToast("Couldn't load the subtitles")} />
       )}
-      {/* A PGS track is pictures, not text: a native player (AirPlay, Safari's own full screen) has no way to show it. When
-          libpgs cannot draw it, moss burns it into the video instead. */}
-      {subtitle?.format === 'pgs' && subtitle.url && !away && (
+      {/* A PGS track is pictures, not text: a native player (AirPlay, Safari's own full screen) has no way to show it. */}
+      {subtitle?.format === 'pgs' && subtitle.segments && !away && (
         <Suspense fallback={null}>
-          <PgsLayer key={subtitle.url} video={video} url={subtitle.url} onFail={() => {
-            setToast("Couldn't draw the subtitles. They are burned into the video instead")
-            if (file) controller.setSubtitle({ burn: activeSub, fileId: file.id })
-          }} />
+          <PgsLayer key={subtitle.segments.segment_url} video={video} segments={subtitle.segments} onFail={pgsFailed} />
         </Suspense>
       )}
 
@@ -788,9 +803,12 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
             />
           )}
           {snap.phase === 'missing' && snap.nextMissing && <MissingNextPrompt episode={snap.nextMissing} onClose={() => controller.declineNext()} />}
-          {/* Inside an intro, recap or credits block: one button that jumps to its end. The Up Next prompt takes its place in
-              the final credits. In a room it shows only to those who may seek, and the room seeks for everyone. */}
-          {skipLabel && <Btn key={snap.segment!.start_ms} label={skipLabel} className="pl-text pl-skip" onClick={() => controller.skipSegment()}>{skipLabel}</Btn>}
+          {askBurnIn && (
+            <BurnInPrompt onConvert={() => { setUnshown(undefined); burnIn() }} onClose={() => setUnshown(undefined)} />
+          )}
+          {/* Inside an intro, recap or credits block: one button that jumps to its end. The prompts take its place.
+              In a room it shows only to those who may seek, and the room seeks for everyone. */}
+          {skipLabel && !askBurnIn && <Btn key={snap.segment!.start_ms} label={skipLabel} className="pl-text pl-skip" onClick={() => controller.skipSegment()}>{skipLabel}</Btn>}
 
           {hud && (
             <div className="kow-glass kow-glass--toast pl-hud" data-material="toast" data-done={hud.done || undefined} aria-hidden="true">

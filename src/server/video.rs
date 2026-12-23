@@ -304,6 +304,7 @@ impl VideoMount {
                 &request,
                 authorized.path.clone(),
                 authorized.escaped_path,
+                authorized.session_id,
             ))
             .await;
         let response = vod_response(response, request.method());
@@ -311,9 +312,14 @@ impl VideoMount {
     }
 }
 
-/// Builds the vod request: method, still-escaped path, raw query and the
-/// lower-case header map.
-fn vod_request(request: &Request, path: String, escaped_path: String) -> VodRequest {
+/// Builds the vod request: method, still-escaped path, raw query, the
+/// lower-case header map and the session as the viewer.
+fn vod_request(
+    request: &Request,
+    path: String,
+    escaped_path: String,
+    session_id: String,
+) -> VodRequest {
     let _ = path;
     let mut headers = Headers::new();
     for (name, value) in request.headers() {
@@ -329,6 +335,7 @@ fn vod_request(request: &Request, path: String, escaped_path: String) -> VodRequ
             .as_bytes()
             .to_vec(),
         headers,
+        viewer: session_id,
         ..VodRequest::default()
     }
 }
