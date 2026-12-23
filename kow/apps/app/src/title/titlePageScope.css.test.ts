@@ -13,7 +13,7 @@ const css = readFileSync(new URL('TitleDetail.css', import.meta.url), 'utf8')
 function selectors(sheet: string): string[] {
   const rules = sheet.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '')
   return [...rules.matchAll(/([^{};]+)\{/g)]
-    .map((m) => m[1].trim())
+    .map((m) => m[1]!.trim())
     .filter((prelude) => !prelude.startsWith('@'))
     // A comma inside parentheses belongs to :is(), :where() or :has().
     .flatMap((list) => list.split(/,(?![^()]*\))/).map((s) => s.trim()))
