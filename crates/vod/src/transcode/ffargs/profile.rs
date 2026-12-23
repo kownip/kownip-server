@@ -122,6 +122,12 @@ impl Profile {
         }
         match self.backend.as_str() {
             BACKEND_VAAPI => "format=nv12,hwupload",
+            // A pool of 66 frames, for drivers that need a fixed size. An
+            // encode holds under 16 of them: ffmpeg's queue before the encoder
+            // (2, or 8 in ffmpeg 7.0), the encoder's async depth (4) and the
+            // ones in hand. The spare ones cost no memory on Intel's iHD driver,
+            // which fills a frame at its first use: 0, 16, 64 and 128 extra
+            // frames all peaked at 150-154 MB for 1080p on a UHD 730.
             BACKEND_QSV => "format=nv12,hwupload=extra_hw_frames=64",
             _ => "format=yuv420p",
         }
