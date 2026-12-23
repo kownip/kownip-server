@@ -264,7 +264,7 @@ pub fn request_tracks<'a>(
             && track.media_info.media_type == media::MediaType::Subtitle;
         if embedded {
             if !embedded_subtitle_route_allows(route)
-                || !subtitle_docs.offers(i)
+                || !(subtitle_docs.offers(i) || pictures_route(route, tokens, track))
                 || !media::codec_in_mask(media::CodecId::WebVTT, route.desc.codecs_mask)
                 || !media::track_mask_is_bit_set(&tokens.tracks.masks[mt], track.index)
             {
@@ -338,12 +338,22 @@ pub fn subtitle_index_route(route: &super::Route) -> bool {
         })
 }
 
+/// Whether `route` asks for the PGS track `track` alone: its playlist or a
+/// segment of it. Every other route offers the tracks a player shows as text.
+fn pictures_route(route: &super::Route, tokens: &super::Tokens, track: &media::Track) -> bool {
+    let mask = &tokens.tracks.masks[media::MediaType::Subtitle.0 as usize];
+    track.media_info.codec_id == media::CodecId::PGS
+        && (route.kind == super::Kind::HlsPgs || subtitle_index_route(route))
+        && mask.iter().map(|word| word.count_ones()).sum::<u32>() == 1
+}
+
 fn embedded_subtitle_route_allows(route: &super::Route) -> bool {
     match route.kind {
         super::Kind::HlsMaster
         | super::Kind::DashManifest
         | super::Kind::HlsVtt
         | super::Kind::HlsAss
+        | super::Kind::HlsPgs
         | super::Kind::DashVtt => true,
         super::Kind::HlsIndex => subtitle_index_route(route),
         _ => false,

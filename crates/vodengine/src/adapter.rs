@@ -288,10 +288,10 @@ impl Engine for VodAdapter {
         }
     }
 
-    async fn release(&self, id: &str) {
+    async fn release(&self, viewer: &str) {
         let engine = Arc::clone(&self.engine);
-        let id = id.to_string();
-        if let Err(e) = tokio::task::spawn_blocking(move || engine.release(id.as_bytes())).await {
+        let viewer = viewer.to_string();
+        if let Err(e) = tokio::task::spawn_blocking(move || engine.release(&viewer)).await {
             tracing::error!(error = %e, "vodengine: release task failed");
         }
     }

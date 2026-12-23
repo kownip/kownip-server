@@ -157,6 +157,9 @@ pub struct SubtitleLocation {
     /// An ASS events segment (`seg-{index}-tN.ass`): the `[Events]` lines
     /// that start in it, for an ASS or SSA track.
     pub ass_segment: String,
+    /// A PGS segment (`seg-{index}-tN.sup`): the display sets that start in
+    /// it, for a PGS track.
+    pub pgs_segment: String,
     /// The ASS header (`sub-tN-head.ass`): the script info and styles, for an
     /// ASS or SSA track. It comes from the track's codec data and reads no
     /// cue.
@@ -195,6 +198,7 @@ pub fn subtitle_location(
         playlist: format!("{dir}/index-t{number}{token}.m3u8"),
         vtt_segment: format!("{dir}/seg-{index}-t{number}{token}.vtt"),
         ass_segment: format!("{dir}/seg-{index}-t{number}{token}.ass"),
+        pgs_segment: format!("{dir}/seg-{index}-t{number}{token}.sup"),
         ass_head: format!("{dir}/sub-t{number}-head.ass"),
     })
 }
