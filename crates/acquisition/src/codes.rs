@@ -11,7 +11,7 @@ moss_platform::error_codes! {
     MISSING_PERMISSION = "missing_permission", FORBIDDEN, "The user lacks a permission the request needs; `details.permission` names it.";
     // 409
     FOLDER_TAKEN = "folder_taken", CONFLICT, "The target folder already holds files that are not the title's.";
-    REQUEST_EXISTS = "request_exists", CONFLICT, "The film already has an open request in that library; `details.request_id` names it.";
+    REQUEST_EXISTS = "request_exists", CONFLICT, "It is already requested in that library. `details.request_id` names the request when it is the caller's own, or for an administrator.";
     REQUEST_STATE = "request_state", CONFLICT, "The request is not in a state that allows this.";
     // 422
     FIELD_NOT_FOR_MODE = "field_not_for_mode", UNPROCESSABLE_ENTITY, "The field does not belong to the download client's mode; `details.field` names it.";

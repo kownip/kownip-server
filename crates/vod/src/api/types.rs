@@ -394,6 +394,10 @@ pub struct CapabilityEntry {
 pub struct HWBackendStatus {
     #[serde(rename = "Name")]
     pub name: String,
+    /// The device that was tried, such as a render node; empty for a
+    /// backend's default device.
+    #[serde(rename = "Device")]
+    pub device: String,
     #[serde(rename = "Usable")]
     pub usable: bool,
     /// Failure class when not usable, see `hw::REASON_*`.

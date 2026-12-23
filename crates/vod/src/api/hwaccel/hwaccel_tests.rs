@@ -7,16 +7,6 @@ use crate::transcode::hw;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-struct EmptyFs;
-impl hw::FS for EmptyFs {
-    fn glob(&self, _: &str) -> Vec<String> {
-        Vec::new()
-    }
-    fn read_file(&self, _: &str) -> Option<String> {
-        None
-    }
-}
-
 fn vt_info() -> ffargs::Info {
     ffargs::Info {
         encoders: HashSet::from(["h264_videotoolbox".into()]),
@@ -178,4 +168,131 @@ fn hw_state_configure_live() {
     assert_eq!(state.active(), ffargs::BACKEND_SOFTWARE);
     assert!(state.codecs().is_empty());
     state.close();
+}
+
+/// What the admin sees when a GPU cannot be used: a row for each backend that
+/// was tried, with its device and why it failed, and a row for a GPU that no
+/// backend is for.
+#[test]
+fn every_gpu_is_in_the_report() {
+    let dir = tempfile::tempdir().unwrap();
+    for (node, vendor) in [
+        ("renderD128", "0x8086"),
+        ("renderD129", "0x1002"),
+        ("renderD130", "0x1af4"),
+    ] {
+        let sys = dir.path().join(format!("sys/class/drm/{node}/device"));
+        std::fs::create_dir_all(&sys).unwrap();
+        std::fs::write(sys.join("vendor"), vendor).unwrap();
+        std::fs::create_dir_all(dir.path().join("dev/dri")).unwrap();
+        std::fs::write(dir.path().join("dev/dri").join(node), "").unwrap();
+    }
+    let state = HWState::test_state_on(
+        hw::HostFs::at(dir.path()),
+        HW_ACCEL_NONE,
+        "linux",
+        ffargs::Info {
+            encoders: HashSet::from(["h264_vaapi".into()]),
+            ..Default::default()
+        },
+        hw::Config {
+            run: Some(Arc::new(|_: &Context, argv: &[String]| {
+                if argv.iter().any(|a| a == "vaapi=hw:/dev/dri/renderD129") {
+                    let text = "/dev/dri/renderD129: Permission denied";
+                    return (text.into(), Some(crate::error::Error::new("exit 1")));
+                }
+                (String::new(), None)
+            })),
+            ..config()
+        },
+    );
+    state.run_once(&Context::background());
+    let rows: Vec<String> = state
+        .report()
+        .iter()
+        .map(|r| format!("{} {} {} {}", r.name, r.device, r.usable, r.reason))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "gpu /dev/dri/renderD130 false no_backend",
+            "qsv /dev/dri/renderD128 false encoder_missing",
+            "vaapi /dev/dri/renderD128 true ",
+            "vaapi /dev/dri/renderD129 false permission_denied",
+            "software  true ",
+        ]
+    );
+    state.close();
+}
+
+/// An HDR source with burned-in subtitles is encoded on the GPU with the first
+/// software-frame chain that works together with that encoder, while the same
+/// source without them keeps the GPU's own chain. When no chain works with the
+/// encoder, the burn-in is encoded in software.
+#[test]
+fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
+    for (broken, want_backend, want_chain) in [
+        (&["libplacebo"][..], "qsv", "zscale"),
+        (&[][..], "qsv", "libplacebo"),
+        (&["libplacebo", "zscale"][..], "", "libplacebo"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, text) in [
+            ("dev/dri/renderD128", ""),
+            ("sys/class/drm/renderD128/device/vendor", "0x8086"),
+        ] {
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        // ffmpeg stand-in: every graph works, except a broken chain together
+        // with the QSV encoder; a tone map moves the mean luma.
+        let run = move |_: &Context, argv: &[String]| {
+            let line = argv.join(" ");
+            if line.contains("overlay=") && broken.iter().any(|b| line.contains(b)) {
+                return (String::new(), Some(crate::error::Error::new("exit 1")));
+            }
+            if let Some((_, file)) = line.split_once("file=") {
+                let file = file.split(' ').next().unwrap();
+                let luma = if line.contains("-vf format=yuv420p,signalstats") {
+                    60
+                } else {
+                    120
+                };
+                let _ = std::fs::write(file, format!("lavfi.signalstats.YAVG={luma}\n"));
+            }
+            (String::new(), None)
+        };
+        let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect();
+        let state = HWState::test_state_on(
+            hw::HostFs::at(dir.path()),
+            "qsv",
+            "linux",
+            ffargs::Info {
+                encoders: names(&["h264_qsv"]),
+                filters: names(&["libplacebo", "zscale", "tonemap", "vpp_qsv"]),
+                ..Default::default()
+            },
+            hw::Config {
+                run: Some(Arc::new(run)),
+                ..config()
+            },
+        );
+        state.run_once(&Context::background());
+        let mut input = state.policy_base();
+        input.source.hdr = true;
+        let plain = policy::choose(&input);
+        assert_eq!(
+            (&*plain.profile.backend, &*plain.tone_map),
+            ("qsv", "vpp_qsv")
+        );
+        input.burn = true;
+        let burn = policy::choose(&input);
+        assert_eq!(
+            (&*burn.profile.backend, &*burn.tone_map),
+            (want_backend, want_chain),
+            "broken: {broken:?}"
+        );
+        state.close();
+    }
 }
