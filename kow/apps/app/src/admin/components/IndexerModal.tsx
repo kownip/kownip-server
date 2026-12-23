@@ -196,7 +196,7 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
           </Field>
           <ToggleList>
             <ToggleRow label="Automatic search" hint="Used when kownip searches by itself." checked={auto} onChange={(on) => { setAuto(on); edit() }} />
-            <ToggleRow label="Interactive search" hint="Used when you search on the Releases page." checked={interactive} onChange={(on) => { setInteractive(on); edit() }} />
+            <ToggleRow label="Interactive search" hint="Used when you open Manual Search on a title." checked={interactive} onChange={(on) => { setInteractive(on); edit() }} />
           </ToggleList>
         </FormGroup>
 
