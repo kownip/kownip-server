@@ -7881,11 +7881,12 @@ paths:
         finds Spider-Man). Every word of `q` must match. A common English
         word (`from`, `the`, `in`) matches in titles only, never in a
         description, and is not required beside another word when the match
-        is outside the title. Text is plain: no
+        is outside the title; a year at the end of `q` ("it 2017") does not
+        count as another word. Text is plain: no
         operators, and quotes or symbols are ignored. `S02E03` (any case,
         optional space) restricts the hits to that episode number, and the
         remaining words then also match the series title. A 4-digit year in
-        `q` ranks titles of that year first. Typos are not tolerated.
+        `q` matches the year of a title and ranks titles of that year first. Typos are not tolerated.
         CJK and Thai text matches only at the start of a run of characters.
 
         Order: `tier` (`exact` title, `title_prefix`, `word_prefix` of the
@@ -8115,17 +8116,22 @@ paths:
         then sort each group by popularity.
 
         The same query (per provider, kind and year) is answered from memory
-        for 10 minutes. Users who are not administrators need online search
+        for 10 minutes, as long as every title in the answer is still stored.
+        Users who are not administrators need online search
         allowed (`admin.settings.search.online_for_users`, on by default) and
         are limited to `admin.settings.search.online_per_minute` provider
         requests a minute; answers from memory do not count.
 
         A provider answers only when every word of `q` is in a title, so one
         wrong word ("was" for "got") hides the title. When every provider
-        answered and none found anything, shorter queries are tried in turn
-        (`q` without filler words such as "the" or "was", then, for 3 to 8
-        words, `q` without one other word at a time), at most 4 of them. The
-        first that finds something is the answer, and `retried_query` names it.
+        answered and none found anything, other queries are tried in turn, at
+        most 4 of them. When `q` ends with a year from 1870 to next year, also
+        in brackets ("home alone (1990)"), they start with the title of that
+        year, then of any year; `year` wins over the year in `q`. Then come
+        shorter queries (the title without filler words such as "the" or "was",
+        then, for 3 to 8 words, without one other word at a time). The first
+        that finds something is the answer. `retried_query` names it, unless it
+        is the title of the year in `q`, which is all that was asked for.
         Each retry counts against the per-user limit; a retry over the limit
         ends the retries with the empty answer.
       tags: [user, admin]
@@ -8166,8 +8172,9 @@ paths:
                   retried_query:
                     type: string
                     description: |
-                      Present only when `q` found nothing and a shorter query
-                      found `items`: that query, as sent to the providers.
+                      Present only when nothing matched `q` and a query that
+                      leaves out a part of it found `items`: that query, as
+                      sent to the providers.
                       Clients show it ("Showing results for ...").
         "400":
           $ref: "#/components/responses/BadRequest"
