@@ -9,6 +9,7 @@ const REASON: Record<string, string> = {
   driver_error: 'the driver refused the test encode',
   session_limit: 'the device is out of sessions',
   grid_failed: 'its segments do not line up',
+  no_backend: 'kownip has no encoder for this GPU',
   timeout: 'the test encode timed out',
   unknown: 'failed for an unknown reason',
 }
@@ -18,7 +19,8 @@ function Row({ backend, active }: { backend: TranscodeBackend; active: boolean }
   return (
     <li className="hw-row" data-usable={ok}>
       <div className="hw-main">
-        <span className="hw-name">{backend.name}</span>
+        <span className="hw-name">{backend.name === 'gpu' ? 'GPU' : backend.name}</span>
+        {backend.device && <span className="hw-facts">{backend.device}</span>}
         {active && <span className="pill positive">In use</span>}
         {backend.experimental && <span className="pill warning" title="The project has not verified this backend on real hardware.">Experimental</span>}
       </div>
@@ -61,8 +63,8 @@ export function HardwareReport({ watching }: { watching: boolean }) {
               : `${found.length === 1 ? 'One hardware encoder is' : `${found.length} hardware encoders are`} usable on this machine: ${found.map((b) => b.name).join(', ')}.`}
             {' '}{body?.active ? `New streams encode with ${body.active}.` : 'New streams encode in software.'}
           </p>
-          <ul className="hw-rows">
-            {body?.backends.map((b) => <Row key={b.name} backend={b} active={b.name === body.active} />)}
+          <ul className="hw-rows" aria-label="Encoders tried">
+            {body?.backends.map((b) => <Row key={`${b.name} ${b.device ?? ''}`} backend={b} active={b.name === body.active && (b.name === 'software' || found.includes(b))} />)}
           </ul>
         </>
       )}

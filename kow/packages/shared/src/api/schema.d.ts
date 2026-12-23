@@ -3330,10 +3330,14 @@ export interface paths {
          *     backend new streams use; it is empty when streams are encoded in
          *     software, which is the case when `KOWNIP_TRANSCODE_HWACCEL` is `none`, when no
          *     backend passed, or while the probe is still running. `backends` is empty
-         *     in those cases too. A backend that failed carries a `reason`
+         *     while transcoding is off or the probe is still running; it does not
+         *     depend on `KOWNIP_TRANSCODE_HWACCEL`. A backend that failed carries a `reason`
          *     (`encoder_missing`, `device_missing`, `permission_denied`,
          *     `driver_error`, `session_limit`, `grid_failed`, `timeout` or `unknown`)
-         *     and a `detail` taken from ffmpeg's output. `experimental` means the
+         *     and a `detail` taken from ffmpeg's output. A GPU that kownip has no
+         *     backend for is listed too, with the name `gpu` and the reason
+         *     `no_backend`. With two GPUs a backend can be listed once for each
+         *     `device`. `experimental` means the
          *     project has not verified that backend on real hardware. `speed` is video
          *     seconds encoded per wall second at 1080p, and `first_segment` the
          *     seconds to the first segment.
@@ -13405,8 +13409,10 @@ export interface components {
             backends: components["schemas"]["TranscodeBackend"][];
         };
         TranscodeBackend: {
-            /** @description videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software. */
+            /** @description videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software; gpu for a GPU that no backend is for. */
             name: string;
+            /** @description The device that was tried, such as `/dev/dri/renderD128`. Omitted for a backend's default device. */
+            device?: string;
             usable: boolean;
             /** @description Why it is not usable. Omitted when it is. */
             reason?: string;
