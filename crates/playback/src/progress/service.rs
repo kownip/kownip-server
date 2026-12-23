@@ -8,6 +8,7 @@ use std::sync::Arc;
 use super::http::OwnerLibraries;
 use super::items::Items;
 use super::row;
+use super::store::settle;
 use super::thresholds::{self, Thresholds};
 use super::{Entry, SaveOrder, Store, KIND_EPISODE};
 use moss_platform::identity;
@@ -32,7 +33,8 @@ pub struct Service {
 pub struct Save {
     /// The position, from 0 to `duration_ms`.
     pub position_ms: i64,
-    /// The item's duration; positive.
+    /// The item's duration as the client knows it; positive. The duration of
+    /// the item's file replaces it when moss knows that.
     pub duration_ms: i64,
     /// The file played; empty when not known.
     pub file_id: String,
@@ -68,6 +70,12 @@ pub enum ServiceError {
     /// The position is negative, or past the duration in a [`Save`].
     #[error("position_ms must be between 0 and duration_ms")]
     InvalidPosition,
+    /// The position of a [`Save`] is past the end of the item's file.
+    #[error("position_ms is past the end of the file, at {duration_ms} ms")]
+    PastTheEnd {
+        /// The file's duration.
+        duration_ms: i64,
+    },
     /// The item does not exist, or the user may not see it.
     #[error("item {0} not found")]
     ItemNotFound(String),
@@ -144,17 +152,25 @@ impl Service {
         }
         let kind = self.item_kind(user, item_id).await?;
         self.check_file(&kind, item_id, &save.file_id).await?;
+        let file = self
+            .store
+            .file_duration(&kind, item_id, &save.file_id, save.duration_ms)
+            .await?;
+        let (position_ms, duration_ms) = settle(save.position_ms, save.duration_ms, file)
+            .ok_or_else(|| ServiceError::PastTheEnd {
+                duration_ms: file.unwrap_or(save.duration_ms),
+            })?;
         let watched = save
             .watched
-            .unwrap_or_else(|| self.watched(save.position_ms, save.duration_ms));
+            .unwrap_or_else(|| self.watched(position_ms, duration_ms));
         self.write(
             Entry {
                 user_id: user.id.clone(),
                 owner_kind: kind,
                 owner_id: item_id.to_string(),
                 video_file_id: save.file_id,
-                position_ms: save.position_ms,
-                duration_ms: save.duration_ms,
+                position_ms,
+                duration_ms,
                 watched,
                 updated_at: Timestamp::ZERO,
             },
@@ -188,8 +204,15 @@ impl Service {
                 Err(e) => Err(e.into()),
             };
         };
+        let file = self
+            .store
+            .file_duration(&kind, item_id, &report.file_id, report.duration_ms)
+            .await?;
         let position = position.min(report.duration_ms);
-        let mut watched = self.watched(position, report.duration_ms);
+        let end = file.unwrap_or(report.duration_ms);
+        let (position, duration_ms) =
+            settle(position, report.duration_ms, file).unwrap_or((end, end));
+        let mut watched = self.watched(position, duration_ms);
         if report.keep_watched && !watched {
             watched = match self.store.get(&user.id, &kind, item_id).await {
                 Ok(stored) => stored.watched,
@@ -204,7 +227,7 @@ impl Service {
                 owner_id: item_id.to_string(),
                 video_file_id: report.file_id,
                 position_ms: position,
-                duration_ms: report.duration_ms,
+                duration_ms,
                 watched,
                 updated_at: Timestamp::ZERO,
             },
