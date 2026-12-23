@@ -52,12 +52,6 @@ export function Shell(props: ShellProps & { children?: ReactNode }) {
     return () => { delete root.dataset.shell; before.left = Date.now() }
   }, [])
 
-  // The canvas outlives route changes, so it would keep the last page's scroll position: every page
-  // opens at the top instead. (Set before paint, so the old offset never shows.)
-  useLayoutEffect(() => {
-    if (canvas.current) canvas.current.scrollTop = 0
-  }, [pathname])
-
   // The canvas scrolls under the header, so its scrollbar is not subtracted from the header's width the way
   // it is on a page where the whole page scrolls. Hand the scrollbar's width to the header so its right
   // edge lines up with the content.

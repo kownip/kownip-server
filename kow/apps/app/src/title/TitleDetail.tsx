@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarIcon, WatchedIcon, DotsIcon, HeroActions, HeroButton, HeroDivider, HeroIconButton, HeroMenu, PlayIcon, RefreshIcon, useAuth, useOriginName, ViewSwitch, type MenuEntry } from '@kow/shared'
@@ -47,9 +47,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   // Only a series has an episode to reveal: Continue watching scrolls a series down to it, and a movie opens at the top.
   // A collapsed start shows the episode in the season list, so it does not scroll; a phone never starts collapsed.
   const reveal = !(startCollapsed && !phone) && title.kind === 'series' && (search.has('resume') || search.has('episode'))
-  // Start at the top unless an expanded series needs to reveal a specific episode.
   const inSheet = useInTitleSheet()
-  useLayoutEffect(() => { if (!reveal && !inSheet) window.scrollTo(0, 0) }, [info.id, reveal, inSheet])
   const lib = useQuery(libraryQuery(info.library_id))
   const navigate = useNavigate()
   // Escape leaves the page, which is Back. An open menu, dialog or text field can keep the key. The episode and
