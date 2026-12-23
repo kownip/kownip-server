@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
-import { clampBox, freeSpot, heightOf, sizeIndex, sizes, type Box } from '../mini'
+import { DEFAULT, clampBox, freeSpot, heightOf, sizeIndex, sizes, type Box } from '../mini'
 import { takenIn } from './overModal'
 
 /** Where the corner card sits and how big it is; remembered for the rest of the visit. `null` is the default corner. */
 let remembered: Box | null = null
+/** The width that the person chose with the size button. A small window can show less of it; it comes back in a larger one. */
+let chosen = DEFAULT
 
 /** Dragging the card by its picture, and stepping it through its three sizes. A drag past a few pixels is not a click, so the
     picture's click (open the player page) checks `moved` first. On a phone the card covers most of the width, so a finger that
@@ -32,7 +34,7 @@ export function useMiniBox(root: RefObject<HTMLDivElement | null>, on: boolean, 
       const css = root.current && getComputedStyle(root.current)
       const inset = (name: string) => parseFloat(css?.getPropertyValue(name) ?? '') || 0
       const from = last ?? remembered
-      const next = freeSpot(from?.w ?? sizes(innerWidth, innerHeight)[1], from, innerWidth, innerHeight, takenIn(over), { top: inset('--pl-safe-top'), bottom: inset('--pl-safe-bottom') })
+      const next = freeSpot(chosen, from, innerWidth, innerHeight, takenIn(over), { top: inset('--pl-safe-top'), bottom: inset('--pl-safe-bottom') })
       if (last && next.x === last.x && next.y === last.y && next.w === last.w) return
       last = next
       setPlaced({ over, box: next })
@@ -51,10 +53,10 @@ export function useMiniBox(root: RefObject<HTMLDivElement | null>, on: boolean, 
     }
   }, [root, over])
 
-  // The window shrinking can leave the card off screen or too big.
+  // The window shrinking (a phone that turns) can leave the card off screen or too big.
   useEffect(() => {
     if (!on) return
-    const fit = () => setBoxState((b) => (b ? (remembered = clampBox(b, innerWidth, innerHeight)) : b))
+    const fit = () => setBoxState((b) => (b ? (remembered = clampBox({ ...b, w: chosen }, innerWidth, innerHeight)) : b))
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
   }, [on])
@@ -72,7 +74,7 @@ export function useMiniBox(root: RefObject<HTMLDivElement | null>, on: boolean, 
     if ((e.target as HTMLElement).closest('button')) return
     const r = root.current.getBoundingClientRect()
     release.current?.()
-    const from: Box = { x: r.left, y: r.top, w: r.width }
+    const from: Box = { x: r.left, y: r.top, w: chosen } // a drag moves the card and never changes its size
     const x0 = e.clientX, y0 = e.clientY
     moved.current = false
     const onMove = (m: PointerEvent) => {
@@ -104,6 +106,7 @@ export function useMiniBox(root: RefObject<HTMLDivElement | null>, on: boolean, 
     const r = root.current?.getBoundingClientRect()
     if (!r) return
     const w = sizes(innerWidth, innerHeight)[(size + 1) % 3]!
+    chosen = w
     setBox(clampBox({ w, x: r.right - w, y: r.bottom - heightOf(w) }, innerWidth, innerHeight))
   }
   const style: CSSProperties | undefined = shown ? { left: shown.x, top: shown.y, right: 'auto', bottom: 'auto', width: shown.w } : undefined

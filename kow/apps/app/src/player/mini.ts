@@ -1,5 +1,5 @@
-/** The corner card's size and place. It is 16:9, never smaller than MIN wide, and never more than a third of the window
-    across or down (the window can be too small for MIN, which wins). */
+/** The corner card's size and place. It is 16:9. It starts DEFAULT wide, or as wide as the window less its margins when that is
+    smaller (a small phone): PlayerHost.css has the same width for the card that nobody has moved. */
 export const MIN = 220
 export const SMALL = 260
 export const DEFAULT = 340
@@ -8,29 +8,30 @@ export interface Box { x: number; y: number; w: number }
 
 export const heightOf = (w: number) => (w * 9) / 16
 
-/** The widest the card may be: half the window across and half down. */
+/** The space between the card and the edge of the window. */
+const EDGE = 16
+
+/** The widest the card may be: half the window across and half down, but not less than its first size. */
 export function maxWidth(vw: number, vh: number): number {
-  return Math.max(MIN, Math.floor(Math.min(vw / 2, (vh / 2) * (16 / 9))))
+  return Math.floor(Math.max(Math.min(DEFAULT, vw - 2 * EDGE), Math.min(vw / 2, (vh / 2) * (16 / 9))))
 }
 
-/** The three sizes, small to large; in a small window they may coincide. */
+/** The three sizes, small to large. In a small window they can coincide: a phone has a small and a large one. */
 export const sizes = (vw: number, vh: number): [number, number, number] => {
   const max = maxWidth(vw, vh)
   return [Math.min(SMALL, max), Math.min(DEFAULT, max), max]
 }
 
-/** Which size a width is nearest to. */
+/** Which size a width is nearest to; of sizes that coincide, the largest, so the next one is a different width. */
 export const sizeIndex = (w: number, vw: number, vh: number): 0 | 1 | 2 => {
   const all = sizes(vw, vh)
-  return all.reduce<0 | 1 | 2>((best, s, i) => (Math.abs(s - w) < Math.abs(all[best] - w) ? (i as 0 | 1 | 2) : best), 0)
+  return all.reduce<0 | 1 | 2>((best, s, i) => (Math.abs(s - w) <= Math.abs(all[best] - w) ? (i as 0 | 1 | 2) : best), 0)
 }
 
 export function clampWidth(w: number, vw: number, vh: number): number {
   return Math.round(Math.min(maxWidth(vw, vh), Math.max(MIN, w)))
 }
 
-/** The space between the card and the edge of the window. */
-const EDGE = 16
 /** How far apart the places are that `freeSpot` tries along a side of the window. */
 const STEP = 16
 

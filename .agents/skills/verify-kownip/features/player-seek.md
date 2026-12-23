@@ -46,7 +46,7 @@ The steps:
 
 ## Gotchas
 
-- On a phone, `Minimise` goes back to the title sheet, and the card shows over it, 220 px wide: too narrow for the skip buttons. The
+- On a phone, `Minimise` goes back to the title sheet, and the card shows over it, with its controls in the sheet. The
   journey closes the sheet first (mini-player-sheet.md covers the card over a sheet).
 - Opening `/preferences/player?tab=video&setting=seek-seconds` opens a modal Spotlight (`Setting: Seek interval`) whose backdrop intercepts clicks until dismissed with `Escape` or a click. Dismiss it before clicking `Seek interval`.
 - `Segmented` places an invisible `<input type="radio">` (`inset: 0`) over each `<span>` label text, and `Seek interval` is controlled by an async `PUT` mutation (`disabled` while saving). Use `getByRole('radio', { name: '15 s' }).click({ force: true })` paired with `Promise.all([waitForResponse(...), ...])` rather than `.check()`, because `.check()` expects the radio to become checked synchronously before the `PUT` finishes.

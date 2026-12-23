@@ -206,7 +206,7 @@ export default async function playerSeek({ page, app, expect, step, evidence, sa
   await ensureControlsUp()
   await player.getByRole('button', { name: 'Minimise to a small window' }).click()
   await expect(player).toHaveAttribute('data-mode', 'mini')
-  if (phone) { // the title sheet is under the card: close it, so the card has its full width
+  if (phone) { // the title sheet is under the card: close it, so the controls are in the player again
     await page.keyboard.press('Escape')
     await expect(page.locator('dialog[open]')).toHaveCount(0)
   } else await player.hover()
