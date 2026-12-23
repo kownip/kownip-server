@@ -13,13 +13,14 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const entry = (o: object = {}) => ({ id: 'r1', name: 'Movie night', host: { id: 'u1', name: 'Alex' }, member_count: 2, members: [], join: 'open', full: false, item: { id: 'm1', title: 'Dune', kind: 'movie' }, ...o })
 
-function mount(watchParty: WatchParty | null, o: { path?: string; rooms?: unknown[] } = {}) {
+function mount(watchParty: WatchParty | null, o: { path?: string; rooms?: unknown[]; libraries?: unknown[]; admin?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input).replace(/^.*\/api\/v1/, '')
     if (path === '/watch-party/rooms/current') return json({ id: 'r1', code: 'CODE99', name: 'Treble', item: null })
     if (path === '/watch-party/rooms') return json({ items: o.rooms ?? [] })
     if (path.startsWith('/watch-party/rooms/r1/invitable')) return json({ items: [] })
-    if (path === '/auth/me') return json({ id: 'u1', username: 'admin', display_name: 'Admin', is_admin: true })
+    if (path === '/auth/me') return json({ id: 'u1', username: 'admin', display_name: 'Admin', is_admin: o.admin ?? true })
+    if (path.startsWith('/libraries')) return json({ items: o.libraries ?? [{ id: 'l1', name: 'Films', kind: 'movies' }] })
     return json({ items: [] })
   }))
   const session: WatchPartySession = { entered: watchParty?.room ? { id: 'r1' } : null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
@@ -169,4 +170,23 @@ test.each(['guest', 'host'] as const)('a %s who lost the connection reads that t
   const head = screen.getByRole('heading', { level: 1, name: 'Treble' }).parentElement!
   expect(head.textContent).toContain('Reconnecting…')
   expect(head.textContent).not.toContain('Playing')
+})
+
+test('a room with no title says who picks one, and a host with no library reads why they cannot', async () => {
+  mount(room('host'), { admin: false })
+  expect(await screen.findByText('Play any title to watch it here.')).toBeTruthy()
+  cleanup()
+  mount(room('host'), { admin: false, libraries: [] })
+  expect(await screen.findByText('You have no library. Ask an administrator for access.')).toBeTruthy()
+  expect(screen.queryByText('Play any title to watch it here.')).toBeNull()
+  cleanup()
+  mount(room('guest'), { admin: false, libraries: [] })
+  expect(await screen.findByText('Alex picks what to watch.')).toBeTruthy()
+})
+
+test('outside a room a person with no library can still make a room and join one', async () => {
+  mount(null, { admin: false, libraries: [], rooms: [entry()] })
+  expect(screen.getByRole('button', { name: 'Create room' })).toBeEnabled()
+  expect(screen.getByRole('textbox', { name: 'Join with a code' })).toBeEnabled()
+  expect(await screen.findByRole('button', { name: /^Join Movie night/ })).toBeEnabled()
 })

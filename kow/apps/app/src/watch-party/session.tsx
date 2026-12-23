@@ -6,7 +6,7 @@ import { randomId } from '../randomId'
 import { WATCH_PARTY_KEYS, watchPartySocketUrl, useCurrentWatchPartyRoom, useRefreshWatchPartyRooms } from '../queries/watchParty'
 import { useWatchPartyEnabled } from './enabled'
 import { WatchPartyProvider } from './WatchPartyProvider'
-import { useWatchParty } from './useWatchParty'
+import { useWatchParty, type WatchParty } from './useWatchParty'
 
 export interface Entered {
   id: string
@@ -92,13 +92,23 @@ export function WatchPartyRoot({ children }: { children: ReactNode }) {
   )
 }
 
-const FAREWELL = { removed: 'You were removed from the room.', ended: 'The room ended.' }
+/** Why this person is out of the room. moss names the reason (`removed`), or refuses a member who comes back (`need_share`). */
+export function farewellText({ kind, reason }: NonNullable<WatchParty['closed']>): string {
+  if (kind === 'ended') return 'The room ended.'
+  switch (reason) {
+    case 'no_access':
+    case 'need_share': return 'The room went on with a title that you have no access to, so you are no longer in it.'
+    case 'access_revoked': return 'You no longer have access to the title in the room, so you are no longer in it.'
+    case 'sharing_off': return 'The title in the room can no longer be shared with you, so you are no longer in it.'
+    default: return 'You were removed from the room.'
+  }
+}
 
 /** Ends the session when moss closes the room or removes this member. */
 function Farewell({ onFarewell }: { onFarewell: (text: string) => void }) {
   const watchParty = useWatchParty()
   const closed = watchParty?.closed
   const say = useEffectEvent(onFarewell)
-  useEffect(() => { if (closed) say(FAREWELL[closed.kind]) }, [closed])
+  useEffect(() => { if (closed) say(farewellText(closed)) }, [closed])
   return null
 }
