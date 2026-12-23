@@ -226,6 +226,8 @@ pub struct CueWindow {
     pub tracks: Vec<media::Track>,
     /// The minimum presentation delay each track's window used.
     pub min_pts_delays: Vec<i64>,
+    /// Each track's DefaultDuration in its ticks; 0 when it has none.
+    pub default_durs: Vec<u64>,
     /// The byte range read.
     pub offset: u64,
     pub size: u64,
@@ -331,6 +333,7 @@ impl Demuxer {
             return Ok(CueWindow {
                 tracks: md.tracks,
                 min_pts_delays: Vec::new(),
+                default_durs: md.default_durs,
                 offset: req.offset,
                 size: 0,
                 late_us: 0,
@@ -346,6 +349,7 @@ impl Demuxer {
         Ok(CueWindow {
             tracks: md.tracks,
             min_pts_delays: mins,
+            default_durs: md.default_durs,
             offset: req.offset,
             size,
             late_us,

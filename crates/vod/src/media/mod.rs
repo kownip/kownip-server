@@ -427,6 +427,12 @@ pub struct Track {
     /// served. `None`: not known; a track with frames leaves it `None` and
     /// reads them.
     pub last_frame: Option<LastFrame>,
+    /// The duration of the last frame of a track without its frame table (a
+    /// Cues-loaded one, or a segment request's, whose table is apart), in its
+    /// timescale, when `total_frames_duration` ends with that frame. 0:
+    /// `total_frames_duration` is the length the file states, or the track has
+    /// its frames.
+    pub last_frame_duration: u32,
     pub clip_start_time: i64,
     pub original_clip_time: i64,
     pub clip_from_frame_offset: i32,
@@ -464,6 +470,7 @@ impl Track {
             ffmpeg_skew,
             edit_cut,
             last_frame,
+            last_frame_duration,
             clip_start_time,
             original_clip_time,
             clip_from_frame_offset,
@@ -491,6 +498,7 @@ impl Track {
             ffmpeg_skew: *ffmpeg_skew,
             edit_cut: *edit_cut,
             last_frame: *last_frame,
+            last_frame_duration: *last_frame_duration,
             clip_start_time: *clip_start_time,
             original_clip_time: *original_clip_time,
             clip_from_frame_offset: *clip_from_frame_offset,

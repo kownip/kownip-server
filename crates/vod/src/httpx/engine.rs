@@ -656,7 +656,7 @@ impl Engine {
         let loaded =
             self.load_indexed(ctx, &counted, id, &version)
                 .and_then(|(mut asset, outcome)| {
-                    self.apply_stored_probe(id, &version, &mut asset)?;
+                    self.apply_stored_probe(id, &version, &counted, &mut asset)?;
                     Ok((asset, outcome))
                 });
         let (asset, outcome) = match loaded {
@@ -740,17 +740,24 @@ impl Engine {
         }
     }
     /// Give the frameless tracks of a Cues-loaded asset the last frames its
-    /// stored probe measured. A stored track that is not the asset's (another
+    /// stored probe measured, and end them there
+    /// (`MkvLazy::end_at_last_frames`). A stored track that is not the asset's (another
     /// type or timescale at that position) is left out. A store that fails
     /// fails the load: an asset cached without them would list a transcode
     /// segment past the end for as long as it stays cached.
-    fn apply_stored_probe(&self, id: &Id, version: &str, asset: &mut Asset) -> Result<()> {
+    fn apply_stored_probe(
+        &self,
+        id: &Id,
+        version: &str,
+        file: &dyn source::File,
+        asset: &mut Asset,
+    ) -> Result<()> {
         let Some(store) = &self.stored_probe else {
             return Ok(());
         };
-        if asset.mkv_lazy.is_none() {
+        let Some(lazy) = asset.mkv_lazy.clone() else {
             return Ok(());
-        }
+        };
         let stored = store.last_frames(id, version).map_err(|error| {
             super::source_failed(
                 format!("failed to read the stored probe of {:?}", id),
@@ -767,6 +774,11 @@ impl Engine {
             {
                 track.last_frame = Some(s.frame);
             }
+        }
+        if asset.tracks.iter().any(|t| t.last_frame.is_some()) {
+            // The first segment reads the same clusters.
+            let tl = lazy.timeline(&self.counters, file, self.ignore_edit_list)?;
+            lazy.end_at_last_frames(tl, &mut asset.tracks);
         }
         Ok(())
     }

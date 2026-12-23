@@ -88,6 +88,7 @@ fn gop_size_limit() {
         pinned_min: None,
         raw: false,
         starts_late: false,
+        to_end: false,
     };
     let block = [0x81, 0, 0, 0];
     for _ in 0..601 {

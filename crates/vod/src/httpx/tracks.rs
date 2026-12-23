@@ -44,6 +44,13 @@ fn rescale_summary(
     // In the old timescale, and rescaling could move it by a tick across a
     // segment boundary; the transcode grid reads the asset's own tracks.
     track.last_frame = None;
+    if track.last_frame_duration != 0 {
+        let start = end.saturating_sub(u64::from(track.last_frame_duration));
+        track.last_frame_duration = media::frame_ticks(
+            media::rescale_time(end, cur, new_timescale)
+                - media::rescale_time(start, cur, new_timescale),
+        );
+    }
     track.total_frames_duration = match framed {
         Some(framed) => framed,
         None if skeleton => media::rescale_time(end, cur, new_timescale) - clip_start,
@@ -145,12 +152,14 @@ impl SegmentTrack<'_> {
         media::rescale_time(time, self.timescale, self.track.media_info.timescale)
     }
 
-    /// The rescaled duration of the last frame (0 without frames), as
-    /// `frames.last()` of the [`serve_tracks`] track has it.
-    fn last_frame_duration(&self) -> Option<u64> {
+    /// The rescaled duration of the last frame, as `frames.last()` of the
+    /// [`serve_tracks`] track has it. `None` without frames.
+    fn last_frame_duration(&self) -> Option<u32> {
         let last = self.frames.last()?;
         let end = *self.marks.last()?;
-        Some(media::frame_ticks(self.scaled(end) - self.scaled(end - last.duration as u64)) as u64)
+        Some(media::frame_ticks(
+            self.scaled(end) - self.scaled(end - last.duration as u64),
+        ))
     }
 
     /// `slice_frames(&served, start_tick, end_tick)` of the [`serve_tracks`]
@@ -404,6 +413,9 @@ pub fn serve_segment_tracks<'a>(
                 scale(*marks[pos].last().expect("marks end with the end")) - scale(marks[pos][0])
             });
             rescale_summary(&mut served.track, route.desc.timescale, framed)?;
+            if let Some(duration) = served.last_frame_duration() {
+                served.track.last_frame_duration = duration;
+            }
             Ok(served)
         })
         .collect()
@@ -516,6 +528,15 @@ pub fn track_set_end_millis(tracks: &[impl Borrow<media::Track>]) -> u64 {
         .unwrap_or(0)
 }
 
+/// The duration of the last frame of `t`, in its ticks: from its frames, or
+/// for a track without them `media::Track::last_frame_duration`. `None` when it is not known.
+fn last_frame_duration(t: &media::Track) -> Option<u64> {
+    match t.frames.last() {
+        Some(f) => Some(u64::from(f.duration)),
+        None => (t.last_frame_duration != 0).then_some(u64::from(t.last_frame_duration)),
+    }
+}
+
 /// The total the segment grid is built from: the end of the set, but not past
 /// the last nominal segment that has a frame starting in it. A track moved
 /// later by less than a frame can end just after a segment boundary without
@@ -529,18 +550,34 @@ pub fn timeline_total_millis(segment_ms: u64, tracks: &[impl Borrow<media::Track
     let last_start = tracks
         .iter()
         .map(Borrow::borrow)
-        .filter(|t| !t.frames.is_empty())
-        .map(|t| {
-            let last = t.frames.last().map_or(0, |f| f.duration as u64);
+        .filter_map(|t| {
+            let last = last_frame_duration(t)?;
             // The total of a stored index is not checked against its frames.
             let start = t.first_frame_time_offset + t.total_frames_duration.saturating_sub(last);
-            media::rescale_time(start, t.media_info.timescale, 1000)
+            Some(media::rescale_time(start, t.media_info.timescale, 1000))
         })
         .max();
     match last_start {
         Some(start) => end.min((start / segment_ms + 1) * segment_ms),
         None => end,
     }
+}
+
+/// Whether a frame of `tracks` starts at or after `ms`. True when a track's
+/// last frame is not known (a Cues-loaded file without a stored probe).
+pub fn a_frame_starts_from(ms: u64, tracks: &[impl Borrow<media::Track>]) -> bool {
+    tracks
+        .iter()
+        .map(Borrow::borrow)
+        .filter(|t| t.total_frames_duration != 0)
+        .any(|t| match last_frame_duration(t) {
+            Some(last) => {
+                let start =
+                    t.first_frame_time_offset + t.total_frames_duration.saturating_sub(last);
+                start >= media::milliseconds_to_ticks(ms, t.media_info.timescale)
+            }
+            None => true,
+        })
 }
 
 /// The total of a transcode's fixed segment grid, in ms: where the encoder's
@@ -587,11 +624,14 @@ pub fn transcode_total_millis(
                 Some(out(start))
             }
             None => match t.last_frame {
-                // Past the last frame's start, so that frame's segment
-                // counts even when the stated duration ends before it.
+                // The end of the last frame, or without its duration just
+                // past its start, so that frame's segment counts even when
+                // the stated duration ends before it.
                 Some(media::LastFrame::Starts(start)) => {
-                    let start = out(i128::from(start));
-                    end = end.max(start + 1);
+                    let source = i128::from(start);
+                    let start = out(source);
+                    let frame_end = out(source + i128::from(t.last_frame_duration));
+                    end = end.max(frame_end).max(start + 1);
                     Some(start)
                 }
                 Some(media::LastFrame::NoFrames) => continue,
@@ -656,28 +696,6 @@ pub fn track_last_frame(t: &media::Track) -> Option<media::LastFrame> {
     match last_frames(t) {
         Some((start, _)) => i64::try_from(start).ok().map(media::LastFrame::Starts),
         None => t.last_frame,
-    }
-}
-
-/// [`timeline_total_millis`] of the [`serve_tracks`] tracks, from segment
-/// tracks.
-pub fn segment_total_millis(segment_ms: u64, tracks: &[SegmentTrack<'_>]) -> u64 {
-    let end = track_set_end_millis(&tracks.iter().map(|t| &t.track).collect::<Vec<_>>());
-    if segment_ms == 0 {
-        return end;
-    }
-    let last_start = tracks
-        .iter()
-        .filter_map(|t| {
-            let last = t.last_frame_duration()?;
-            let t = &t.track;
-            let start = t.first_frame_time_offset + t.total_frames_duration.saturating_sub(last);
-            Some(media::rescale_time(start, t.media_info.timescale, 1000))
-        })
-        .max();
-    match last_start {
-        Some(start) => end.min((start / segment_ms + 1) * segment_ms),
-        None => end,
     }
 }
 

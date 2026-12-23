@@ -48,7 +48,8 @@ impl Engine {
                 }
             });
         }
-        let seq = if let Some((durations, offset)) = asset_key_frame_grid(asset) {
+        let total = super::timeline_total_millis(self.segment_conf.segment_duration, &tracks);
+        let seq = if let Some((durations, offset)) = asset_key_frame_grid(asset, &tracks, total) {
             crate::segment::SequenceInfo {
                 first_key_frame_offset: offset,
                 key_frame_durations: Some(durations),
@@ -59,10 +60,7 @@ impl Engine {
         };
         let durations = crate::segment::estimate_for_set(
             &self.segment_conf,
-            super::clip_timing(super::timeline_total_millis(
-                self.segment_conf.segment_duration,
-                &tracks,
-            ))?,
+            super::clip_timing(total)?,
             false,
             0,
             seq,
@@ -325,7 +323,7 @@ impl Engine {
             total
         };
         let grid = if hls_segments_aligned(route, &tracks) {
-            asset_key_frame_grid(asset)
+            asset_key_frame_grid(asset, &tracks, total)
         } else {
             None
         };
@@ -907,12 +905,39 @@ fn subtitle_grid_tracks(route: &Route, asset: &Asset) -> Vec<media::Track> {
 }
 
 /// The asset's key-frame grid: from its frame tables, or from the Cues for a
-/// Cues-loaded Matroska asset (see `cues.rs`).
-pub fn asset_key_frame_grid(asset: &Asset) -> Option<(Vec<u32>, i64)> {
-    match &asset.mkv_lazy {
+/// Cues-loaded Matroska asset (see `cues.rs`), for the served `tracks`, which
+/// end at `total` ms ([`super::timeline_total_millis`]).
+///
+/// Every segment starts on a key frame, so the last one runs to the end of
+/// the set: audio that goes on after the last picture is in it. As a segment
+/// of its own it had no video, and a player's one buffer for both tracks did
+/// not grow with it: the stream never ended. A key frame that no frame of
+/// `tracks` starts at or after opens no segment (an audio rendition that ends
+/// before the video's last key).
+pub fn asset_key_frame_grid(
+    asset: &Asset,
+    tracks: &[impl std::borrow::Borrow<media::Track>],
+    total: u64,
+) -> Option<(Vec<u32>, i64)> {
+    let (mut durations, offset) = match &asset.mkv_lazy {
         Some(lazy) => lazy.key_frame_grid(&asset.tracks),
         None => asset.frame_marks.grid(&asset.tracks),
+    }?;
+    let mut end =
+        u64::try_from(offset).unwrap_or(0) + durations.iter().map(|&d| u64::from(d)).sum::<u64>();
+    while durations.len() > 1 {
+        let start = end - durations.last().map_or(0, |&d| u64::from(d));
+        if super::a_frame_starts_from(start, tracks) {
+            break;
+        }
+        durations.pop();
+        end = start;
     }
+    if let Some(last) = durations.last_mut() {
+        let rest = u32::try_from(total.saturating_sub(end)).unwrap_or(u32::MAX);
+        *last = last.saturating_add(rest);
+    }
+    Some((durations, offset))
 }
 
 /// Return key-frame intervals in milliseconds, truncated to keep boundaries inclusive.
@@ -1049,7 +1074,7 @@ impl Engine {
         };
         let total = super::timeline_total_millis(self.segment_conf.segment_duration, &tracks);
         let grid = if hls_segments_aligned(route, &tracks) {
-            asset_key_frame_grid(asset)
+            asset_key_frame_grid(asset, &tracks, total)
         } else {
             None
         };
@@ -1091,15 +1116,14 @@ impl Engine {
             .as_ref()
             .expect("a segment route has tokens")
             .segment_index;
-        let grid = if fragment
-            && hls_segments_aligned(route, &served.iter().map(|t| &t.track).collect::<Vec<_>>())
-        {
-            asset_key_frame_grid(asset)
+        let ends: Vec<_> = served.iter().map(|t| &t.track).collect();
+        let total = super::timeline_total_millis(self.segment_conf.segment_duration, &ends);
+        let grid = if fragment && hls_segments_aligned(route, &ends) {
+            asset_key_frame_grid(asset, &ends, total)
         } else {
             None
         };
         let aligned = grid.is_some();
-        let total = super::segment_total_millis(self.segment_conf.segment_duration, &served);
         let (start, end) = self.segment_range(total, index, grid).ok_or_else(|| {
             super::not_found("no matching streams were found, probably invalid segment index")
         })?;
@@ -1390,7 +1414,7 @@ impl Engine {
             super::timeline_total_millis(self.segment_conf.segment_duration, grid_tracks)
         };
         let grid = if container == ContainerFormat::Fmp4 {
-            asset_key_frame_grid(asset)
+            asset_key_frame_grid(asset, grid_tracks, total)
         } else {
             None
         };
@@ -1502,17 +1526,23 @@ impl Engine {
                     }
                 }
                 // A track that starts late (a shifted track, an empty edit)
-                // ends at its offset plus its frames; the manifest must reach it.
+                // ends at its offset plus its frames, and a Cues-loaded one with
+                // its measured last frame; the manifest must reach it.
                 let mut info = track.media_info.clone();
                 let mut total_frames_duration = track.total_frames_duration;
-                if track.first_frame_time_offset != 0 {
+                let end: u32 = super::timeline_total_millis(
+                    self.segment_conf.segment_duration,
+                    std::slice::from_ref(&track),
+                )
+                .try_into()
+                .unwrap_or(u32::MAX);
+                if track.first_frame_time_offset != 0 || track.last_frame_duration != 0 {
                     total_frames_duration += track.first_frame_time_offset;
-                    info.duration_millis = super::timeline_total_millis(
-                        self.segment_conf.segment_duration,
-                        std::slice::from_ref(&track),
-                    )
-                    .try_into()
-                    .unwrap_or(u32::MAX);
+                    info.duration_millis = end;
+                } else if end != 0 {
+                    // Not past the last segment a frame starts in: the server
+                    // has none after it.
+                    info.duration_millis = info.duration_millis.min(end);
                 }
                 crate::dash::Track {
                     info,
