@@ -517,6 +517,7 @@ impl<'a> Reader<'a> {
                 // The index holds whole-file assets, whose tracks read their
                 // frames.
                 last_frame: None,
+                last_frame_duration: 0,
                 clip_start_time,
                 original_clip_time,
                 clip_from_frame_offset,

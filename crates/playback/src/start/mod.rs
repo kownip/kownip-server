@@ -1281,7 +1281,7 @@ impl Service {
             None
         } else {
             subtitle_document(&info, &selection)
-                .and_then(|document| document.reference(&rel, &token, &file.id, &selection.target))
+                .and_then(|document| document.reference(&token, &file.id, &selection.target))
         };
         let mut processing = TrackProcessing::default();
         if direct {
@@ -1561,9 +1561,6 @@ pub struct SubtitleRef {
     /// The track's language, if known.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub language: String,
-    /// The whole raw document (`sub-tN.sup`), for a PGS track only.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
     /// The segmented routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub segments: Option<SubtitleSegments>,
@@ -1764,12 +1761,12 @@ fn subtitle_document<'a>(
         .tracks
         .iter()
         .find(|t| t.track_type == moss_vodengine::TRACK_SUBTITLE && t.number == number)?;
-    let (format, extension) = if selection::is_raw_pgs(track) {
-        ("pgs", "sup")
+    let format = if selection::is_served_pgs(&info.container, track) {
+        "pgs"
     } else if track.subtitle_format == "srt" || track.subtitle_format == "webvtt" {
-        ("vtt", "vtt")
+        "vtt"
     } else if track.subtitle_format == "ass" || track.subtitle_format == "ssa" {
-        ("ass", "ass")
+        "ass"
     } else {
         return None;
     };
@@ -1777,7 +1774,6 @@ fn subtitle_document<'a>(
         track,
         number,
         format,
-        extension,
     })
 }
 
@@ -1786,35 +1782,20 @@ struct SubtitleDocument<'a> {
     track: &'a moss_vodengine::Track,
     number: i64,
     format: &'static str,
-    extension: &'static str,
 }
 
 impl SubtitleDocument<'_> {
     /// The track's reference: vod's segmented routes, which
-    /// [`moss_vodengine::subtitle_location`] names for the session's target. A
-    /// PGS track also gets its raw document beside the manifest. All share the
-    /// session's token. `None` when vod refuses the target, which the start's
-    /// own `location` call has already accepted.
+    /// [`moss_vodengine::subtitle_location`] names for the session's target. All
+    /// share the session's token. `None` when vod refuses the target, which the
+    /// start's own `location` call has already accepted.
     fn reference(
         &self,
-        rel: &str,
         token: &str,
         file_id: &str,
         target: &moss_vodengine::Target,
     ) -> Option<SubtitleRef> {
         let video = |path: &str| format!("/video/{token}/{path}");
-        let mut reference = SubtitleRef {
-            number: self.number,
-            format: self.format.to_string(),
-            codec: self.track.subtitle_format.clone(),
-            language: self.track.language.clone(),
-            url: None,
-            segments: None,
-        };
-        if self.format == "pgs" {
-            let name = format!("sub-t{}.{}", self.number, self.extension);
-            reference.url = Some(video(&path_join(&path_dir(rel), &name)));
-        }
         let at = match moss_vodengine::subtitle_location(file_id, target, self.number) {
             Ok(at) => at,
             Err(error) => {
@@ -1823,7 +1804,7 @@ impl SubtitleDocument<'_> {
             }
         };
         let ass = self.format == "ass";
-        reference.segments = Some(SubtitleSegments {
+        let segments = SubtitleSegments {
             playlist_url: video(&at.playlist),
             segment_url: video(match self.format {
                 "ass" => &at.ass_segment,
@@ -1832,41 +1813,15 @@ impl SubtitleDocument<'_> {
             }),
             lookback_ms: moss_vodengine::SUBTITLE_LOOKBACK_MS,
             header_url: ass.then(|| video(&at.ass_head)),
-        });
-        Some(reference)
+        };
+        Some(SubtitleRef {
+            number: self.number,
+            format: self.format.to_string(),
+            codec: self.track.subtitle_format.clone(),
+            language: self.track.language.clone(),
+            segments: Some(segments),
+        })
     }
-}
-
-/// Go's `path.Dir`.
-fn path_dir(path: &str) -> String {
-    if path.is_empty() {
-        return ".".to_string();
-    }
-    let trimmed = path.trim_end_matches('/');
-    if trimmed.is_empty() {
-        return "/".to_string();
-    }
-    match trimmed.rfind('/') {
-        None => ".".to_string(),
-        Some(0) => "/".to_string(),
-        Some(index) => trimmed[..index].to_string(),
-    }
-}
-
-/// Go's `path.Join` for the relative paths moss builds.
-fn path_join(parts: &str, name: &str) -> String {
-    let mut joined = String::new();
-    for part in [parts, name] {
-        if joined.is_empty() {
-            joined = part.to_string();
-        } else if joined.ends_with('/') {
-            joined.push_str(part.trim_start_matches('/'));
-        } else {
-            joined.push('/');
-            joined.push_str(part.trim_start_matches('/'));
-        }
-    }
-    joined
 }
 
 #[cfg(test)]

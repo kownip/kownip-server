@@ -43,7 +43,6 @@ pub enum Kind {
     /// `sub-tN-head.ass`: the document head of an ASS/SSA track, from its
     /// CodecPrivate.
     SubtitleAssHead,
-    SubtitlePgs,
 }
 const EXPECT_SEGMENT: u32 = 1;
 const MULTI_STREAMS: u32 = 2;
@@ -731,17 +730,6 @@ pub fn parse_route(escaped_path: &str) -> Result<Route> {
             proto,
             id,
             kind: Kind::SubtitleAss,
-            desc: RequestDesc::default(),
-            tokens: None,
-            attachment_index: 0,
-            subtitle_index: parse_subtitle_track_index(rest)?,
-        });
-    }
-    if let Some(rest) = match_name(&name, b"sub", b".sup") {
-        return Ok(Route {
-            proto,
-            id,
-            kind: Kind::SubtitlePgs,
             desc: RequestDesc::default(),
             tokens: None,
             attachment_index: 0,

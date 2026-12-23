@@ -4829,8 +4829,8 @@
     "artifact": "index-s2-v1-a1.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e664fb23bc6311ccac56be1430c8c522281d0858674a963329f9b895320af4"
+    "content_length": 261,
+    "sha256": "96add822b284244bad1d5ae2e40776e34680742f6b006a0d497dff6ce2600b46"
   },
   {
     "proto": "hls",
@@ -4838,8 +4838,8 @@
     "artifact": "index-v1-a1.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e664fb23bc6311ccac56be1430c8c522281d0858674a963329f9b895320af4"
+    "content_length": 261,
+    "sha256": "96add822b284244bad1d5ae2e40776e34680742f6b006a0d497dff6ce2600b46"
   },
   {
     "proto": "hls",
@@ -4865,8 +4865,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e664fb23bc6311ccac56be1430c8c522281d0858674a963329f9b895320af4"
+    "content_length": 261,
+    "sha256": "96add822b284244bad1d5ae2e40776e34680742f6b006a0d497dff6ce2600b46"
   },
   {
     "proto": "hls",
@@ -5567,8 +5567,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "a7bf4dbf3bdc512eb09272b87d6b2dbb4421ee2bfedc250be417d73b16580fed"
+    "content_length": 261,
+    "sha256": "7b44c6284427e881e9b79c73abfdc9ddaabfa2a5879eba4616b3ff1238b6d0fa"
   },
   {
     "proto": "hlsfmp4",
@@ -5648,8 +5648,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e7011ee0d56e50bec9ce0b414259949d6ff448111db59395062595b7b81132"
+    "content_length": 261,
+    "sha256": "0085db92092a5edbbc0facf4f46ab62c51595cf587ace8e0810b72ecd03ee5a6"
   },
   {
     "proto": "hlsfmp4",
@@ -5729,8 +5729,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e7011ee0d56e50bec9ce0b414259949d6ff448111db59395062595b7b81132"
+    "content_length": 261,
+    "sha256": "0085db92092a5edbbc0facf4f46ab62c51595cf587ace8e0810b72ecd03ee5a6"
   },
   {
     "proto": "hlsfmp4",
@@ -5810,8 +5810,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e7011ee0d56e50bec9ce0b414259949d6ff448111db59395062595b7b81132"
+    "content_length": 261,
+    "sha256": "0085db92092a5edbbc0facf4f46ab62c51595cf587ace8e0810b72ecd03ee5a6"
   },
   {
     "proto": "hlsfmp4",
@@ -5891,8 +5891,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e7011ee0d56e50bec9ce0b414259949d6ff448111db59395062595b7b81132"
+    "content_length": 261,
+    "sha256": "0085db92092a5edbbc0facf4f46ab62c51595cf587ace8e0810b72ecd03ee5a6"
   },
   {
     "proto": "hlsfmp4",
@@ -5972,8 +5972,8 @@
     "artifact": "index-t1.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 248,
-    "sha256": "c8423cc8652679634a319ad17f529fb964f908c55ea9e17ec2ac0e3475eb8706"
+    "content_length": 220,
+    "sha256": "58ec552d9fc00a7cb4cd90ba4a15686595252e3112b1668c149f0295a821e6e2"
   },
   {
     "proto": "hlsfmp4",
@@ -5981,8 +5981,8 @@
     "artifact": "index-t2.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 248,
-    "sha256": "a87af3d03c530b64ff21668695a55f166d88d7de54b252ee18a034d75f66f115"
+    "content_length": 220,
+    "sha256": "7165c1135e727967b43d3f893a132bd26b2b06d4b67e91acaa32764b45a69452"
   },
   {
     "proto": "hlsfmp4",
@@ -5990,8 +5990,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e7011ee0d56e50bec9ce0b414259949d6ff448111db59395062595b7b81132"
+    "content_length": 261,
+    "sha256": "0085db92092a5edbbc0facf4f46ab62c51595cf587ace8e0810b72ecd03ee5a6"
   },
   {
     "proto": "hlsfmp4",
@@ -6107,8 +6107,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e7011ee0d56e50bec9ce0b414259949d6ff448111db59395062595b7b81132"
+    "content_length": 261,
+    "sha256": "0085db92092a5edbbc0facf4f46ab62c51595cf587ace8e0810b72ecd03ee5a6"
   },
   {
     "proto": "hlsfmp4",
@@ -6188,8 +6188,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "a7bf4dbf3bdc512eb09272b87d6b2dbb4421ee2bfedc250be417d73b16580fed"
+    "content_length": 261,
+    "sha256": "7b44c6284427e881e9b79c73abfdc9ddaabfa2a5879eba4616b3ff1238b6d0fa"
   },
   {
     "proto": "hlsfmp4",
@@ -6269,8 +6269,8 @@
     "artifact": "index-t1.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 248,
-    "sha256": "14686a1769767790192fce606c3d34d8614c173fb8d22bbbfb8b3e90941ca20d"
+    "content_length": 220,
+    "sha256": "d7588d0d1bd4e8b898e45c344b199f4e61c998445695cd1b8b8213337ab07496"
   },
   {
     "proto": "hlsfmp4",
@@ -6278,8 +6278,8 @@
     "artifact": "index-t2.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 248,
-    "sha256": "8f5280b4324bd499740cdc9f7835b88d906cbe5c3d8d266c3c5a90b75f0c0fb6"
+    "content_length": 220,
+    "sha256": "1ad64fec7d960d1b3900b32ed35cd50c0976d700ab688c3b98edc52f765db8b1"
   },
   {
     "proto": "hlsfmp4",
@@ -6287,8 +6287,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "a7bf4dbf3bdc512eb09272b87d6b2dbb4421ee2bfedc250be417d73b16580fed"
+    "content_length": 261,
+    "sha256": "7b44c6284427e881e9b79c73abfdc9ddaabfa2a5879eba4616b3ff1238b6d0fa"
   },
   {
     "proto": "hlsfmp4",
@@ -6404,8 +6404,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e7011ee0d56e50bec9ce0b414259949d6ff448111db59395062595b7b81132"
+    "content_length": 261,
+    "sha256": "0085db92092a5edbbc0facf4f46ab62c51595cf587ace8e0810b72ecd03ee5a6"
   },
   {
     "proto": "hlsfmp4",
@@ -6728,8 +6728,8 @@
     "artifact": "index.m3u8",
     "status": 200,
     "content_type": "application/vnd.apple.mpegurl",
-    "content_length": 292,
-    "sha256": "06e664fb23bc6311ccac56be1430c8c522281d0858674a963329f9b895320af4"
+    "content_length": 261,
+    "sha256": "96add822b284244bad1d5ae2e40776e34680742f6b006a0d497dff6ce2600b46"
   },
   {
     "proto": "hlsfmp4",

@@ -136,6 +136,7 @@ pub(super) fn parse_frame_window_stream_with(
     parser.buf_base = offset;
     parser.pinned_min = pinned_min;
     parser.raw = raw;
+    parser.to_end = super::frames::reaches_end(&md.layout, offset + size);
     let mut stream = WindowStream::new(reader, offset, size, chunk);
     let mut pos = stream.start;
     while pos < stream.end {

@@ -11820,12 +11820,6 @@ export interface components {
                 codec: string;
                 language?: string;
                 /**
-                 * @description The whole raw `.sup` document. Present for `format: pgs` only.
-                 *     It answers 404 for a track over 16 MiB, as those of most films
-                 *     are: use `segments`.
-                 */
-                url?: string;
-                /**
                  * @description The subtitles in segments on the stream's time grid, whatever
                  *     the stream's protocol. A segment holds the cues that start in it. The
                  *     client fetches the playlist once and maps the playhead to a

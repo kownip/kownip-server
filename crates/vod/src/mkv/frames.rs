@@ -695,6 +695,16 @@ pub(super) struct FrameParser {
     /// decode origin moves back by its first key's open-GOP lead
     /// (`open_gop_lead`).
     pub starts_late: bool,
+    /// The window reaches the end of the Segment ([`reaches_end`]): a track
+    /// with no further block has ended.
+    pub to_end: bool,
+}
+/// Whether a window that ends at file offset `end` holds every cluster to the
+/// end of the Segment.
+pub(super) fn reaches_end(layout: &super::reader::FileLayout, end: u64) -> bool {
+    end >= layout
+        .position_reference
+        .saturating_add(layout.segment_size)
 }
 fn frame_bad(s: &str) -> Error {
     Error::wrap(format!("{s}: {}", *ERR_BAD_DATA), &ERR_BAD_DATA)
@@ -954,6 +964,7 @@ impl FrameParser {
             pinned_min: None,
             raw: false,
             starts_late: window_starts_late(md),
+            to_end: false,
         }
     }
     pub(super) fn parse_block_group(
@@ -1023,19 +1034,27 @@ impl FrameParser {
                         break;
                     }
                 }
+                let own = match default_dur {
+                    0 => {
+                        // The modular sum is negative when the GOPs run backwards.
+                        let total = (tc.total_duration as i64).max(0) as u64;
+                        total / tc.frame_count as u64
+                    }
+                    dur => dur,
+                };
+                // The track's next frame is past the window, and the next
+                // cluster's time is the closest to it. At the end of the file
+                // there is none: a later cluster holds only other tracks (a
+                // longer audio track, a subtitle), and up to it the last
+                // picture lasted seconds and the B-frames decoded after it
+                // moved with its end.
                 let next = self
                     .cluster_tcs
                     .iter()
                     .copied()
-                    .find(|&v| v > last_cluster && v > max_time && v <= self.max_time);
-                let dummy = next.unwrap_or_else(|| match default_dur {
-                    0 => {
-                        // The modular sum is negative when the GOPs run backwards.
-                        let total = (tc.total_duration as i64).max(0) as u64;
-                        last + total / tc.frame_count as u64
-                    }
-                    dur => last + dur,
-                });
+                    .find(|&v| v > last_cluster && v > max_time && v <= self.max_time)
+                    .filter(|_| !self.to_end || own == 0);
+                let dummy = next.unwrap_or(last + own);
                 tc.gop.push(GopEntry {
                     timecode: dummy,
                     unsorted_timecode: dummy,
@@ -1259,6 +1278,7 @@ pub(super) fn parse_frame_window_in(
 ) -> Result<(), Error> {
     let mut parser = FrameParser::new(md);
     parser.buf_base = window_base;
+    parser.to_end = reaches_end(&md.layout, window_base + window.len() as u64);
     parser.parse_cluster_elements(window)?;
     if let Some(data) = file {
         parser.peek_end_lead(md, data, 0, None)?;

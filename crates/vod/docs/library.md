@@ -119,24 +119,15 @@ packaging exists (backlog B4).
 
 ## Raw subtitle files
 
-An MKV's ASS/SSA and PGS tracks are also served as whole files beside the
-manifest, for a client-side renderer: `sub-t<N>.ass` (`text/x-ssa`) and
-`sub-t<N>.sup` (a standard PGS stream, `application/octet-stream`), with `N` the
-1-based per-type subtitle number, under any of the three prefixes. Neither is
-listed in a manifest and `Location` never names one; build the URL from the
-manifest's directory:
-
-```go
-raw := path.Join(path.Dir(location), track.RawSubtitle) // e.g. "dash/9f3a/sub-t1.sup"
-```
-
-`Probe` sets `Track.RawSubtitle` only for an MKV PGS track. The PGS track keeps
-its `subtitle_image_based` verdict on `CanServe`, so `RawSubtitle` (not the
-verdict) is how a caller learns the route exists. Both files are built per
-request from the parsed block table: nothing extra is cached, and the
-`Authorizer` and the usual Range/HEAD behaviour apply. A wrong codec, a missing
-track, a non-MKV container or a size-cap overrun is a 404; `RequestEvent.Kind`
-is `"subtitle_ass"` or `"subtitle_pgs"`.
+An MKV's ASS/SSA track is also served as a whole file beside the manifest, for a
+client-side renderer: `sub-t<N>.ass` (`text/x-ssa`), with `N` the 1-based
+per-type subtitle number, under any of the three prefixes. No manifest lists it
+and `Location` never names it; build the URL from the manifest's directory. The
+file is built per request from the parsed block table: nothing extra is cached,
+and the `Authorizer` and the usual Range/HEAD behaviour apply. A wrong codec, a
+missing track, a non-MKV container or a size-cap overrun is a 404;
+`RequestEvent.Kind` is `"subtitle_ass"`. A PGS track is served in segments only
+(`seg-<K>-t<N>.sup`).
 
 ## Authorizer
 

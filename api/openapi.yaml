@@ -17502,12 +17502,6 @@ components:
             format: { type: string, enum: [ass, pgs, vtt] }
             codec: { type: string }
             language: { type: string }
-            url:
-              type: string
-              description: |
-                The whole raw `.sup` document. Present for `format: pgs` only.
-                It answers 404 for a track over 16 MiB, as those of most films
-                are: use `segments`.
             segments:
               description: |
                 The subtitles in segments on the stream's time grid, whatever
