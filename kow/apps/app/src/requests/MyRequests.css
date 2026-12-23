@@ -22,7 +22,7 @@
 /* The title opens the row: its target covers the whole row, under the action. */
 .mr-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .mr-open::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius-item); }
-.mr-open:focus-visible { outline: none; }
+.mr-open:focus-visible:where([data-input-mode="keyboard"] *) { outline: none; }
 .mr-open:focus-visible:where([data-input-mode="keyboard"] *)::after { outline: 2px solid var(--text); outline-offset: -2px; }
 .mr-row > .btn { position: relative; }
 .mr-year { color: var(--muted); font-weight: 400; }
