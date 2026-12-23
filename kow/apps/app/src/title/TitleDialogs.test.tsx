@@ -89,7 +89,7 @@ const confirmDialog = async () => {
 
 test('manage files: shows the files moss could not delete, and a read-only library', async () => {
   server({ 'POST /api/v1/admin/files/delete': [200, { deleted: [], missing: [], failed: [{ id: 'f2', reason: 'permission denied' }] }] })
-  mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} />)
+  mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} onDeleteTitle={vi.fn()} />)
   fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all files' }))
   fireEvent.click(footButton('Delete 2'))
   fireEvent.click(within(await confirmDialog()).getByRole('button', { name: 'Delete' }))
@@ -99,8 +99,8 @@ test('manage files: shows the files moss could not delete, and a read-only libra
   cleanup()
 
   server({ 'POST /api/v1/admin/files/delete': refuse('files_not_writable', 'read-only') })
-  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} />)
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Night Train.mkv' }))
+  mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} onDeleteTitle={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Ashfall S01E01.mkv' }))
   fireEvent.click(footButton('Delete 1'))
   fireEvent.click(within(await confirmDialog()).getByRole('button', { name: 'Delete' }))
   expect(await within(foot()).findByRole('alert')).toHaveTextContent('kownip cannot write to the library folder')
@@ -111,7 +111,7 @@ test('manage files: the delete offers to stop monitoring what loses its last fil
   const deletes = (moss: ReturnType<typeof server>) => moss.writes().map((c) => c.body)
   const open = async (...names: string[]) => {
     const moss = server({ 'GET /api/v1/admin/series/s1/files': [200, { items: twoOfOne }] })
-    mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} />)
+    mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} onDeleteTitle={vi.fn()} />)
     for (const name of names) fireEvent.click(await screen.findByRole('checkbox', { name: `Select ${name}` }))
     fireEvent.click(footButton(`Delete ${names.length}`))
     return { moss, confirm: within(await confirmDialog()) }
@@ -136,9 +136,30 @@ test('manage files: the delete offers to stop monitoring what loses its last fil
   await waitFor(() => expect(deletes(off.moss)).toEqual([{ ids: ['f3'], unmonitor: false }]))
 })
 
+test('manage files: the delete of every file of a movie is the delete of the movie; one of two is a file delete', async () => {
+  const two = [file('f1', 'Night Train (2020)/Night Train.mkv'), file('f2', 'Night Train (2020)/Night Train 4K.mkv')]
+  const moss = server({ 'GET /api/v1/admin/movies/m1/files': [200, { items: two }] })
+  const onDeleteTitle = vi.fn()
+  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} onDeleteTitle={onDeleteTitle} />)
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Night Train 4K.mkv' }))
+  fireEvent.click(footButton('Delete 1'))
+  const confirm = within(await confirmDialog())
+  expect(confirm.queryByRole('checkbox')).toBeNull()
+  fireEvent.click(confirm.getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(moss.writes().map((c) => c.body)).toEqual([{ ids: ['f2'], unmonitor: false }]))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(onDeleteTitle).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all files' }))
+  fireEvent.click(footButton('Delete'))
+  expect(onDeleteTitle).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(moss.writes()).toHaveLength(1)
+})
+
 test('manage files: Edit sends only the changed quality, languages and release group', async () => {
   const moss = server()
-  mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} />)
+  mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} onDeleteTitle={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Ashfall S01E01.mkv' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Quality: WEBDL-1080p' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Bluray-1080p' }))
@@ -152,7 +173,7 @@ test('manage files: Edit sends only the changed quality, languages and release g
 
 test('manage files: a refused edit shows moss\'s message', async () => {
   server({ 'PATCH /api/v1/admin/files/f1': refuse('invalid_request', 'Unknown language: Klingon.') })
-  mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} />)
+  mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} onDeleteTitle={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Ashfall S01E01.mkv' }))
   fireEvent.change(screen.getByLabelText('Languages'), { target: { value: 'Klingon' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -171,7 +192,7 @@ test('manage files: Check now runs the check, shows busy, then updates the row',
     }
     return plain(url, init)
   })
-  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} />)
+  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} onDeleteTitle={vi.fn()} />)
   expect(await screen.findByText('Checking again soon')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Check now Night Train.mkv' }))
   const busy = await screen.findByRole('button', { name: 'Check now Night Train.mkv' })
@@ -190,7 +211,7 @@ test('manage files: Check now shows a running check (409), and refreshes the lis
     'GET /api/v1/admin/movies/m1/files': [200, { items: [streamed(health('healthy'))] }],
     'POST /api/v1/admin/files/f9/health-check': [409, { error: { code: 'already_running', message: 'a check is already running' } }],
   })
-  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} />)
+  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} onDeleteTitle={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Check now Night Train.mkv' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('A check is already running.')
   expect(screen.getByText('Healthy')).toBeInTheDocument()
@@ -209,7 +230,7 @@ test('manage files: Check now shows a running check (409), and refreshes the lis
     if (String(url).endsWith('/health-check')) removed = true
     return res
   })
-  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} />)
+  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} onDeleteTitle={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Check now Night Train.mkv' }))
   expect(await screen.findByText('This title has no files.')).toBeInTheDocument()
 })
@@ -329,6 +350,28 @@ test('delete: a plain confirm; Delete is on at once, closes at once and sends th
   await waitFor(() => expect(moss.writes()).toEqual([{ method: 'DELETE', path: '/api/v1/admin/series/s1', query: 'delete_files=false&exclude=false', body: undefined }]))
 })
 
+test('delete: a movie goes with its files by default, and the dialog says what goes', async () => {
+  const moss = server()
+  mount(<DeleteTitleDialog title={MOVIE} onClose={vi.fn()} onDeleted={vi.fn()} />)
+  const dialog = screen.getByRole('dialog', { name: 'Delete Movie' })
+  expect(dialog).toHaveTextContent('"Night Train" leaves the library, with its history and the watch history of every user.')
+  expect(dialog).toHaveTextContent('The files are deleted from disk. This cannot be undone.')
+  expect(dialog).not.toHaveTextContent(/episode/i)
+  const files = screen.getByRole('checkbox', { name: 'Delete the movie folder and its files' })
+  const exclude = screen.getByRole('checkbox', { name: 'Exclude from scans' })
+  expect(files).toBeChecked()
+  expect(exclude).not.toBeChecked()
+  // The files stay: an exclusion would also keep a later download of the movie out, so it is the person's choice.
+  fireEvent.click(files)
+  expect(exclude).not.toBeChecked()
+  expect(dialog).toHaveTextContent('The next scan adds the movie again, because its files are still there.')
+  fireEvent.click(exclude)
+  expect(dialog).toHaveTextContent('It also skips a new download of the movie in the same folder.')
+  fireEvent.click(files)
+  fireEvent.click(footButton('Delete'))
+  await waitFor(() => expect(moss.writes()).toEqual([{ method: 'DELETE', path: '/api/v1/admin/movies/m1', query: 'delete_files=true&exclude=false', body: undefined }]))
+})
+
 test('delete: a refusal shows as a toast after the dialog has closed', async () => {
   server({ 'DELETE /api/v1/admin/movies/m1': refuse('files_not_deleted', 'x', { failed: [{ path: 'Night Train (2020)/Night Train.mkv', reason: 'busy' }], removed_file_ids: [] }) })
   function Host() {
@@ -336,7 +379,6 @@ test('delete: a refusal shows as a toast after the dialog has closed', async () 
     return open ? <DeleteTitleDialog title={MOVIE} onClose={vi.fn()} onDeleted={() => setOpen(false)} /> : null
   }
   mount(<Host />)
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Delete the movie folder and its files' }))
   fireEvent.click(footButton('Delete'))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(await screen.findByText('Some files could not be deleted, so "Night Train" is kept. Delete again to finish.')).toBeInTheDocument()
@@ -351,7 +393,7 @@ test('delete: a refusal shows as a toast after the dialog has closed', async () 
 /* ---- phone width ---- */
 
 const DIALOGS: Array<[string, () => ReactNode]> = [
-  ['Manage Episodes', () => <ManageFilesDialog title={SERIES} onClose={vi.fn()} />],
+  ['Manage Episodes', () => <ManageFilesDialog title={SERIES} onClose={vi.fn()} onDeleteTitle={vi.fn()} />],
   ['History', () => <HistoryDialog title={SERIES} onClose={vi.fn()} />],
   ['Edit', () => <EditTitleDialog title={MOVIE} onClose={vi.fn()} />],
   ['Delete Movie', () => <DeleteTitleDialog title={MOVIE} onClose={vi.fn()} onDeleted={vi.fn()} />],
@@ -387,7 +429,7 @@ test('without acquisition Edit keeps the fields about the files, History marks n
   expect(await screen.findByText('Ashfall.S01E01.1080p-GRP')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Mark failed' })).toBeNull()
   cleanup()
-  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} />, plain)
+  mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} onDeleteTitle={vi.fn()} />, plain)
   expect(await screen.findByRole('button', { name: /^Edit/ })).toBeInTheDocument()
   expect(screen.queryByText('Healthy')).toBeNull()
   expect(screen.queryByText(/Score/)).toBeNull()

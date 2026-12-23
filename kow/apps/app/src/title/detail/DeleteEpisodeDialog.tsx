@@ -54,7 +54,7 @@ export function DeleteEpisodeDialog({ seriesId, name, fileIds, monitored, onClos
     <ConfirmDialog layer="page" title={`Delete ${name}?`} tone="danger" confirmLabel="Delete" pending={pending} pendingLabel="Deleting…"
       onConfirm={() => void remove()} onCancel={onClose}>
       <p>{fileIds.length === 1 ? 'The file is' : `The ${fileIds.length} files are`} deleted from disk. This cannot be undone.</p>
-      {monitored && <StopMonitoring kind="series" checked={unmonitor} onChange={setUnmonitor} />}
+      {monitored && <StopMonitoring checked={unmonitor} onChange={setUnmonitor} />}
       {refusal && <p className="tdf-error" role="alert">{refusal}</p>}
     </ConfirmDialog>
   )

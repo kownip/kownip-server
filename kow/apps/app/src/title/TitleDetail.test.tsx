@@ -375,6 +375,9 @@ test('phone: a film gets the film actions in More', async () => {
   await waitFor(() => expect(fetch).toHaveBeenCalled())
   const menu = await openMore()
   await waitFor(() => expect(menuLabels(menu).slice(0, 8)).toEqual(['Get Info', 'Search Movie', 'Manual Search', 'Manage Files', 'History', 'Monitoring', 'Edit', 'Delete']))
+  // One way to delete a film, and nothing about episodes.
+  expect(menuLabels(menu).filter((label) => /delete/i.test(label ?? ''))).toEqual(['Delete'])
+  expect(menu).not.toHaveTextContent(/episode/i)
   fireEvent.click(within(menu).getByRole('menuitem', { name: 'Search Movie' }))
   expect(await screen.findByRole('alertdialog', { name: 'Search Movie' })).toHaveTextContent('Search for this movie?')
 })

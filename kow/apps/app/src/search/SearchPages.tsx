@@ -10,6 +10,7 @@ import { useLibraries } from '../home/useHomeRows'
 import { AppShell } from '../AppShell'
 import { RequestCard } from './RequestCard'
 import { hasInfo } from './requests'
+import { isDropped } from '../title/dropTitle'
 import { onlineSearchQuery, searchKeys, searchPageQuery } from '../queries/search'
 import { SEARCH_VIEW } from '../storageKeys'
 import { PHONE_QUERY, usePhoneLayout } from '../phone/PhoneChrome'
@@ -137,7 +138,9 @@ export function SearchPage() {
   const places = catalogHits.filter((h) => !h.discovery && !TITLE_KINDS.includes(h.kind))
   const retried = online?.data?.retried_query
   // A film or series opens its information modal (a library's too, with Open in it); any other hit opens its page.
-  const [card, setCard] = useState<SearchHit | null>(null)
+  const [picked, setCard] = useState<SearchHit | null>(null)
+  // On a phone this page stays under the title it opened. A title deleted there has no card to come back to.
+  const card = picked && !isDropped(picked.id) ? picked : null
   const open = (h: SearchHit) => {
     if (hasInfo(h)) { setCard(h); return }
     const path = searchHitPath(h)

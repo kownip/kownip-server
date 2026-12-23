@@ -7,7 +7,7 @@ import { dropCachedTitle } from '../home/homeCopy'
 import { filesNotDeleted, refusalText } from './titleAdmin'
 import { deleteTitle, type TitleRef } from '../queries/titleAdmin'
 
-/** Titles deleted here whose delete moss has not refused. Home's hero skips them. */
+/** Titles deleted here whose delete moss has not refused. Home's hero and the search page's card skip them. */
 const dropped = new Set<string>()
 export const isDropped = (titleId: string) => dropped.has(titleId)
 
@@ -20,7 +20,8 @@ const belongs = (v: unknown, titleId: string, plays: Set<unknown>) =>
   isEntry(v) && (v.id === titleId || v.item_id === titleId || v.series_id === titleId || (v.item_id !== undefined && plays.has(v.item_id)))
 
 /** The list without the title's entries, or the same value when nothing changes. Only arrays of objects are filtered: a
-    top-level array, an `items` array, and the `items` of each page of an infinite query. Never changes in place. */
+    top-level array, an `items` array, the `items` of each page of an infinite query, and the `library_items` of a
+    provider record (which say that a library holds the title). Never changes in place. */
 function withoutTitle(data: unknown, titleId: string, plays: Set<unknown>): unknown {
   if (Array.isArray(data)) {
     if (!data.some(isEntry)) return data
@@ -31,6 +32,10 @@ function withoutTitle(data: unknown, titleId: string, plays: Set<unknown>): unkn
   if (Array.isArray(data.items)) {
     const items = withoutTitle(data.items, titleId, plays)
     return items === data.items ? data : { ...data, items }
+  }
+  if (Array.isArray(data.library_items)) {
+    const items = withoutTitle(data.library_items, titleId, plays)
+    return items === data.library_items ? data : { ...data, library_items: items }
   }
   if (Array.isArray(data.pages)) {
     const pages = data.pages.map((page) => withoutTitle(page, titleId, plays))
