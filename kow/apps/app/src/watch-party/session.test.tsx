@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { WATCH_PARTY_KEYS } from '../queries/watchParty'
-import { WatchPartyRoot, useWatchPartySession, type WatchPartySession } from './session'
+import { farewellText, WatchPartyRoot, useWatchPartySession, type WatchPartySession } from './session'
 import { makeWatchParty } from './testing'
 import { WatchPartyContext, type WatchParty } from './useWatchParty'
 
@@ -28,6 +28,10 @@ const tree = () => <QueryClientProvider client={client}><WatchPartyRoot><Probe /
 const signedIn = (id: number) => ({ status: 'signedIn', user: { id } })
 
 afterEach(() => { cleanup(); auth.state = signedIn(1); provider.url = null; provider.urls = []; client.clear() })
+
+test.each([['no_access', /a title that you have no access to/], ['need_share', /a title that you have no access to/], ['access_revoked', /no longer have access to the title/], ['sharing_off', /can no longer be shared with you/], ['kicked', /^You were removed from the room\.$/]])('a member who is out of the room for %s reads why', (reason, words) => {
+  expect(farewellText({ kind: 'removed', reason })).toMatch(words)
+})
 
 test('a room does not outlive its user: sign-out and another sign-in leave no room, socket or cached room', () => {
   auth.state = signedIn(1)
@@ -82,6 +86,21 @@ test('a room that closes says its farewell once and ends the session', async () 
   expect(session.farewell).toBeNull()
   view.rerender(room(makeWatchParty({ closed: { kind: 'removed', reason: 'kicked' } })))
   expect(session.farewell).toBe('You were removed from the room.')
+  vi.unstubAllGlobals()
+})
+
+test('a room the person left before is not entered again when the next room lets go of them', async () => {
+  member({ id: 'r1' }) // moss answered this before it had the leave of r1
+  const room = (value: WatchParty) => <WatchPartyContext.Provider value={value}>{tree()}</WatchPartyContext.Provider>
+  const view = render(room(makeWatchParty()))
+  await waitFor(() => expect(session.entered).toEqual({ id: 'r1', auto: true }))
+  act(() => session.exit())
+  act(() => session.enter({ id: 'r2' }))
+  view.rerender(room(makeWatchParty({ closed: { kind: 'removed', reason: 'no_access' } })))
+  expect(session.entered).toBeNull()
+  expect(session.farewell).toMatch(/a title that you have no access to/)
+  act(() => session.enter({ id: 'r1' })) // the person's own choice still counts
+  expect(session.entered).toEqual({ id: 'r1' })
   vi.unstubAllGlobals()
 })
 

@@ -58,6 +58,11 @@ pub enum Kind {
     /// artwork changed. The id is the library. Announced with every move of
     /// the library's stamp (`libraries.updated_at`).
     Library,
+    /// A Watch Party room opened, changed what a list of rooms says of it, or
+    /// ended; the id is the room. Announced inside the server only: the event
+    /// stream sends it to the users whose list of rooms it changes, and never
+    /// names a room to a user whose list hides it.
+    WatchParty,
     /// What users have asked for in a library changed (a request came, went
     /// or covers other seasons). The id is the library. Every user who may
     /// see it hears of it, so their "already requested" is not stale. It says
@@ -79,6 +84,7 @@ impl Kind {
             Kind::Preference => "preference",
             Kind::Calendar => "calendar",
             Kind::Library => "library",
+            Kind::WatchParty => "watch_party",
             Kind::Asked => "asked",
         }
     }
@@ -218,6 +224,11 @@ impl Change {
     /// Access key `id` was revoked.
     pub fn key_revoked(id: impl Into<String>) -> Change {
         Change::server(Kind::KeyRevoked, id)
+    }
+
+    /// What a list of rooms says of Watch Party room `id` changed.
+    pub fn watch_party(id: impl Into<String>) -> Change {
+        Change::server(Kind::WatchParty, id)
     }
 
     /// The scan of library `id` finished.

@@ -29,9 +29,12 @@ export function useNoLibraryReason(options: RequestOptions | undefined): string 
 }
 
 /** The words for [`useNoLibraryReason`], also for the pages that read the libraries themselves. */
-export const noLibraryText = (what: 'movies' | 'series', admin: boolean): string => admin
-  ? `This server has no library for ${what}. Add one in the admin portal, under Libraries.`
-  : `You have no library for ${what}. Ask an administrator for access.`
+export function noLibraryText(what: 'movies' | 'series' | 'any', admin: boolean): string {
+  const library = what === 'any' ? 'library' : `library for ${what}`
+  return admin
+    ? `This server has no ${library}. Add one in the admin portal, under Libraries.`
+    : `You have no ${library}. Ask an administrator for access.`
+}
 
 /* ---- the state of a title ----
    One model for the card, the Request dialog and the search rows, from moss's answers: the caller's requests and what

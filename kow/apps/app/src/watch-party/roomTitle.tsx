@@ -21,9 +21,10 @@ export function useRoomTitle(): RoomTitle {
   const ref = room && item && sameId(item.id, room.item_id) ? item : undefined
   const info = useRoomItem(ref ? room!.item_id : null, ref?.kind, room?.file_id)
   // The cached room still names an older title: ask again (the bridge also does, on each change).
+  // A read that another one of these started a moment ago is as good: to cancel it takes the title's name from the bridge.
   const stale = !!room && room.item_id !== null && !!current.data && !ref && !current.isFetching
   const { refetch } = current
-  useEffect(() => { if (stale) void refetch() }, [stale, refetch])
+  useEffect(() => { if (stale) void refetch({ cancelRefetch: false }) }, [stale, refetch])
   return { ref, parts: ref ? titleParts(ref.title) : undefined, info: info.data, code: current.data?.code }
 }
 

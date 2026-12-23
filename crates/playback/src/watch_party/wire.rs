@@ -496,6 +496,9 @@ pub enum ClientMsg {
         /// A file of the item; the default file when absent.
         #[serde(default)]
         file_id: Option<String>,
+        /// Where the title starts; at 0 when absent.
+        #[serde(default)]
+        position_ms: Option<i64>,
     },
     /// Add a title to the queue. The host adds at `next` or `end`; a member
     /// adds at `end` when the room lets anyone add.
@@ -652,7 +655,15 @@ impl ClientMsg {
             ClientMsg::RejoinGate {} => Command::RejoinGate,
             ClientMsg::WaitFor { user_id } => Command::WaitFor { user_id },
             ClientMsg::ResumeNow {} => Command::ResumeNow,
-            ClientMsg::SetItem { item_id, file_id } => Command::SetItem { item_id, file_id },
+            ClientMsg::SetItem {
+                item_id,
+                file_id,
+                position_ms,
+            } => Command::SetItem {
+                item_id,
+                file_id,
+                position_ms,
+            },
             ClientMsg::QueueAdd { item_id, at } => Command::QueueAdd { item_id, at },
             ClientMsg::QueueRequest { item_id } => Command::QueueRequest { item_id },
             ClientMsg::RequestAnswer { id, accept } => Command::RequestAnswer { id, accept },

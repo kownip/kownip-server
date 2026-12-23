@@ -10,8 +10,9 @@ use crate::watch_party::actor::{ConnectRequest, Connection, JoinError, JoinOutco
 use crate::watch_party::deps::fake::FakeDeps;
 use crate::watch_party::deps::ItemFile;
 use crate::watch_party::mem_store::MemStore;
-use crate::watch_party::room::{Caps, Command, Phase};
+use crate::watch_party::room::{Access, Caps, Command, Phase, SettingsPatch};
 use crate::watch_party::store::Store;
+use moss_platform::changes::Batch;
 use moss_platform::db::dbtest;
 
 const T0: i64 = 1_793_275_200_000;
@@ -22,6 +23,7 @@ struct Fx {
     store: Arc<MemStore>,
     deps: Arc<FakeDeps>,
     clock: Clock,
+    bus: Bus,
 }
 
 fn test_clock() -> Clock {
@@ -33,17 +35,20 @@ fn fixture() -> Fx {
     let store = Arc::new(MemStore::default());
     let deps = Arc::new(FakeDeps::default());
     let clock = test_clock();
+    let bus = Bus::new();
     let reg = Registry::new(
         store.clone(),
         deps.clone(),
         clock.clone(),
         CancellationToken::new(),
+        bus.clone(),
     );
     Fx {
         reg,
         store,
         deps,
         clock,
+        bus,
     }
 }
 
@@ -222,6 +227,7 @@ async fn the_real_store_keeps_the_rev_after_a_play() {
         Arc::new(FakeDeps::default()),
         Arc::new(Timestamp::now),
         CancellationToken::new(),
+        Bus::new(),
     );
     let room = reg
         .create("u1".into(), "u1".into(), Some("item".into()), None, None)
@@ -254,6 +260,7 @@ async fn the_minute_sweep_catches_an_access_change_that_sent_no_notice() {
         fx.deps.clone(),
         fx.clock.clone(),
         CancellationToken::new(),
+        Bus::new(),
     )
     .await
     .expect("boot");
@@ -295,6 +302,7 @@ fn set_item(item: &str) -> Command {
     Command::SetItem {
         item_id: item.into(),
         file_id: None,
+        position_ms: None,
     }
 }
 
@@ -652,6 +660,7 @@ async fn the_real_store_keeps_the_queue_and_the_history() {
         Arc::new(FakeDeps::default()),
         Arc::new(Timestamp::now),
         CancellationToken::new(),
+        Bus::new(),
     );
     let room = reg
         .create("u1".into(), "u1".into(), Some("item".into()), None, None)
@@ -725,4 +734,58 @@ async fn the_last_device_that_watches_has_the_persons_place() {
     // The laptop stays connected, so it can take the place back.
     laptop.send(Command::Here { auto: false }).await;
     assert_eq!(taken_over(&mut phone).await, [("laptop".into(), true)]);
+}
+
+/// The rooms announced since the last call.
+fn announced(heard: &mut tokio::sync::broadcast::Receiver<Batch>) -> Vec<Change> {
+    let mut out = Vec::new();
+    while let Ok(batch) = heard.try_recv() {
+        out.extend(batch.iter().cloned());
+    }
+    out
+}
+
+/// A room is announced when it opens, when something that the lists show of
+/// it changes, and when it ends; play, pause and seek announce nothing. Only
+/// the server hears of it.
+#[tokio::test(start_paused = true)]
+async fn a_room_is_announced_when_its_list_entry_can_change() {
+    let fx = fixture();
+    let mut heard = fx.bus.subscribe();
+    let room = make(&fx, "u1").await;
+    let change = vec![Change::watch_party(room.id())];
+    assert_eq!(announced(&mut heard), change, "opened");
+    assert!(!change[0].audience.reaches("u1", true, |_| true));
+
+    let a = room.connect(req("a", "u1")).await.expect("host");
+    a.send(Command::Here { auto: false }).await;
+    settle().await;
+    announced(&mut heard); // the host's name takes the place of the saved one
+    let rev = room.snapshot_now().rev;
+    a.send(Command::Play { seen_rev: rev }).await;
+    settle().await;
+    assert!(room.snapshot_now().rev > rev);
+    assert_eq!(announced(&mut heard), vec![], "play");
+
+    let before = fx.reg.listed_revs("u3").await;
+    let b = room.connect(req("b", "u2")).await.expect("member");
+    settle().await;
+    assert_eq!(announced(&mut heard), change, "a member came");
+    assert_ne!(fx.reg.listed_revs("u3").await, before);
+
+    let patch = SettingsPatch {
+        access: Some(Access::Hidden),
+        ..SettingsPatch::default()
+    };
+    a.send(Command::SetSettings(patch)).await;
+    settle().await;
+    assert_eq!(announced(&mut heard), change, "hidden");
+    assert!(fx.reg.listed_revs("u3").await.is_empty());
+    assert_eq!(fx.reg.listed_revs("u2").await.len(), 1);
+
+    a.send(Command::End).await;
+    settle().await;
+    assert_eq!(announced(&mut heard), change, "ended");
+    assert!(fx.reg.listed_revs("u2").await.is_empty());
+    drop(b);
 }

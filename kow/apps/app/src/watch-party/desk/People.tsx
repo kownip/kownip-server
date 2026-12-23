@@ -2,16 +2,16 @@
 // opens a member's actions from the row.
 import { useState } from 'react'
 import { Avatar, CrownIcon, Drawer, InviteIcon, Menu } from '@kow/shared'
-import { isHost, markOf, MARK_LABEL, sameId } from '../roster'
+import { isHost, MARK_LABEL, sameId, shownMark } from '../roster'
 import type { Member } from '../protocol'
 import { useWatchParty } from '../useWatchParty'
 import { InviteBody } from '../views/Invite'
 import { dotOf, useMemberMenu } from '../views/Members'
 
 function Status({ m }: { m: Member }) {
-  const room = useWatchParty()!.room!
-  if (isHost(room, m)) return <span className="dk-status"><CrownIcon />Host</span>
-  const kind = markOf(m, room)
+  const watchParty = useWatchParty()!
+  const kind = shownMark(m, watchParty)
+  if (kind !== 'reconnecting' && isHost(watchParty.room!, m)) return <span className="dk-status"><CrownIcon />Host</span>
   return <span className="dk-status" data-dot={dotOf(kind)}><i className="dk-dot" aria-hidden="true" />{MARK_LABEL[kind]}</span>
 }
 
@@ -28,7 +28,7 @@ export function People() {
         {people.map((m) => {
           const mine = sameId(m.user_id, watchParty.userId)
           const actions = actionsFor(m)
-          const kind = markOf(m, room)
+          const kind = shownMark(m, watchParty)
           const body = (
             <>
               <span className="dk-face" data-me={mine || undefined}><Avatar name={m.name} /></span>
@@ -41,7 +41,7 @@ export function People() {
           return (
             <li key={String(m.user_id)} className="dk-person" data-offline={!m.connected || undefined}>
               {actions.length
-                ? <Menu label={`Actions for ${m.name}`} triggerLabel={`${m.name}, ${isHost(room, m) ? 'Host' : MARK_LABEL[kind]}. Actions`} triggerTitle={m.name}
+                ? <Menu label={`Actions for ${m.name}`} triggerLabel={`${m.name}, ${kind !== 'reconnecting' && isHost(room, m) ? 'Host' : MARK_LABEL[kind]}. Actions`} triggerTitle={m.name}
                     triggerClassName="dk-person-in" phoneAlign="end" items={actions.map((x) => ({ label: x.label, tone: x.tone, onSelect: x.onSelect }))}>{body}</Menu>
                 : <div className="dk-person-in">{body}</div>}
             </li>

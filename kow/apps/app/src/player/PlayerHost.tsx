@@ -29,7 +29,7 @@ import { useWatchParty } from '../watch-party/useWatchParty'
 import { useWatchPartySession } from '../watch-party/session'
 import { WatchPartyWidget } from '../watch-party/WatchPartyWidget'
 import { canControl, findMe, isHostLike, sameId } from '../watch-party/roster'
-import { PlayerWatchParty, StageUpNext } from '../watch-party/PlayerWatchParty'
+import { PageItemPrompt, PlayerWatchParty, StageUpNext } from '../watch-party/PlayerWatchParty'
 import { useRoomPresence } from '../watch-party/presence'
 import { episodeQuery, filesQuery, itemAudioKeys, itemAudioQuery, itemSubtitleKeys, itemSubtitleQuery, progressKeys, seriesEpisodesQuery, seriesProgressKeys, seriesQuery } from '../queries/titles'
 import { DEFAULT_HIDE_CONTROLS, PLAYBACK_DEFAULTS, playbackDocQuery } from '../preferences/playbackDoc'
@@ -49,7 +49,7 @@ import { PlaybackMenu, type PlaybackMenuHandle, type PlaybackTab } from './host/
 
 /** What is playing. The id is moss's item id; the rest is what the page says about it, and the file and tracks the
     viewer chose there. */
-interface Session { id: string; title: string; sub: string; start: number; fileId?: string; audio?: AudioPick; subtitle?: SubtitlePick }
+interface Session { id: string; title: string; sub: string; start?: number; fileId?: string; audio?: AudioPick; subtitle?: SubtitlePick }
 
 interface PlayerProps {
   session: Session
@@ -121,11 +121,11 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
     notify: setToast,
     report: reportPlayback,
     stop: stopPlayback,
-    save: (positionMs, durationMs) => void saveProgress(session.id, positionMs, durationMs).then(() => {
+    save: (positionMs, durationMs) => { keepPlace(session.id, positionMs, durationMs); void saveProgress(session.id, positionMs, durationMs).then(() => {
       void queryClient.invalidateQueries({ queryKey: progressKeys.item(session.id) })
       void queryClient.invalidateQueries({ queryKey: seriesProgressKeys.all })
       watchChanged(queryClient)
-    }).catch(() => {}),
+    }).catch(() => {}) },
   }))
   useEffect(() => {
     controller.start(video.current!)
@@ -209,6 +209,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const booting = !started || intro
   const bootOff = booting && 'Available when the video has loaded'
   const [speed, setSpeed] = useState(1)
+  if (!solo && speed !== 1) setSpeed(1) // a room plays at normal speed, and leaves the player at it
   const itemFiles = files.data?.files
   // The file whose tracks the menu lists: the file moss plays, from its answer. Before the first answer it is the file
   // that the request names; when the request names none, moss picks, and the menu waits for the answer.
@@ -451,19 +452,22 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const roomStepOnly = driven && !!watchParty?.room && !isHostLike(watchParty.room, me)
   const roomStepOff = roomStepOnly && 'Only the host can do this'
   const stepEpisode = (target: EpisodeTarget | undefined) => {
-    if (!target || roomStepOnly) return
+    if (!target) return
+    if (roomStepOff) { setToast(roomStepOff); return }
     if (driven && watchParty?.room) { watchParty.send({ t: 'set_item', item_id: target.id }); return }
     controller.save()
     playTitle({ id: target.id, title: target.title, sub: target.sub })
   }
   const toggle = () => {
     if (locked) return
+    if (hostOff) { setToast(hostOff); return } // a key: the button is off and says the same
     if (ringing && !controller.paused) pauseLoading()
     else controller.toggle()
   }
   const skipLabel = skipButtons && snap.segment && started && !intro && !hostOnly && snap.phase !== 'upnext' ? SKIP_LABELS[snap.segment.kind] : undefined
   const skip = (by: number) => {
-    if (booting || hostOnly) return
+    if (booting) return
+    if (hostOff) { setToast(hostOff); return }
     pictureTap.cancel()
     controller.skip(by)
     const dir = by < 0 ? -1 : 1
@@ -888,6 +892,22 @@ function playbackError(failed: PlaybackFailure, session: Session, player: string
   }
 }
 
+/** The start in the player's address, in ms; undefined when it asks for none. */
+function placeOf(q: URLSearchParams): number | undefined {
+  const t = Number(q.get('t') || NaN)
+  return t >= 0 ? t : undefined
+}
+
+/** Keeps `t` in the address of the player page at the place of the stream, so a reload goes on there: moss does not resume
+    a place near the start or the end of a title. The address only: the router has nothing to do with it. */
+function keepPlace(id: string, positionMs: number, durationMs: number) {
+  const [path, search] = window.location.hash.slice(1).split('?')
+  if (matchPath('/watch/:id', path!)?.params.id !== id) return
+  const q = new URLSearchParams(search)
+  q.set('t', String(positionMs < durationMs ? positionMs : 0)) // at the end a reload starts again
+  window.history.replaceState(window.history.state, '', `#${path}?${q}`)
+}
+
 type Choices = Pick<Session, 'fileId' | 'audio' | 'subtitle'>
 
 /** The file and tracks in the player's address: `file=<id>`, `subtitle=off|track:<n>|burn:<n>`, `audio=track:<n>|lang:<code>`.
@@ -922,7 +942,7 @@ const choicesIn = (item: Choices): Choices | undefined =>
 
 /** The one player. It sits above the routes, so a stream outlives the page: on `#/watch/:id` it fills the window, and on
     any other page it shrinks into a corner card that keeps playing. Stop (or Back from the player page) ends it.
-    `?t=` starts at a position in ms, and `?title=` and `?sub=` say what it is. `usePlay` starts something: with a
+    `?t=` starts at a position in ms (left out: at the saved place), and `?title=` and `?sub=` say what it is. `usePlay` starts something: with a
     stream already in the corner it swaps that stream and leaves the card where it is. */
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { pathname, search, key: locationKey } = useLocation()
@@ -943,7 +963,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const q = new URLSearchParams(search)
   if (watch?.params.id && watch.params.id !== session?.id && !stopped) {
-    setSession({ id: watch.params.id, title: q.get('title') ?? '', sub: q.get('sub') ?? '', start: Number(q.get('t') ?? 0), ...choicesOf(q) })
+    setSession({ id: watch.params.id, title: q.get('title') ?? '', sub: q.get('sub') ?? '', start: placeOf(q), ...choicesOf(q) })
   } else if (session && pathname.startsWith('/login')) {
     setSession(null) // signed out
   }
@@ -955,7 +975,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [stopped, watch, locationKey, navigate])
 
   const open = (s: Session) => {
-    const params = new URLSearchParams({ t: String(Math.round(s.start)), title: s.title, sub: s.sub })
+    const params = new URLSearchParams({ ...(s.start === undefined ? {} : { t: String(Math.round(s.start)) }), title: s.title, sub: s.sub })
     writeChoices(s, params)
     // From the player page (the next episode, a room's new title, or a concurrent open before navigation commits)
     // replace the current entry so Back and Esc always leave the player in one step.
@@ -1055,6 +1075,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             onBack={backToRoom ? () => exit(session.id) : undefined}
             onExpand={(at) => void open({ ...session, start: at })} />
         )}
+        {!watch && <PageItemPrompt />}
       </OpenItemContext.Provider>
     </PlayContext.Provider>
   )

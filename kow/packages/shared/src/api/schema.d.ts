@@ -5423,6 +5423,11 @@ export interface paths {
          *       its titles (`listTitles`), the Home rows (`getRow`) and the open
          *       title's details. While a library's metadata is fetched it comes
          *       often, so a client may wait a moment and refetch once.
+         *     - `watch_party` (every user whose list of rooms it changes): a Watch
+         *       Party room opened, changed (name, host, members, access or title) or
+         *       ended, or the user's access to it changed. The id is the room.
+         *       Refetch `listWatchPartyRooms`. A room that the user's list hides is
+         *       never told of, not even to an administrator.
          *
          *     The client sends no data: a text or binary frame closes the socket
          *     with 1003, and more than 1 KiB closes it with 1009. The server sends
@@ -5454,8 +5459,10 @@ export interface paths {
          *     host and port of the request's own `Host` (case-insensitive, scheme
          *     ignored, default ports 80 and 443 ignored), else 403
          *     `forbidden_origin`; a client without `Origin` (not a browser) is allowed.
-         *     An unknown room is 404 and a wrong `code` counts toward the 5 per
-         *     minute limit of `getWatchPartyRoomByCode` (429 `rate_limited`).
+         *     An unknown room, also one that ended, is `ended {reason: "gone"}` as
+         *     the only frame, because a browser hides the status of a refused
+         *     upgrade (a request that is no upgrade gets 404). A wrong `code` counts
+         *     toward the 5 per minute limit of `getWatchPartyRoomByCode` (429 `rate_limited`).
          *
          *     Frames are JSON text, `{"t": "<type>", ...}`, snake_case keys. Times
          *     are epoch milliseconds of the server clock, positions are
@@ -5471,7 +5478,8 @@ export interface paths {
          *     `buffering {position_ms}`, `buffered {position_ms}`,
          *     `in_sync {position_ms, at}`, `restarting {}`, `cant_play {reason}`,
          *     `rejoin_gate {}`, `report {position_ms, at}`, `wait_for {user_id}`,
-         *     `resume_now {}`, `set_item {item_id, file_id?}`, `clear_item {}`,
+         *     `resume_now {}`, `set_item {item_id, file_id?, position_ms?}`,
+         *     `clear_item {}`,
          *     `here {auto?}`, `away {}`, `next_now {}`, `cancel_next {}`,
          *     `next_decision {choice: share|without|stop}`, `share {user_ids}`,
          *     `share_decision {user_id, allow}`, `invite {user_ids}`,
@@ -5506,7 +5514,8 @@ export interface paths {
          *     removes them with `removed {reason: "no_access"}`, `stop` cancels); no
          *     answer in 60 s counts as `stop`, and the room keeps its state while
          *     the question is open. Applying the change ends the room's old passes,
-         *     cancels up next, and sets position 0 with phase `waiting` (`resume`
+         *     cancels up next, and sets the position to `position_ms` (the sender's
+         *     own place in the title, kept inside it; 0 when absent) with phase `waiting` (`resume`
          *     false), then `paused`; `changed_by` is the sender.
          *
          *     `clear_item {}` (the host, or the acting host while the host is away;
@@ -8867,10 +8876,10 @@ export interface components {
             /** @enum {string} */
             t: "change";
             /**
-             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library.
+             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed.
              * @enum {string}
              */
-            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library" | "asked";
+            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library" | "asked" | "watch_party";
             /** @description The changed rows, each once. */
             ids: string[];
         } | {

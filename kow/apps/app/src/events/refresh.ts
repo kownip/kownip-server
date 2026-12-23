@@ -6,6 +6,7 @@ import { calendarKeys } from '../queries/calendar'
 import { myRequestsQuery, requestOptionsQuery } from '../queries/requests'
 import { homeCollectionsQuery } from '../queries/rows'
 import { searchKeys } from '../queries/search'
+import { WATCH_PARTY_KEYS } from '../queries/watchParty'
 import { continueKeys, episodeKeys, oneLibraryKeys, progressKeys, seriesEpisodesKeys, seriesProgressKeys, titleKeys } from '../queries/titles'
 import type { ChangeKind } from './frames'
 
@@ -60,6 +61,7 @@ export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?
     case titleKeys.all[0]: return b === 'series' ? null : { kind: 'library' }
     // Its series are the user's own list, and its episodes are the library's: their dates and files change there.
     case calendarKeys.all[0]: return { kind: 'calendar', also: ['library'] }
+    case WATCH_PARTY_KEYS.list[0]: return { kind: 'watch_party' }
     case oneLibraryKeys.all[0]:
     case 'more-titles':
     case 'library-recent':

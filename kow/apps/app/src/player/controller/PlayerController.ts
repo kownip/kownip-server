@@ -18,6 +18,7 @@ import type { Origin, RoomSync } from '../transport'
 
 const SAVE_EVERY = 10 // seconds of played time between two saves
 const SEEK_SAVE_MS = 400 // a seek is saved once no other follows it for this long (a held arrow key, a drag)
+const WATCHED = 1 // seconds of play that a room's warm-up of the element never reaches
 const MAX_STEP = 5 // seconds; a larger move between two timeupdates is not play
 
 export type Phase = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'upnext' | 'missing'
@@ -102,8 +103,8 @@ export interface Timeline {
 }
 
 export interface PlayerOptions {
-  /** Where the stream starts, in ms. */
-  startMs: number
+  /** Where the stream starts, in ms. Left out: at the place that moss has saved for the viewer. */
+  startMs?: number
   /** Asks moss for a stream. `room`: the Watch Party room that plays the title. */
   fetch(choice: Choice & { room?: string }): Promise<Answer>
   /** What the title is, for the words of a failure. */
@@ -151,7 +152,10 @@ export class PlayerController implements EventListenerObject {
   private room: string | undefined
   private seekSave: ReturnType<typeof setTimeout> | undefined
   private played = 0 // seconds played since the last save
+  private watched = 0 // seconds played in all
+  private untouched = false // a room moved the element, and the viewer has not watched or sought yet: their saved place stays
   private lastTime: number | undefined
+  private savedMs = 0 // the saved place, from the first answer
   private begun = false // the saved choices are in: streams may be asked for
   private applied: Choice | null = null // what the loaded stream was asked for
   private stopRequest: AbortController | null = null
@@ -231,7 +235,7 @@ export class PlayerController implements EventListenerObject {
       pocket) can play on, so `visibilitychange` does not do this. */
   private leavePage(): void {
     this.save()
-    if (this.el && this.src) this.parked ??= this.handoff ?? { at: this.placed ? this.el.currentTime : this.options.startMs / 1000, play: !this.el.paused }
+    if (this.el && this.src) this.parked ??= this.handoff ?? { at: this.placed ? this.el.currentTime : this.startsAt(), play: !this.el.paused }
     this.stopRequest?.abort()
     this.endSession(this.session)
     this.session = undefined
@@ -285,7 +289,11 @@ export class PlayerController implements EventListenerObject {
         this.setLine({ time: t, buffered: b.length ? b.end(b.length - 1) : 0 })
         if (!el.paused && !el.seeking && this.lastTime !== undefined) {
           const step = t - this.lastTime
-          if (step > 0 && step < MAX_STEP) this.played += step
+          if (step > 0 && step < MAX_STEP) {
+            this.played += step
+            this.watched += step
+            if (this.watched >= WATCHED) this.untouched = false
+          }
         }
         this.lastTime = t
         this.findSegment()
@@ -377,6 +385,7 @@ export class PlayerController implements EventListenerObject {
 
   private answer(res: Answer, asked: Choice, was: Choice | null): void {
     this.set({ preparing: false })
+    if (!was) this.savedMs = res.resume_position_ms ?? 0
     let c = asked
     // A first stream at a saved preset that comes back as the file itself: the server has transcoding off. Show Original.
     if (!was && !this.state.noOriginal && c.quality !== 'original' && res.mode === 'remux') {
@@ -494,7 +503,7 @@ export class PlayerController implements EventListenerObject {
 
   /** Where the stream that loads begins, in seconds: where the one before it was, else where the player was opened. */
   private startsAt(): number {
-    return this.handoff ? this.handoff.at : this.options.startMs / 1000
+    return this.handoff?.at ?? this.sync?.startsAt() ?? (this.options.startMs ?? this.savedMs) / 1000
   }
 
   /** What the player knows about the stream and the element, as lines of text for an issue sent to the admin. No
@@ -583,12 +592,21 @@ export class PlayerController implements EventListenerObject {
   // The room
 
   /** Lets a Watch Party room drive the element. While it drives, the viewer's commands go to the room first, and the
-      player's own (`auto`) play, pause and seek do nothing: the room decides. Returns the call that ends it. */
+      player's own (`auto`) play, pause and seek do nothing: the room decides. Returns the call that ends it: the picture
+      goes on as the room had it, and a paused one stays paused. */
   attachSync(sync: RoomSync): () => void {
     this.detachSync()
     this.sync = sync
+    this.untouched = this.watched < WATCHED
     sync.attach(() => this.el)
-    return () => { if (this.sync === sync) this.detachSync() }
+    return () => {
+      if (this.sync !== sync) return
+      const plays = sync.release()
+      this.detachSync()
+      if (plays === undefined) return
+      this.resumeAfterHold = plays // the page ends its loading screen again without the room
+      if (this.el) this.set({ muted: this.el.muted }) // the browser refused the sound of the room's own play
+    }
   }
 
   private detachSync(): void {
@@ -621,6 +639,7 @@ export class PlayerController implements EventListenerObject {
   }
 
   seek(seconds: number, origin: Origin): void {
+    if (origin === 'user') this.untouched = false
     if (this.sync) { if (origin === 'user') this.sync.userSeek(seconds) }
     else if (this.el) this.el.currentTime = seconds
     // The bar follows the time, which moves only at the next timeupdate: it stays where the viewer put it.
@@ -630,6 +649,7 @@ export class PlayerController implements EventListenerObject {
   /** Moves by `by` seconds, kept inside the video. */
   skip(by: number): void {
     const el = this.el
+    this.untouched = false
     if (this.sync) this.setLine({ time: this.sync.userSkip(by) })
     else if (el) {
       el.currentTime = seekTo(el.currentTime, by, el.duration)
@@ -713,14 +733,15 @@ export class PlayerController implements EventListenerObject {
   // Progress
 
 
-  /** Saves the position now. Position 0 counts only after a seek to it: a stream that has not started is at 0 too. */
+  /** Saves the position now. Position 0 counts only after a seek to it: a stream that has not started is at 0 too. A room's
+      start (its warm-up and seeks) saves nothing: the place that the viewer had stays until they watch or seek. */
   save(): void {
     const el = this.el
     const sought = this.seekSave !== undefined
     clearTimeout(this.seekSave)
     this.seekSave = undefined
     this.played = 0
-    if (!el || !this.saving || !el.duration || (!el.currentTime && !sought)) return
+    if (!el || !this.saving || this.untouched || !el.duration || (!el.currentTime && !sought)) return
     this.options.save(Math.round(el.currentTime * 1000), Math.round(el.duration * 1000))
   }
 }

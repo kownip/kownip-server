@@ -14,12 +14,15 @@ let askedAt = 0
 /** Marks a send to the room whose refusal `SetItemAnswers` should show. */
 export function noteAsked() { askedAt = Date.now() }
 
-interface Pending { id: string; title: string }
+interface Pending { id: string; title: string; from?: number }
 let pending: Pending | null = null
 const listeners = new Set<() => void>()
 const setPending = (p: Pending | null) => { pending = p; listeners.forEach((l) => l()) }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 const getPending = () => pending
+
+/** Puts a title in the room, at `from` ms when the person resumes it. */
+const setItem = (id: string, from?: number): ClientMsg => ({ t: 'set_item', item_id: id, ...(from ? { position_ms: Math.round(from) } : {}) })
 
 /** The play function of the page. In a room, a title other than the room's opens the prompt (an idle room's host sends
     it straight to the room: there is nothing to replace). On the room's own title, or outside a room, it plays as
@@ -34,10 +37,10 @@ export function useRoomPlay(): PlayFn {
     if (sameId(room.item_id, item.id)) return play(item)
     if (mode === 'host' && room.item_id === null) {
       askedAt = Date.now()
-      watchParty.send({ t: 'set_item', item_id: item.id })
+      watchParty.send(setItem(item.id, item.startMs))
       return
     }
-    setPending({ id: item.id, title: item.title })
+    setPending({ id: item.id, title: item.title, from: item.startMs })
   }
 }
 
@@ -70,7 +73,7 @@ export function SetItemAnswers() {
   if (mode === 'host') {
     return (
       <ConfirmDialog
-        layer="page" title={picked.title} confirmLabel="Play now" onConfirm={() => send({ t: 'set_item', item_id: id })} onCancel={close}
+        layer="page" title={picked.title} confirmLabel="Play now" onConfirm={() => send(setItem(id, picked.from))} onCancel={close}
         actions={<>
           <button type="button" className="btn" onClick={() => add('next')}>Play next</button>
           <button type="button" className="btn" onClick={() => add('end')}>Add to queue</button>
