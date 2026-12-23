@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check the shared-playback TLA+ models with TLC (about three minutes in all).
+# Check the shared-playback TLA+ models with TLC (about ten minutes in all).
 #
 # Usage, from anywhere:
 #   check.sh                      every model, each fault, each open finding
@@ -50,6 +50,9 @@ checks=(
     'SharedTranscode|Bug = "nojoin"|OneRunPerPosition'
     'SharedTranscode|Bug = "leakreserve"|EveryRequestEnds'
     'SharedTranscode|Bug = "releasewaited"|SeekSparesWaiters'
+    'SharedTranscode|Bug = "releaseshared"|ReleaseSparesUsers'
+    'SharedTranscode|Bug = "releasefile"|NobodysRunStops'
+    'SharedTranscode|Bug = "noleave"|NobodysRunStops'
     'SharedTranscode|Bug = "pausewaited"|EveryRequestEnds'
     'SharedTranscode|Bug = "noresume"|EveryRequestEnds'
     'EncoderPin||pass'

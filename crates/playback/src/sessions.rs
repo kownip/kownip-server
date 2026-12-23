@@ -196,11 +196,8 @@ pub struct State {
 /// A session [`Registry::stop`] ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stopped {
-    /// The session as it was.
+    /// The session as it was, with its id.
     pub session: Session,
-    /// Whether another listed session plays the same file, so its transcode
-    /// runs may still be in use.
-    pub file_still_played: bool,
 }
 
 /// The user and the file of a session, for the check that the user may still
@@ -256,10 +253,9 @@ impl Registry {
     /// is not credited. The session stays in the registry, expired, so the
     /// playback history reads its last requests (see [`GRACE_MS`]).
     ///
-    /// Returns the session as it was, with whether another listed session
-    /// still plays the same file. `None` when the session is unknown, already
-    /// stopped or expired, or another user's: a caller cannot learn other
-    /// users' session ids by trying them.
+    /// Returns the session as it was. `None` when the session is unknown,
+    /// already stopped or expired, or another user's: a caller cannot learn
+    /// other users' session ids by trying them.
     pub fn stop(&self, id: &str, user_id: &str, now: Timestamp) -> Option<Stopped> {
         let mut inner = self.inner.lock().expect("sessions: lock");
         let session = inner.sessions.get_mut(id)?;
@@ -268,14 +264,9 @@ impl Registry {
         }
         session.stopped = true;
         session.expires_at = now;
-        let session = session.clone();
-        let file_still_played = inner.sessions.iter().any(|(other_id, other)| {
-            other_id != id && other.file_id == session.file_id && !gone(other, now, self.drop)
-        });
-        Some(Stopped {
-            session,
-            file_still_played,
-        })
+        let mut session = session.clone();
+        session.id = id.to_string();
+        Some(Stopped { session })
     }
 
     /// The user a session belongs to, `None` when the registry does not hold
@@ -519,9 +510,8 @@ fn sweep(inner: &mut Inner, now: Timestamp, followed: bool) {
 }
 
 /// Ends playback sessions for every client layer: the session leaves the
-/// streams list at once, and when no other listed session plays the same
-/// file, vod stops the file's transcode runs that no request reads from,
-/// instead of waiting for its idle reaper.
+/// streams list at once, and vod stops the transcode runs that only this
+/// session used, instead of waiting for its idle reaper.
 pub struct Stopper {
     registry: std::sync::Arc<Registry>,
     engine: std::sync::Arc<dyn moss_vodengine::Engine>,
@@ -562,8 +552,8 @@ impl Stopper {
 }
 
 /// What follows every stop, whichever client layer asked for it: a log line,
-/// and when no other listed session plays the same file, vod stops the file's
-/// transcode runs that no request reads from.
+/// and vod stops the transcode runs that only this session used. Its media
+/// requests carried the session id as their viewer (the `/video/` mount).
 pub async fn after_stop(engine: &dyn moss_vodengine::Engine, username: &str, stopped: &Stopped) {
     let session = &stopped.session;
     tracing::info!(
@@ -571,14 +561,11 @@ pub async fn after_stop(engine: &dyn moss_vodengine::Engine, username: &str, sto
         item = %session.item.id,
         file = %session.file_id,
         mode = %session.mode,
-        released = !stopped.file_still_played,
         "playback: {} stopped watching {}",
         username,
         watched_title(&session.item)
     );
-    if !stopped.file_still_played && session.mode == moss_vodengine::MODE_TRANSCODE {
-        engine.release(&session.file_id).await;
-    }
+    engine.release(&session.id).await;
 }
 
 /// The title a log line names: "Alien (1979)" or "Lost S1E1".

@@ -15,6 +15,10 @@ pub struct Request {
     pub query: Vec<u8>,
     /// Lower-case names, byte-string values in wire order.
     pub headers: super::Headers,
+    /// Who asks, as the media server names its viewers (a playback session);
+    /// empty when unknown. It never decides what is served, only which
+    /// transcode runs [`Engine::release`] stops when that viewer leaves.
+    pub viewer: String,
     /// The request's own lifetime, not the work it starts.
     ///
     /// A transport fills this with a cancelable child
@@ -752,7 +756,7 @@ impl Engine {
                 }
             }
             Kind::HlsTs | Kind::HlsFmp4 => {
-                match self.transcode_segment_body(request.context(), route, asset, false) {
+                match self.transcode_segment_body(request, route, asset, false) {
                     Ok((body, ct, (start_ms, end_ms))) => {
                         let mut response = generated_response(request, body, ct);
                         response.start_ms = start_ms;
@@ -762,12 +766,10 @@ impl Engine {
                     Err(err) => error_response(&err),
                 }
             }
-            Kind::HlsInit => {
-                match self.transcode_segment_body(request.context(), route, asset, true) {
-                    Ok((body, ct, _)) => generated_response(request, body, ct),
-                    Err(err) => error_response(&err),
-                }
-            }
+            Kind::HlsInit => match self.transcode_segment_body(request, route, asset, true) {
+                Ok((body, ct, _)) => generated_response(request, body, ct),
+                Err(err) => error_response(&err),
+            },
             _ => error_response(&super::not_found(
                 "transcoding is not supported for this request",
             )),
