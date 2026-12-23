@@ -21,11 +21,11 @@ This skill checks N1 on the real code, not on a model:
 
 Property tests were chosen over a model checker because the negotiation is one pure function with no concurrency: no order of events can go wrong, only inputs. A TLA+ model would be a hand copy of that function. Kani cannot get through the `String`, `Vec` and closure-heavy code. A proptest and an exhaustive sweep run the code itself.
 
-**Sync commit:** `15439e4f`.
+**Sync commit:** `910b81d3`.
 
 ## When this skill applies
 
-Run `git diff --name-only 15439e4f..HEAD` and `git status --short`. If a file in the coverage record changed, follow this skill before you call the change done.
+Run `git diff --name-only 910b81d3..HEAD` and `git status --short`. If a file in the coverage record changed, follow this skill before you call the change done.
 
 ## Coverage record
 
@@ -111,7 +111,7 @@ Each patch in `scripts/mutants/` breaks one rule in `crates/playback/src/selecti
 
 ## Workflow when code changes
 
-1. **Compare the diff with the coverage record.** Use `git diff 15439e4f..HEAD` on the covered files.
+1. **Compare the diff with the coverage record.** Use `git diff 910b81d3..HEAD` on the covered files.
 2. **Keep `delivered` true to vod.** When vod's transcode output, its capability table or `pick_track` changes, change `delivered` or the `Engine` in the test so that they describe the new code. They call vod's functions wherever vod has one. Copy a constant only where vod writes it inline (the `aac -ac 2 -b:a 160k` audio), and name the place in a comment.
 3. **Keep the generators reaching the new input.** A rule that needs several rare inputs at once is reached only if the generator weights them: the AAC channel limit of an audio-only transcode was missed at 20,000 cases until `profile()` made AAC stereo limits common. Also: a new codec, limit, profile field, container, quality or transcode path gets a generator value, and a new codec name gets a row in `spellings` and in the sweep's lists if a client can list it.
 4. **Run `check.sh`, then `check.sh --mutants` if `selection/mod.rs` or `limits.rs` changed.** Read each failure with "Reading a failure" above.
