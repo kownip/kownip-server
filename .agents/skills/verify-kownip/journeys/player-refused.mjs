@@ -37,4 +37,12 @@ export default async function playerRefused({ page, app, expect, step, evidence,
   await alert.getByRole('button', { name: 'Retry' }).click()
   await expect(player).not.toHaveAttribute('data-opening', /.*/, { timeout: 60_000 })
   await expect(alert).toHaveCount(0)
+
+  step('ref-keys: the shortcuts work after Retry, without a click on the picture')
+  const paused = () => player.locator('video').evaluate((v) => v.paused)
+  expect(await paused()).toBe(false)
+  await page.keyboard.press('Space')
+  await expect.poll(paused).toBe(true)
+  await page.keyboard.press('Space')
+  await expect.poll(paused).toBe(false)
 }

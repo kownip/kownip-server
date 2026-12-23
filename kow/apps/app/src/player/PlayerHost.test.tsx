@@ -367,6 +367,31 @@ describe('PlayerHost', () => {
     })
   })
 
+  it('the keys work after the control that had the focus goes away (Retry), and only for the full player', async () => {
+    vi.mocked(requestPlayback).mockImplementationOnce(async () => { throw new ApiError(500, 'internal', 'x') })
+    await open('/watch/m1?title=Movie', null, null, ['/title/m9'])
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    retry.focus()
+    fireEvent.click(retry)
+    await advance(0)
+    expect(document.body).toHaveFocus() // the button is gone
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    expect(video().paused).toBe(false)
+    const press = (k: string) => fireEvent.keyDown(document.activeElement!, { key: k })
+    press(' ')
+    expect(video().paused).toBe(true)
+    expect(root()).toHaveFocus()
+    press(' ')
+    expect(video().paused).toBe(false) // once for each press
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+    press('i')
+    await advance(0)
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(video().paused).toBe(false) // the page's own key
+  })
+
   it('shows the room farewell in the player', async () => {
     try {
       await opened()

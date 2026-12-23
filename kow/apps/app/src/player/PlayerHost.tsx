@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import { ApiError, type ErrorDescription } from '@kow/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, goBack, useTopModal } from '@kow/shared'
+import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, goBack, topModal, useTopModal } from '@kow/shared'
 import { KeyList } from '../help/KeyList'
 import { PROFILE, QUALITIES, audioPickFor, fileOfPick, reportPlayback, requestPlayback, saveProgress, stopPlayback, saveSubtitle, saveItemAudio, type AudioPick, type Quality, type SavedPick, type SubtitlePick } from '../title/playback'
 import { audioChoices, heightClass, resolution, subtitleChoices, type AudioChoice } from '../title/specs'
@@ -534,7 +534,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   }
   const minimize = () => { if (document.fullscreenElement) void document.exitFullscreen(); controller.save(); onMinimize() }
 
-  const key = (e: KeyboardEvent) => {
+  const key = (e: Pick<globalThis.KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'repeat' | 'target' | 'preventDefault'>) => {
     if (helpOpen) {
       if (e.key === '?') { e.preventDefault(); setHelpOpen(false) }
       return
@@ -574,6 +574,20 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
     if (act) { e.preventDefault(); pictureTap.cancel(); act() }
     wake()
   }
+
+  // A control that has the focus and goes away (Retry, Skip Intro, a button that turns off) leaves the focus on the page's body,
+  // where the player hears no key. The full player is all there is on the page then: it takes the key, and the focus.
+  const lostKey = useEffectEvent((e: globalThis.KeyboardEvent) => {
+    if (e.target !== document.body || e.defaultPrevented || topModal()) return
+    root.current?.focus({ preventScroll: true })
+    key(e)
+  })
+  useEffect(() => {
+    if (!full) return
+    const listen = (e: globalThis.KeyboardEvent) => lostKey(e)
+    document.addEventListener('keydown', listen)
+    return () => document.removeEventListener('keydown', listen)
+  }, [full])
 
   // The stage is a part of a page, so it takes no shortcuts: a key on one of its controls only keeps the controls up.
   const onKeyDown = full ? key : stage ? wake : undefined
@@ -743,7 +757,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
               audioNumber={activeAudio}
               videoNote={videoNote}
               audioNote={audioNote}
-              onClose={() => { setDebugInfo(false); root.current?.focus({ preventScroll: true }) }} // the button goes away: keep the keys working
+              onClose={() => setDebugInfo(false)}
             />
           )}
 

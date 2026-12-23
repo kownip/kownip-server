@@ -8,6 +8,7 @@ where a retry can help. A stream that failed before its first picture ends when 
 - `ref-unknown` a link to a title that does not exist (or that the person may not see): one text for both, no Retry, no report.
 - `ref-leave` the browser's Back ends the player. No error box stays on the page.
 - `ref-offline` the server cannot be reached: Retry and Report problem show, and Retry starts the film.
+- `ref-keys` Space pauses and plays after Retry, without a click on the picture first.
 
 ## How to get to it (user POV)
 
