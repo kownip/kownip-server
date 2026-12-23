@@ -1373,6 +1373,45 @@ describe('a file whose source is not available', () => {
   })
 })
 
+describe('where an address starts', () => {
+  const startOf = async (path: string) => {
+    answerWith({ resume_position_ms: 240_000 })
+    await open(path)
+    fake(video()).duration = 600
+    await fire(video(), 'loadedmetadata')
+    return video().currentTime
+  }
+  afterEach(() => window.history.replaceState(null, '', '/'))
+
+  it('with no position in it (a link), at the saved place', async () => {
+    expect(await startOf('/watch/m1')).toBe(240)
+  })
+
+  it('from the beginning when it asks for that', async () => {
+    expect(await startOf('/watch/m1?t=0&title=Movie')).toBe(0)
+  })
+
+  it('keeps the place of the stream, for a reload', async () => {
+    window.history.replaceState({ idx: 3 }, '', '#/watch/m1?t=0&title=Movie')
+    await open('/watch/m1?t=0&title=Movie')
+    setTime(video(), 75)
+    await fire(video(), 'pause')
+    expect(window.location.hash).toBe('#/watch/m1?t=75000&title=Movie')
+    expect(window.history.state).toEqual({ idx: 3 })
+    setTime(video(), 600) // the end: a reload starts again
+    await fire(video(), 'pause')
+    expect(window.location.hash).toBe('#/watch/m1?t=0&title=Movie')
+  })
+
+  it('leaves the address of another page alone (the corner player)', async () => {
+    window.history.replaceState(null, '', '#/library/l1?t=1')
+    await open()
+    setTime(video(), 75)
+    await fire(video(), 'pause')
+    expect(window.location.hash).toBe('#/library/l1?t=1')
+  })
+})
+
 describe('a title that some members cannot open', () => {
   const asks = (phase: 'idle' | 'paused' = 'idle') => {
     const party = makeWatchParty({

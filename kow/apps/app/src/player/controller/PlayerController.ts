@@ -103,8 +103,8 @@ export interface Timeline {
 }
 
 export interface PlayerOptions {
-  /** Where the stream starts, in ms. */
-  startMs: number
+  /** Where the stream starts, in ms. Left out: at the place that moss has saved for the viewer. */
+  startMs?: number
   /** Asks moss for a stream. `room`: the Watch Party room that plays the title. */
   fetch(choice: Choice & { room?: string }): Promise<Answer>
   /** What the title is, for the words of a failure. */
@@ -155,6 +155,7 @@ export class PlayerController implements EventListenerObject {
   private watched = 0 // seconds played in all
   private untouched = false // a room moved the element, and the viewer has not watched or sought yet: their saved place stays
   private lastTime: number | undefined
+  private savedMs = 0 // the saved place, from the first answer
   private begun = false // the saved choices are in: streams may be asked for
   private applied: Choice | null = null // what the loaded stream was asked for
   private stopRequest: AbortController | null = null
@@ -234,7 +235,7 @@ export class PlayerController implements EventListenerObject {
       pocket) can play on, so `visibilitychange` does not do this. */
   private leavePage(): void {
     this.save()
-    if (this.el && this.src) this.parked ??= this.handoff ?? { at: this.placed ? this.el.currentTime : this.options.startMs / 1000, play: !this.el.paused }
+    if (this.el && this.src) this.parked ??= this.handoff ?? { at: this.placed ? this.el.currentTime : this.startAt(), play: !this.el.paused }
     this.stopRequest?.abort()
     this.endSession(this.session)
     this.session = undefined
@@ -277,7 +278,7 @@ export class PlayerController implements EventListenerObject {
         this.findSegment()
         const h = this.handoff
         this.handoff = null
-        const at = h ? h.at : this.options.startMs / 1000
+        const at = h ? h.at : this.startAt()
         if (at > 0) this.seek(at, 'auto')
         if (h?.play) void this.play('auto').catch(() => {})
         break
@@ -361,6 +362,9 @@ export class PlayerController implements EventListenerObject {
   }
 
   /** Asks moss for the stream of the choice, unless the loaded one has it. A new request ends the one before. */
+  /** Where the stream starts, in seconds. */
+  private startAt(): number { return (this.options.startMs ?? this.savedMs) / 1000 }
+
   private request(): void {
     const was = this.applied
     const c = this.state.choice
@@ -384,6 +388,7 @@ export class PlayerController implements EventListenerObject {
 
   private answer(res: Answer, asked: Choice, was: Choice | null): void {
     this.set({ preparing: false })
+    if (!was && !this.sync) this.savedMs = res.resume_position_ms ?? 0 // a room has its own place
     let c = asked
     // A first stream at a saved preset that comes back as the file itself: the server has transcoding off. Show Original.
     if (!was && !this.state.noOriginal && c.quality !== 'original' && res.mode === 'remux') {
