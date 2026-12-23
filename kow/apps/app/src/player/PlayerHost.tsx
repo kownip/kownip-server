@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import type { ErrorDescription } from '@kow/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, useTopModal } from '@kow/shared'
+import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, goBack, useTopModal } from '@kow/shared'
 import { KeyList } from '../help/KeyList'
 import { PROFILE, QUALITIES, audioPickFor, fileOfPick, reportPlayback, requestPlayback, saveProgress, stopPlayback, saveSubtitle, saveItemAudio, type AudioPick, type Quality, type SavedPick, type SubtitlePick } from '../title/playback'
 import { audioChoices, heightClass, resolution, subtitleChoices, type AudioChoice } from '../title/specs'
@@ -952,7 +952,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const leave = () => { if (history.length > 1) void navigate(-1); else void navigate(returnTo.current, { replace: true }) }
+  const leave = () => void goBack(navigate, returnTo.current)
   // The room's title belongs to the room: closing its player page goes to the Watch Party page (in place of the player's history
   // entry, or back to it when the player was opened from there), not to the page it was opened from.
   const roomItem = watchParty?.room ? (watchParty.room.item_id === null ? null : String(watchParty.room.item_id)) : undefined

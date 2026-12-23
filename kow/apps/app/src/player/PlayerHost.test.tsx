@@ -340,7 +340,7 @@ describe('PlayerHost', () => {
 
   it('Esc asks before it closes the player: focus starts on Close, the arrows reach Cancel, Esc cancels', async () => {
     await opened('/watch/m1?title=Movie', null, ['/title/m1'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     key('Escape')
     const dialog = () => screen.queryByRole('alertdialog', { name: 'Close the player?' })
     expect(dialog()).toBeInTheDocument()
@@ -1393,7 +1393,7 @@ describe('previous and next episode controls', () => {
       expect(send).toHaveBeenCalledWith({ t: 'here', auto: true }) // nobody asked: another device that watches keeps the place
       expect(send).not.toHaveBeenCalledWith({ t: 'away' })
       // Closing as host must clear the room item instead of leaving a ghost title.
-      vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
       fireEvent.click(screen.getByRole('button', { name: 'Back' }))
       await advance(10)
       expect(send).toHaveBeenCalledWith({ t: 'clear_item' })
@@ -1414,7 +1414,7 @@ describe('previous and next episode controls', () => {
       })
       await opened('/watch/e2?title=Middle', hostRoom, ['/watch-party'])
       const el = video()
-      vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
       if (how === 'Back') fireEvent.click(screen.getByRole('button', { name: 'Back' }))
       else fireEvent.keyDown(root(), { key: 'Escape' })
       await advance(10)
@@ -1431,21 +1431,31 @@ describe('previous and next episode controls', () => {
   it("closing the room's title goes to the Watch Party page, not to the page it was opened from; another title goes back", async () => {
     const room = () => makeWatchParty({ room: makeRoom({ item_id: 'm1', host: 'u1' }), memberId: 'u2:d2', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })] })
     await opened('/watch/m1?title=Movie', room(), ['/title/m9'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await advance(0)
     expect(screen.getByTestId('where').textContent).toBe('/watch-party')
     cleanup()
     await opened('/watch/m2?title=Other', room(), ['/title/m9'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await advance(0)
     expect(screen.getByTestId('where').textContent).toBe('/title/m9')
   })
 
+  it.each([['Minimise to a small window', 'mini'], ['Back', null]])('%s on a player opened by a link stays in the app: the page before it belongs to another site', async (name, mode) => {
+    await opened('/watch/m1?title=Movie', null, ['/title/another-site'])
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(5)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 0 }) // the router's first entry
+    fireEvent.click(screen.getByRole('button', { name }))
+    await advance(0)
+    expect(screen.getByTestId('where').textContent).toBe('/')
+    expect(document.querySelector('.pl')?.getAttribute('data-mode') ?? null).toBe(mode)
+  })
+
   it('exits stacked /watch/* history entries in a single stop', async () => {
     await opened('/watch/m1?title=Movie', null, ['/', '/watch/m1?title=Movie', '/watch/m1?title=Movie'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(4)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 3 })
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await advance(0)
     expect(screen.getByTestId('where')).toHaveTextContent('/')
@@ -1505,7 +1515,7 @@ describe('the corner card over a dialog', () => {
 
   it.each([['the browser Back', 'Browser back'], ['Minimise', 'Minimise to a small window']])('after %s onto a sheet, the controls are inside the sheet and work, and the video stays where it is', async (_, leave) => {
     await playing()
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     const el = video(), parent = el.parentElement
     await press('Open sheet') // the page under the player draws its sheet again as the player leaves it
     await press(leave)
