@@ -14,12 +14,14 @@ and the menu showed a 4K file as "1080p".
 - `pq-1080` a 1080p episode: `1080p` (checked), `720p`, `480p`. No second 1080p.
 - `pgs-menu` the Subtitles tab: no label has brackets, no Matroska PGS row says "burned in", and the English PGS track is
   the row `English` with the tag `PGS`, not picked yet.
-- `pgs-pick` the pick sends `subtitle_track: 6` and no `burn_subtitle`; moss answers `subtitle.format: pgs` with a
-  `sub-t6.sup` URL; kow fetches that document (200) and it parses as PGS display sets.
+- `pgs-pick` the pick sends `subtitle_track: 6` and no `burn_subtitle`; moss answers `subtitle.format: pgs` with
+  `segments` (`seg-{index}-t6.sup`); kow fetches the ones near the playhead, and together they parse as PGS display sets.
 - `pgs-draw` a `canvas.pl-pgs` is the next sibling of the video (so the controls are over it), and while a subtitle is
   due (a span from the `.sup`) the canvas has pixels.
 - `pgs-sync` in a gap from the `.sup`, the canvas is empty.
-- Not in the journey yet: the burn-in fallback when libpgs fails (unit test only), PGS in an MP4 (burned in), the mini
+- `pgs-back` a seek back to the first subtitle draws it again.
+- `pgs-quality` after a change to 720p (a new stream, so new segments) the subtitle and the gap are right again.
+- Not in the journey yet: a track that cannot be shown (unit test only: a 4K video asks before moss converts it, any other is burned in), PGS in an MP4 (burned in), the mini
   player, phone width, WebKit, and AirPlay or Safari's own fullscreen (no PGS there: it is not in the stream).
 
 ## How to get to it (user POV)

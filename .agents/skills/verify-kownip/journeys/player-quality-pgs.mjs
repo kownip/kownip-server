@@ -95,10 +95,10 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   const pgsRows = subs.filter(([label, tag]) => label === 'English' && tag === 'PGS')
   expect(pgsRows, 'one English PGS row, not picked yet').toEqual([['English', 'PGS', false]])
 
-  step('pgs-pick: the pick asks moss for the track itself; moss answers with the raw .sup document')
+  step('pgs-pick: the pick asks moss for the track itself; moss answers with its segments')
   const pickReq = page.waitForRequest((r) => PLAYBACK.test(r.url()) && r.method() === 'POST')
   const pickRes = page.waitForResponse((r) => PLAYBACK.test(r.url()) && r.request().method() === 'POST')
-  const supRes = page.waitForResponse((r) => /\/sub-t\d+\.sup(\?|$)/.test(r.url()), { timeout: 60_000 })
+  const supRes = page.waitForResponse((r) => /\/seg-\d+-t\d+\.sup(\?|$)/.test(r.url()), { timeout: 60_000 })
   await page.getByRole('tabpanel', { name: 'Subtitles' }).getByRole('menuitemradio')
     .filter({ has: page.locator('.pm-opt-badge', { hasText: /^PGS$/ }) })
     .filter({ has: page.locator('.pm-opt-label', { hasText: /^English$/ }) }).click()
@@ -109,13 +109,12 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   expect(body.subtitle_track, 'asked as a track').toBe(PGS_TRACK)
   expect(body.burn_subtitle, 'not burned in').toBeUndefined()
   expect(answer.subtitle?.format).toBe('pgs')
-  expect(answer.subtitle?.url).toMatch(new RegExp(`/sub-t${PGS_TRACK}\\.sup$`))
+  expect(answer.subtitle?.segments?.segment_url).toMatch(new RegExp(`/seg-\\{index\\}-t${PGS_TRACK}\\.sup$`))
   expect(answer.transcode_reason, 'no transcode for the subtitles').not.toBe('burn_subtitle')
-  const sup = await supRes
-  expect(sup.status()).toBe(200)
-  const doc = await sup.body()
-  const sets = displaySets(doc)
-  saveJson('pgs-pick.sup', { bytes: doc.length, displaySets: sets })
+  const first = await supRes
+  expect(first.status()).toBe(200)
+  const { sets, bytes } = await wholeTrack(page, first.url(), answer.subtitle.segments)
+  saveJson('pgs-pick.sup', { bytes, displaySets: sets })
   expect(sets.length, 'the .sup holds display sets').toBeGreaterThan(10)
 
   step('pgs-draw: the canvas sits right after the video, and a subtitle shows while one is due')
@@ -139,7 +138,42 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   await expect.poll(() => inked(canvas), { timeout: 15_000, message: 'no pixels in a gap' }).toBe(0)
   await page.mouse.move(5, 5)
   await evidence(page, 'pgs-sync')
+
+  step('pgs-back: a seek back shows the first subtitle again')
+  await seekTo(page, player, video, (shown.from + shown.to) / 2)
+  await expect.poll(() => inked(canvas), { timeout: 15_000, message: 'pixels again after the seek back' }).toBeGreaterThan(200)
+
+  step('pgs-quality: after a quality change the subtitle is still drawn, in time')
+  await openTab('Video quality')
+  await page.getByRole('tabpanel', { name: 'Video quality' }).getByRole('menuitemradio').filter({ hasText: '720p' }).click()
+  await expect.poll(() => video.evaluate((v) => v.videoHeight), { timeout: 60_000, message: 'the 720p picture' }).toBe(720)
+  await seekTo(page, player, video, (shown.from + shown.to) / 2)
+  await expect.poll(() => inked(canvas), { timeout: 20_000, message: 'pixels in the new stream' }).toBeGreaterThan(200)
+  await page.mouse.move(5, 5)
+  await evidence(page, 'pgs-quality')
+  await seekTo(page, player, video, (blank.from + blank.to) / 2)
+  await expect.poll(() => inked(canvas), { timeout: 15_000, message: 'no pixels in a gap of the new stream' }).toBe(0)
   await closePlayer()
+}
+
+/** Every display set of the track, from all its segments: `url` is one of them, as the player asked for it. */
+async function wholeTrack(page, url, segments) {
+  const base = url.slice(0, url.lastIndexOf('/') + 1)
+  const name = (path) => path.slice(path.lastIndexOf('/') + 1)
+  const load = async (file) => Buffer.from(await page.evaluate(async (u) => {
+    const res = await fetch(u)
+    if (!res.ok) throw new Error(`${u}: HTTP ${res.status}`)
+    return Array.from(new Uint8Array(await res.arrayBuffer()))
+  }, base + file))
+  const playlist = String(await load(name(segments.playlist_url)))
+  const sets = []
+  let bytes = 0
+  for (const [, index] of playlist.matchAll(/^(?:.*\/)?seg-(\d+)/gm)) {
+    const body = await load(name(segments.segment_url).replace('{index}', index))
+    bytes += body.length
+    sets.push(...displaySets(body))
+  }
+  return { sets, bytes }
 }
 
 /** The presentation time (seconds) and the object count of each display set in a .sup document. */

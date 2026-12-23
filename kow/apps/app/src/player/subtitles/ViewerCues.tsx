@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState, type CSSProperties, type RefObject } from 'react'
 import { SubtitleCue, type SubtitleStyle } from '@kow/shared'
 import { activeAt, addCues, NO_CUES, type AssCue, type AssTrack } from './ass'
-import { startFeed, type SubtitleSegments } from './feed'
+import { asText, startFeed, type SubtitleSegments } from './feed'
 
 /** Turns a track's segments into cues. One reader serves one feed: it remembers the cues it has seen, because a cue can come
     twice (a lookback segment fetched again). */
@@ -32,6 +32,7 @@ export function useFeedTrack(
       video: el,
       segments,
       signal: abort.signal,
+      read: asText,
       onHeader: read.header,
       onSegment: (text) => {
         const { fresh, total } = read.read(text)
