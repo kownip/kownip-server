@@ -121,7 +121,7 @@ export function HistoryPanel() {
       id: 'result',
       header: 'Result',
       defaultWidth: 220,
-      minWidth: 140,
+      minWidth: 160, // the result and a short message, such as "12 files"
       cellClassName: 'dl-result',
       label: false,
       render: (g) => (
