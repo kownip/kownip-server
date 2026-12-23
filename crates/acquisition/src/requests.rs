@@ -3200,8 +3200,9 @@ impl Requests {
         options.new_seasons_default = None;
         options.listed_seasons = Vec::new();
         if !movie {
+            // A caller that never read the options has no stored guide yet.
             let mut listed: Vec<u32> = self
-                .stored_seasons(&new.metadata_id, Some(&library_id))
+                .known_seasons(&new.metadata_id, Some(&library_id))
                 .await?
                 .iter()
                 .map(|s| s.number)

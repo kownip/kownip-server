@@ -968,3 +968,12 @@ test('requestStateText: a series request adds its episode count; a partly found 
   expect(requestStateText(created('grabbed') as unknown as TitleRequest, now)).toBe('Found a release; downloading.')
   expect(requestStateText(r({ state: 'grabbed', episodes_total: 1, episodes_covered: 0 }), now)).toBe('Found a release; downloading.')
 })
+
+test('search page: an emoji in the address says nothing was found, without a search or an error', async () => {
+  server({})
+  mount(<SearchPage />, `/search?${new URLSearchParams({ q: '🎬' })}`)
+  expect(await screen.findByText('No library has a match.')).toBeInTheDocument()
+  expect(screen.queryByText(/Couldn't search/)).toBeNull()
+  expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('maxLength', '200')
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/search'))).toEqual([])
+})

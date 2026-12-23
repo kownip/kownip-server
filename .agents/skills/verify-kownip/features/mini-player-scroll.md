@@ -10,6 +10,7 @@ the page and a mouse drag moves the card in all directions. A tap or a click on 
   (`[data-mode="mini"]`).
 - `mps-phone-scroll` a swipe up on the card scrolls the page, and the card stays.
 - `mps-phone-drag` a finger that goes sideways, then up, moves the card. The page does not scroll.
+- `mps-phone-size` the drag keeps the size: 340px, or the window's width less 32px (320, 390 and 430px, upright and turned).
 - `mps-phone-tap` a tap on the picture opens the player.
 - `mps-desktop-wheel` the wheel over the card scrolls the page, and the card stays.
 - `mps-desktop-drag` a mouse drag straight up moves the card. The player does not open.
@@ -42,6 +43,6 @@ node --no-warnings $V drive mini-player-scroll --phone
 ## Gotchas
 
 - With `touch-action: none` on the card, `mps-phone-scroll` fails: the page does not scroll (2026-12-23).
-- On a phone, `Minimise` from a player that was opened from a title sheet goes back to the sheet, which covers the card
-  (player-seek.md, Gotchas). This journey starts at the Home title.
+- On a phone, `Minimise` from a player that was opened from a title sheet goes back to the sheet, with the card over it
+  (mini-player-sheet.md). This journey starts at the Home title.
 - A browser check does not show what a real iPhone or a pen does.

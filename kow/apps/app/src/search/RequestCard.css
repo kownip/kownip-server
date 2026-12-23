@@ -137,7 +137,8 @@ p.rqc-season { padding-left: 26px; } /* in line with the names that have a chevr
   .rqc-title { font-size: var(--fs-lg); }
   .rqc-line { font-size: var(--fs-sm); }
   .rqc-acts-row .td-hero-acts { display: grid; grid-template-columns: 1fr 1fr; }
-  .rqc-acts-row .td-hero-acts > .btn.hero-btn { width: auto; min-width: 0; padding: 0 12px; }
+  /* A long label, such as "Cancel request for Season 1", takes two lines in its half. */
+  .rqc-acts-row .td-hero-acts > .btn.hero-btn { width: auto; min-width: 0; height: auto; min-height: var(--hero-btn-h); padding: 4px 12px; line-height: 1.25; white-space: normal; text-align: center; }
   .rqc-crew { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rqc-season-in img { grid-row: 1; }
   .rqc-season-in:has(> img) > dl { grid-column: 1 / -1; } /* the facts take the full width under the poster */

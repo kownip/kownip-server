@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode, type Ref } from 'react'
-import { WatchedIcon, DotsIcon, Drawer, PlayIcon, RefreshIcon, SearchIcon, SkeletonBar, SubtitlesIcon, type MenuEntry } from '@kow/shared'
+import { WatchedIcon, DotsIcon, Drawer, OpenPlayerIcon, PlayIcon, RefreshIcon, SearchIcon, SkeletonBar, SubtitlesIcon, type MenuEntry } from '@kow/shared'
 import { sheetStillSrc, thumbSrc } from '../titleImages'
+import { useOpenItem } from '../../player/context'
 import { ActionRow, LabelledAction, LabelledMenu, PlayLeft, PlayRow } from '../LabelledActions'
 import { ReportProblemDialog } from '../ReportProblemDialog'
 import { isPartial, resumeAt, type Progress } from '../playback'
@@ -157,7 +158,8 @@ function SheetActions({ ep, progress, title, eyebrow, play, onClose, rememberRet
   const download = useDownload()
   const toggleWatched = useWatchedToggle()
   const { choices, subtitle, selectSubtitle } = useEpisodeSubtitle(ep, true)
-  const partial = isPartial(progress)
+  const inPlayer = useOpenItem() === ep.id // open in the player already: Play would not start it again
+  const partial = isPartial(progress) && !inPlayer
   const watched = !!progress?.watched
   const start = (at: number) => { onClose(); play(ep.id, at, title, eyebrow, rememberReturn) }
   const [reporting, setReporting] = useState(false)
@@ -178,7 +180,7 @@ function SheetActions({ ep, progress, title, eyebrow, play, onClose, rememberRet
     <>
       <PlayRow>
         <button type="button" className="btn primary td-sheet-play" data-autofocus onClick={() => start(resumeAt(progress ?? null))}>
-          <PlayIcon filled />{partial ? <><span className="td-play-label">Resume</span>{' '}<PlayLeft share={share(progress)} left={left(progress)} /></> : 'Play'}
+          {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}{inPlayer ? 'Open player' : partial && progress ? <><span className="td-play-label">Resume</span>{' '}<PlayLeft share={share(progress)} left={left(progress)} /></> : 'Play'}
         </button>
       </PlayRow>
       <ActionRow label="Episode actions">

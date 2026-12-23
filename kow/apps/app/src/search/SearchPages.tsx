@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import {
   ApiError, Drawer, ErrorPanel, SlidersIcon, describeError, Panel, PosterGrid, SearchIcon, ViewSwitch, getConfig,
   imageWidthFor, posterSrc, titleMetadataQuery, rememberSearch, searchHitPath, useAcquisition, useServerInfo, useStored,
-  type SearchHit, type SearchKind,
+  SEARCH_MAX, searchText, goBack, type SearchHit, type SearchKind,
 } from '@kow/shared'
 import { useLibraries } from '../home/useHomeRows'
 import { AppShell } from '../AppShell'
@@ -92,12 +92,15 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const libraries = useLibraries()
-  const q = params.get('q')?.trim() ?? ''
+  const q = searchText(params.get('q') ?? '')
   const kinds = (params.get('kind') ?? '').split(',').filter(Boolean)
   const libraryId = params.get('library') ?? ''
   const acquisition = useAcquisition()
   const year = (acquisition && Number(params.get('year'))) || undefined
   const [draft, setDraft] = useState(q)
+  const [seen, setSeen] = useState(q)
+  // A query set from somewhere else (a link, back and forward) replaces the draft.
+  if (seen !== q) { setSeen(q); setDraft(q) }
   // Open at the start when a filter is set, but not on a phone, where Advanced is a sheet the gear opens.
   const [advanced, setAdvanced] = useState(() => (kinds.length > 0 || !!libraryId || !!year) && !window.matchMedia?.(PHONE_QUERY).matches)
   const [storedView, setView] = useStored(SEARCH_VIEW)
@@ -186,7 +189,7 @@ export function SearchPage() {
     <Frame title="Search">
       <div className="sr-bar sr-wide">
         <form className="sr-form" role="search" onSubmit={submit}>
-          <label className="sr-field"><SearchIcon /><input type="search" aria-label="Search" placeholder="Title, library or setting" value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
+          <label className="sr-field"><SearchIcon /><input type="search" aria-label="Search" maxLength={SEARCH_MAX} placeholder="Title, library or setting" value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
           <button type="submit" className="btn primary">Search</button>
           {!phone && <button type="button" className="btn" aria-expanded={advanced} aria-controls="sr-advanced" onClick={() => setAdvanced((v) => !v)}>Advanced</button>}
         </form>
@@ -237,7 +240,7 @@ export function DiscoverPage() {
   if (server.data?.acquisition === false) return <Navigate to="/" replace />
   const t = res.data
   // Back to the page that led here, when it is one of the app's.
-  const close = () => void ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/search', { replace: true }))
+  const close = () => void goBack(navigate, '/search')
   if (t ? t.kind !== 'movie' && t.kind !== 'series' : res.isError) return <Frame title="Title"><p className="sr-error" role="alert">This title could not be found.</p></Frame>
   return (
     <>

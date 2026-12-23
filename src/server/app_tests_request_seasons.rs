@@ -293,11 +293,7 @@ async fn ask_announced(extra: serde_json::Value) -> (Env, Server, String, String
         .call(Method::GET, "/api/v1/search/online?q=long+show", None)
         .await;
     let show = found["items"][0]["id"].as_str().expect("a hit").to_string();
-    // The dialog reads the options first, which stores the guide.
-    let options = format!("/api/v1/requests/options?metadata_id={show}");
-    let (status, body, _) = env.call(Method::GET, &options, None).await;
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(body["defaults"]["monitor_new_seasons"], json!(null));
+    // No options read before: the request itself learns the guide.
     let mut ask = json!({"metadata_id": show, "library_id": library});
     for (key, value) in extra.as_object().expect("an object") {
         ask[key] = value.clone();
@@ -305,6 +301,10 @@ async fn ask_announced(extra: serde_json::Value) -> (Env, Server, String, String
     let (status, body, _) = env.call(Method::POST, "/api/v1/requests", Some(ask)).await;
     assert_eq!(status, 201, "{body}");
     let series = str_at(&body, &["title_id"]).to_string();
+    let options = format!("/api/v1/requests/options?metadata_id={show}");
+    let (status, body, _) = env.call(Method::GET, &options, None).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["defaults"]["monitor_new_seasons"], json!(null));
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while flags(&env, &series).await.get(&4).map_or(0, |s| s.1.len()) == 0 {
         assert!(std::time::Instant::now() < deadline, "no guide rows");
