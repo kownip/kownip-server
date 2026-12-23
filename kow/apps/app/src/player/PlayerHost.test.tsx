@@ -1306,7 +1306,7 @@ describe('a file that moss is still preparing', () => {
     await run(5000)
     expect(requestPlayback).toHaveBeenCalledTimes(2)
     expect(vi.mocked(requestPlayback).mock.calls[1]).toEqual(vi.mocked(requestPlayback).mock.calls[0])
-    expect(attachPlayback).toHaveBeenCalledWith(video(), '/stream/a.m3u8', expect.any(Function))
+    expect(attachPlayback).toHaveBeenCalledWith(video(), '/stream/a.m3u8', 0, expect.any(Function))
     expect(screen.queryByText('Preparing this file for its first play…')).toBeNull()
   })
 
