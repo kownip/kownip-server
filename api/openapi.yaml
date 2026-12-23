@@ -3370,6 +3370,13 @@ paths:
         record was made or widened, 200 when an open one already covered
         everything asked.
 
+        A user who is not an administrator is never given another user's
+        record, also when their request widened it or is covered by it. The
+        answer holds their own records only. When none of the answering
+        records is theirs, it is 409 `request_exists` with no details: it is
+        asked for already, and `others` of `listRequests` says so from then
+        on.
+
         The POST only checks the body, stores the records and, for a request
         approved at once, adds the title to the library: it makes no
         provider call and no indexer search. `title_id` is then the
@@ -3498,7 +3505,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: The `folder` is taken (`folder_taken`), or the film already has an open request in the library (`request_exists`, `error.details.request_id`).
+          description: The `folder` is taken (`folder_taken`), or it is already requested in that library (`request_exists`; `error.details.request_id` only when the request is the caller's own, or for an administrator).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -8542,6 +8549,10 @@ paths:
         - `request` (administrators, and the user who made it): a request was
           made, or changed state, scope, options or search (`listRequests`,
           `getRequest`).
+        - `asked` (every user who may see that library, and administrators):
+          a request came, went, or covers other seasons (`others` of
+          `listRequests`). The id is the library; the event says nothing of
+          who asked or which request.
         - `preference` (the signed-in user only, not administrators): the user
           saved or cleared a preference, from any device. The id is the key
           (`getPreference`); refetch it.
@@ -13880,8 +13891,8 @@ components:
             t: { type: string, enum: [change] }
             kind:
               type: string
-              enum: [job, grab, request, preference, calendar, library]
-              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) reaches every user who may see that library."
+              enum: [job, grab, request, preference, calendar, library, asked]
+              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library."
             ids:
               type: array
               minItems: 1
@@ -14495,7 +14506,7 @@ components:
         - `provider_label_taken` (409): Another sign-in provider has the label.
         - `public_url_required` (409): Outside sign-in needs KOWNIP_SERVER_PUBLIC_URL: the provider sends people back to it.
         - `reauthentication_required` (409): The app asked the user to sign in again; sign in and retry.
-        - `request_exists` (409): The film already has an open request in that library; `details.request_id` names it.
+        - `request_exists` (409): It is already requested in that library. `details.request_id` names the request when it is the caller's own, or for an administrator.
         - `request_state` (409): The request is not in a state that allows this.
         - `sign_in_lockout` (409): After the change of the sign-in settings the caller, or every administrator, could not sign in. `details.fix` says what to do first and `details.key` names the setting.
         - `signin_provider_off` (409): The sign-in provider is turned off.
