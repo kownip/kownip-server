@@ -155,7 +155,7 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
           {collections.length > 0 && <SheetChoices label="Collection" items={collectionItems} />}
         </Drawer>
       )}
-      {query.isError ? <ErrorPanel error={query.error} title="Couldn't load this library's titles" onRetry={() => void query.refetch()} />
+      {query.isLoadingError ? <ErrorPanel error={query.error} title="Couldn't load this library's titles" onRetry={() => void query.refetch()} />
         : query.isPending || (stale && loaded.length === 0) ? <Surface className="lp-skeleton" aria-hidden="true">{[70, 55, 62, 48].map((w) => <SkeletonBar key={w} width={`${w}%`} />)}</Surface>
         : loaded.length === 0 ? <p className="lp-note">No titles match.</p>
         : (

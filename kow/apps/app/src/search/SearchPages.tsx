@@ -211,7 +211,8 @@ export function SearchPage() {
           {inLibrary.length === 0 ? <p className="sr-hint">No library has a match.</p> : titles(inLibrary, 'In your library')}
         </Panel>
       )}
-      {q && (online || notInLibrary.length > 0) && (
+      {/* Where the catalog could not be asked either, its error above says it once. */}
+      {q && (online || notInLibrary.length > 0) && !(owned.isLoadingError && online?.isError) && (
         <Panel className="sr-wide" title="Not in your library">
           {online?.isFetching && <p className="sr-hint" aria-live="polite">Searching online…</p>}
           {online?.isError && <p className="sr-error" role="alert">{onlineProblem(online.error)}</p>}
@@ -238,7 +239,8 @@ export function DiscoverPage() {
   const t = res.data
   // Back to the page that led here, when it is one of the app's.
   const close = () => void ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/search', { replace: true }))
-  if (t ? t.kind !== 'movie' && t.kind !== 'series' : res.isError) return <Frame title="Title"><p className="sr-error" role="alert">This title could not be found.</p></Frame>
+  if (t ? t.kind !== 'movie' && t.kind !== 'series' : res.isError && res.error instanceof ApiError && res.error.status === 404) return <Frame title="Title"><p className="sr-error" role="alert">This title could not be found.</p></Frame>
+  if (!t && res.isError) return <Frame title="Title"><ErrorPanel error={res.error} title="Couldn't load this title" onRetry={() => void res.refetch()} /></Frame>
   return (
     <>
       <SearchPage />
