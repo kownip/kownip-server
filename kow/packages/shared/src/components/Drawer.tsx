@@ -307,9 +307,14 @@ function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, 
     const down = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.drawer-grab, .drawer-head, [data-drawer-grab]') || e.target.closest('button')) return
       begin(e.clientY, e.target, e.timeStamp)
-      el.setPointerCapture?.(e.pointerId)
     }
-    const pmove = (e: PointerEvent) => { if (e.pointerType === 'mouse') move(e.clientY, e.timeStamp) }
+    const pmove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      // The button was let go outside the sheet before this was a drag.
+      if (!(e.buttons & 1)) return end(last.y, e.timeStamp, true)
+      // Only a drag holds the pointer, never a press: a captured pointer sends its click to the sheet, not to the link under it.
+      if (move(e.clientY, e.timeStamp) && !el.hasPointerCapture?.(e.pointerId)) el.setPointerCapture?.(e.pointerId)
+    }
     const up = (e: PointerEvent) => { if (e.pointerType === 'mouse') end(e.clientY, e.timeStamp, e.type === 'pointercancel') }
     el.addEventListener('touchstart', touchStart, { passive: true })
     el.addEventListener('touchmove', touchMove, { passive: false })
