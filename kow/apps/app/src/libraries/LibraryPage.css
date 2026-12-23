@@ -22,7 +22,7 @@
 @media (hover: none) { .lp-card-more { display: none; } }
 .lp-card { position: relative; display: grid; gap: 8px; align-content: start; color: var(--text); text-decoration: none; min-width: 0; border-radius: var(--radius-item); }
 .lp-card:focus-visible:where([data-input-mode="keyboard"] *) { z-index: 1; outline: 2px solid var(--text); --focus-ring-rest: 6px; --focus-ring-start: 14px; }
-.lp-art { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; background: linear-gradient(160deg, hsl(var(--h) 38% 30%), hsl(calc(var(--h) + 40) 40% 14%)); }
+.lp-art { container-type: inline-size; position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; background: linear-gradient(160deg, hsl(var(--h) 38% 30%), hsl(calc(var(--h) + 40) 40% 14%)); }
 .lp-art, .lp-card-more { transition: transform var(--dur-base) var(--ease-soft); }
 :root[data-sheen] .lp-card .lp-art[data-material="tile"]::after { --sheen-light: var(--sheen-rim-poster); }
 :root[data-input-mode="keyboard"] .lp-card .lp-art[data-material="tile"]::after { opacity: 0; }
@@ -30,9 +30,20 @@
 .lp-card:active .lp-art, .lp-item:has(.lp-card:active) .lp-card-more { transform: scale(0.97); transition-duration: var(--dur-fast); }
 .lp-card:not(:active) .lp-art, .lp-item:not(:has(.lp-card:active)) .lp-card-more { transition-timing-function: var(--ease-elastic); }
 html[data-reduced-motion] .lp-item :is(.lp-art, .lp-card-more) { transform: none !important; }
-.lp-ph { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 16px; text-align: center; text-wrap: balance; }
-.lp-ph b { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; text-shadow: 0 1px 8px var(--scrim); }
+.lp-ph { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-content: center; justify-items: center; gap: 6px; padding: 16px; text-align: center; text-wrap: balance; }
+.lp-ph b { display: -webkit-box; max-width: 100%; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; text-shadow: 0 1px 8px var(--scrim); }
 .lp-ph small { color: var(--meta); font-size: var(--fs-sm); }
+/* The Requested badge sits in the bottom left corner: the name and the year stay above it. */
+.lp-art:has(> .poster-flag) .lp-ph { padding-bottom: 36px; }
+/* A small card (a phone's three columns): smaller text and less padding, so that a long word fits on a line. */
+@container (width < 140px) {
+  .lp-ph { gap: 4px; padding-inline: 6px; }
+  .lp-ph b { -webkit-line-clamp: 3; font-size: var(--fs-sm); }
+  .lp-ph small { font-size: var(--fs-xs); }
+}
+@container (width < 100px) {
+  .lp-ph b { font-size: var(--fs-xs); }
+}
 .lp-cap { display: grid; gap: 1px; min-width: 0; }
 .lp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .lp-year { color: var(--muted); font-size: var(--fs-xs); }

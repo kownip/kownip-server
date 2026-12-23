@@ -333,7 +333,7 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
 .hm-art .hm-ph b { position: static; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; text-shadow: none; }
 .hm-card--wide .hm-ph b { -webkit-line-clamp: 2; line-clamp: 2; }
 .hm-ph small { color: var(--meta); font-size: var(--fs-sm); }
-.hm-art b { position: absolute; left: 12px; right: 12px; bottom: 14px; font-weight: 600; text-shadow: 0 1px 8px var(--scrim); }
+.hm-art b { position: absolute; left: 12px; right: 12px; bottom: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; text-shadow: 0 1px 8px var(--scrim); }
 .hm-card--wide .hm-art b { bottom: 18px; }
 .hm-card.is-offline { opacity: 0.6; }
 .hm-badge { position: absolute; top: 10px; left: 10px; padding: 2px 8px; border-radius: var(--radius-control); background: var(--pill-warning-bg); color: var(--warning); font-size: var(--fs-xs); }

@@ -9,6 +9,8 @@
 .la-left { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-left: 6px; font-weight: 400; color: color-mix(in srgb, currentColor 70%, transparent); }
 .la-bar { display: block; width: 40px; height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden; }
 .la-bar > i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
+/* A 320px phone has no room for both: the time left stays, and the label is not cut. */
+@media (max-width: 340px) { .la-bar { display: none; } }
 
 .la-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; margin: var(--space-md) 0 var(--space-lg); align-items: start; }
 .la-row > .menu-wrap { display: flex; justify-content: center; min-width: 0; }

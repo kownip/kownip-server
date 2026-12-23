@@ -613,7 +613,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
   /* The header: the backdrop across the top (about half the screen, under the top bar), blending into the ground, with
      the clear art centred near its foot; then the centred facts, genres and actions, then the overview. The backdrop
      lags and dims on scroll (--bd-y, --bd-o from phone/backdropScroll.ts), as Home's hero does. */
-  .td-ph { position: relative; display: grid; gap: 12px; margin: calc(-1 * (var(--phone-bar-h) + env(safe-area-inset-top, 0px) + 8px)) calc(-1 * var(--gap)) 20px; }
+  .td-ph { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: calc(-1 * (var(--phone-bar-h) + env(safe-area-inset-top, 0px) + 8px)) calc(-1 * var(--gap)) 20px; }
   .td-ph-top { position: relative; display: grid; align-items: end; justify-items: center; height: 48svh; min-height: 300px; overflow: clip; }
   .td-ph-art { position: absolute; inset: 0; overflow: clip; }
   .td-ph-back { position: absolute; inset: 0; background-size: cover !important; background-position: center top !important; transform: translate3d(0, var(--bd-y, 0px), 0); opacity: var(--bd-o, 1); }
@@ -630,11 +630,11 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
   .td-ph-peek[data-gone] { opacity: 0; }
   .td-ph-title { --hero-title-lines: 3; position: relative; display: grid; place-items: end center; width: min(70vw, 440px); max-height: 90px; margin: 0 0 8px; overflow: hidden; font-size: var(--fs-title); line-height: 1.1; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
   .td-ph-title img { display: block; max-width: 100%; max-height: 90px; object-fit: contain; }
-  .td-ph-body { display: grid; gap: 4px; padding: 0 var(--gap); text-align: center; }
+  .td-ph-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0 var(--gap); text-align: center; }
   .td-ph-facts { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
   .td-ph-genres { margin: 0; overflow: hidden; color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
   /* The Play row and the labelled icon row (LabelledActions.css) set their own spacing. */
-  .td-ph-acts { display: grid; justify-items: stretch; }
+  .td-ph-acts { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
   .td-ph-lede { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--meta); font: inherit; font-size: var(--fs-sm); line-height: 1.45; text-align: left; cursor: pointer; }
   .td-ph-lede span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
   .td-ph-lede[data-open] span { display: block; }
