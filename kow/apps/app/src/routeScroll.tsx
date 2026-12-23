@@ -42,8 +42,12 @@ export function RouteScroll({ at }: { at: Location }) {
     shown.current = { at, id }
     if (!from.id) return
     const back = seen ? saved.current.get(id) : undefined
-    // A change of the query alone (a tab, a search as it is typed) stays where it is.
-    if (!back && from.at.pathname === at.pathname) return
+    // A change of the query alone (a tab, a search as it is typed) stays where it is, and its entry starts with that position.
+    if (!back && from.at.pathname === at.pathname) {
+      const kept = saved.current.get(from.id)
+      if (kept) saved.current.set(id, kept)
+      return
+    }
     const to = () => {
       const el = canvas()
       if (el) el.scrollTop = back?.canvas ?? 0

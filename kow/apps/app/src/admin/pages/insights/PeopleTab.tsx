@@ -69,7 +69,7 @@ export function PeopleTab({ filters, all, view }: TabProps & { view: PeopleView 
     { id: 'plays', header: 'Plays', numeric: true, defaultWidth: 90, sortValue: (u) => u.plays, render: (u) => count(u.plays) },
     { id: 'watch', header: 'Watch time', numeric: true, defaultWidth: 120, sortValue: (u) => u.watch_ms, render: (u) => formatDuration(u.watch_ms) },
     {
-      id: 'direct', header: 'Direct play', numeric: true, defaultWidth: 110,
+      id: 'direct', header: 'Not transcoded', numeric: true, defaultWidth: 110,
       headerTitle: 'The share of this person\'s plays sent as the file is, without a transcode', render: (u) => formatShare(u.direct_pct / 100),
     },
     {
@@ -98,7 +98,7 @@ export function PeopleTab({ filters, all, view }: TabProps & { view: PeopleView 
             </Kpis>
             <Card
               title="People"
-              about="Each person's plays and watch time. Click a person for their figures. Click Person, Plays, Watch time or Last seen to sort by it: names go A to Z, the others most first. Direct play is the share of plays sent as the file is, without a transcode. Live means the person is watching now."
+              about="Each person's plays and watch time. Click a person for their figures. Click Person, Plays, Watch time or Last seen to sort by it: names go A to Z, the others most first. Not transcoded is the share of plays with the video sent as it is. Live means the person is watching now."
               actions={
                 <TextInput
                   type="search"

@@ -272,7 +272,7 @@ test('a title on the history page opens its sheet, and a viewer in it links to t
   const text = () => sheet.textContent ?? ''
   await within(sheet).findByRole('group', { name: 'Plays' })
   expect(within(within(sheet).getByRole('group', { name: 'Plays' })).getByText('6')).toBeInTheDocument()
-  expect(text()).toContain('75% direct play')
+  expect(text()).toContain('75% not transcoded')
   expect(text()).toContain('3 of 6 plays')
   expect(text()).toContain('These figures count only the plays of the person chosen in the User filter.')
   expect(text()).toContain('Reached 1 h of 2 h (50%)')

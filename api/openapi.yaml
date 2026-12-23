@@ -949,7 +949,8 @@ paths:
         are read from the environment when the server starts.
 
         `active` counts every listed session, idle ones included, and
-        `transcodes` counts those that transcode. `items` is capped at 50,
+        `transcodes` counts those that re-encode the video (`play_method: transcode`);
+        one that converts only the audio is a direct stream. `items` is capped at 50,
         newest first. Sessions are kept in memory, so a restart forgets them.
 
         Each item also carries what the playback chose: `protocol` and `packager`,
@@ -8432,7 +8433,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WatchPartyCurrent" }
         "404":
-          description: The caller is in no room (`not_found`).
+          description: The caller is in no room (`not_in_room`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -14456,6 +14457,7 @@ components:
         - `no_preference` (404): Nothing is stored for the preference.
         - `no_progress` (404): No progress is stored for the item.
         - `not_found` (404): The resource does not exist; `details` names it.
+        - `not_in_room` (404): The caller is in no Watch Party room.
         - `path_not_found` (404): The directory does not exist.
         - `session_not_found` (404): The playback session does not exist, or belongs to another user.
         - `unknown_preference` (404): No preference has that name.
@@ -14645,6 +14647,7 @@ components:
         - no_preference
         - no_progress
         - not_found
+        - not_in_room
         - path_not_found
         - session_not_found
         - unknown_preference
@@ -18555,7 +18558,7 @@ components:
                 properties:
                   out_bytes_per_s: { type: number, minimum: 0, description: "Media bytes sent on /video/ per second." }
               streams: { type: integer, minimum: 0, description: "Open playback sessions, idle ones included. See getStreams." }
-              transcodes: { type: integer, minimum: 0, description: "Open playback sessions that transcode." }
+              transcodes: { type: integer, minimum: 0, description: "Open playback sessions that re-encode the video." }
     InsightsRange:
       description: |
         The range an insights answer covers, as the server used it.
@@ -18811,7 +18814,7 @@ components:
               name: { type: string }
               plays: { type: integer, minimum: 0 }
               watch_ms: { type: integer, minimum: 0 }
-              direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the user's plays that were direct (remux)." }
+              direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the user's plays that did not re-encode the video (direct play or direct stream)." }
               completed_pct: { type: number, minimum: 0, maximum: 100 }
               last_seen_at: { type: string, format: date-time, description: "The user's latest session in the range, last seen." }
               live: { type: boolean }
@@ -18892,7 +18895,7 @@ components:
             viewers: { type: integer, minimum: 0, description: "Distinct users with a play." }
             completed: { type: integer, minimum: 0 }
             completed_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the plays that completed." }
-            direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the plays that were direct (remux)." }
+            direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the plays that did not re-encode the video (direct play or direct stream)." }
         series:
           description: One entry per bucket, oldest first, every bucket of the range present.
           type: array
@@ -18970,7 +18973,7 @@ components:
             properties:
               name: { type: string }
               sessions: { type: integer, minimum: 0 }
-              direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the client's sessions that were direct (remux)." }
+              direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the client's sessions that did not re-encode the video (direct play or direct stream)." }
     InsightsDevices:
       description: Body of `getInsightsDevices`. Counts sessions.
       type: object
@@ -19143,12 +19146,13 @@ components:
           type: array
           items:
             type: object
-            required: [user, title, client_name, mode, started_at]
+            required: [user, title, client_name, mode, play_method, started_at]
             properties:
               user: { type: string, description: "The user's display name." }
               title: { type: string, description: "\"Show S1E2\" for an episode, \"Title (Year)\" for a movie." }
               client_name: { type: string }
               mode: { type: string, enum: [direct, remux, transcode] }
+              play_method: { type: string, enum: [direct_play, direct_stream, transcode], description: "As in the playback history." }
               started_at: { type: string, format: date-time }
         end_reasons:
           description: Why the sessions of the range closed (`stopped`, `idle`, `expired`, `replaced`, `crashed`), most first. Sessions still open are left out.
@@ -21975,7 +21979,7 @@ components:
       required: [active, transcodes, items]
       properties:
         active: { type: integer, minimum: 0, description: "Open sessions, idle ones included." }
-        transcodes: { type: integer, minimum: 0, description: "Open sessions that transcode." }
+        transcodes: { type: integer, minimum: 0, description: "Open sessions that re-encode the video (`play_method: transcode`)." }
         items:
           type: array
           maxItems: 50
@@ -21983,7 +21987,7 @@ components:
           items: { $ref: "#/components/schemas/StreamSession" }
     StreamSession:
       type: object
-      required: [id, user, item, started_at, last_seen_at, idle, mode]
+      required: [id, user, item, started_at, last_seen_at, idle, mode, play_method]
       properties:
         id:
           type: string
@@ -22002,7 +22006,11 @@ components:
         mode:
           type: string
           enum: [direct, remux, transcode]
-          description: "`direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: re-encoded."
+          description: "`direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: the video, or only the audio, re-encoded. `play_method` tells the two apart."
+        play_method:
+          type: string
+          enum: [direct_play, direct_stream, transcode]
+          description: "The name of the delivery, as in the playback history. `direct_stream`: the video is copied, and the audio is copied or converted; `transcode`: the video is re-encoded."
         transcode_reason:
           type: string
           enum: [codec_unsupported, resolution, quality, burn_subtitle, codec_profile, codec_level, bit_depth, hdr, bitrate, audio_channels]

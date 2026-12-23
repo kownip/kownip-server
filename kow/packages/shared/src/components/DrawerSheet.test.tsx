@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Drawer, DrawerCancel, sheetCloses } from './Drawer'
@@ -146,16 +147,17 @@ test('the X and Cancel slide the sheet out, and close it once', async () => {
   expect(onClose).toHaveBeenCalledTimes(1)
 })
 
-test('a sheet whose caller refuses stays in its place, after the X and after a drag', async () => {
+test('a sheet with changes that are not saved stays in its place and asks, after the X and after a drag', async () => {
   const { finishAll } = heldAnimations()
   const onClose = vi.fn()
-  const canClose = vi.fn(() => false)
-  render(<Drawer variant="bottom" title="Pilot" onClose={onClose} canClose={canClose}><p>Body</p></Drawer>)
+  render(<MemoryRouter><Drawer variant="bottom" title="Pilot" onClose={onClose} unsaved><p>Body</p></Drawer></MemoryRouter>)
   const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
+  const keep = () => fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  keep()
   dragClosed(panel)
   await finishAll()
-  expect(canClose).toHaveBeenCalledTimes(2)
+  keep()
   expect(onClose).not.toHaveBeenCalled()
   expect(panel.style.translate).toBe('')
   expect(panel).not.toHaveAttribute('data-closing')

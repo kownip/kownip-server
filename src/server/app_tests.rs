@@ -16,7 +16,7 @@ use crate::server::{
     api_request_attrs, from_app as server_from_app, handler_panic_attrs, internal_error_attrs,
     RequestLog,
 };
-use moss_platform::api::requestid::RequestId;
+use moss_platform::api::{self, requestid::RequestId};
 
 /// A running app, its router and an admin token, as Go's `env` held them.
 pub(crate) struct Env {
@@ -42,7 +42,7 @@ impl RequestLog for TestRequestLog {
         method: &str,
         path: &str,
         status: u16,
-        code: Option<&str>,
+        code: Option<api::ErrorCode>,
         duration_ms: i64,
     ) {
         self.log.info(
@@ -1016,5 +1016,56 @@ fn an_app_opens_on_demand_files_on_its_own_runtime() {
             opened,
             Err(OpenError::Unavailable(Unavailable::ProviderRemoved))
         );
+    }
+}
+
+/// "Nothing is stored" and "you are in no room" answer 404 and are normal: the
+/// server's log keeps its warnings for requests that failed.
+#[tokio::test]
+async fn the_log_warns_of_a_failed_request_and_not_of_a_normal_404() {
+    #[derive(Clone, Default)]
+    struct Lines(Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Lines {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("log").extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut env = new_env().await;
+    env.use_tracing_request_log().await;
+    let lines = Lines::default();
+    let writer = lines.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .with_ansi(false)
+        .with_max_level(tracing::Level::DEBUG)
+        .finish();
+    let guard = moss_platform::testlog::capture(subscriber);
+    let viewer = env.sign_in("viewer", false).await;
+    let token = Some(env.token.as_str());
+    let asked = [
+        (token, "/api/v1/me/preferences/appearance", 404, "DEBUG"),
+        (token, "/api/v1/watch-party/rooms/current", 404, "DEBUG"),
+        (token, "/api/v1/me/preferences/no-such-key", 404, "WARN"),
+        (token, "/api/v1/libraries/no-such-library", 404, "WARN"),
+        (Some(viewer.as_str()), "/api/v1/admin/streams", 403, "WARN"),
+        (None, "/api/v1/libraries", 401, "WARN"),
+    ];
+    for (token, path, status, _) in asked {
+        let (got, body, _) = env.call_with(token, Method::GET, path, None).await;
+        assert_eq!(got, status, "{path}: {body}");
+    }
+    drop(guard);
+    let text = String::from_utf8(lines.0.lock().expect("log").clone()).expect("utf-8");
+    for (_, path, _, level) in asked {
+        let line = text
+            .lines()
+            .find(|l| l.contains("api request") && l.contains(path))
+            .unwrap_or_else(|| panic!("no line for {path} in {text}"));
+        assert!(line.contains(level), "{path} is not {level}: {line}");
     }
 }

@@ -606,7 +606,8 @@ export interface paths {
          *     are read from the environment when the server starts.
          *
          *     `active` counts every listed session, idle ones included, and
-         *     `transcodes` counts those that transcode. `items` is capped at 50,
+         *     `transcodes` counts those that re-encode the video (`play_method: transcode`);
+         *     one that converts only the audio is a direct stream. `items` is capped at 50,
          *     newest first. Sessions are kept in memory, so a restart forgets them.
          *
          *     Each item also carries what the playback chose: `protocol` and `packager`,
@@ -9324,6 +9325,7 @@ export interface components {
          *     - `no_preference` (404): Nothing is stored for the preference.
          *     - `no_progress` (404): No progress is stored for the item.
          *     - `not_found` (404): The resource does not exist; `details` names it.
+         *     - `not_in_room` (404): The caller is in no Watch Party room.
          *     - `path_not_found` (404): The directory does not exist.
          *     - `session_not_found` (404): The playback session does not exist, or belongs to another user.
          *     - `unknown_preference` (404): No preference has that name.
@@ -9413,7 +9415,7 @@ export interface components {
          *     - `unhealthy` (503): The database is unreachable.
          * @enum {string}
          */
-        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
+        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
         User: {
             id: string;
             username: string;
@@ -12793,7 +12795,7 @@ export interface components {
                 };
                 /** @description Open playback sessions, idle ones included. See getStreams. */
                 streams?: number;
-                /** @description Open playback sessions that transcode. */
+                /** @description Open playback sessions that re-encode the video. */
                 transcodes?: number;
             } | null)[];
         };
@@ -13007,7 +13009,7 @@ export interface components {
                 name: string;
                 plays: number;
                 watch_ms: number;
-                /** @description Share of the user's plays that were direct (remux). */
+                /** @description Share of the user's plays that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
                 completed_pct: number;
                 /**
@@ -13101,7 +13103,7 @@ export interface components {
                 completed: number;
                 /** @description Share of the plays that completed. */
                 completed_pct: number;
-                /** @description Share of the plays that were direct (remux). */
+                /** @description Share of the plays that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
             };
             /** @description One entry per bucket, oldest first, every bucket of the range present. */
@@ -13166,7 +13168,7 @@ export interface components {
             clients: {
                 name: string;
                 sessions: number;
-                /** @description Share of the client's sessions that were direct (remux). */
+                /** @description Share of the client's sessions that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
             }[];
         };
@@ -13320,6 +13322,11 @@ export interface components {
                 client_name: string;
                 /** @enum {string} */
                 mode: "direct" | "remux" | "transcode";
+                /**
+                 * @description As in the playback history.
+                 * @enum {string}
+                 */
+                play_method: "direct_play" | "direct_stream" | "transcode";
                 /** Format: date-time */
                 started_at: string;
             }[];
@@ -15991,7 +15998,7 @@ export interface components {
         Streams: {
             /** @description Open sessions, idle ones included. */
             active: number;
-            /** @description Open sessions that transcode. */
+            /** @description Open sessions that re-encode the video (`play_method: transcode`). */
             transcodes: number;
             /** @description Newest first. Empty when no session is open. */
             items: components["schemas"]["StreamSession"][];
@@ -16012,10 +16019,15 @@ export interface components {
             /** @description No request for the idle gap; see getStreams. */
             idle: boolean;
             /**
-             * @description `direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: re-encoded.
+             * @description `direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: the video, or only the audio, re-encoded. `play_method` tells the two apart.
              * @enum {string}
              */
             mode: "direct" | "remux" | "transcode";
+            /**
+             * @description The name of the delivery, as in the playback history. `direct_stream`: the video is copied, and the audio is copied or converted; `transcode`: the video is re-encoded.
+             * @enum {string}
+             */
+            play_method: "direct_play" | "direct_stream" | "transcode";
             /**
              * @description Present only when `mode` is `transcode`.
              * @enum {string}
@@ -23959,7 +23971,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            /** @description The caller is in no room (`not_found`). */
+            /** @description The caller is in no room (`not_in_room`). */
             404: {
                 headers: {
                     [name: string]: unknown;

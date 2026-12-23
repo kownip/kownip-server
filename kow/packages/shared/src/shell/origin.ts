@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useLocation, type NavigateFunction } from 'react-router'
+import { pageIndex } from './layerHistory'
 
 /** The last page seen outside Preferences and System, so their "Back to ..." link returns there (a library, a title,
     Home) rather than always to Home. Kept in memory: a reload starts from Home again. */
@@ -22,10 +23,10 @@ function nameOf(path: string) {
   return 'app'
 }
 
-/** Is the history entry before this one a page of the app? The router numbers its entries from 0 in `history.state.idx`, and the
+/** Is the history entry before this one a page of the app? The router numbers its entries from 0 in `history.state.idx` (`pageIndex` leaves out those of open dialogs), and the
     number survives a reload. `history.length` also counts what the tab showed before the app (another site, the new tab page),
     so a step back by it can leave the app. An entry without a number (an address typed over the app's) counts as the first. */
-export const cameFromApp = () => ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0
+export const cameFromApp = () => (pageIndex() ?? 0) > 0
 
 /** Leaves a page: back to the page of the app that led here, else to `to` in this page's place. The one way to go back:
     a plain `navigate(-1)` leaves the app when the page was opened by a link. */
@@ -37,7 +38,7 @@ export function useTrackOrigin() {
   useEffect(() => {
     if (!inside(pathname)) {
       origin = pathname + search
-      originIdx = typeof history.state?.idx === 'number' ? history.state.idx : -1
+      originIdx = pageIndex() ?? -1
     }
   }, [pathname, search])
 }
@@ -55,8 +56,8 @@ export const originLabel = () => `Back to ${named.get(origin) ?? nameOf(origin)}
 /** How to get there: a number of steps back in history when the page is still behind us (so the browser's forward
     leads back into Preferences or System instead of the route growing), otherwise its path. */
 export function originTarget(): string | number {
-  const idx: unknown = history.state?.idx
-  return typeof idx === 'number' && originIdx >= 0 && idx > originIdx ? originIdx - idx : origin
+  const idx = pageIndex()
+  return idx !== undefined && originIdx >= 0 && idx > originIdx ? originIdx - idx : origin
 }
 /** Leaves to where `originTarget` points: a step count goes through history, a path is navigated to. */
 export const goToOrigin = (navigate: NavigateFunction, target: string | number) => (typeof target === 'number' ? navigate(target) : navigate(target))

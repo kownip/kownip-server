@@ -90,6 +90,7 @@
   .page-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; }
   .page-head > * { grid-column: 1 / -1; }
   .page-head > .kow-page-title { grid-column: 1; grid-row: 1; flex-direction: row; align-items: center; gap: 4px; margin-bottom: 0; padding-top: 0; }
+  .page-head > .kow-page-title:has(> .kow-page-actions) { column-gap: var(--space-md); }
   .page-head > .kow-page-title h1 { white-space: nowrap; font-size: 28px; line-height: 34px; }
   .page-head .toolbar { display: contents; }
   .page-head .toolbar-tools { grid-column: 2; grid-row: 1; justify-self: end; margin-left: 0; column-gap: 2px; row-gap: 2px; }

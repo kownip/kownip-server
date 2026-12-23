@@ -21,7 +21,13 @@ pub struct Def {
     pub slug: &'static str,
     pub status: StatusCode,
     pub meaning: &'static str,
+    pub normal: bool,
 }
+
+/// For `error_codes!`: marks a 404 that is a normal answer, for a thing a
+/// client asks about without knowing that it exists.
+#[doc(hidden)]
+pub const NORMAL: bool = true;
 
 impl ErrorCode {
     /// For `error_codes!` only: a code made elsewhere is in no list, so the
@@ -44,6 +50,12 @@ impl ErrorCode {
     /// What the code means, in one line.
     pub const fn meaning(self) -> &'static str {
         self.0.meaning
+    }
+
+    /// Whether the answer is a normal one ("nothing is stored"), not a failed
+    /// request. The request log does not warn about it.
+    pub const fn is_normal(self) -> bool {
+        self.0.normal
     }
 }
 
@@ -98,24 +110,34 @@ pub const fn is_upper_case_of(name: &str, slug: &str) -> bool {
 
 /// Declares a crate's error codes, once, in its `codes` module: a constant for
 /// each (its slug in upper case, else it does not compile), and `ALL`, the
-/// list of them.
+/// list of them. `NOT_FOUND | NORMAL` marks a normal answer
+/// ([`ErrorCode::is_normal`]); only a 404 can be one, else it does not compile.
 ///
 /// ```text
 /// moss_platform::error_codes! {
 ///     INVALID_YEAR = "invalid_year", BAD_REQUEST, "The year is not a four-digit year.";
+///     NO_PROGRESS = "no_progress", NOT_FOUND | NORMAL, "No progress is stored for the item.";
 /// }
 /// ```
 #[macro_export]
 macro_rules! error_codes {
-    ($($name:ident = $slug:literal, $status:ident, $meaning:literal;)*) => {
+    ($($name:ident = $slug:literal, $status:ident $(| $normal:ident)?, $meaning:literal;)*) => {
         $(
             #[doc = $meaning]
             pub const $name: $crate::api::ErrorCode =
-                $crate::api::ErrorCode::from_macro(&$crate::api::codes::Def {
-                    slug: $slug,
-                    status: $crate::api::codes::StatusCode::$status,
-                    meaning: $meaning,
+                $crate::api::ErrorCode::from_macro({
+                    static DEF: $crate::api::codes::Def = $crate::api::codes::Def {
+                        slug: $slug,
+                        status: $crate::api::codes::StatusCode::$status,
+                        meaning: $meaning,
+                        normal: false $(|| $crate::api::codes::$normal)?,
+                    };
+                    &DEF
                 });
+            const _: () = assert!(
+                !$name.is_normal() || $name.status().as_u16() == 404,
+                concat!(stringify!($name), " is a normal answer, but not a 404"),
+            );
             const _: () = assert!(
                 $crate::api::codes::is_upper_case_of(stringify!($name), $slug),
                 concat!(stringify!($name), " is not its slug in upper case: ", $slug),

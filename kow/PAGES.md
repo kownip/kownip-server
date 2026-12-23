@@ -828,7 +828,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
   pointer does not matter, and the order on screen has a small lead, so a pointer on a border does not make it flicker. Escape puts
   the widget back. A new size is laid out at once and uncovered, so its text is never stretched. The portal is zoomed in a very
   wide window: distances of the pointer are divided by that zoom. A widget body is drawn again only for its own data or size.
-- **Leaving with changes** (`components/LeaveGuard.tsx`): a page renders it only while there are changes that are not saved. It asks
+- **Leaving with changes** (`LeaveGuard`, shared; a dialog does it itself, see Forms): a page renders it only while there are changes that are not saved. It asks
   "Discard your changes?" for links, shortcuts and the Back button; a reload or a closed tab gets the browser's own question. It
   needs the Navigation API: Firefox before 147 and Safari before 26.2 leave without the question.
 - **Add widget** (`Gallery.tsx`) is one dialog with two steps, a centred modal and a bottom sheet on a phone. First the widgets in
@@ -871,7 +871,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
 | Requests waiting (acquisition only) | **S** M L | requests, state `pending` |
 | Downloads (acquisition only) | S **M** L | the download queue |
 | Now playing* | M L **W** | dashboard `streams` |
-| Playback activity*, 1h / 24h / 7d / 30d, direct play against transcode | M **L** XL W | 1h, 24h: `GET /admin/metrics` (`streams`, `transcodes`, peak per minute or hour); 7d, 30d: insights playback (`direct_plays`, `direct_stream_plays`, `transcode_plays` per day: three series, Direct stream added). The live 1h and 24h charts stay two series: the metrics sample has no direct-stream count |
+| Playback activity*, 1h / 24h / 7d / 30d, not transcoded against transcoded | M **L** XL W | 1h, 24h: `GET /admin/metrics` (`streams`, `transcodes`, peak per minute or hour); 7d, 30d: insights playback (`direct_plays`, `direct_stream_plays`, `transcode_plays` per day: three series, Direct stream added). The live 1h and 24h charts stay two series: the metrics sample has no direct-stream count |
 | Egress*, 1h / 24h / 7d / 30d, a line in Mbps; total and peak in the head | M **L** XL W | 1h, 24h: metrics `net.out_bytes_per_s`; 7d, 30d: insights bandwidth (`peak_bytes_per_s` per day; summary for the head) |
 | Top titles*, 7d / 30d / 90d / 1y / All | M T **L** | insights titles (movies and shows merged by plays, top 5) |
 | Most active people*, same ranges | M T **L** | insights people (top 5 by watch time) |
@@ -944,7 +944,7 @@ follow the page's width.
   - Live (`LiveTab.tsx`, `liveModel.ts`, hooks in `api/queries/liveActivity.ts`): the open sessions from
     `GET /api/v1/admin/streams`, read every 5 seconds while the tab is open (the event stream has no kind for sessions,
     so it polls), and the 24 hour metrics from `GET /api/v1/admin/metrics` (5 minute buckets, every 30 seconds).
-    Figures: Send speed (the listed sessions' rates added up), Streams, Direct play, Transcoding, Idle (five across
+    Figures: Send speed (the listed sessions' rates added up), Streams, Not transcoding, Transcoding, Idle (five across
     from 960px). **Open sessions** is a `DataTable` in the session-table cells (see Playback): User (with the
     initials disc), Title (show or movie with its year over the episode), Playback (over its reason), Client, Bitrate (an
     Idle pill while idle), Started, Last request; the Title takes the width the others leave; it becomes cards on a
@@ -953,16 +953,17 @@ follow the page's width.
     table takes as the `sort` and `onSortChange` props). A click or Enter on a row opens a `Drawer` (side; bottom sheet
     on a phone): session, source video and audio, output, protocol and packager, times and id. If the session closes
     while the drawer is open, the drawer keeps its last details and says so. Under the table: Send speed and Open
-    streams over the last 24 hours.
+    streams over the last 24 hours. The name of a delivery is moss's `play_method` in every place (this tab, the history,
+    the Dashboard): a stream that converts only the audio is Direct stream, and "transcoding" means that the video is re-encoded.
   - Playback: Plays over time (Measure and Split toggles; By method splits into Direct play, Direct stream and Transcode, in `--chart-1`, `--chart-3`, `--chart-2`; By type in `--chart-4`, `--chart-5`); Viewing time (plays by hour of the day and by day of the
     week, side by side, from `by_hour` and `by_weekday`, which moss cuts in the chosen time zone); When people watch | Peak streams
-    (View toggle: Lines is streams and transcodes, Stacked is direct play plus transcodes as columns, Total is one
+    (View toggle: Lines is streams and transcodes, Stacked is the streams that are not transcoded plus transcodes as columns, Total is one
     line); Active people.
   - Titles: the "Rank the lists by" toggle at the right; Movies | Shows; Libraries | Often left unfinished.
   - Library: Coverage; Plays by genre | Titles added; Time to first play | Plays by content rating (`first_play`,
     `ratings`: lists of name and count; the five `first_play` names are shown as "Within 1 day" to "Not played in this
     range" with their share of the titles added); Plays by release decade (`decades`, oldest first); Newest unplayed.
-  - People: People, a `DataTable` (Person, Plays, Watch time, Direct play, Finished, Watched most, Last seen) with a name
+  - People: People, a `DataTable` (Person, Plays, Watch time, Not transcoded, Finished, Watched most, Last seen) with a name
     search and a pager of 25. moss does all three: `q`, `sort` (`watch`, `plays`, `last_seen`, `name`), `limit` and `offset`,
     and `total` counts the matches. Only Person, Plays, Watch time and Last seen sort (the table shows moss's order and does
     not reorder rows: `sortedByServer`); each order has one direction (names A to Z, the rest most first). The search waits
@@ -1065,7 +1066,7 @@ because it names the person.
   toggle, `DetailParts.tsx`); Who watched (people, each opening their sheet, with how far they got and the last episode
   of a show); for a show, Episodes played. Buttons: **Title page**, **Play history** (Playback, same
   range, narrowed to the title).
-- Person sheet: Plays (sessions and titles), Watch time, Finished, Direct play; Plays over time; Watched most (titles,
+- Person sheet: Plays (sessions and titles), Watch time, Finished, Not transcoded; Plays over time; Watched most (titles,
   each opening its sheet); Clients used. Buttons: **Play history** (Playback, narrowed to the person); a "Watching now" pill.
 - Both use `TabBody`, so they show the skeleton, the error panel with Retry and the history notes. The figures row
   goes two across at every width (the sheet is outside the page's size container).
@@ -1178,6 +1179,15 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
 - Forms with sections on a phone: the dialog is a bottom sheet (`variant={phone ? 'bottom' : 'modal'}`) and `FormSections` is a folder
   (`FolderTabs`) with one tab per section, marked when a field in it is wrong. Edit library, Add user, the download client, the rule presets and
   the downloader settings have it. Their Cancel is `DrawerCancel`, so the sheet slides out.
+- A form that holds changes asks "Discard your changes?" before it closes. Give its `Drawer` or `Preview` `unsaved={changed && !save.isPending}`,
+  with `changed` from `useChanged(values)` (a change that is taken back is no change), and use `DrawerCancel` for Cancel. The X, Cancel,
+  Escape, the backdrop, a drag down, a link and a reload then all ask; an untouched form closes at once. The buttons go in `footer`,
+  never in the scrolling body.
+- Back closes the top layer first: a dialog, a sheet or a panel, then the page. `ModalLayer` does it for all of them
+  (`shared/src/shell/layerHistory.ts`): each open layer has a history entry with the address of its page. Give `addressed` to a
+  `Drawer` that a link opens by its address (`?title=` in Insights), because it has an entry already. For a layer that is not
+  a `ModalLayer`, call `useLayerEntry`. Go back with `navigate(-1)`, never with `history.back()`: the router steps over the
+  layers' entries. Read `pageIndex()`, not `history.state.idx`.
 - Drawers and confirmations: `Drawer` (`variant="modal"` makes it a wide centred dialog; `description` is a line under the `h1` title; `footer` pins buttons under the body; `back` puts a back arrow before the title in place of the close button). Admin forms use the centred dialog, not the side drawer, on the Requests, Downloads and Libraries (Edit library) pages, The Edit library dialog (`LibraryEditModal.tsx`) is a `FormSections` form like silo's: General (name, scan schedule), Folders (kind and root folder, read-only), Metadata and Sharing. Each tab has an icon, and Folders shows its count; a name or schedule error opens General. `ConfirmDialog` (page- or drawer-level; `tone="danger"` for a destructive confirm).
 - Changes that need a recent sign-in: moss answers 403 `recent_sign_in_required` and writes nothing. In admin, make
   the mutation with `useGuardedMutation` (`admin/api/recentSignIn.tsx`), not `useMutation`. It shows the shared
@@ -1187,6 +1197,8 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
 - A list page's root takes `list-page`; its shared rules (states, banner, drawer facts and
   stats, pills, progress cells) live in `components/ListPage.css`, so a new page imports
   nothing from `Libraries.css`.
+- Pages of a table that moss cuts (Jobs, Logs) are in the address: `usePageParams` keeps `?page=` and `?size=`, so Back, a reload and a
+  shared link show the same rows. `useLastPage` goes to the last page when the asked one is past it.
 - Tables: pass `className="dt-flat"` to `DataTable` for the flat table with hairline rows and
   the card list at 1320px and below; page-specific cell rules go in the page's own CSS.
 - Phone table: for a long list that people scan (the download History and Blocklist), pass `phoneColumns` to `DataTable`.

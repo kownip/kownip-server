@@ -67,6 +67,7 @@ async fn endpoint_json() {
         last_seen_at: now(),
         idle: true,
         mode: "transcode".to_string(),
+        play_method: "transcode".to_string(),
         transcode_reason: "burn_subtitle".to_string(),
         ..Session::default()
     };
@@ -87,4 +88,22 @@ async fn endpoint_json() {
     assert_eq!(item["item"]["year"], 2008);
     assert_eq!(item["transcode_reason"], "burn_subtitle");
     assert_eq!(item["mode"], "transcode");
+    assert_eq!(item["play_method"], "transcode");
+}
+
+/// The playback history calls a stream with copied video a direct stream, also
+/// when its audio is converted, so the live list does not count it as a
+/// transcode.
+#[tokio::test]
+async fn an_audio_only_transcode_is_not_counted_as_a_transcode() {
+    let session = Session {
+        mode: "transcode".to_string(),
+        play_method: "direct_stream".to_string(),
+        transcode_reason: "codec_unsupported".to_string(),
+        ..Session::default()
+    };
+    let (_, body, _) = get(handler(vec![session])).await;
+    assert_eq!(body["active"], 1);
+    assert_eq!(body["transcodes"], 0);
+    assert_eq!(body["items"][0]["play_method"], "direct_stream");
 }

@@ -1,5 +1,4 @@
 :where(html[data-app="admin"]) {
-.not-built { color: var(--muted); }
 .nowrap { white-space: nowrap; }
 
 .panel-error { color: var(--pill-negative-ink); }

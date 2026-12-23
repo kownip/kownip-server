@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, ToastProvider } from '@kow/shared'
 import { ReportProblemDialog } from './ReportProblemDialog'
@@ -23,7 +24,7 @@ function server() {
 const open = (kind: 'movie' | 'series' | 'episode', onClose = () => {}) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AuthProvider><ToastProvider><ReportProblemDialog kind={kind} id="e7" name="Show · S1 E2 · Pilot" onClose={onClose} /></ToastProvider></AuthProvider>
+      <MemoryRouter><AuthProvider><ToastProvider><ReportProblemDialog kind={kind} id="e7" name="Show · S1 E2 · Pilot" onClose={onClose} /></ToastProvider></AuthProvider></MemoryRouter>
     </QueryClientProvider>,
   )
 
@@ -73,4 +74,18 @@ test('What is sent opens and closes', () => {
   fireEvent.click(toggle)
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(list).not.toHaveAttribute('inert')
+})
+
+test('Cancel closes an untouched report at once, and asks once a note is typed', () => {
+  server()
+  const onClose = vi.fn()
+  open('movie', onClose)
+  fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'The sound is late' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(onClose).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+  expect(screen.getByRole('textbox', { name: /Note/ })).toHaveValue('The sound is late')
+  fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(onClose).toHaveBeenCalledOnce()
 })

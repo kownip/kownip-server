@@ -10,7 +10,7 @@ import { SetItemAnswers } from '../watch-party/roomPlay'
 import { useSeriesCalendar } from '../calendar/useCalendarToggle'
 import { closeTitle, toggleTitleHero } from './transition'
 import { useOpenItem } from '../player/context'
-import { useInTitleSheet } from './TitleSheet'
+import { useInTitleSheet, useTitlePhone } from './TitleSheet'
 import { ActionRow, LabelledAction, LabelledMenu, PlayLeft, PlayRow } from './LabelledActions'
 import { type LoadedTitle } from '../queries/titleCalls'
 import { libraryQuery, seriesProgressQuery } from '../queries/titles'
@@ -21,7 +21,6 @@ import { setShowWatchedLabel, setWatchedLabel } from './watchedLabel'
 import { episodeActivity, useAcquisitionActions, useImportRefresh, useTitleAcquisition } from './acquisition'
 import { FilmAcquisition, FilmAcquisitionCard } from './AcquisitionStatus'
 import { SheetAcquisition } from './EpisodeStatus'
-import { usePhoneLayout } from '../phone/PhoneChrome'
 import './TitleDetail.css'
 import { useEpisode, usePlayer, useProgress, useSeriesWatchedToggle, useWatchedToggle } from './detail/hooks'
 import { type OwnedEpisode, type Season, episodeEyebrow, left, share } from './detail/model'
@@ -33,7 +32,7 @@ import { Tip } from './detail/pieces'
 /** Play, My list, watched and more, then (for a movie) the Video, Audio and Subtitles choices on the same row. */
 export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; startCollapsed: boolean }) {
   const page = useRef<HTMLDivElement>(null)
-  const phone = usePhoneLayout()
+  const phone = useTitlePhone()
   const [collapsedState, setHeroCollapsed] = useState(startCollapsed)
   // A phone has no hero to collapse: one page that scrolls, header first.
   const heroCollapsed = collapsedState && !phone

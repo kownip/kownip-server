@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { ApiError, Preview, Checkbox, Segmented, Spinner, describeError, useToast } from '@kow/shared'
+import { ApiError, DrawerCancel, Preview, Checkbox, Segmented, Spinner, describeError, useToast } from '@kow/shared'
 import { type AddedLibraries, type LibraryImportPreview, useAddLibraries, useDetectFolder } from '../api/queries/libraries'
 import { useSettings } from '../api/queries/settings'
 import { settingsKey } from './settingsModel'
 import { FolderPicker } from './FolderPicker'
 import { describeSchedule, durationSeconds } from './scheduleModel'
+import { FormNotice } from '../components/ModalForm'
 import { ScheduleInput } from '../components/ScheduleInput'
 import {
   DEFAULT_OPTIONS,
@@ -116,12 +117,15 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
   const detectRef = useRef(detect)
   useEffect(() => { detectRef.current = detect })
   const [peek, setPeek] = useState<{ path: string; preview?: LibraryImportPreview }>()
+  const formId = useId()
   const kindName = useId()
   const soonId = useId()
   const detectId = useId()
   const [idx, setIdx] = useState(0)
   const [reached, setReached] = useState(0)
   const [folder, setFolder] = useState('')
+  /** The folder the browser opened at: one that was chosen since is a change to ask about. */
+  const [firstFolder, setFirstFolder] = useState<string>()
   const folderNow = useRef('')
   const settings = useSettings()
   const mediaValue = settings.data?.items.find((s) => settingsKey(s.key) === 'KOWNIP_MEDIA_DIR')?.value
@@ -163,6 +167,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
   const pickFolder = useCallback((path: string | undefined) => {
     folderNow.current = path ?? ''
     setFolder(path ?? '')
+    if (path) setFirstFolder((first) => first ?? path)
     setFormError(undefined)
   }, [])
 
@@ -279,7 +284,8 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
     const count = (s: string) => outcome.results.filter((r) => r.status === s).length
     const scans = outcome.setUp.filter((s) => s.scanning).length
     return (
-      <Preview title="Add libraries" className="lib-preview list-page" onClose={onClose}>
+      <Preview title="Add libraries" className="lib-preview list-page" onClose={onClose}
+        footer={<button ref={focusOnShow} className="btn primary" type="button" onClick={onClose}>Done</button>}>
         <div className="wiz-result" role="alert">
           <h3>
             {count('created') === 0 ? 'No libraries added' : `Added ${count('created')} ${count('created') === 1 ? 'library' : 'libraries'}`}
@@ -297,14 +303,35 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
               </li>
             ))}
           </ul>
-          <button ref={focusOnShow} className="btn primary" type="button" onClick={onClose}>Done</button>
         </div>
       </Preview>
     )
   }
 
+  const footer = (
+    <>
+      {error && <FormNotice tone="negative">{error}</FormNotice>}
+      {/* The button shows this; a screen reader is not told that a button's text changed. */}
+      <p className="sr-only" role="status">{pending ? 'Adding…' : ''}</p>
+      {idx > 0 && <button className="btn drawer-foot-start" type="button" disabled={looking || pending} onClick={() => go(idx - 1)}>Back</button>}
+      <DrawerCancel disabled={looking || pending} />
+      {/* Separate keys: one shared button node would flip from type=button to type=submit during the very click
+          that reaches the last stage, and the browser would then submit that click, adding the libraries before
+          the Options stage is seen. */}
+      {last ? (
+        <button key="add" className="btn primary" type="submit" form={formId} disabled={pending}>
+          {pending ? 'Adding…' : mode === 'multi' ? `Add ${chosen.length} ${chosen.length === 1 ? 'library' : 'libraries'}` : 'Add library'}
+        </button>
+      ) : (
+        <button key="next" className="btn primary" type="button" disabled={looking} onClick={next}>
+          Next
+        </button>
+      )}
+    </>
+  )
+
   return (
-    <Preview title="Add library" className="lib-preview list-page" onClose={onClose}>
+    <Preview title="Add library" className="lib-preview list-page" onClose={onClose} footer={footer} unsaved={(reached > 0 || folder !== (firstFolder ?? '')) && !pending}>
       <div className="wiz">
         <nav className="wiz-steps" aria-label="Steps">
           <ol>
@@ -336,7 +363,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
           </ol>
         </nav>
 
-        <form className={`wiz-body edit-form${step === 'libraries' ? ' wide' : ''}`} onSubmit={submit} aria-label="Add library">
+        <form id={formId} data-step={step} className={`wiz-body edit-form${step === 'libraries' ? ' wide' : ''}`} onSubmit={submit} aria-label="Add library">
           <div className="wiz-main">
             {step === 'folder' && (
               <>
@@ -591,29 +618,6 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
               </>
             )}
           </div>
-
-          <footer className="wiz-foot">
-            {error && <p className="form-error" role="alert">{error}</p>}
-            {/* The button shows this; a screen reader is not told that a button's text changed. */}
-            <p className="sr-only" role="status">{pending ? 'Adding…' : ''}</p>
-            <div className="wiz-actions">
-              <button className="btn" data-material="control" type="button" disabled={looking || pending} onClick={idx === 0 ? onClose : () => go(idx - 1)}>
-                {idx === 0 ? 'Cancel' : 'Back'}
-              </button>
-              {/* Separate keys: one shared button node would flip from type=button to type=submit during the very click
-                  that reaches the last stage, and the browser would then submit that click, adding the libraries before
-                  the Options stage is seen. */}
-              {last ? (
-                <button key="add" className="btn primary" type="submit" disabled={pending}>
-                  {pending ? 'Adding…' : mode === 'multi' ? `Add ${chosen.length} ${chosen.length === 1 ? 'library' : 'libraries'}` : 'Add library'}
-                </button>
-              ) : (
-                <button key="next" className="btn primary" type="button" disabled={looking} onClick={next}>
-                  Next
-                </button>
-              )}
-            </div>
-          </footer>
         </form>
       </div>
     </Preview>

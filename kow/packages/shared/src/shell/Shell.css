@@ -113,7 +113,7 @@
   .side-rail-list { flex-direction: row; justify-content: space-around; align-items: stretch; gap: 2px; margin: 0; width: auto; flex: 1; min-height: 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .side-rail-list li { flex: 1; }
   .side-rail-list li.gap, .side-rail-list li.secondary, .side-rail-list li.exit, .app[data-side-rail="open"] .side-rail-sub { display: none; }
-  .app .side-rail-toggle { display: none; }
+  .app .side-rail-toggle, .app[data-side-rail="open"] .side-rail-toggle { display: none; }
   .side-rail-list li.more { display: block; }
   .app .side-rail-list a, .app[data-side-rail="open"] .side-rail-list a, .ph-rail .side-rail-list a { display: grid; grid-template-columns: minmax(0, 1fr); place-items: initial; align-content: center; gap: 3px; width: 100%; height: 54px; margin: 0; padding: 0 0 3px; border: 1px solid transparent; border-radius: 27px; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
   .app .side-rail-list a .side-rail-badge, .app[data-side-rail="open"] .side-rail-list a .side-rail-badge, .ph-rail .side-rail-list a .side-rail-badge { position: absolute; top: 4px; left: calc(50% + 4px); margin: 0; }
@@ -220,7 +220,8 @@
 @media (max-width: 860px) {
   .topbar { padding: 0 12px; gap: 4px; }
   .brand { padding: 0 4px; }
-  .topbar { position: fixed; top: var(--gap); left: 16px; right: 16px; transition: transform var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft); }
+  /* No margin: a fixed box adds it to its place, and the bar would then reach into the room the canvas leaves for it. */
+  .topbar { position: fixed; top: var(--gap); left: 16px; right: 16px; margin: 0; transition: transform var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft); }
   .app[data-header="hidden"] .topbar:not(:focus-within) { transform: translateY(calc(-100% - 16px)); opacity: 0; pointer-events: none; }
   &[data-reduced-motion] .app .topbar.topbar { transform: none; }
 }

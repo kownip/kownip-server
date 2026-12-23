@@ -132,6 +132,7 @@ impl start::Sessions for StartSessions {
         session.file_id = opened.file_id;
         session.via_pass = opened.via_pass;
         session.mode = opened.mode;
+        session.play_method = opened.delivery.play_method;
         session.transcode_reason = opened.transcode_reason;
         session.expires_at = opened.expires_at;
         session.protocol = opened.protocol;
@@ -329,6 +330,7 @@ pub fn stream_session(view: &sessions::View, user_name: String) -> moss_admin::s
         last_seen_at: view.session.last_seen_at,
         idle: view.idle,
         mode: view.session.mode.clone(),
+        play_method: view.session.play_method.clone(),
         transcode_reason: view.session.transcode_reason.clone(),
         protocol: view.session.protocol.clone(),
         packager: view.session.packager.clone(),

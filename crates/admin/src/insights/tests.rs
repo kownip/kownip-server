@@ -708,7 +708,7 @@ async fn problems() {
     assert_eq!(recent, ["i3", "i2", "i1"]);
     assert_eq!(
         body["failed_starts"],
-        json!([{"user": "Bob", "title": "Alien (1979)", "client_name": "", "mode": "remux",
+        json!([{"user": "Bob", "title": "Alien (1979)", "client_name": "", "mode": "remux", "play_method": "direct_play",
                 "started_at": "2026-03-03T09:00:00Z"}])
     );
     // Why sessions closed, and why they transcoded.
