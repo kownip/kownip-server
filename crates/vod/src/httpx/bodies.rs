@@ -140,20 +140,13 @@ impl Engine {
         ))
     }
 
-    /// The raw (ASS/SSA or PGS) subtitle track `number` (the route's and
+    /// The raw (ASS/SSA) subtitle track `number` (the route's and
     /// Probe's Track.Number) of `asset` and its position, when the track
     /// exists and has that kind. Its blocks are not checked here.
-    fn find_raw_subtitle(
-        asset: &Asset,
-        number: usize,
-        pgs: bool,
-    ) -> Result<(usize, &media::Track)> {
-        let kind = if pgs { "PGS" } else { "ASS" };
+    fn find_raw_subtitle(asset: &Asset, number: usize) -> Result<(usize, &media::Track)> {
         let id = format!("{:?}", asset.id);
         if asset.format != media::FormatId::MKV {
-            return Err(super::not_found(format!(
-                "no {kind} subtitle track in {id}"
-            )));
+            return Err(super::not_found(format!("no ASS subtitle track in {id}")));
         }
         let (position, track) = asset
             .tracks
@@ -164,18 +157,12 @@ impl Engine {
                     && t.index as usize + 1 == number
             })
             .ok_or_else(|| super::not_found(format!("no subtitle track {number} in {id}")))?;
-        let valid = if pgs {
-            track.media_info.codec_id == media::CodecId::PGS
-        } else {
-            matches!(
-                track.media_info.codec_id,
-                media::CodecId::ASS | media::CodecId::SSA
-            )
-        };
-        if !valid {
+        if !matches!(
+            track.media_info.codec_id,
+            media::CodecId::ASS | media::CodecId::SSA
+        ) {
             return Err(super::not_found(format!(
-                "subtitle track {number} of {id} is not {}",
-                if pgs { "PGS" } else { "ASS or SSA" }
+                "subtitle track {number} of {id} is not ASS or SSA"
             )));
         }
         Ok((position, track))
@@ -188,10 +175,9 @@ impl Engine {
         &self,
         lease: &'a super::AssetLease,
         number: usize,
-        pgs: bool,
     ) -> Result<&'a media::Track> {
         let asset = lease.asset();
-        let (position, track) = Self::find_raw_subtitle(asset, number, pgs)?;
+        let (position, track) = Self::find_raw_subtitle(asset, number)?;
         let track = match self.lazy_subtitles(lease)? {
             Some(subs) => &subs.tracks[position],
             None => track,
@@ -209,11 +195,10 @@ impl Engine {
         &self,
         route: &Route,
         lease: &super::AssetLease,
-        pgs: bool,
     ) -> Result<(Vec<u8>, &'static str)> {
         let number = route.subtitle_index;
         let id = format!("{:?}", lease.asset().id);
-        let track = self.raw_subtitle_track(lease, number, pgs)?;
+        let track = self.raw_subtitle_track(lease, number)?;
         let kept = track
             .subtitle_payloads
             .as_ref()
@@ -238,17 +223,10 @@ impl Engine {
                 data,
             })
             .collect();
-        if pgs {
-            Ok((
-                crate::subtitles::build_pgs_file(&blocks),
-                "application/octet-stream",
-            ))
-        } else {
-            Ok((
-                crate::subtitles::build_ass_file(&track.media_info.extra_data, &blocks),
-                "text/x-ssa",
-            ))
-        }
+        Ok((
+            crate::subtitles::build_ass_file(&track.media_info.extra_data, &blocks),
+            "text/x-ssa",
+        ))
     }
 
     fn subtitle_doc<'a>(
@@ -740,7 +718,7 @@ impl Engine {
     /// CodecPrivate (script info, styles, the events format line), with no
     /// read of the file.
     pub fn ass_head_body(&self, route: &Route, asset: &Asset) -> Result<(Vec<u8>, &'static str)> {
-        let (_, track) = Self::find_raw_subtitle(asset, route.subtitle_index, false)?;
+        let (_, track) = Self::find_raw_subtitle(asset, route.subtitle_index)?;
         Ok((
             crate::subtitles::ass_header(&track.media_info.extra_data),
             "text/x-ssa",

@@ -80,7 +80,7 @@ export interface SubtitleChoice {
 
 const PICTURE = /pgs|vobsub|dvd_sub|dvb_sub|xsub/i
 const PGS = /^(hdmv_pgs_subtitle|pgssub|pgs)$/i
-/** moss serves a PGS track as a raw `.sup` document only from Matroska and WebM; the player draws it with libpgs. */
+/** moss serves a PGS track (in `.sup` segments) only from Matroska and WebM; the player draws it with libpgs. */
 const drawsPgs = (file: VideoFile | undefined, t: Track) => PGS.test(t.codec ?? '') && /matroska|webm/i.test(file?.container ?? '')
 
 const names = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : undefined

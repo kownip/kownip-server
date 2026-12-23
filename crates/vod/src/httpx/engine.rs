@@ -893,8 +893,8 @@ impl Engine {
     /// Start the subtitle build of the leased asset on its own thread when it
     /// is Cues-loaded, its tracks are not built and no build is running. It
     /// returns at once. Only the whole-document routes (`sub-tN.ass`,
-    /// `sub-tN.sup`, the DASH `sub-tN.vtt`) of a Cues-loaded asset use it: it
-    /// reads every subtitle block of the file. The segmented routes harvest
+    /// the DASH `sub-tN.vtt`) of a Cues-loaded asset use it: it reads every
+    /// block of the text subtitle tracks. The segmented routes harvest
     /// from the video windows instead (see `cues.rs`).
     pub(super) fn start_subtitle_build(&self, lease: &AssetLease) {
         let Some(lazy) = &lease.asset().mkv_lazy else {

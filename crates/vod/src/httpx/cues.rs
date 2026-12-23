@@ -76,8 +76,8 @@
 //!   - **PGS segments** (`seg-K-tN.sup`): the pictures of a track are too
 //!     large to harvest from every window, so a segment reads its own track
 //!     (`pictures.rs`).
-//!   - **Whole documents** (`sub-tN.ass`, `sub-tN.sup`, the DASH
-//!     `sub-tN.vtt`): every block of the track is read once
+//!   - **Whole documents** (`sub-tN.ass`, the DASH `sub-tN.vtt`): every
+//!     block of the text subtitle tracks is read once
 //!     (`mkv::Demuxer::read_subtitle_blocks`: the cued blocks, else a walk
 //!     that reads only subtitle payloads), put on the whole-file timeline
 //!     with the timeline constants, and converted as the whole-file load

@@ -934,19 +934,16 @@ fn lazy_source(engine: &Arc<Engine>, name: &str) -> Option<crate::mkv::SubtitleS
     lazy.subtitles.get().map(|s| s.source)
 }
 
-/// The embedded subtitles of a Cues load (raw ASS and PGS, WebVTT files,
+/// The embedded subtitles of a Cues load (raw ASS, WebVTT files,
 /// playlists, and the manifests' offer) are the whole-file load's, byte for
 /// byte, whichever route reads them first.
 #[test]
 fn cues_subtitles_match_whole_file() {
     let Some(root) = corpus() else { return };
-    for (name, raw) in [
-        (
-            "avc_aac_subs.mkv",
-            &["sub-t1.ass", "sub-t2.ass", "sub-t3.ass"][..],
-        ),
-        ("avc_aac_pgs.mkv", &["sub-t1.sup"][..]),
-    ] {
+    for (name, raw) in [(
+        "avc_aac_subs.mkv",
+        &["sub-t1.ass", "sub-t2.ass", "sub-t3.ass"][..],
+    )] {
         let paths = subtitle_paths(name, raw);
         let offers = offer_paths(name);
         // A whole-document request reads the blocks: try a raw track, a
@@ -1076,7 +1073,7 @@ fn subtitle_walk_matches_cues() {
         }
     }
     let Some(root) = corpus() else { return };
-    for name in ["avc_aac_subs.mkv", "avc_aac_pgs.mkv"] {
+    for name in ["avc_aac_subs.mkv"] {
         let (lazy, _) = engine(&root, 0);
         let lease = lazy.load_asset(&Context::background(), name).unwrap();
         let lazy = lease.asset().mkv_lazy.clone().unwrap();
@@ -1098,6 +1095,47 @@ fn subtitle_walk_matches_cues() {
         }
         assert!(blocks > 0, "{name}");
     }
+}
+
+/// A whole-document read takes the text tracks only: a picture track is served
+/// in segments, and its pictures are most of the file's subtitle bytes.
+#[test]
+fn whole_document_reads_leave_the_pictures() {
+    let Some(root) = corpus() else { return };
+    let Some(mkvmerge) = find_bin("mkvmerge") else {
+        eprintln!("skipping: no mkvmerge");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let status = std::process::Command::new(mkvmerge)
+        .args(["-q", "-o"])
+        .arg(dir.path().join("both.mkv"))
+        .arg(format!("{root}/avc_aac_subs.mkv"))
+        .args(["-A", "-D"])
+        .arg(format!("{root}/{PGS}"))
+        .status()
+        .unwrap();
+    // 1 is a warning: both files have a track with the same UID.
+    assert!(matches!(status.code(), Some(0 | 1)), "{status}");
+    let dir = dir.path().to_string_lossy().into_owned();
+    let (engine, _) = engine(&dir, 0);
+    let vtt = get(&engine, "/dash/both.mkv/sub-t1.vtt");
+    assert_eq!(vtt.status, 200);
+    let lease = engine
+        .load_asset(&Context::background(), "both.mkv")
+        .unwrap();
+    let subs = engine.lazy_subtitles(&lease).unwrap().unwrap();
+    assert_eq!(subs.source, crate::mkv::SubtitleSource::Cues);
+    let blocks = |pgs: bool| -> usize {
+        let tracks = subs.tracks.iter();
+        tracks
+            .filter(|t| (t.media_info.codec_id == crate::media::CodecId::PGS) == pgs)
+            .map(|t| t.subtitle_blocks.len())
+            .sum()
+    };
+    assert!(blocks(false) > 0);
+    assert_eq!(blocks(true), 0);
+    assert!(!whole_sup(&dir, "both.mkv").is_empty());
 }
 
 /// A subtitle read that fails answers an error, never an empty document, and
@@ -1777,7 +1815,12 @@ fn segmented_subtitle_errors() {
 const PGS: &str = "avc_aac_pgs.mkv";
 
 /// The PGS segments of `name` in `root`, and the whole document.
-fn pgs_segments(engine: &Arc<Engine>, proto: &str, name: &str) -> (Vec<Vec<u8>>, Vec<u8>) {
+fn pgs_segments(
+    root: &str,
+    engine: &Arc<Engine>,
+    proto: &str,
+    name: &str,
+) -> (Vec<Vec<u8>>, Vec<u8>) {
     let list = get(engine, &format!("/{proto}/{name}/index-t1.m3u8"));
     assert_eq!(list.status, 200);
     let list = String::from_utf8(list.body).unwrap();
@@ -1794,10 +1837,40 @@ fn pgs_segments(engine: &Arc<Engine>, proto: &str, name: &str) -> (Vec<Vec<u8>>,
             r.body
         })
         .collect();
-    let whole = get(engine, &format!("/{proto}/{name}/sub-t1.sup"));
-    assert_eq!(whole.status, 200);
-    assert!(!whole.body.is_empty());
-    (segments, whole.body)
+    (segments, whole_sup(root, name))
+}
+
+/// The first PGS track of `name` as one `.sup` document, from the whole-file
+/// parse.
+fn whole_sup(root: &str, name: &str) -> Vec<u8> {
+    let (engine, _) = engine(root, u64::MAX);
+    let lease = engine.load_asset(&Context::background(), name).unwrap();
+    let track = lease
+        .asset()
+        .tracks
+        .iter()
+        .find(|t| t.media_info.codec_id == crate::media::CodecId::PGS)
+        .unwrap();
+    let payloads = crate::httpx::container::read_subtitle_blocks(
+        &engine.counters,
+        lease.file(),
+        &track.subtitle_blocks,
+        &track.media_info.packing,
+    )
+    .ok()
+    .unwrap();
+    assert!(!payloads.is_empty());
+    let blocks: Vec<_> = track
+        .subtitle_blocks
+        .iter()
+        .zip(payloads)
+        .map(|(b, data)| crate::subtitles::Block {
+            start_ms: b.start_ms as i64,
+            duration_ms: b.duration_ms as i64,
+            data,
+        })
+        .collect();
+    crate::subtitles::build_pgs_file(&blocks)
 }
 
 /// The `.sup` segments of a PGS track, in order, are the whole document, on
@@ -1811,7 +1884,7 @@ fn pgs_segments_make_the_whole_document() {
             let (engine, reads) = engine(&root, min);
             get(&engine, &format!("/hlsfmp4/{PGS}/index-v1-a1.m3u8"));
             take(&reads);
-            let (segments, whole) = pgs_segments(&engine, proto, PGS);
+            let (segments, whole) = pgs_segments(&root, &engine, proto, PGS);
             assert!(segments.len() >= 3, "{}", segments.len());
             assert!(segments.iter().filter(|s| !s.is_empty()).count() >= 2);
             assert_eq!(segments.concat(), whole, "{proto} {min}");
@@ -1868,7 +1941,7 @@ fn pgs_segments_share_the_reads_of_the_video() {
     let (lazy, reads) = engine(&dir, 0);
     get(&lazy, &format!("/hlsfmp4/{PGS}/index-v1-a1.m3u8"));
     take(&reads);
-    let (segments, whole) = pgs_segments(&lazy, "hls", PGS);
+    let (segments, whole) = pgs_segments(&dir, &lazy, "hls", PGS);
     assert_eq!(segments.concat(), whole);
     assert!(take(&reads).iter().any(|&(_, n)| n > 64 << 10));
 }
@@ -1928,7 +2001,7 @@ fn large_sets(at: u32, count: u32) -> Vec<u8> {
 }
 
 /// A segment whose pictures are over the 16 MiB cap answers 413, and the
-/// other segments of the track are served. The whole document stays a 404.
+/// other segments of the track are served.
 #[test]
 fn a_pgs_segment_over_the_cap_is_told_apart() {
     let Some(root) = corpus() else { return };
@@ -1964,8 +2037,6 @@ fn a_pgs_segment_over_the_cap_is_told_apart() {
         get(&engine, &format!("/hls/{PGS}/seg-2-v1-a1.ts"));
         let r = get(&engine, &format!("/hlsfmp4/{PGS}/seg-2-t1.sup"));
         assert_eq!(r.status, 413, "{min}");
-        let whole = get(&engine, &format!("/hls/{PGS}/sub-t1.sup"));
-        assert_eq!(whole.status, 404, "{min}");
     }
 }
 

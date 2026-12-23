@@ -247,12 +247,11 @@ fn audio_track(
 }
 
 fn subtitle_track(index: i64, number: i64, format: &str, language: &str) -> Track {
-    let (codec_name, subtitle_format, raw) = match format {
-        "srt" => ("subrip", "srt", ""),
-        "ass" => ("ass", "ass", ""),
-        "pgs" => ("hdmv_pgs_subtitle", "pgs", "pgs"),
-        "pgs_mp4" => ("hdmv_pgs_subtitle", "pgs", ""),
-        _ => ("dvd_subtitle", "vobsub", ""),
+    let (codec_name, subtitle_format) = match format {
+        "srt" => ("subrip", "srt"),
+        "ass" => ("ass", "ass"),
+        "pgs" => ("hdmv_pgs_subtitle", "pgs"),
+        _ => ("dvd_subtitle", "vobsub"),
     };
     Track {
         index,
@@ -260,7 +259,6 @@ fn subtitle_track(index: i64, number: i64, format: &str, language: &str) -> Trac
         track_type: TRACK_SUBTITLE.into(),
         codec_name: codec_name.into(),
         subtitle_format: subtitle_format.into(),
-        raw_subtitle: raw.into(),
         language: language.into(),
         ..Track::default()
     }
@@ -703,7 +701,7 @@ fn file() -> impl Strategy<Value = File> {
         ),
         prop::collection::vec(
             (
-                select(&["srt", "ass", "pgs", "pgs_mp4", "vobsub"][..]),
+                select(&["srt", "ass", "pgs", "vobsub"][..]),
                 select(&["en", "fr"][..]),
             ),
             0..=3,

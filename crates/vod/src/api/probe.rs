@@ -186,10 +186,6 @@ pub fn probe_track(index: usize, format: media::FormatId, track: &media::Track) 
             // vod yet: a distinct format string keeps CanServe honest.
             out.subtitle_format = "wvtt".into();
         }
-        // The raw .sup route (B4b) is MKV-only and PGS-only.
-        if format == media::FormatId::MKV && info.codec_id == media::CodecId::PGS {
-            out.raw_subtitle = format!("sub-t{}.sup", out.number);
-        }
     }
     if let Some(v) = &info.video {
         out.video = Some(VideoInfo {

@@ -428,8 +428,7 @@ impl Engine {
             Kind::HlsPgs => self.pgs_segment_body(&route, &lease),
             Kind::SubtitleAssHead => self.ass_head_body(&route, asset),
             Kind::DashVtt => self.subtitle_file_body(&route, asset),
-            Kind::SubtitleAss => self.raw_subtitle_body(&route, &lease, false),
-            Kind::SubtitlePgs => self.raw_subtitle_body(&route, &lease, true),
+            Kind::SubtitleAss => self.raw_subtitle_body(&route, &lease),
             Kind::HlsEncryptionKey => Err(super::bad_request("unidentified request")),
             Kind::DashTtml => {
                 super::serve_tracks(&route, asset.format, &asset.tracks, &asset.subtitle_offer())?;

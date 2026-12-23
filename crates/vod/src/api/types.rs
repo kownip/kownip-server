@@ -53,9 +53,6 @@ pub struct Track {
     pub forced: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub subtitle_format: String,
-    /// Raw route beside the manifest, e.g. "sub-t1.sup"; empty when none.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub raw_subtitle: String,
     pub duration_ms: u64,
     /// Where the track's last frame starts, exactly: a video or audio track's
     /// end as the encoder sees it, which a transcode counts its segments from
