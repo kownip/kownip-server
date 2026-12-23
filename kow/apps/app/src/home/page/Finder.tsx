@@ -8,7 +8,7 @@ import { adminHitPath, useAdminSearch } from '../adminHits'
 import { SlashTip } from '../SlashTip'
 import { fitSpot, getSpot, keptResults, resetSpot, setSpot, getLarge, toggleLarge, useLarge, useSpot, type Spot } from '../finderSpot'
 import { settingAreasQuery } from '../../queries/search'
-import { requestable } from '../../search/requests'
+import { requestable, useMarkRequested } from '../../search/requests'
 
 /** Whether a key press is going into a text field, where `/` is just a character. */
 export function isTyping(target: EventTarget | null) {
@@ -56,6 +56,7 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
   const navigate = useNavigate()
   // Titles, libraries and user settings come from moss; the client's own pages are listed here.
   const found = useCatalogSearch(q)
+  const titles = useMarkRequested(found.titles.slice(0, 5))
   const system = useAdminSearch(q, admin)
   const pages = SETTINGS.filter((s) => needle && s.toLowerCase().includes(needle))
   // A query with a dot is the settings form (`playback.`, `user.`): moss lists the areas and keys it may search.
@@ -262,7 +263,7 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
           </button>
         ))}
         {showTitles && needle && <p className="hm-lab" aria-live="polite">Titles <span>{found.failed ? 'unavailable' : found.loading && found.titles.length === 0 ? '…' : found.titles.length}</span></p>}
-        {showTitles && found.titles.slice(0, 5).map((h) => <SearchResult key={`${h.kind}:${h.id}`} hit={h} onOpen={() => open(h)} />)}
+        {showTitles && titles.map((h) => <SearchResult key={`${h.kind}:${h.id}`} hit={h} onOpen={() => open(h)} />)}
         {showTitles && needle && (
           <button type="button" className="hm-hit hm-hit--online" onClick={toSearch}>
             <span className="hm-mini hm-mini--glyph"><GlobeIcon /></span>

@@ -57,7 +57,7 @@
 .rqc-line span + span::before { content: '|'; margin: 0 8px; opacity: 0.6; }
 .rqc-acts-row { grid-area: acts; min-width: 0; }
 .rqc-acts-row .td-hero-acts { margin-top: 16px; }
-.rqc-acts-row .rqc-acts.is-checking { visibility: hidden; }
+.rqc-acts-row .rqc-acts > [data-checking] { visibility: hidden; }
 
 /* A title page on a phone makes its other actions icons. These two have words only. */
 @media (max-width: 820px) {
@@ -66,6 +66,7 @@
 
 .rqc-state, .rqc-error { margin: 10px 0 0; font-size: var(--fs-sm); }
 .rqc-state { font-weight: 500; }
+.rqc-state > span { display: block; }
 .rqc-state[data-state='none'] { color: var(--muted); font-weight: 400; }
 
 /* The body: one column (a phone), or the overview, cast, key crew and seasons with the facts table beside them and the

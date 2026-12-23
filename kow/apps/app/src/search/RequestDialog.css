@@ -26,7 +26,7 @@
 .rqd-season-list .rqd-season-row { border-top: 1px solid var(--surface-line); }
 .rqd-season-row.is-head { min-height: 44px; background: var(--active); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
 .rqd-season-name { overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
-/* A season another user has asked for cannot be picked. */
+/* A season that is asked for or in the library cannot be picked. */
 .rqd-season-row:has(input:disabled) { cursor: default; }
 .rqd-season-asked { margin-inline-start: 8px; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 

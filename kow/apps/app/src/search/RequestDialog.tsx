@@ -10,7 +10,7 @@ import { TitleDialog } from '../title/TitleDialog'
 import { TagField } from '../title/TagField'
 import { AVAILABILITY, NEW_SEASONS, Row, SERIES_TYPES } from '../title/EditTitleDialog'
 import { normalizeTag, refusedField, tagProblem } from '../title/titleAdmin'
-import { MONITORS, askedIn, draftFrom, folderProblem, isRequestExists, knownServers, libraryProfile, librarySeasons, moreSummary, requestBody, requestRefusal, seasonName, seasonsForLibrary, useCreateRequest, useNoLibraryReason, useRequestInFlight, type RequestDraft } from './requests'
+import { MONITORS, draftFrom, folderProblem, isRequestExists, knownServers, libraryProfile, librarySeasons, moreSummary, requestBody, requestRefusal, seasonName, seasonsForLibrary, takenIn, useCreateRequest, useNoLibraryReason, useRequestInFlight, type RequestDraft, type Taken } from './requests'
 import { myRequestsQuery, requestOptionsQuery, type RequestOptions, type TitleRequestCreated } from '../queries/requests'
 import './RequestDialog.css'
 
@@ -61,14 +61,14 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
   const tagError = pendingTag ? tagProblem(pendingTag) : null
   const folderError = form ? folderProblem(form.folder) : null
   const series = o?.kind === 'series'
-  const others = useQuery(myRequestsQuery()).data?.others ?? []
-  const asked = o && form ? askedIn(others, metadataId, form.library_id, !!series, librarySeasons(o, form.library_id)) : null
+  const requests = useQuery(myRequestsQuery()).data
+  const taken = o && form ? takenIn(requests, metadataId, form.library_id, !!series, librarySeasons(o, form.library_id)) : null
 
   const tagged = form && pendingTag && !tagError && !form.tags.includes(pendingTag) ? { ...form, tags: [...form.tags, pendingTag].toSorted() } : form
-  // A season that another user asked for is not asked for again.
-  const final = tagged && asked ? { ...tagged, seasons: tagged.seasons.filter((n) => !asked.seasons.has(n)) } : tagged
-  // The specials of a series can still be picked when every other season is asked for.
-  const nothingLeft = !!asked?.all && !(series && final && final.seasons.length > 0)
+  // A season that is asked for or here already is not asked for.
+  const final = tagged && taken ? { ...tagged, seasons: tagged.seasons.filter((n) => !taken.requested.has(n) && !taken.complete.has(n)) } : tagged
+  // The specials of a series can still be picked when nothing else is left.
+  const nothingLeft = !!taken?.all && !(series && final && final.seasons.length > 0)
   const noSeasons = !nothingLeft && !!(o && series && final && librarySeasons(o, final.library_id).length > 0 && final.seasons.length === 0)
 
   const more = view.name === 'more'
@@ -138,7 +138,7 @@ export function RequestDialog({ metadataId, title, onClose, onDone }: {
       <div key={view.name} className="tdf rqd-view" data-motion={view.motion}>
         {more
           ? <MoreOptions o={o} form={form} set={set} refusal={refusal} folderError={folderError} />
-          : <MainChoices o={o} form={form} set={set} taken={asked?.seasons} nothingLeft={nothingLeft} tagText={tagText} setTagText={setTagText} refusal={refusal}
+          : <MainChoices o={o} form={form} set={set} taken={taken} nothingLeft={nothingLeft} tagText={tagText} setTagText={setTagText} refusal={refusal}
             summary={moreSummary(o, final)} folderError={folderError} onMore={showMore} moreButton={moreButton} />}
       </div>
     )
@@ -159,9 +159,9 @@ function MainChoices({ o, form, set, taken, nothingLeft, tagText, setTagText, re
   o: RequestOptions
   form: RequestDraft
   set: SetDraft
-  /** The seasons another user has asked for in the picked library. */
-  taken: Set<number> | undefined
-  /** Another user has asked for all there is in the picked library. */
+  /** What cannot be asked for in the picked library. */
+  taken: Taken | null
+  /** Nothing is left to ask for in the picked library. */
   nothingLeft: boolean
   tagText: string
   setTagText: (text: string) => void
@@ -187,7 +187,7 @@ function MainChoices({ o, form, set, taken, nothingLeft, tagText, setTagText, re
               items={o.profiles.map((p) => ({ label: p.name, checked: p.id === profileId, onSelect: () => set({ profile_id: p.id }) }))} />
           </Row>
         )}
-        <Row label="Library" hint={nothingLeft ? 'Already requested on this server.' : undefined}>
+        <Row label="Library" hint={nothingLeft ? 'Nothing is left to request in this library.' : undefined}>
           <Select field name="Library" value={library?.name ?? 'Pick a library'}
             items={o.libraries.map((l) => ({ label: l.name, checked: l.id === form.library_id, onSelect: () => set({ library_id: l.id, profile_id: null, seasons: seasonsForLibrary(o, form, l.id) }) }))} />
         </Row>
@@ -209,10 +209,11 @@ function MainChoices({ o, form, set, taken, nothingLeft, tagText, setTagText, re
   )
 }
 
-function SeasonPicker({ o, form, set, taken = new Set() }: { o: RequestOptions; form: RequestDraft; set: SetDraft; taken?: Set<number> }) {
+function SeasonPicker({ o, form, set, taken }: { o: RequestOptions; form: RequestDraft; set: SetDraft; taken: Taken | null }) {
   const uid = useId()
   const seasons = librarySeasons(o, form.library_id)
-  const numbers = seasons.map((s) => s.number).filter((n) => !taken.has(n))
+  const mark = (n: number) => (taken?.requested.has(n) ? 'Requested' : taken?.complete.has(n) ? 'In library' : null)
+  const numbers = seasons.map((s) => s.number).filter((n) => !mark(n))
   const picked = new Set(form.seasons)
   const all = numbers.length > 0 && numbers.every((n) => picked.has(n))
   const toggle = (n: number, on: boolean) => set({ seasons: on ? [...form.seasons, n] : form.seasons.filter((s) => s !== n) })
@@ -236,8 +237,8 @@ function SeasonPicker({ o, form, set, taken = new Set() }: { o: RequestOptions; 
               <li key={s.number}>
                 <label className="rqd-season-row">
                   <Checkbox aria-label={seasonName({ number: s.number })} aria-describedby={`${uid}-${s.number}-count ${uid}-${s.number}-year`}
-                    checked={picked.has(s.number) && !taken.has(s.number)} disabled={taken.has(s.number)} onChange={(e) => toggle(s.number, e.currentTarget.checked)} />
-                  <span className="rqd-season-name">{seasonName(s)}{taken.has(s.number) && <span className="rqd-season-asked">Requested</span>}</span>
+                    checked={picked.has(s.number) && !mark(s.number)} disabled={!!mark(s.number)} onChange={(e) => toggle(s.number, e.currentTarget.checked)} />
+                  <span className="rqd-season-name">{seasonName(s)}{mark(s.number) && <span className="rqd-season-asked">{mark(s.number)}</span>}</span>
                   <span id={`${uid}-${s.number}-count`}>{s.episode_count}<span className="sr">{s.episode_count === 1 ? ' episode' : ' episodes'}</span></span>
                   <span id={`${uid}-${s.number}-year`}>{s.air_date?.slice(0, 4)}</span>
                 </label>

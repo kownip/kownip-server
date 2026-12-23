@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import { api, apiWithStatus, type components } from '@kow/shared'
+import { api, apiWithStatus, type ApiAnswer, type components } from '@kow/shared'
 
 /* Title requests: what a user asks for, and the actions on a request. The portal uses the actions too. */
 
@@ -7,8 +7,8 @@ export type RequestOptions = components['schemas']['RequestOptions']
 export type TitleRequest = components['schemas']['TitleRequest']
 export type TitleRequestCreated = components['schemas']['TitleRequestCreated']
 export type RequestBody = components['schemas']['TitleRequestInput']
-/** What another user's open request asks for, without who asked. */
-export type AskedByOthers = components['schemas']['RequestedByOthers']
+/** The caller's requests, and what others' open requests ask for, without who asked. */
+export type RequestList = ApiAnswer<'get', '/api/v1/requests'>
 
 export const requestOptionsQuery = (metadataId: string) =>
   queryOptions({ queryKey: ['request-options', metadataId], queryFn: () => api.get('/api/v1/requests/options', { query: { metadata_id: metadataId } }) })

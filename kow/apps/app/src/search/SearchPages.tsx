@@ -9,7 +9,7 @@ import {
 import { useLibraries } from '../home/useHomeRows'
 import { AppShell } from '../AppShell'
 import { RequestCard } from './RequestCard'
-import { hasInfo } from './requests'
+import { hasInfo, useMarkRequested } from './requests'
 import { isDropped } from '../title/dropTitle'
 import { onlineSearchQuery, searchKeys, searchPageQuery } from '../queries/search'
 import { SEARCH_VIEW } from '../storageKeys'
@@ -134,7 +134,7 @@ export function SearchPage() {
   const onlineItems = online?.data?.items ?? []
   // The catalog and the providers give one set of results, split by whether a library holds the title.
   const inLibrary = unique([...catalogHits, ...onlineItems]).filter((h) => !h.discovery && TITLE_KINDS.includes(h.kind))
-  const notInLibrary = acquisition ? unique([...onlineItems, ...catalogHits]).filter((h) => h.discovery) : []
+  const notInLibrary = useMarkRequested(acquisition ? unique([...onlineItems, ...catalogHits]).filter((h) => h.discovery) : [])
   const places = catalogHits.filter((h) => !h.discovery && !TITLE_KINDS.includes(h.kind))
   const retried = online?.data?.retried_query
   // A film or series opens its information modal (a library's too, with Open in it); any other hit opens its page.
