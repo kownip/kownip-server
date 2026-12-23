@@ -39,7 +39,7 @@ export function TitleSheet({ onClose }: { onClose: () => void }) {
   const episode = useMemo(() => (state ? { first: state, done: () => setFirst('done') } : null), [state])
   // A card that grows into the sheet's picture is the motion: the sheet does not slide in as well.
   return (
-    <Drawer variant="bottom" head="float" enter={!asked && !arrivedByCard()} exit={!!asked} title={name} onClose={onClose} className={`td-sheet-page${opening && !covered ? ' td-sheet-page--under' : ''}`}>
+    <Drawer variant="bottom" head="float" addressed enter={!asked && !arrivedByCard()} exit={!!asked} title={name} onClose={onClose} className={`td-sheet-page${opening && !covered ? ' td-sheet-page--under' : ''}`}>
       <InSheet.Provider value={true}><AskedEpisodeContext value={episode}><TitlePage /></AskedEpisodeContext></InSheet.Provider>
       {opening && <EpisodeSheetOpening peek={asked} onRest={(resting) => { setFirst(resting ? 'ready' : 'busy'); if (resting) setCovered(true) }} onClose={() => setFirst('closed')} />}
       {__BUG_REPORTS__ && BugButton && <Suspense><BugButton inSheet /></Suspense>}

@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ModalLayer, useOverlayRoot } from './ModalLayer'
+import { useLayerEntry } from '../shell/useLayerEntry'
 import './ConfirmDialog.css'
 
 export interface ConfirmDialogProps {
@@ -65,6 +66,9 @@ export function ConfirmDialog({
   const fallbackTo = useRef(returnFocus)
   const root = useOverlayRoot()
   const page = layer === 'page'
+  // On the page layer, ModalLayer has the history entry.
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
+  useLayerEntry(box, () => { if (!pending) onCancel() }, page)
 
   useEffect(() => {
     cancelNow.current = onCancel
@@ -147,7 +151,7 @@ export function ConfirmDialog({
   }
 
   const content = (
-    <div className={`confirm-layer${page ? ' page' : ''}`}>
+    <div ref={setBox} className={`confirm-layer${page ? ' page' : ''}`}>
       <div className="confirm-backdrop" aria-hidden="true" onClick={() => { if (!pending) cancelNow.current() }} />
       {/* The alert dialog owns Escape and Tab while it is open. */}
       <div

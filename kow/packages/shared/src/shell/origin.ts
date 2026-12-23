@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useLocation, type NavigateFunction } from 'react-router'
+import { pageIndex } from './layerHistory'
 
 /** The last page seen outside Preferences and System, so their "Back to ..." link returns there (a library, a title,
     Home) rather than always to Home. Kept in memory: a reload starts from Home again. */
@@ -28,7 +29,7 @@ export function useTrackOrigin() {
   useEffect(() => {
     if (!inside(pathname)) {
       origin = pathname + search
-      originIdx = typeof history.state?.idx === 'number' ? history.state.idx : -1
+      originIdx = pageIndex() ?? -1
     }
   }, [pathname, search])
 }
@@ -46,8 +47,8 @@ export const originLabel = () => `Back to ${named.get(origin) ?? nameOf(origin)}
 /** How to get there: a number of steps back in history when the page is still behind us (so the browser's forward
     leads back into Preferences or System instead of the route growing), otherwise its path. */
 export function originTarget(): string | number {
-  const idx: unknown = history.state?.idx
-  return typeof idx === 'number' && originIdx >= 0 && idx > originIdx ? originIdx - idx : origin
+  const idx = pageIndex()
+  return idx !== undefined && originIdx >= 0 && idx > originIdx ? originIdx - idx : origin
 }
 /** Leaves to where `originTarget` points: a step count goes through history, a path is navigated to. */
 export const goToOrigin = (navigate: NavigateFunction, target: string | number) => (typeof target === 'number' ? navigate(target) : navigate(target))

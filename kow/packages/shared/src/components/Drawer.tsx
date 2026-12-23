@@ -63,6 +63,8 @@ interface DrawerProps {
   /** The panel and its backdrop fade in, and fade out before `onClose` is called. Only for a caller whose `onClose`
       always closes: one that refuses would leave the panel invisible. */
   fade?: boolean
+  /** The panel has an address of its own: see `ModalLayer`. */
+  addressed?: boolean
   /** Called with the scrolling body, for content that follows its scroll. */
   bodyRef?: Ref<HTMLDivElement>
 }
@@ -70,7 +72,7 @@ interface DrawerProps {
 /** A glass panel on the right, or with `variant="modal"` a wide one in the middle. It is a native modal dialog: the page
     behind is inert and focus stays inside. Escape and the backdrop close it; focus goes in on open and back to whatever
     opened it on close. */
-export function Drawer({ title, onClose: onClosed, unsaved = false, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', enter = true, exit = true, onRest, fade = false, bodyRef }: DrawerProps) {
+export function Drawer({ title, onClose: onClosed, unsaved = false, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', enter = true, exit = true, onRest, fade = false, addressed, bodyRef }: DrawerProps) {
   const panel = useRef<HTMLDivElement>(null)
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const [leaving, setLeaving] = useState(false)
@@ -107,6 +109,7 @@ export function Drawer({ title, onClose: onClosed, unsaved = false, children, cl
       labelledBy={titleId}
       describedBy={sub ? descId : undefined}
       onClose={onEscape ?? onClose}
+      addressed={addressed}
       initialFocus={() => panel.current?.querySelector<HTMLElement>('[data-autofocus]') ?? panel.current}
     >
       {/* The backdrop is a pointer shortcut; Escape and the close button are the keyboard paths. */}
@@ -119,6 +122,7 @@ export function Drawer({ title, onClose: onClosed, unsaved = false, children, cl
         ref={panel}
         className={`drawer list-page${variant === 'modal' ? ' drawer-modal' : ''}${variant === 'bottom' ? ' drawer-bottom' : ''}${headKind === 'float' ? ' drawer-float' : ''}${className ? ` ${className}` : ''}`}
         data-enter={enter ? undefined : 'none'}
+        data-closing={leaving || undefined}
         tabIndex={-1}
         data-material="sheet"
       >

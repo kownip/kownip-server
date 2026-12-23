@@ -25,6 +25,7 @@ export function PersonSheet({ userId, filters, all, historyTo, onClose }: {
   const name = query.data?.user.name ?? 'Person'
   return (
     <Drawer
+      addressed
       variant={phone ? 'bottom' : 'side'}
       title={name}
       description={query.data ? `Person · ${rangeText(query.data.range)}` : 'Person · Loading their figures'}

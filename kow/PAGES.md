@@ -1180,6 +1180,11 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
   with `changed` from `useChanged(values)` (a change that is taken back is no change), and use `DrawerCancel` for Cancel. The X, Cancel,
   Escape, the backdrop, a drag down, a link and a reload then all ask; an untouched form closes at once. The buttons go in `footer`,
   never in the scrolling body.
+- Back closes the top layer first: a dialog, a sheet or a panel, then the page. `ModalLayer` does it for all of them
+  (`shared/src/shell/layerHistory.ts`): each open layer has a history entry with the address of its page. Give `addressed` to a
+  `Drawer` that a link opens by its address (`?title=` in Insights), because it has an entry already. For a layer that is not
+  a `ModalLayer`, call `useLayerEntry`. Go back with `navigate(-1)`, never with `history.back()`: the router steps over the
+  layers' entries. Read `pageIndex()`, not `history.state.idx`.
 - Drawers and confirmations: `Drawer` (`variant="modal"` makes it a wide centred dialog; `description` is a line under the `h1` title; `footer` pins buttons under the body; `back` puts a back arrow before the title in place of the close button). Admin forms use the centred dialog, not the side drawer, on the Requests, Downloads and Libraries (Edit library) pages, The Edit library dialog (`LibraryEditModal.tsx`) is a `FormSections` form like silo's: General (name, scan schedule), Folders (kind and root folder, read-only), Metadata and Sharing. Each tab has an icon, and Folders shows its count; a name or schedule error opens General. `ConfirmDialog` (page- or drawer-level; `tone="danger"` for a destructive confirm).
 - Changes that need a recent sign-in: moss answers 403 `recent_sign_in_required` and writes nothing. In admin, make
   the mutation with `useGuardedMutation` (`admin/api/recentSignIn.tsx`), not `useMutation`. It shows the shared

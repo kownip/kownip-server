@@ -32,6 +32,7 @@ export function TitleSheet({ kind, id, filters, all, historyTo, onClose }: {
   const what = kind === 'movie' ? 'this movie' : 'this show'
   return (
     <Drawer
+      addressed
       variant={phone ? 'bottom' : 'side'}
       title={heading}
       description={`${kind === 'movie' ? 'Movie' : 'Show'} · ${query.data ? rangeText(query.data.range) : 'Loading its figures'}`}

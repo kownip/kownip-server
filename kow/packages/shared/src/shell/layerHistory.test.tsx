@@ -1,0 +1,185 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
+import { Link, Route, Routes, unstable_HistoryRouter as HistoryRouter, useLocation, useNavigate } from 'react-router'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import { Drawer } from '../components/Drawer'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { createLayerHistory, pageIndex } from './layerHistory'
+
+/** A page with a panel, a dialog over the panel, and the ways out of both. */
+function Page() {
+  const navigate = useNavigate()
+  const { pathname, search } = useLocation()
+  const [open, setOpen] = useState(false)
+  const [asks, setAsks] = useState(false)
+  const [text, setText] = useState('')
+  return (
+    <>
+      <output>{pathname + search}</output>
+      <Link to="/list">List</Link>
+      <button type="button" onClick={() => setOpen(true)}>Open panel</button>
+      <button type="button" onClick={() => void navigate('?add=', { replace: true })}>Panel by address</button>
+      {search === '?add=' && <Drawer title="By address" onClose={() => void navigate(pathname, { replace: true })}>Here</Drawer>}
+      {open && (
+        <Drawer title="Panel" variant="modal" unsaved={text !== ''} onClose={() => setOpen(false)}>
+          <input aria-label="Name" value={text} onChange={(e) => setText(e.target.value)} />
+          <button type="button" onClick={() => setAsks(true)}>Delete</button>
+          <Link to="/title/1">Title</Link>
+          <button type="button" onClick={() => void navigate('?tab=two', { replace: true })}>Second tab</button>
+          <button type="button" onClick={() => { setOpen(false); void navigate(-1) }}>Close and go back</button>
+          {asks && <ConfirmDialog title="Sure?" confirmLabel="Yes" onConfirm={() => setAsks(false)} onCancel={() => setAsks(false)}>Gone for good.</ConfirmDialog>}
+        </Drawer>
+      )}
+    </>
+  )
+}
+
+const at = (address: string) => waitFor(() => expect(screen.getByRole('status', { hidden: true })).toHaveTextContent(new RegExp(`^${address.replace('?', '\\?')}$`)))
+const press = (name: string) => fireEvent.click(screen.getByText(name, { selector: 'button, a' }))
+/** The steps of a browser are done later, and ours can answer with one more. */
+const move = (by: number) => act(async () => { window.history.go(by); await new Promise((done) => setTimeout(done, 60)) })
+const rest = () => act(() => new Promise((done) => setTimeout(done, 60)))
+const panel = () => screen.queryByLabelText('Name')
+const layer = () => (window.history.state as { kowLayer?: number }).kowLayer ?? 0
+
+let before = 0
+beforeEach(async () => {
+  // jsdom keeps one history for the file: a new entry starts each test, and what lay after it is gone.
+  window.history.pushState(null, '', '#/start')
+  const history = createLayerHistory()
+  render(<HistoryRouter history={history} useTransitions={false}><Routes><Route path="*" element={<Page />} /></Routes></HistoryRouter>)
+  press('List')
+  await at('/list')
+  before = pageIndex()!
+})
+afterEach(async () => { cleanup(); await rest() })
+
+test('Back closes the panel and leaves the page; Back again leaves the page', async () => {
+  press('Open panel')
+  await rest()
+  expect(layer()).toBe(1)
+  await move(-1)
+  expect(panel()).toBeNull()
+  await at('/list')
+  await move(-1)
+  await at('/start')
+})
+
+test('Back closes the dialog over the panel first, then the panel', async () => {
+  press('Open panel')
+  await rest()
+  press('Delete')
+  await rest()
+  await move(-1)
+  expect(screen.queryByText('Gone for good.')).toBeNull()
+  expect(panel()).not.toBeNull()
+  await move(-1)
+  expect(panel()).toBeNull()
+  await at('/list')
+})
+
+test('a fast second Back closes the panel under the dialog, and no more', async () => {
+  press('Open panel')
+  await rest()
+  press('Delete')
+  await rest()
+  // jsdom runs two steps that are asked for at once as one, so the second is asked for as soon as the first is done.
+  await act(async () => {
+    window.history.back()
+    while (layer() === 2) await new Promise((done) => setTimeout(done))
+    window.history.back()
+    await new Promise((done) => setTimeout(done, 60))
+  })
+  expect(panel()).toBeNull()
+  await at('/list')
+})
+
+test('a panel that closes by itself takes its entry with it, and Forward opens nothing', async () => {
+  press('Open panel')
+  await rest()
+  fireEvent.click(screen.getByRole('button', { name: 'Close', hidden: true }))
+  await rest()
+  expect(layer()).toBe(0)
+  expect(pageIndex()).toBe(before)
+  await move(1)
+  expect(layer()).toBe(0)
+  expect(panel()).toBeNull()
+  await at('/list')
+  await move(-1)
+  await at('/start')
+})
+
+test('Back asks about changes, and asks again after "Keep editing"', async () => {
+  press('Open panel')
+  await rest()
+  fireEvent.change(panel()!, { target: { value: 'Ada' } })
+  for (let i = 0; i < 2; i++) {
+    await move(-1)
+    expect(panel()).toHaveValue('Ada')
+    press('Keep editing')
+    await rest()
+    expect(screen.queryByText('Discard your changes?')).toBeNull()
+  }
+  await move(-1)
+  press('Discard')
+  await rest()
+  expect(panel()).toBeNull()
+  expect(layer()).toBe(0)
+  await at('/list')
+})
+
+test('Back from a page that a link in the panel opened goes to the page under the panel', async () => {
+  press('Open panel')
+  await rest()
+  press('Title')
+  await at('/title/1')
+  expect(pageIndex()).toBe(before + 1)
+  await move(-1)
+  await at('/list')
+  await move(-1)
+  await at('/start')
+})
+
+test('a replaced address stays after the panel closes, with nothing of the old one behind it', async () => {
+  press('Open panel')
+  await rest()
+  press('Second tab')
+  await at('/list?tab=two')
+  await move(-1)
+  expect(panel()).toBeNull()
+  await at('/list?tab=two')
+  expect(window.location.hash).toBe('#/list?tab=two')
+  await move(-1)
+  await at('/start')
+})
+
+test('a panel that the address opens closes on Back, and its address goes too', async () => {
+  press('Panel by address')
+  await at('/list?add=')
+  await rest()
+  await move(-1)
+  expect(screen.queryByText('By address')).toBeNull()
+  await at('/list')
+  await move(-1)
+  await at('/start')
+})
+
+test('the app going back from a panel leaves the page, not only the panel', async () => {
+  press('Open panel')
+  await rest()
+  press('Close and go back')
+  await rest()
+  await at('/start')
+  expect(layer()).toBe(0)
+})
+
+test('an address that is typed over the app is a page of its own', async () => {
+  press('Open panel')
+  await rest()
+  act(() => { window.location.hash = '#/typed' })
+  await rest()
+  await at('/typed')
+  await move(-1)
+  await at('/list')
+  expect(layer()).toBe(0)
+})
