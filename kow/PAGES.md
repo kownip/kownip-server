@@ -1416,7 +1416,9 @@ change. The admin portal keeps its own frame.
   actions follow the state: in your library (Open), requested (the status), or not requested (Quick request and
   Request…). Quick request sends only `metadata_id`. When `GET /requests/options` lists no
   library for the title, the card has no request buttons and its state line says why (`useNoLibraryReason` in
-  `search/requests.ts`, which the Request dialog shows too). `#/discover/:id` is a link to the card: it opens over the Search
+  `search/requests.ts`, which the Request dialog shows too). A title that another
+  user has asked for says "Already requested on this server.", without who did (`others` of `GET /requests`,
+  `askedByOthers`); the dialog marks those seasons as Requested. `#/discover/:id` is a link to the card: it opens over the Search
   page, and closing it goes back, or to Search when there is no page to go back to. Without acquisition, an old
   `#/discover/:id` link opens Home.
 - **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Request… replaces the card with it. The dialog has

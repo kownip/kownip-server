@@ -10,7 +10,7 @@ import { SearchPage } from './SearchPages'
 import { deleteTitleNow } from '../title/dropTitle'
 import { RequestDialog } from './RequestDialog'
 import { draftFrom, folderProblem, requestBody, requestStateText, useCreateRequest } from './requests'
-import type { RequestOptions, TitleRequest } from '../queries/requests'
+import type { AskedByOthers, RequestOptions, TitleRequest } from '../queries/requests'
 import { acquisitionClient } from '../testAcquisition'
 
 beforeEach(() => { vi.stubGlobal('scrollTo', vi.fn()) })
@@ -82,7 +82,7 @@ function server(answers: Record<string, Reply> = {}) {
     'GET /api/v1/metadata/s1': [200, meta('s1', 'series')],
     'GET /api/v1/metadata/m1/details': [200, details(meta('m1', 'movie'))],
     'GET /api/v1/metadata/s1/details': [200, details(meta('s1', 'series'))],
-    'GET /api/v1/requests': [200, { items: [] }],
+    'GET /api/v1/requests': [200, { items: [], others: [] }],
     'POST /api/v1/requests': [201, created('pending')],
   }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -464,6 +464,63 @@ test('dialog: with no library open, the reason stands in place of the form and t
   expect(screen.queryByRole('checkbox')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Request' })).toBeNull()
   expect(footButton('Close')).toBeEnabled()
+})
+
+/* ---- what other users asked for ---- */
+
+const asked = (others: AskedByOthers[]): Answer => [200, { items: [], total: 0, others }]
+const FILM_ASKED: AskedByOthers = { metadata_id: 'm1', library_id: 'films', season: null }
+const season = (n: number): AskedByOthers => ({ metadata_id: 's1', library_id: 'tv', season: n })
+
+test('card: a film another user asked for says so and offers no request', async () => {
+  server({ 'GET /api/v1/requests': asked([FILM_ASKED]), 'GET /api/v1/requests/options': [200, FILM_OPTIONS(false)] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not in your library. Already requested on this server.'))
+  expect(requestButtons()).toEqual([])
+})
+
+test('card: with one of two seasons asked for, the rest can still be requested', async () => {
+  server({ 'GET /api/v1/requests': asked([season(1)]), 'GET /api/v1/requests/options': [200, SERIES_OPTIONS(false)] })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Some seasons are already requested on this server.'))
+  expect(cardButton('Request…')).toBeEnabled()
+  expect(cardButton('Quick request')).toBeEnabled()
+})
+
+test('card: with every season of the default library asked for, only Request… is left, for another library', async () => {
+  server({ 'GET /api/v1/requests': asked([season(1), season(2)]), 'GET /api/v1/requests/options': [200, SERIES_OPTIONS(false)] })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Some seasons are already requested on this server.'))
+  expect(cardButton('Request…')).toBeEnabled()
+  expect(requestButtons()).toHaveLength(1)
+})
+
+test('dialog: a season another user asked for is marked, cannot be picked and is not sent', async () => {
+  const moss = server({ 'GET /api/v1/requests': asked([season(1)]), 'GET /api/v1/requests/options': [200, SERIES_OPTIONS(false)] })
+  mount(<RequestDialog metadataId="s1" title="Ashfall" onClose={vi.fn()} />)
+  const first = await screen.findByRole('checkbox', { name: 'Season 1' })
+  await waitFor(() => expect(first).toBeDisabled())
+  expect(first).not.toBeChecked()
+  expect(screen.getByText('Requested')).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Season 2' })).toBeChecked()
+  fireEvent.click(footButton('Request'))
+  await waitFor(() => expect(moss.posts()).toEqual([{ metadata_id: 's1', library_id: 'tv', seasons: [2] }]))
+})
+
+test('card: a request that another user made between the load and the press changes the card, with one message', async () => {
+  let taken = false
+  server({
+    'GET /api/v1/requests': () => asked(taken ? [FILM_ASKED] : []),
+    'GET /api/v1/requests/options': [200, FILM_OPTIONS(false)],
+    'POST /api/v1/requests': () => { taken = true; return refuse(409, 'request_exists', 'request: already requested') },
+  })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(cardButton('Quick request')).toBeEnabled())
+  fireEvent.click(cardButton('Quick request'))
+  await waitFor(() => expect(screen.getByText('Not in your library. Already requested on this server.')).toBeInTheDocument())
+  expect(card().queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(/Not requested/)).toBeNull()
+  expect(requestButtons()).toEqual([])
 })
 
 /** A request button of another component for the same title. */

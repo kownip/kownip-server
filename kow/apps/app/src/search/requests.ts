@@ -3,7 +3,7 @@
 import { useIsMutating, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { ApiError, getConfig, titleMetadataKeys, useAuth, useToast, type SearchHit } from '@kow/shared'
-import { createRequest, myRequestsQuery, type CreateAnswer, type RequestBody, type RequestOptions, type TitleRequest, type TitleRequestCreated } from '../queries/requests'
+import { createRequest, myRequestsQuery, type AskedByOthers, type CreateAnswer, type RequestBody, type RequestOptions, type TitleRequest, type TitleRequestCreated } from '../queries/requests'
 import { episodesLine, refreshAcquisition, until } from '../title/acquisition'
 import { refusalText } from '../title/titleAdmin'
 
@@ -31,6 +31,34 @@ export function useNoLibraryReason(options: RequestOptions | undefined): string 
     : `You have no library for ${what}. Ask an administrator for access.`
 }
 
+/** What other users have asked for of the title in one library. `all`: nothing is left to ask for there (the specials
+    of a series are asked for on their own, so they do not count). */
+export function askedIn(others: AskedByOthers[], metadataId: string, libraryId: string | null, series: boolean, seasons: Array<{ number: number }>): { all: boolean; seasons: Set<number> } {
+  const here = others.filter((o) => o.metadata_id === metadataId && o.library_id === libraryId)
+  if (!series) return { all: here.length > 0, seasons: new Set() }
+  const regular = seasons.map((s) => s.number).filter((n) => n > 0)
+  // An entry with no season stands for every season.
+  const every = here.some((o) => o.season === null)
+  const taken = new Set(every ? regular : here.flatMap((o) => (o.season === null ? [] : [o.season])))
+  return { all: every || (regular.length > 0 && regular.every((n) => taken.has(n))), seasons: taken }
+}
+
+/** What the request card does with other users' requests for the title, over the libraries open to the caller: null
+    when there is none. `blocked`: no library has anything left. `quick`: Quick request, which takes the default library,
+    still has something to ask for. Without the options (the call failed) the libraries are the ones the requests name. */
+export function askedByOthers(others: AskedByOthers[], metadataId: string, series: boolean, options: RequestOptions | undefined): { blocked: boolean; quick: boolean; text: string } | null {
+  const libraries: Array<{ id: string; seasons: Array<{ number: number }> }> = options?.libraries
+    ?? [...new Set(others.filter((o) => o.metadata_id === metadataId).map((o) => o.library_id))].map((id) => ({ id, seasons: [] }))
+  const per = libraries.map((l) => ({ id: l.id, ...askedIn(others, metadataId, l.id, series, l.seasons) }))
+  if (!per.some((a) => a.all || a.seasons.size > 0)) return null
+  if (per.every((a) => a.all)) return { blocked: true, quick: false, text: 'Already requested on this server.' }
+  return {
+    blocked: false,
+    quick: !per.some((a) => a.all && a.id === options?.defaults.library_id),
+    text: series ? 'Some seasons are already requested on this server.' : 'Already requested on this server for one of your libraries.',
+  }
+}
+
 /** A season's name: the provider's, else "Season 2" or "Specials". */
 export const seasonName = (s: { number: number; name?: string | null }) => s.name || (s.number === 0 ? 'Specials' : `Season ${s.number}`)
 
@@ -42,14 +70,15 @@ export const seasonFacts = (s: { episode_count?: number; air_date?: string | nul
 export const useRequestInFlight = (metadataId: string) => useIsMutating({ mutationKey: createRequestKey(metadataId) }) > 0
 
 /** Puts the request records in the caller's request list (so the card shows them at once), then reloads it. A record
-    that is in the list already (moss gave back an open request) is replaced, not added twice. */
-export function recordCreated(client: QueryClient, created: TitleRequestCreated) {
+    that is in the list already (moss gave back an open request) is replaced, not added twice. moss can also answer with
+    another user's request that covers what was asked: that one is not the caller's, so it stays out. */
+export function recordCreated(client: QueryClient, created: TitleRequestCreated, userId: string | undefined) {
   const { also_created: more = [], ...first } = created
-  const records: TitleRequest[] = [first, ...more]
+  const records: TitleRequest[] = [first, ...more].filter((r) => r.user_id === userId)
   const ids = new Set(records.map((r) => r.id))
   client.setQueryData(myRequestsQuery().queryKey, (old) => {
     const items = [...records, ...(old?.items ?? []).filter((r) => !ids.has(r.id))]
-    return { items, total: items.length }
+    return { items, total: items.length, others: old?.others ?? [] }
   })
   void client.invalidateQueries({ queryKey: myRequestsQuery().queryKey })
   // The card shows "In your library" when moss added the title.
@@ -75,11 +104,13 @@ export function useCreateRequest(metadataId: string) {
   const client = useQueryClient()
   const toast = useToast()
   const navigate = useNavigate()
+  const { state } = useAuth()
+  const userId = state.status === 'signedIn' ? state.user.id : undefined
   return useMutation({
     mutationKey: createRequestKey(metadataId),
     mutationFn: createRequest,
     onSuccess: (answer) => {
-      recordCreated(client, answer.created)
+      recordCreated(client, answer.created, userId)
       const titleId = answer.created.title_id
       toast(createdText(answer), titleId ? { action: { label: 'Open', onClick: () => void navigate(`/title/${titleId}`) } } : undefined)
     },

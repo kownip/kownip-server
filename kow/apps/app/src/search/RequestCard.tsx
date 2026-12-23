@@ -8,7 +8,7 @@
 // searches now) and Request…, which opens the Request dialog. Neither waits for the provider. The buttons follow the
 // state: a requested title has Cancel request; a title in a library has Open, and none on the title's own page
 // (`canOpen={false}`), where the title is already open. A title with no library of its kind open to the caller has no
-// request buttons: the state line says why.
+// request buttons: the state line says why. So does a title that other users have asked for already, without who did.
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -18,7 +18,7 @@ import { episodeCredits } from '../title/episodeCredits'
 import { heroSrc } from '../title/titleImages'
 import { usePosterTintState } from '../title/posterTint'
 import { RequestDialog } from './RequestDialog'
-import { openRequest, requestRefusal, requestStateText, seasonFacts, seasonName, useCreateRequest, useNoLibraryReason, useRequestInFlight } from './requests'
+import { askedByOthers, isRequestExists, openRequest, requestRefusal, requestStateText, seasonFacts, seasonName, useCreateRequest, useNoLibraryReason, useRequestInFlight } from './requests'
 import { cancelRequest, myRequestsQuery, requestOptionsQuery } from '../queries/requests'
 import { seasonQuery, titleQuery } from '../queries/titles'
 // The hero's own CSS (TitleDetail.css) is always loaded: App.tsx imports the title page.
@@ -227,13 +227,14 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   const series = (t?.kind ?? hit.kind) === 'series'
   // The stored row says who holds the title: a request reads it again (recordCreated), the details stay as they are.
   const owned = libraryItem ? { id: hit.id } : meta.data?.library_items.find((i) => i.kind !== 'episode')
-  const state = owned ? 'available' : request ? 'requested' : 'none'
+  const asked = askedByOthers(mine.data?.others ?? [], metadataId ?? '', (t?.kind ?? hit.kind) === 'series', options.data)
+  const state = owned ? 'available' : request || asked?.blocked ? 'requested' : 'none'
   // The library check holds the buttons back, so they do not show and then go. A check that failed once or takes
   // long does not: moss refuses a request that cannot go anywhere.
   const checkingLibraries = options.isLoading && options.failureCount === 0 && !waited
   const loading = !owned && (meta.isPending || mine.isPending || checkingLibraries)
   const stateText = owned ? 'In your library.' : request ? requestStateText(request) : loading ? 'Checking your library…'
-    : `Not in your library. ${noLibrary ?? 'Not requested.'}`
+    : `Not in your library. ${noLibrary ?? asked?.text ?? 'Not requested.'}`
   const cancelable = request && (request.state === 'pending' || request.state === 'wanted')
 
   const seasons = details.data?.seasons ?? []
@@ -286,16 +287,19 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
                   <HeroButton disabled={cancel.isPending} onClick={() => cancel.mutate()}>{cancel.isPending ? 'Canceling…' : 'Cancel request'}</HeroButton>
                 </HeroActions>
               )
-            ) : (loading || !noLibrary) && (
+            ) : (loading || !(noLibrary || asked?.blocked)) && (
               // Unseen while the card checks: the buttons keep their place, and none shows that would then go.
               <HeroActions className={`td-hero-acts rqc-acts${loading ? ' is-checking' : ''}`}>
                 <HeroButton disabled={loading || inFlight} onClick={() => setGranular(true)}>Request…</HeroButton>
-                <HeroButton primary disabled={loading || inFlight} onClick={() => quick.mutate({ metadata_id: metadataId ?? '' })}>
-                  {quick.isPending ? 'Requesting…' : 'Quick request'}
-                </HeroButton>
+                {(loading || asked?.quick !== false) && (
+                  <HeroButton primary disabled={loading || inFlight} onClick={() => quick.mutate({ metadata_id: metadataId ?? '' })}>
+                    {quick.isPending ? 'Requesting…' : 'Quick request'}
+                  </HeroButton>
+                )}
               </HeroActions>
             )}
-            {state === 'none' && quick.isError && <p className="tdf-error rqc-error" role="alert">{requestRefusal(quick.error)}</p>}
+            {/* "Already requested" is said by the state line, which the refusal reads again. */}
+            {state === 'none' && quick.isError && !isRequestExists(quick.error) && <p className="tdf-error rqc-error" role="alert">{requestRefusal(quick.error)}</p>}
             {cancel.isError && <p className="tdf-error rqc-error" role="alert">{requestRefusal(cancel.error)}</p>}
             <p className="rqc-state" data-state={state} role="status">{stateText}</p>
           </div>

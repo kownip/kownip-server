@@ -7,7 +7,7 @@ use http::Method;
 use kownip_mocks::tmdb::{Episode, Server, Title};
 use serde_json::json;
 
-use super::app_tests::{new_env_with, str_at, Env};
+use super::app_tests::{new_env_with, sign_in, str_at, Env};
 
 /// A series of three seasons of two episodes and one special, all aired.
 fn long_show() -> Title {
@@ -136,4 +136,104 @@ async fn a_request_monitors_only_the_seasons_it_names() {
     assert_eq!(status, 202, "{job}");
     env.wait_state(&refresh, "completed").await;
     assert_eq!(flags(&env, &series).await, want, "after a refresh");
+}
+
+async fn request_as(env: &Env, token: &str, body: serde_json::Value) {
+    let (status, answer, _) = env
+        .call_with(Some(token), Method::POST, "/api/v1/requests", Some(body))
+        .await;
+    assert_eq!(status, 201, "{answer}");
+}
+
+/// What `GET /requests` says others asked for, as (library, season).
+async fn others(env: &Env, token: &str) -> Vec<(String, Option<i64>)> {
+    let (status, body, _) = env
+        .call_with(Some(token), Method::GET, "/api/v1/requests", None)
+        .await;
+    assert_eq!(status, 200, "{body}");
+    let mut out: Vec<_> = body["others"]
+        .as_array()
+        .expect("others")
+        .iter()
+        .map(|o| {
+            // The fact alone: no user and no request.
+            let keys: Vec<&String> = o.as_object().expect("an entry").keys().collect();
+            assert_eq!(keys, ["library_id", "metadata_id", "season"], "{o}");
+            (str_at(o, &["library_id"]).to_string(), o["season"].as_i64())
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[tokio::test]
+async fn another_users_open_requests_are_told_without_who_made_them() {
+    let stub = Server::start(vec![long_show()]).await;
+    let base = stub.url().to_string();
+    let env = new_env_with(|cfg| {
+        cfg.tmdb_api_key = moss_platform::secrets::Secret::new("stub-key");
+        cfg.tmdb_base_url = base;
+    })
+    .await;
+    let shared = env.create_library("Shows", moss_catalog::KIND_SHOWS).await;
+    let private = env
+        .create_library("Private", moss_catalog::KIND_SHOWS)
+        .await;
+    let (status, body, _) = env
+        .call(
+            Method::POST,
+            "/api/v1/admin/quality-profiles",
+            Some(json!({
+                "name": "HD",
+                "items": [{"qualities": ["webdl-1080p"], "allowed": true}],
+                "cutoff": 0,
+                "upgrade_allowed": false,
+                "formats": {"min": 0, "cutoff": 0, "min_upgrade": 1},
+            })),
+        )
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let (_, found, _) = env
+        .call(Method::GET, "/api/v1/search/online?q=long+show", None)
+        .await;
+    let show = found["items"][0]["id"].as_str().expect("a hit").to_string();
+
+    let asker = sign_in(&env, "asker", false).await;
+    let other = sign_in(&env, "other", false).await;
+    for (user, libraries) in [("asker", vec![&shared, &private]), ("other", vec![&shared])] {
+        let id = env.user_id(user).await;
+        let (status, body, _) = env
+            .call(
+                Method::PUT,
+                &format!("/api/v1/admin/users/{id}/libraries"),
+                Some(json!({ "library_ids": libraries })),
+            )
+            .await;
+        assert_eq!(status, 200, "{body}");
+    }
+
+    let ask = |library: &str, extra: serde_json::Value| {
+        let mut body = json!({"metadata_id": show, "library_id": library});
+        for (key, value) in extra.as_object().expect("an object") {
+            body[key] = value.clone();
+        }
+        body
+    };
+    request_as(&env, &asker, ask(&shared, json!({"seasons": [1]}))).await;
+    // Some episodes leave the season open to ask for.
+    request_as(
+        &env,
+        &asker,
+        ask(&shared, json!({"season": 2, "episodes": [1]})),
+    )
+    .await;
+    // A library the other user cannot see.
+    request_as(&env, &asker, ask(&private, json!({"seasons": [3]}))).await;
+
+    assert_eq!(others(&env, &other).await, [(shared.clone(), Some(1))]);
+    assert_eq!(others(&env, &asker).await, [], "one's own are in items");
+
+    // With no season: every season but the specials.
+    request_as(&env, &asker, ask(&private, json!({}))).await;
+    assert_eq!(others(&env, &other).await, [(shared, Some(1))]);
 }

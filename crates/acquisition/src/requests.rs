@@ -2143,6 +2143,19 @@ pub enum RequestError {
     Store(String),
 }
 
+/// What an open request of another user asks for, without who asked or which
+/// request it is: the caller cannot ask for it again.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct AskedByOthers {
+    /// The titles_metadata row.
+    pub metadata_id: String,
+    /// The library it goes into.
+    pub library_id: String,
+    /// The season of a series; `None` for a film, or for every season but the
+    /// specials.
+    pub season: Option<u32>,
+}
+
 /// What a caller may pick when requesting a title, with the defaults: the
 /// `GET /api/v1/requests/options` answer.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -2762,6 +2775,35 @@ impl Requests {
             [only] => Some(only.id.clone()),
             _ => None,
         })
+    }
+
+    /// What the open requests of users other than `actor` ask for in the
+    /// libraries `actor` may see, each once. A request for some episodes of a
+    /// season is not listed: the season can still be asked for, and that
+    /// widens it (see [`Self::place`]).
+    pub async fn asked_by_others(&self, actor: &Actor) -> Result<Vec<AskedByOthers>, RequestError> {
+        let visible = self.visible(actor).await?;
+        let listed = self
+            .store
+            .list(&ListFilter {
+                user_id: None,
+                states: &[state::PENDING, state::WANTED, state::GRABBED],
+                limit: None,
+            })
+            .await
+            .map_err(store_err)?;
+        let asked: std::collections::BTreeSet<AskedByOthers> = listed
+            .items
+            .into_iter()
+            .filter(|r| r.user_id != actor.id && r.episodes.is_empty())
+            .filter(|r| visible.as_ref().is_none_or(|v| v.contains(&r.library_id)))
+            .map(|r| AskedByOthers {
+                metadata_id: r.metadata_id,
+                library_id: r.library_id,
+                season: r.season,
+            })
+            .collect();
+        Ok(asked.into_iter().collect())
     }
 
     /// The libraries of a title of `title_kind` that `actor` may see, by

@@ -2084,6 +2084,11 @@ export interface paths {
          *     `created_at`; any other filter, or none, lists the most recently
          *     changed first, by `updated_at`. `total` counts the requests the
          *     filter picks before `limit`.
+         *
+         *     `others` is what the open requests of other users ask for in the
+         *     libraries the caller may see: the caller cannot ask for it again. It
+         *     names no user and no request. It does not follow `state` or `limit`,
+         *     and it is empty with `all=true`.
          */
         get: operations["listRequests"];
         put?: never;
@@ -15180,6 +15185,12 @@ export interface components {
             /** @description The later step (details, split, series type, monitor, search) runs after this answer. */
             searching: boolean;
         };
+        RequestedByOthers: {
+            metadata_id: string;
+            library_id: string;
+            /** @description A series season; null for a film, or for every season but the specials. */
+            season: number | null;
+        };
         RequestOptions: {
             metadata_id: string;
             /** @enum {string} */
@@ -19572,6 +19583,7 @@ export interface operations {
                         items: components["schemas"]["TitleRequest"][];
                         /** @description How many requests the filter picks, before `limit`. */
                         total: number;
+                        others: components["schemas"]["RequestedByOthers"][];
                     };
                 };
             };

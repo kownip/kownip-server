@@ -7,6 +7,8 @@ export type RequestOptions = components['schemas']['RequestOptions']
 export type TitleRequest = components['schemas']['TitleRequest']
 export type TitleRequestCreated = components['schemas']['TitleRequestCreated']
 export type RequestBody = components['schemas']['TitleRequestInput']
+/** What another user's open request asks for, without who asked. */
+export type AskedByOthers = components['schemas']['RequestedByOthers']
 
 export const requestOptionsQuery = (metadataId: string) =>
   queryOptions({ queryKey: ['request-options', metadataId], queryFn: () => api.get('/api/v1/requests/options', { query: { metadata_id: metadataId } }) })
