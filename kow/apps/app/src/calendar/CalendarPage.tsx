@@ -85,7 +85,7 @@ export function CalendarPage() {
   const days = byDay(releasesOf(episodes.data?.items ?? [], { specials }))
   const loading = episodes.isPending
   const coming = series.data && upcoming(series.data.items, { specials })
-  const failed = series.isError ? series : episodes.isError ? episodes : undefined
+  const failed = series.isLoadingError ? series : episodes.isLoadingError ? episodes : undefined
 
   const addShows = () => setAdding(true)
   const menu = (

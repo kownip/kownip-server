@@ -74,6 +74,14 @@ test.each(schedulerRoutes)('signed-out visitors cannot load scheduler route %s',
   expectNoSchedulerRequests(fetchMock)
 })
 
+test('a signed-in viewer can leave the admins-only screen for Home', async () => {
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderAt('/admin/dashboard')
+  expect(await screen.findByText('Only an administrator can open this page.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Home' }))
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Admins only' })).not.toBeInTheDocument())
+})
+
 test('a signed-in viewer gets the admins-only screen and can sign out', async () => {
   const fetchMock = moss({
     'GET /api/v1/auth/me': () => json(200, viewer),

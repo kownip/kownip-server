@@ -4,6 +4,7 @@ import { HashRouter, Route, Routes, matchPath, useLocation, useNavigate, type Lo
 import { AuthPending, AuthProvider, Backdrop, createQueryClient, ErrorBoundary, Login, onSessionEnd, PhoneBarActions, RequireAuth, ShellBar, ToastProvider, useAuth, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
 import { AppLayout, SYSTEM_BAR } from './AppShell'
 import { HomePage } from './home/HomePage'
+import { RouteScroll } from './routeScroll'
 import { PreferencesPage } from './preferences/PreferencesPage'
 import { DiscoverPage, SearchPage } from './search/SearchPages'
 import { LibrariesPage } from './libraries/LibrariesPage'
@@ -143,6 +144,7 @@ export function AppRoutes() {
   return (
     <>
     <Backdrop />
+    <RouteScroll at={background} />
     {/* A render error on one screen shows the error panel there; going to another route clears it. */}
     <ErrorBoundary resetKey={background.pathname}>
     <Routes location={background}>

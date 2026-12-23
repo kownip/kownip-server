@@ -333,7 +333,7 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
 .hm-art .hm-ph b { position: static; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; text-shadow: none; }
 .hm-card--wide .hm-ph b { -webkit-line-clamp: 2; line-clamp: 2; }
 .hm-ph small { color: var(--meta); font-size: var(--fs-sm); }
-.hm-art b { position: absolute; left: 12px; right: 12px; bottom: 14px; font-weight: 600; text-shadow: 0 1px 8px var(--scrim); }
+.hm-art b { position: absolute; left: 12px; right: 12px; bottom: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-weight: 600; text-shadow: 0 1px 8px var(--scrim); }
 .hm-card--wide .hm-art b { bottom: 18px; }
 .hm-card.is-offline { opacity: 0.6; }
 .hm-badge { position: absolute; top: 10px; left: 10px; padding: 2px 8px; border-radius: var(--radius-control); background: var(--pill-warning-bg); color: var(--warning); font-size: var(--fs-xs); }
@@ -455,4 +455,20 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
   .hm-row { scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
   .hm-row > * { scroll-snap-align: start; }
   .hm-disc-box { display: none; }
+}
+
+/* ---- a short window (500px high or less: a phone held sideways, a zoomed laptop): the title and Play show without a
+   scroll. The hero is as high as the window, its first shelf follows it instead of lying over its foot, and the
+   synopsis, which the title's page has, is left out. TOKENS.md, "Short windows". ---- */
+@media (min-width: 761px) and (max-height: 500px) {
+  .hm:not(.hm--embedded) .hm-main > .hero,
+  .hm:not(.hm--embedded) .hm-main > [aria-busy] > .hero,
+  .hm:not(.hm--embedded) .hm-main > .hero:has(> .hero-previous) { --shelf-h: 0px; --hero-copy-pad: calc(var(--hero-btn-h) + var(--gap)); height: auto; min-height: calc(100vh - var(--gap)); }
+  .hm:not(.hm--embedded) .hm-main > .hero + .hm-shelf,
+  .hm:not(.hm--embedded) .hm-main > [aria-busy]:not(.hm-loading) + .hm-shelf,
+  .hm:not(.hm--embedded) .hm-loading > .hero + .hm-shelf { grid-row: 2; }
+  .hm:not(.hm--embedded) .hm-main .hero-lede { display: none; }
+  .hm:not(.hm--embedded) .hm-main .hero-copy { min-height: 0; }
+  .hm:not(.hm--embedded) .hm-main .hero-copy h1 { height: 72px; }
+  .hm:not(.hm--embedded) .hm-main .hero-copy h1 .hero-logo { height: 68px; }
 }

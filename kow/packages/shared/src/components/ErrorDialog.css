@@ -12,8 +12,11 @@
 .confirm-body .error-note:empty { display: none; }
 .error-report { margin: 12px 0 0; padding: 12px 14px; border-radius: var(--radius-nested); background: var(--well); color: var(--text); font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .error-report:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 1px; }
-.error-form { display: grid; gap: var(--space-lg); }
-.error-note-field { display: grid; gap: var(--space-sm); color: var(--text); font-size: var(--fs-sm); }
+/* minmax(0, 1fr): the column is as wide as the dialog, not as wide as the longest reason or the textarea's own width. */
+.error-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); }
+/* A reason is a sentence: it wraps, where a choice elsewhere is cut with an ellipsis. */
+.error-form .kow-choice-label { white-space: normal; }
+.error-note-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); color: var(--text); font-size: var(--fs-sm); }
 .error-count { justify-self: end; color: var(--faint); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .error-sent { color: var(--text); font-size: var(--fs-sm); }
 /* The chevron's line, not its empty frame, starts at the content edge. */
