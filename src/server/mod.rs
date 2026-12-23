@@ -2140,6 +2140,8 @@ mod app_tests_nfs;
 #[cfg(test)]
 mod app_tests_online;
 #[cfg(test)]
+mod app_tests_request_seasons;
+#[cfg(test)]
 mod app_tests_watch_party;
 #[cfg(test)]
 mod app_tests_watch_party_socket;

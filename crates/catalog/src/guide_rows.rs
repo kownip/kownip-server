@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::tables::OwnedTable;
+use super::tables::{OwnedTable, TitleTable};
 use super::*;
 use moss_platform::db;
 
@@ -557,11 +557,37 @@ impl Store {
     /// `create` is set, a missing season or episode row is created as matched,
     /// with the guide's details and no file. A guide season with no episodes
     /// gets no row. Returns each guide episode that has a row, in guide order.
+    /// When it created a row, the library's stamp moves once, after the last
+    /// one: a page that read the series before then reads its rows and their
+    /// monitored flags again.
     pub async fn ensure_guide_episodes(
         &self,
         series_id: &str,
         seasons: &[GuideSeason],
         create: bool,
+    ) -> Result<Vec<GuideEpisodeRow>> {
+        let mut created = false;
+        let rows = self
+            .ensure_guide_rows(series_id, seasons, create, &mut created)
+            .await;
+        // A failure part of the way leaves the rows made before it.
+        if created {
+            let mut tx = self.db.begin().await?;
+            self.touch_row_library(&mut tx, TitleTable::Series.into(), series_id)
+                .await?;
+            tx.commit().await?;
+        }
+        rows
+    }
+
+    /// [`Self::ensure_guide_episodes`] without the stamp; `made` is set once a
+    /// row is created.
+    async fn ensure_guide_rows(
+        &self,
+        series_id: &str,
+        seasons: &[GuideSeason],
+        create: bool,
+        made: &mut bool,
     ) -> Result<Vec<GuideEpisodeRow>> {
         let mut out = Vec::new();
         for guide in seasons.iter().filter(|s| !s.episodes.is_empty()) {
@@ -577,6 +603,7 @@ impl Store {
                         ..Season::default()
                     };
                     self.create_season(&mut season).await?;
+                    *made = true;
                     season
                 }
                 Err(Error::NotFound) => continue,
@@ -599,6 +626,7 @@ impl Store {
                             ..Episode::default()
                         };
                         self.save_episode(&mut episode).await?;
+                        *made = true;
                         (episode, true)
                     }
                     Err(Error::NotFound) => continue,

@@ -1527,6 +1527,53 @@ async fn a_write_to_a_title_announces_its_library() {
         .expect("delete");
     assert_eq!(announced(&mut rx), want, "a deleted title");
 }
+
+/// A page that opens a series just requested reads its flags before the guide
+/// has made its rows: it hears of the library once more, after the last row.
+#[tokio::test]
+async fn new_guide_rows_announce_their_library_once_after_the_last_row() {
+    let env = env().await;
+    let shows = shows(&env.store).await;
+    let mut series = crate::Series {
+        library_id: shows.id.clone(),
+        title: "Delta".to_string(),
+        sort_title: "Delta".to_string(),
+        ..crate::Series::default()
+    };
+    env.store.create_series(&mut series).await.expect("series");
+    let guide: Vec<crate::GuideSeason> = [1, 2]
+        .map(|number| crate::GuideSeason {
+            number,
+            episodes: [1, 2]
+                .map(|number| crate::GuideEpisode {
+                    number,
+                    ..crate::GuideEpisode::default()
+                })
+                .to_vec(),
+            ..crate::GuideSeason::default()
+        })
+        .to_vec();
+    let mut rx = env.db.db().changes().subscribe();
+    let rows = env
+        .store
+        .ensure_guide_episodes(&series.id, &guide, true)
+        .await
+        .expect("rows");
+    assert_eq!(rows.len(), 4);
+    let heard = rx.try_recv().expect("a change");
+    assert_eq!(
+        *heard,
+        [moss_platform::changes::Change::library(&shows.id)],
+        "the library"
+    );
+    assert!(rx.try_recv().is_err(), "one change for every row");
+    env.store
+        .ensure_guide_episodes(&series.id, &guide, true)
+        .await
+        .expect("rows");
+    assert!(rx.try_recv().is_err(), "no new row, no change");
+}
+
 /// Fetches `target` and returns its ETag, checking the caching headers.
 async fn etag_of(env: &Env, user: &str, target: &str) -> String {
     let reply = if user.is_empty() {
