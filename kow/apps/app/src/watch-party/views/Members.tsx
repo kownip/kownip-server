@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { AddIcon, Avatar, ConfirmDialog, CrownIcon, Menu } from '@kow/shared'
-import { isActing, isHost, isHostLike, findMe, markOf, MARK_LABEL, sameId, type MarkKind } from '../roster'
+import { isActing, isHost, isHostLike, findMe, MARK_LABEL, sameId, shownMark, type MarkKind } from '../roster'
 import type { Member } from '../protocol'
 import { useWatchParty } from '../useWatchParty'
 
@@ -20,7 +20,7 @@ export function MemberRow({ m, children, plain, actions }: { m: Member; children
   const room = watchParty.room!
   const host = isHost(room, m)
   const acting = isActing(room, m)
-  const kind = markOf(m, room)
+  const kind = shownMark(m, watchParty)
   const body = (
     <>
       <span className="wp-avatar"><Avatar name={m.name} />{!plain && <i className="wp-dot" data-dot={dotOf(kind)} aria-hidden="true" />}</span>

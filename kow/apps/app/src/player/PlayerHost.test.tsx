@@ -1357,9 +1357,24 @@ describe('a room that only the host controls', () => {
     const seekBar = screen.getByRole('slider', { name: 'Seek' })
     expect(seekBar).toHaveAttribute('aria-disabled', 'true')
     expect(seekBar).toHaveAttribute('title', expect.stringMatching(/host/))
-    // The keys are blocked in the Watch Party transport (driver.test.ts).
     // Volume stays the member's own.
     expect(screen.getByRole('button', { name: /mute/i })).toBeEnabled()
+  })
+
+  it.each([['Space', ' '], ['K', 'k'], ['J', 'j'], ['L', 'l'], ['Arrow left', 'ArrowLeft'], ['Arrow right', 'ArrowRight']])('%s tells a member why nothing happens', async (_name, key) => {
+    await opened('/watch/m1?title=Movie', inRoom('u2:d2'))
+    setTime(video(), 100)
+    expect(screen.queryByText('Only the host can do this')).toBeNull()
+    fireEvent.keyDown(root(), { key })
+    expect(screen.getByText('Only the host can do this')).toBeTruthy()
+    expect(video().currentTime).toBe(100)
+  })
+
+  it('the keys of the host say nothing', async () => {
+    await opened('/watch/m1?title=Movie', inRoom('u1:d1'))
+    fireEvent.keyDown(root(), { key: 'k' })
+    fireEvent.keyDown(root(), { key: 'l' })
+    expect(screen.queryByText('Only the host can do this')).toBeNull()
   })
 
   it('a member cannot seek by double-tapping', async () => {

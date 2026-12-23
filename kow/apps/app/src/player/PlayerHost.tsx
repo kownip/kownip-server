@@ -420,19 +420,22 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const roomStepOnly = driven && !!watchParty?.room && !isHostLike(watchParty.room, me)
   const roomStepOff = roomStepOnly && 'Only the host can do this'
   const stepEpisode = (target: EpisodeTarget | undefined) => {
-    if (!target || roomStepOnly) return
+    if (!target) return
+    if (roomStepOff) { setToast(roomStepOff); return }
     if (driven && watchParty?.room) { watchParty.send({ t: 'set_item', item_id: target.id }); return }
     controller.save()
     playTitle({ id: target.id, title: target.title, sub: target.sub })
   }
   const toggle = () => {
     if (locked) return
+    if (hostOff) { setToast(hostOff); return } // a key: the button is off and says the same
     if (ringing && !controller.paused) pauseLoading()
     else controller.toggle()
   }
   const skipLabel = skipButtons && snap.segment && started && !intro && !hostOnly && snap.phase !== 'upnext' ? SKIP_LABELS[snap.segment.kind] : undefined
   const skip = (by: number) => {
-    if (booting || hostOnly) return
+    if (booting) return
+    if (hostOff) { setToast(hostOff); return }
     pictureTap.cancel()
     controller.skip(by)
     const dir = by < 0 ? -1 : 1

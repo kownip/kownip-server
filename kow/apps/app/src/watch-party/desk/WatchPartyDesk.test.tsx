@@ -156,3 +156,17 @@ test('Back to Home leaves the Watch Party page for Home, outside a room and in a
   fireEvent.click(screen.getByRole('button', { name: 'Back to Home' }))
   expect(screen.getByText('Home page')).toBeTruthy()
 })
+
+test.each(['guest', 'host'] as const)('a %s who lost the connection reads that the page is reconnecting, not a state from before', (me) => {
+  const lost = room(me, { connected: false })
+  lost.room = { ...lost.room!, item_id: 'm1', file_id: 'f1' }
+  lost.members = lost.members.map((m) => ({ ...m, gate: 'normal' as const }))
+  mount(lost)
+  const rows = within(screen.getByRole('region', { name: 'Members' })).getAllByRole('listitem')
+  const mine = rows.find((row) => row.textContent!.includes('(you)'))!
+  expect(mine.textContent).toContain('Reconnecting…')
+  expect(mine.textContent).not.toMatch(/In sync|Host/)
+  const head = screen.getByRole('heading', { level: 1, name: 'Treble' }).parentElement!
+  expect(head.textContent).toContain('Reconnecting…')
+  expect(head.textContent).not.toContain('Playing')
+})
