@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { ApiError, ChevronIcon, ConfirmDialog, Drawer, Menu } from '@kow/shared'
+import { ApiError, ChevronIcon, ConfirmDialog, Drawer, Menu, DrawerCancel, useChanged } from '@kow/shared'
 import { indexerPause, useDeleteIndexer, useSaveIndexer, useTestIndexer, type Indexer, type IndexerInput, type IndexerTestResult } from '../api/queries/indexers'
 import { kindInfo, useClients } from '../api/queries/downloadClients'
 import { SECRET_UNREADABLE_TEXT, indexerErrorText } from '../../queries/releases'
@@ -91,6 +91,7 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
     ...(indexer?.extra_query ? { extra_query: indexer.extra_query } : {}),
     ...(indexer?.tags?.length ? { tags: indexer.tags } : {}),
   })
+  const changed = useChanged(input())
   // A refusal that names a limit unfolds the Limits group, so its line shows.
   const refuse = (r: Refusal) => { setRefusal(r); if (LIMIT_FIELDS.includes(r.field ?? '')) setLimitsOpen(true) }
   const edit = () => { setRefusal(undefined); setResult(undefined) }
@@ -130,13 +131,13 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
       {notice}
       {indexer && <button className="btn danger drawer-foot-start" type="button" onClick={() => setDeleting(true)}>Delete</button>}
       <button className="btn" type="button" onClick={runTest} disabled={test.isPending}>{test.isPending ? 'Testing…' : 'Test'}</button>
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>
     </>
   )
 
   return (
-    <Drawer title={title} description="kownip searches this feed for releases." onClose={onClose} variant="modal" className="acq-form-modal" footer={footer}>
+    <Drawer title={title} description="kownip searches this feed for releases." onClose={onClose} unsaved={changed && !save.isPending && !remove.isPending} variant="modal" className="acq-form-modal" footer={footer}>
       <form id={formId} className="mform" onSubmit={submit} aria-label={title}>
         {indexer?.secret_problem === 'secret_unreadable' && <FormNotice tone="warning">{SECRET_UNREADABLE_TEXT}</FormNotice>}
         {pause && (

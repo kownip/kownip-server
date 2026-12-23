@@ -4,7 +4,7 @@
 // folder show.
 import { useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { ConfirmDialog, Select, Switch, TextInput, useAcquisition, useToast } from '@kow/shared'
+import { ConfirmDialog, Select, Switch, TextInput, useAcquisition, useToast, DrawerCancel } from '@kow/shared'
 import { TitleDialog } from './TitleDialog'
 import { TagField } from './TagField'
 import { continueKeys, seriesEpisodesKeys, seriesProgressKeys, titleKeys } from '../queries/titles'
@@ -137,7 +137,7 @@ export function EditTitleDialog({ title, onClose }: { title: TitleRef; onClose: 
   const footer = (
     <>
       {refusal && !refusal.field && <p className="tdf-error drawer-foot-start" role="alert">{refusal.text}</p>}
-      <button type="button" className="btn" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button type="button" className="btn primary" disabled={saving || !changed} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
     </>
   )
@@ -194,7 +194,7 @@ export function EditTitleDialog({ title, onClose }: { title: TitleRef; onClose: 
   }
 
   return (
-    <TitleDialog title="Edit" description={title.title} footer={footer} onClose={onClose}>
+    <TitleDialog title="Edit" description={title.title} footer={footer} unsaved={(changed || !!pendingTag) && !saving} onClose={onClose}>
       {body}
       {askMove && (
         <ConfirmDialog layer="page" title="Move files?" confirmLabel="Move" pending={saving} pendingLabel="Moving…" onConfirm={() => void send()} onCancel={() => setAskMove(false)}>

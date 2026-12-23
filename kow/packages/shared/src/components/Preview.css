@@ -16,6 +16,8 @@
 .preview-head h2 { margin: 0; font-size: var(--fs-lg); line-height: 26px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .preview-actions { display: flex; align-items: center; gap: 12px; flex: none; }
 .preview-close { flex: none; }
+/* The buttons: the Drawer's row (`.drawer-foot`), in line with the preview's body. */
+.preview-foot { flex-wrap: wrap; padding: 16px 32px; }
 .preview-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 32px 32px; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
 
 /* A phone has no room to float: the preview fills the screen and drops its frame. */
@@ -24,6 +26,7 @@
   .preview[data-material="sheet"] { border-radius: 0; border-width: 0; }
   .preview-head { padding-left: 16px; }
   .preview-body { padding-inline: 16px; }
+  .preview-foot { padding: var(--space-sm) var(--space-md) calc(var(--space-sm) + env(safe-area-inset-bottom, 0px)); }
 }
 
 @keyframes preview-in { from { transform: scale(0.97); opacity: 0; } }

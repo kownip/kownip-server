@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -32,7 +33,7 @@ function open(refuse?: { status: number; error: unknown }, defaultProfile: strin
     return json({ error: { code: 'not_found', message: path } }, 404)
   }))
   const onSaved = vi.fn()
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PresetsDialog onClose={() => {}} onSaved={onSaved} /></QueryClientProvider>)
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PresetsDialog onClose={() => {}} onSaved={onSaved} /></QueryClientProvider></MemoryRouter>)
   return { onSaved, stored: () => sent.filter((s) => s.method === 'POST') }
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name })

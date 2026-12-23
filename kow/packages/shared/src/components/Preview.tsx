@@ -2,6 +2,9 @@ import { useId, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { CloseIcon } from '../icons'
 import { ModalLayer, useOverlayRoot } from './ModalLayer'
+import { CloseDrawer } from './closeDrawer'
+import { useUnsaved } from './unsaved'
+import './Drawer.css'
 import './Preview.css'
 
 interface PreviewProps {
@@ -12,6 +15,10 @@ interface PreviewProps {
   /** Controls for the header's right end, beside the close button (e.g. a switch for a setting about this preview). */
   actions?: ReactNode
   className?: string
+  /** Buttons under the body. They stay in place while the body scrolls. */
+  footer?: ReactNode
+  /** True while it holds changes that are not saved: every way out asks first, as `Drawer`'s `unsaved`. */
+  unsaved?: boolean
   /** Keep the preview inside an element that may enter fullscreen. */
   container?: RefObject<HTMLElement | null>
 }
@@ -20,12 +27,15 @@ interface PreviewProps {
     as a sample beside the controls that change it. It is a native modal dialog: the page behind is inert and focus stays
     inside. Escape, the close button and the backdrop close it; focus goes in on open and back to the opener on close.
     Use `Drawer` for a form that fits in a side panel. */
-export function Preview({ title, onClose, children, actions, className, container }: PreviewProps) {
+export function Preview({ title, onClose: onClosed, children, actions, footer, unsaved = false, className, container }: PreviewProps) {
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const root = useOverlayRoot()
+  const { leave, question } = useUnsaved(unsaved)
+  const onClose = () => leave(onClosed)
 
   return createPortal(
+    <CloseDrawer value={onClose}>
     <ModalLayer
       className="preview-layer"
       labelledBy={titleId}
@@ -50,8 +60,11 @@ export function Preview({ title, onClose, children, actions, className, containe
           </div>
         </header>
         <div className="preview-body">{children}</div>
+        {footer && <footer className="drawer-foot preview-foot">{footer}</footer>}
       </div>
-    </ModalLayer>,
+      {question}
+    </ModalLayer>
+    </CloseDrawer>,
     container?.current ?? root,
   )
 }

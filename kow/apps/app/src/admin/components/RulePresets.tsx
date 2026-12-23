@@ -39,6 +39,7 @@ export function PresetsDialog({ onClose, onSaved }: { onClose: () => void; onSav
   const first = !!defaults && !defaults.profile_id
   const save = useImportRules()
   const [draft, setDraft] = useState<Draft>()
+  const [edited, setEdited] = useState(false)
   const [error, setError] = useState<string>()
   const body = useRef<HTMLDivElement>(null)
 
@@ -58,8 +59,8 @@ export function PresetsDialog({ onClose, onSaved }: { onClose: () => void; onSav
   const groups = presets.data ? presetGroups(presets.data.items, kind) : []
   const chosen = groups.flatMap((group) => group.items).find((item) => item.id === picked) ?? groups[0]?.items[0]
 
-  const back = () => { setOpen(undefined); setDraft(undefined); setError(undefined) }
-  const change = (patch: Partial<Draft>) => { setDraft((now) => now && { ...now, ...patch }); setError(undefined) }
+  const back = () => { setOpen(undefined); setDraft(undefined); setEdited(false); setError(undefined) }
+  const change = (patch: Partial<Draft>) => { setDraft((now) => now && { ...now, ...patch }); setEdited(true); setError(undefined) }
 
   const request = open && draft ? presetBody(draft.of, draft.picks, draft.choices, draft.sizes) : undefined
   const waits = draft ? undecided(draft.of.reading, draft.choices).some((f) => draft.picks.has(f.ref)) : false
@@ -76,10 +77,11 @@ export function PresetsDialog({ onClose, onSaved }: { onClose: () => void; onSav
     <Drawer
       title={open ? `Add “${open.name}”` : 'Presets'}
       onClose={onClose}
+      unsaved={edited && !save.isPending}
       variant={phone ? 'bottom' : 'modal'}
       className="rule-transfer rule-presets"
       bodyRef={body}
-      back={open ? { label: 'Back to the presets', onBack: back } : undefined}
+      back={open ? { label: 'Back to the presets', onBack: back, asks: true } : undefined}
       footer={
         <>
           {error && <FormNotice tone="negative">{error}</FormNotice>}

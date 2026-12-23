@@ -1,27 +1,31 @@
-import { createContext, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject, type UIEvent } from 'react'
+import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject, type UIEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { BackIcon, CloseIcon } from '../icons'
 import { ModalLayer, useOverlayRoot } from './ModalLayer'
 import { useScrollLock } from '../hooks/useScrollLock'
 import { afterTransition } from '../motion/afterTransition'
 import { swallowNextClick } from '../gesture/swallowNextClick'
+import { CloseDrawer } from './closeDrawer'
 import { sheetMotion } from './sheetMotion'
+import { useUnsaved } from './unsaved'
 import './Drawer.css'
 
 /** How far (px) a finger may move on the backdrop and still count as a tap. */
 const TAP_SLOP = 6
 
-const CloseDrawer = createContext<() => void>(() => undefined)
-/** The Cancel of a form in a `Drawer`: it closes the drawer as its X does, so a bottom sheet slides out. Put it in the drawer's `footer`. */
-export function DrawerCancel({ children = 'Cancel' }: { children?: ReactNode }) {
-  return <button className="btn" type="button" onClick={useContext(CloseDrawer)}>{children}</button>
+/** The Cancel of a form in a `Drawer` or a `Preview`: it closes the panel as its X does, so a bottom sheet slides out and
+    changes that are not saved are asked about. Put it in the panel's `footer`. */
+export function DrawerCancel({ children = 'Cancel', disabled }: { children?: ReactNode; disabled?: boolean }) {
+  return <button className="btn" type="button" disabled={disabled} onClick={useContext(CloseDrawer)}>{children}</button>
 }
 
 interface DrawerProps {
   title: string
   onClose: () => void
-  /** Asked before the panel goes: false keeps it (the caller asks about unsaved changes first). */
-  canClose?: () => boolean
+  /** True while the panel holds changes that are not saved (`useChanged`). Then every way out asks "Discard your changes?"
+      first: the X, `DrawerCancel`, the backdrop, Escape, a drag down, a link and a reload. Give false while the
+      changes are being saved, so that the form can close or go on to another page itself. */
+  unsaved?: boolean
   children: ReactNode
   className?: string
   /** "side" (the default) is a panel on the right; "modal" is a wide panel in the middle of the window; "bottom" is a
@@ -37,7 +41,7 @@ interface DrawerProps {
   /** A back arrow in place of the X (a view inside the drawer goes back to the one before). The bottom sheet shows it on
       the left of its header; the side and modal panels show it before the title. Escape and the backdrop still call
       `onClose`: a caller that shows a view passes an `onClose` that goes back. */
-  back?: { label: string; onBack: () => void }
+  back?: { label: string; onBack: () => void; /** Going back drops the changes too, so it asks about `unsaved` first. */ asks?: boolean }
   /** What Escape (and the Android back gesture) does in place of `onClose`: go back one view. The X, the backdrop and a drag
       down still close. */
   onEscape?: () => void
@@ -57,7 +61,7 @@ interface DrawerProps {
       take its place only while it rests. */
   onRest?: (resting: boolean) => void
   /** The panel and its backdrop fade in, and fade out before `onClose` is called. Only for a caller whose `onClose`
-      always closes: one that refuses (it asks about unsaved changes) would leave the panel invisible. */
+      always closes: one that refuses would leave the panel invisible. */
   fade?: boolean
   /** Called with the scrolling body, for content that follows its scroll. */
   bodyRef?: Ref<HTMLDivElement>
@@ -66,19 +70,22 @@ interface DrawerProps {
 /** A glass panel on the right, or with `variant="modal"` a wide one in the middle. It is a native modal dialog: the page
     behind is inert and focus stays inside. Escape and the backdrop close it; focus goes in on open and back to whatever
     opened it on close. */
-export function Drawer({ title, onClose: onClosed, canClose, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', enter = true, exit = true, onRest, fade = false, bodyRef }: DrawerProps) {
+export function Drawer({ title, onClose: onClosed, unsaved = false, children, className, variant = 'side', description, footer, back, onEscape, actions, head: headKind = 'row', enter = true, exit = true, onRest, fade = false, bodyRef }: DrawerProps) {
   const panel = useRef<HTMLDivElement>(null)
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const [leaving, setLeaving] = useState(false)
   const bottom = variant === 'bottom'
   const root = useOverlayRoot()
-  const sheet = useSheet(panel, onClosed, canClose, bottom, root, enter, onRest)
-  const onClose = () => {
-    if (canClose?.() === false) return
+  const { leave, question } = useUnsaved(unsaved)
+  const sheetOut = useRef<() => void>(undefined)
+  const sheet = useSheet(panel, onClosed, () => leave(() => sheetOut.current?.()), unsaved, bottom, root, enter, onRest)
+  useEffect(() => { sheetOut.current = sheet.leave })
+  const onClose = () => leave(() => {
     if (fade) setLeaving(true)
     else if (bottom && exit) sheet.leave()
     else onClosed()
-  }
+  })
+  const onBack = back?.asks ? () => leave(back.onBack) : back?.onBack
   const closed = useRef(onClosed)
   useEffect(() => { closed.current = onClosed })
   useEffect(() => {
@@ -125,7 +132,7 @@ export function Drawer({ title, onClose: onClosed, canClose, children, className
           <header ref={head} className="drawer-head drawer-head--sheet">
             <span className="drawer-head-side">
               {back
-                ? <button type="button" className="icon-btn drawer-back" aria-label={back.label} onClick={back.onBack}><BackIcon /></button>
+                ? <button type="button" className="icon-btn drawer-back" aria-label={back.label} onClick={onBack}><BackIcon /></button>
                 : <button type="button" className="icon-btn drawer-close" aria-label="Close" onClick={onClose}><CloseIcon /></button>}
             </span>
             <h1 id={titleId} className="drawer-title">{title}</h1>
@@ -139,7 +146,7 @@ export function Drawer({ title, onClose: onClosed, canClose, children, className
           </header>
         ) : back ? (
           <header ref={head} className="drawer-head drawer-head--back">
-            <button type="button" className="icon-btn drawer-back" aria-label={back.label} onClick={back.onBack}><BackIcon /></button>
+            <button type="button" className="icon-btn drawer-back" aria-label={back.label} onClick={onBack}><BackIcon /></button>
             <div className="drawer-heading"><h1 id={titleId} className="drawer-title">{title}</h1>{sub}</div>
           </header>
         ) : (
@@ -156,6 +163,7 @@ export function Drawer({ title, onClose: onClosed, canClose, children, className
         <div ref={bodyRef} className="drawer-body" onScroll={onBodyScroll}>{children}</div>
         {footer && <footer className="drawer-foot">{footer}</footer>}
       </div>
+      {question}
     </ModalLayer>
     </CloseDrawer>,
     root,
@@ -188,9 +196,9 @@ const damped = (dy: number) => (dy > 0 ? dy : dy / 4)
 /** The bottom sheet's movement: it comes in, follows a finger down (an upward pull is damped), and slides out. A release past 30% of its
     height or on a fast flick slides it out at the finger's speed and closes it, otherwise it springs back. A finger can take it in the
     middle of a movement. Under reduced motion it does not slide. `leave` is the way out for the X, the backdrop and Escape. */
-function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, canClose: (() => boolean) | undefined, on: boolean, root: HTMLElement, enter: boolean, onRest?: (resting: boolean) => void): { leave: () => void } {
-  const latest = useRef({ onClose, canClose })
-  useEffect(() => { latest.current = { onClose, canClose } })
+function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, ask: () => void, unsaved: boolean, on: boolean, root: HTMLElement, enter: boolean, onRest?: (resting: boolean) => void): { leave: () => void } {
+  const latest = useRef({ onClose, ask, unsaved })
+  useEffect(() => { latest.current = { onClose, ask, unsaved } })
   const out = useRef<() => void>(undefined)
   const comeIn = useEffectEvent(() => enter)
   const rested = useEffectEvent((resting: boolean) => onRest?.(resting))
@@ -267,8 +275,11 @@ function useSheet(panel: RefObject<HTMLDivElement | null>, onClose: () => void, 
       const still = t - last.t > 80
       const speed = still ? 0 : v
       const dy = y - s.y + (s.from / 100) * el.offsetHeight
-      if (cancelled || !sheetCloses(dy, el.offsetHeight, speed) || latest.current.canClose?.() === false) arrives(sheet.settle(percent(speed * 1000)))
-      else leave(percent(speed * 1000))
+      const closes = !cancelled && sheetCloses(dy, el.offsetHeight, speed)
+      if (closes && !latest.current.unsaved) return leave(percent(speed * 1000))
+      arrives(sheet.settle(percent(speed * 1000)))
+      // It stands in its place again while it asks about the changes.
+      if (closes) latest.current.ask()
     }
     // Touch: native listeners, so a drag the sheet takes can stop the body from scrolling (preventDefault).
     const touchStart = (e: TouchEvent) => {

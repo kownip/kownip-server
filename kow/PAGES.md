@@ -825,7 +825,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
   pointer does not matter, and the order on screen has a small lead, so a pointer on a border does not make it flicker. Escape puts
   the widget back. A new size is laid out at once and uncovered, so its text is never stretched. The portal is zoomed in a very
   wide window: distances of the pointer are divided by that zoom. A widget body is drawn again only for its own data or size.
-- **Leaving with changes** (`components/LeaveGuard.tsx`): a page renders it only while there are changes that are not saved. It asks
+- **Leaving with changes** (`LeaveGuard`, shared; a dialog does it itself, see Forms): a page renders it only while there are changes that are not saved. It asks
   "Discard your changes?" for links, shortcuts and the Back button; a reload or a closed tab gets the browser's own question. It
   needs the Navigation API: Firefox before 147 and Safari before 26.2 leave without the question.
 - **Add widget** (`Gallery.tsx`) is one dialog with two steps, a centred modal and a bottom sheet on a phone. First the widgets in
@@ -1176,6 +1176,10 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
 - Forms with sections on a phone: the dialog is a bottom sheet (`variant={phone ? 'bottom' : 'modal'}`) and `FormSections` is a folder
   (`FolderTabs`) with one tab per section, marked when a field in it is wrong. Edit library, Add user, the download client, the rule presets and
   the downloader settings have it. Their Cancel is `DrawerCancel`, so the sheet slides out.
+- A form that holds changes asks "Discard your changes?" before it closes. Give its `Drawer` or `Preview` `unsaved={changed && !save.isPending}`,
+  with `changed` from `useChanged(values)` (a change that is taken back is no change), and use `DrawerCancel` for Cancel. The X, Cancel,
+  Escape, the backdrop, a drag down, a link and a reload then all ask; an untouched form closes at once. The buttons go in `footer`,
+  never in the scrolling body.
 - Drawers and confirmations: `Drawer` (`variant="modal"` makes it a wide centred dialog; `description` is a line under the `h1` title; `footer` pins buttons under the body; `back` puts a back arrow before the title in place of the close button). Admin forms use the centred dialog, not the side drawer, on the Requests, Downloads and Libraries (Edit library) pages, The Edit library dialog (`LibraryEditModal.tsx`) is a `FormSections` form like silo's: General (name, scan schedule), Folders (kind and root folder, read-only), Metadata and Sharing. Each tab has an icon, and Folders shows its count; a name or schedule error opens General. `ConfirmDialog` (page- or drawer-level; `tone="danger"` for a destructive confirm).
 - Changes that need a recent sign-in: moss answers 403 `recent_sign_in_required` and writes nothing. In admin, make
   the mutation with `useGuardedMutation` (`admin/api/recentSignIn.tsx`), not `useMutation`. It shows the shared
