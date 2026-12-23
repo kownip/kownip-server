@@ -34,6 +34,7 @@ test('a title delete takes the title out of them at once, and marks them as old 
   const done = deleteTitleNow(client, MOVIE, { deleteFiles: true, exclude: false }, vi.fn())
   expect(client.getQueryData(RECORD)).toEqual({ id: 'm1', library_items: [{ kind: 'movie', id: 't2', library_id: 'l2' }] })
   expect(client.getQueryData(PAGE)).toMatchObject({ pages: [{ items: [{ id: 'm9' }] }] })
+  expect(vi.mocked(fetch).mock.calls[0]![1]).toMatchObject({ method: 'DELETE', keepalive: true }) // it survives leaving the app
   answer(new Response(null, { status: 204 }))
   await done
   expect(old(client)).toEqual([true, true, true, true])

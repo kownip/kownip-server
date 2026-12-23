@@ -1,14 +1,16 @@
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { AuthProvider, ToastProvider } from '@kow/shared'
-import { PlayContext, type PlayFn } from '../player/context'
+import { OpenItemContext, PlayContext, type PlayFn } from '../player/context'
 import { SessionContext, type WatchPartySession } from '../watch-party/session'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { expectWire, makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
 import { TitleDetail } from './TitleDetail'
 import { type LoadedTitle, loadEpisode, loadMore, loadSeason, loadSeriesEpisodes, loadSeriesProgress } from '../queries/titleCalls'
+import { progressQuery } from '../queries/titles'
 import { acquisitionClient } from '../testAcquisition'
 import { StreamRefresher } from '../events/refresh'
 
@@ -43,7 +45,7 @@ const sam = makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })
 const inRoom = (room = {}, me = makeMember()) => makeWatchParty({ room: makeRoom(room), memberId: me.id, members: [me, sam], send: vi.fn(expectWire) })
 
 const noRetry = { defaultOptions: { queries: { retry: false } } }
-function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn = vi.fn(), { startCollapsed = false, path = '/', acquisition = true, client = acquisition ? acquisitionClient(noRetry) : new QueryClient(noRetry) }: { startCollapsed?: boolean; path?: string; acquisition?: boolean; client?: QueryClient } = {}) {
+function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn = vi.fn(), { startCollapsed = false, path = '/', acquisition = true, client = acquisition ? acquisitionClient(noRetry) : new QueryClient(noRetry), page }: { page?: ReactNode; startCollapsed?: boolean; path?: string; acquisition?: boolean; client?: QueryClient } = {}) {
   const session: WatchPartySession = { entered: watchParty ? { id: 'r1' } : null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
   render(
     <QueryClientProvider client={client}>
@@ -52,7 +54,7 @@ function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn =
           <ToastProvider>
             <SessionContext.Provider value={session}>
               <PlayContext.Provider value={play}>
-                <WatchPartyContext.Provider value={watchParty}><TitleDetail title={title} startCollapsed={startCollapsed} /></WatchPartyContext.Provider>
+                <WatchPartyContext.Provider value={watchParty}>{page ?? <TitleDetail title={title} startCollapsed={startCollapsed} />}</WatchPartyContext.Provider>
               </PlayContext.Provider>
             </SessionContext.Provider>
           </ToastProvider>
@@ -966,4 +968,23 @@ test('a link to an episode that has not aired opens its season at it', async () 
   mount(series, null, vi.fn(), { startCollapsed: true, path: '/?episode=e2' })
   await waitFor(() => expect(document.querySelector('[data-ep="1-2"]')).toHaveClass('is-sel'))
   expect(document.querySelector('[data-ep="e1"]')).not.toHaveClass('is-sel')
+})
+
+test.each([['phone', true], ['desktop', false]])('%s: a title that is open in the player offers the player, not Resume or From start', async (_, phone) => {
+  if (phone) phoneWidth()
+  const play = vi.fn<PlayFn>()
+  const client = acquisitionClient(noRetry)
+  const { queryKey } = progressQuery('m1')
+  client.setQueryDefaults(queryKey, { staleTime: Infinity })
+  client.setQueryData(queryKey, { position_ms: 1_200_000, duration_ms: 7_000_000, watched: false } as never)
+  const tree = (open: string | null) => <OpenItemContext.Provider value={open}><TitleDetail title={movie} startCollapsed={false} /></OpenItemContext.Provider>
+  mount(movie, null, play, { client, page: tree('m1') })
+  fireEvent.click(await screen.findByRole('button', { name: 'Open player' }))
+  expect(play).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }))
+  expect(screen.queryByRole('button', { name: /^Resume/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Play from beginning' })).toBeNull()
+  cleanup()
+  mount(movie, null, play, { client, page: tree('m2') }) // another title plays
+  expect(await screen.findByRole('button', { name: phone ? /^Resume/ : /^Play/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Open player' })).toBeNull()
 })

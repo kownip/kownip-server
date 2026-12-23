@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import {
   ApiError, Drawer, ErrorPanel, SlidersIcon, describeError, Panel, PosterGrid, SearchIcon, ViewSwitch, getConfig,
   imageWidthFor, posterSrc, titleMetadataQuery, rememberSearch, searchHitPath, useAcquisition, useServerInfo, useStored,
-  SEARCH_MAX, searchText, type SearchHit, type SearchKind,
+  SEARCH_MAX, searchText, goBack, type SearchHit, type SearchKind,
 } from '@kow/shared'
 import { useLibraries } from '../home/useHomeRows'
 import { AppShell } from '../AppShell'
@@ -240,7 +240,7 @@ export function DiscoverPage() {
   if (server.data?.acquisition === false) return <Navigate to="/" replace />
   const t = res.data
   // Back to the page that led here, when it is one of the app's.
-  const close = () => void ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/search', { replace: true }))
+  const close = () => void goBack(navigate, '/search')
   if (t ? t.kind !== 'movie' && t.kind !== 'series' : res.isError) return <Frame title="Title"><p className="sr-error" role="alert">This title could not be found.</p></Frame>
   return (
     <>
