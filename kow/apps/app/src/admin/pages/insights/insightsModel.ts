@@ -297,6 +297,21 @@ export const utcDay = {
   long: (day: string) => zoned('UTC', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(`${day}T00:00:00Z`)),
 }
 
+/** The daily record as consecutive UTC days, from its first day to its last. moss sends no entry for a day on which the
+    server never ran: that day has the record null, which is unknown and not 0. `records` is oldest first. */
+export function everyUtcDay<T extends { day: string }>(records: T[]): { day: string; record: T | null }[] {
+  const first = records[0]
+  const last = records.at(-1)
+  if (!first || !last) return []
+  const byDay = new Map(records.map((r) => [r.day, r]))
+  // A date with no time is read as UTC, where every day has 24 hours.
+  const start = Date.parse(first.day)
+  return Array.from({ length: (Date.parse(last.day) - start) / DAY_MS + 1 }, (_, i) => {
+    const day = new Date(start + i * DAY_MS).toISOString().slice(0, 10)
+    return { day, record: byDay.get(day) ?? null }
+  })
+}
+
 /** A date for a sentence: "Dec 3, 2026". */
 export const dateText = (iso: string, tz?: string) => zoned(tz ?? browserZone(), { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso))
 

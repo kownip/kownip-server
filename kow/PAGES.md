@@ -1082,6 +1082,10 @@ line), a tooltip, and "Show the numbers", a scrolling table of every value.
   Good and bad are never a series colour. Text never takes a chart colour; put a `ChartKey` beside it.
 - **Failed work:** `failed` on a column draws a diamond over it, and adds "Failed" to the legend, the tooltip and the table.
   It is no part of the column's height or total.
+- **No record:** a category whose figures are unknown has `values: null`. It keeps its place on the axis: a line breaks there,
+  a column is not drawn, and the tooltip, the live line and the table say "No record". A recorded 0 is still drawn and read
+  as 0. The charts of the daily record get their days from `everyUtcDay` (`insightsModel.ts`), because moss sends no entry
+  for a day on which the server never ran.
 - **Axis:** pass `ticks` for a unit that is not decimal, so its labels are round: `byteTicks` (bytes), `durationTicks` (hours).
 - **Many columns:** when a column has less than 4px, the columns touch (a day in 5 minute steps), so no stripes show.
 - **Ranked list:** under 36rem the bar is under the name; from there the name, the bar and the figure share a line. The

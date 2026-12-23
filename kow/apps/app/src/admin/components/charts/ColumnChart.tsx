@@ -1,12 +1,13 @@
 import { type ReactNode } from 'react'
 import { CategoryAxis, ValueAxis, plotArea } from './ChartAxes'
-import { ChartFrame, ChartTip, Plot, pointerIn, tipText, usePlotFocus, usePlotSize, type ChartSeries, type TipRow } from './ChartFrame'
+import { ChartFrame, ChartTip, NO_RECORD, Plot, pointerIn, tipText, usePlotFocus, usePlotSize, type ChartSeries, type TipRow } from './ChartFrame'
 import { MARK, columnPath, niceTicks, tickCount, type Ticks } from './chartScale'
 
 /** One column: its short label under the axis, its full name in the tooltip and the table, a value per series, and
     lines that only the tooltip and the table show (figures in another unit). `failed` counts what went wrong in it: a
-    mark over the column, not a part of its height or its total. */
-export interface Column { key: string; label: string; long: string; values: number[]; failed?: number; extra?: TipRow[] }
+    mark over the column, not a part of its height or its total. `values` is null when there is no record: the column keeps
+    its place, and nothing is drawn there. */
+export interface Column { key: string; label: string; long: string; values: number[] | null; failed?: number; extra?: TipRow[] }
 
 const FAILED: ChartSeries = { id: 'failed', name: 'Failed', color: 'failed' }
 
@@ -25,14 +26,14 @@ export function ColumnChart({ label, category, series, columns, format, tick = f
   format: (value: number) => string
   tick?: (value: number) => string
   ticks?: Ticks
-  /** Said in place of the drawing when every value is 0. */
+  /** Said in place of the drawing when every recorded value is 0. */
   empty: string
   controls?: ReactNode
   compact?: boolean
 }) {
   const { box, width, height } = usePlotSize()
   const focus = usePlotFocus(columns.length)
-  const totals = columns.map((c) => c.values.reduce((a, b) => a + b, 0))
+  const totals = columns.map((c) => c.values?.reduce((a, b) => a + b, 0) ?? 0)
   const stacked = series.length > 1
   const failures = columns.some((c) => (c.failed ?? 0) > 0)
   const axis = ticks(Math.max(0, ...totals), tickCount(height, compact))
@@ -45,27 +46,32 @@ export function ColumnChart({ label, category, series, columns, format, tick = f
   const barW = dense ? band : Math.min(MARK.column, band - Math.min(MARK.gap * 3, band * 0.3))
   const middle = (i: number) => left + i * band + band / 2
 
-  const tipRows = (c: Column, total: number): TipRow[] => [
-    ...series.map((s, i) => ({ name: s.name, value: format(c.values[i] ?? 0), color: s.color })),
+  const tipRows = ({ values, ...c }: Column, total: number): TipRow[] | null => values && [
+    ...series.map((s, i) => ({ name: s.name, value: format(values[i] ?? 0), color: s.color })),
     ...(stacked ? [{ name: 'Total', value: format(total) }] : []),
     ...(failures ? [{ name: FAILED.name, value: format(c.failed ?? 0), color: FAILED.color }] : []),
     ...(c.extra ?? []),
   ]
   const active = focus.active === undefined ? undefined : columns[focus.active]
-  const activeRows = active ? tipRows(active, totals[focus.active ?? 0] ?? 0) : []
+  const activeRows = active ? tipRows(active, totals[focus.active ?? 0] ?? 0) : null
 
   // The lines only the tooltip shows become columns of the table, in the order they first appear.
   const extras = [...new Set(columns.flatMap((c) => (c.extra ?? []).map((e) => e.name)))]
+  const figures = [...series.map((s) => s.name), ...(stacked ? ['Total'] : []), ...(failures ? [FAILED.name] : []), ...extras]
   const table = {
-    head: [category, ...series.map((s) => s.name), ...(stacked ? ['Total'] : []), ...(failures ? [FAILED.name] : []), ...extras],
-    rows: columns.map((c, i) => ({
+    head: [category, ...figures],
+    rows: columns.map(({ values, ...c }, i) => ({
       key: c.key,
       cells: [
         c.long,
-        ...series.map((_, s) => format(c.values[s] ?? 0)),
-        ...(stacked ? [format(totals[i] ?? 0)] : []),
-        ...(failures ? [format(c.failed ?? 0)] : []),
-        ...extras.map((name) => c.extra?.find((e) => e.name === name)?.value ?? '—'),
+        ...(values
+          ? [
+              ...series.map((_, s) => format(values[s] ?? 0)),
+              ...(stacked ? [format(totals[i] ?? 0)] : []),
+              ...(failures ? [format(c.failed ?? 0)] : []),
+              ...extras.map((name) => c.extra?.find((e) => e.name === name)?.value ?? '—'),
+            ]
+          : figures.map(() => NO_RECORD)),
       ],
     })),
   }
@@ -92,7 +98,7 @@ export function ColumnChart({ label, category, series, columns, format, tick = f
               const x = left + i * band + (band - barW) / 2
               let base = 0
               const parts = series.map((s, si) => {
-                const v = c.values[si] ?? 0
+                const v = c.values?.[si] ?? 0
                 const from = base
                 base += v
                 return { s, v, from, to: base }

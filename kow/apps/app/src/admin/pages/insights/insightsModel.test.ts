@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { bucketNames, customRange, dayAndTime, directPeak, filtersOf, formatDuration, formatShare, parseDay, rangeShort, rangeStart, sinceHistory, startsBeforeHistory } from './insightsModel'
+import { bucketNames, customRange, dayAndTime, directPeak, everyUtcDay, filtersOf, formatDuration, formatShare, parseDay, rangeShort, rangeStart, sinceHistory, startsBeforeHistory } from './insightsModel'
 
 test('durations read as hours and minutes', () => {
   expect(formatDuration(0)).toBe('0 min')
@@ -64,6 +64,31 @@ test('only a real calendar day is read from the address', () => {
 test('the direct part of a peak is its streams minus its transcodes, never below zero', () => {
   expect(directPeak({ day: '2026-12-01', peak_streams: 5, peak_transcodes: 2 })).toBe(3)
   expect(directPeak({ day: '2026-12-01', peak_streams: 1, peak_transcodes: 2 })).toBe(0)
+})
+
+test('the daily record becomes consecutive UTC days, and a day with no entry has no record', () => {
+  /** The days as text, a day with no record in brackets. */
+  const days = (...recorded: string[]) => everyUtcDay(recorded.map((day) => ({ day }))).map(({ day, record }) => (record ? day : `(${day})`))
+  expect(days('2026-12-20', '2026-12-22')).toEqual(['2026-12-20', '(2026-12-21)', '2026-12-22'])
+  expect(days('2026-12-01', '2026-12-05', '2026-12-06')).toEqual(['2026-12-01', '(2026-12-02)', '(2026-12-03)', '(2026-12-04)', '2026-12-05', '2026-12-06'])
+  // over the end of a month, of a year, and of February in a leap year and in another year
+  expect(days('2026-11-30', '2026-12-02')).toEqual(['2026-11-30', '(2026-12-01)', '2026-12-02'])
+  expect(days('2026-12-31', '2027-01-02')).toEqual(['2026-12-31', '(2027-01-01)', '2027-01-02'])
+  expect(days('2028-02-28', '2028-03-01')).toEqual(['2028-02-28', '(2028-02-29)', '2028-03-01'])
+  expect(days('2026-02-27', '2026-03-01')).toEqual(['2026-02-27', '(2026-02-28)', '2026-03-01'])
+  // over the days on which Europe and the United States change their clocks
+  expect(days('2026-03-07', '2026-03-09')).toEqual(['2026-03-07', '(2026-03-08)', '2026-03-09'])
+  expect(days('2026-10-24', '2026-10-26')).toEqual(['2026-10-24', '(2026-10-25)', '2026-10-26'])
+  // no gap, one day, nothing: no day is added
+  expect(days('2026-12-01', '2026-12-02', '2026-12-03')).toEqual(['2026-12-01', '2026-12-02', '2026-12-03'])
+  expect(days('2026-12-01')).toEqual(['2026-12-01'])
+  expect(days()).toEqual([])
+})
+
+test('a recorded day keeps its own record, zeros included', () => {
+  const quiet = { day: '2026-12-01', bytes: 0 }
+  const busy = { day: '2026-12-03', bytes: 5 }
+  expect(everyUtcDay([quiet, busy])).toEqual([{ day: '2026-12-01', record: quiet }, { day: '2026-12-02', record: null }, { day: '2026-12-03', record: busy }])
 })
 
 test('an hour bucket is named by its clock time in the range time zone', () => {

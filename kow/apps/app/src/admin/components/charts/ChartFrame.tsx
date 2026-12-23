@@ -11,6 +11,10 @@ export interface ChartSeries { id: string; name: string; color: ChartColor }
 /** A line of the tooltip: a value, and the series it belongs to (with its colour key) or a plain name. */
 export interface TipRow { name: string; value: string; color?: ChartColor }
 
+/** What the tooltip, the live line and the table say for a category with no record (`values: null`). It is unknown, so it is
+    never written as 0. */
+export const NO_RECORD = 'No record'
+
 /** The table a chart can be read as: a header row and one row per category, every cell already in words. */
 export interface ChartTable { head: string[]; rows: { key: string; cells: string[] }[] }
 
@@ -81,8 +85,8 @@ export function pointerIn(event: PointerEvent<HTMLElement>): { x: number; y: num
 
 /** The tooltip of the picked value: the category over its values. It sits beside `x`, on the side with more room, so
     it never covers the mark it describes. It repeats what the table holds, so it is hidden from screen readers; the
-    keyboard's pick is read out by the plot's live line instead. */
-export function ChartTip({ x, width, side, title, rows }: { title: string; rows: TipRow[] } & (
+    keyboard's pick is read out by the plot's live line instead. `rows` is null for a category with no record. */
+export function ChartTip({ x, width, side, title, rows }: { title: string; rows: TipRow[] | null } & (
   | { x: number; width: number; side?: undefined }
   /** Inside a positioned mark (a heatmap cell): beside it, at that side. */
   | { side: 'left' | 'right'; x?: undefined; width?: undefined }
@@ -91,7 +95,8 @@ export function ChartTip({ x, width, side, title, rows }: { title: string; rows:
   return (
     <div className="chart-tip" data-material="tip" data-side={side} aria-hidden="true" style={style}>
       <span className="chart-tip-title">{title}</span>
-      {rows.map((row) => (
+      {rows === null && <span className="chart-tip-row">{NO_RECORD}</span>}
+      {rows?.map((row) => (
         <span key={row.name} className="chart-tip-row">
           <span className="chart-tip-value">{row.value}</span>
           {row.color && <ChartKey color={row.color} />}
@@ -102,8 +107,8 @@ export function ChartTip({ x, width, side, title, rows }: { title: string; rows:
   )
 }
 
-/** The tooltip's words for the live line: "Mon, Dec 1: 12 movies, 4 episodes". */
-export const tipText = (title: string, rows: TipRow[]) => `${title}: ${rows.map((r) => `${r.name} ${r.value}`).join(', ')}`
+/** The tooltip's words for the live line: "Mon, Dec 1: 12 movies, 4 episodes", "Tue, Dec 2: No record". */
+export const tipText = (title: string, rows: TipRow[] | null) => `${title}: ${rows?.map((r) => `${r.name} ${r.value}`).join(', ') ?? NO_RECORD}`
 
 /** The box the drawing goes in. It takes the focus, so the arrow keys can read the values one by one. */
 export function Plot({ label, category, box, focus, live, onPointer, children }: {

@@ -126,6 +126,77 @@ test('failed work is a mark over its column, a line of the tooltip and the table
   expect(screen.queryByText('None.')).toBeNull()
 })
 
+/** Seven days: 1 and 2 are recorded, 3 is missing, 4 stands alone, 5 is missing, 6 is a recorded 0, 7 is recorded. */
+const gaps = [4, 8, null, 6, null, 0, 2].map((v, i) => ({ key: String(i + 1), label: `Dec ${i + 1}`, long: `Day ${i + 1}`, values: v === null ? null : [v] }))
+const streams: ChartSeries[] = [{ id: 's', name: 'Streams', color: 'accent' }]
+/** What the table says, a row as "Day 1: 4". */
+const rowsIn = (figure: HTMLElement) => within(within(figure).getByRole('table')).getAllByRole('row').slice(1)
+  .map((row) => `${within(row).getByRole('rowheader').textContent}: ${within(row).getAllByRole('cell').map((c) => c.textContent).join(', ')}`)
+
+test.each(['line', 'column'] as const)('a %s chart keeps the place of a category with no record, and says "No record" there, never 0', (kind) => {
+  const shared = { label: 'Peak', category: 'Day', series: streams, format: String, empty: 'Nothing.' }
+  render(kind === 'line' ? <LineChart {...shared} points={gaps} /> : <ColumnChart {...shared} columns={gaps} />)
+  const figure = screen.getByRole('figure', { name: 'Peak' })
+  expect(rowsIn(figure)).toEqual(['Day 1: 4', 'Day 2: 8', 'Day 3: No record', 'Day 4: 6', 'Day 5: No record', 'Day 6: 0', 'Day 7: 2'])
+  const plot = within(figure).getByRole('group', { name: /^Peak/ })
+  // the keys stop on the missing day, and the day after it is the next step
+  const read = ['Home', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight'].map((key) => {
+    fireEvent.keyDown(plot, { key })
+    return live(plot)!.textContent
+  })
+  expect(read).toEqual(['Day 1: Streams 4', 'Day 2: Streams 8', 'Day 3: No record', 'Day 4: Streams 6', 'Day 5: No record', 'Day 6: Streams 0', 'Day 7: Streams 2'])
+  // jsdom lays nothing out: the plot is 640 wide from x 0, so x 250 is nearest to the third of the seven days
+  fireEvent.pointerMove(plot, { clientX: 250, clientY: 50 })
+  expect(plot.querySelector('.chart-tip')).toHaveTextContent(/^Day 3No record$/)
+})
+
+test('a line breaks at a point with no record, with its wash, and a point alone between two gaps is a dot', () => {
+  const { container } = render(<LineChart label="Peak" category="Day" series={streams} points={gaps} format={String} empty="Nothing." />)
+  const pieces = (selector: string) => container.querySelector(selector)!.getAttribute('d')!.split('M').slice(1)
+  const xs = (piece: string) => piece.replace('Z', '').split('L').map((p) => Number(p.split(',')[0]))
+  const line = pieces('.chart-line').map(xs)
+  // days 1 and 2, day 4, days 6 and 7
+  expect(line.map((x) => x.length)).toEqual([2, 1, 2])
+  const step = line[0]![1]! - line[0]![0]!
+  expect(line[1]![0]).toBeCloseTo(line[0]![0]! + 3 * step)
+  expect(line[2]![1]).toBeCloseTo(line[0]![0]! + 6 * step)
+  // the wash goes down at each end of a piece, so nothing is filled under a gap
+  expect(pieces('path[fill^="url"]').map((p) => [Math.min(...xs(p)), Math.max(...xs(p))])).toEqual(line.map((x) => [x[0], x.at(-1)]))
+  const dots = () => [...container.querySelectorAll('.chart-dot')].map((c) => Number(c.getAttribute('cx')))
+  expect(dots()).toEqual([line[1]![0], line[2]![1]])
+  // the pick of a missing day has a hairline and no dot; the pick of a recorded day has both
+  const plot = screen.getByRole('group', { name: /^Peak/ })
+  for (const key of ['Home', 'ArrowRight', 'ArrowRight']) fireEvent.keyDown(plot, { key })
+  expect(Number(container.querySelector('.chart-cross')!.getAttribute('x1'))).toBeCloseTo(line[0]![0]! + 2 * step)
+  expect(dots()).toHaveLength(2)
+  fireEvent.keyDown(plot, { key: 'Home' })
+  expect(dots()).toEqual([line[0]![0], line[1]![0], line[2]![1]])
+})
+
+test('a stacked column with no record draws nothing, and says "No record" once in the tooltip and in each cell of the table', () => {
+  const some = [columns[0]!, { key: 'x', label: 'Dec 2', long: 'Tue, Dec 2', values: null }, { ...columns[1]!, long: 'Wed, Dec 3', failed: 1 }]
+  const { container } = render(<ColumnChart label="Plays per day" category="Day" series={two} columns={some} format={String} empty="Nothing." />)
+  expect([...container.querySelectorAll('.chart-cols > g')].map((g) => g.childElementCount)).toEqual([2, 0, 1])
+  expect(container.querySelectorAll('.chart-failed')).toHaveLength(1)
+  const plot = screen.getByRole('group', { name: /Plays per day/ })
+  fireEvent.keyDown(plot, { key: 'Home' })
+  fireEvent.keyDown(plot, { key: 'ArrowRight' })
+  expect(live(plot)).toHaveTextContent(/^Tue, Dec 2: No record$/)
+  expect(plot.querySelector('.chart-tip')).toHaveTextContent(/^Tue, Dec 2No record$/)
+  expect(rowsIn(screen.getByRole('figure'))).toEqual([
+    'Mon, Dec 1: 2, 3, 5, 0, —', 'Tue, Dec 2: No record, No record, No record, No record, No record', 'Wed, Dec 3: 1, 0, 1, 1, 1 GB',
+  ])
+})
+
+test.each(['line', 'column'] as const)('a %s chart with only zeros and missing records has nothing to draw', (kind) => {
+  const shared = { label: 'Peak', category: 'Day', series: streams, format: String, empty: 'Nothing.' }
+  const quiet = gaps.map((p) => ({ ...p, values: p.values && [0] }))
+  render(kind === 'line' ? <LineChart {...shared} points={quiet} /> : <ColumnChart {...shared} columns={quiet} />)
+  const figure = screen.getByRole('figure', { name: 'Peak' })
+  expect(figure).toHaveTextContent('Nothing.')
+  expect(figure.querySelector('svg')).toBeNull()
+})
+
 test('a compact chart keeps its legend and its table for screen readers, with nothing to unfold', () => {
   render(<ColumnChart compact label="Plays per day" category="Day" series={two} columns={columns} format={String} empty="Nothing." />)
   const figure = screen.getByRole('figure', { name: 'Plays per day' })

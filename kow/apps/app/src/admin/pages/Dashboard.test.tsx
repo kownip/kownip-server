@@ -242,7 +242,12 @@ test('egress over 24 hours shows the total sent and the peak, and 30d reads the 
     '/api/v1/admin/metrics': () => json(history(60, 1440, [{ net: { out_bytes_per_s: 1_000_000 } }, { net: { out_bytes_per_s: 2_000_000 } }])),
     '/api/v1/admin/insights/bandwidth': () => json({
       range, summary: { bytes: 5 * 1024 ** 3, daily_avg_bytes: 1, peak_bytes_per_s: 12_500_000, peak_day: '2026-01-02' },
-      days: [{ day: '2026-01-02', peak_streams: 1, peak_transcodes: 0, peak_bytes_per_s: 12_500_000, bytes: 5 * 1024 ** 3 }], users: [],
+      // the server did not run on Jan 3
+      days: [
+        { day: '2026-01-02', peak_streams: 1, peak_transcodes: 0, peak_bytes_per_s: 12_500_000, bytes: 5 * 1024 ** 3 },
+        { day: '2026-01-04', peak_streams: 0, peak_transcodes: 0, peak_bytes_per_s: 0, bytes: 0 },
+      ],
+      users: [],
     }),
   })
   renderDashboard()
@@ -253,6 +258,7 @@ test('egress over 24 hours shows the total sent and the peak, and 30d reads the 
   const month = await screen.findByRole('region', { name: 'Egress · last 30 d' })
   expect(await within(month).findByText(/Total 5\.0 GB/)).toHaveTextContent('Peak 100 Mbps')
   expect(within(month).getByRole('link', { name: /Insights/ })).toHaveAttribute('href', '/admin/insights?tab=bandwidth')
+  expect(within(within(month).getByRole('table')).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual(['Fri, Jan 2, 2026100 Mbps', 'Sat, Jan 3, 2026No record', 'Sun, Jan 4, 20260 Mbps'])
 })
 
 test('top titles merges movies and shows by plays, and a new range asks the insights again', async () => {

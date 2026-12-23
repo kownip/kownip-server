@@ -6,7 +6,7 @@ import { CARD_ABOUT, ViewingTimeBody } from './cardBodies'
 import { PLAY_METHOD_ABOUT } from './deliveryModel'
 import { Card, Kpis, Pair, TabBody, type TabProps } from './InsightsParts'
 import {
-  BUCKET_WORD, HOURS, WEEKDAYS_SHORT, bucketNames, count, countTick, directPeak, durationTick, formatDuration, hourName, momentText,
+  BUCKET_WORD, HOURS, WEEKDAYS_SHORT, bucketNames, count, countTick, directPeak, durationTick, everyUtcDay, formatDuration, hourName, momentText,
   plural, shareOf, sinceHistory, utcDay, zonePlace,
 } from './insightsModel'
 
@@ -54,6 +54,7 @@ export function PlaybackTab({ filters, all }: TabProps) {
         const names = bucketNames(range)
         const buckets = sinceHistory(data.series, (b) => b.start, range, all)
         const format = metric === 'plays' ? count : formatDuration
+        const peaks = everyUtcDay(data.peaks)
         const columns: Column[] = buckets.map((b) => ({ key: b.start, label: names.short(b.start), long: names.long(b.start), values: split(b, metric, by) }))
         return (
           <>
@@ -112,7 +113,7 @@ export function PlaybackTab({ filters, all }: TabProps) {
                     label="Most streams open at once per day, direct play and transcode, whole server"
                     category="Day"
                     series={PEAK_SERIES.stacked}
-                    columns={data.peaks.map((d) => ({ key: d.day, label: utcDay.short(d.day), long: utcDay.long(d.day), values: [directPeak(d), d.peak_transcodes] }))}
+                    columns={peaks.map(({ day, record }) => ({ key: day, label: utcDay.short(day), long: utcDay.long(day), values: record && [directPeak(record), record.peak_transcodes] }))}
                     format={count}
                     tick={countTick}
                     empty="The server recorded no streams in this range."
@@ -122,11 +123,11 @@ export function PlaybackTab({ filters, all }: TabProps) {
                     label={peakView === 'lines' ? 'Most streams and transcodes open at once per day, whole server' : 'Most streams open at once per day, whole server'}
                     category="Day"
                     series={PEAK_SERIES[peakView]}
-                    points={data.peaks.map((d) => ({
-                      key: d.day,
-                      label: utcDay.short(d.day),
-                      long: utcDay.long(d.day),
-                      values: peakView === 'lines' ? [d.peak_streams, d.peak_transcodes] : [d.peak_streams],
+                    points={peaks.map(({ day, record }) => ({
+                      key: day,
+                      label: utcDay.short(day),
+                      long: utcDay.long(day),
+                      values: record && (peakView === 'lines' ? [record.peak_streams, record.peak_transcodes] : [record.peak_streams]),
                     }))}
                     format={count}
                     tick={countTick}
