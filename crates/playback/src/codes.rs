@@ -15,7 +15,8 @@ moss_platform::error_codes! {
     // 404
     FILE_NOT_FOUND = "file_not_found", NOT_FOUND, "The file does not belong to the item.";
     SESSION_NOT_FOUND = "session_not_found", NOT_FOUND, "The playback session does not exist, or belongs to another user.";
-    NO_PROGRESS = "no_progress", NOT_FOUND, "No progress is stored for the item.";
+    NO_PROGRESS = "no_progress", NOT_FOUND | NORMAL, "No progress is stored for the item.";
+    NOT_IN_ROOM = "not_in_room", NOT_FOUND | NORMAL, "The caller is in no Watch Party room.";
     // 409
     NO_PLAYABLE_FILE = "no_playable_file", CONFLICT, "The item has no file to play.";
     USER_IN_ROOM = "user_in_room", CONFLICT, "The user is already in a Watch Party room.";

@@ -8397,7 +8397,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WatchPartyCurrent" }
         "404":
-          description: The caller is in no room (`not_found`).
+          description: The caller is in no room (`not_in_room`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -14412,6 +14412,7 @@ components:
         - `no_preference` (404): Nothing is stored for the preference.
         - `no_progress` (404): No progress is stored for the item.
         - `not_found` (404): The resource does not exist; `details` names it.
+        - `not_in_room` (404): The caller is in no Watch Party room.
         - `path_not_found` (404): The directory does not exist.
         - `session_not_found` (404): The playback session does not exist, or belongs to another user.
         - `unknown_preference` (404): No preference has that name.
@@ -14601,6 +14602,7 @@ components:
         - no_preference
         - no_progress
         - not_found
+        - not_in_room
         - path_not_found
         - session_not_found
         - unknown_preference
