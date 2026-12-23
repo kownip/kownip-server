@@ -9,7 +9,7 @@ import { useLoadingId, useRawPlay } from './context'
 import { StageSlot } from './stage'
 import { useState } from 'react'
 import { loadEpisode, loadFiles, loadSeriesEpisodes } from '../queries/titleCalls'
-import { ApiError, Drawer, serverInfoKeys } from '@kow/shared'
+import { ApiError, Drawer, NetworkError, serverInfoKeys } from '@kow/shared'
 import { SyncContext, type RoomSync } from './transport'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
@@ -18,14 +18,14 @@ import { DOUBLE_TAP_MS, TALLY_MS, TAP_ACT_MS } from './host/constants'
 
 const NO_SEGMENTS: PlaybackSegment[] = []
 
-const farewellState = vi.hoisted(() => ({ text: null as string | null, auto: false, claim: vi.fn(), release: vi.fn() }))
+const farewellState = vi.hoisted(() => ({ text: null as string | null, auto: false, room: null as string | null, claim: vi.fn(), release: vi.fn() }))
 vi.mock('../watch-party/session', async (importOriginal) => {
   const real = await importOriginal<typeof import('../watch-party/session')>()
   return {
     ...real,
     useWatchPartySession: () => ({
       ...real.useWatchPartySession(),
-      entered: farewellState.auto ? { id: 'r1', auto: true } : null,
+      entered: farewellState.auto ? { id: 'r1', auto: true } : farewellState.room ? { id: farewellState.room } : null,
       claim: farewellState.claim,
       release: farewellState.release,
       farewell: farewellState.text,
@@ -306,6 +306,65 @@ describe('PlayerHost', () => {
     expect(report).toContain('browser said: Media error 3: PIPELINE_ERROR_DECODE')
     expect(report).toContain('stream: mode remux')
     expect(report).toContain('stream path: /stream/a.m3u8')
+  })
+
+  describe('a stream that cannot start', () => {
+    const refuse = (err: Error) => vi.mocked(requestPlayback).mockImplementation(async () => { throw err })
+    const notFound = () => new ApiError(404, 'not_found', 'item not found')
+
+    it('a title that is not there or not allowed: no name, no Retry, no report', async () => {
+      refuse(notFound())
+      await open('/watch/m1')
+      expect(screen.getByRole('alert')).toHaveTextContent('This title is not available to you, or it was removed.')
+      expect(screen.queryByText('Playing')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Report problem' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    })
+
+    it('a server that cannot be reached: Retry and the report are there', async () => {
+      refuse(new NetworkError('x'))
+      await open('/watch/m1')
+      expect(screen.getByRole('alert')).toHaveTextContent("The server can't be reached.")
+      expect(screen.getByRole('button', { name: 'Report problem' })).toBeInTheDocument()
+      answerWith({})
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      await advance(0)
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it.each([['the title is not there', notFound()], ['the server is down', new NetworkError('x')]])('leaving it ends it, also by the browser (%s)', async (_, err) => {
+      refuse(err)
+      await open('/watch/m1', null, null, ['/title/m9'])
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a small window' }))
+      await advance(0)
+      expect(screen.getByTestId('where').textContent).toBe('/title/m9')
+      expect(document.querySelector('.pl')).toBeNull()
+    })
+
+    it('a stream that broke after its start stays in the corner, with Retry', async () => {
+      await opened('/watch/m1?title=Movie', null, ['/title/m9'])
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+      Object.defineProperty(video(), 'error', { configurable: true, value: { code: 2, message: '' } })
+      await fire(video(), 'error')
+      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a small window' }))
+      await advance(0)
+      expect(root()).toHaveAttribute('data-mode', 'mini')
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    })
+
+    it("a member of a room asks with the room's pass, for the room's title only", async () => {
+      const room = makeWatchParty({ room: makeRoom({ item_id: 'm1', host: 'u1' }), memberId: 'u2:d2', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })] })
+      farewellState.room = 'r1'
+      try {
+        await open('/watch/m1?title=Movie', null, room)
+        expect(vi.mocked(requestPlayback).mock.lastCall).toEqual(['m1', expect.objectContaining({ room: 'r1' })])
+        cleanup()
+        await open('/watch/m2?title=Other', null, room)
+        expect(vi.mocked(requestPlayback).mock.lastCall).toEqual(['m2', expect.not.objectContaining({ room: 'r1' })])
+      } finally { farewellState.room = null }
+    })
   })
 
   it('shows the room farewell in the player', async () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@kow/shared'
 import { attachPlayback } from '../engine'
+import { UNAVAILABLE } from '../startFailure'
 import { PlayerController, type PlayerOptions } from './PlayerController'
 
 vi.mock('../engine', () => ({ attachPlayback: vi.fn() }))
@@ -339,7 +340,7 @@ describe('the stream', () => {
     make()
     controller.begin({})
     await flush()
-    expect(controller.snapshot().failed).toEqual({ message: "The server didn't start the stream. Check that it is reachable." })
+    expect(controller.snapshot().failed).toEqual({ message: "The player can't use the answer of the server. Reload the page and try again.", retry: false })
   })
 
   it('reports invalid_stream_layout with its error code in technical details', async () => {
@@ -350,7 +351,35 @@ describe('the stream', () => {
     expect(controller.snapshot().failed).toEqual({
       message: "This file's download data can't be read, so it can't be played. Grab it again to play.",
       details: 'invalid_stream_layout',
+      retry: false,
     })
+  })
+
+  it('a stream that breaks because the title was removed says so, and a network problem stays one', async () => {
+    const gone = vi.fn(async () => false)
+    await loaded({ gone })
+    vid.error = { code: 2, message: '' } as MediaError
+    vid.fire('error')
+    await flush()
+    expect(controller.snapshot().failed?.message).toMatch(/network problem/)
+    gone.mockResolvedValue(true)
+    vid.fire('error')
+    await flush()
+    expect(controller.snapshot().failed).toEqual(UNAVAILABLE)
+  })
+
+  it("a member with only the room's pass asks with the room, and its broken stream is not called removed", async () => {
+    const gone = vi.fn(async () => true) // moss answers 404 for the title itself
+    make({ gone })
+    controller.configure({ saving: false, reportFailure: undefined, upNext: false, room: 'r1' })
+    controller.begin({})
+    await flush()
+    expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ room: 'r1' }))
+    vid.error = { code: 2, message: '' } as MediaError
+    vid.fire('error')
+    await flush()
+    expect(gone).not.toHaveBeenCalled()
+    expect(controller.snapshot().failed?.message).toMatch(/network problem/)
   })
 
   it('the end of the hold plays only a picture that played before it, muted when the browser refuses the sound', async () => {

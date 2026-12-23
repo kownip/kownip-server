@@ -5,8 +5,9 @@ import type { PlaybackReport, Quality, requestPlayback } from '../../title/playb
 import { fileOfPick, type AudioPick, type SubtitlePick } from '../../title/picks'
 import { attachPlayback } from '../engine'
 import { mediaFailure, type PlaybackFailure } from '../mediaError'
-import { PREPARING_TEXT, PrepareAborted, PrepareTimeout, startWhenPrepared } from '../preparing'
-import { isSourceUnavailable, sourceUnavailableText, type ItemKind } from '../sourceUnavailable'
+import { PREPARING_TEXT, PrepareAborted, startWhenPrepared } from '../preparing'
+import { UNAVAILABLE, startFailure } from '../startFailure'
+import type { ItemKind } from '../sourceUnavailable'
 import { absoluteSegments, type SubtitleSegments } from '../subtitles/feed'
 import type { NextEpisode, SkippedEpisode } from '../upNext'
 import { isFinalCredits, segmentEnd, skippableAt, type PlaybackSegment } from '../segments'
@@ -103,12 +104,14 @@ export interface Timeline {
 export interface PlayerOptions {
   /** Where the stream starts, in ms. */
   startMs: number
-  /** Asks moss for a stream. */
-  fetch(choice: Choice): Promise<Answer>
+  /** Asks moss for a stream. `room`: the Watch Party room that plays the title. */
+  fetch(choice: Choice & { room?: string }): Promise<Answer>
   /** What the title is, for the words of a failure. */
   kindOf(): Promise<ItemKind>
   /** The server has no acquisition, so a file that is not on disk cannot play. */
   onDemandOff?(): boolean
+  /** After a stream broke: is the title gone, or out of the person's reach, since it started? */
+  gone?(): Promise<boolean>
   /** Saves the position. Called only with a known duration. */
   save(positionMs: number, durationMs: number): void
   /** A short message for the viewer. */
@@ -145,6 +148,7 @@ export class PlayerController implements EventListenerObject {
   private handoff: { at: number; play: boolean } | null = null
   private resumeAfterHold = true
   private saving = true
+  private room: string | undefined
   private seekSave: ReturnType<typeof setTimeout> | undefined
   private played = 0 // seconds played since the last save
   private lastTime: number | undefined
@@ -340,7 +344,7 @@ export class PlayerController implements EventListenerObject {
     let told = false
     // An answer that comes after the player closed, or after a newer request: nobody plays it, so its session ends.
     const unused = (res: Answer) => this.endSession(res.session_id)
-    startWhenPrepared(() => this.options.fetch(c), stop.signal, () => {
+    startWhenPrepared(() => this.options.fetch(this.room ? { ...c, room: this.room } : c), stop.signal, () => {
       this.set({ preparing: true })
       if (was && !told) this.options.notify(PREPARING_TEXT) // a stream already plays: the loading screen is not up
       told = true
@@ -421,30 +425,22 @@ export class PlayerController implements EventListenerObject {
       this.choose({ quality: '1080p' })
       return
     }
-    const requestId = err instanceof ApiError ? err.requestId : undefined
-    const fail = (message: string, details?: string) => {
-      this.set({ failed: { message, ...(details ? { details } : {}), ...(requestId ? { requestId } : {}) } })
-      this.reportFailure?.(message)
+    const fail = (kind: ItemKind) => {
+      const failed = startFailure(err, kind, this.options.onDemandOff?.())
+      this.set({ failed })
+      this.reportFailure?.(failed.message)
     }
-    // The file's source is gone or down: say why, as an episode or a film. No retry: the source comes back only when
-    // someone acts.
-    if (isSourceUnavailable(err)) {
-      void this.options.kindOf().then((kind) => { if (!signal.aborted) fail(sourceUnavailableText(err, kind, this.options.onDemandOff?.())) })
-      return
-    }
-    if (err instanceof ApiError && code === 'invalid_stream_layout') {
-      fail("This file's download data can't be read, so it can't be played. Grab it again to play.", code)
-      return
-    }
-    fail(err instanceof PrepareTimeout ? err.message
-      : code === 'probe_failed' ? 'Failed to probe this file. Try again.'
-      : err instanceof ApiError && code === 'cannot_play' ? err.message
-      : "The server didn't start the stream. Check that it is reachable.")
+    // Only a lost source is named as an episode or a film.
+    if (code === 'source_unavailable') void this.options.kindOf().then((kind) => { if (!signal.aborted) fail(kind) })
+    else fail(undefined)
   }
 
   /** Shows a failure of the loaded stream, and tells moss once for the session. */
   private fail(failed: PlaybackFailure): void {
     this.set({ failed })
+    // A title that was removed while it played breaks its stream like a network problem does.
+    // A member with only the room's pass (nothing is saved) never sees the title itself, so its 404 says nothing.
+    if (this.saving) void this.options.gone?.().then((gone) => { if (gone && this.state.failed === failed) this.set({ failed: UNAVAILABLE }) })
     const session = this.session
     if (!session || this.reported === session) return
     this.reported = session
@@ -662,8 +658,9 @@ export class PlayerController implements EventListenerObject {
 
   /** What the page knows: whether progress is saved (not on a room pass), where a room hears that this player cannot
       play, and whether the end of the file offers the next episode here. */
-  configure(c: { saving: boolean; reportFailure: ((reason: string) => void) | undefined; upNext: boolean }): void {
+  configure(c: { saving: boolean; reportFailure: ((reason: string) => void) | undefined; upNext: boolean; room?: string }): void {
     this.saving = c.saving
+    this.room = c.room
     this.reportFailure = c.reportFailure
     if (c.upNext === this.upNext) return
     this.upNext = c.upNext

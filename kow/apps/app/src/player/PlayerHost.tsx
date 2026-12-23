@@ -1,8 +1,8 @@
 import { trackNote } from './trackNote'
-import { lazy, Suspense, useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { matchPath, useLocation, useNavigate } from 'react-router'
-import type { ErrorDescription } from '@kow/shared'
+import { ApiError, type ErrorDescription } from '@kow/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, goBack, useTopModal } from '@kow/shared'
 import { KeyList } from '../help/KeyList'
@@ -15,6 +15,7 @@ import { MissingNextPrompt, UpNextPrompt } from './UpNextPrompt'
 import { PlayerController, type Choice } from './controller/PlayerController'
 import type { PlaybackFailure } from './mediaError'
 import { PREPARING_TEXT } from './preparing'
+import { UNAVAILABLE } from './startFailure'
 import { Subtitles } from './subtitles/Subtitles'
 import { ManifestSubtitles } from './subtitles/ManifestSubtitles'
 // libpgs loads only when a PGS track is drawn.
@@ -107,9 +108,12 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const [detailsFor, setDetailsFor] = useState<PlaybackFailure | null>(null)
   const detailsId = useId()
   const [toast, setToast] = useState<string>()
+  // The room whose title this is: its pass opens the title for a member who has no access to the library.
+  const partyRoom = driven && watchParty?.room ? roomSession.entered?.id : undefined
   const [controller] = useState(() => new PlayerController({
     startMs: session.start,
     fetch: (choice) => requestPlayback(session.id, choice),
+    gone: () => queryClient.fetchQuery({ ...filesQuery(session.id), staleTime: 0 }).then(() => false, (err) => err instanceof ApiError && err.code === 'not_found'),
     kindOf: () => queryClient.fetchQuery(filesQuery(session.id)).then((f) => f.kind, () => undefined),
     onDemandOff: () => queryClient.getQueryData(serverInfoQuery().queryKey)?.acquisition === false,
     notify: setToast,
@@ -130,6 +134,21 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const snap = useSyncExternalStore(controller.subscribe, controller.snapshot)
   const { playing, waiting, seeking, started, failed, muted, preparing, stream, activeAudio, subtitle, activeSub } = snap
   const detailsOpen = !!failed && detailsFor === failed
+  const canRetry = failed?.retry !== false
+  const canReport = full && failed?.report !== false
+  // A player opened by its address has no title to show before the picture is there.
+  const name = session.title || (started && !failed ? 'Playing' : '')
+  // After a reload the player can ask before the room is known. The room's pass can open what was not available without it.
+  const askWithPass = useEffectEvent(() => { if (failed?.message === UNAVAILABLE.message) controller.retry() })
+  useEffect(() => { if (partyRoom) askWithPass() }, [partyRoom])
+  // Who leaves the page of a stream that failed for good, or before its first picture, is done with it: it does not go to the
+  // corner. A stream that fails while it is in the corner says so there.
+  const left = useEffectEvent(() => { if (failed && !stage && (!started || !canRetry)) onStop() })
+  const onPage = useRef(full)
+  useLayoutEffect(() => {
+    if (onPage.current && !full) left()
+    onPage.current = full
+  }, [full])
   const { quality, audio: audioPick } = snap.choice
   useRoomPresence(session.id, driven, asked)
 
@@ -152,7 +171,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const nextUp = snap.next ? nextUpOf(snap.next, series.data?.title) : undefined
   const saving = !watchParty?.passOnly
   const reportFailure = watchParty?.reportFailure
-  useEffect(() => { controller.configure({ saving, reportFailure, upNext: solo }) }, [controller, saving, reportFailure, solo])
+  useEffect(() => { controller.configure({ saving, reportFailure, upNext: solo, room: partyRoom }) }, [controller, saving, reportFailure, solo, partyRoom])
   const playNext = () => { if (nextUp) { controller.save(); playTitle({ id: nextUp.id, title: nextUp.title, sub: nextUp.sub }) } }
   const loading = !started && !failed
   const tellLoading = useEffectEvent(onLoading)
@@ -646,19 +665,19 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
         <span className="pl-error-mark" aria-hidden="true"><WarningIcon /></span>
         <h2>Can't play this</h2><p>{failed.message}</p>
         <div className="pl-actions">
-          <button type="button" className="btn primary" onClick={() => controller.retry()}>Retry</button>
-          <button type="button" className="btn" onClick={stop}>Close</button>
+          {canRetry && <button type="button" className="btn primary" onClick={() => controller.retry()}>Retry</button>}
+          <button type="button" className={canRetry ? 'btn' : 'btn primary'} onClick={stop}>Close</button>
         </div>
         {/* The panel opens above the links, so they stay the last line. */}
         {detailsOpen && <pre className="pl-error-details" id={detailsId}>{failed.details}</pre>}
-        {(failed.details || full) && (
+        {(failed.details || canReport) && (
           <div className="pl-error-more">
             {failed.details && (
               <button type="button" className="pl-error-link" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsFor(detailsOpen ? null : failed)}>
                 Technical details<DisclosureChevronIcon className="pl-error-chev" />
               </button>
             )}
-            {full && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, session, controller.diagnostics()))}>Report problem</button>}
+            {canReport && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, session, controller.diagnostics()))}>Report problem</button>}
           </div>
         )}
       </div>
@@ -704,7 +723,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
           </svg>
           {full && (intro || !started) && (
             <div className="pl-load-text">
-              <div className="pl-load-name">{session.sub && <span>{session.sub}</span>}<b>{session.title || 'Playing'}</b></div>
+              {(name || session.sub) && <div className="pl-load-name">{session.sub && <span>{session.sub}</span>}{name && <b>{name}</b>}</div>}
               {!started && <p className="pl-load-note">{preparing ? PREPARING_TEXT : snap.phase !== 'idle' ? 'Buffering…' : 'Starting the stream…'}</p>}
               {started && settled && holding && <p className="pl-load-note">Getting in sync with the room…</p>}
             </div>
@@ -730,7 +749,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
 
           <div className="pl-head">
             <Btn label="Back" tip onClick={back}><BackIcon /></Btn>
-            <div className="pl-name"><b>{session.title || 'Playing'}</b>{session.sub && <span>{session.sub}</span>}</div>
+            <div className="pl-name">{name && <b>{name}</b>}{session.sub && <span>{session.sub}</span>}</div>
             <WatchPartyWidget variant="player" onOpenChange={menuOpen} />
             {castEl}
           </div>

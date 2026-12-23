@@ -50,6 +50,8 @@ export interface PlayChoice {
   quality?: Quality
   /** The viewer's pick for this stream, over what their settings say; left out, the settings decide. */
   subtitle?: SubtitlePick
+  /** The Watch Party room that plays the item: a member who has no access to its library plays it with the room's pass. */
+  room?: string
 }
 
 
@@ -105,6 +107,7 @@ export function requestPlayback(itemId: string, choice: PlayChoice = {}) {
     ...clientIdentity(),
     ...preferencesOf(choice),
     ...(choice.quality && choice.quality !== 'original' ? { quality: choice.quality } : {}),
+    ...(choice.room ? { watch_party: choice.room } : {}),
   })
 }
 
