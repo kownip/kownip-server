@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { PagesMount } from '../testMount'
@@ -174,4 +174,38 @@ test("a job's card line says when it started and how long it took, and a job tha
   const queued = lines.filter((line) => /Queued .+ · /.test(line))
   expect(queued).toHaveLength(1)
   expect(queued[0]).not.toContain('Started')
+})
+
+/** 25 finished jobs, newest first: "Films", and the last 12 of them failed. */
+const manyJobs = Array.from({ length: 25 }, (_, i) => ({
+  id: `j-${i}`, kind: 'scan', key: 'a', state: i < 13 ? 'succeeded' : 'failed', started_at: ago(10 + i), finished_at: ago(9 + i),
+  ...(i < 13 ? { result: okResult } : { error: 'disk is away' }), tasks: { total: 1, done: 1, failed: 0 },
+}))
+const rowCount = () => within(table()).getAllByRole('row').length - 1
+
+test('the page of jobs is in the address, with its size and the filter', async () => {
+  standard({ 'GET /api/v1/jobs': () => json({ items: manyJobs }) })
+  renderJobs('/jobs?page=3')
+  await waitFor(() => expect(rowCount()).toBe(5))
+  const lead = () => toolbar().querySelector('.lead-where')?.textContent
+  expect(lead()).toBe('3 / 3')
+  // Another filter starts at its first page.
+  fireEvent.click(bulkButton('Filter jobs'))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Failed (12)' }))
+  await waitFor(() => expect(lead()).toBe('1 / 2'))
+  cleanup()
+  renderJobs('/jobs?show=failed&page=2')
+  await waitFor(() => expect(rowCount()).toBe(2))
+  cleanup()
+  renderJobs('/jobs?size=25')
+  await waitFor(() => expect(rowCount()).toBe(25))
+})
+
+test('a page of jobs after the end shows the last one', async () => {
+  standard({ 'GET /api/v1/jobs': () => json({ items: manyJobs }) })
+  renderJobs('/jobs?page=99')
+  await waitFor(() => expect(toolbar().querySelector('.lead-where')?.textContent).toBe('3 / 3'))
+  // The page itself moved, not only the words: Previous goes to 2.
+  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Previous page' }))
+  await waitFor(() => expect(toolbar().querySelector('.lead-where')?.textContent).toBe('2 / 3'))
 })

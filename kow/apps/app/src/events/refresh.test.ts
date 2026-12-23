@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { myRequestsQuery, requestOptionsQuery } from '../queries/requests'
 import { createQueryClient, libraryKeys } from '@kow/shared'
 import { calendarKeys } from '../queries/calendar'
 import { searchKeys } from '../queries/search'
@@ -19,6 +20,9 @@ test('library change frames cover libraries, search, home rows, titles and progr
   expect(coveredBy(seriesProgressKeys.series('s1'))).toEqual({ kind: 'library' })
   expect(coveredBy(continueKeys.all)).toEqual({ kind: 'library' })
   expect(coveredBy(['title-acquisition', 'm1'])).toEqual({ kind: 'library' })
+  expect(coveredBy(requestOptionsQuery('m1').queryKey)).toEqual({ kind: 'library' })
+  // What others ask for changes the list too.
+  expect(coveredBy(myRequestsQuery().queryKey)).toEqual({ kind: 'request', also: 'asked' })
   expect(coveredBy(monitoringQuery('s1').queryKey)).toEqual({ kind: 'library' })
 })
 

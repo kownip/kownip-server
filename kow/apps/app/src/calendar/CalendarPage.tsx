@@ -3,7 +3,9 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
-import { AddIcon, ChevronIcon, DotsIcon, ErrorPanel, GearIcon, Menu, Segmented, usePhoneLayout } from '@kow/shared'
+import { AddIcon, CalendarIcon, ChevronIcon, DotsIcon, EmptyState, ErrorPanel, GearIcon, Menu, Segmented, librariesQuery, useAuth, usePhoneLayout } from '@kow/shared'
+import { HomeEmpty } from '../home/HomeEmpty'
+import { noLibraryText } from '../search/requests'
 import { calendarRangeQuery, calendarSeriesQuery } from '../queries/calendar'
 import { SetItemAnswers } from '../watch-party/roomPlay'
 import { AddShowsDialog } from './AddShowsDialog'
@@ -63,6 +65,10 @@ export function CalendarPage() {
   useCalendarKeys(step, () => setAnchor(today))
 
   const series = useQuery(calendarSeriesQuery(today))
+  // With no series library for this account there is nothing to add, so the page says why and offers no Add shows.
+  const libraries = useQuery({ ...librariesQuery(), staleTime: 60_000 })
+  const { state } = useAuth()
+  const noShows = !!libraries.data && !libraries.data.items.some((lib) => lib.kind === 'shows')
   const episodes = useQuery({ ...calendarRangeQuery(rangeOf(anchor)), placeholderData: keepPreviousData })
 
   // The header names the period at once. The body stays on the last one that has its episodes until the new ones are here.
@@ -79,7 +85,7 @@ export function CalendarPage() {
   const days = byDay(releasesOf(episodes.data?.items ?? [], { specials }))
   const loading = episodes.isPending
   const coming = series.data && upcoming(series.data.items, { specials })
-  const failed = series.isError ? series : episodes.isError ? episodes : undefined
+  const failed = series.isLoadingError ? series : episodes.isLoadingError ? episodes : undefined
 
   const addShows = () => setAdding(true)
   const menu = (
@@ -102,7 +108,17 @@ export function CalendarPage() {
   return (
     <CalendarFrame>
       {failed ? <ErrorPanel error={failed.error} title="Couldn't load your calendar" onRetry={() => void failed.refetch()} />
-        : series.data?.items.length === 0 ? <EmptyCalendar today={today} onAddShows={addShows} />
+        // No library at all: Home's words. Only movie libraries: what the request card says.
+        : noShows ? (
+          <div className="cal-empty">
+            {libraries.data!.items.length === 0 ? <HomeEmpty /> : (
+              <EmptyState fill={false} title="Your calendar is empty" icon={<CalendarIcon />}>
+                {noLibraryText('series', state.status === 'signedIn' && state.user.is_admin)}
+              </EmptyState>
+            )}
+          </div>
+        )
+        : series.data?.items.length === 0 ? libraries.isPending ? null : <EmptyCalendar today={today} onAddShows={addShows} />
           : phone ? (
             <PhoneCalendar anchor={anchor} first={first} today={today} days={days} loading={loading || episodes.isPlaceholderData} onPick={setAnchor}
               actions={<><button type="button" className="icon-btn" aria-label="Add shows" onClick={addShows}><AddIcon /></button>{menu}</>}

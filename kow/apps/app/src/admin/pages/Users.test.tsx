@@ -152,12 +152,26 @@ test('adding a user checks the username before asking the server, then shows it 
   fireEvent.change(within(form).getByLabelText('Display name'), { target: { value: 'Someone' } })
   fireEvent.change(within(form).getByLabelText('Password'), { target: { value: 'correct horse battery' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add user' }))
-  expect((await within(form).findAllByRole('alert'))[0]!.textContent).toMatch(/3 to 32 characters/)
+  expect((await within(form).findByRole('alert')).textContent).toBe('This username has a character that is not allowed.')
+  expect(within(form).getAllByText(/3 to 32 characters/)).toHaveLength(1) // the hint, not the message too
 
   fireEvent.change(within(form).getByLabelText('Username'), { target: { value: 'linus' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add user' }))
   const taken = await within(form).findByText('That username is taken.')
   expect(within(form).getByLabelText('Username').getAttribute('aria-describedby')).toContain(taken.id)
+})
+
+test('an empty Add user form names every field that is missing at once', async () => {
+  renderUsers()
+  await screen.findByText('Linus')
+  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Add user' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add user' })
+  const alerts = () => within(dialog).queryAllByRole('alert').map((a) => a.textContent)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add user' }))
+  expect(alerts()).toEqual(['Type a username.', 'Type a display name.', 'Type a password.'])
+  // A changed field loses its own message only.
+  fireEvent.change(within(dialog).getByLabelText('Username'), { target: { value: 'newbie' } })
+  expect(alerts()).toEqual(['Type a display name.', 'Type a password.'])
 })
 
 test('a click on a row opens that user\'s page', async () => {

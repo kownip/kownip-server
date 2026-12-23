@@ -949,7 +949,8 @@ paths:
         are read from the environment when the server starts.
 
         `active` counts every listed session, idle ones included, and
-        `transcodes` counts those that transcode. `items` is capped at 50,
+        `transcodes` counts those that re-encode the video (`play_method: transcode`);
+        one that converts only the audio is a direct stream. `items` is capped at 50,
         newest first. Sessions are kept in memory, so a restart forgets them.
 
         Each item also carries what the playback chose: `protocol` and `packager`,
@@ -3370,6 +3371,13 @@ paths:
         record was made or widened, 200 when an open one already covered
         everything asked.
 
+        A user who is not an administrator is never given another user's
+        record, also when their request widened it or is covered by it. The
+        answer holds their own records only. When none of the answering
+        records is theirs, it is 409 `request_exists` with no details: it is
+        asked for already, and `others` of `listRequests` says so from then
+        on.
+
         The POST only checks the body, stores the records and, for a request
         approved at once, adds the title to the library: it makes no
         provider call and no indexer search. `title_id` is then the
@@ -3431,6 +3439,15 @@ paths:
         title). The tags are added to the title's tags; the others replace
         its settings. `folder` names the title folder at import.
 
+        A series request that names no `monitor_new_seasons` sets it only on
+        a series that the request adds to the library: `all` when it asks
+        for every season but the specials, `none` when it asks for some. A
+        series that the library had keeps its setting. A season that the
+        guide listed when the request was made, and that no open request
+        asks for, stays unmonitored also when it has not aired: it is not a
+        new season. So a later request for another season adds that season
+        and nothing else.
+
         `monitor` (series; default `all`) picks the episodes to monitor
         with the rule of the series preset of the same name (`first` is
         `first_season`, `latest` is `last_season`): `all` every episode,
@@ -3489,7 +3506,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: The `folder` is taken (`folder_taken`), or the film already has an open request in the library (`request_exists`, `error.details.request_id`).
+          description: The `folder` is taken (`folder_taken`), or it is already requested in that library (`request_exists`; `error.details.request_id` only when the request is the caller's own, or for an administrator).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -3504,6 +3521,11 @@ paths:
         `created_at`; any other filter, or none, lists the most recently
         changed first, by `updated_at`. `total` counts the requests the
         filter picks before `limit`.
+
+        `others` is what the open requests of other users ask for in the
+        libraries the caller may see: the caller cannot ask for it again. It
+        names no user and no request. It does not follow `state` or `limit`,
+        and it is empty with `all=true`.
       tags: [user]
       security:
         - bearerAuth: []
@@ -3537,7 +3559,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, total]
+                required: [items, total, others]
                 properties:
                   items:
                     type: array
@@ -3545,6 +3567,9 @@ paths:
                   total:
                     type: integer
                     description: How many requests the filter picks, before `limit`.
+                  others:
+                    type: array
+                    items: { $ref: "#/components/schemas/RequestedByOthers" }
         "400":
           description: "`invalid_state` or `invalid_limit`."
           content:
@@ -8408,7 +8433,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WatchPartyCurrent" }
         "404":
-          description: The caller is in no room (`not_found`).
+          description: The caller is in no room (`not_in_room`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -8529,6 +8554,10 @@ paths:
         - `request` (administrators, and the user who made it): a request was
           made, or changed state, scope, options or search (`listRequests`,
           `getRequest`).
+        - `asked` (every user who may see that library, and administrators):
+          a request came, went, or covers other seasons (`others` of
+          `listRequests`). The id is the library; the event says nothing of
+          who asked or which request.
         - `preference` (the signed-in user only, not administrators): the user
           saved or cleared a preference, from any device. The id is the key
           (`getPreference`); refetch it.
@@ -13868,8 +13897,8 @@ components:
             t: { type: string, enum: [change] }
             kind:
               type: string
-              enum: [job, grab, request, preference, calendar, library]
-              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) reaches every user who may see that library."
+              enum: [job, grab, request, preference, calendar, library, asked]
+              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library."
             ids:
               type: array
               minItems: 1
@@ -14157,7 +14186,9 @@ components:
             a new season is monitored when the series is and the season is
             new: it has no air date, or airs on or after the day the series
             was added (so the first guide fill does not monitor the seasons
-            that aired before). With `none` it is not. A new season 0
+            that aired before). With `none` it is not. A season
+            that an open request asks for is monitored, and one that a request
+            listed and did not ask for is not. A new season 0
             (specials) is never monitored on its own. A new episode takes its
             season's flag, except that an open request for its season
             monitors it when asked for and holds back an unlisted episode
@@ -14427,6 +14458,7 @@ components:
         - `no_preference` (404): Nothing is stored for the preference.
         - `no_progress` (404): No progress is stored for the item.
         - `not_found` (404): The resource does not exist; `details` names it.
+        - `not_in_room` (404): The caller is in no Watch Party room.
         - `path_not_found` (404): The directory does not exist.
         - `session_not_found` (404): The playback session does not exist, or belongs to another user.
         - `unknown_preference` (404): No preference has that name.
@@ -14481,7 +14513,7 @@ components:
         - `provider_label_taken` (409): Another sign-in provider has the label.
         - `public_url_required` (409): Outside sign-in needs KOWNIP_SERVER_PUBLIC_URL: the provider sends people back to it.
         - `reauthentication_required` (409): The app asked the user to sign in again; sign in and retry.
-        - `request_exists` (409): The film already has an open request in that library; `details.request_id` names it.
+        - `request_exists` (409): It is already requested in that library. `details.request_id` names the request when it is the caller's own, or for an administrator.
         - `request_state` (409): The request is not in a state that allows this.
         - `sign_in_lockout` (409): After the change of the sign-in settings the caller, or every administrator, could not sign in. `details.fix` says what to do first and `details.key` names the setting.
         - `signin_provider_off` (409): The sign-in provider is turned off.
@@ -14616,6 +14648,7 @@ components:
         - no_preference
         - no_progress
         - not_found
+        - not_in_room
         - path_not_found
         - session_not_found
         - unknown_preference
@@ -16593,11 +16626,17 @@ components:
           type: array
           items:
             type: object
-            required: [kind, id, library_id]
+            required: [kind, id, library_id, playable]
             properties:
               kind: { type: string, enum: [movie, series, episode] }
               id: { type: string }
               library_id: { type: string }
+              playable:
+                type: boolean
+                description: |
+                  It has something to play: a file for a movie or episode, an
+                  episode with a file for a series. A request adds the row
+                  before there is one.
     TitleDetails:
       description: A title's row, with what its provider says beyond it.
       allOf:
@@ -17460,15 +17499,15 @@ components:
         subtitle:
           description: |
             The chosen subtitle track, which the client renders itself.
-            `format: ass` (ASS and SSA tracks in Matroska or WebM) and
-            `format: vtt` (SRT and WebVTT tracks in Matroska or WebM) come in
-            `segments`; `format: pgs` (PGS tracks in Matroska) is a raw .sup
-            stream at `url` for a bitmap renderer. Otherwise null, so a
+            `format: ass` (ASS and SSA tracks in Matroska or WebM),
+            `format: vtt` (SRT and WebVTT tracks in Matroska or WebM) and
+            `format: pgs` (PGS tracks in Matroska, for a bitmap renderer) all
+            come in `segments`. Otherwise null, so a
             client that cannot render a format ignores the object. It is also
             null for a track burned into the picture
             (`transcode_reason: burn_subtitle`) and for a track the engine
-            does not serve. A transcoded stream with a selected text track
-            keeps its subtitles: they are read from the source file.
+            does not serve. A transcoded stream keeps its subtitles: they are
+            read from the source file.
           type: [object, "null"]
           required: [number, format, codec]
           properties:
@@ -17478,12 +17517,14 @@ components:
             language: { type: string }
             url:
               type: string
-              description: "The whole raw document. Present for `format: pgs` only."
+              description: |
+                The whole raw `.sup` document. Present for `format: pgs` only.
+                It answers 404 for a track over 16 MiB, as those of most films
+                are: use `segments`.
             segments:
               description: |
-                Present for `format: ass` and `format: vtt`. The subtitles in
-                segments on the stream's time grid, whatever the stream's
-                protocol. A segment holds the cues that start in it. The
+                The subtitles in segments on the stream's time grid, whatever
+                the stream's protocol. A segment holds the cues that start in it. The
                 client fetches the playlist once and maps the playhead to a
                 segment with its `#EXTINF` durations; it fetches the segment
                 under the playhead and one or two ahead. After a seek it also
@@ -17492,10 +17533,25 @@ components:
                 arrive twice (a lookback segment fetched again), so the client
                 drops duplicates. Cue times are media times (a WebVTT segment
                 of a transcoded stream may carry an `X-TIMESTAMP-MAP` header;
-                it maps LOCAL zero and the client ignores it). A segment answers
-                503 while the engine's read of that part of the file is still
-                running (retry it), and an error, never an empty 200, when the
-                track cannot be read.
+                it maps LOCAL zero and the client ignores it).
+
+                A `pgs` segment holds the display sets that start in it, as a
+                piece of a `.sup` file, and is empty when none does. The set
+                that clears the screen is in the segment where it starts. A
+                segment is not self-contained: a display set can build on
+                pictures of earlier ones, so a client that seeks joins the
+                segments of the lookback and the target in order and starts at
+                the last epoch start or acquisition point.
+
+                A segment answers:
+                - 503 while the engine's read of that part of the file is
+                  still running, with `Retry-After`: ask again;
+                - 502 when the bytes could not be fetched, for example from a
+                  provider: ask again a few times;
+                - 413 when the pictures of this one `pgs` segment are over
+                  16 MiB: show nothing for it and go on with the others;
+                - another error, never an empty 200, when the track cannot be
+                  read.
               type: object
               required: [playlist_url, segment_url, lookback_ms]
               properties:
@@ -17511,7 +17567,8 @@ components:
                     track. Do not count: the numbers can skip, because a
                     long key-frame interval takes several. A `vtt` segment is a WebVTT
                     document; an `ass` segment is the `Dialogue:` lines of its
-                    cues, to add to the script `header_url` names.
+                    cues, to add to the script `header_url` names; a `pgs`
+                    segment is raw `.sup` data.
                 lookback_ms: { type: integer, format: int64 }
                 header_url:
                   type: string
@@ -18532,7 +18589,7 @@ components:
                 properties:
                   out_bytes_per_s: { type: number, minimum: 0, description: "Media bytes sent on /video/ per second." }
               streams: { type: integer, minimum: 0, description: "Open playback sessions, idle ones included. See getStreams." }
-              transcodes: { type: integer, minimum: 0, description: "Open playback sessions that transcode." }
+              transcodes: { type: integer, minimum: 0, description: "Open playback sessions that re-encode the video." }
     InsightsRange:
       description: |
         The range an insights answer covers, as the server used it.
@@ -18788,7 +18845,7 @@ components:
               name: { type: string }
               plays: { type: integer, minimum: 0 }
               watch_ms: { type: integer, minimum: 0 }
-              direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the user's plays that were direct (remux)." }
+              direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the user's plays that did not re-encode the video (direct play or direct stream)." }
               completed_pct: { type: number, minimum: 0, maximum: 100 }
               last_seen_at: { type: string, format: date-time, description: "The user's latest session in the range, last seen." }
               live: { type: boolean }
@@ -18869,7 +18926,7 @@ components:
             viewers: { type: integer, minimum: 0, description: "Distinct users with a play." }
             completed: { type: integer, minimum: 0 }
             completed_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the plays that completed." }
-            direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the plays that were direct (remux)." }
+            direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the plays that did not re-encode the video (direct play or direct stream)." }
         series:
           description: One entry per bucket, oldest first, every bucket of the range present.
           type: array
@@ -18947,7 +19004,7 @@ components:
             properties:
               name: { type: string }
               sessions: { type: integer, minimum: 0 }
-              direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the client's sessions that were direct (remux)." }
+              direct_pct: { type: number, minimum: 0, maximum: 100, description: "Share of the client's sessions that did not re-encode the video (direct play or direct stream)." }
     InsightsDevices:
       description: Body of `getInsightsDevices`. Counts sessions.
       type: object
@@ -19120,12 +19177,13 @@ components:
           type: array
           items:
             type: object
-            required: [user, title, client_name, mode, started_at]
+            required: [user, title, client_name, mode, play_method, started_at]
             properties:
               user: { type: string, description: "The user's display name." }
               title: { type: string, description: "\"Show S1E2\" for an episode, \"Title (Year)\" for a movie." }
               client_name: { type: string }
               mode: { type: string, enum: [direct, remux, transcode] }
+              play_method: { type: string, enum: [direct_play, direct_stream, transcode], description: "As in the playback history." }
               started_at: { type: string, format: date-time }
         end_reasons:
           description: Why the sessions of the range closed (`stopped`, `idle`, `expired`, `replaced`, `crashed`), most first. Sessions still open are left out.
@@ -21015,7 +21073,7 @@ components:
           enum: [all, future, missing, existing, first, latest, none]
           default: all
           description: "Series: which episodes of the asked seasons to monitor (see `createRequest`)."
-        monitor_new_seasons: { type: string, enum: [all, none], description: "Series: the title's `monitor_new_seasons`." }
+        monitor_new_seasons: { type: string, enum: [all, none], description: "Series: the title's `monitor_new_seasons`: seasons that are not in the guide yet. Left out, a series that the request adds takes `all` when every season is asked for, else `none` (see `createRequest`)." }
         series_type: { type: string, enum: [standard, daily, anime], description: "Series: the title's `series_type`." }
         minimum_availability: { type: string, enum: [announced, in_cinemas, released], description: "Film: the title's `minimum_availability`." }
     TitleRequestOptions:
@@ -21028,6 +21086,8 @@ components:
         folder: { type: string }
         monitor: { type: string, enum: [all, future, missing, existing, first, latest, none] }
         monitor_new_seasons: { type: string, enum: [all, none] }
+        new_seasons_default: { type: string, enum: [all, none], description: "Series: set by the server, for `monitor_new_seasons` left out." }
+        listed_seasons: { type: array, items: { type: integer }, description: "Set by the server for some seasons of a series that was in no library: the seasons the guide listed then." }
         series_type: { type: string, enum: [standard, daily, anime] }
         minimum_availability: { type: string, enum: [announced, in_cinemas, released] }
         search: { type: boolean }
@@ -21045,6 +21105,15 @@ components:
               type: boolean
               description: The later step (details, split, series type, monitor, search) runs after this answer.
           required: [searching]
+    RequestedByOthers:
+      type: object
+      required: [metadata_id, library_id, season]
+      properties:
+        metadata_id: { type: string }
+        library_id: { type: string }
+        season:
+          type: [integer, "null"]
+          description: A series season; null for a film, or for every season but the specials.
     RequestOptions:
       type: object
       required: [metadata_id, kind, advanced, libraries, profiles, clients, tags, seasons, defaults]
@@ -21110,17 +21179,20 @@ components:
             folder: { type: "null", description: Always null; the library's naming scheme names the folder. }
             search: { type: boolean }
             monitor: { type: [string, "null"], description: Series only. }
-            monitor_new_seasons: { type: [string, "null"], description: Series only. }
+            monitor_new_seasons: { type: [string, "null"], description: "Always null: left out, it follows the seasons asked for (see `TitleRequestInput`)." }
             series_type: { type: [string, "null"], description: Series only. }
             minimum_availability: { type: [string, "null"], description: Film only. }
             seasons: { type: array, items: { type: integer }, description: Series only; every season of the default library's `seasons` but 0. }
     RequestSeason:
       type: object
-      required: [number, name, episode_count, air_date]
+      required: [number, name, episode_count, available_count, air_date]
       properties:
         number: { type: integer }
         name: { type: string }
         episode_count: { type: integer }
+        available_count:
+          type: integer
+          description: The episodes with a file in the library; 0 when the title is not in it.
         air_date: { type: [string, "null"], format: date }
     UserAddress:
       type: object
@@ -21938,7 +22010,7 @@ components:
       required: [active, transcodes, items]
       properties:
         active: { type: integer, minimum: 0, description: "Open sessions, idle ones included." }
-        transcodes: { type: integer, minimum: 0, description: "Open sessions that transcode." }
+        transcodes: { type: integer, minimum: 0, description: "Open sessions that re-encode the video (`play_method: transcode`)." }
         items:
           type: array
           maxItems: 50
@@ -21946,7 +22018,7 @@ components:
           items: { $ref: "#/components/schemas/StreamSession" }
     StreamSession:
       type: object
-      required: [id, user, item, started_at, last_seen_at, idle, mode]
+      required: [id, user, item, started_at, last_seen_at, idle, mode, play_method]
       properties:
         id:
           type: string
@@ -21965,7 +22037,11 @@ components:
         mode:
           type: string
           enum: [direct, remux, transcode]
-          description: "`direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: re-encoded."
+          description: "`direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: the video, or only the audio, re-encoded. `play_method` tells the two apart."
+        play_method:
+          type: string
+          enum: [direct_play, direct_stream, transcode]
+          description: "The name of the delivery, as in the playback history. `direct_stream`: the video is copied, and the audio is copied or converted; `transcode`: the video is re-encoded."
         transcode_reason:
           type: string
           enum: [codec_unsupported, resolution, quality, burn_subtitle, codec_profile, codec_level, bit_depth, hdr, bitrate, audio_channels]

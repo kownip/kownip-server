@@ -1,6 +1,6 @@
 import './Settings.css'
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { CastIcon, ConfirmDialog, DownloadIcon, Drawer, NameTagIcon, ServerIcon, SlidersIcon, usePhoneLayout, type IconProps } from '@kow/shared'
+import { useCallback, useMemo, useState, type ComponentType, type ReactNode } from 'react'
+import { CastIcon, DownloadIcon, Drawer, NameTagIcon, ServerIcon, SlidersIcon, usePhoneLayout, type IconProps } from '@kow/shared'
 import type { Downloader, UsenetAccountState } from '../../../api/queries/downloader'
 import { FormSections, type FormSection } from '../../../components/ModalForm'
 import '../../../components/AcquisitionForms.css'
@@ -31,20 +31,9 @@ export function DownloaderSettingsModal({ client, live, section, account, onSect
   const phone = usePhoneLayout()
   const [footer, setFooter] = useState<HTMLElement | null>(null)
   const [dirty, setDirty] = useState<Partial<Record<SectionId, boolean>>>({})
-  const [asking, setAsking] = useState(false)
   const ids = flavourOf(client).sections
   const shown = ids.includes(section) ? section : 'general'
 
-  // The sections get this one function for good: a new one on each change of `dirty` would make each section report its
-  // state again, and that changes `dirty`.
-  const closing = useRef({ dirty, onClose })
-  useEffect(() => { closing.current = { dirty, onClose } })
-  const canClose = useCallback(() => {
-    const held = Object.values(closing.current.dirty).some(Boolean)
-    if (held) setAsking(true)
-    return !held
-  }, [])
-  const requestClose = useCallback(() => { if (canClose()) closing.current.onClose() }, [canClose])
   const reportFor = useCallback((id: SectionId) => (isDirty: boolean) => setDirty((now) => (now[id] === isDirty ? now : { ...now, [id]: isDirty })), [])
 
   const content = (id: SectionId): ReactNode => {
@@ -61,7 +50,7 @@ export function DownloaderSettingsModal({ client, live, section, account, onSect
     title: SECTION_LABELS[id],
     icon: ICONS[id],
     count: id === 'accounts' ? client.accounts?.length : undefined,
-    content: <SectionScope id={id} active={shown === id} footer={footer} reportFor={reportFor} close={requestClose}>{content(id)}</SectionScope>,
+    content: <SectionScope id={id} active={shown === id} footer={footer} reportFor={reportFor}>{content(id)}</SectionScope>,
   }))
 
   return (
@@ -71,15 +60,10 @@ export function DownloaderSettingsModal({ client, live, section, account, onSect
       variant={phone ? 'bottom' : 'modal'}
       className="acq-form-modal dlr-settings"
       onClose={onClose}
-      canClose={canClose}
+      unsaved={Object.values(dirty).some(Boolean)}
       footer={<div ref={setFooter} className="dlr-set-footer" />}
     >
       <FormSections label="Sections" sections={sections} value={panelId(shown)} onChange={(id) => onSection(sectionOf(id))} />
-      {asking && (
-        <ConfirmDialog title="Discard your changes?" confirmLabel="Discard" tone="danger" onConfirm={onClose} onCancel={() => setAsking(false)}>
-          Some settings were changed and are not saved. Closing drops them.
-        </ConfirmDialog>
-      )}
     </Drawer>
   )
 }
@@ -88,15 +72,14 @@ export function DownloaderSettingsModal({ client, live, section, account, onSect
 const panelId = (id: SectionId) => `dlr-set-${id}`
 const sectionOf = (id: string) => id.replace(/^dlr-set-/, '') as SectionId
 
-function SectionScope({ id, active, footer, reportFor, close, children }: {
+function SectionScope({ id, active, footer, reportFor, children }: {
   id: SectionId
   active: boolean
   footer: HTMLElement | null
   reportFor: (id: SectionId) => (dirty: boolean) => void
-  close: () => void
   children: ReactNode
 }) {
   const setDirty = useMemo(() => reportFor(id), [reportFor, id])
-  const value = useMemo(() => ({ active, footer, close, setDirty }), [active, footer, close, setDirty])
+  const value = useMemo(() => ({ active, footer, setDirty }), [active, footer, setDirty])
   return <SectionContext.Provider value={value}>{children}</SectionContext.Provider>
 }

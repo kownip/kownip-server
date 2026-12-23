@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { ConfirmDialog, Drawer, Select, Switch, TextInput } from '@kow/shared'
+import { ConfirmDialog, Drawer, Select, Switch, TextInput, DrawerCancel, useChanged } from '@kow/shared'
 import { useDeleteClient, useSaveClient, type OIDCClient } from '../api/queries/oidc'
 import {
   ACCESS_MAX, ACCESS_MIN, REFRESH_MAX, REFRESH_MIN, TTL_UNITS, draftOf, inputOf, refusalFor, ttlText,
@@ -8,6 +8,7 @@ import {
 import { AppSecrets } from './AppSecrets'
 import { AppClaims } from './AppClaims'
 import { AppSetup } from './AppSetup'
+import { FormNotice } from '../components/ModalForm'
 import '../components/ListPage.css'
 
 interface AppDrawerProps {
@@ -82,11 +83,27 @@ export function AppDrawer({ client, onClose, onSaved, onDeleted }: AppDrawerProp
   const errorFor = (field: FieldName) =>
     fieldError(field) && <p className="form-error" id={`${ids[field]}-error`} role="alert">{fieldError(field)}</p>
   const formError = refusal && !refusal.field ? refusal.text : undefined
+  const formId = useId()
+  const changed = useChanged(draft)
   const title = client ? `Edit ${client.name}` : 'Add app'
 
   return (
-    <Drawer title={title} onClose={onClose} className="app-drawer">
-      <form className="edit-form" onSubmit={submit} aria-label={title}>
+    <Drawer
+      title={title}
+      onClose={onClose}
+      unsaved={changed && !save.isPending && !del.isPending}
+      className="app-drawer"
+      footer={
+        <>
+          {formError && <FormNotice tone="negative">{formError}</FormNotice>}
+          <DrawerCancel />
+          <button className="btn primary" type="submit" form={formId} disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : client ? 'Save' : 'Add app'}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} className="edit-form" onSubmit={submit} aria-label={title}>
         <div className="field">
           <label htmlFor={ids.name}>Name</label>
           <input
@@ -172,13 +189,6 @@ export function AppDrawer({ client, onClose, onSaved, onDeleted }: AppDrawerProp
           {errorFor('refresh_token_ttl_s')}
         </div>
 
-        {formError && <p className="form-error" role="alert">{formError}</p>}
-        <div className="edit-actions">
-          <button className="btn" type="button" onClick={onClose}>Cancel</button>
-          <button className="btn primary" type="submit" disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : client ? 'Save' : 'Add app'}
-          </button>
-        </div>
       </form>
 
       {client && !client.is_public && <AppSecrets client={client} />}

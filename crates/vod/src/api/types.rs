@@ -522,7 +522,9 @@ pub struct TranscodeEvent {
 pub struct RequestEvent {
     pub id: Id,
     /// "master", "index", "iframes", "manifest", "init", "segment",
-    /// "fragment", "subtitle", "subtitle_ass", "subtitle_pgs", "attachment".
+    /// "fragment", "subtitle", "subtitle_ass", "subtitle_ass_segment",
+    /// "subtitle_ass_head", "subtitle_pgs", "subtitle_pgs_segment",
+    /// "attachment".
     pub kind: String,
     pub segment: i64,
     pub status: u16,

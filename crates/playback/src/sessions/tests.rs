@@ -148,7 +148,7 @@ fn only_the_owner_stops_a_session_and_it_stays_stopped() {
 }
 
 #[test]
-fn stop_ends_the_callers_session_and_says_whether_the_file_plays_on() {
+fn stop_ends_the_callers_session() {
     let registry = new_registry();
     let first = start_at(&registry, t0(), "transcode");
     let second = start_at(&registry, t0(), "transcode");
@@ -161,23 +161,28 @@ fn stop_ends_the_callers_session_and_says_whether_the_file_plays_on() {
 
     let stopped = registry.stop(&first, "local", t0()).expect("stopped");
     assert_eq!(stopped.session.file_id, "file-1");
-    assert!(
-        stopped.file_still_played,
-        "the second session plays the file"
-    );
+    assert_eq!(stopped.session.id, first, "the viewer vod releases");
     assert_eq!(registry.snapshot(t0()).len(), 1);
     assert!(registry.stop(&first, "local", t0()).is_none(), "only once");
 
-    // A session that went quiet past the drop gap is not a viewer any more.
-    let later = t0().add(secs(TEST_DROP + 1));
-    assert!(registry.touch(&second, later.sub(secs(TEST_DROP + 1))));
-    let third = start_at(&registry, later, "transcode");
-    let stopped = registry.stop(&third, "local", later).expect("stopped");
-    assert!(
-        !stopped.file_still_played,
-        "the quiet session does not count"
-    );
     // A quiet session whose link is still valid still stops: the history
     // records that the player stopped it.
+    let later = t0().add(secs(TEST_DROP + 1));
     assert!(registry.stop(&second, "local", later).is_some(), "dropped");
+}
+
+#[test]
+fn only_a_session_that_re_encodes_the_video_counts_as_a_transcode() {
+    let registry = new_registry();
+    for play_method in ["direct_play", "direct_stream", "transcode"] {
+        let session = Session {
+            // An audio-only conversion has this mode too.
+            mode: "transcode".to_string(),
+            play_method: play_method.to_string(),
+            expires_at: t0().add(secs(3600)),
+            ..Session::default()
+        };
+        registry.start(session, t0());
+    }
+    assert_eq!(registry.counts(t0()), (3, 1));
 }

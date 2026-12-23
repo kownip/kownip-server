@@ -712,11 +712,16 @@ impl Poller {
 }
 
 /// The grab's note after an import: how many files were written, and how
-/// many were left out because a better file is already there.
+/// many were left out because a better file is already there. It is shown beside
+/// the result ("Imported"), so it does not repeat that word.
 pub(super) fn import_message(imported: &super::import::Imported) -> String {
+    let files = match imported.files.len() {
+        1 => "1 file".to_string(),
+        n => format!("{n} files"),
+    };
     match (imported.files.len(), imported.kept.len()) {
         (0, k) if k > 0 => "a better file is already there".to_string(),
-        (n, 0) => format!("imported {n} file(s)"),
-        (n, k) => format!("imported {n} file(s); {k} left out: a better file is already there"),
+        (_, 0) => files,
+        (_, k) => format!("{files}; {k} left out: a better file is already there"),
     }
 }

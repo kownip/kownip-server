@@ -570,17 +570,18 @@ impl Engine {
     /// Produces segment N-1 and returns its bytes. The third element is the
     /// media window the segment covers; the init segment has none.
     ///
-    /// `ctx` is the request's context: the wait resolves with its error when a
+    /// The wait resolves with the error of the request's context when a
     /// client goes away, while the run it started keeps going for the reaper.
     /// The opener deliberately detaches: the run's lease outlives the request
     /// that started it.
     pub fn transcode_segment_body(
         self: &Arc<Self>,
-        ctx: &crate::context::Context,
+        request: &super::Request,
         route: &Route,
         asset: &super::Asset,
         init: bool,
     ) -> Result<(Vec<u8>, &'static str, (u64, u64))> {
+        let ctx = request.context();
         let rt = match &self.transcode {
             Some(rt) => rt,
             None => return Err(super::not_found("transcoding is not enabled")),
@@ -621,7 +622,13 @@ impl Engine {
         }
         let mut seg = rt
             .manager
-            .segment(ctx, plan.key.clone(), opener, route_file as i64)
+            .segment(
+                ctx,
+                &request.viewer,
+                plan.key.clone(),
+                opener,
+                route_file as i64,
+            )
             .map_err(|e| transcode_http_error(&e))?;
         let mut body = Vec::with_capacity(seg.size().max(0) as usize);
         use std::io::Read;

@@ -2,7 +2,7 @@
 // Reset; for the file, Resolve again and Detect now. A movie opens its file here through its own route.
 import { useId, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
-import { ApiError, Checkbox, Drawer, ErrorPanel, LockIcon, Surface, TextInput, useErrorToast, usePhoneLayout } from '@kow/shared'
+import { ApiError, Checkbox, Drawer, ErrorPanel, LockIcon, Surface, TextInput, useErrorToast, usePhoneLayout, DrawerCancel, useChanged } from '@kow/shared'
 import { useChangeSegmentFile, useFileChanging, useItemFiles, useSegmentFile, type AdminSegment, type FileChange, type SegmentFile, type SegmentKind } from '../../queries/segments'
 import { FormNotice } from '../components/ModalForm'
 import { SEGMENTS_PATH } from '../components/navItems'
@@ -193,6 +193,7 @@ function SpanEditor({ kind, durationMs, start, busy, onCancel, onSave }: {
   // Each row keeps an id, so a key, an error and aria-invalid stay on their row when a row above it is removed.
   const nextId = useRef(start.length)
   const [rows, setRows] = useState<Row[]>(() => start.map((r, id) => ({ ...r, id })))
+  const changed = useChanged(rows.map(({ start, end, final }) => [start, end, final]))
   const [bad, setBad] = useState<{ id: number; field: 'start' | 'end' | 'final'; message: string }>()
   const [refusal, setRefusal] = useState<string>()
   const name = KIND_LABEL[kind]
@@ -208,12 +209,12 @@ function SpanEditor({ kind, durationMs, start, busy, onCancel, onSave }: {
   const footer = (
     <>
       {refusal && <FormNotice tone="negative">{refusal}</FormNotice>}
-      <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+      <DrawerCancel />
       <button type="submit" className="btn primary" form={formId} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
     </>
   )
   return (
-    <Drawer title={title} onClose={onCancel} variant={phone ? 'bottom' : 'modal'} className="seg-edit-modal" footer={footer}
+    <Drawer title={title} onClose={onCancel} unsaved={changed && !busy} variant={phone ? 'bottom' : 'modal'} className="seg-edit-modal" footer={footer}
       description="Saved times replace what the sources found, and the kind is locked until you reset it.">
       <form id={formId} className="seg-editor" aria-label={title} onSubmit={(e) => { e.preventDefault(); save() }}>
         {rows.length === 0 && <p className="drawer-note">No spans. Save to hide {name.toLowerCase()} in this file.</p>}

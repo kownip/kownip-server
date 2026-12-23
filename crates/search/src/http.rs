@@ -595,6 +595,7 @@ impl Handler {
                     kind: l.owner_kind,
                     id: l.owner_id,
                     library_id: l.library_id,
+                    playable: l.playable,
                 })
                 .collect(),
         })
@@ -629,6 +630,7 @@ struct LinkJson {
     kind: String,
     id: String,
     library_id: String,
+    playable: bool,
 }
 
 /// One stored title, as `GET /api/v1/metadata/{id}` answers it.

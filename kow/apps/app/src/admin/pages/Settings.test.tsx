@@ -253,3 +253,10 @@ test.each([['/developer', 'API'], ['/developer?area=diagnostics', 'Diagnostics']
   mount((url) => (url.includes('/logs/status') ? json({ debug_until: null }) : json({ items })), path)
   expect(await screen.findByRole('tab', { name: tab, selected: true })).toBeTruthy()
 })
+
+test('the count of the settings that can change here is of the tab on screen', async () => {
+  localStorage.setItem('kow.settings.advanced', '1')
+  mount(() => json({ items }), '/settings')
+  // The General tab has these two, both set outside the portal. The page has more settings on its other tabs.
+  expect(await screen.findByText(/^0 of 2 settings can be changed here\./)).toBeInTheDocument()
+})

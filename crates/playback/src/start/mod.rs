@@ -1596,7 +1596,7 @@ pub struct TrackSelection {
 }
 
 /// Names the source subtitles of the selected track for the client to render:
-/// the segmented routes of a text track, or the raw document of a PGS track.
+/// the segmented routes of the track.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SubtitleRef {
     /// The track number.
@@ -1611,20 +1611,21 @@ pub struct SubtitleRef {
     /// The whole raw document (`sub-tN.sup`), for a PGS track only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// The segmented routes, for a text track (`ass` and `vtt`).
+    /// The segmented routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub segments: Option<SubtitleSegments>,
 }
 
-/// The segmented routes of a text subtitle track. A segment holds the cues
-/// that start in it; the playlist's `#EXTINF` lines give the grid. Every URL
+/// The segmented routes of a subtitle track. A segment holds the cues (for a
+/// PGS track the display sets) that start in it; the playlist's `#EXTINF` lines give the grid. Every URL
 /// shares the session's token.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SubtitleSegments {
     /// The subtitle playlist (`index-tN.m3u8`).
     pub playlist_url: String,
     /// One segment, with `{index}` where the segment's number goes: the
-    /// WebVTT cues of a `vtt` track, the `[Events]` lines of an `ass` track.
+    /// WebVTT cues of a `vtt` track, the `[Events]` lines of an `ass` track,
+    /// the `.sup` display sets of a `pgs` track.
     /// The number is the one in the segment's name in the playlist. The
     /// numbers can skip: a key-frame interval longer than a segment takes
     /// several.
@@ -1905,9 +1906,9 @@ struct SubtitleDocument<'a> {
 }
 
 impl SubtitleDocument<'_> {
-    /// The track's reference. A text track gets vod's segmented routes, which
-    /// [`moss_vodengine::subtitle_location`] names for the session's target;
-    /// a PGS track gets its raw document beside the manifest. All share the
+    /// The track's reference: vod's segmented routes, which
+    /// [`moss_vodengine::subtitle_location`] names for the session's target. A
+    /// PGS track also gets its raw document beside the manifest. All share the
     /// session's token. `None` when vod refuses the target, which the start's
     /// own `location` call has already accepted.
     fn reference(
@@ -1929,7 +1930,6 @@ impl SubtitleDocument<'_> {
         if self.format == "pgs" {
             let name = format!("sub-t{}.{}", self.number, self.extension);
             reference.url = Some(video(&path_join(&path_dir(rel), &name)));
-            return Some(reference);
         }
         let at = match moss_vodengine::subtitle_location(file_id, target, self.number) {
             Ok(at) => at,
@@ -1941,10 +1941,10 @@ impl SubtitleDocument<'_> {
         let ass = self.format == "ass";
         reference.segments = Some(SubtitleSegments {
             playlist_url: video(&at.playlist),
-            segment_url: video(if ass {
-                &at.ass_segment
-            } else {
-                &at.vtt_segment
+            segment_url: video(match self.format {
+                "ass" => &at.ass_segment,
+                "pgs" => &at.pgs_segment,
+                _ => &at.vtt_segment,
             }),
             lookback_ms: moss_vodengine::SUBTITLE_LOOKBACK_MS,
             header_url: ass.then(|| video(&at.ass_head)),

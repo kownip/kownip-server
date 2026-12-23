@@ -384,7 +384,7 @@ async fn current(
         .registry
         .current(&user.id)
         .await
-        .ok_or_else(room_not_found)?;
+        .ok_or_else(|| api::error(crate::codes::NOT_IN_ROOM, "not in a watch party room"))?;
     let snap = handle.snapshot_now();
     Ok(api::write_json(
         StatusCode::OK,

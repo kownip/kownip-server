@@ -215,9 +215,8 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
   useEffect(() => {
     if (items && wanted && open && open.id !== wanted && !target) navigate(areaPath(open.id, params), { replace: true })
   }, [items, wanted, open, navigate, params, target])
-  const visibleItems = hasTabs
-    ? (items ?? []).filter((s) => settingsKey(s.key) !== 'KOWNIP_SERVER_LOG_LEVEL')
-    : (open?.rows ?? [])
+  // The settings on screen: the open tab's, not those of the whole page.
+  const visibleItems = open?.rows ?? []
   const changeable = visibleItems.filter((s) => s.writable).length
 
   const setError = (key: string, message: string | undefined) =>
@@ -507,7 +506,7 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
     <div className="list-page page-head settings-page kow-set-page">
       <PageHeader
         title={title}
-        lead={loading || failed || ownLead ? lead.description : `${changeable} of ${visibleItems.length} settings can be changed here. ${lead.description}`}
+        lead={loading || failed || ownLead || visibleItems.length === 0 ? lead.description : `${changeable} of ${visibleItems.length} settings can be changed here. ${lead.description}`}
         summary={lead.summary}
         actions={titleAction}
         phoneActions={titleAction && <SectionGear page={library ? LIBRARY_PATH : section ?? JOBS_PATH} />}

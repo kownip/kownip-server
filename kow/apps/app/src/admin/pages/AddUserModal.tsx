@@ -1,9 +1,9 @@
 import { useId, useState, type FormEvent } from 'react'
-import { ErrorPanel, Drawer, DrawerCancel, SkeletonBar, usePhoneLayout } from '@kow/shared'
+import { ErrorPanel, Drawer, DrawerCancel, SkeletonBar, usePhoneLayout, useChanged } from '@kow/shared'
 import { useLibraries } from '../api/queries/libraries'
-import { PASSWORD_MIN, USERNAME_RULE, useCreateUser, type User } from '../api/queries/users'
+import { useCreateUser, type User } from '../api/queries/users'
 import { Field, FormGroup, FormNotice, FormSections, ToggleList, ToggleRow, type FormSection } from '../components/ModalForm'
-import { PASSWORD_HINT, USERNAME_HINT, refusalFor, type FieldName, type Refusal } from './usersModel'
+import { PASSWORD_HINT, USERNAME_HINT, newPasswordProblem, refusalFor, usernameProblem, type FieldName } from './usersModel'
 import '../components/ListPage.css'
 
 interface AddUserModalProps {
@@ -27,16 +27,18 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
   const [password, setPassword] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
   const [libraryIds, setLibraryIds] = useState<string[]>([])
-  const [refusal, setRefusal] = useState<Refusal>()
+  const [problems, setProblems] = useState<Partial<Record<FieldName | 'form', string>>>({})
 
   const libraries = librariesQ.data?.items ?? []
+  const changed = useChanged([username, displayName, password, isAdmin, libraryIds])
 
-  const showRefusal = (next: Refusal) => {
-    setRefusal(next)
-    if (next.field) setSection(accountId)
+  const fail = (error: unknown) => {
+    const { field, text } = refusalFor(error)
+    setProblems({ [field ?? 'form']: text })
+    if (field) setSection(accountId)
   }
-  const fail = (error: unknown) => showRefusal(refusalFor(error))
-  const edit = () => setRefusal(undefined)
+  /** A changed value takes away its own message and the refusal of the whole form; the other fields keep theirs. */
+  const edit = (field?: FieldName) => setProblems((now) => ({ ...now, form: undefined, ...(field && { [field]: undefined }) }))
 
   const toggleLibrary = (id: string, on: boolean) => {
     setLibraryIds((current) => (on ? (current.includes(id) ? current : [...current, id]) : current.filter((x) => x !== id)))
@@ -46,10 +48,14 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const name = displayName.trim()
-    if (!USERNAME_RULE.test(username)) return showRefusal({ field: 'username', text: USERNAME_HINT })
-    if (!name) return showRefusal({ field: 'display_name', text: 'Type a display name.' })
-    if (password.length < PASSWORD_MIN) return showRefusal({ field: 'password', text: PASSWORD_HINT })
-    setRefusal(undefined)
+    // Every field is checked, so one press names all that is wrong.
+    const found = {
+      username: usernameProblem(username),
+      display_name: name ? undefined : 'Type a display name.',
+      password: newPasswordProblem(password),
+    }
+    setProblems(found)
+    if (found.username || found.display_name || found.password) return setSection(accountId)
     create.mutate(
       {
         username,
@@ -62,40 +68,38 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
     )
   }
 
-  const fieldError = (field: FieldName) => (refusal?.field === field ? refusal.text : undefined)
-  const formError = refusal && !refusal.field ? refusal.text : undefined
 
   const sections: FormSection[] = [
     {
       id: accountId,
       title: 'Account',
-      invalid: !!refusal?.field,
+      invalid: !!(problems.username || problems.display_name || problems.password),
       content: (
         <>
           <FormGroup title="Account">
-            <Field label="Username" hint={USERNAME_HINT} error={fieldError('username')}>
+            <Field label="Username" hint={USERNAME_HINT} error={problems.username}>
               <input
                 value={username}
-                onChange={(e) => { setUsername(e.target.value.toLowerCase()); edit() }}
+                onChange={(e) => { setUsername(e.target.value.toLowerCase()); edit('username') }}
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
                 data-autofocus=""
               />
             </Field>
-            <Field label="Display name" error={fieldError('display_name')}>
+            <Field label="Display name" error={problems.display_name}>
               <input
                 value={displayName}
-                onChange={(e) => { setDisplayName(e.target.value); edit() }}
+                onChange={(e) => { setDisplayName(e.target.value); edit('display_name') }}
                 maxLength={100}
                 autoComplete="off"
               />
             </Field>
-            <Field wide label="Password" hint={PASSWORD_HINT} error={fieldError('password')}>
+            <Field wide label="Password" hint={PASSWORD_HINT} error={problems.password}>
               <input
                 type="password"
                 value={password}
-                onChange={(e) => { setPassword(e.target.value); edit() }}
+                onChange={(e) => { setPassword(e.target.value); edit('password') }}
                 autoComplete="new-password"
               />
             </Field>
@@ -183,7 +187,7 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
 
   const footer = (
     <>
-      {formError && <FormNotice tone="negative">{formError}</FormNotice>}
+      {problems.form && <FormNotice tone="negative">{problems.form}</FormNotice>}
       <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={create.isPending}>
         {create.isPending ? 'Saving…' : 'Add user'}
@@ -192,7 +196,7 @@ export function AddUserModal({ onClose, onAdded }: AddUserModalProps) {
   )
 
   return (
-    <Drawer title="Add user" variant={phone ? 'bottom' : 'modal'} className="user-modal" onClose={onClose} footer={footer}>
+    <Drawer title="Add user" variant={phone ? 'bottom' : 'modal'} className="user-modal" onClose={onClose} unsaved={changed && !create.isPending} footer={footer}>
       <form id={formId} className="mform" onSubmit={submit} aria-label="Add user">
         <FormSections label="User settings" sections={sections} value={section} onChange={setSection} />
       </form>

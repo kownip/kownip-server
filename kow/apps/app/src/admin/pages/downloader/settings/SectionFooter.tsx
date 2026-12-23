@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { DrawerCancel } from '@kow/shared'
 import { FormNotice } from '../../../components/ModalForm'
 
 /** What the dialog gives each of its sections: whether it is the one shown, the dialog's footer to put its buttons in
@@ -8,11 +9,9 @@ export interface SectionContextValue {
   active: boolean
   footer: HTMLElement | null
   setDirty: (dirty: boolean) => void
-  /** Asks the dialog to close; it asks first when a section holds changes. */
-  close: () => void
 }
 
-export const SectionContext = createContext<SectionContextValue>({ active: true, footer: null, setDirty: () => {}, close: () => {} })
+export const SectionContext = createContext<SectionContextValue>({ active: true, footer: null, setDirty: () => {} })
 
 /** A section calls this with whether its form differs from what is saved. */
 export function useReportDirty(dirty: boolean) {
@@ -39,7 +38,6 @@ export function SaveFooter({ formId, dirty, saving, refusal, onCancel, start }: 
   onCancel: () => void
   start?: ReactNode
 }) {
-  const { close } = useContext(SectionContext)
   return (
     <InFooter>
       {refusal && <FormNotice tone="negative">{refusal}</FormNotice>}
@@ -50,7 +48,7 @@ export function SaveFooter({ formId, dirty, saving, refusal, onCancel, start }: 
           <button className="btn primary" type="submit" form={formId} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         </>
       ) : (
-        <button className="btn" type="button" onClick={close}>Close</button>
+        <DrawerCancel>Close</DrawerCancel>
       )}
     </InFooter>
   )

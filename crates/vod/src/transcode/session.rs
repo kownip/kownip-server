@@ -55,7 +55,7 @@ pub const REASON_ERROR: &str = "error";
 /// cut short, which says nothing about the encoder or the length of the file.
 pub const REASON_SOURCE: &str = "source";
 pub const REASON_BUSY: &str = "busy";
-/// The media server said the file's last viewer stopped watching
+/// The media server said a viewer stopped watching, and nobody else uses the run
 /// ([`Manager::release`]).
 pub const REASON_RELEASED: &str = "released";
 /// End reason of a run whose source open or ffmpeg start failed (or panicked)
@@ -477,6 +477,42 @@ pub(crate) struct RunFields {
     init_fin: Option<Arc<Done>>,
     last_used: SystemTime,
     last_mark: SystemTime,
+    /// Who asked for a segment this run covers, and when they last did.
+    viewers: Vec<(Arc<Viewer>, SystemTime)>,
+}
+impl RunFields {
+    /// Records that `viewer` asked for a segment this run covers.
+    fn seen(&mut self, viewer: &Arc<Viewer>, now: SystemTime) {
+        self.last_used = now;
+        match self
+            .viewers
+            .iter_mut()
+            .find(|(v, _)| Arc::ptr_eq(v, viewer))
+        {
+            Some((_, at)) => *at = now,
+            None => self.viewers.push((viewer.clone(), now)),
+        }
+    }
+    fn waited_on(&self) -> bool {
+        self.waiters > 0 || self.init_waiters > 0
+    }
+    /// Every viewer that used the run stopped watching.
+    fn left_by_all(&self) -> bool {
+        !self.viewers.is_empty() && self.viewers.iter().all(|(v, _)| v.stopped())
+    }
+}
+
+/// One viewer of the media server (a playback session), as the requests name
+/// it. The runs it used and its requests in flight hold it, so a request that
+/// is still waiting when the viewer stops does not count as a new viewer.
+#[derive(Default)]
+struct Viewer {
+    stopped: AtomicBool,
+}
+impl Viewer {
+    fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
 }
 
 struct Run {
@@ -587,6 +623,9 @@ struct State {
     pinned: HashMap<String, PinnedEncoder>,
     health: policy::Health,
     runs: Vec<Arc<Run>>,
+    /// The viewers that did not stop, by the name their requests carry. The
+    /// reaper drops one that no run and no request holds.
+    viewers: HashMap<String, Arc<Viewer>>,
     closed: bool,
     next_run: u64,
     events: Vec<Event>,
@@ -677,6 +716,7 @@ impl Manager {
                 pinned: HashMap::new(),
                 health: policy::Health::default(),
                 runs: Vec::new(),
+                viewers: HashMap::new(),
                 closed: false,
                 next_run: 0,
                 events: Vec::new(),
@@ -705,10 +745,12 @@ impl Manager {
     }
 
     /// Segment returns segment k (0-based) of the stream, held: the caller
-    /// serves it and then closes it.
+    /// serves it and then closes it. `viewer` names who asks, for
+    /// [`Manager::release`]; empty when unknown.
     pub fn segment(
         self: &Arc<Self>,
         ctx: &Context,
+        viewer: &str,
         key: StreamKey,
         open: Opener,
         k: i64,
@@ -720,10 +762,14 @@ impl Manager {
         let deadline = Instant::now() + self.cfg.segment_timeout;
         let mut hash = key.hash();
         let mut replans = 0;
+        let viewer = {
+            let mut state = self.state.lock().unwrap();
+            state.viewers.entry(viewer.into()).or_default().clone()
+        };
         loop {
             let plan = {
                 let mut state = self.state.lock().unwrap();
-                match self.plan_locked(&mut state, &key, &hash, k) {
+                match self.plan_locked(&mut state, &viewer, &key, &hash, k) {
                     Plan::Segment(seg) => PlanDone::Segment(seg),
                     Plan::Error(err) => PlanDone::Error(err),
                     Plan::Busy(done) => PlanDone::Busy(done),
@@ -780,6 +826,7 @@ impl Manager {
     fn plan_locked(
         self: &Arc<Self>,
         state: &mut State,
+        viewer: &Arc<Viewer>,
         key: &StreamKey,
         hash: &str,
         k: i64,
@@ -797,7 +844,7 @@ impl Manager {
         for r in runs {
             let mut f = r.fields();
             if f.start <= k && k <= f.next + gap {
-                f.last_used = now;
+                f.seen(viewer, now);
                 if k > f.last_k {
                     f.last_k = k;
                 }
@@ -827,12 +874,14 @@ impl Manager {
             }
         }
 
-        self.start_locked(state, key, hash, &s, k, false)
+        self.start_locked(state, Some(viewer), key, hash, &s, k, false)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn start_locked(
         self: &Arc<Self>,
         state: &mut State,
+        viewer: Option<&Arc<Viewer>>,
         key: &StreamKey,
         hash: &str,
         s: &Arc<Stream>,
@@ -943,6 +992,7 @@ impl Manager {
                 init_fin: None,
                 last_used: now,
                 last_mark: now,
+                viewers: viewer.map(|v| (v.clone(), now)).into_iter().collect(),
             }),
         });
         state.runs.push(r.clone());
@@ -1301,6 +1351,12 @@ impl Manager {
             .collect()
     }
 
+    /// The viewers the manager knows.
+    #[cfg(test)]
+    pub(crate) fn test_viewers(&self) -> usize {
+        self.state.lock().unwrap().viewers.len()
+    }
+
     /// Supervisors alive (`close` waits for it to reach 0).
     #[cfg(test)]
     pub(crate) fn test_supervisors(&self) -> i64 {
@@ -1410,22 +1466,36 @@ impl Manager {
         }
     }
 
-    /// Stops every run of `id` that no request is reading from, with reason
-    /// [`REASON_RELEASED`]: the media server's last viewer of the file stopped
-    /// watching, so no request will come for it. A run with a request in flight
-    /// keeps going and ends through the idle reaper as before, so a release can
-    /// never cut off a segment someone is waiting for. The segments already
+    /// The viewer `viewer` stopped watching: stops, with reason
+    /// [`REASON_RELEASED`], the runs it used that nobody else uses. Another
+    /// viewer uses a run while its last request for a segment the run covers is
+    /// at most the idle timeout old. What another viewer of the same file does
+    /// (another variant, another position) does not matter: that is another
+    /// run.
+    ///
+    /// A run that a request waits on is never stopped here, so a release cannot
+    /// cut off a segment someone is waiting for: it ends with that wait if no
+    /// other viewer uses it by then (see `leave`). The segments already
     /// written stay in the cache. Returns how many runs it stopped.
-    pub fn release(&self, id: &crate::source::Id) -> usize {
+    pub fn release(&self, viewer: &str) -> usize {
         let mut state = self.state.lock().unwrap();
+        let Some(viewer) = state.viewers.remove(viewer) else {
+            return 0;
+        };
+        viewer.stopped.store(true, Ordering::SeqCst);
+        let now = self.now();
         let runs: Vec<_> = state.runs.clone();
         let mut stopped = 0;
         for r in runs {
-            if r.s.key.id != *id {
-                continue;
-            }
             let f = r.fields();
-            if f.stopping || f.waiters > 0 || f.init_waiters > 0 {
+            let used = f.viewers.iter().any(|(v, _)| Arc::ptr_eq(v, &viewer));
+            let shared = f.viewers.iter().any(|(v, at)| {
+                !v.stopped()
+                    && now
+                        .duration_since(*at)
+                        .map_or(true, |idle| idle <= self.cfg.idle_timeout)
+            });
+            if !used || shared || f.stopping || f.waited_on() {
                 continue;
             }
             drop(f);
@@ -1493,9 +1563,8 @@ impl Manager {
             // snapshot, or the waiter would park until the deadline.
             let gen = r.s.generation();
             if let Some(seg) = self.cache.open(hash, k) {
-                let mut f = r.fields();
-                f.waiters -= 1;
-                f.used += 1;
+                r.fields().used += 1;
+                self.leave(r);
                 return Await::Segment(seg);
             }
             let (ended, reason, err) = {
@@ -1546,13 +1615,31 @@ impl Manager {
             }
             wait_hook(WaitPoint::Segment);
             if !wait_changed(&r.s, gen, deadline, ctx) {
-                let mut f = r.fields();
-                f.waiters -= 1;
-                drop(f);
+                self.leave(r);
                 if ctx.err().is_some() {
                     return Await::Error(ctx.err().unwrap());
                 }
                 return Await::Error(ERR_TIMEOUT.clone());
+            }
+        }
+    }
+
+    /// Ends one wait on a run that goes on. [`Manager::release`] spares a run
+    /// that a request waits on, so the last of these requests stops it when
+    /// every viewer has stopped by then.
+    fn leave(&self, r: &Arc<Run>) {
+        let last = {
+            let mut f = r.fields();
+            f.waiters -= 1;
+            !f.waited_on() && f.left_by_all()
+        };
+        if last {
+            let mut state = self.state.lock().unwrap();
+            // Another viewer may have joined since.
+            let f = r.fields();
+            if !f.ended && !f.waited_on() && f.left_by_all() {
+                drop(f);
+                self.stop_locked(&mut state, r, REASON_RELEASED);
             }
         }
     }
@@ -2245,6 +2332,7 @@ pub fn segment_index(name: &str, suffix: &str, segs: i64) -> Option<i64> {
 fn forget_locked(state: &mut State, r: &Arc<Run>) {
     state.runs.retain(|x| !Arc::ptr_eq(x, r));
     r.s.runs.lock().unwrap().retain(|x| !Arc::ptr_eq(x, r));
+    r.fields().viewers.clear();
 }
 
 fn stream_locked(state: &mut State, key: &StreamKey, hash: &str) -> Arc<Stream> {
@@ -2398,6 +2486,7 @@ impl Manager {
                 drop_streams.push(hash.clone());
             }
         }
+        state.viewers.retain(|_, v| Arc::strong_count(v) > 1);
         for hash in drop_streams {
             if let Some(s) = state.streams.remove(&hash) {
                 // The pin may name another stream by now: after a downgrade the
@@ -2510,7 +2599,7 @@ impl Manager {
             r.fields().last_used = self.now();
             return Plan::Run(r);
         }
-        self.start_locked(state, key, hash, s, 0, true)
+        self.start_locked(state, None, key, hash, s, 0, true)
     }
 
     fn await_init(

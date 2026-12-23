@@ -1,5 +1,6 @@
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
+import { ApiError, ErrorPanel } from '@kow/shared'
 import { Frame } from '../search/SearchPages'
 import { TitleDetail } from './TitleDetail'
 import { TitleLoading } from './detail/TitleHeader'
@@ -18,7 +19,8 @@ export function TitlePage() {
   if (!res.isError) return <TitleLoading id={id} collapsed={startCollapsed} />
   return (
     <Frame title="Title">
-      <p className="tp-error" role="alert">This title could not be found.</p>
+      {res.error instanceof ApiError && res.error.status === 404 ? <p className="tp-error" role="alert">This title could not be found.</p>
+        : <ErrorPanel error={res.error} title="Couldn't load this title" onRetry={() => void res.refetch()} />}
     </Frame>
   )
 }

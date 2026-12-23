@@ -606,7 +606,8 @@ export interface paths {
          *     are read from the environment when the server starts.
          *
          *     `active` counts every listed session, idle ones included, and
-         *     `transcodes` counts those that transcode. `items` is capped at 50,
+         *     `transcodes` counts those that re-encode the video (`play_method: transcode`);
+         *     one that converts only the audio is a direct stream. `items` is capped at 50,
          *     newest first. Sessions are kept in memory, so a restart forgets them.
          *
          *     Each item also carries what the playback chose: `protocol` and `packager`,
@@ -2084,6 +2085,11 @@ export interface paths {
          *     `created_at`; any other filter, or none, lists the most recently
          *     changed first, by `updated_at`. `total` counts the requests the
          *     filter picks before `limit`.
+         *
+         *     `others` is what the open requests of other users ask for in the
+         *     libraries the caller may see: the caller cannot ask for it again. It
+         *     names no user and no request. It does not follow `state` or `limit`,
+         *     and it is empty with `all=true`.
          */
         get: operations["listRequests"];
         put?: never;
@@ -2113,6 +2119,13 @@ export interface paths {
          *     (`error.details.request_id` names it). The answer is 201 when a
          *     record was made or widened, 200 when an open one already covered
          *     everything asked.
+         *
+         *     A user who is not an administrator is never given another user's
+         *     record, also when their request widened it or is covered by it. The
+         *     answer holds their own records only. When none of the answering
+         *     records is theirs, it is 409 `request_exists` with no details: it is
+         *     asked for already, and `others` of `listRequests` says so from then
+         *     on.
          *
          *     The POST only checks the body, stores the records and, for a request
          *     approved at once, adds the title to the library: it makes no
@@ -2174,6 +2187,15 @@ export interface paths {
          *     request first monitors it (at approval, or when the scan links the
          *     title). The tags are added to the title's tags; the others replace
          *     its settings. `folder` names the title folder at import.
+         *
+         *     A series request that names no `monitor_new_seasons` sets it only on
+         *     a series that the request adds to the library: `all` when it asks
+         *     for every season but the specials, `none` when it asks for some. A
+         *     series that the library had keeps its setting. A season that the
+         *     guide listed when the request was made, and that no open request
+         *     asks for, stays unmonitored also when it has not aired: it is not a
+         *     new season. So a later request for another season adds that season
+         *     and nothing else.
          *
          *     `monitor` (series; default `all`) picks the episodes to monitor
          *     with the rule of the series preset of the same name (`first` is
@@ -5384,6 +5406,10 @@ export interface paths {
          *     - `request` (administrators, and the user who made it): a request was
          *       made, or changed state, scope, options or search (`listRequests`,
          *       `getRequest`).
+         *     - `asked` (every user who may see that library, and administrators):
+         *       a request came, went, or covers other seasons (`others` of
+         *       `listRequests`). The id is the library; the event says nothing of
+         *       who asked or which request.
          *     - `preference` (the signed-in user only, not administrators): the user
          *       saved or cleared a preference, from any device. The id is the key
          *       (`getPreference`); refetch it.
@@ -8841,10 +8867,10 @@ export interface components {
             /** @enum {string} */
             t: "change";
             /**
-             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) reaches every user who may see that library.
+             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library.
              * @enum {string}
              */
-            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library";
+            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library" | "asked";
             /** @description The changed rows, each once. */
             ids: string[];
         } | {
@@ -9050,7 +9076,9 @@ export interface components {
              *     a new season is monitored when the series is and the season is
              *     new: it has no air date, or airs on or after the day the series
              *     was added (so the first guide fill does not monitor the seasons
-             *     that aired before). With `none` it is not. A new season 0
+             *     that aired before). With `none` it is not. A season
+             *     that an open request asks for is monitored, and one that a request
+             *     listed and did not ask for is not. A new season 0
              *     (specials) is never monitored on its own. A new episode takes its
              *     season's flag, except that an open request for its season
              *     monitors it when asked for and holds back an unlisted episode
@@ -9298,6 +9326,7 @@ export interface components {
          *     - `no_preference` (404): Nothing is stored for the preference.
          *     - `no_progress` (404): No progress is stored for the item.
          *     - `not_found` (404): The resource does not exist; `details` names it.
+         *     - `not_in_room` (404): The caller is in no Watch Party room.
          *     - `path_not_found` (404): The directory does not exist.
          *     - `session_not_found` (404): The playback session does not exist, or belongs to another user.
          *     - `unknown_preference` (404): No preference has that name.
@@ -9352,7 +9381,7 @@ export interface components {
          *     - `provider_label_taken` (409): Another sign-in provider has the label.
          *     - `public_url_required` (409): Outside sign-in needs KOWNIP_SERVER_PUBLIC_URL: the provider sends people back to it.
          *     - `reauthentication_required` (409): The app asked the user to sign in again; sign in and retry.
-         *     - `request_exists` (409): The film already has an open request in that library; `details.request_id` names it.
+         *     - `request_exists` (409): It is already requested in that library. `details.request_id` names the request when it is the caller's own, or for an administrator.
          *     - `request_state` (409): The request is not in a state that allows this.
          *     - `sign_in_lockout` (409): After the change of the sign-in settings the caller, or every administrator, could not sign in. `details.fix` says what to do first and `details.key` names the setting.
          *     - `signin_provider_off` (409): The sign-in provider is turned off.
@@ -9387,7 +9416,7 @@ export interface components {
          *     - `unhealthy` (503): The database is unreachable.
          * @enum {string}
          */
-        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
+        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
         User: {
             id: string;
             username: string;
@@ -11098,6 +11127,12 @@ export interface components {
                 kind: "movie" | "series" | "episode";
                 id: string;
                 library_id: string;
+                /**
+                 * @description It has something to play: a file for a movie or episode, an
+                 *     episode with a file for a series. A request adds the row
+                 *     before there is one.
+                 */
+                playable: boolean;
             }[];
         };
         /** @description A title's row, with what its provider says beyond it. */
@@ -11781,15 +11816,15 @@ export interface components {
             };
             /**
              * @description The chosen subtitle track, which the client renders itself.
-             *     `format: ass` (ASS and SSA tracks in Matroska or WebM) and
-             *     `format: vtt` (SRT and WebVTT tracks in Matroska or WebM) come in
-             *     `segments`; `format: pgs` (PGS tracks in Matroska) is a raw .sup
-             *     stream at `url` for a bitmap renderer. Otherwise null, so a
+             *     `format: ass` (ASS and SSA tracks in Matroska or WebM),
+             *     `format: vtt` (SRT and WebVTT tracks in Matroska or WebM) and
+             *     `format: pgs` (PGS tracks in Matroska, for a bitmap renderer) all
+             *     come in `segments`. Otherwise null, so a
              *     client that cannot render a format ignores the object. It is also
              *     null for a track burned into the picture
              *     (`transcode_reason: burn_subtitle`) and for a track the engine
-             *     does not serve. A transcoded stream with a selected text track
-             *     keeps its subtitles: they are read from the source file.
+             *     does not serve. A transcoded stream keeps its subtitles: they are
+             *     read from the source file.
              */
             subtitle: {
                 number: number;
@@ -11797,12 +11832,15 @@ export interface components {
                 format: "ass" | "pgs" | "vtt";
                 codec: string;
                 language?: string;
-                /** @description The whole raw document. Present for `format: pgs` only. */
+                /**
+                 * @description The whole raw `.sup` document. Present for `format: pgs` only.
+                 *     It answers 404 for a track over 16 MiB, as those of most films
+                 *     are: use `segments`.
+                 */
                 url?: string;
                 /**
-                 * @description Present for `format: ass` and `format: vtt`. The subtitles in
-                 *     segments on the stream's time grid, whatever the stream's
-                 *     protocol. A segment holds the cues that start in it. The
+                 * @description The subtitles in segments on the stream's time grid, whatever
+                 *     the stream's protocol. A segment holds the cues that start in it. The
                  *     client fetches the playlist once and maps the playhead to a
                  *     segment with its `#EXTINF` durations; it fetches the segment
                  *     under the playhead and one or two ahead. After a seek it also
@@ -11811,10 +11849,25 @@ export interface components {
                  *     arrive twice (a lookback segment fetched again), so the client
                  *     drops duplicates. Cue times are media times (a WebVTT segment
                  *     of a transcoded stream may carry an `X-TIMESTAMP-MAP` header;
-                 *     it maps LOCAL zero and the client ignores it). A segment answers
-                 *     503 while the engine's read of that part of the file is still
-                 *     running (retry it), and an error, never an empty 200, when the
-                 *     track cannot be read.
+                 *     it maps LOCAL zero and the client ignores it).
+                 *
+                 *     A `pgs` segment holds the display sets that start in it, as a
+                 *     piece of a `.sup` file, and is empty when none does. The set
+                 *     that clears the screen is in the segment where it starts. A
+                 *     segment is not self-contained: a display set can build on
+                 *     pictures of earlier ones, so a client that seeks joins the
+                 *     segments of the lookback and the target in order and starts at
+                 *     the last epoch start or acquisition point.
+                 *
+                 *     A segment answers:
+                 *     - 503 while the engine's read of that part of the file is
+                 *       still running, with `Retry-After`: ask again;
+                 *     - 502 when the bytes could not be fetched, for example from a
+                 *       provider: ask again a few times;
+                 *     - 413 when the pictures of this one `pgs` segment are over
+                 *       16 MiB: show nothing for it and go on with the others;
+                 *     - another error, never an empty 200, when the track cannot be
+                 *       read.
                  */
                 segments?: {
                     /** @description The subtitle playlist (HLS media playlist). */
@@ -11826,7 +11879,8 @@ export interface components {
                      *     track. Do not count: the numbers can skip, because a
                      *     long key-frame interval takes several. A `vtt` segment is a WebVTT
                      *     document; an `ass` segment is the `Dialogue:` lines of its
-                     *     cues, to add to the script `header_url` names.
+                     *     cues, to add to the script `header_url` names; a `pgs`
+                     *     segment is raw `.sup` data.
                      */
                     segment_url: string;
                     /** Format: int64 */
@@ -12773,7 +12827,7 @@ export interface components {
                 };
                 /** @description Open playback sessions, idle ones included. See getStreams. */
                 streams?: number;
-                /** @description Open playback sessions that transcode. */
+                /** @description Open playback sessions that re-encode the video. */
                 transcodes?: number;
             } | null)[];
         };
@@ -12987,7 +13041,7 @@ export interface components {
                 name: string;
                 plays: number;
                 watch_ms: number;
-                /** @description Share of the user's plays that were direct (remux). */
+                /** @description Share of the user's plays that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
                 completed_pct: number;
                 /**
@@ -13081,7 +13135,7 @@ export interface components {
                 completed: number;
                 /** @description Share of the plays that completed. */
                 completed_pct: number;
-                /** @description Share of the plays that were direct (remux). */
+                /** @description Share of the plays that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
             };
             /** @description One entry per bucket, oldest first, every bucket of the range present. */
@@ -13146,7 +13200,7 @@ export interface components {
             clients: {
                 name: string;
                 sessions: number;
-                /** @description Share of the client's sessions that were direct (remux). */
+                /** @description Share of the client's sessions that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
             }[];
         };
@@ -13300,6 +13354,11 @@ export interface components {
                 client_name: string;
                 /** @enum {string} */
                 mode: "direct" | "remux" | "transcode";
+                /**
+                 * @description As in the playback history.
+                 * @enum {string}
+                 */
+                play_method: "direct_play" | "direct_stream" | "transcode";
                 /** Format: date-time */
                 started_at: string;
             }[];
@@ -15171,7 +15230,7 @@ export interface components {
              */
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /**
-             * @description Series: the title's `monitor_new_seasons`.
+             * @description Series: the title's `monitor_new_seasons`: seasons that are not in the guide yet. Left out, a series that the request adds takes `all` when every season is asked for, else `none` (see `createRequest`).
              * @enum {string}
              */
             monitor_new_seasons?: "all" | "none";
@@ -15195,6 +15254,13 @@ export interface components {
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /** @enum {string} */
             monitor_new_seasons?: "all" | "none";
+            /**
+             * @description Series: set by the server, for `monitor_new_seasons` left out.
+             * @enum {string}
+             */
+            new_seasons_default?: "all" | "none";
+            /** @description Set by the server for some seasons of a series that was in no library: the seasons the guide listed then. */
+            listed_seasons?: number[];
             /** @enum {string} */
             series_type?: "standard" | "daily" | "anime";
             /** @enum {string} */
@@ -15208,6 +15274,12 @@ export interface components {
             also_created?: components["schemas"]["TitleRequest"][];
             /** @description The later step (details, split, series type, monitor, search) runs after this answer. */
             searching: boolean;
+        };
+        RequestedByOthers: {
+            metadata_id: string;
+            library_id: string;
+            /** @description A series season; null for a film, or for every season but the specials. */
+            season: number | null;
         };
         RequestOptions: {
             metadata_id: string;
@@ -15259,7 +15331,7 @@ export interface components {
                 search: boolean;
                 /** @description Series only. */
                 monitor: string | null;
-                /** @description Series only. */
+                /** @description Always null: left out, it follows the seasons asked for (see `TitleRequestInput`). */
                 monitor_new_seasons: string | null;
                 /** @description Series only. */
                 series_type: string | null;
@@ -15273,6 +15345,8 @@ export interface components {
             number: number;
             name: string;
             episode_count: number;
+            /** @description The episodes with a file in the library; 0 when the title is not in it. */
+            available_count: number;
             /** Format: date */
             air_date: string | null;
         };
@@ -15956,7 +16030,7 @@ export interface components {
         Streams: {
             /** @description Open sessions, idle ones included. */
             active: number;
-            /** @description Open sessions that transcode. */
+            /** @description Open sessions that re-encode the video (`play_method: transcode`). */
             transcodes: number;
             /** @description Newest first. Empty when no session is open. */
             items: components["schemas"]["StreamSession"][];
@@ -15977,10 +16051,15 @@ export interface components {
             /** @description No request for the idle gap; see getStreams. */
             idle: boolean;
             /**
-             * @description `direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: re-encoded.
+             * @description `direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: the video, or only the audio, re-encoded. `play_method` tells the two apart.
              * @enum {string}
              */
             mode: "direct" | "remux" | "transcode";
+            /**
+             * @description The name of the delivery, as in the playback history. `direct_stream`: the video is copied, and the audio is copied or converted; `transcode`: the video is re-encoded.
+             * @enum {string}
+             */
+            play_method: "direct_play" | "direct_stream" | "transcode";
             /**
              * @description Present only when `mode` is `transcode`.
              * @enum {string}
@@ -19601,6 +19680,7 @@ export interface operations {
                         items: components["schemas"]["TitleRequest"][];
                         /** @description How many requests the filter picks, before `limit`. */
                         total: number;
+                        others: components["schemas"]["RequestedByOthers"][];
                     };
                 };
             };
@@ -19658,7 +19738,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The `folder` is taken (`folder_taken`), or the film already has an open request in the library (`request_exists`, `error.details.request_id`). */
+            /** @description The `folder` is taken (`folder_taken`), or it is already requested in that library (`request_exists`; `error.details.request_id` only when the request is the caller's own, or for an administrator). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23923,7 +24003,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            /** @description The caller is in no room (`not_found`). */
+            /** @description The caller is in no room (`not_in_room`). */
             404: {
                 headers: {
                     [name: string]: unknown;

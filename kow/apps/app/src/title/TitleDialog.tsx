@@ -5,7 +5,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { Drawer, usePhoneLayout } from '@kow/shared'
 import './TitleDialog.css'
 
-export function TitleDialog({ title, description, footer, className, wide, back, bodyRef, onClose, children }: {
+export function TitleDialog({ title, description, footer, className, wide, back, bodyRef, unsaved, onClose, children }: {
   title: string
   /** A short line under the title (the title's name). Only the modal shows it. */
   description?: ReactNode
@@ -18,12 +18,14 @@ export function TitleDialog({ title, description, footer, className, wide, back,
   back?: ComponentProps<typeof Drawer>['back']
   /** The scrolling body. */
   bodyRef?: ComponentProps<typeof Drawer>['bodyRef']
+  /** Changes that are not saved: every way out asks first. See the Drawer's `unsaved`. */
+  unsaved?: boolean
   onClose: () => void
   children: ReactNode
 }) {
   const phone = usePhoneLayout()
   return (
-    <Drawer variant={phone ? 'bottom' : 'modal'} title={title} description={description} footer={footer} back={back} bodyRef={bodyRef} onClose={onClose}
+    <Drawer variant={phone ? 'bottom' : 'modal'} title={title} description={description} footer={footer} back={back} bodyRef={bodyRef} unsaved={unsaved} onClose={onClose}
       className={`tdlg${wide ? ' tdlg-wide' : ''}${className ? ` ${className}` : ''}`}>
       {children}
     </Drawer>

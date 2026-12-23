@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Navigate, useLocation } from 'react-router'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../api/auth'
 import { useSignOut } from './accountItems'
 import { AuthCard, AuthPending } from './AuthCard'
@@ -11,6 +11,7 @@ export function RequireAuth({ admin = false, children }: { admin?: boolean; chil
   const { state } = useAuth()
   const leave = useSignOut()
   const { pathname, search } = useLocation()
+  const navigate = useNavigate()
 
   if (state.status === 'loading') return <AuthPending />
   if (state.status === 'signedOut') {
@@ -21,9 +22,11 @@ export function RequireAuth({ admin = false, children }: { admin?: boolean; chil
     return (
       <AuthCard
         title="Admins only"
-        lead={`${state.user.display_name || state.user.username} can't manage this server. The admin portal is for the person running the server; use a playback app to watch.`}
+        lead="Only an administrator can open this page."
       >
         <div className="auth-form">
+          {/* Home is the app's `/`, which needs no import from the app. Replace: Back from Home does not return here. */}
+          <button type="button" className="btn primary" onClick={() => void navigate('/', { replace: true })}>Back to Home</button>
           <button type="button" className="btn" onClick={leave.signOut}>Sign out</button>
         </div>
         {leave.dialog}
