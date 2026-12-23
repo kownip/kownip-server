@@ -17,7 +17,7 @@ This skill checks N1 on the real code, not on a model:
 
 - `select_with_defaults` runs against vod's real `capability_matrix`, `transcode_entries`, `transcode_capabilities_for` and `can_serve_with` (re-exported for tests as `moss_vodengine::real`).
 - What the client receives comes from vod's rules: `pick_track` for the tracks a target sends, `spec::output_size`, `spec::level` and `spec::codecs_attr` for a transcode's picture, and the `-c:a aac -ac 2 -b:a 160k` audio of `ffargs::build`.
-- The oracle (`fits`) is written apart from selection's own matching (`codec_allowed`, `limits::video_misfit`). The generators make each track's facts first, then write the probe's codec string from them (`avc1.PPCCLL`, `hvc1.P.6.L…`, `dvh1…`, `av01.P.LLM.DD`, bare `vp9`), so the oracle knows the truth without selection's parser.
+- The oracle (`fits`) is written apart from selection's own matching (`codec_allowed`, `limits::video_misfit`). It knows one more thing than the profile's words: a `dolby_vision` picture (no compatible base layer) is purple and green on any other decoder, so a profile must list it. The generators make each track's facts first, then write the probe's codec string from them (`avc1.PPCCLL`, `hvc1.P.6.L…`, `dvh1…`, `av01.P.LLM.DD`, bare `vp9`), so the oracle knows the truth without selection's parser.
 
 Property tests were chosen over a model checker because the negotiation is one pure function with no concurrency: no order of events can go wrong, only inputs. A TLA+ model would be a hand copy of that function. Kani cannot get through the `String`, `Vec` and closure-heavy code. A proptest and an exhaustive sweep run the code itself.
 
@@ -34,7 +34,7 @@ Run `git diff --name-only 15439e4f..HEAD` and `git status --short`. If a file in
 | proptest `prop_client_plays_what_it_is_sent` in [negotiation.rs](../../../crates/playback/src/selection/tests/negotiation.rs) | `crates/playback/src/selection/mod.rs`: `select_with_defaults`, `Picker::{try_transcode, try_audio_transcode}`, `direct_fits`, `tracks_fit_profile`, `codec_allowed`, `codec_family`, `codec_detailed`, `same_codec_family`, `codec_list_allows`, `video_within_limits`, `bitrate_over`, `profile_allows`, `caps_supports`, `transcode_supports`, `transcode_spec`, `transcode_profile`, `transcode_height`, `video_bitrate_cap`, `audio_transcode_spec`, `choose_video`, `choose_audio`, `misfit_reason`<br>`crates/playback/src/selection/limits.rs`: `video_detail`, `video_misfit`, `audio_misfit`, `max_channels`<br>`crates/vod/src/api/capability.rs`: `can_serve_with`, `can_serve_transcode`, `can_serve_audio_transcode`, `track_verdict`, `pick_track`, `selected_indexes`, `transcode_capabilities_for`, `transcode_entries`, `audio_only_codecs`<br>`crates/vod/src/capability/mod.rs`: `table`, `serves`<br>`crates/vod/src/transcode/spec.rs`: `output_size`, `level`, `codecs_attr`, `default_bitrate`<br>`crates/vod/src/transcode/ffargs.rs` (`build`: the audio of a transcode) and `ffargs/profile.rs` (`encoder_args`, `pixel_filter`: H.264 High, 8-bit) | N1 on 300,000 random negotiations in a release build (about 4 s; 1,000 under `make check`, which builds without optimisation). Each varies the engine (transcode on or off, HDR tone mapping, an E-AC-3 encoder, a missing decoder), the profile (protocols, packagers, codec lists in several spellings, sizes, video and audio limits, direct containers, a bitrate cap), the file (0–2 video tracks of 6 codecs with profile, level, depth, HDR and size, 0–3 audio tracks of 12 codecs, text and picture subtitles, 5 containers, a bitrate) and the request (quality preset, burn-in, subtitle mode, audio language, an explicit audio track that can be past the file's last one). N2 on the same cases. |
 | `exhaustive_client_plays_what_it_is_sent` (ignored under `make check`) | as above | N1 for every combination, within bounds, of file video codec (6) × audio codec (11 or none) × container (3) × every subset of the bare video names {h264, hevc, av1, vp9} × every subset of the audio names {aac, ac3, eac3, flac, opus, mp3} × 3 transports (kow's HLS, HLS with direct play, DASH with WebM direct play) × transcoding on or off: 1,327,104 negotiations. Every profile kow can send is among them. |
 | `open_findings_still_reproduce` | `Picker::try_transcode`, `transcode_spec` | F1 and F2 below still happen. It fails when one is fixed, so that its exemption is removed. |
-| mutants in `scripts/mutants/*.patch` | `crates/playback/src/selection/mod.rs` | Each is a broken copy of the real code, and N1 or N2 must catch each one. See "Broken variants". |
+| mutants in `scripts/mutants/*.patch` | `crates/playback/src/selection/mod.rs`, `crates/playback/src/selection/limits.rs` | Each is a broken copy of the real code, and N1 or N2 must catch each one. See "Broken variants". |
 
 **Not covered:**
 
@@ -60,7 +60,7 @@ The script runs `cargo test --release -p moss-playback --lib selection::tests::n
 
 - N1 holds on every random case and every swept case, except the open findings, which are counted and printed (`open findings seen: {"F1": …, "F2": …}`).
 - The open findings still reproduce.
-- With `--mutants`, every broken variant failed N1. The script copies `selection/mod.rs` first and puts it back afterwards, also on Ctrl-C, so your uncommitted edits to it stay.
+- With `--mutants`, every broken variant failed N1. The script copies `selection/mod.rs` and `selection/limits.rs` first and puts them back afterwards, also on Ctrl-C, so your uncommitted edits to it stay.
 
 A line marked `FAIL` says what changed. A counterexample prints the reason in words (`video h264 (avc1.640029) is not in video_codecs`), the mode and transcode reason, the target and the stream the client got. proptest shrinks it to a small case first.
 
@@ -90,7 +90,7 @@ A fix for each belongs in selection: before a transcode, check that the profile 
 
 ## Broken variants
 
-Each patch in `scripts/mutants/` breaks one rule in `crates/playback/src/selection/mod.rs`. `check.sh --mutants` applies each one, and N1 or N2 must fail as a new violation (not as F1 or F2):
+Each patch in `scripts/mutants/` breaks one rule in `crates/playback/src/selection/mod.rs` or `limits.rs`. `check.sh --mutants` applies each one, and N1 or N2 must fail as a new violation (not as F1 or F2):
 
 | Mutant | The broken rule | Caught by |
 | --- | --- | --- |
@@ -105,6 +105,7 @@ Each patch in `scripts/mutants/` breaks one rule in `crates/playback/src/selecti
 | `detail_ignored` | `same_codec_family` admits a detailed entry for any stream of its codec | prop: `video av1 (av01.0.04M.08) is not in video_codecs` |
 | `packager_ignored` | `profile_allows` checks only the protocol | prop: `hls+fmp4 is not in the profile's protocols and packagers` |
 | `transcode_ignores_bitrate_cap` | `video_bitrate_cap` is always 0 | prop: `stream is 4000000 bit/s, over the profile's 2000000` |
+| `dolby_vision_unclaimed` | `video_misfit` lets a profile that says nothing about Dolby Vision have a picture without a compatible base layer | prop: `video hevc is dolby_vision, which the profile does not claim` |
 | `audio_track_ignored` | the explicit `audio_track` is dropped: the language picks the track | prop (N2): `the request named audio track 2, the stream carries 1` |
 | `audio_track_fit_on_language_pick` | the profile check of the audio uses the track the language picks, not the explicit one | prop (N1): `audio … is not in audio_codecs` |
 
@@ -113,6 +114,6 @@ Each patch in `scripts/mutants/` breaks one rule in `crates/playback/src/selecti
 1. **Compare the diff with the coverage record.** Use `git diff 15439e4f..HEAD` on the covered files.
 2. **Keep `delivered` true to vod.** When vod's transcode output, its capability table or `pick_track` changes, change `delivered` or the `Engine` in the test so that they describe the new code. They call vod's functions wherever vod has one. Copy a constant only where vod writes it inline (the `aac -ac 2 -b:a 160k` audio), and name the place in a comment.
 3. **Keep the generators reaching the new input.** A rule that needs several rare inputs at once is reached only if the generator weights them: the AAC channel limit of an audio-only transcode was missed at 20,000 cases until `profile()` made AAC stereo limits common. Also: a new codec, limit, profile field, container, quality or transcode path gets a generator value, and a new codec name gets a row in `spellings` and in the sweep's lists if a client can list it.
-4. **Run `check.sh`, then `check.sh --mutants` if `selection/mod.rs` changed.** Read each failure with "Reading a failure" above.
-5. **Show that a new rule can fail.** For a new rule in selection, add a mutant: break the rule in `selection/mod.rs`, save `git diff -- crates/playback/src/selection/mod.rs > .agents/skills/verify-stream-negotiation/scripts/mutants/<name>.patch`, restore the file, and add a row above. If a mutant no longer applies after a change, make it again on the new code.
+4. **Run `check.sh`, then `check.sh --mutants` if `selection/mod.rs` or `limits.rs` changed.** Read each failure with "Reading a failure" above.
+5. **Show that a new rule can fail.** For a new rule in selection, add a mutant: break the rule in `selection/mod.rs` or `limits.rs`, save `git diff -- crates/playback/src/selection > .agents/skills/verify-stream-negotiation/scripts/mutants/<name>.patch`, restore the file, and add a row above. If a mutant no longer applies after a change, make it again on the new code.
 6. **Move the sync commit.** Do this only after you commit, confirm that `delivered`, the `Engine` and the oracle describe the code at the new commit, and see `check.sh` exit 0 (and `--mutants`, if selection changed).

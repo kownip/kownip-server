@@ -765,7 +765,11 @@ pub fn select_with_defaults(
     if hdr_refused(&cannot.reasons, video) {
         // The engine refused the video itself, so naming the audio codec the
         // client also lacks would point at the wrong problem.
-        cannot.message = HDR_REFUSED_MESSAGE.to_string();
+        cannot.message = if needs_dolby_vision(info, video) {
+            DOLBY_VISION_REFUSED_MESSAGE.to_string()
+        } else {
+            HDR_REFUSED_MESSAGE.to_string()
+        };
     } else if excluded {
         cannot.message = excluded_message(
             info,
@@ -1430,7 +1434,7 @@ fn codec_allowed(track: &Track, allowed: &[String]) -> bool {
 fn codec_families(head: &str) -> &'static str {
     match head {
         "h264" | "avc" | "avc1" | "avc3" => "h264",
-        "hevc" | "h265" | "hvc1" | "hev1" => "hevc",
+        "hevc" | "h265" | "hvc1" | "hev1" | "dvh1" | "dvhe" => "hevc",
         "av1" | "av01" => "av1",
         "vp8" => "vp8",
         "vp9" | "vp09" => "vp9",
@@ -1455,7 +1459,7 @@ pub fn known_codec(spelling: &str) -> bool {
 
 /// The short codec name behind a client or probe spelling, or `""` when the
 /// spelling is not one it knows.
-fn codec_family(spelling: &str) -> &'static str {
+pub fn codec_family(spelling: &str) -> &'static str {
     let s = spelling.trim().to_lowercase().replace("h.26", "h26");
     let (head, rest) = match s.split_once('.') {
         Some((head, rest)) => (head, rest),
@@ -1562,6 +1566,22 @@ fn video_codec_fits(tracks: &[Track], video: i64, profile: &ClientProfile) -> bo
 /// has no working tone-map chain to convert it to SDR.
 const HDR_REFUSED_MESSAGE: &str =
     "This file's video is HDR, and the server can't tone-map it to SDR for this client.";
+
+/// The same for Dolby Vision without a compatible base layer, which needs a
+/// chain that applies its metadata.
+const DOLBY_VISION_REFUSED_MESSAGE: &str =
+    "This file's video is Dolby Vision, which this device can't show in the right colours, \
+     and the server can't convert it.";
+
+/// Whether only a Dolby Vision decoder shows video track `video`
+/// right.
+pub fn needs_dolby_vision(info: &MediaInfo, video: i64) -> bool {
+    info.tracks.iter().any(|track| {
+        track.track_type == TRACK_VIDEO
+            && track.number == video
+            && limits::needs_dolby_vision(track)
+    })
+}
 
 /// Whether the engine refused the selected video for want of a tone-map chain.
 fn hdr_refused(reasons: &[UnavailableTrack], video: i64) -> bool {

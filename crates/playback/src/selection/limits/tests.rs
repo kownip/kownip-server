@@ -132,6 +132,32 @@ fn video_misfit_names_the_first_limit() {
     assert_eq!(video_misfit(&hlg, &any_hdr), None, "hdr absent is any");
 }
 
+/// A picture without a compatible base layer is purple and green on every
+/// decoder but a Dolby Vision one, so only a profile that lists it gets it.
+#[test]
+fn dolby_vision_has_to_be_claimed() {
+    let limit = |codec: &str, hdr: Option<&[&str]>| VideoLimit {
+        codec: codec.to_string(),
+        hdr: hdr.map(|list| list.iter().map(|f| f.to_string()).collect()),
+        ..VideoLimit::default()
+    };
+    let profile5 = video_track("hevc", "dvh1.05.06", "dolby_vision");
+    let profile8 = video_track("hevc", "hvc1.2.4.L153.B0", "hdr10");
+    for (limits, takes) in [
+        (vec![], false),
+        (vec![limit("hevc", None)], false),
+        (vec![limit("hevc", Some(&[]))], false),
+        (vec![limit("hevc", Some(&["hdr10", "hlg"]))], false),
+        (vec![limit("av1", Some(&["dolby_vision"]))], false),
+        (vec![limit("hevc", Some(&["dolby_vision"]))], true),
+        (vec![limit("dvh1", Some(&["hdr10", "Dolby_Vision"]))], true),
+    ] {
+        let want = (!takes).then_some(TRANSCODE_REASON_HDR);
+        assert_eq!(video_misfit(&profile5, &limits), want, "{limits:?}");
+    }
+    assert_eq!(video_misfit(&profile8, &[]), None, "it plays as HDR10");
+}
+
 #[test]
 fn audio_misfit_counts_channels() {
     let track = |codec: &str, channels: i64| Track {

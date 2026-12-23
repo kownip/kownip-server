@@ -63,10 +63,7 @@ pub(crate) async fn probe(
         Err(moss_catalog::Error::NotFound) => return Ok(()),
         Err(e) => return Err(TaskFailure::plain(format!("probe: {e}"))),
     };
-    if file.removed()
-        || file.version != payload.version
-        || (!file.probed_at.is_zero() && !file.media_info.is_empty())
-    {
+    if file.removed() || file.version != payload.version || moss_catalog::probe::current(&file) {
         return Ok(());
     }
     match join_probe(scanner, file, cancel, false).await {
@@ -106,13 +103,13 @@ impl ProbeError {
 /// a probe it joined never loses its last waiter in between. When no probe of
 /// the file's current version runs (the caller gave up before its own probe
 /// joined one) this starts it, so a start that answers `preparing` always
-/// leaves a probe running. Does nothing for a file that is gone, already
-/// probed, or whose probe failed lately.
+/// leaves a probe running. Does nothing for a file that is gone, whose
+/// probe is current, or whose probe failed lately.
 pub async fn probe_in_background(scanner: &Scanner, file_id: &str, max: std::time::Duration) {
     let Ok(file) = scanner.store.get_video_file(file_id).await else {
         return;
     };
-    if file.removed() || (!file.probed_at.is_zero() && !file.media_info.is_empty()) {
+    if file.removed() || moss_catalog::probe::current(&file) {
         return;
     }
     let key = format!("{}@{}", file.id, file.version);
@@ -129,7 +126,8 @@ pub async fn probe_in_background(scanner: &Scanner, file_id: &str, max: std::tim
 const FAILURE_MEMORY: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// Probes one file right away and returns the saved row. It skips the queue,
-/// for a person who asked to play a file the scan has not reached yet.
+/// for a person who asked to play a file the scan has not reached yet, or one
+/// whose stored probe is out of date.
 pub async fn probe_now(scanner: &Scanner, file_id: &str) -> moss_catalog::Result<VideoFile> {
     let file = scanner
         .store
@@ -144,7 +142,7 @@ pub async fn probe_now(scanner: &Scanner, file_id: &str) -> moss_catalog::Result
             "probe: catalog: not found".to_string(),
         ));
     }
-    if !file.probed_at.is_zero() && !file.media_info.is_empty() {
+    if moss_catalog::probe::current(&file) {
         return Ok(file);
     }
     // A probe of this version that failed lately answers again without a
@@ -490,7 +488,7 @@ async fn probe_and_save(
             ProbeError::Other(e.message().to_string())
         }
     })?;
-    let raw = serde_json::to_string(&info)
+    let raw = moss_catalog::probe::stored_media_info(&info)
         .map_err(|e| ProbeError::BadMediaInfo(format!("probe: media info does not encode: {e}")))?;
     let current = match scanner.store.get_video_file(&file.id).await {
         Ok(current) => current,

@@ -31,7 +31,8 @@ pub(crate) fn parse_hdr(text: Option<&str>) -> Hdr {
     let Some(t) = text.map(str::trim).filter(|t| !t.is_empty()) else {
         return Hdr::None;
     };
-    let t = t.to_lowercase();
+    // The probe's own names have underscores (`dolby_vision_hdr10`).
+    let t = t.to_lowercase().replace('_', " ");
     let words: Vec<&str> = t
         .split(|c: char| !(c.is_alphanumeric() || c == '+'))
         .filter(|w| !w.is_empty())

@@ -1249,6 +1249,8 @@ struct TrackJson {
     #[serde(skip_serializing_if = "String::is_empty")]
     hdr_format: String,
     #[serde(skip_serializing_if = "String::is_empty")]
+    hdr_base: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     profile: String,
 }
 
@@ -1288,7 +1290,8 @@ fn file_from(file: &VideoFile, tracks: &[Track]) -> FileJson {
                 channels: t.channels,
                 width: t.width,
                 height: t.height,
-                hdr_format: t.hdr_format.clone(),
+                hdr_format: crate::probe::api_hdr_format(&t.hdr_format).to_string(),
+                hdr_base: crate::probe::hdr_base(&t.hdr_format).to_string(),
                 profile: t.profile.clone(),
             })
             .collect(),

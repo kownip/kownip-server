@@ -11,11 +11,15 @@
 //!   `VideoRangeType` become video limits of each codec named,
 //!   `AudioChannels` audio limits, and `Width` and `Height` of an entry for
 //!   every codec the largest picture.
+//! - An HEVC or AV1 video with no `VideoRangeType` condition may be in every
+//!   HDR format, Dolby Vision without a compatible base layer included: that
+//!   is what a profile without the condition means to Jellyfin.
 //! - The lowest of the request's `MaxStreamingBitrate` and the profile's.
 //!
 //! Everything else (transcoding, container and subtitle profiles,
 //! `ApplyConditions`, other properties) is not read.
 
+use moss_playback::selection::limits::HDR_FORMATS;
 use moss_playback::selection::{self, AudioLimit, ClientProfile, VideoLimit};
 use serde_json::Value;
 
@@ -108,6 +112,7 @@ pub fn client_profile(
     let mut bitrates: Vec<i64> = max_bitrate.into_iter().collect();
     let Some(device) = device else {
         profile.max_bitrate_bps = lowest(&bitrates);
+        claim_unlimited_ranges(&mut profile);
         return Some(profile);
     };
     bitrates.extend(field(device, "MaxStreamingBitrate").and_then(int));
@@ -173,7 +178,25 @@ pub fn client_profile(
             }
         }
     }
+    claim_unlimited_ranges(&mut profile);
     Some(profile)
+}
+
+/// Lists every HDR format for the codecs no `VideoRangeType` condition
+/// limits. moss sends a picture that needs a Dolby Vision decoder only to a
+/// client that lists it.
+fn claim_unlimited_ranges(profile: &mut ClientProfile) {
+    for family in ["hevc", "av1"] {
+        let named = |l: &VideoLimit| selection::codec_family(&l.codec) == family;
+        if !profile.video_limits.iter().any(named) {
+            video_limit(profile, family);
+        }
+    }
+    for limit in &mut profile.video_limits {
+        limit
+            .hdr
+            .get_or_insert_with(|| HDR_FORMATS.map(String::from).to_vec());
+    }
 }
 
 fn lowest(values: &[i64]) -> i64 {
@@ -302,13 +325,18 @@ fn video_condition(profile: &mut ClientProfile, codecs: &[String], every: bool, 
             }
         }
         "videorangetype" => {
-            let Some(ranges) = c.one_of() else { return };
-            let mut formats: Vec<String> = Vec::new();
-            for range in &ranges {
-                if let Some(format) = hdr_format(range) {
+            let formats: Vec<String> = if c.kind == "notequals" {
+                let refused = |f: &&str| !c.value.trim().eq_ignore_ascii_case(range_type(f));
+                let left = HDR_FORMATS.iter().copied().filter(refused);
+                left.map(String::from).collect()
+            } else {
+                let Some(ranges) = c.one_of() else { return };
+                let mut formats = Vec::new();
+                for format in ranges.iter().filter_map(|r| hdr_format(r)) {
                     add_all(&mut formats, vec![format.to_string()]);
                 }
-            }
+                formats
+            };
             for codec in codecs.iter().filter(|c| selection::known_codec(c)) {
                 let limit = video_limit(profile, codec);
                 limit.hdr = Some(match &limit.hdr {
@@ -377,16 +405,28 @@ fn level_times_ten(codec: &str, level: i64) -> Option<i64> {
 }
 
 /// The HDR format moss names for a `VideoRangeType`; `None` for SDR and
-/// names moss does not know.
+/// names moss does not know. `DOVI` alone is Dolby Vision without a compatible
+/// base layer; with one, the format is that layer's.
 fn hdr_format(range: &str) -> Option<&'static str> {
-    let range = range.to_ascii_lowercase();
-    if range.starts_with("dovi") {
-        return Some("dolby_vision");
-    }
-    match range.as_str() {
-        "hdr10" | "hdr10plus" => Some("hdr10"),
-        "hlg" => Some("hlg"),
+    match range.to_ascii_lowercase().as_str() {
+        "dovi" => Some("dolby_vision"),
+        "hdr10"
+        | "hdr10plus"
+        | "doviwithhdr10"
+        | "doviwithhdr10plus"
+        | "doviwithel"
+        | "doviwithelhdr10plus" => Some("hdr10"),
+        "hlg" | "doviwithhlg" => Some("hlg"),
         _ => None,
+    }
+}
+
+/// The `VideoRangeType` of one of moss's HDR formats.
+fn range_type(format: &str) -> &'static str {
+    match format {
+        "dolby_vision" => "DOVI",
+        "hlg" => "HLG",
+        _ => "HDR10",
     }
 }
 
@@ -452,7 +492,8 @@ mod tests {
         assert_eq!(hevc.max_bit_depth, 10);
         assert_eq!(
             hevc.hdr.as_deref(),
-            Some(&["hdr10".to_string(), "dolby_vision".to_string()][..])
+            Some(&["hdr10".to_string()][..]),
+            "DOVIWithHDR10 is not the profile without an HDR10 base layer"
         );
         assert_eq!(
             profile.audio_limits,
@@ -476,6 +517,36 @@ mod tests {
         assert_eq!(profile.direct_containers, vec!["mp4"]);
         assert!(profile.video_codecs.is_empty());
         assert_eq!(profile.max_bitrate_bps, 1_000);
+    }
+
+    /// To Jellyfin, a device that sets no condition on the range plays every
+    /// one. moss itself needs `dolby_vision` listed.
+    #[test]
+    fn the_range_condition_decides_about_dolby_vision() {
+        let hevc_ranges = |profiles: Value| {
+            let device = json!({
+                "DirectPlayProfiles": [{"Container": "mkv", "Type": "Video"}],
+                "CodecProfiles": profiles,
+            });
+            let profile = client_profile(Some(&device), None, "mkv").expect("fits");
+            profile.validate().expect("a valid profile");
+            let limit = profile
+                .video_limits
+                .iter()
+                .find(|l| selection::codec_family(&l.codec) == "hevc");
+            limit.and_then(|l| l.hdr.clone()).expect("ranges").join(",")
+        };
+        let ranges = |codec: &str, kind: &str, value: &str| {
+            hevc_ranges(json!([{"Type": "Video", "Codec": codec, "Conditions": [
+                {"Condition": kind, "Property": "VideoRangeType", "Value": value}
+            ]}]))
+        };
+        assert_eq!(hevc_ranges(json!([])), "hdr10,hlg,dolby_vision");
+        assert_eq!(ranges("hevc", "EqualsAny", "SDR|HDR10|HLG"), "hdr10,hlg");
+        assert_eq!(ranges("h265", "EqualsAny", "SDR|DOVI"), "dolby_vision");
+        assert_eq!(ranges("hevc", "Equals", "SDR"), "");
+        assert_eq!(ranges("hevc", "NotEquals", "DOVI"), "hdr10,hlg");
+        assert_eq!(ranges("h264", "Equals", "SDR"), "hdr10,hlg,dolby_vision");
     }
 
     #[test]

@@ -558,7 +558,8 @@ pub struct Track {
     pub width: i64,
     /// Video height.
     pub height: i64,
-    /// The HDR format: `hdr10`, `hlg` or `dolby_vision`.
+    /// The HDR format: `hdr10`, `hlg`, `dolby_vision`, or Dolby Vision with
+    /// its base layer's format (see [`probe::hdr_format`]).
     pub hdr_format: String,
     /// The codec profile.
     pub profile: String,

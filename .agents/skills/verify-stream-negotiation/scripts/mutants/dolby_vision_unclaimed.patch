@@ -1,0 +1,13 @@
+diff --git a/crates/playback/src/selection/limits.rs b/crates/playback/src/selection/limits.rs
+index a44f212d..b57be4a1 100644
+--- a/crates/playback/src/selection/limits.rs
++++ b/crates/playback/src/selection/limits.rs
+@@ -227,7 +227,7 @@ pub(crate) fn video_misfit(track: &Track, limits: &[VideoLimit]) -> Option<&'sta
+     if needs_dolby_vision(track)
+         && !limit
+             .and_then(|limit| limit.hdr.as_ref())
+-            .is_some_and(|formats| lists(formats, DOLBY_VISION))
++            .is_none_or(|formats| lists(formats, DOLBY_VISION))
+     {
+         return Some(TRANSCODE_REASON_HDR);
+     }

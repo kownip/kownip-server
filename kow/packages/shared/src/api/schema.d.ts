@@ -6352,9 +6352,10 @@ export interface paths {
         };
         /**
          * Skip segments of a movie or episode
-         * @description The segments of the file a playback start would pick, or of
-         *     `file_id`. Same access rule as the playback start; a Watch Party
-         *     room member passes `watch_party`.
+         * @description The segments of the item's default file, or of `file_id`. A playback
+         *     start can pick another file for a client that cannot show the default
+         *     one, so name the file it answered with. Same access rule as the
+         *     playback start; a Watch Party room member passes `watch_party`.
          */
         get: operations["getItemSegments"];
         put?: never;
@@ -10935,10 +10936,18 @@ export interface components {
              * @description Video only. The HDR format of the track. Absent for SDR. `hdr10plus`
              *     is not reported yet. Files probed before this field existed have
              *     no `hdr_format` until they are probed again (a re-probe, or the
-             *     file changing on disk).
+             *     file changing on disk). A 10-bit file probed before Dolby Vision
+             *     was read from its container is probed again when it is played.
              * @enum {string}
              */
             hdr_format?: "hdr10" | "hlg" | "dolby_vision";
+            /**
+             * @description Only with `hdr_format: dolby_vision`: what a client without a
+             *     Dolby Vision decoder shows. Absent when there is no such picture
+             *     (profile 5): moss then converts the file for that client.
+             * @enum {string}
+             */
+            hdr_base?: "hdr10" | "hlg" | "sdr";
             /**
              * @description Audio only. The codec profile when the probe names one. Today that
              *     is `truehd`. Absent when unknown, for example `dts-hd-ma` or
@@ -11500,8 +11509,12 @@ export interface components {
              *     `codec_level`, `bit_depth`, `hdr`), and is never played directly.
              *     The file's facts come from its probe (profile, level and bit
              *     depth from the RFC 6381 string; a fact the probe lacks fits). A
-             *     codec with no entry has no limits. Dolby Vision is admitted or
-             *     refused as a whole: the probe does not report its profile.
+             *     codec with no entry has no limits, except for Dolby Vision. One
+             *     with an HDR10, HLG or SDR base layer counts as that format. One
+             *     without (profile 5) shows wrong colours on any other decoder, so it
+             *     is sent as it is only to a client that lists `dolby_vision` in the
+             *     codec's `hdr`; for others moss plays another file of the title or
+             *     converts it.
              */
             video_limits?: components["schemas"]["VideoLimit"][];
             /**
@@ -11533,7 +11546,7 @@ export interface components {
             max_level?: number;
             /** @description The deepest bit depth (8, 10, 12). 0 or absent means any. */
             max_bit_depth?: number;
-            /** @description The HDR formats the client shows. Absent means any; empty means SDR only. */
+            /** @description The HDR formats the client shows. Absent means any except `dolby_vision`, which has to be listed; empty means SDR only. */
             hdr?: ("hdr10" | "hlg" | "dolby_vision")[];
         };
         AudioLimit: {
