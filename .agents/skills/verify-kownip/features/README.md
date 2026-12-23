@@ -60,7 +60,8 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | A closed or reloaded page ends its playback session | [player-session-end.md](./player-session-end.md) | `player-session-end`, and `player-session-end --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | Player settings: Video and Audio rows that work, and the player following them | [player-settings.md](./player-settings.md) | `player-settings` | passes, desktop and `--phone` (2026-12-17, after the phone tap on Open) |
 | Player subtitle size against the picture when the window changes shape | [player-subtitle-size.md](./player-subtitle-size.md) | `player-subtitle-size` | passes (2026-12-17) |
-| Player quality names (4K, Original tag) and PGS subtitles drawn in the browser | [player-quality-pgs.md](./player-quality-pgs.md) | `player-quality-pgs` | passes (2026-12-17) |
+| Links and buttons of bottom sheets with a mouse in a narrow window | [sheet-mouse.md](./sheet-mouse.md) | `sheet-mouse` | passes (2026-12-23) |
+| Player quality names (4K, Original tag) and PGS subtitles drawn in the browser | [player-quality-pgs.md](./player-quality-pgs.md) | `player-quality-pgs` | passes, also `--phone` (2026-12-23) |
 | Player debug info: the Other settings tab and the panel, desktop and phone | [player-debug-info.md](./player-debug-info.md) | `player-debug-info`, and `player-debug-info --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-17, after `Direct stream` was allowed) |
 | One place for an account in a Watch Party room: three pages of one person | [party-one-place.md](./party-one-place.md) | `party-one-place`, after `launch --fresh` | passes (2026-12-19) |
 | A swipe down on the drawer of a Continue watching card, at any moment | [episode-drawer-swipe.md](./episode-drawer-swipe.md) | `episode-drawer-swipe` | passes (2026-12-20) |

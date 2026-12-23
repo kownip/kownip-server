@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
-use moss_usenet::nntp::{Body, Client, ClientOptions, RepairLookup, Workload};
+use moss_usenet::nntp::{Body, Client, ClientOptions, Received, RepairLookup, Workload};
 use moss_usenet::plan::SourceReader;
 use moss_usenet::reader::{Budget, Cache, Filler, ReaderOpts, Report};
 use moss_vodengine::storage::stream::Stream;
@@ -827,8 +827,9 @@ impl UsenetRuntime {
         job: Option<&str>,
     ) -> Result<Pin<Box<dyn Stream>>, Error> {
         let layout = self.shared.load_layout(file_id, key).await?;
-        let stream = self.open_stored(&layout, name, job)?;
-        Ok(self.open_streams.track(file_id, name, stream))
+        self.open_streams.track(file_id, name, |received| {
+            self.open_counted(&layout, name, job, Some(received))
+        })
     }
 
     /// Opens an on-demand playback stream over `layout` on this downloader's NNTP
@@ -839,6 +840,17 @@ impl UsenetRuntime {
         layout: &StoredLayout,
         name: &str,
         job: Option<&str>,
+    ) -> Result<Pin<Box<dyn Stream>>, Error> {
+        self.open_counted(layout, name, job, None)
+    }
+
+    /// [`open_stored`](Self::open_stored), telling `received` what the accounts deliver.
+    pub(super) fn open_counted(
+        &self,
+        layout: &StoredLayout,
+        name: &str,
+        job: Option<&str>,
+        received: Option<Received>,
     ) -> Result<Pin<Box<dyn Stream>>, Error> {
         if let Some(job) = job {
             self.shared.load_patches(job);
@@ -852,6 +864,7 @@ impl UsenetRuntime {
             name,
             None,
             None,
+            received,
         )
     }
 
@@ -879,6 +892,7 @@ impl UsenetRuntime {
             name,
             initial_ahead,
             max_ahead,
+            None,
         )
     }
 
@@ -901,6 +915,7 @@ impl UsenetRuntime {
             name,
             initial_ahead,
             max_ahead,
+            None,
         )
     }
 }
@@ -918,6 +933,7 @@ fn open_source_reader(
     name: &str,
     initial_ahead: Option<usize>,
     max_ahead: Option<usize>,
+    received: Option<Received>,
 ) -> Result<Pin<Box<dyn Stream>>, Error> {
     let (key, source) = (layout.key().to_string(), layout.source());
     let miss_signals = Arc::clone(signals);
@@ -931,11 +947,14 @@ fn open_source_reader(
         opts.initial_ahead = initial.max(1);
     }
     opts.initial_ahead = opts.initial_ahead.min(opts.max_ahead);
-    let reader = source
+    let mut reader = source
         .open(Arc::clone(client), opts, budget.clone())
         .map_err(err)?
         .with_cache(Arc::clone(cache))
         .with_report(report);
+    if let Some(received) = received {
+        reader = reader.with_received(received);
+    }
     Ok(Box::pin(Counted {
         inner: Box::pin(ReadAhead(reader)),
         _activity: Activity::start(signals),

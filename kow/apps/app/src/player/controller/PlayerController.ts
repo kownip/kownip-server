@@ -235,7 +235,7 @@ export class PlayerController implements EventListenerObject {
       pocket) can play on, so `visibilitychange` does not do this. */
   private leavePage(): void {
     this.save()
-    if (this.el && this.src) this.parked ??= this.handoff ?? { at: this.placed ? this.el.currentTime : this.startAt(), play: !this.el.paused }
+    if (this.el && this.src) this.parked ??= this.handoff ?? { at: this.placed ? this.el.currentTime : this.startsAt(), play: !this.el.paused }
     this.stopRequest?.abort()
     this.endSession(this.session)
     this.session = undefined
@@ -276,9 +276,9 @@ export class PlayerController implements EventListenerObject {
         this.placed = true
         this.setLine({ length: el.duration })
         this.findSegment()
+        const at = this.startsAt()
         const h = this.handoff
         this.handoff = null
-        const at = h ? h.at : this.startAt()
         if (at > 0) this.seek(at, 'auto')
         if (h?.play) void this.play('auto').catch(() => {})
         break
@@ -362,9 +362,6 @@ export class PlayerController implements EventListenerObject {
   }
 
   /** Asks moss for the stream of the choice, unless the loaded one has it. A new request ends the one before. */
-  /** Where the stream starts, in seconds. */
-  private startAt(): number { return (this.options.startMs ?? this.savedMs) / 1000 }
-
   private request(): void {
     const was = this.applied
     const c = this.state.choice
@@ -388,7 +385,7 @@ export class PlayerController implements EventListenerObject {
 
   private answer(res: Answer, asked: Choice, was: Choice | null): void {
     this.set({ preparing: false })
-    if (!was && !this.sync) this.savedMs = res.resume_position_ms ?? 0 // a room has its own place
+    if (!was) this.savedMs = res.resume_position_ms ?? 0
     let c = asked
     // A first stream at a saved preset that comes back as the file itself: the server has transcoding off. Show Original.
     if (!was && !this.state.noOriginal && c.quality !== 'original' && res.mode === 'remux') {
@@ -501,7 +498,12 @@ export class PlayerController implements EventListenerObject {
   private attach(src: string): void {
     this.placed = false
     this.detachEngine?.()
-    this.detachEngine = attachPlayback(this.el!, src, (failed) => this.fail(failed))
+    this.detachEngine = attachPlayback(this.el!, src, this.startsAt(), (failed) => this.fail(failed))
+  }
+
+  /** Where the stream that loads begins, in seconds: where the one before it was, else where the player was opened. */
+  private startsAt(): number {
+    return this.handoff?.at ?? (this.options.startMs ?? this.savedMs) / 1000
   }
 
   /** What the player knows about the stream and the element, as lines of text for an issue sent to the admin. No

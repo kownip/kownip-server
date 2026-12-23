@@ -32,6 +32,7 @@ import { closeTitle } from './title/transition'
 import { forgetHomeCopies } from './home/homeCopy'
 import { CalendarPage } from './calendar/CalendarPage'
 import { CalendarGate } from './calendar/CalendarGate'
+import { MyRequestsPage } from './requests/MyRequestsPage'
 import { useCalendarEnabled } from './calendar/settings'
 import { PHONE_BAR_ACTIONS, usePhoneLayout } from './phone/PhoneChrome'
 
@@ -165,6 +166,7 @@ export function AppRoutes() {
       <Route element={<RequireAuth><ToastProvider><AppLayout /></ToastProvider></RequireAuth>}>
         <Route path="search" element={<SearchPage />} />
         <Route path="discover/:id" element={<DiscoverPage />} />
+        <Route path="requests" element={<MyRequestsPage />} />
         <Route path="library" element={<LibrariesPage />} />
         <Route path="library/:id" element={<LibraryPage />} />
       </Route>

@@ -17,10 +17,10 @@ export const LIBRARY_THROTTLE_MS = 5_000
 
 const throttleOf = (kind: ChangeKind) => (kind === 'library' ? LIBRARY_THROTTLE_MS : THROTTLE_MS)
 
-/** The kind whose changes make the answer under `key` old, and its row (`id`); no `id`: any change of the kind. `also`: a
-    second kind of which any change does the same. Null: the stream does not cover the answer, so its page keeps polling. Grab and request keys are the portal's (`acquisitionKeys`),
+/** The kind whose changes make the answer under `key` old, and its row (`id`); no `id`: any change of the kind. `also`: more
+    kinds of which any change does the same. Null: the stream does not cover the answer, so its page keeps polling. Grab and request keys are the portal's (`acquisitionKeys`),
     which the viewer cannot import; a test keeps them equal, and another does so for the names of the viewer's keys. */
-export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?: ChangeKind } | null {
+export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?: readonly ChangeKind[] } | null {
   const [head, a, b] = key
   const row = (kind: ChangeKind, id: unknown) => (typeof id === 'string' ? { kind, id } : null)
   switch (head) {
@@ -33,8 +33,9 @@ export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?
     case 'download-queue': return { kind: 'grab' }
     case 'download-history': return { kind: 'grab' }
     case 'title-requests': return a === 'one' ? row('request', b) : { kind: 'request' }
-    // The caller's requests, and what others have asked for.
-    case myRequestsQuery().queryKey[0]: return { kind: 'request', also: 'asked' }
+    // The caller's requests, and what others have asked for. How many episodes a request has, and the title that holds
+    // it, change with the library.
+    case myRequestsQuery().queryKey[0]: return { kind: 'request', also: ['asked', 'library'] }
     // Home, search, progress and library views, and the monitored flags of a series (a request and the first guide fill
     // set them). A library or access change makes them old.
     case libraryKeys.all[0]:
@@ -59,7 +60,7 @@ export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?
     // A title's pages. The player reads a series' name under this key: nothing there needs to be read again.
     case titleKeys.all[0]: return b === 'series' ? null : { kind: 'library' }
     // Its series are the user's own list, and its episodes are the library's: their dates and files change there.
-    case calendarKeys.all[0]: return { kind: 'calendar', also: 'library' }
+    case calendarKeys.all[0]: return { kind: 'calendar', also: ['library'] }
     case WATCH_PARTY_KEYS.list[0]: return { kind: 'watch_party' }
     case oneLibraryKeys.all[0]:
     case 'more-titles':
@@ -150,7 +151,7 @@ export class StreamRefresher {
   private isOld(query: Query, kind: ChangeKind): boolean {
     const covered = coveredBy(query.queryKey)
     const owed = this.owed.get(kind)
-    if (!covered || !owed || (covered.kind !== kind && covered.also !== kind)) return false
+    if (!covered || !owed || (covered.kind !== kind && !covered.also?.includes(kind))) return false
     const fetched = this.started.get(query) ?? 0
     if (owed.resetBefore !== null && fetched <= owed.resetBefore) return true
     const named = covered.kind !== kind || covered.id === undefined ? owed.lists : owed.ids.has(covered.id)

@@ -1,5 +1,5 @@
 //! The files streamed from one downloader, for its page: which file, since
-//! when, how much its readers have read, and how many readers it has open.
+//! when, how much the accounts delivered for it, and how many readers it has open.
 //!
 //! A file being played has up to `POOL_STREAMS` readers (vod's pool, see
 //! `moss_vodengine::storage::stream`); the page shows the file once. The pool
@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime};
 
+use moss_usenet::nntp::Received;
 use moss_vodengine::storage::stream::Stream;
 
 use super::observe::Seconds;
@@ -29,7 +30,8 @@ pub struct StreamSnapshot {
     pub name: String,
     /// When its first reader opened (of those since it last had none).
     pub opened_at: SystemTime,
-    /// Bytes its readers have read since then.
+    /// Bytes the accounts delivered for its readers since then. What a reader gets from
+    /// the article cache is not in it.
     pub bytes_read: u64,
     /// Bytes its readers read per second over the last 5 whole seconds.
     pub rate_bytes_per_second: u64,
@@ -47,9 +49,11 @@ struct File {
     counts: Arc<Counts>,
 }
 
-/// What a file's readers have read, shared by them.
+/// What a file's readers were delivered and have read, shared by them.
 struct Counts {
     bytes_read: AtomicU64,
+    /// What they read, from the accounts or the cache: a file that plays has a rate also
+    /// while nothing is fetched for it.
     rate: Seconds,
 }
 
@@ -61,35 +65,43 @@ pub(super) struct OpenStreams {
 }
 
 impl OpenStreams {
-    /// Counts `inner`, a reader of file `file_id` (named `name`), in the file's
-    /// entry while it is open.
-    pub(super) fn track(
+    /// Opens a reader of file `file_id` (named `name`) with `open`, which is given what
+    /// counts the bytes delivered for it, and lists it in the file's entry while it is open.
+    pub(super) fn track<E>(
         self: &Arc<Self>,
         file_id: &str,
         name: &str,
-        inner: Pin<Box<dyn Stream>>,
-    ) -> Pin<Box<dyn Stream>> {
-        let counts = {
-            let mut files = self.files.lock().expect("open streams");
-            let file = files.entry(file_id.to_string()).or_insert_with(|| File {
-                seq: self.next.fetch_add(1, Ordering::Relaxed),
-                name: name.to_string(),
-                opened_at: SystemTime::now(),
-                readers: 0,
-                counts: Arc::new(Counts {
-                    bytes_read: AtomicU64::new(0),
-                    rate: Seconds::new(Instant::now(), RATE_SECONDS),
-                }),
-            });
-            file.readers += 1;
-            Arc::clone(&file.counts)
-        };
-        Box::pin(Tracked {
-            inner,
-            counts,
+        open: impl FnOnce(Received) -> Result<Pin<Box<dyn Stream>>, E>,
+    ) -> Result<Pin<Box<dyn Stream>>, E> {
+        let listed = self.list(file_id, name);
+        let counts = Arc::clone(&listed.counts);
+        let inner = open(Received::new(move |bytes| {
+            counts
+                .bytes_read
+                .fetch_add(u64::from(bytes), Ordering::Relaxed);
+        }))?;
+        Ok(Box::pin(Tracked { inner, listed }))
+    }
+
+    /// Adds a reader to the file's entry.
+    fn list(self: &Arc<Self>, file_id: &str, name: &str) -> Listed {
+        let mut files = self.files.lock().expect("open streams");
+        let file = files.entry(file_id.to_string()).or_insert_with(|| File {
+            seq: self.next.fetch_add(1, Ordering::Relaxed),
+            name: name.to_string(),
+            opened_at: SystemTime::now(),
+            readers: 0,
+            counts: Arc::new(Counts {
+                bytes_read: AtomicU64::new(0),
+                rate: Seconds::new(Instant::now(), RATE_SECONDS),
+            }),
+        });
+        file.readers += 1;
+        Listed {
+            counts: Arc::clone(&file.counts),
             file_id: file_id.to_string(),
             streams: Arc::clone(self),
-        })
+        }
     }
 
     /// The files with an open reader, in the order they were opened.
@@ -117,15 +129,21 @@ impl OpenStreams {
     }
 }
 
-/// A playback reader counted in its file's entry until it is dropped.
-struct Tracked {
-    inner: Pin<Box<dyn Stream>>,
+/// A reader's place in its file's entry, until it is dropped.
+struct Listed {
     counts: Arc<Counts>,
     file_id: String,
     streams: Arc<OpenStreams>,
 }
 
-impl Drop for Tracked {
+/// A playback reader listed in its file's entry.
+struct Tracked {
+    /// Dropped first: the entry goes after the reader closed.
+    inner: Pin<Box<dyn Stream>>,
+    listed: Listed,
+}
+
+impl Drop for Listed {
     fn drop(&mut self) {
         let mut files = self.streams.files.lock().expect("open streams");
         if let Some(file) = files.get_mut(&self.file_id) {
@@ -147,8 +165,7 @@ impl tokio::io::AsyncRead for Tracked {
         let polled = self.inner.as_mut().poll_read(cx, buf);
         let read = (buf.filled().len() - before) as u64;
         if read > 0 {
-            self.counts.bytes_read.fetch_add(read, Ordering::Relaxed);
-            self.counts.rate.add(Instant::now(), read);
+            self.listed.counts.rate.add(Instant::now(), read);
         }
         polled
     }
