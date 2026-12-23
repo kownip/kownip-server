@@ -8,6 +8,7 @@ import { BackIcon } from '../icons/BackIcon'
 import { CloseIcon } from '../icons/CloseIcon'
 import { KownipMark } from '../icons/KownipMark'
 import { SearchIcon } from '../icons/SearchIcon'
+import { goBack } from './origin'
 import './PhoneTopBar.css'
 
 /** The buttons at the right of the phone top bar: the app puts them here once, so every page that uses the bar shows the
@@ -82,8 +83,7 @@ export function PhoneTopBar({ hidden, onBack, backLabel = 'Back' }: { hidden: bo
   if (page !== pathname) { setPage(pathname); setSearching(false) }
   const close = () => {
     setSearching(false)
-    if (window.history.length > 1) void navigate(-1)
-    else void navigate('/')
+    void goBack(navigate, '/')
   }
   return (
     <header className="ph-bar" data-material="bar" data-hidden={hidden || undefined} data-searching={searching || undefined}>

@@ -69,8 +69,30 @@ export default async function miniPlayerScroll({ page, app, expect, step, eviden
     await expect(page).toHaveURL(/#\/$/)
     await evidence(page, 'mps-phone-drag')
 
+    step('mps-phone-size: the drag did not change the size, and phones of each width, held upright or turned, show the large card')
+    expect(dragged.width).toBe(start.width)
+    const seen = page.viewportSize()
+    for (const width of [320, 390, 430]) {
+      await page.setViewportSize({ width, height: 700 })
+      const upright = await settled()
+      expect(upright.width).toBe(Math.min(340, width - 32))
+      await page.setViewportSize({ width: 700, height: width })
+      const turned = await settled()
+      saveJson(`mps-phone-size.${width}`, { upright, turned })
+      for (const [b, w, h] of [[upright, width, 700], [turned, 700, width]]) {
+        expect(b.x).toBeGreaterThanOrEqual(0)
+        expect(b.y).toBeGreaterThanOrEqual(0)
+        expect(b.x + b.width).toBeLessThanOrEqual(w)
+        expect(b.y + b.height).toBeLessThanOrEqual(h + 1)
+      }
+    }
+    await page.setViewportSize(seen)
+    const again = await settled()
+    expect(again.width).toBe(start.width)
+    await evidence(page, 'mps-phone-size')
+
     step('mps-phone-tap: a tap on the picture opens the player')
-    const tap = grip(dragged)
+    const tap = grip(again)
     await page.touchscreen.tap(tap.x, tap.y)
   } else {
     step('mps-desktop-wheel: the wheel over the card scrolls the page, and the card stays')

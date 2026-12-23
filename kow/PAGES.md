@@ -1359,7 +1359,10 @@ change. The admin portal keeps its own frame.
 - **Tab bar** (`PhoneTabs`): Home (`#/`), Library (`library/*`), Calendar (`calendar`, while it is on in Preferences), More (`more` and `preferences/*`). It is the settings
   pages' phone tab bar: the markup and CSS of the Shell's phone side rail (`Shell.css`, the `.ph-rail` box). The page
   keeps `--phone-tabs-h` (plus the bottom safe area) free at the bottom. The mini player and toasts sit above it; the
-  full player hides it. A swipe up or down on the mini player scrolls the page; a sideways drag moves the player.
+  full player hides it. A swipe up or down on the mini player scrolls the page; a sideways drag moves the player
+  and keeps its size: 340px, or the width of a small phone less its margins.
+  Over a sheet or a dialog the mini player stays on top and in use (`player/host/overModal.ts`): it takes a place that covers no
+  control, and a drag in any direction moves it.
 - **Shell pages** (Library, Search, Shortcuts, Preferences) pass the chrome through `Shell`'s `phone` prop. The Shell then
   hides its own header and side rail at 760px and below. Home, a title, More and Watch Party render
   `WindowPhoneChrome` through `TopBar`.

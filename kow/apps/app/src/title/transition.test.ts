@@ -41,7 +41,7 @@ test('Back includes the hero in the page fade and preserves card focus', () => {
   Object.defineProperty(document, 'startViewTransition', { configurable: true, value: transition })
   try {
     openTitle(vi.fn() as unknown as NavigateFunction, card(), '/title/t1', { shelf: 'Just added', id: 't1' })
-    vi.spyOn(history, 'length', 'get').mockReturnValue(3)
+    vi.spyOn(history, 'state', 'get').mockReturnValue({ idx: 2 })
     const navigate = vi.fn() as unknown as NavigateFunction
     closeTitle(navigate)
     expect(navigate).toHaveBeenCalledWith(-1)
@@ -52,6 +52,14 @@ test('Back includes the hero in the page fade and preserves card focus', () => {
     hero.remove()
     Reflect.deleteProperty(document, 'startViewTransition')
   }
+})
+
+test('closing a title that was opened by a link goes to Home, not to the site before the app', () => {
+  vi.spyOn(history, 'length', 'get').mockReturnValue(3)
+  vi.spyOn(history, 'state', 'get').mockReturnValue({ idx: 0 })
+  const navigate = vi.fn()
+  closeTitle(navigate as unknown as NavigateFunction)
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('/', { replace: true })
 })
 
 test('phone: Back shrinks the title header into the card it was opened from, and the name lasts only for the transition', async () => {
@@ -96,8 +104,8 @@ test('closing the title sheet photographs only the sheet: the root is marked unt
   }) })
   try {
     const back = vi.fn()
-    closeTitle(vi.fn() as unknown as NavigateFunction, back)
-    expect(back).toHaveBeenCalledOnce()
+    closeTitle(back as unknown as NavigateFunction, '/library/l1')
+    expect(back).toHaveBeenCalledExactlyOnceWith('/library/l1', { replace: true })
     expect(seen).toEqual([{ marked: true, name: '' }, { marked: true, name: 'none' }])
     finish()
     await finished

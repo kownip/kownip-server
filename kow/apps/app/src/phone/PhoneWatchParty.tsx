@@ -1,12 +1,12 @@
 import type { NavigateFunction } from 'react-router'
 import { useLocation, useNavigate } from 'react-router'
-import { WatchPartyIcon, slideTo } from '@kow/shared'
+import { WatchPartyIcon, cameFromApp, slideTo } from '@kow/shared'
 import { useWatchPartyEnabled, useWatchPartyPlace } from '../watch-party/enabled'
 import { useWatchParty } from '../watch-party/useWatchParty'
 
 /** Close the Watch Party page: back in history when it was opened from inside the app, else to Home. */
 export function closeWatchParty(navigate: NavigateFunction) {
-  if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
+  if (cameFromApp()) navigate(-1)
   else void slideTo(navigate, '/', 'fade')
 }
 
