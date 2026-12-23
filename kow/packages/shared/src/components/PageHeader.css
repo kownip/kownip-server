@@ -22,12 +22,14 @@
    right, centred on the title. A title row that holds an admin toolbar keeps the toolbar's own layout (Toolbar.css).
    The lead is one sentence: no second line is kept free. */
 @media (max-width: 760px) {
-  .kow-page-title:not(:has(.toolbar)) { flex-direction: row; align-items: center; gap: 8px; width: 100%; min-height: 44px; overflow: visible; align-self: stretch; justify-self: stretch; }
-  .kow-page-title:not(:has(.toolbar)) > :is(h1, .title-stack) { flex: 1; min-width: 0; }
-  .kow-page-title:not(:has(.toolbar)) > :not(h1, .title-stack) { flex: none; display: flex; align-items: center; gap: 4px; }
-  /* The row above keeps its extras on the title line at full width, which fits a switch or an icon button. Text buttons
+  /* The title asks for the room of its longest word. Where that and the controls do not fit one line (a 320px phone), the
+     controls take the next line, and never lie over the title. */
+  .kow-page-title:not(:has(.toolbar)) { flex-flow: row wrap; align-items: center; gap: 8px; width: 100%; min-height: 44px; overflow: visible; align-self: stretch; justify-self: stretch; }
+  .kow-page-title:not(:has(.toolbar)) > :is(h1, .title-stack) { flex: 1 1 min-content; min-width: 0; }
+  .kow-page-title:not(:has(.toolbar)) > :not(h1, .title-stack) { flex: none; display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  /* The row above keeps a switch or an icon button on the title line where they fit. Text buttons
      would squeeze the title to a word per line, so they take a line of their own. */
-  .kow-page-title:not(:has(.toolbar)):has(> .kow-page-actions) { flex-wrap: wrap; row-gap: 12px; }
-  .kow-page-title:not(:has(.toolbar)) > .kow-page-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 8px; }
+  .kow-page-title:not(:has(.toolbar)):has(> .kow-page-actions) { row-gap: 12px; }
+  .kow-page-title:not(:has(.toolbar)) > .kow-page-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 8px; margin-left: 0; }
   .kow-page-lead { min-block-size: 0; }
 }
