@@ -110,6 +110,11 @@ test('the collapsed header has a More menu on the right with the same entries as
   expect(await screen.findByRole('dialog', { name: 'History' })).toBeInTheDocument()
 })
 
+test('a series whose list is still loading gives no episode count', () => {
+  mount(series, null)
+  expect(screen.getByRole('region', { name: 'Episodes' })).not.toHaveTextContent('0 episodes')
+})
+
 /* ---- phone width (760px and below) ---- */
 
 const phoneWidth = () => vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
