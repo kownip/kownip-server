@@ -7,6 +7,7 @@ use super::tables::TitleTable;
 use super::*;
 use moss_platform::db;
 use moss_platform::timestamp::Timestamp;
+use std::collections::HashSet;
 
 const TITLE_COLS: &str = "id, kind, provider, provider_id, parent_id, title, original_title, original_language, \
     year, date, runtime_s, status, overview, tagline, homepage, content_rating, adult, genres, keywords, \
@@ -561,6 +562,22 @@ impl Store {
             return Err(Error::NotFound);
         }
         Ok(())
+    }
+
+    /// Which of `ids` have a titles_metadata row.
+    pub async fn title_metadata_present(&self, ids: &[String]) -> Result<HashSet<String>> {
+        if ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let sql = self.q(&format!(
+            "SELECT id FROM titles_metadata WHERE id IN ({})",
+            super::store::placeholders(ids.len())
+        ));
+        let query = ids
+            .iter()
+            .fold(self.db.query(&sql), |query, id| query.bind(id.clone()));
+        let rows = query.fetch_all(&self.db).await?;
+        rows.iter().map(|row| Ok(row.get("id")?)).collect()
     }
 
     /// Deletes titles_metadata rows that no library item links to and nobody
