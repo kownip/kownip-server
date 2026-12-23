@@ -425,6 +425,7 @@ impl Engine {
             }
             Kind::HlsVtt => self.subtitle_segment_body(&route, &lease),
             Kind::HlsAss => self.ass_segment_body(&route, &lease),
+            Kind::HlsPgs => self.pgs_segment_body(&route, &lease),
             Kind::SubtitleAssHead => self.ass_head_body(&route, asset),
             Kind::DashVtt => self.subtitle_file_body(&route, asset),
             Kind::SubtitleAss => self.raw_subtitle_body(&route, &lease, false),

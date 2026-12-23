@@ -11764,15 +11764,15 @@ export interface components {
             };
             /**
              * @description The chosen subtitle track, which the client renders itself.
-             *     `format: ass` (ASS and SSA tracks in Matroska or WebM) and
-             *     `format: vtt` (SRT and WebVTT tracks in Matroska or WebM) come in
-             *     `segments`; `format: pgs` (PGS tracks in Matroska) is a raw .sup
-             *     stream at `url` for a bitmap renderer. Otherwise null, so a
+             *     `format: ass` (ASS and SSA tracks in Matroska or WebM),
+             *     `format: vtt` (SRT and WebVTT tracks in Matroska or WebM) and
+             *     `format: pgs` (PGS tracks in Matroska, for a bitmap renderer) all
+             *     come in `segments`. Otherwise null, so a
              *     client that cannot render a format ignores the object. It is also
              *     null for a track burned into the picture
              *     (`transcode_reason: burn_subtitle`) and for a track the engine
-             *     does not serve. A transcoded stream with a selected text track
-             *     keeps its subtitles: they are read from the source file.
+             *     does not serve. A transcoded stream keeps its subtitles: they are
+             *     read from the source file.
              */
             subtitle: {
                 number: number;
@@ -11780,12 +11780,15 @@ export interface components {
                 format: "ass" | "pgs" | "vtt";
                 codec: string;
                 language?: string;
-                /** @description The whole raw document. Present for `format: pgs` only. */
+                /**
+                 * @description The whole raw `.sup` document. Present for `format: pgs` only.
+                 *     It answers 404 for a track over 16 MiB, as those of most films
+                 *     are: use `segments`.
+                 */
                 url?: string;
                 /**
-                 * @description Present for `format: ass` and `format: vtt`. The subtitles in
-                 *     segments on the stream's time grid, whatever the stream's
-                 *     protocol. A segment holds the cues that start in it. The
+                 * @description The subtitles in segments on the stream's time grid, whatever
+                 *     the stream's protocol. A segment holds the cues that start in it. The
                  *     client fetches the playlist once and maps the playhead to a
                  *     segment with its `#EXTINF` durations; it fetches the segment
                  *     under the playhead and one or two ahead. After a seek it also
@@ -11794,10 +11797,25 @@ export interface components {
                  *     arrive twice (a lookback segment fetched again), so the client
                  *     drops duplicates. Cue times are media times (a WebVTT segment
                  *     of a transcoded stream may carry an `X-TIMESTAMP-MAP` header;
-                 *     it maps LOCAL zero and the client ignores it). A segment answers
-                 *     503 while the engine's read of that part of the file is still
-                 *     running (retry it), and an error, never an empty 200, when the
-                 *     track cannot be read.
+                 *     it maps LOCAL zero and the client ignores it).
+                 *
+                 *     A `pgs` segment holds the display sets that start in it, as a
+                 *     piece of a `.sup` file, and is empty when none does. The set
+                 *     that clears the screen is in the segment where it starts. A
+                 *     segment is not self-contained: a display set can build on
+                 *     pictures of earlier ones, so a client that seeks joins the
+                 *     segments of the lookback and the target in order and starts at
+                 *     the last epoch start or acquisition point.
+                 *
+                 *     A segment answers:
+                 *     - 503 while the engine's read of that part of the file is
+                 *       still running, with `Retry-After`: ask again;
+                 *     - 502 when the bytes could not be fetched, for example from a
+                 *       provider: ask again a few times;
+                 *     - 413 when the pictures of this one `pgs` segment are over
+                 *       16 MiB: show nothing for it and go on with the others;
+                 *     - another error, never an empty 200, when the track cannot be
+                 *       read.
                  */
                 segments?: {
                     /** @description The subtitle playlist (HLS media playlist). */
@@ -11809,7 +11827,8 @@ export interface components {
                      *     track. Do not count: the numbers can skip, because a
                      *     long key-frame interval takes several. A `vtt` segment is a WebVTT
                      *     document; an `ass` segment is the `Dialogue:` lines of its
-                     *     cues, to add to the script `header_url` names.
+                     *     cues, to add to the script `header_url` names; a `pgs`
+                     *     segment is raw `.sup` data.
                      */
                     segment_url: string;
                     /** Format: int64 */
