@@ -24,6 +24,7 @@ export interface WatchPartyProviderProps {
 // Until the socket exists the player gets a room that does nothing, never the solo player.
 const idle: RoomSync = {
   attach: () => {},
+  release: () => undefined,
   userPlay: () => Promise.resolve(),
   userPause: () => {},
   userSeek: () => {},
@@ -57,6 +58,7 @@ export function WatchPartyProvider({ url, deviceId, passOnly: passOnlyProp, onUn
     if (!url) return
     const clock = new Clock()
     joined.current = false
+    let member = false // this page was in the room, with this connection or an earlier one
     let d: Driver | null = null
     // The last room, members and user id seen, to name who cleared the title.
     let last: { room: Room | null; members: Member[]; me: Id | null } = { room: null, members: [], me: null }
@@ -72,7 +74,7 @@ export function WatchPartyProvider({ url, deviceId, passOnly: passOnlyProp, onUn
       url,
       clock,
       hello: () => helloFrame(deviceId, playbackEngine()),
-      onStatus: setConnected,
+      onStatus: (up) => { joined.current = false; setConnected(up) },
       onMessage: (msg) => {
         d?.handle(msg)
       },
@@ -85,7 +87,7 @@ export function WatchPartyProvider({ url, deviceId, passOnly: passOnlyProp, onUn
       onCanSync: () => setCannotSync(false),
       onInPlace: setInPlace,
       onMessage: (msg) => {
-        if (msg.t === 'welcome') { joined.current = true; setPending(false); setMemberId(msg.member_id); setUserId(msg.user_id); last = { ...last, me: msg.user_id }; seeRoom(msg.room) }
+        if (msg.t === 'welcome') { joined.current = true; member = true; setPending(false); setMemberId(msg.member_id); setUserId(msg.user_id); last = { ...last, me: msg.user_id }; seeRoom(msg.room) }
         else if (msg.t === 'state') seeRoom(msg.room)
         else if (msg.t === 'members') { last = { ...last, members: msg.members }; setMembers(msg.members) }
         else if (msg.t === 'join_prompt') setJoinIds(msg.user_ids)
@@ -97,7 +99,9 @@ export function WatchPartyProvider({ url, deviceId, passOnly: passOnlyProp, onUn
           unauthenticated.current?.()
         } else if (msg.t === 'error') {
           // An error before the welcome is a refused join: moss closes the socket, so stop the retries too.
-          if (!joined.current) { setPending(false); setError(msg.code); socket.close() }
+          // A member who comes back and is refused lost their place while they had no connection.
+          if (!joined.current && member) { setClosed({ kind: msg.code === 'refused' ? 'ended' : 'removed', reason: msg.code }); socket.close() }
+          else if (!joined.current) { setPending(false); setError(msg.code); socket.close() }
           else setProblem((p) => ({ code: msg.code, n: (p?.n ?? 0) + 1 }))
         } else if (msg.t === 'removed' || msg.t === 'ended') {
           setClosed({ kind: msg.t, reason: msg.reason })
@@ -106,7 +110,6 @@ export function WatchPartyProvider({ url, deviceId, passOnly: passOnlyProp, onUn
       },
     }
     socket.connect()
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- a driver starts timers and listeners when it is made, so only an effect, which disposes of it, can make it
     setDriver(d)
     return () => {
       d?.dispose()

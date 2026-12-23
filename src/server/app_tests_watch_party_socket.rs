@@ -219,15 +219,33 @@ async fn the_origin_must_be_the_servers_own() {
     hello(&mut ws, "d").await;
     assert_eq!(recv(&mut ws).await["t"], "welcome");
 
-    // An unknown room is a 404 and the sign-in gate still applies.
-    match dial_with(fx.addr, "nope", &fx.host_token, None, None).await {
-        Err(DialError::Http(response)) => assert_eq!(response.status(), 404),
+    // The sign-in gate still applies, also for an unknown room.
+    match dial_with(fx.addr, "nope", "bad-token", None, None).await {
+        Err(DialError::Http(response)) => assert_eq!(response.status(), 401),
         other => panic!("{other:?}"),
     }
     match dial_with(fx.addr, &fx.room, "bad-token", None, None).await {
         Err(DialError::Http(response)) => assert_eq!(response.status(), 401),
         other => panic!("{other:?}"),
     }
+}
+
+#[tokio::test]
+async fn a_member_who_comes_back_to_a_room_that_ended_hears_that_it_ended() {
+    let fx = fixture().await;
+    let (mut host, _) = fx.host().await;
+    let mut guest = dial(fx.addr, &fx.room, &fx.guest_token).await;
+    hello(&mut guest, "d").await;
+    recv_t(&mut guest, "welcome").await;
+    drop(guest); // the guest loses the connection, and the host ends the room
+    send(&mut host, json!({"t":"end"})).await;
+    recv_t(&mut host, "ended").await;
+    closed_with(&mut host).await;
+
+    // The registry drops the room a moment after its last frame.
+    let mut guest = dial(fx.addr, &fx.room, &fx.guest_token).await;
+    assert_eq!(recv(&mut guest).await, json!({"t":"ended","reason":"gone"}));
+    assert_eq!(closed_with(&mut guest).await, Some(CloseCode::Normal));
 }
 
 #[test]

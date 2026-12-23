@@ -186,6 +186,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const booting = !started || intro
   const bootOff = booting && 'Available when the video has loaded'
   const [speed, setSpeed] = useState(1)
+  if (!solo && speed !== 1) setSpeed(1) // a room plays at normal speed, and leaves the player at it
   const itemFiles = files.data?.files
   // The file whose tracks the menu lists: the file moss plays, from its answer. Before the first answer it is the file
   // that the request names; when the request names none, moss picks, and the menu waits for the answer.

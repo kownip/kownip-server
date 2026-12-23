@@ -13,6 +13,8 @@ import { ApiError, serverInfoKeys } from '@kow/shared'
 import { SyncContext, type RoomSync } from './transport'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
+import { Clock } from '../watch-party/clock'
+import { Driver } from '../watch-party/driver'
 import type { PlaybackSegment } from './segments'
 import { DOUBLE_TAP_MS, TALLY_MS, TAP_ACT_MS } from './host/constants'
 
@@ -1268,6 +1270,79 @@ describe('a file whose source is not available', () => {
   })
 })
 
+describe('leaving a room', () => {
+  /** The room `m1` plays in, with the real driver, and the way out. */
+  async function inRoomWith(phase: 'paused' | 'playing', solo = false) {
+    vi.spyOn(proto, 'buffered', 'get').mockReturnValue({ length: 1, start: () => 0, end: () => 600 }) // a start waits for the buffer
+    const room = makeRoom({ item_id: 'm1', phase, position_ms: 100_000, anchor: Date.now() })
+    const party = makeWatchParty({ room, inPlace: true })
+    const clock = new Clock(() => Date.now())
+    for (let i = 0; i < 5; i++) clock.sample(1000, 1000, 1000, 1000)
+    const driver = new Driver({ send: () => true, refreshClock: () => {} }, clock)
+    driver.warmUp = false
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = (inIt: boolean) => (
+      <QueryClientProvider client={client}>
+        <WatchPartyContext.Provider value={inIt ? party : null}>
+          <SyncContext.Provider value={inIt ? driver : null}>
+            <MemoryRouter initialEntries={['/watch/m1?title=Movie']}><PlayerProvider><Where /></PlayerProvider></MemoryRouter>
+          </SyncContext.Provider>
+        </WatchPartyContext.Provider>
+      </QueryClientProvider>
+    )
+    const view = render(tree(!solo))
+    await advance(0)
+    fake(video()).readyState = 4
+    setTime(video(), 0)
+    await fire(video(), 'loadedmetadata')
+    await fire(video(), 'loadeddata')
+    act(() => {
+      driver.handle({ t: 'members', members: [makeMember()] })
+      driver.handle({ t: 'welcome', member_id: 'u1:d1', user_id: 'u1', server_now: Date.now(), room })
+    })
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    await advance(1000)
+    if (solo) {
+      await act(() => video().play())
+      fireEvent.click(screen.getByRole('button', { name: 'Playback speed' }))
+      expect(screen.getByRole('button', { name: 'Playback speed' })).not.toHaveTextContent(/^1×$/)
+      view.rerender(tree(true))
+      await advance(1000)
+    }
+    return async () => {
+      view.rerender(tree(false))
+      driver.dispose()
+      await advance(FADE_MS + 1000)
+    }
+  }
+
+  it('that is paused leaves the picture paused, where it was', async () => {
+    const leave = await inRoomWith('paused')
+    expect(video().paused).toBe(true)
+    playMock.mockClear()
+    await leave()
+    expect(playMock).not.toHaveBeenCalled()
+    expect(video().paused).toBe(true)
+    expect(video().currentTime).toBe(100)
+  })
+
+  it('that plays leaves the picture playing', async () => {
+    const leave = await inRoomWith('playing')
+    expect(video().paused).toBe(false)
+    const at = video().currentTime
+    await leave()
+    expect(video().paused).toBe(false)
+    expect(video().currentTime).toBe(at)
+  })
+
+  it('leaves the picture at normal speed, and the speed button says so', async () => {
+    const leave = await inRoomWith('playing', true)
+    await leave()
+    expect(video().playbackRate).toBe(1)
+    expect(screen.getByRole('button', { name: 'Playback speed' })).toHaveTextContent(/^1×$/)
+  })
+})
+
 describe('a room that only the host controls', () => {
   const inRoom = (me: string, o: Partial<WatchParty['room'] & object> = {}) => makeWatchParty({
     room: makeRoom({ settings: { ...makeRoom().settings, control: 'host' }, host: 'u1', ...o }),
@@ -1680,7 +1755,7 @@ describe('the stage', () => {
   })
 
   it('Open player while the room plays: the room never stops the picture, and the opening still ends in Pause', async () => {
-    const sync: RoomSync = { attach: vi.fn(), userPlay: vi.fn(() => Promise.resolve()), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 0) }
+    const sync: RoomSync = { attach: vi.fn(), release: vi.fn(() => undefined), userPlay: vi.fn(() => Promise.resolve()), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 0) }
     await playing(inRoom('u1:d1'), sync)
     fireEvent.click(within(root()).getByRole('button', { name: 'Open player' }))
     await advance(OPENING_MS)

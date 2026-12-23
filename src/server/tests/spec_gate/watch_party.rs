@@ -109,7 +109,9 @@ pub(super) async fn run() -> Report {
 
     let addr = serve(g).await;
     let socket = |id: &str| get("/api/v1/watch-party/rooms/{id}/ws").p("id", id);
-    dial(g, addr, socket(UNKNOWN), 404).await;
+    let mut gone = dial(g, addr, socket(UNKNOWN), 101).await.expect("a socket");
+    assert_eq!(frame(&mut gone, "ended").await["reason"], "gone");
+    g.send(socket(UNKNOWN), 404).await;
     dial(
         g,
         addr,

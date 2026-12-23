@@ -8569,8 +8569,10 @@ paths:
         host and port of the request's own `Host` (case-insensitive, scheme
         ignored, default ports 80 and 443 ignored), else 403
         `forbidden_origin`; a client without `Origin` (not a browser) is allowed.
-        An unknown room is 404 and a wrong `code` counts toward the 5 per
-        minute limit of `getWatchPartyRoomByCode` (429 `rate_limited`).
+        An unknown room, also one that ended, is `ended {reason: "gone"}` as
+        the only frame, because a browser hides the status of a refused
+        upgrade (a request that is no upgrade gets 404). A wrong `code` counts
+        toward the 5 per minute limit of `getWatchPartyRoomByCode` (429 `rate_limited`).
 
         Frames are JSON text, `{"t": "<type>", ...}`, snake_case keys. Times
         are epoch milliseconds of the server clock, positions are

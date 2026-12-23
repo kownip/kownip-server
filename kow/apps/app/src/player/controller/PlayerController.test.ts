@@ -371,7 +371,7 @@ describe('the stream', () => {
 })
 
 describe('a room', () => {
-  const room = () => ({ attach: vi.fn(), userPlay: vi.fn(async () => {}), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 70) })
+  const room = () => ({ attach: vi.fn(), release: vi.fn(() => undefined), userPlay: vi.fn(async () => {}), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 70) })
 
   it("sends the viewer's commands to the room first, and drops the player's own", async () => {
     make()

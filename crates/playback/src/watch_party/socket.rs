@@ -107,17 +107,23 @@ async fn ws(
     let session_id = identity::session_from(request.extensions())
         .map(str::to_string)
         .ok_or_else(identity::sign_in_required)?;
-    let room = h
-        .registry
-        .by_id(&id)
-        .filter(|room| !room.is_closed())
-        .ok_or_else(|| {
-            Failure::Api(api::not_found(
+    let Some(room) = h.registry.by_id(&id).filter(|room| !room.is_closed()) else {
+        // The room can end while a member has no connection. A browser does not tell the page the status of a refused
+        // upgrade, so the page would try again for ever: the answer is the frame that a member with a connection got.
+        let (mut parts, _body) = request.into_parts();
+        return match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+            Ok(upgrade) => Ok(upgrade.on_upgrade(|mut socket| async move {
+                let ended = ServerEvent::Ended("gone");
+                send(&mut socket, &ServerMsg::from_event(&ended)).await;
+                close(socket, NORMAL).await;
+            })),
+            Err(_) => Err(Failure::Api(api::not_found(
                 "watch_party_room",
                 &id,
                 "no such Watch Party room",
-            ))
-        })?;
+            ))),
+        };
+    };
     let query = api::Query::parse(request.uri().query().unwrap_or(""))?;
     let has_code = match query.get("code") {
         Some(code) if !code.is_empty() => {

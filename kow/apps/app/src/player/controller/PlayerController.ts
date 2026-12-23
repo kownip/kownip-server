@@ -558,12 +558,20 @@ export class PlayerController implements EventListenerObject {
   // The room
 
   /** Lets a Watch Party room drive the element. While it drives, the viewer's commands go to the room first, and the
-      player's own (`auto`) play, pause and seek do nothing: the room decides. Returns the call that ends it. */
+      player's own (`auto`) play, pause and seek do nothing: the room decides. Returns the call that ends it: the picture
+      goes on as the room had it, and a paused one stays paused. */
   attachSync(sync: RoomSync): () => void {
     this.detachSync()
     this.sync = sync
     sync.attach(() => this.el)
-    return () => { if (this.sync === sync) this.detachSync() }
+    return () => {
+      if (this.sync !== sync) return
+      const plays = sync.release()
+      this.detachSync()
+      if (plays === undefined) return
+      this.resumeAfterHold = plays // the page ends its loading screen again without the room
+      if (this.el) this.set({ muted: this.el.muted }) // the browser refused the sound of the room's own play
+    }
   }
 
   private detachSync(): void {
