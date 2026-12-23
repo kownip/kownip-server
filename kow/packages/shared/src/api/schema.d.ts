@@ -5393,6 +5393,11 @@ export interface paths {
          *       its titles (`listTitles`), the Home rows (`getRow`) and the open
          *       title's details. While a library's metadata is fetched it comes
          *       often, so a client may wait a moment and refetch once.
+         *     - `watch_party` (every user whose list of rooms it changes): a Watch
+         *       Party room opened, changed (name, host, members, access or title) or
+         *       ended, or the user's access to it changed. The id is the room.
+         *       Refetch `listWatchPartyRooms`. A room that the user's list hides is
+         *       never told of, not even to an administrator.
          *
          *     The client sends no data: a text or binary frame closes the socket
          *     with 1003, and more than 1 KiB closes it with 1009. The server sends
@@ -8837,10 +8842,10 @@ export interface components {
             /** @enum {string} */
             t: "change";
             /**
-             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) reaches every user who may see that library.
+             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) reaches every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed.
              * @enum {string}
              */
-            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library";
+            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library" | "watch_party";
             /** @description The changed rows, each once. */
             ids: string[];
         } | {

@@ -1443,6 +1443,7 @@ impl App {
             watch_party_deps,
             Arc::new(Timestamp::now),
             background.token(),
+            database.changes().clone(),
         )
         .await
         {

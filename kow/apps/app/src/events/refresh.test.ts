@@ -4,6 +4,8 @@ import { calendarKeys } from '../queries/calendar'
 import { searchKeys } from '../queries/search'
 import { monitoringQuery } from '../queries/titleAdmin'
 import { continueKeys, episodeKeys, oneLibraryKeys, progressKeys, seriesProgressKeys, titleKeys } from '../queries/titles'
+import { WATCH_PARTY_KEYS } from '../queries/watchParty'
+import { hearsKind, parseFrame, QUERY_KINDS } from './frames'
 import { coveredBy, StreamRefresher } from './refresh'
 
 test('library change frames cover libraries, search, home rows, titles and progress', () => {
@@ -35,4 +37,15 @@ test('the calendar is read again when its series change and when the library cha
   refresher.change('library', ['lib-1'])
   expect(old()).toBe(true)
   refresher.stop()
+})
+
+test('the list of Watch Party rooms is read again when a room opens, changes or ends', async () => {
+  const frame = parseFrame('{"t":"change","kind":"watch_party","ids":["r1"]}')
+  if (frame?.t !== 'change') throw new Error('not a change frame')
+  const client = createQueryClient()
+  const viewer = new StreamRefresher(client, QUERY_KINDS.filter((kind) => hearsKind(kind, false)))
+  await client.fetchQuery({ queryKey: WATCH_PARTY_KEYS.list, queryFn: async () => [] })
+  viewer.change(frame.kind, frame.ids)
+  expect(client.getQueryState(WATCH_PARTY_KEYS.list)!.isInvalidated).toBe(true)
+  viewer.stop()
 })

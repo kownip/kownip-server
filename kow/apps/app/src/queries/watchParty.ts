@@ -21,7 +21,8 @@ export const createWatchPartyRoom = (body: components['schemas']['WatchPartyCrea
 
 export const WATCH_PARTY_KEYS = { list: ['watch-party-rooms'], current: ['watch-party-current'], preview: ['watch-party-preview'], invitable: ['watch-party-invitable'] } as const
 
-/** The rooms this user may join. Refreshed when the window gets focus, so a room that started meanwhile shows up. */
+/** The rooms this user may join. The event stream says when they change (`watch_party`, events/refresh.ts); the read on
+    window focus is for a page whose stream is down. */
 export const useWatchPartyList = (enabled = true) =>
   useQuery({ queryKey: WATCH_PARTY_KEYS.list, queryFn: listWatchPartyRooms, enabled, staleTime: 15_000, refetchOnWindowFocus: true })
 

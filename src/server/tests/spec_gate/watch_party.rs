@@ -126,12 +126,20 @@ pub(super) async fn run() -> Report {
     for member in members["members"].as_array().expect("members") {
         g.check_schema("the members frame", "WatchPartyMember", member);
     }
+    let mut stream = dial(g, addr, get("/api/v1/events").viewer(), 101)
+        .await
+        .expect("a socket");
+    frame(&mut stream, "reset").await;
     let name = json!({"t": "set_settings", "name": "Late film night"});
     host.send(Message::Text(name.to_string().into()))
         .await
         .expect("settings");
     let state = frame(&mut host, "state").await;
     g.check_schema("the state frame", "WatchPartyRoom", &state["room"]);
+    let change = frame(&mut stream, "change").await;
+    g.check_schema("a change frame", "EventFrame", &change);
+    assert_eq!(change["kind"], "watch_party");
+    assert_eq!(change["ids"], json!([id]));
 
     let users = &g.env.app.users;
     let friend = users.create("frank", "Frank", "long enough 1", false);

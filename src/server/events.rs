@@ -21,6 +21,13 @@
 //! flag is read once, at the upgrade; a demotion ends the session, and so the
 //! socket. The visible libraries are read again after they may have changed.
 //!
+//! A Watch Party room has no fixed audience: who may know of it follows from
+//! its settings, its members and each user's access. So the bus names a room
+//! to the server only, and each stream compares the list of rooms its user had
+//! with the list they have now ([`RoomLists`]). A `watch_party` change names
+//! the rooms that differ. A room that the user's list hides, before and after,
+//! makes no difference and is never told of.
+//!
 //! The client sends nothing but Pong and Close; any data frame closes the
 //! socket with 1003.
 
@@ -89,6 +96,21 @@ pub enum Next {
     Closed,
 }
 
+/// Which Watch Party rooms a user's list shows.
+#[async_trait::async_trait]
+pub trait RoomLists: Send + Sync {
+    /// The rooms in `user_id`'s list, each with a number that changes when
+    /// what the list says of the room changes.
+    async fn listed(&self, user_id: &str) -> BTreeMap<String, u64>;
+}
+
+#[async_trait::async_trait]
+impl RoomLists for moss_playback::watch_party::registry::Registry {
+    async fn listed(&self, user_id: &str) -> BTreeMap<String, u64> {
+        self.listed_revs(user_id).await
+    }
+}
+
 /// One recipient's view of the bus: the changes they may hear, merged.
 pub struct Feed {
     rx: broadcast::Receiver<Batch>,
@@ -106,11 +128,19 @@ pub struct Feed {
     /// between two rapid changes may have cached a transiently granted
     /// library, and the read answers [`Next::Overflow`].
     access_batches: usize,
+    rooms: Option<Arc<dyn RoomLists>>,
+    /// The rooms in the user's list when they were last told of a change.
+    listed: BTreeMap<String, u64>,
 }
 
 impl Feed {
     /// Hears what `user` may hear of `bus`, from now on.
-    pub fn new(bus: &Bus, user: User, access: Option<Arc<dyn identity::Access>>) -> Feed {
+    pub fn new(
+        bus: &Bus,
+        user: User,
+        access: Option<Arc<dyn identity::Access>>,
+        rooms: Option<Arc<dyn RoomLists>>,
+    ) -> Feed {
         Feed {
             rx: bus.subscribe(),
             user,
@@ -119,6 +149,17 @@ impl Feed {
             sees: None,
             access_prev: None,
             access_batches: 0,
+            rooms,
+            listed: BTreeMap::new(),
+        }
+    }
+
+    /// Reads the list of rooms that later changes are compared with. Call it
+    /// before each `reset`: the client reads its list after that, so no change
+    /// falls between the two.
+    pub async fn warm_rooms(&mut self) {
+        if let Some(rooms) = &self.rooms {
+            self.listed = rooms.listed(&self.user.id).await;
         }
     }
 
@@ -181,6 +222,12 @@ impl Feed {
                     }
                 }
             }
+            let listed = match &self.rooms {
+                Some(rooms) if self.waiting.iter().any(|b| self.moves_rooms(b)) => {
+                    Some(rooms.listed(&self.user.id).await)
+                }
+                _ => None,
+            };
             let prev = self.access_prev.take();
             self.access_batches = 0;
             let mut merged = Merged::default();
@@ -196,17 +243,32 @@ impl Feed {
                     merged.add(change);
                 }
             }
+            if let Some(now) = listed {
+                for id in differing(&self.listed, &now) {
+                    merged.add(Change::watch_party(id));
+                }
+                self.listed = now;
+            }
             if !merged.kinds.is_empty() {
                 return Next::Frames(merged.frames());
             }
         }
     }
 
-    fn take(&mut self, batch: Batch) {
-        if batch
+    /// Which libraries this user may see may have changed.
+    fn moves_access(&self, change: &Change) -> bool {
+        change.kind == Kind::Access && (change.id.is_empty() || change.id == self.user.id)
+    }
+
+    /// This user's list of rooms may have changed.
+    fn moves_rooms(&self, batch: &Batch) -> bool {
+        batch
             .iter()
-            .any(|c| c.kind == Kind::Access && (c.id.is_empty() || c.id == self.user.id))
-        {
+            .any(|c| c.kind == Kind::WatchParty || self.moves_access(c))
+    }
+
+    fn take(&mut self, batch: Batch) {
+        if batch.iter().any(|c| self.moves_access(c)) {
             self.access_batches += 1;
             if self.access_prev.is_none() {
                 self.access_prev = self.sees.take();
@@ -230,6 +292,18 @@ impl Feed {
 
 fn names_library(change: &Change) -> bool {
     matches!(change.audience, Audience::Library(_))
+}
+
+/// The rooms that one list has and the other has not, or that say something
+/// else.
+fn differing(was: &BTreeMap<String, u64>, now: &BTreeMap<String, u64>) -> Vec<String> {
+    let mut ids: Vec<String> = was
+        .iter()
+        .filter(|(id, rev)| now.get(*id) != Some(rev))
+        .map(|(id, _)| id.clone())
+        .collect();
+    ids.extend(now.keys().filter(|id| !was.contains_key(*id)).cloned());
+    ids
 }
 
 /// Ids per kind, each once, in the order first seen.
@@ -260,17 +334,24 @@ pub struct Handler {
     bus: Bus,
     users: Arc<users::Service>,
     access: Option<Arc<dyn identity::Access>>,
+    rooms: Option<Arc<dyn RoomLists>>,
 }
 
 impl Handler {
     /// The stream of `bus`, for sessions of `users`, who see the libraries
-    /// `access` allows.
+    /// `access` allows and the Watch Party rooms `rooms` lists for them.
     pub fn new(
         bus: Bus,
         users: Arc<users::Service>,
         access: Option<Arc<dyn identity::Access>>,
+        rooms: Option<Arc<dyn RoomLists>>,
     ) -> Handler {
-        Handler { bus, users, access }
+        Handler {
+            bus,
+            users,
+            access,
+            rooms,
+        }
     }
 
     /// Registers the route.
@@ -298,7 +379,7 @@ async fn open(
     // Subscribe to the session's end and to the bus before the check, so
     // neither a sign-out nor a change in between is missed.
     let session = Session::watch(&h.users, session_id, user.id.clone());
-    let feed = Feed::new(&h.bus, user, h.access.clone());
+    let feed = Feed::new(&h.bus, user, h.access.clone(), h.rooms.clone());
     if !session.open().await {
         return Err(identity::sign_in_required());
     }
@@ -338,6 +419,7 @@ async fn send(socket: &mut WebSocket, frame: &Frame) -> bool {
 
 /// Runs the socket until it ends; returns the close code.
 async fn serve(socket: &mut WebSocket, mut feed: Feed, mut session: Session) -> u16 {
+    feed.warm_rooms().await;
     if !send(
         socket,
         &Frame::Reset {
@@ -384,6 +466,7 @@ async fn serve(socket: &mut WebSocket, mut feed: Feed, mut session: Session) -> 
                     }
                 }
                 Next::Overflow => {
+                    feed.warm_rooms().await;
                     if !send(socket, &Frame::Reset { reason: "overflow" }).await {
                         return NORMAL;
                     }
@@ -444,6 +527,7 @@ mod tests {
                 is_admin: false,
             },
             Some(Arc::clone(&access) as Arc<dyn identity::Access>),
+            None,
         );
         let mut outsider_feed = Feed::new(
             db.db().changes(),
@@ -454,6 +538,7 @@ mod tests {
                 is_admin: false,
             },
             Some(Arc::clone(&access) as Arc<dyn identity::Access>),
+            None,
         );
         assert!(family_feed.warm_access().await);
         assert!(outsider_feed.warm_access().await);
@@ -546,6 +631,7 @@ mod tests {
                 is_admin: false,
             },
             Some(Arc::clone(&access) as Arc<dyn identity::Access>),
+            None,
         );
         assert!(feed.warm_access().await);
         access
@@ -560,5 +646,79 @@ mod tests {
             .await
             .expect("revoke");
         assert_eq!(feed.next().await, Next::Overflow);
+    }
+
+    /// The rooms each user's list shows, set by the test.
+    #[derive(Default)]
+    struct Lists(std::sync::Mutex<BTreeMap<String, BTreeMap<String, u64>>>);
+
+    impl Lists {
+        fn set(&self, user: &str, rooms: &[(&str, u64)]) {
+            let rooms = rooms.iter().map(|(id, rev)| (id.to_string(), *rev));
+            let mut all = self.0.lock().expect("lock");
+            all.insert(user.to_string(), rooms.collect());
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl RoomLists for Lists {
+        async fn listed(&self, user_id: &str) -> BTreeMap<String, u64> {
+            let all = self.0.lock().expect("lock");
+            all.get(user_id).cloned().unwrap_or_default()
+        }
+    }
+
+    /// A room is told of to the users whose list it changes, whether it came,
+    /// changed or went, and to nobody else, an administrator included.
+    #[tokio::test]
+    async fn a_room_reaches_only_the_users_whose_list_it_changes() {
+        let bus = Bus::new();
+        let lists = Arc::new(Lists::default());
+        let feed = |id: &str, is_admin| {
+            let user = User {
+                id: id.to_string(),
+                username: id.to_string(),
+                display_name: id.to_string(),
+                is_admin,
+            };
+            Feed::new(
+                &bus,
+                user,
+                None,
+                Some(Arc::clone(&lists) as Arc<dyn RoomLists>),
+            )
+        };
+        let told = |ids: &[&str]| {
+            Next::Frames(vec![Frame::Change {
+                kind: Kind::WatchParty,
+                ids: ids.iter().map(|id| id.to_string()).collect(),
+            }])
+        };
+        let mut guest = feed("guest", false);
+        let mut admin = feed("admin", true);
+        guest.warm_rooms().await;
+        admin.warm_rooms().await;
+
+        for (rooms, about) in [
+            (&[("r1", 0)][..], "opened"),
+            (&[("r1", 1)][..], "changed"),
+            (&[][..], "went"),
+        ] {
+            lists.set("guest", rooms);
+            bus.publish(vec![Change::watch_party("r1")]);
+            assert_eq!(guest.next().await, told(&["r1"]), "{about}");
+        }
+        // A change of access opens a room to the user with no change of the room.
+        lists.set("guest", &[("r2", 5)]);
+        bus.publish(vec![Change::access_for("guest")]);
+        assert_eq!(guest.next().await, told(&["r2"]));
+
+        // The administrator's list never had one of them.
+        bus.publish(vec![Change::job("j1")]);
+        let job = Next::Frames(vec![Frame::Change {
+            kind: Kind::Job,
+            ids: vec!["j1".to_string()],
+        }]);
+        assert_eq!(admin.next().await, job);
     }
 }

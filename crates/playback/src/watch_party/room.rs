@@ -325,6 +325,20 @@ pub struct ListEntry {
     pub show_title: bool,
 }
 
+/// Everything of a room that a list of rooms is made from, for any user. A
+/// list can be old only when this changed (or the user's access did).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    over: bool,
+    name: String,
+    host: UserId,
+    access: Access,
+    max_members: u8,
+    item_id: Option<String>,
+    invited: BTreeSet<UserId>,
+    members: Vec<(UserId, String)>,
+}
+
 /// A user without access who asked to join.
 #[derive(Debug, Clone)]
 struct JoinRequest {
@@ -2396,6 +2410,24 @@ impl Room {
             JoinDecision::NeedCode
         } else {
             JoinDecision::Allow
+        }
+    }
+
+    /// What the lists of rooms are made from now.
+    pub fn listing(&self) -> Listing {
+        Listing {
+            over: self.over,
+            name: self.settings.name.clone(),
+            host: self.host.clone(),
+            access: self.settings.access,
+            max_members: self.settings.max_members,
+            item_id: self.item_id.clone(),
+            invited: self.invited.clone(),
+            members: self
+                .member_views()
+                .into_iter()
+                .map(|m| (m.user_id, m.name))
+                .collect(),
         }
     }
 

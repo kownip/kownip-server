@@ -1,7 +1,7 @@
 //! All live rooms: creation, lookup by id or code, listing, startup from the
 //! store, the idle sweep and shutdown.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration as StdDuration;
 
@@ -16,6 +16,7 @@ use super::names;
 use super::room::{Event, ListEntry, Room, RoomInit, SavedMember, Settings, UserId, ROOM_IDLE_END};
 use super::store::{RoomStore, StoreError};
 use moss_jobs::timer::{Timer, When};
+use moss_platform::changes::{Bus, Change};
 use moss_platform::random;
 use moss_platform::timestamp::Timestamp;
 
@@ -60,6 +61,7 @@ struct Shared {
     deps: Arc<dyn Deps>,
     clock: Clock,
     token: CancellationToken,
+    bus: Bus,
     tracker: TaskTracker,
     metrics: Arc<Metrics>,
 }
@@ -91,12 +93,14 @@ pub(crate) fn normalize_code(code: &str) -> String {
 }
 
 impl Registry {
-    /// An empty registry.
+    /// An empty registry. `bus` hears of every room that opens, changes what
+    /// a list of rooms says of it, or ends ([`Change::watch_party`]).
     pub fn new(
         store: Arc<dyn RoomStore>,
         deps: Arc<dyn Deps>,
         clock: Clock,
         token: CancellationToken,
+        bus: Bus,
     ) -> Registry {
         Registry {
             shared: Arc::new(Shared {
@@ -106,6 +110,7 @@ impl Registry {
                 deps,
                 clock,
                 token,
+                bus,
                 tracker: TaskTracker::new(),
                 metrics: Arc::new(Metrics::default()),
             }),
@@ -119,8 +124,9 @@ impl Registry {
         deps: Arc<dyn Deps>,
         clock: Clock,
         token: CancellationToken,
+        bus: Bus,
     ) -> Result<Registry, StoreError> {
-        let registry = Registry::new(store, deps, clock, token);
+        let registry = Registry::new(store, deps, clock, token, bus);
         let now = (registry.shared.clock)();
         let cutoff = Timestamp(now.0 - ROOM_IDLE_END);
         for saved in registry.shared.store.load_all().await? {
@@ -168,6 +174,7 @@ impl Registry {
             deps: self.shared.deps.clone(),
             clock: self.shared.clock.clone(),
             token: self.shared.token.child_token(),
+            bus: self.shared.bus.clone(),
             metrics: Arc::clone(&self.shared.metrics),
         };
         let handle = actor::spawn(room, ended, env, &self.shared.tracker, move || {
@@ -178,7 +185,9 @@ impl Registry {
         });
         let mut index = self.shared.index.lock().expect("lock");
         index.by_code.insert(normalize_code(&code), id.clone());
-        index.by_id.insert(id, handle.clone());
+        index.by_id.insert(id.clone(), handle.clone());
+        drop(index);
+        self.shared.bus.publish(vec![Change::watch_party(id)]);
         handle
     }
 
@@ -307,6 +316,21 @@ impl Registry {
 
     /// The rooms `user_id` may see, with how each appears to them.
     pub async fn list(&self, user_id: &str) -> Vec<(RoomHandle, ListEntry)> {
+        let listed = self.listed(user_id).await;
+        listed.into_iter().map(|(h, e, _)| (h, e)).collect()
+    }
+
+    /// [`Self::list`] as each room's id with the number of times that what
+    /// the lists say of it changed: two equal answers are one list.
+    pub async fn listed_revs(&self, user_id: &str) -> BTreeMap<String, u64> {
+        let listed = self.listed(user_id).await;
+        listed
+            .into_iter()
+            .map(|(h, _, rev)| (h.id().to_string(), rev))
+            .collect()
+    }
+
+    async fn listed(&self, user_id: &str) -> Vec<(RoomHandle, ListEntry, u64)> {
         let mut out = Vec::new();
         for handle in self.handles() {
             // A room with no title has nothing to watch: no access check.
@@ -314,8 +338,8 @@ impl Registry {
                 Some(item) => self.shared.deps.own_access(user_id, &item).await,
                 None => true,
             };
-            if let Some(entry) = handle.list_entry(user_id, own).await {
-                out.push((handle, entry));
+            if let Some((entry, rev)) = handle.list_entry(user_id, own).await {
+                out.push((handle, entry, rev));
             }
         }
         out.sort_by(|a, b| a.0.id().cmp(b.0.id()));

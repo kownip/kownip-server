@@ -13,11 +13,12 @@ use tokio_util::task::TaskTracker;
 
 use super::deps::{Clock, Deps};
 use super::room::{
-    Caps, Command, Event, Gate, ListEntry, MemberId, MemberView, NamedUser, NextChoice, NextItem,
-    Out, Phase, QueueEntry, QueueIntent, Room, SavedRoom, Snapshot, Suggested, UserId,
+    Caps, Command, Event, Gate, ListEntry, Listing, MemberId, MemberView, NamedUser, NextChoice,
+    NextItem, Out, Phase, QueueEntry, QueueIntent, Room, SavedRoom, Snapshot, Suggested, UserId,
     SUGGESTED_MAX,
 };
 use super::store::RoomStore;
+use moss_platform::changes::{Bus, Change};
 use moss_platform::timestamp::{Duration, Timestamp};
 
 /// Events a device may fall behind by before it is dropped (plan 3.10).
@@ -115,7 +116,7 @@ enum Msg {
     List {
         user_id: UserId,
         own_access: bool,
-        reply: oneshot::Sender<Option<ListEntry>>,
+        reply: oneshot::Sender<Option<(ListEntry, u64)>>,
     },
     Recheck,
     Members {
@@ -198,8 +199,9 @@ impl RoomHandle {
         rx.await.unwrap_or(JoinOutcome::Denied)
     }
 
-    /// How the room appears in `user_id`'s list, if it does.
-    pub async fn list_entry(&self, user_id: &str, own_access: bool) -> Option<ListEntry> {
+    /// How the room appears in `user_id`'s list, if it does, and the number
+    /// of times that what the lists say of the room changed.
+    pub async fn list_entry(&self, user_id: &str, own_access: bool) -> Option<(ListEntry, u64)> {
         let (reply, rx) = oneshot::channel();
         let msg = Msg::List {
             user_id: user_id.to_string(),
@@ -357,6 +359,10 @@ struct Actor {
     waiters: HashMap<UserId, Vec<oneshot::Sender<JoinOutcome>>>,
     saved: Fingerprint,
     suggest_key: SuggestKey,
+    bus: Bus,
+    /// What was last announced, and how many times.
+    listing: Listing,
+    listing_rev: u64,
     ended: bool,
     id: String,
     metrics: Arc<super::metrics::Metrics>,
@@ -369,6 +375,7 @@ pub(crate) struct Env {
     pub deps: Arc<dyn Deps>,
     pub clock: Clock,
     pub token: CancellationToken,
+    pub bus: Bus,
     pub metrics: Arc<super::metrics::Metrics>,
 }
 
@@ -386,6 +393,7 @@ pub(crate) fn spawn(
         deps,
         clock,
         token,
+        bus,
         metrics,
     } = env;
     let now = clock();
@@ -402,6 +410,9 @@ pub(crate) fn spawn(
         saved: fingerprint(&saved),
         suggest_key: (None, Vec::new(), UserId::new()),
         id: saved.id,
+        bus,
+        listing: room.listing(),
+        listing_rev: 0,
         room,
         store,
         deps,
@@ -429,6 +440,7 @@ impl Actor {
     async fn run(mut self, restored_ended: bool, token: CancellationToken) {
         if restored_ended {
             self.process(Work::NeedNext).await;
+            self.announce();
         }
         let mut heartbeat = interval_at(Instant::now() + HEARTBEAT, HEARTBEAT);
         heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -475,6 +487,7 @@ impl Actor {
                     }
                 }
             }
+            self.announce();
             if self.reported_devices != self.conns.len() {
                 self.reported_devices = self.conns.len();
                 self.metrics.set_devices(&self.id, self.reported_devices);
@@ -482,6 +495,16 @@ impl Actor {
         }
         if let Err(e) = self.store.delete(&self.id).await {
             tracing::warn!("Watch Party room {}: delete: {e}", self.id);
+        }
+    }
+
+    /// Announces the room when what a list of rooms says of it changed.
+    fn announce(&mut self) {
+        let listing = self.room.listing();
+        if listing != self.listing {
+            self.listing = listing;
+            self.listing_rev += 1;
+            self.bus.publish(vec![Change::watch_party(&self.id)]);
         }
     }
 
@@ -576,7 +599,8 @@ impl Actor {
                 own_access,
                 reply,
             } => {
-                let _ = reply.send(self.room.list_entry(&user_id, own_access));
+                let entry = self.room.list_entry(&user_id, own_access);
+                let _ = reply.send(entry.map(|e| (e, self.listing_rev)));
             }
             Msg::Recheck => self.recheck().await,
             Msg::Members { reply } => {

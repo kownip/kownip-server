@@ -455,8 +455,17 @@ impl Server {
 
         // The event stream: which rows changed, for every signed-in user.
         let access = deps.access.clone().map(|a| a as Arc<dyn identity::Access>);
-        events::Handler::new(deps.db.changes().clone(), Arc::clone(&deps.users), access)
-            .routes(&mut mux);
+        let rooms = deps
+            .watch_party
+            .clone()
+            .map(|w| Arc::new(w) as Arc<dyn events::RoomLists>);
+        events::Handler::new(
+            deps.db.changes().clone(),
+            Arc::clone(&deps.users),
+            access,
+            rooms,
+        )
+        .routes(&mut mux);
 
         // The Watch Party routes.
         if let (Some(watch_party), Some(store), Some(access)) = (
