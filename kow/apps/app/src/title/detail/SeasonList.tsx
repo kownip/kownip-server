@@ -82,9 +82,10 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   ]
   const swipeSettings = useSwipes()
   const toggleWatched = useWatchedToggle()
-  /** An administrator's dimming for a row; nothing for anyone else. */
+  /** An administrator's dimming and bookmark for a row; nothing for anyone else, and nothing for an episode whose flag is
+      not known: the guide lists the episodes of a new series before the library has their rows. */
   const monitorOf = (e: EpisodeListItem): RowMonitor | undefined =>
-    monitoring.on ? { unmonitored: !monitoring.wanted(e.season_number, e.number), off: monitoring.off(e.season_number, e.number) } : undefined
+    monitoring.episode(e.season_number, e.number) ? { unmonitored: !monitoring.wanted(e.season_number, e.number), off: monitoring.off(e.season_number, e.number) } : undefined
   // Until the guide arrives the chips come from the seasons the series itself lists; specials go last, as moss orders them.
   const seasons: Season[] = guide.data?.seasons ?? listed.toSorted((a, b) => (a.number || Infinity) - (b.number || Infinity))
   const resume = useQuery(seriesResumeQuery(series.id))

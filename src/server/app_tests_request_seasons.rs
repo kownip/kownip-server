@@ -1,0 +1,139 @@
+//! A request for some seasons of a series, from the API to the monitored
+//! flags: the seasons that were picked are monitored, the others are not.
+
+use std::collections::BTreeMap;
+
+use http::Method;
+use kownip_mocks::tmdb::{Episode, Server, Title};
+use serde_json::json;
+
+use super::app_tests::{new_env_with, str_at, Env};
+
+/// A series of three seasons of two episodes and one special, all aired.
+fn long_show() -> Title {
+    let season = |year: i64, episodes: i64| {
+        (1..=episodes)
+            .map(|number| Episode {
+                number,
+                name: format!("Part {number}"),
+                air_date: format!("{year}-01-0{number}"),
+                ..Episode::default()
+            })
+            .collect::<Vec<_>>()
+    };
+    Title {
+        id: 1434,
+        kind: "tv".into(),
+        title: "Long Show".into(),
+        date: "1999-01-31".into(),
+        language: "en".into(),
+        seasons: BTreeMap::from([
+            (0, season(1999, 1)),
+            (1, season(1999, 2)),
+            (2, season(2000, 2)),
+            (3, season(2001, 2)),
+        ]),
+        ..Title::default()
+    }
+}
+
+/// Each season's own flag and the flags of its episodes, by number.
+type Flags = BTreeMap<i64, (bool, Vec<bool>)>;
+
+async fn flags(env: &Env, series: &str) -> Flags {
+    let path = format!("/api/v1/admin/series/{series}/monitoring");
+    let (status, body, _) = env.call(Method::GET, &path, None).await;
+    assert_eq!(status, 200, "{body}");
+    let rows = |key: &str| body[key].as_array().cloned().unwrap_or_default();
+    let mut out = Flags::new();
+    for s in rows("seasons") {
+        out.insert(
+            s["number"].as_i64().expect("number"),
+            (s["monitored"] == json!(true), Vec::new()),
+        );
+    }
+    for e in rows("episodes") {
+        let season = e["season"].as_i64().expect("season");
+        out.get_mut(&season)
+            .expect("the season of an episode")
+            .1
+            .push(e["monitored"] == json!(true));
+    }
+    out
+}
+
+/// Requests `seasons` and gives the series row, once the rows of the whole
+/// guide are in the library.
+async fn request(env: &Env, metadata_id: &str, library: &str, seasons: &[i64]) -> String {
+    let (status, body, _) = env
+        .call(
+            Method::POST,
+            "/api/v1/requests",
+            Some(json!({"metadata_id": metadata_id, "library_id": library, "seasons": seasons})),
+        )
+        .await;
+    assert!(status == 201 || status == 200, "{status} {body}");
+    let series = str_at(&body, &["title_id"]).to_string();
+    assert!(!series.is_empty(), "{body}");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while flags(env, &series)
+        .await
+        .values()
+        .map(|s| s.1.len())
+        .sum::<usize>()
+        < 7
+    {
+        assert!(std::time::Instant::now() < deadline, "no guide rows");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    series
+}
+
+#[tokio::test]
+async fn a_request_monitors_only_the_seasons_it_names() {
+    let stub = Server::start(vec![long_show()]).await;
+    let base = stub.url().to_string();
+    let env = new_env_with(|cfg| {
+        cfg.tmdb_api_key = moss_platform::secrets::Secret::new("stub-key");
+        cfg.tmdb_base_url = base;
+    })
+    .await;
+    let library = env.create_library("Shows", moss_catalog::KIND_SHOWS).await;
+    let (status, body, _) = env
+        .call(
+            Method::POST,
+            "/api/v1/admin/quality-profiles",
+            Some(json!({
+                "name": "HD",
+                "items": [{"qualities": ["webdl-1080p"], "allowed": true}],
+                "cutoff": 0,
+                "upgrade_allowed": false,
+                "formats": {"min": 0, "cutoff": 0, "min_upgrade": 1},
+            })),
+        )
+        .await;
+    assert_eq!(status, 201, "{body}");
+    let (status, found, _) = env
+        .call(Method::GET, "/api/v1/search/online?q=long+show", None)
+        .await;
+    assert_eq!(status, 200, "{found}");
+    let metadata_id = found["items"][0]["id"].as_str().expect("a hit").to_string();
+
+    let on = |n: usize| (true, vec![true; n]);
+    let off = |n: usize| (false, vec![false; n]);
+    let series = request(&env, &metadata_id, &library, &[1]).await;
+    let want = Flags::from([(0, off(1)), (1, on(2)), (2, off(2)), (3, off(2))]);
+    assert_eq!(flags(&env, &series).await, want, "season 1");
+
+    // A second request, for a series the library holds already.
+    assert_eq!(request(&env, &metadata_id, &library, &[3]).await, series);
+    let want = Flags::from([(0, off(1)), (1, on(2)), (2, off(2)), (3, on(2))]);
+    assert_eq!(flags(&env, &series).await, want, "then season 3");
+
+    // The guide read again keeps them.
+    let refresh = format!("/api/v1/libraries/{library}/metadata/refresh");
+    let (status, job, _) = env.call(Method::POST, &refresh, None).await;
+    assert_eq!(status, 202, "{job}");
+    env.wait_state(&refresh, "completed").await;
+    assert_eq!(flags(&env, &series).await, want, "after a refresh");
+}

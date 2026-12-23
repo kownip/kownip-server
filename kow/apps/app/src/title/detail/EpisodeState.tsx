@@ -23,7 +23,7 @@ const TONE: Record<EpisodeActivity['kind'], StateTone> = {
 }
 
 /** The state, first match wins: a download or search that runs, the file, not aired, then missing or not wanted. A
-    `monitor` of undefined (no acquisition, or flags not loaded) counts as wanted. `quality` is the file's quality name. */
+    `monitor` of undefined (no acquisition, or the flag is not known) counts as wanted. `quality` is the file's quality name. */
 export function episodeState(ep: EpisodeListItem, acq: EpisodeActivity | null, searching: boolean, monitor: RowMonitor | undefined, quality: string | undefined): EpisodeState {
   if (acq) {
     const detail = detailLine(acq)

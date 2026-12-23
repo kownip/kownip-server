@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { createQueryClient, libraryKeys } from '@kow/shared'
 import { calendarKeys } from '../queries/calendar'
 import { searchKeys } from '../queries/search'
+import { monitoringQuery } from '../queries/titleAdmin'
 import { continueKeys, episodeKeys, oneLibraryKeys, progressKeys, seriesProgressKeys, titleKeys } from '../queries/titles'
 import { coveredBy, StreamRefresher } from './refresh'
 
@@ -18,6 +19,7 @@ test('library change frames cover libraries, search, home rows, titles and progr
   expect(coveredBy(seriesProgressKeys.series('s1'))).toEqual({ kind: 'library' })
   expect(coveredBy(continueKeys.all)).toEqual({ kind: 'library' })
   expect(coveredBy(['title-acquisition', 'm1'])).toEqual({ kind: 'library' })
+  expect(coveredBy(monitoringQuery('s1').queryKey)).toEqual({ kind: 'library' })
 })
 
 test('the calendar is read again when its series change and when the library changes', async () => {

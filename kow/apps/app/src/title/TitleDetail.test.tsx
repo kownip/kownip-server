@@ -10,6 +10,7 @@ import { expectWire, makeWatchParty, makeMember, makeRoom } from '../watch-party
 import { TitleDetail } from './TitleDetail'
 import { type LoadedTitle, loadEpisode, loadMore, loadSeason, loadSeriesEpisodes, loadSeriesProgress } from '../queries/titleCalls'
 import { acquisitionClient } from '../testAcquisition'
+import { StreamRefresher } from '../events/refresh'
 
 vi.mock('../queries/titleCalls', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/titleCalls')>()),
@@ -42,10 +43,10 @@ const sam = makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })
 const inRoom = (room = {}, me = makeMember()) => makeWatchParty({ room: makeRoom(room), memberId: me.id, members: [me, sam], send: vi.fn(expectWire) })
 
 const noRetry = { defaultOptions: { queries: { retry: false } } }
-function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn = vi.fn(), { startCollapsed = false, path = '/', acquisition = true } = {}) {
+function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn = vi.fn(), { startCollapsed = false, path = '/', acquisition = true, client = acquisition ? acquisitionClient(noRetry) : new QueryClient(noRetry) }: { startCollapsed?: boolean; path?: string; acquisition?: boolean; client?: QueryClient } = {}) {
   const session: WatchPartySession = { entered: watchParty ? { id: 'r1' } : null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
   render(
-    <QueryClientProvider client={acquisition ? acquisitionClient(noRetry) : new QueryClient(noRetry)}>
+    <QueryClientProvider client={client}>
       <AuthProvider>
         <MemoryRouter initialEntries={[path]}>
           <ToastProvider>
@@ -262,9 +263,11 @@ test('wide: a missing episode fetches its full details, shows the air date and N
 })
 
 type Call = { method: string; path: string; body: unknown }
-/** moss for the monitoring tests: who is signed in, the series' flags, and the two PATCH routes (which can fail). */
-function monitoringServer({ is_admin = true, fail = false, series = true } = {}) {
+/** moss for the monitoring tests: who is signed in, the series' flags, and the two PATCH routes (which can fail).
+    `rows` false: a series just added, whose seasons and episodes have no rows yet (`addRows` adds them). */
+function monitoringServer({ is_admin = true, fail = false, series = true, rows = true } = {}) {
   const calls: Call[] = []
+  let hasRows = rows
   let flags = {
     id: 's1', monitored: series,
     seasons: [{ id: 'se1', series_id: 's1', number: 1, monitored: true }, { id: 'se2', series_id: 's1', number: 2, monitored: false }],
@@ -281,7 +284,7 @@ function monitoringServer({ is_admin = true, fail = false, series = true } = {})
     const body = init?.body ? JSON.parse(String(init.body)) as { monitored: boolean } : undefined
     calls.push({ method, path, body })
     if (path.endsWith('/auth/me')) return json(200, { id: 'u1', username: 'ada', display_name: 'Ada', is_admin })
-    if (path === '/api/v1/admin/series/s1/monitoring') return json(200, flags)
+    if (path === '/api/v1/admin/series/s1/monitoring') return json(200, hasRows ? flags : { ...flags, seasons: [], episodes: [] })
     // Pilot's file: an intro found, and the credits set by hand to none.
     if (path === '/api/v1/admin/segments/series/s1') return json(200, { series_id: 's1', episodes: [{ season_id: 'se1', episode_id: 'e1', episode: 1, file_id: 'fe1', duration_ms: 2_700_000, locked_kinds: ['credits'],
       segments: [{ kind: 'intro', start_ms: 92_000, end_ms: 182_000, final: true, source: 'fingerprint', confidence: 0.9, locked: false }] }] })
@@ -308,7 +311,7 @@ function monitoringServer({ is_admin = true, fail = false, series = true } = {})
     }
     return json(404, { error: { code: 'not_found', message: 'no' } })
   }))
-  return { calls, patches: () => calls.filter((c) => c.method === 'PATCH'), gets: () => calls.filter((c) => c.path === '/api/v1/admin/series/s1/monitoring') }
+  return { calls, addRows: () => { hasRows = true }, patches: () => calls.filter((c) => c.method === 'PATCH'), gets: () => calls.filter((c) => c.path === '/api/v1/admin/series/s1/monitoring') }
 }
 
 
@@ -485,6 +488,28 @@ test('table: a click on the bookmark turns the episode over, and on in a season 
   expect(moss.calls.filter((c) => c.method !== 'GET')).toEqual([
     { method: 'PUT', path: '/api/v1/admin/episodes/monitored', body: { ids: ['e1'], monitored: false } },
     { method: 'PATCH', path: '/api/v1/admin/seasons/se2', body: { monitored: true } },
+    { method: 'PUT', path: '/api/v1/admin/episodes/monitored', body: { ids: ['e3'], monitored: true } },
+  ])
+})
+
+test('table: a series just requested has no bookmarks until its rows are in the library, then shows the seasons that were not picked as off', async () => {
+  const moss = monitoringServer({ rows: false })
+  vi.mocked(loadSeriesEpisodes).mockResolvedValue(guide as never)
+  const client = acquisitionClient(noRetry)
+  const refresher = new StreamRefresher(client, ['library'])
+  onTestFinished(() => refresher.stop())
+  mount(twoSeasons, null, undefined, { client })
+  await openTable()
+  await waitFor(() => expect(moss.gets().length).toBeGreaterThan(0))
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Seasons' })).getByRole('button', { name: 'Season 2' }))
+  await screen.findByRole('row', { name: /Return/ })
+  // The guide lists the episode, but moss has no flag for it to show or to change.
+  expect(screen.queryByRole('button', { name: 'Monitor Return' })).toBeNull()
+  moss.addRows()
+  act(() => refresher.change('library', ['l1']))
+  fireEvent.click(await screen.findByRole('button', { name: 'Monitor Return', pressed: false }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Monitor Return' })).toHaveAttribute('aria-pressed', 'true'))
+  expect(moss.calls.filter((c) => c.method === 'PUT')).toEqual([
     { method: 'PUT', path: '/api/v1/admin/episodes/monitored', body: { ids: ['e3'], monitored: true } },
   ])
 })
