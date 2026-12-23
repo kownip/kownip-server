@@ -251,7 +251,7 @@ fn map_error(id: &str) -> impl Fn(RequestError) -> Failure + '_ {
         )
         .with_details(json!({ "path": folder }))
         .into(),
-        RequestError::Exists(request_id) => api::conflict(
+        RequestError::Exists { id: request_id, .. } => api::conflict(
             crate::codes::REQUEST_EXISTS,
             "the film already has an open request in that library",
         )
@@ -259,6 +259,16 @@ fn map_error(id: &str) -> impl Fn(RequestError) -> Failure + '_ {
         .into(),
         RequestError::Store(_) => Failure::internal(e),
     }
+}
+
+/// 409 `request_exists` for a caller who may not learn whose request it is,
+/// or which: it is asked for already, and that is all.
+fn asked_already() -> Failure {
+    api::conflict(
+        crate::codes::REQUEST_EXISTS,
+        "it is already requested in that library",
+    )
+    .into()
 }
 
 fn actor(user: User) -> Actor {
@@ -842,9 +852,24 @@ async fn create(
         .requests
         .create_now(&actor, new)
         .await
-        .map_err(map_error(""))?;
-    let records = &made.records;
-    let names = h.names(records).await?;
+        .map_err(|e| match e {
+            RequestError::Exists { ref owner, .. } if !actor.is_admin && *owner != actor.id => {
+                asked_already()
+            }
+            e => map_error("")(e),
+        })?;
+    // A user sees only their own requests. What another's request covers, or
+    // took over from this one, is only said to be asked for already.
+    let records: Vec<RequestRecord> = made
+        .records
+        .iter()
+        .filter(|r| actor.is_admin || r.user_id == actor.id)
+        .cloned()
+        .collect();
+    if records.is_empty() {
+        return Err(asked_already());
+    }
+    let names = h.names(&records).await?;
     let first = &records[0];
     let mut out = serde_json::to_value(view(first, &names, h.requests.is_searching(&first.id)))
         .map_err(Failure::internal)?;

@@ -2120,6 +2120,13 @@ export interface paths {
          *     record was made or widened, 200 when an open one already covered
          *     everything asked.
          *
+         *     A user who is not an administrator is never given another user's
+         *     record, also when their request widened it or is covered by it. The
+         *     answer holds their own records only. When none of the answering
+         *     records is theirs, it is 409 `request_exists` with no details: it is
+         *     asked for already, and `others` of `listRequests` says so from then
+         *     on.
+         *
          *     The POST only checks the body, stores the records and, for a request
          *     approved at once, adds the title to the library: it makes no
          *     provider call and no indexer search. `title_id` is then the
@@ -3345,10 +3352,14 @@ export interface paths {
          *     backend new streams use; it is empty when streams are encoded in
          *     software, which is the case when `KOWNIP_TRANSCODE_HWACCEL` is `none`, when no
          *     backend passed, or while the probe is still running. `backends` is empty
-         *     in those cases too. A backend that failed carries a `reason`
+         *     while transcoding is off or the probe is still running; it does not
+         *     depend on `KOWNIP_TRANSCODE_HWACCEL`. A backend that failed carries a `reason`
          *     (`encoder_missing`, `device_missing`, `permission_denied`,
          *     `driver_error`, `session_limit`, `grid_failed`, `timeout` or `unknown`)
-         *     and a `detail` taken from ffmpeg's output. `experimental` means the
+         *     and a `detail` taken from ffmpeg's output. A GPU that kownip has no
+         *     backend for is listed too, with the name `gpu` and the reason
+         *     `no_backend`. With two GPUs a backend can be listed once for each
+         *     `device`. `experimental` means the
          *     project has not verified that backend on real hardware. `speed` is video
          *     seconds encoded per wall second at 1080p, and `first_segment` the
          *     seconds to the first segment.
@@ -5395,6 +5406,10 @@ export interface paths {
          *     - `request` (administrators, and the user who made it): a request was
          *       made, or changed state, scope, options or search (`listRequests`,
          *       `getRequest`).
+         *     - `asked` (every user who may see that library, and administrators):
+         *       a request came, went, or covers other seasons (`others` of
+         *       `listRequests`). The id is the library; the event says nothing of
+         *       who asked or which request.
          *     - `preference` (the signed-in user only, not administrators): the user
          *       saved or cleared a preference, from any device. The id is the key
          *       (`getPreference`); refetch it.
@@ -8851,10 +8866,10 @@ export interface components {
             /** @enum {string} */
             t: "change";
             /**
-             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) reaches every user who may see that library.
+             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library.
              * @enum {string}
              */
-            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library";
+            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library" | "asked";
             /** @description The changed rows, each once. */
             ids: string[];
         } | {
@@ -9365,7 +9380,7 @@ export interface components {
          *     - `provider_label_taken` (409): Another sign-in provider has the label.
          *     - `public_url_required` (409): Outside sign-in needs KOWNIP_SERVER_PUBLIC_URL: the provider sends people back to it.
          *     - `reauthentication_required` (409): The app asked the user to sign in again; sign in and retry.
-         *     - `request_exists` (409): The film already has an open request in that library; `details.request_id` names it.
+         *     - `request_exists` (409): It is already requested in that library. `details.request_id` names the request when it is the caller's own, or for an administrator.
          *     - `request_state` (409): The request is not in a state that allows this.
          *     - `sign_in_lockout` (409): After the change of the sign-in settings the caller, or every administrator, could not sign in. `details.fix` says what to do first and `details.key` names the setting.
          *     - `signin_provider_off` (409): The sign-in provider is turned off.
@@ -13438,8 +13453,10 @@ export interface components {
             backends: components["schemas"]["TranscodeBackend"][];
         };
         TranscodeBackend: {
-            /** @description videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software. */
+            /** @description videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software; gpu for a GPU that no backend is for. */
             name: string;
+            /** @description The device that was tried, such as `/dev/dri/renderD128`. Omitted for a backend's default device. */
+            device?: string;
             usable: boolean;
             /** @description Why it is not usable. Omitted when it is. */
             reason?: string;
@@ -19689,7 +19706,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The `folder` is taken (`folder_taken`), or the film already has an open request in the library (`request_exists`, `error.details.request_id`). */
+            /** @description The `folder` is taken (`folder_taken`), or it is already requested in that library (`request_exists`; `error.details.request_id` only when the request is the caller's own, or for an administrator). */
             409: {
                 headers: {
                     [name: string]: unknown;

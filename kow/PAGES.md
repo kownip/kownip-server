@@ -1475,7 +1475,8 @@ change. The admin portal keeps its own frame.
   three-column poster grid and one Sort and filter chip that opens a bottom sheet.
 - **Bottom sheets**: `Drawer variant="bottom"`, which always opens to just under the top safe area (every bottom sheet is as tall as the title sheet). A grab bar, then a header
   with the X (or `back`) on the left, the title in the middle and `actions` on the right (`head="float"`: no grab bar
-  and no header row, only a round X over the content). Drag down by the grab bar, the header or the body at its top:
+  and no header row, only a round X over the content; once a bottom sheet's body is scrolled, the ground fades in across
+  its top edge, so the words pass under the X and are not cut by it). Drag down by the grab bar, the header or the body at its top:
   past 30% of the height or a fast flick closes it, otherwise it springs back. Only a tap that starts and ends on the
   backdrop closes it (a drag does not). Focus goes back to the opener without a scroll.
 - **Empty states**: the shared `EmptyState` (centred muted text, an optional icon and `title` above and action below). At phone
