@@ -883,6 +883,10 @@ td.td-tc-lead .kow-check { opacity: 0; transition: opacity var(--dur-fast) var(-
   .td:not(.td--sheet):not(.td--phone) .hero-copy h1 { height: 72px; }
   .td:not(.td--sheet):not(.td--phone) .hero-copy h1 .hero-logo { height: 68px; }
   .td:not(.td--sheet):not(.td--phone) :is(.td-tagline, .td-lede, .td-specs) { display: none; }
+  /* The `?` button (and a testers' build's bug button) is fixed in the bottom right corner, where the action row now
+     ends: the row stops short of it. */
+  html:has(.kb-help) .td:not(.td--sheet):not(.td--phone) .hero-actions { margin-right: 24px; }
+  html:has(.kb-help ~ .bug-btn) .td:not(.td--sheet):not(.td--phone) .hero-actions { margin-right: 76px; }
   /* A phone and the title sheet: the picture gives up height to the actions under it. */
   .td--phone .td-ph-top { height: 44svh; min-height: 0; }
   .td--phone .td-ph-back { --bd-h: 44svh; }
