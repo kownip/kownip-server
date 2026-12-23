@@ -97,6 +97,8 @@ pub(super) async fn run() -> Report {
     }
     g.send(get(REQUEST).p("id", &id).viewer(), 200).await;
     g.send(get("/api/v1/requests").viewer(), 200).await;
+    // The viewer's requests are what "others" asked for, to the administrator.
+    g.send(get("/api/v1/requests"), 200).await;
     g.send(
         get("/api/v1/requests").q("all=true&state=pending&limit=5"),
         200,

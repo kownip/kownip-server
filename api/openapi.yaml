@@ -16585,11 +16585,17 @@ components:
           type: array
           items:
             type: object
-            required: [kind, id, library_id]
+            required: [kind, id, library_id, playable]
             properties:
               kind: { type: string, enum: [movie, series, episode] }
               id: { type: string }
               library_id: { type: string }
+              playable:
+                type: boolean
+                description: |
+                  It has something to play: a file for a movie or episode, an
+                  episode with a file for a series. A request adds the row
+                  before there is one.
     TitleDetails:
       description: A title's row, with what its provider says beyond it.
       allOf:
@@ -21110,11 +21116,14 @@ components:
             seasons: { type: array, items: { type: integer }, description: Series only; every season of the default library's `seasons` but 0. }
     RequestSeason:
       type: object
-      required: [number, name, episode_count, air_date]
+      required: [number, name, episode_count, available_count, air_date]
       properties:
         number: { type: integer }
         name: { type: string }
         episode_count: { type: integer }
+        available_count:
+          type: integer
+          description: The episodes with a file in the library; 0 when the title is not in it.
         air_date: { type: [string, "null"], format: date }
     UserAddress:
       type: object

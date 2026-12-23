@@ -11087,6 +11087,12 @@ export interface components {
                 kind: "movie" | "series" | "episode";
                 id: string;
                 library_id: string;
+                /**
+                 * @description It has something to play: a file for a movie or episode, an
+                 *     episode with a file for a series. A request adds the row
+                 *     before there is one.
+                 */
+                playable: boolean;
             }[];
         };
         /** @description A title's row, with what its provider says beyond it. */
@@ -15261,6 +15267,8 @@ export interface components {
             number: number;
             name: string;
             episode_count: number;
+            /** @description The episodes with a file in the library; 0 when the title is not in it. */
+            available_count: number;
             /** Format: date */
             air_date: string | null;
         };

@@ -304,15 +304,18 @@ impl Store {
 
     /// The library items linked to the metadata row `id`.
     pub async fn title_links(&self, id: &str) -> Result<Vec<TitleLink>> {
+        let movie = crate::has_live_file_sql(&format!("'{OWNER_MOVIE}'"), "movies.id");
+        let series = crate::series_has_live_file_sql(&format!("'{OWNER_EPISODE}'"), "series.id");
         let rows = self
             .db
-            .query(&self.q(
-                "SELECT 'movie' AS kind, id, library_id FROM movies WHERE metadata_id = ? \
-                 UNION ALL SELECT 'series', id, library_id FROM series WHERE metadata_id = ? \
-                 UNION ALL SELECT 'episode', e.id, s.library_id FROM episodes e \
+            .query(&self.q(&format!(
+                "SELECT 'movie' AS kind, id, library_id, {movie} AS playable \
+                 FROM movies WHERE metadata_id = ? \
+                 UNION ALL SELECT 'series', id, library_id, {series} FROM series WHERE metadata_id = ? \
+                 UNION ALL SELECT 'episode', e.id, s.library_id, TRUE FROM episodes e \
                  JOIN series s ON s.id = e.series_id \
-                 WHERE e.metadata_id = ? AND e.has_file",
-            ))
+                 WHERE e.metadata_id = ? AND e.has_file"
+            )))
             .bind(id)
             .bind(id)
             .bind(id)
@@ -324,6 +327,7 @@ impl Store {
                 owner_kind: row.get("kind")?,
                 owner_id: row.get("id")?,
                 library_id: row.get("library_id")?,
+                playable: row.get("playable")?,
             });
         }
         Ok(out)
@@ -466,12 +470,14 @@ impl Store {
                     owner_kind: OWNER_MOVIE.to_string(),
                     owner_id: id,
                     library_id: String::new(),
+                    playable: false,
                 });
             } else if let Some(id) = series {
                 linked.push(TitleLink {
                     owner_kind: OWNER_SERIES.to_string(),
                     owner_id: id,
                     library_id: String::new(),
+                    playable: false,
                 });
             } else {
                 unlinked.push(row.get("id")?);

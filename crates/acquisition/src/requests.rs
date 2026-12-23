@@ -286,6 +286,9 @@ pub struct SeasonFacts {
     pub name: String,
     /// How many episodes the guide lists.
     pub episode_count: u32,
+    /// How many of them have a file in the library; 0 when the title is
+    /// not in it.
+    pub available_count: u32,
     /// When it first aired (`YYYY-MM-DD`), when known.
     pub air_date: Option<String>,
 }
@@ -499,11 +502,12 @@ impl Titles for moss_catalog::Store {
         };
         Ok(rows
             .into_iter()
-            .filter_map(|(number, name, count, date)| {
+            .filter_map(|(number, name, count, date, available)| {
                 Some(SeasonFacts {
                     number: u32::try_from(number).ok()?,
                     name,
                     episode_count: u32::try_from(count).unwrap_or(0),
+                    available_count: u32::try_from(available).unwrap_or(0),
                     air_date: (!date.is_empty()).then(|| date.chars().take(10).collect()),
                 })
             })
