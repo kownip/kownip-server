@@ -16,7 +16,7 @@ import { UNSAFE_createHashHistory as createHashHistory } from 'react-router'
  *
  *  A layer that has an address of its own (the title sheet) has an entry already, and does not register. */
 
-interface EntryState { usr?: unknown; key?: string; idx?: number; kowLayer?: number }
+interface EntryState { usr?: unknown; key?: string; idx?: number | null; kowLayer?: number }
 interface Layer { element: () => Element | null; close: () => void }
 type RouterHistory = ReturnType<typeof createHashHistory>
 
@@ -37,6 +37,8 @@ let pushing = false
 /** Whether the move that the browser reports as a `replace` right now opens a new page: from a layer it takes the layer's entry. */
 export const opensPage = () => pushing
 
+/** The page of the address, without its query. */
+const path = () => window.location.hash.split('?')[0]
 const entry = () => (window.history.state ?? {}) as EntryState
 const depth = () => entry().kowLayer ?? 0
 /** The router's number of the page on screen, without the entries of the layers over it. */
@@ -56,11 +58,12 @@ function step(by: number) {
   window.history.go(by)
 }
 
-/** Another page is on the screen. The browser makes entries of its own (an address typed over the app's): they get a key too. */
+/** Another page is on the screen. The browser makes entries of its own (an address typed over the app's): they get a key too.
+ *  `idx` stays null there, as the router reads an entry with no state: without it the next page's number is NaN. */
 function onPage() {
   const state = entry()
   const key = state.key ?? Math.random().toString(36).slice(2, 10)
-  if (!state.key) window.history.replaceState({ ...state, key } satisfies EntryState, '')
+  if (!state.key) window.history.replaceState({ ...state, idx: state.idx ?? null, key } satisfies EntryState, '')
   pageKeys = new Set([key])
   carried = null
 }
@@ -142,12 +145,14 @@ export function createLayerHistory(): RouterHistory {
     }),
     replace: (...args: Parameters<RouterHistory['replace']>) => whenStill(() => {
       leaving = false
-      const { key, kowLayer } = entry()
+      const before = { state: entry(), path: path() }
+      const { key, kowLayer } = before.state
       base.replace(...args)
-      const now = entry()
       // Unchanged when a guard refused the move.
-      if (now.key === key) return
+      if (entry().key === key) return
       if (!kowLayer) return onPage()
+      // The same page with another query keeps what others noted on its entry (`RouteScroll`: where it is scrolled to).
+      const now = path() === before.path ? { ...before.state, ...entry() } : entry()
       window.history.replaceState({ ...now, kowLayer } satisfies EntryState, '')
       pageKeys.add(now.key!)
       carried = { state: now, url: window.location.href }

@@ -36,6 +36,9 @@ built the same way, so read both. Read `apps/app/src/admin/pages/Libraries.tsx` 
 4. **Panels** (`Panel`, `Surface`) for anything below the table. Content is a quiet surface,
    never glass.
 
+A new page opens at its top, and Back or Forward returns to where it was left. One rule does this for every page
+(`apps/app/src/routeScroll.tsx`), for the window and for the Shell's canvas: a page does not scroll itself to the top.
+
 ## Form pages (Settings)
 
 `apps/app/src/admin/pages/Settings.tsx` is the reference for a page that edits values instead of listing rows. It

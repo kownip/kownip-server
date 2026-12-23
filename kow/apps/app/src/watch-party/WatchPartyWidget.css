@@ -218,12 +218,13 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .icon-btn.wp-join:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 2px; }
 
 /* Below the rooms: the code field with its Join button, then Start across the width. */
-.wp-browse-foot { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--surface-line); }
+.wp-browse-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 10px; border-top: 1px solid var(--surface-line); }
 .wp-field-row { align-items: center; }
 .btn.wp-start { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
 .btn.wp-start svg { width: 16px; height: 16px; }
-.wp-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.wp-pair .btn.wp-start { padding: 0 12px; white-space: nowrap; transition: scale var(--dur-base) var(--ease-elastic), background-color var(--dur-fast) var(--ease-soft); }
+/* Two equal halves. Where a label does not fit its half (a 320px phone), each button takes a row of its own. */
+.wp-pair { display: flex; flex-wrap: wrap; gap: 8px; }
+.wp-pair .btn.wp-start { flex: 1 0 calc(50% - 4px); padding: 0 12px; white-space: nowrap; transition: scale var(--dur-base) var(--ease-elastic), background-color var(--dur-fast) var(--ease-soft); }
 .wp-pair .btn.wp-start:active { scale: 0.95; transform: none; transition-duration: var(--dur-fast); }
 /* The field grows out of the button that opened it (left half: join, right half: create); its buttons pop in after. */
 /* The swap between the two buttons and a field is one quick fade with a small rise. It runs on each child, not on the

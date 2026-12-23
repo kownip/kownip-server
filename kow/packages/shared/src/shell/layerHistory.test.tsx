@@ -183,3 +183,31 @@ test('an address that is typed over the app is a page of its own', async () => {
   await at('/list')
   expect(layer()).toBe(0)
 })
+
+test('a page that is opened from a typed address counts as one after it', async () => {
+  await act(async () => { window.location.hash = '#/typed'; await new Promise((done) => setTimeout(done, 60)) })
+  await at('/typed')
+  expect(pageIndex() ?? 0).toBe(0)
+  press('List')
+  await at('/list')
+  expect(pageIndex()).toBe(1)
+})
+
+test('a panel neither takes nor loses what is noted on the entry of its page', async () => {
+  const noted = () => (window.history.state as { scrollId?: string }).scrollId
+  window.history.replaceState({ ...window.history.state, scrollId: 'here' }, '')
+  press('Open panel')
+  await rest()
+  press('Second tab')
+  await at('/list?tab=two')
+  await move(-1)
+  expect([layer(), noted()]).toEqual([0, 'here'])
+  press('Open panel')
+  await rest()
+  press('Title')
+  await at('/title/1')
+  expect(noted()).toBeUndefined()
+  await move(-1)
+  await at('/list?tab=two')
+  expect(noted()).toBe('here')
+})
