@@ -103,6 +103,10 @@ html[data-reduced-motion] .drawer.drawer-bottom { scale: none; }
 /* The floating head (head="float"): no header row, only a round X over the top left of the content,
    which runs to the sheet's top edge. The whole body drags the sheet down while it is scrolled to the top. */
 .drawer-head--float { position: absolute; z-index: 2; top: 10px; left: 10px; touch-action: none; }
+/* Scrolled content passes under the X: a fade of the ground across the sheet's top edge keeps the two apart, so words
+   are not cut by the button. Not glass, and nothing at rest, where the picture runs to the edge. */
+.drawer-bottom .drawer-head--float:not(.drawer-head--float-end)::before { content: ''; position: absolute; z-index: -1; top: -10px; left: -10px; width: 100vw; height: 76px; background: linear-gradient(180deg, var(--ground) 30%, color-mix(in srgb, var(--ground) 80%, transparent) 65%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
+.drawer-bottom .drawer-head--float:not(.drawer-head--float-end)[data-scrolled]::before { opacity: 1; }
 .drawer .drawer-float-x[data-material] { margin: 0; border-radius: var(--radius-control); color: var(--text); }
 /* Float: the body starts at the panel's top edge (the content runs under the floating buttons); each variant keeps its own
    side and bottom padding, so content can bleed to the edges with a negative margin of that padding. */
