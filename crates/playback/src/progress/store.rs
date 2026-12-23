@@ -1,15 +1,53 @@
 //! Reads and writes the `watch_progress` table. Port of
 //! `internal/playback/progress/store.go`.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::{Entry, Error, Result, SaveOrder};
+use super::{Entry, Error, Result, SaveOrder, KIND_EPISODE, KIND_MOVIE};
 use moss_platform::db::{Db, DbRef, Row};
 use moss_platform::timestamp::Timestamp;
 
 /// One stored progress row's columns, in the order every query selects them.
 const COLUMNS: &str =
     "user_id, owner_kind, owner_id, video_file_id, position_ms, duration_ms, watched, updated_at";
+
+/// The live files of one item that have a known duration.
+#[derive(Debug, Default)]
+struct Files(Vec<(String, i64)>);
+
+impl Files {
+    /// The duration of the file that a position of a video of `duration_ms`
+    /// belongs to: the file `file_id`, else the one with the nearest duration,
+    /// because an item can have two cuts. `None` when no duration is known.
+    fn duration(&self, file_id: &str, duration_ms: i64) -> Option<i64> {
+        let nearest = self.0.iter().min_by_key(|(id, duration)| {
+            (id != file_id, duration.abs_diff(duration_ms), *duration)
+        });
+        nearest.map(|(_, duration)| *duration)
+    }
+}
+
+/// How far past the end of its file a position can be: a stream can end some
+/// frames after the duration of its file.
+const PAST_THE_END_MS: i64 = 10_000;
+
+/// The position and duration of a save, `(position_ms, duration_ms)`, on the
+/// file's own duration when it is known. The client's duration is what its
+/// player found, and that can be wrong by hours. A position at the client's own
+/// end is the end of the file. `None`: the file has no such position.
+pub(super) fn settle(position: i64, duration: i64, file: Option<i64>) -> Option<(i64, i64)> {
+    let Some(file) = file else {
+        return Some((position, duration));
+    };
+    if position >= duration {
+        Some((file, file))
+    } else if position <= file.saturating_add(PAST_THE_END_MS) {
+        Some((position.min(file), file))
+    } else {
+        None
+    }
+}
 
 /// Bounds the ids sent in one IN list.
 const OWNER_BATCH: usize = 500;
@@ -112,6 +150,22 @@ impl Store {
         Ok(())
     }
 
+    /// The duration of the item's file that a save of `duration_ms` belongs
+    /// to; `file_id` can be empty. `None` when no duration is known.
+    pub(super) async fn file_duration(
+        &self,
+        kind: &str,
+        id: &str,
+        file_id: &str,
+        duration_ms: i64,
+    ) -> Result<Option<i64>> {
+        let ids = [id.to_string()];
+        let files = files_of(&mut DbRef::Db(&self.conn), kind, &ids).await?;
+        Ok(files
+            .get(id)
+            .and_then(|files| files.duration(file_id, duration_ms)))
+    }
+
     /// Returns the stored revision of `user`'s progress, 0 when there is none.
     pub async fn revision(&self, user: &str) -> Result<i64> {
         self.revision_on(&mut DbRef::Db(&self.conn), user).await
@@ -156,7 +210,12 @@ impl Store {
             .await?;
         match row {
             None => Err(Error::NotFound),
-            Some(row) => scan_entry(&row),
+            Some(row) => {
+                let mut entry = [scan_entry(&row)?];
+                correct(db, &mut entry).await?;
+                let [entry] = entry;
+                Ok(entry)
+            }
         }
     }
 
@@ -224,6 +283,7 @@ impl Store {
             }
             start = end;
         }
+        correct(db, &mut out).await?;
         Ok(out)
     }
 
@@ -246,6 +306,7 @@ impl Store {
         for row in rows {
             out.push(scan_entry(&row)?);
         }
+        correct(&mut DbRef::Db(&self.conn), &mut out).await?;
         Ok(out)
     }
 
@@ -270,6 +331,7 @@ impl Store {
         for row in rows {
             out.push(scan_entry(&row)?);
         }
+        correct(&mut DbRef::Db(&self.conn), &mut out).await?;
         Ok(out)
     }
 
@@ -281,12 +343,12 @@ impl Store {
         user: &str,
         group: EpisodeGroup,
         ids: &[String],
-    ) -> Result<std::collections::HashMap<String, EpisodeCounts>> {
+    ) -> Result<HashMap<String, EpisodeCounts>> {
         let column = match group {
             EpisodeGroup::Series => "series_id",
             EpisodeGroup::Season => "season_id",
         };
-        let mut out = std::collections::HashMap::new();
+        let mut out = HashMap::new();
         for batch in ids.chunks(OWNER_BATCH) {
             let marks: Vec<&str> = batch.iter().map(|_| "?").collect();
             let mut query = self
@@ -303,7 +365,7 @@ impl Store {
                     marks.join(", ")
                 ))
                 .bind(user.to_string())
-                .bind(super::KIND_EPISODE);
+                .bind(KIND_EPISODE);
             for id in batch {
                 query = query.bind(id.clone());
             }
@@ -340,8 +402,61 @@ impl Store {
         for row in rows {
             out.push(scan_entry(&row)?);
         }
+        correct(&mut DbRef::Db(&self.conn), &mut out).await?;
         Ok(out)
     }
+}
+
+/// The files with a known duration of the items `ids` of one kind.
+async fn files_of(
+    db: &mut DbRef<'_>,
+    kind: &str,
+    ids: &[String],
+) -> Result<HashMap<String, Files>> {
+    let mut out: HashMap<String, Files> = HashMap::new();
+    for batch in ids.chunks(OWNER_BATCH) {
+        let marks = vec!["?"; batch.len()].join(", ");
+        let mut query = db
+            .query(&format!(
+                "SELECT id, owner_id, duration_ms FROM video_files
+		WHERE owner_kind = ? AND owner_id IN ({marks}) AND removed_at IS NULL AND duration_ms > 0"
+            ))
+            .bind(kind.to_string());
+        for id in batch {
+            query = query.bind(id.clone());
+        }
+        for row in query.fetch_all_on(db).await? {
+            let files = out.entry(row.get("owner_id")?).or_default();
+            files.0.push((row.get("id")?, row.get("duration_ms")?));
+        }
+    }
+    Ok(out)
+}
+
+/// Puts stored rows on the duration of their files (see [`settle`]). A row can
+/// hold a duration, and with it a position, that the file does not have; such
+/// a position says nothing about where to resume.
+async fn correct(db: &mut DbRef<'_>, entries: &mut [Entry]) -> Result<()> {
+    for kind in [KIND_MOVIE, KIND_EPISODE] {
+        let ids: Vec<String> = entries
+            .iter()
+            .filter(|entry| entry.owner_kind == kind)
+            .map(|entry| entry.owner_id.clone())
+            .collect();
+        let files = files_of(db, kind, &ids).await?;
+        for entry in entries.iter_mut().filter(|entry| entry.owner_kind == kind) {
+            let Some(file) = files
+                .get(&entry.owner_id)
+                .and_then(|files| files.duration(&entry.video_file_id, entry.duration_ms))
+            else {
+                continue;
+            };
+            let unknown = if entry.watched { file } else { 0 };
+            (entry.position_ms, entry.duration_ms) =
+                settle(entry.position_ms, entry.duration_ms, Some(file)).unwrap_or((unknown, file));
+        }
+    }
+    Ok(())
 }
 
 async fn bump_revision(tx: &mut moss_platform::db::Tx, user: &str) -> Result<()> {

@@ -6377,6 +6377,9 @@ export interface paths {
          * @description Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
          *     duration marks the item watched.
          *
+         *     A position past the end of the item's file is refused
+         *     (`invalid_position`).
+         *
          *     Requests can arrive out of order. With `player`, a save that is not
          *     newer than the stored one from the same player changes nothing, and the
          *     answer is the stored progress.
@@ -12609,7 +12612,8 @@ export interface components {
             position_ms: number;
             /**
              * Format: int64
-             * @description Must be at least `position_ms`.
+             * @description Must be at least `position_ms`. When the server knows the duration
+             *     of the item's file, it stores that one instead.
              */
             duration_ms: number;
             file_id?: string;
