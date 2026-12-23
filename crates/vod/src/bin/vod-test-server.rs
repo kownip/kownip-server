@@ -175,6 +175,8 @@ fn engine_request(request: &hyper::Request<Incoming>, context: Context) -> Reque
         query: request.uri().query().unwrap_or_default().into(),
         headers,
         context,
+        // The test clients have no sessions.
+        viewer: String::new(),
     }
 }
 

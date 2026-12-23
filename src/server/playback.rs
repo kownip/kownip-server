@@ -222,9 +222,9 @@ fn session_output(facts: &start::OutputFacts) -> Output {
 
 /// What happens after a player stops its session
 /// (`DELETE /api/v1/playback/sessions/{id}`, served by
-/// [`moss_playback::session_http::Handler`]): a log line, and when no other
-/// listed session plays the same file, vod stops the file's transcode runs
-/// that no request is reading from, instead of waiting for its idle reaper.
+/// [`moss_playback::session_http::Handler`]): a log line, and
+/// vod stops the transcode runs that only this session used, instead of
+/// waiting for its idle reaper.
 pub struct PlaybackStop {
     engine: Arc<dyn moss_vodengine::Engine>,
 }
@@ -243,8 +243,7 @@ impl PlaybackStop {
         })
     }
 
-    /// Logs the stop and releases the file's runs when nobody else plays it
-    /// (see [`sessions::after_stop`]).
+    /// Logs the stop and releases the runs that only this session used (see [`sessions::after_stop`]).
     pub async fn stopped(&self, username: &str, stopped: &sessions::Stopped) {
         sessions::after_stop(self.engine.as_ref(), username, stopped).await;
     }

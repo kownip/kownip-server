@@ -17,6 +17,8 @@ mod container;
 pub use container::*;
 mod cues;
 pub use cues::*;
+mod pictures;
+pub use pictures::*;
 
 mod samples;
 pub use samples::*;

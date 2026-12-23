@@ -41,7 +41,10 @@ pub fn build_index_playlist(p: &IndexParams<'_>) -> Result<Vec<u8>, &'static str
     } else {
         ContainerFormat::MpegTs
     };
-    let ext = if !has_av {
+    let pictures = |t: &super::Track| t.codec_id == crate::media::CodecId::PGS;
+    let ext = if !has_av && p.set.tracks.iter().flatten().any(pictures) {
+        ".sup\n"
+    } else if !has_av {
         ".vtt\n"
     } else if container == ContainerFormat::MpegTs {
         ".ts\n"

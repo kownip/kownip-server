@@ -1173,9 +1173,11 @@ describe('the playback preference', () => {
   describe('a PGS track', () => {
     const pgsTrack = { type: 'subtitle', number: 3, language: 'en', codec: 'hdmv_pgs_subtitle', default: false, forced: false }
     const withFile = (container: string) => vi.mocked(loadFiles).mockResolvedValue({ kind: 'movie', files: [{ id: 'f1', playable: true, container, tracks: [pgsTrack] }] } as never)
-    const sup = '/video/tok/m/sub-t3.sup'
+    const segments = { playlist_url: '/video/tok/m/index-t3.m3u8', segment_url: '/video/tok/m/seg-{index}-t3.sup', lookback_ms: 30000 }
+    const playable = () => Object.defineProperty(video(), 'readyState', { value: 4, configurable: true })
     const stubFetch = () => vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => url.endsWith('.sup')
-      ? new Response(new Uint8Array([0x50, 0x47]), { status: 200 })
+      ? new Response(new Uint8Array(), { status: 200 })
+      : url.endsWith('index-t3.m3u8') ? new Response('#EXTM3U\n#EXTINF:10,\nseg-0-t3.sup\n', { status: 200 })
       : init?.method === 'PUT'
         ? new Response(JSON.stringify({ value: JSON.parse(String(init.body)), updated_at: '2026-01-01T00:00:00Z' }), { status: 200 })
         : new Response(JSON.stringify({ error: { code: 'not_found', message: 'not found' } }), { status: 404 })))
@@ -1193,26 +1195,43 @@ describe('the playback preference', () => {
     it('from Matroska is asked as a track and drawn over the video, not burned in', async () => {
       withFile('matroska')
       await opened()
-      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', url: sup } })
+      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', segments } })
       expect(screen.queryByText(/burned in/)).toBeNull()
+      playable()
       await pickEnglish()
       await advanceUntil(() => pgs.made.length > 0 && !!pgs.made[0]!.buffer, 1000)
       expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ track: 3, fileId: 'f1' })
       const canvas = pgs.made[0]!.canvas
       expect(canvas).toHaveClass('pl-pgs')
       expect(canvas.previousElementSibling).toBe(video()) // under the controls
-      expect(pgs.made[0]!.buffer!.byteLength).toBe(2)
     })
 
     it('that libpgs cannot read is burned in instead, with a note', async () => {
       withFile('matroska')
       pgs.fail = true
       await opened()
-      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', url: sup } })
+      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', segments } })
+      playable()
       await pickEnglish()
       await advanceUntil(() => vi.mocked(requestPlayback).mock.calls.length >= 3, 1000)
       expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ burn: 3, fileId: 'f1' })
-      expect(document.querySelector(".pl-toast")?.textContent).toBe("Couldn't draw the subtitles. They are burned into the video instead")
+      expect(document.querySelector(".pl-toast")?.textContent).toBe("Couldn't show the subtitles. They are burned into the video instead")
+    })
+
+    it('that libpgs cannot read in a 4K video is converted only when the person asks for it', async () => {
+      vi.mocked(loadFiles).mockResolvedValue({ kind: 'movie', files: [{ id: 'f1', playable: true, container: 'matroska', tracks: [{ type: 'video', number: 1, codec: 'h264', width: 3840, height: 2160, default: true, forced: false }, pgsTrack] }] } as never)
+      pgs.fail = true
+      await opened()
+      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', segments } })
+      playable()
+      await pickEnglish()
+      await advanceUntil(() => !!screen.queryByRole('button', { name: 'Convert the video' }), 1000)
+      expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ track: 3, fileId: 'f1' })
+      answerWith({ tracks: { audio: 1 }, subtitle: null })
+      fireEvent.click(screen.getByRole('button', { name: 'Convert the video' }))
+      await advance(0)
+      expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ burn: 3, fileId: 'f1' })
+      expect(screen.queryByRole('button', { name: 'Convert the video' })).toBeNull()
     })
 
     it('from MP4 has no raw document, so it is burned in', async () => {

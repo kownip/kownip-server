@@ -108,6 +108,7 @@ pub fn request_kind(kind: super::Kind) -> &'static str {
         Kind::DashFragment | Kind::DashWebmFragment => "fragment",
         Kind::HlsVtt | Kind::DashVtt | Kind::DashTtml => "subtitle",
         Kind::HlsAss => "subtitle_ass_segment",
+        Kind::HlsPgs => "subtitle_pgs_segment",
         Kind::SubtitleAss => "subtitle_ass",
         Kind::SubtitleAssHead => "subtitle_ass_head",
         Kind::SubtitlePgs => "subtitle_pgs",

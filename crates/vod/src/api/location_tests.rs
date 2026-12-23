@@ -455,6 +455,7 @@ fn subtitle_location_paths() {
                 playlist: format!("hlsfmp4/a%20b/index-t3{token}.m3u8"),
                 vtt_segment: format!("hlsfmp4/a%20b/seg-{{index}}-t3{token}.vtt"),
                 ass_segment: format!("hlsfmp4/a%20b/seg-{{index}}-t3{token}.ass"),
+                pgs_segment: format!("hlsfmp4/a%20b/seg-{{index}}-t3{token}.sup"),
                 ass_head: "hlsfmp4/a%20b/sub-t3-head.ass".into(),
             },
             "{name}"
@@ -466,6 +467,7 @@ fn subtitle_location_paths() {
             (format!("/{}", got.playlist), Kind::HlsIndex),
             (segment(&got.vtt_segment), Kind::HlsVtt),
             (segment(&got.ass_segment), Kind::HlsAss),
+            (segment(&got.pgs_segment), Kind::HlsPgs),
             (format!("/{}", got.ass_head), Kind::SubtitleAssHead),
         ] {
             let route = parse_route(&path).unwrap_or_else(|e| panic!("{name}: {path}: {e}"));

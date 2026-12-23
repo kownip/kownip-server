@@ -1040,6 +1040,20 @@ async fn stream_lists_every_text_subtitle() {
         if let Some(want) = subtitle_url {
             let subtitle = got.subtitle.expect("the PGS track is offered");
             assert_eq!(subtitle.url, want, "{name}");
+            let segments = subtitle.segments.expect("the PGS track in segments");
+            assert_eq!(
+                (
+                    segments.playlist_url.as_str(),
+                    segments.segment_url.as_str(),
+                    segments.lookback_ms
+                ),
+                (
+                    &*format!("/video/{TEST_TOKEN}/hlsfmp4/f1/index-t1.m3u8"),
+                    &*format!("/video/{TEST_TOKEN}/hlsfmp4/f1/seg-{{index}}-t1.sup"),
+                    30_000
+                ),
+                "{name}"
+            );
         }
     }
 }

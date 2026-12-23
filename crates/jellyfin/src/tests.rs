@@ -96,8 +96,8 @@ impl moss_vodengine::Engine for TestEngine {
     async fn invalidate(&self, id: &str) {
         self.0.invalidate(id).await
     }
-    async fn release(&self, id: &str) {
-        self.0.release(id).await
+    async fn release(&self, viewer: &str) {
+        self.0.release(viewer).await
     }
     async fn set_hardware(
         &self,
