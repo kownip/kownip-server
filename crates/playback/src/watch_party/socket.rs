@@ -318,6 +318,12 @@ async fn serve(
                     }
                     return NORMAL;
                 }
+                // The room let go of this device before this change. Its last
+                // events say why, and what the room does without it (a title
+                // that the person has no access to) is not for it.
+                if conn.events.is_closed() {
+                    continue;
+                }
                 let room = RoomOut::from(&*conn.snapshot.borrow_and_update());
                 if !send(socket, &ServerMsg::State { room }).await {
                     return NORMAL;
