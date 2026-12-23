@@ -98,6 +98,9 @@ export function SearchPage() {
   const acquisition = useAcquisition()
   const year = (acquisition && Number(params.get('year'))) || undefined
   const [draft, setDraft] = useState(q)
+  const [seen, setSeen] = useState(q)
+  // A query set from somewhere else (a link, back and forward) replaces the draft.
+  if (seen !== q) { setSeen(q); setDraft(q) }
   // Open at the start when a filter is set, but not on a phone, where Advanced is a sheet the gear opens.
   const [advanced, setAdvanced] = useState(() => (kinds.length > 0 || !!libraryId || !!year) && !window.matchMedia?.(PHONE_QUERY).matches)
   const [storedView, setView] = useStored(SEARCH_VIEW)

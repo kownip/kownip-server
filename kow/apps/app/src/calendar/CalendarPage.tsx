@@ -109,10 +109,14 @@ export function CalendarPage() {
     <CalendarFrame>
       {failed ? <ErrorPanel error={failed.error} title="Couldn't load your calendar" onRetry={() => void failed.refetch()} />
         // No library at all: Home's words. Only movie libraries: what the request card says.
-        : noShows ? libraries.data!.items.length === 0 ? <HomeEmpty /> : (
-          <EmptyState fill={false} title="Your calendar is empty" icon={<CalendarIcon />}>
-            {noLibraryText('series', state.status === 'signedIn' && state.user.is_admin)}
-          </EmptyState>
+        : noShows ? (
+          <div className="cal-empty">
+            {libraries.data!.items.length === 0 ? <HomeEmpty /> : (
+              <EmptyState fill={false} title="Your calendar is empty" icon={<CalendarIcon />}>
+                {noLibraryText('series', state.status === 'signedIn' && state.user.is_admin)}
+              </EmptyState>
+            )}
+          </div>
         )
         : series.data?.items.length === 0 ? libraries.isPending ? null : <EmptyCalendar today={today} onAddShows={addShows} />
           : phone ? (
