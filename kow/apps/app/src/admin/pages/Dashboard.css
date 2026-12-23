@@ -13,7 +13,6 @@
 .dash-sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* the header: the age of the data, then the buttons */
-.dash-actions { flex-wrap: nowrap; }
 .dash-actions .btn { white-space: nowrap; }
 .dash-actions .btn svg { width: var(--icon); height: var(--icon); flex: none; }
 .dash-updated { margin-right: 4px; font-size: var(--fs-xs); white-space: nowrap; }

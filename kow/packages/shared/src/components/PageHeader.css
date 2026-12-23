@@ -1,6 +1,8 @@
 /* A page's head (PageHeader.tsx): the title row, then the lead line. Admin pages without PageHeader use the same
    classes. */
 .kow-page-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 18px; padding-top: 8px; }
+/* Buttons that do not fit beside the title go under it, and do not push the page wider. */
+.kow-page-title:has(> .kow-page-actions) { flex-wrap: wrap; }
 .kow-page-title h1 { font-size: 32px; line-height: 38px; font-weight: 600; letter-spacing: -0.01em; }
 /* Text buttons for the page (Resolve again, Detect now): at the right of the title, and on a phone on their own line under it. */
 .kow-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
