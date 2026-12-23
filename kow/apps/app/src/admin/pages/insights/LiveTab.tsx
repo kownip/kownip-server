@@ -100,8 +100,8 @@ export function LiveTab() {
       <Kpis about={`The open playback sessions, read every 5 seconds. Streams counts every open session, idle ones included. Send speed adds up the rates of the listed sessions over the last 10 seconds${total.capped ? `; moss lists at most ${items.length} of the ${count(active)} open sessions, so it is a lower figure` : ''}.`}>
         <Tile label="Send speed" value={total.bitrate > 0 ? formatBitrate(total.bitrate) : '0 kb/s'} note="Media sent to players now" />
         <Tile label="Streams" value={count(total.streams)} note="Open sessions" />
-        <Tile label="Direct play" value={count(total.direct)} note="Sent as the file is" />
-        <Tile label="Transcoding" value={count(total.transcodes)} note="Converted on the server" />
+        <Tile label="Not transcoding" value={count(total.direct)} note="The video is sent as it is" />
+        <Tile label="Transcoding" value={count(total.transcodes)} note="The video is converted" />
         <Tile label="Idle" value={count(total.idle)} note="No request for 30 seconds" />
       </Kpis>
       <Card
@@ -138,7 +138,7 @@ export function LiveTab() {
               <section key={g.key} className="ins-group" aria-label={`Sessions of ${g.name}`}>
                 <h3>
                   {g.name}
-                  <span className="ins-muted">{` · ${plural(g.sessions.length, 'session', 'sessions')}, ${g.sessions.filter((s) => s.mode === 'transcode').length} transcoding`}</span>
+                  <span className="ins-muted">{` · ${plural(g.sessions.length, 'session', 'sessions')}, ${g.sessions.filter((s) => s.play_method === 'transcode').length} transcoding`}</span>
                 </h3>
                 {table(g.sessions, `Sessions of ${g.name}`)}
               </section>
@@ -193,7 +193,7 @@ function History({ query }: { query: ReturnType<typeof useMetricsHistory> }) {
         <ColumnChart
           label="Open streams and transcodes over the last 24 hours"
           category="Time"
-          series={[{ id: 'direct', name: 'Direct play', color: CHART_COLOR.direct }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }]}
+          series={[{ id: 'direct', name: 'Not transcoded', color: CHART_COLOR.direct }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }]}
           columns={points.map((p, i) => {
             const streams = p.sample?.streams ?? 0
             const transcodes = Math.min(streams, p.sample?.transcodes ?? 0)
@@ -241,7 +241,7 @@ function SessionDetail({ s, ended, now }: { s: StreamSession; ended: boolean; no
         <h3>Output</h3>
         <dl>
           <Row name="Playback">{p.mode}</Row>
-          {p.reason && <Row name="Why it transcodes">{p.reason}</Row>}
+          {p.reason && <Row name={s.play_method === 'transcode' ? 'Why it transcodes' : 'Why the audio is converted'}>{p.reason}</Row>}
           <Row name="Sent as">{outputText(s)}</Row>
           <Row name="Bitrate">{s.bitrate_bps === undefined ? 'None: the session is idle' : `${formatBitrate(s.bitrate_bps)} over the last 10 seconds`}</Row>
         </dl>

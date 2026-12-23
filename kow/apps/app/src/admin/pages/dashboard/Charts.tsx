@@ -23,7 +23,7 @@ const liveRange = (range: string | undefined): LiveRange => LIVE_RANGES.find((r)
 const rankRange = (range: string | undefined): RankRange => RANK_RANGES.find((r) => r === range) ?? '7d'
 
 const METHODS: ChartSeries[] = [
-  { id: 'direct', name: 'Direct play', color: CHART_COLOR.direct },
+  { id: 'direct', name: 'Not transcoded', color: CHART_COLOR.direct },
   { id: 'transcode', name: 'Transcode', color: CHART_COLOR.transcode },
 ]
 /** The plays of the last 7 or 30 days: the insights split them in three, so the chart has a Direct stream series. */
@@ -62,7 +62,7 @@ function PlaybackLive({ range, picker }: { range: '1h' | '24h'; picker: ReactNod
         {(history) => (
           <ColumnChart
             compact
-            label={`Streams open at once, ${hour ? 'per minute' : 'per hour'}, direct play and transcode`}
+            label={`Streams open at once, ${hour ? 'per minute' : 'per hour'}, not transcoded and transcoded`}
             category={hour ? 'Minute' : 'Hour'}
             series={METHODS}
             columns={slotsOf(history, hour ? 6 : 60, now).map((s) => {
@@ -108,7 +108,7 @@ function PlaybackDays({ range, picker }: { range: '7d' | '30d'; picker: ReactNod
 }
 
 /** Playback activity: the streams open at once (1h, 24h, from the metrics history) or the plays per day (7d, 30d, from
-    the insights), split into direct play and transcode; the plays are split in three, with direct stream. */
+    the insights), split into not transcoded and transcoded; the plays are split in three, with direct stream. */
 export function PlaybackWidget({ range: saved, onRange }: Omit<RangeProps, 'size'>) {
   const range = liveRange(saved)
   const picker = <LivePicker what="Playback activity" value={range} onChange={onRange} />

@@ -606,7 +606,8 @@ export interface paths {
          *     are read from the environment when the server starts.
          *
          *     `active` counts every listed session, idle ones included, and
-         *     `transcodes` counts those that transcode. `items` is capped at 50,
+         *     `transcodes` counts those that re-encode the video (`play_method: transcode`);
+         *     one that converts only the audio is a direct stream. `items` is capped at 50,
          *     newest first. Sessions are kept in memory, so a restart forgets them.
          *
          *     Each item also carries what the playback chose: `protocol` and `packager`,
@@ -12747,7 +12748,7 @@ export interface components {
                 };
                 /** @description Open playback sessions, idle ones included. See getStreams. */
                 streams?: number;
-                /** @description Open playback sessions that transcode. */
+                /** @description Open playback sessions that re-encode the video. */
                 transcodes?: number;
             } | null)[];
         };
@@ -12961,7 +12962,7 @@ export interface components {
                 name: string;
                 plays: number;
                 watch_ms: number;
-                /** @description Share of the user's plays that were direct (remux). */
+                /** @description Share of the user's plays that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
                 completed_pct: number;
                 /**
@@ -13055,7 +13056,7 @@ export interface components {
                 completed: number;
                 /** @description Share of the plays that completed. */
                 completed_pct: number;
-                /** @description Share of the plays that were direct (remux). */
+                /** @description Share of the plays that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
             };
             /** @description One entry per bucket, oldest first, every bucket of the range present. */
@@ -13120,7 +13121,7 @@ export interface components {
             clients: {
                 name: string;
                 sessions: number;
-                /** @description Share of the client's sessions that were direct (remux). */
+                /** @description Share of the client's sessions that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
             }[];
         };
@@ -13274,6 +13275,11 @@ export interface components {
                 client_name: string;
                 /** @enum {string} */
                 mode: "direct" | "remux" | "transcode";
+                /**
+                 * @description As in the playback history.
+                 * @enum {string}
+                 */
+                play_method: "direct_play" | "direct_stream" | "transcode";
                 /** Format: date-time */
                 started_at: string;
             }[];
@@ -15928,7 +15934,7 @@ export interface components {
         Streams: {
             /** @description Open sessions, idle ones included. */
             active: number;
-            /** @description Open sessions that transcode. */
+            /** @description Open sessions that re-encode the video (`play_method: transcode`). */
             transcodes: number;
             /** @description Newest first. Empty when no session is open. */
             items: components["schemas"]["StreamSession"][];
@@ -15949,10 +15955,15 @@ export interface components {
             /** @description No request for the idle gap; see getStreams. */
             idle: boolean;
             /**
-             * @description `direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: re-encoded.
+             * @description `direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: the video, or only the audio, re-encoded. `play_method` tells the two apart.
              * @enum {string}
              */
             mode: "direct" | "remux" | "transcode";
+            /**
+             * @description The name of the delivery, as in the playback history. `direct_stream`: the video is copied, and the audio is copied or converted; `transcode`: the video is re-encoded.
+             * @enum {string}
+             */
+            play_method: "direct_play" | "direct_stream" | "transcode";
             /**
              * @description Present only when `mode` is `transcode`.
              * @enum {string}

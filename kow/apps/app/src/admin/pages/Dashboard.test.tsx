@@ -187,19 +187,21 @@ test('the figures link to the page with the rest, and share one read of each kin
 test('now playing lists each open stream, and says so when nothing plays', async () => {
   stub(dashboard({
     streams: {
-      active: 2, transcodes: 1,
+      active: 3, transcodes: 1,
       items: [
-        { id: 's1', user: { id: 'u1', name: 'Ada' }, client: { name: 'Web' }, item: { id: 'm1', kind: 'movie', title: 'Heat', year: 1995 }, started_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z', idle: false, mode: 'remux', position_ms: 600_000, duration_ms: 1_200_000 },
-        { id: 's2', user: { id: 'u2', name: 'Bo' }, item: { id: 'e1', kind: 'episode', title: 'Pilot', series_title: 'Lost', season: 1, episode: 1 }, started_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z', idle: true, mode: 'transcode' },
+        { id: 's1', user: { id: 'u1', name: 'Ada' }, client: { name: 'Web' }, item: { id: 'm1', kind: 'movie', title: 'Heat', year: 1995 }, started_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z', idle: false, mode: 'remux', play_method: 'direct_stream', position_ms: 600_000, duration_ms: 1_200_000 },
+        { id: 's2', user: { id: 'u2', name: 'Bo' }, item: { id: 'e1', kind: 'episode', title: 'Pilot', series_title: 'Lost', season: 1, episode: 1 }, started_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z', idle: true, mode: 'transcode', play_method: 'transcode' },
+        { id: 's3', user: { id: 'u3', name: 'Cy' }, item: { id: 'm2', kind: 'movie', title: 'Ran', year: 1985 }, started_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z', idle: false, mode: 'transcode', play_method: 'direct_stream' }, // only its audio is converted
       ],
     },
   }))
   renderDashboard()
   const now = await screen.findByRole('region', { name: 'Now playing' })
-  expect(within(now).getByText('2 streams open · 1 transcoding')).toBeInTheDocument()
+  expect(within(now).getByText('3 streams open · 1 transcoding')).toBeInTheDocument()
   const streams = within(now).getByRole('list', { name: 'Open streams' })
   expect(within(streams).getByText('Heat (1995)').closest('li')).toHaveTextContent('Ada · WebDirect stream')
   expect(within(streams).getByRole('progressbar', { name: 'Heat (1995) playback position' })).toHaveAttribute('aria-valuenow', '50')
+  expect(within(streams).getByText('Ran (1985)').closest('li')).toHaveTextContent('Direct stream')
   expect(within(streams).getByText('Lost S1E1').closest('li')).toHaveTextContent('Idle')
 })
 

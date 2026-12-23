@@ -868,7 +868,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
 | Requests waiting (acquisition only) | **S** M L | requests, state `pending` |
 | Downloads (acquisition only) | S **M** L | the download queue |
 | Now playing* | M L **W** | dashboard `streams` |
-| Playback activity*, 1h / 24h / 7d / 30d, direct play against transcode | M **L** XL W | 1h, 24h: `GET /admin/metrics` (`streams`, `transcodes`, peak per minute or hour); 7d, 30d: insights playback (`direct_plays`, `direct_stream_plays`, `transcode_plays` per day: three series, Direct stream added). The live 1h and 24h charts stay two series: the metrics sample has no direct-stream count |
+| Playback activity*, 1h / 24h / 7d / 30d, not transcoded against transcoded | M **L** XL W | 1h, 24h: `GET /admin/metrics` (`streams`, `transcodes`, peak per minute or hour); 7d, 30d: insights playback (`direct_plays`, `direct_stream_plays`, `transcode_plays` per day: three series, Direct stream added). The live 1h and 24h charts stay two series: the metrics sample has no direct-stream count |
 | Egress*, 1h / 24h / 7d / 30d, a line in Mbps; total and peak in the head | M **L** XL W | 1h, 24h: metrics `net.out_bytes_per_s`; 7d, 30d: insights bandwidth (`peak_bytes_per_s` per day; summary for the head) |
 | Top titles*, 7d / 30d / 90d / 1y / All | M T **L** | insights titles (movies and shows merged by plays, top 5) |
 | Most active people*, same ranges | M T **L** | insights people (top 5 by watch time) |
@@ -941,7 +941,7 @@ follow the page's width.
   - Live (`LiveTab.tsx`, `liveModel.ts`, hooks in `api/queries/liveActivity.ts`): the open sessions from
     `GET /api/v1/admin/streams`, read every 5 seconds while the tab is open (the event stream has no kind for sessions,
     so it polls), and the 24 hour metrics from `GET /api/v1/admin/metrics` (5 minute buckets, every 30 seconds).
-    Figures: Send speed (the listed sessions' rates added up), Streams, Direct play, Transcoding, Idle (five across
+    Figures: Send speed (the listed sessions' rates added up), Streams, Not transcoding, Transcoding, Idle (five across
     from 960px). **Open sessions** is a `DataTable` in the session-table cells (see Playback): User (with the
     initials disc), Title (show or movie with its year over the episode), Playback (over its reason), Client, Bitrate (an
     Idle pill while idle), Started, Last request; the Title takes the width the others leave; it becomes cards on a
@@ -950,16 +950,17 @@ follow the page's width.
     table takes as the `sort` and `onSortChange` props). A click or Enter on a row opens a `Drawer` (side; bottom sheet
     on a phone): session, source video and audio, output, protocol and packager, times and id. If the session closes
     while the drawer is open, the drawer keeps its last details and says so. Under the table: Send speed and Open
-    streams over the last 24 hours.
+    streams over the last 24 hours. The name of a delivery is moss's `play_method` in every place (this tab, the history,
+    the Dashboard): a stream that converts only the audio is Direct stream, and "transcoding" means that the video is re-encoded.
   - Playback: Plays over time (Measure and Split toggles; By method splits into Direct play, Direct stream and Transcode, in `--chart-1`, `--chart-3`, `--chart-2`; By type in `--chart-4`, `--chart-5`); Viewing time (plays by hour of the day and by day of the
     week, side by side, from `by_hour` and `by_weekday`, which moss cuts in the chosen time zone); When people watch | Peak streams
-    (View toggle: Lines is streams and transcodes, Stacked is direct play plus transcodes as columns, Total is one
+    (View toggle: Lines is streams and transcodes, Stacked is the streams that are not transcoded plus transcodes as columns, Total is one
     line); Active people.
   - Titles: the "Rank the lists by" toggle at the right; Movies | Shows; Libraries | Often left unfinished.
   - Library: Coverage; Plays by genre | Titles added; Time to first play | Plays by content rating (`first_play`,
     `ratings`: lists of name and count; the five `first_play` names are shown as "Within 1 day" to "Not played in this
     range" with their share of the titles added); Plays by release decade (`decades`, oldest first); Newest unplayed.
-  - People: People, a `DataTable` (Person, Plays, Watch time, Direct play, Finished, Watched most, Last seen) with a name
+  - People: People, a `DataTable` (Person, Plays, Watch time, Not transcoded, Finished, Watched most, Last seen) with a name
     search and a pager of 25. moss does all three: `q`, `sort` (`watch`, `plays`, `last_seen`, `name`), `limit` and `offset`,
     and `total` counts the matches. Only Person, Plays, Watch time and Last seen sort (the table shows moss's order and does
     not reorder rows: `sortedByServer`); each order has one direction (names A to Z, the rest most first). The search waits
@@ -1062,7 +1063,7 @@ because it names the person.
   toggle, `DetailParts.tsx`); Who watched (people, each opening their sheet, with how far they got and the last episode
   of a show); for a show, Episodes played. Buttons: **Title page**, **Play history** (Playback, same
   range, narrowed to the title).
-- Person sheet: Plays (sessions and titles), Watch time, Finished, Direct play; Plays over time; Watched most (titles,
+- Person sheet: Plays (sessions and titles), Watch time, Finished, Not transcoded; Plays over time; Watched most (titles,
   each opening its sheet); Clients used. Buttons: **Play history** (Playback, narrowed to the person); a "Watching now" pill.
 - Both use `TabBody`, so they show the skeleton, the error panel with Retry and the history notes. The figures row
   goes two across at every width (the sheet is outside the page's size container).

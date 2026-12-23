@@ -2,7 +2,7 @@
    figures are written. Pure functions, so the tab stays a layout. */
 import type { StreamSession } from '../../api/queries/liveActivity'
 import { episodeCode } from './historyModel'
-import { transcodeReasonText } from './deliveryModel'
+import { methodText, transcodeReasonText } from './deliveryModel'
 
 type Item = StreamSession['item']
 
@@ -34,11 +34,9 @@ export function sessionLines(item: Item): { name: string; episode: string | null
 /** The movie, or the show an episode belongs to: what "Group by title" gathers sessions under. */
 export const groupTitle = (item: Item) => (item.kind === 'movie' ? sessionTitle(item) : (item.series_title ?? item.title))
 
-/** "Direct play", "Direct stream", or "Transcode" with its reason (`transcodeReasonText`) when moss named one. */
+/** The delivery's name, as the play history writes it, with the reason (`transcodeReasonText`) when the video or only the audio is converted. */
 export function playbackText(s: StreamSession): { mode: string; reason?: string } {
-  if (s.mode === 'direct') return { mode: 'Direct play' }
-  if (s.mode === 'remux') return { mode: 'Direct stream' }
-  return { mode: 'Transcode', reason: s.transcode_reason ? transcodeReasonText(s.transcode_reason) : undefined }
+  return { mode: methodText(s.play_method), reason: s.transcode_reason ? transcodeReasonText(s.transcode_reason) : undefined }
 }
 
 /** "4.2 Mb/s", "820 kb/s". */
@@ -86,10 +84,12 @@ export function videoText(v: StreamSession['video']): string | undefined {
   return text || undefined
 }
 
-/** What a transcode produces: "H.264, up to 720p, at most 4 Mb/s". Direct play and direct stream convert nothing. */
+/** What a transcode produces: "H.264, up to 720p, at most 4 Mb/s". Direct play converts nothing, and a direct stream converts
+    the audio at most. */
 export function outputText(s: StreamSession): string {
   if (s.mode === 'direct') return 'The file is sent as it is. Nothing is converted.'
   if (s.mode === 'remux') return 'The video and audio are copied into a new container. Nothing is converted.'
+  if (s.play_method === 'direct_stream') return 'The video is copied into a new container. The audio is converted.'
   const o = s.output
   if (!o) return 'Converted on the server. moss did not report the output.'
   const parts = [
