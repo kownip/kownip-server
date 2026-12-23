@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { type Library, useUpdateLibrary } from '../api/queries/libraries'
 import { mutationMessage } from '../api/jobActions'
-import { Drawer, DrawerCancel, FolderIcon, WatchPartyIcon, MetadataIcon, SlidersIcon, usePhoneLayout } from '@kow/shared'
+import { Drawer, DrawerCancel, FolderIcon, WatchPartyIcon, MetadataIcon, SlidersIcon, usePhoneLayout, useChanged } from '@kow/shared'
 import { ScheduleInput } from '../components/ScheduleInput'
 import { FactList, FactRow, Field, FormGroup, FormNotice, FormSections, ToggleList, ToggleRow, type FormSection } from '../components/ModalForm'
 import { KIND_LABEL, scheduleOf } from './librariesModel'
@@ -30,6 +30,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
   const [scheduleOk, setScheduleOk] = useState(true)
   const [autoMetadata, setAutoMetadata] = useState(library.auto_metadata)
   const [watchPartySharing, setWatchPartySharing] = useState(library.watch_party_sharing ?? false)
+  const changed = useChanged([name, scanSchedule, autoMetadata, watchPartySharing])
   const [nameError, setNameError] = useState<string>()
   const [formError, setFormError] = useState<string>()
 
@@ -163,6 +164,7 @@ export function LibraryEditModal({ library, onClose }: LibraryEditModalProps) {
       title="Edit library"
       description={<>Configure how “{library.name}” is scanned and matched.</>}
       onClose={onClose}
+      unsaved={changed && !update.isPending}
       variant={phone ? 'bottom' : 'modal'}
       className="library-edit-modal"
       footer={footer}

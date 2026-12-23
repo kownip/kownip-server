@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Drawer, useToast } from '@kow/shared'
+import { Drawer, useToast, DrawerCancel, useChanged } from '@kow/shared'
 import { useSaveClient, useTestClient, type DownloadClient, type DownloadClientInput, type DownloadClientTestResult } from '../../api/queries/downloadClients'
 import type { Downloader, DownloaderMode } from '../../api/queries/downloader'
 import { Field, FormGroup, FormNotice } from '../../components/ModalForm'
@@ -38,6 +38,7 @@ export function CreateDownloaderModal({ kind, mode, clients, onClose }: {
   const label = FLAVOURS[`${kind}_${mode}`].label
   const [name, setName] = useState(() => freeName(label, clients))
   const account = useDraft(accountFormOf())
+  const changed = useChanged([name, account.value])
   const [refusal, setRefusal] = useState<Refusal>()
   const [result, setResult] = useState<DownloadClientTestResult>()
   const [tried, setTried] = useState(false)
@@ -76,13 +77,13 @@ export function CreateDownloaderModal({ kind, mode, clients, onClose }: {
     <>
       {result ? <TestNotice result={result} builtin /> : footerRefusal && <FormNotice tone="negative">{footerRefusal}</FormNotice>}
       {usenet && <button className="btn" type="button" onClick={runTest} disabled={test.isPending}>{test.isPending ? 'Testing…' : 'Test'}</button>}
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={save.isPending}>{save.isPending ? 'Adding…' : 'Add'}</button>
     </>
   )
 
   return (
-    <Drawer title={`Add ${label}`} description="kownip's own downloader. Its kind cannot change later." variant="modal" className="acq-form-modal dlr-create" onClose={onClose} footer={footer}>
+    <Drawer title={`Add ${label}`} description="kownip's own downloader. Its kind cannot change later." variant="modal" className="acq-form-modal dlr-create" onClose={onClose} unsaved={changed && !save.isPending} footer={footer}>
       <form id={formId} className="mform" onSubmit={submit} noValidate aria-label={`Add ${label}`}>
         <FormGroup title="Downloader">
           <div className="mform-wide">

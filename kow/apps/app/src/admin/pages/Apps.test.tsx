@@ -92,6 +92,8 @@ function renderApps() {
 
 const toolbar = () => screen.getByRole('toolbar', { name: 'App actions' })
 const table = () => screen.getByRole('table', { name: 'Apps' })
+/** The submit button is in the drawer's footer, outside the form it sends. */
+const submitOf = (form: HTMLElement) => document.querySelector<HTMLElement>(`button[type="submit"][form="${form.id}"]`)!
 const rowOf = (name: string) => within(table()).getByText(name).closest('tr')!
 const sent = (key: string) => calls.filter((c) => c.key === key)
 
@@ -107,7 +109,7 @@ test('shows the refusal of a field beside the field it names', async () => {
   const form = await openAdd()
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Bad' } })
   fireEvent.change(within(form).getByLabelText('Redirect addresses'), { target: { value: 'http://x.example.com/cb' } })
-  fireEvent.click(within(form).getByRole('button', { name: 'Add app' }))
+  fireEvent.click(submitOf(form))
   const text = await within(form).findByText('redirect_uris: http needs allow_http_redirects')
   expect(text.closest('.field')!.querySelector('textarea')).toBe(within(form).getByLabelText('Redirect addresses'))
   expect(within(form).getByLabelText('Redirect addresses').getAttribute('aria-invalid')).toBe('true')
@@ -124,7 +126,7 @@ test('edits an app and sends every field in a PUT', async () => {
   const form = await openEdit()
   fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Wiki 2' } })
   fireEvent.click(within(form).getByRole('switch', { name: 'Skip the consent screen' }))
-  fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
+  fireEvent.click(submitOf(form))
   await waitFor(() => expect(sent('PUT /api/v1/admin/oidc/clients/c-wiki')).toHaveLength(1))
   expect(sent('PUT /api/v1/admin/oidc/clients/c-wiki')[0]!.body).toEqual({
     name: 'Wiki 2', redirect_uris: ['https://wiki.example.com/cb'], post_logout_redirect_uris: [], is_public: false, require_pkce: false,

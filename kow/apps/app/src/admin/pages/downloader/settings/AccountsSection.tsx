@@ -1,12 +1,12 @@
-import { useContext, useId, useState, type FormEvent } from 'react'
-import { AddIcon, ApiError, Pill, usePhoneLayout, useToast } from '@kow/shared'
+import { useId, useState, type FormEvent } from 'react'
+import { AddIcon, ApiError, DrawerCancel, Pill, usePhoneLayout, useToast } from '@kow/shared'
 import { useClients, useTestClient, type DownloadClientTestResult } from '../../../api/queries/downloadClients'
 import { downloaderInput, type DownloadClientAccount, type DownloadClientAccountInput, type Downloader, type UsenetAccountState } from '../../../api/queries/downloader'
 import { FormBack, FormGroup, FormNotice } from '../../../components/ModalForm'
 import { TestNotice, refusalFor, useClientWrites, type Refusal } from '../../../components/clientWrites'
 import { ACCOUNT_STATE, accountRoles, connectionsText, sameAccountElsewhere, sharedAccountHint, sharesText } from '../downloaderModel'
 import { AccountFields } from './AccountFields'
-import { InFooter, SectionContext, useReportDirty } from './SectionFooter'
+import { InFooter, useReportDirty } from './SectionFooter'
 import { ACCOUNT_FIELDS, accountFormOf, accountInput, accountProblems, nextPriority, withAccount, withoutAccount, type AccountForm } from './accountModel'
 import { useDraft } from './useDraft'
 
@@ -30,7 +30,6 @@ export function AccountsSection({ client, live, account, onEdit }: {
 const testInput = (client: Downloader, account: DownloadClientAccountInput) => ({ ...downloaderInput(client), id: client.id, accounts: [account] })
 
 function AccountList({ client, live, onEdit }: { client: Downloader; live: readonly UsenetAccountState[]; onEdit: (id: string | null) => void }) {
-  const { close } = useContext(SectionContext)
   const clients = useClients().data?.items ?? []
   return (
     <FormGroup title="Accounts" lead="The Usenet provider accounts this downloader uses. kownip asks the primary first, and a fallback only for what the accounts before it miss." columns={1}>
@@ -51,7 +50,7 @@ function AccountList({ client, live, onEdit }: { client: Downloader; live: reado
           <button type="button" className="dlr-set-add" onClick={() => onEdit('new')}><AddIcon />Add account</button>
         </li>
       </ul>
-      <InFooter><button type="button" className="btn" onClick={close}>Close</button></InFooter>
+      <InFooter><DrawerCancel>Close</DrawerCancel></InFooter>
     </FormGroup>
   )
 }

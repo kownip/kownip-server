@@ -1,8 +1,8 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Drawer } from '@kow/shared'
-import { PASSWORD_MIN, useUpdateUser, type User } from '../../api/queries/users'
+import { Drawer, DrawerCancel } from '@kow/shared'
+import { useUpdateUser, type User } from '../../api/queries/users'
 import { Field, FormNotice } from '../../components/ModalForm'
-import { PASSWORD_HINT, refusalFor, type Refusal } from '../usersModel'
+import { PASSWORD_HINT, newPasswordProblem, refusalFor, type Refusal } from '../usersModel'
 import '../../components/ListPage.css'
 import './UserPage.css'
 
@@ -20,7 +20,8 @@ export function ResetPasswordDialog({ user, onClose, onSaved }: {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (password.length < PASSWORD_MIN) return setRefusal({ field: 'password', text: PASSWORD_HINT })
+    const problem = newPasswordProblem(password)
+    if (problem) return setRefusal({ field: 'password', text: problem })
     setRefusal(undefined)
     update.mutate(
       { id: user.id, patch: { password } },
@@ -38,7 +39,7 @@ export function ResetPasswordDialog({ user, onClose, onSaved }: {
   const footer = (
     <>
       {formError && <FormNotice tone="negative">{formError}</FormNotice>}
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={update.isPending}>
         {update.isPending ? 'Saving…' : `${verb} password`}
       </button>
@@ -46,12 +47,12 @@ export function ResetPasswordDialog({ user, onClose, onSaved }: {
   )
 
   return (
-    <Drawer title={title} variant="modal" className="reset-password-modal" onClose={onClose} footer={footer}>
+    <Drawer title={title} variant="modal" className="reset-password-modal" onClose={onClose} unsaved={password !== '' && !update.isPending} footer={footer}>
       <form id={formId} className="mform" onSubmit={submit} aria-label={title}>
         <Field
           wide
           label="New password"
-          hint={`A new password signs this user out everywhere.${fieldError ? '' : ` ${PASSWORD_HINT}`}`}
+          hint={`A new password signs this user out everywhere. ${PASSWORD_HINT}`}
           error={fieldError}
         >
           <input

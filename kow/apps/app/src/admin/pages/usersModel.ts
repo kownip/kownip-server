@@ -1,6 +1,6 @@
 import { ApiError, describeError } from '@kow/shared'
 import type { Library } from '../api/queries/libraries'
-import { PASSWORD_HINT, type User } from '../api/queries/users'
+import { PASSWORD_HINT, PASSWORD_MAX_BYTES, PASSWORD_MIN, USERNAME_RULE, type User } from '../api/queries/users'
 
 /** What a person can see: everything, specific libraries, or (moss denies by default) nothing yet. */
 export type Access =
@@ -87,6 +87,21 @@ export function fieldOf(details: unknown): FieldName | undefined {
 export const USERNAME_HINT = '3 to 32 characters: a to z, 0 to 9, dot, underscore or dash.'
 export { PASSWORD_HINT }
 
+/** What is wrong with a typed username, or undefined. The rule itself is the field's hint, so these do not repeat it. */
+export function usernameProblem(username: string): string | undefined {
+  if (!username) return 'Type a username.'
+  if (USERNAME_RULE.test(username)) return undefined
+  if (/[^a-z0-9._-]/.test(username)) return 'This username has a character that is not allowed.'
+  return username.length < 3 ? 'This username is too short.' : 'This username is too long.'
+}
+
+/** What is wrong with a new password, or undefined, for a field that shows PASSWORD_HINT. */
+export function newPasswordProblem(password: string): string | undefined {
+  if (!password) return 'Type a password.'
+  if (password.length < PASSWORD_MIN) return 'This password is too short.'
+  return new TextEncoder().encode(password).length > PASSWORD_MAX_BYTES ? 'This password is too long.' : undefined
+}
+
 export interface Refusal { field?: FieldName; text: string }
 
 /** Branch on `error.code`, never on the message (API.md). Unknown codes still say what happened. */
@@ -97,9 +112,10 @@ export function refusalFor(error: unknown): Refusal {
       return { field: 'username', text: 'That username is taken.' }
     case 'invalid_user': {
       const field = fieldOf(error.details)
-      if (field === 'username') return { field, text: USERNAME_HINT }
+      // The field's hint says the rule: the refusal says only that the server did not accept it.
+      if (field === 'username') return { field, text: 'The server does not accept this username.' }
       if (field === 'display_name') return { field, text: 'Give a display name under 100 characters.' }
-      if (field === 'password') return { field, text: PASSWORD_HINT }
+      if (field === 'password') return { field, text: 'The server does not accept this password.' }
       return { text: 'The server refused those details.' }
     }
     case 'invalid_email':

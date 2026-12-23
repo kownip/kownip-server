@@ -1,5 +1,9 @@
 import { LeadPager } from '../components/Pagination'
-import { useMemo, useState } from 'react'
+import { PAGE_SIZES, PageSizeMenu } from '../components/PageSizeMenu'
+import { pagesFor } from '../components/pageCount'
+import { useLastPage, usePageParams } from '../hooks/usePageParams'
+import { useMemo } from 'react'
+import { useSearchParams } from 'react-router'
 import { useNavigate } from '../router'
 import { useCancelJob, useCancelJobs, useJobs, useRerunJob } from '../api/queries/jobs'
 import { useLibraries } from '../api/queries/libraries'
@@ -23,6 +27,7 @@ import { JOB_COLUMNS, JobsTable } from './JobsTable'
 import {
   FILTER_GROUPS,
   FILTER_LABEL,
+  jobFilterOf,
   matchesFilter,
   type JobFilter,
   type JobRow,
@@ -38,9 +43,6 @@ import './Jobs.css'
 const TABLE_STORE = localStorageTablePrefs(ADMIN_TABLES.jobs)
 const DEFAULT_HIDDEN = JOB_COLUMNS.filter((column) => column.defaultHidden).map((column) => column.id)
 
-/** Jobs on a page: history gets long, so a pager sits under the table. */
-const JOB_PAGE_SIZES = [10, 25, 50, 100, 'all'] as const
-type JobPageSize = (typeof JOB_PAGE_SIZES)[number]
 
 const jobWord = (n: number) => `${n} ${n === 1 ? 'job' : 'jobs'}`
 
@@ -53,20 +55,18 @@ export function Jobs() {
   const cancelMany = useCancelJobs()
   const rerun = useRerunJob()
   const tablePrefs = useTablePrefs(TABLE_STORE, DEFAULT_HIDDEN)
-  const [filter, setFilter] = useState<JobFilter>('all')
-  // Which page of jobs shows: the table owns the rows, the toolbar's arrows turn the page.
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState<JobPageSize>(10)
-  const [pages, setPages] = useState(1)
-  const here = Math.min(page, pages - 1)
-  const sizeItems: MenuEntry[] = JOB_PAGE_SIZES.map((size) => ({
-    label: size === 'all' ? 'Unlimited' : `${size} per page`,
-    checked: size === pageSize,
-    onSelect: () => {
-      setPageSize(size)
-      setPage(0)
-    },
-  }))
+  // The filter, the page and its size are in the address (`?show=failed&page=3&size=50`), so Back from a job, a reload
+  // and a shared link show the same rows.
+  const [params, setParams] = useSearchParams()
+  const filter = jobFilterOf(params.get('show'))
+  const { page, size: pageSize, setPage, setSize } = usePageParams(PAGE_SIZES)
+  const setFilter = (next: JobFilter) => setParams((now) => {
+    const to = new URLSearchParams(now)
+    to.delete('page')
+    if (next === 'all') to.delete('show')
+    else to.set('show', next)
+    return to
+  }, { replace: true })
 
   const rows: JobRow[] = useMemo(() => {
     const libraries = new Map((libsQ.data?.items ?? []).map((lib) => [lib.id, lib]))
@@ -74,6 +74,8 @@ export function Jobs() {
   }, [jobsQ.data, libsQ.data])
 
   const shown = rows.filter((r) => matchesFilter(r.job, filter))
+  const pages = pageSize === 'all' ? 1 : pagesFor(shown.length, pageSize)
+  useLastPage(page, jobsQ.data && pages, setPage)
   const select = useRowSelection(shown.map((r) => r.job.id))
   const runningSelected = shown.filter((r) => select.selection.has(r.job.id) && r.job.state === 'running')
   const runningNow = rows.filter((r) => r.job.state === 'running').length
@@ -97,10 +99,7 @@ export function Jobs() {
     for (const id of group) {
       filterItems.push({
         label: `${FILTER_LABEL[id]} (${count(id)})`,
-        onSelect: () => {
-          setFilter(id)
-          setPage(0)
-        },
+        onSelect: () => setFilter(id),
         checked: filter === id,
       })
     }
@@ -145,19 +144,10 @@ export function Jobs() {
       bulk={{ onCancel: cancelSelection }}
       pageSize={skeleton || pageSize === 'all' ? undefined : pageSize}
       pagerExtra={skeleton ? undefined : (
-        <Menu
-          label="Jobs per page"
-          triggerClassName="pager-size"
-          triggerTitle="Jobs per page"
-          selection="single"
-          items={sizeItems}
-        >
-          {pageSize === 'all' ? 'Unlimited' : `${pageSize} per page`}
-        </Menu>
+        <PageSizeMenu noun="Jobs" size={pageSize} sizes={PAGE_SIZES} onChange={setSize} />
       )}
-      page={page}
-      onPageChange={setPage}
-      onPagesChange={setPages}
+      page={page - 1}
+      onPageChange={(next) => setPage(next + 1)}
     />
   )
 
@@ -190,7 +180,7 @@ export function Jobs() {
         lead={
           <>
             <span className="count">{loading || failed ? '' : resultCount}</span>
-            {!loading && !failed && pages > 1 && <LeadPager page={here + 1} pages={pages} onPage={(next) => setPage(next - 1)} />}
+            {!loading && !failed && pages > 1 && <LeadPager page={Math.min(page, pages)} pages={pages} onPage={setPage} />}
             <span className="toolbar-note">Job history follows the server’s retention settings.</span>
           </>
         }

@@ -1389,6 +1389,7 @@ struct FailedStartJson {
     title: String,
     client_name: String,
     mode: String,
+    play_method: &'static str,
     started_at: Timestamp,
 }
 
@@ -1646,6 +1647,7 @@ async fn problems(State(h): State<Arc<Handler>>, request: Request) -> Result<Res
                 title: session_title(row, &movies, &episodes),
                 client_name: row.client_name.clone(),
                 mode: row.mode.clone(),
+                play_method: compute::method(row),
                 started_at: row.started_at,
             })
             .collect(),

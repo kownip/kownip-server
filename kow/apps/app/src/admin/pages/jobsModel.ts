@@ -102,6 +102,9 @@ export const FILTER_GROUPS: JobFilter[][] = [
   ['running', 'queued', 'paused', 'failed', 'succeeded', 'canceled'],
 ]
 
+/** `?show=` as a filter; a word that names none shows every job. */
+export const jobFilterOf = (value: string | null): JobFilter => FILTER_GROUPS.flat().find((id) => id === value) ?? 'all'
+
 export const matchesFilter = (job: Job, filter: JobFilter) =>
   filter === 'all' || job.kind === filter || jobStateKey(job.state) === filter
 

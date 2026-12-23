@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Drawer, useAcquisition, useToast } from '@kow/shared'
+import { Drawer, useAcquisition, useToast, DrawerCancel } from '@kow/shared'
 import { MAX_WIDGETS, type SavedWidget } from '../../../portalPrefs'
 import { ExportText, ImportText } from '../../components/FileText'
 import { SIZE_LABEL } from './catalog'
@@ -59,12 +59,13 @@ export function UseLayout({ columns, onUse, onClose }: { columns: number; onUse:
     <Drawer
       title="Use a shared layout"
       onClose={onClose}
+      unsaved={!none}
       variant="modal"
       className="rule-transfer"
       back={{ label: 'Back to the text', onBack: () => setReading(undefined) }}
       footer={
         <>
-          <button className="btn" type="button" onClick={onClose}>Cancel</button>
+          <DrawerCancel />
           {!none && <button className="btn primary" type="button" data-autofocus="" onClick={() => onUse(reading.widgets)}>Use this layout</button>}
         </>
       }

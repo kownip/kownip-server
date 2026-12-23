@@ -111,7 +111,7 @@ export function ActivityTab({ user }: UserTabProps) {
                 <Item
                   key={c.name}
                   name={c.name || CLIENT_UNKNOWN}
-                  desc={`${formatShare(c.direct_pct / 100)} direct play`}
+                  desc={`${formatShare(c.direct_pct / 100)} not transcoded`}
                   end={plural(c.sessions, 'session', 'sessions')}
                 />
               ))}

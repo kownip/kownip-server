@@ -68,7 +68,7 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
     ...(waiting
       ? []
       : [
-          { id: 'state', header: 'State', defaultWidth: 150, minWidth: 120, render: (r: TitleRequest) => <RequestStatePill r={r} />, sortValue: requestLabel },
+          { id: 'state', header: 'State', defaultWidth: 190, minWidth: 148, render: (r: TitleRequest) => <RequestStatePill r={r} />, cellTitle: requestLabel, sortValue: requestLabel },
           { id: 'episodes', header: 'Episodes', defaultWidth: 130, minWidth: 100, render: (r: TitleRequest) => episodesLine(r), sortValue: (r: TitleRequest) => r.episodes_total ?? -1 },
           { id: 'reason', header: 'Last result', render: (r: TitleRequest) => r.reason ?? '', defaultWidth: 280, minWidth: 140 },
         ] satisfies DataTableColumn<TitleRequest, RequestColumn>[]),

@@ -177,7 +177,8 @@ match `dialog[open]` as well as `[role="dialog"]`.
 change it, an image). The same heavy-glass panel floating `--stage-inset-x` / `--stage-inset-y` (10vw / 10vh) from the edges, so it is 80% of the
 window each way and the page still shows around it, like an image preview, with a short scale-in (a fade under reduced motion); under 520px it fills the
 screen. Escape, the close button and the backdrop close it; focus goes in and returns to the opener. `actions` puts
-controls (a switch, say) in the header's right end beside the close button. Used by the subtitle designer and the
+controls (a switch, say) in the header's right end beside the close button. `footer` pins buttons under the scrolling body, as
+`Drawer`'s does. Used by the Add library wizard, the subtitle designer and the
 keyboard shortcuts preview.
 
 **Sheen** — the shimmer on a glass edge says "you can interact with this" and the whole edge lighting says "you can click it"; a disabled control shows neither (MATERIALS.md, Sheen). `--sheen-rim` (white 34%) is the colour of the pointer-lit edge and `--sheen-radius` (200px; 480px and a gentler fade for large surfaces) is how far

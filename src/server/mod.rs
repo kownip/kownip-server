@@ -233,14 +233,15 @@ pub struct AcquisitionDeps {
 /// `X-Request-Id`, which is logged as `client_request_id` and nothing else.
 pub trait RequestLog: Send + Sync {
     /// One `/api/` request, after the response.
-    /// `code` is the error code the response sent, if any.
+    /// `code` is the error code the response sent, if any ([`failed`] says
+    /// whether the request failed).
     fn api_request(
         &self,
         ids: &RequestId,
         method: &str,
         path: &str,
         status: u16,
-        code: Option<&str>,
+        code: Option<api::ErrorCode>,
         duration_ms: i64,
     );
     /// A handler that panicked, answered with the JSON 500.
@@ -264,6 +265,12 @@ pub trait RequestLog: Send + Sync {
     }
 }
 
+/// Whether an answer is a failed request. A 404 whose code is a normal answer
+/// ([`api::ErrorCode::is_normal`]: a preference that was never set) is not.
+fn failed(status: u16, code: Option<api::ErrorCode>) -> bool {
+    status >= 400 && !code.is_some_and(api::ErrorCode::is_normal)
+}
+
 /// Writes the request log through `tracing`.
 pub struct TracingRequestLog;
 
@@ -274,14 +281,16 @@ impl RequestLog for TracingRequestLog {
         method: &str,
         path: &str,
         status: u16,
-        code: Option<&str>,
+        code: Option<api::ErrorCode>,
         duration_ms: i64,
     ) {
         // Failed and slow requests are warnings, so the `info` and `warn`
         // levels store them. A normal request is a debug line: at `info` the
         // log holds what happened, not every request. Every request line
         // keeps the normal priority.
-        if status >= 400 || duration_ms >= moss_platform::logs::SLOW_REQUEST_MS {
+        let warn = failed(status, code);
+        let code = code.map(api::ErrorCode::as_str);
+        if warn || duration_ms >= moss_platform::logs::SLOW_REQUEST_MS {
             tracing::warn!(
                 request_id = %ids.id,
                 client_request_id = ids.client.as_deref(),
@@ -848,8 +857,10 @@ async fn access_log(
         .extensions()
         .get::<api::InternalCause>()
         .map(|cause| cause.to_string());
-    let quiet =
-        cause.is_none() && status < 400 && duration_ms < moss_platform::logs::SLOW_REQUEST_MS;
+    let code = response.extensions().get::<api::ErrorCode>().copied();
+    let quiet = cause.is_none()
+        && !failed(status, code)
+        && duration_ms < moss_platform::logs::SLOW_REQUEST_MS;
     if quiet && !every {
         return response;
     }
@@ -857,10 +868,6 @@ async fn access_log(
     if let Some(cause) = cause {
         log.internal_error(&ids, method.as_str(), uri.path(), &cause);
     }
-    let code = response
-        .extensions()
-        .get::<api::ErrorCode>()
-        .map(|code| code.as_str());
     log.api_request(&ids, method.as_str(), uri.path(), status, code, duration_ms);
     response
 }
@@ -1349,7 +1356,7 @@ pub(crate) fn api_request_attrs(
     method: &str,
     path: &str,
     status: u16,
-    code: Option<&str>,
+    code: Option<api::ErrorCode>,
     duration_ms: i64,
 ) -> Vec<(&'static str, String)> {
     let mut attrs = id_attrs(ids);

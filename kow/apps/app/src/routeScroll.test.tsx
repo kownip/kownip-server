@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { RouteScroll } from './routeScroll'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function App() {
   const location = useLocation()
@@ -14,6 +14,7 @@ function App() {
       <button onClick={() => void navigate('/calendar')}>Calendar</button>
       <button onClick={() => void navigate(-1)}>Back</button>
       <button onClick={() => void navigate('?tab=2')}>Tab</button>
+      <button onClick={() => void navigate('?filter=1', { replace: true })}>Filter</button>
       <Routes><Route path="*" element={<p>{location.pathname}</p>} /></Routes>
     </>
   )
@@ -40,4 +41,21 @@ test('a new page starts at its top, Back returns to the old position, and a new 
   fireEvent.click(screen.getByText('Back'))
   await screen.findByText('/')
   expect(y).toBe(640)
+})
+
+test('Back to a page whose query was replaced after the last scroll returns to where it was', async () => {
+  let y = 0
+  vi.stubGlobal('scrollTo', (_x: number, to: number) => { y = to })
+  location.hash = '#/'
+  render(<HashRouter useTransitions={false}><App /></HashRouter>)
+  vi.stubGlobal('scrollY', 480)
+  fireEvent.scroll(document)
+  fireEvent.click(screen.getByText('Filter'))
+  await waitFor(() => expect(location.hash).toBe('#/?filter=1'))
+  fireEvent.click(screen.getByText('Calendar'))
+  await screen.findByText('/calendar')
+  expect(y).toBe(0)
+  fireEvent.click(screen.getByText('Back'))
+  await screen.findByText('/')
+  expect(y).toBe(480)
 })

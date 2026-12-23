@@ -483,7 +483,7 @@ test('the problems tab shows issues and failed starts, and links the recent issu
     series: [{ start: '2026-12-12T00:00:00Z', reported: 1, failed_starts: 2 }, { start: '2026-12-13T00:00:00Z', reported: 2, failed_starts: 2 }],
     codes: [{ name: 'playback_failed', count: 3 }],
     recent: [{ id: 'i1', code: 'playback_failed', title: 'The video stopped', reporter: 'Ada', status: 'open', created_at: '2026-12-13T20:00:00Z' }],
-    failed_starts: [{ user: 'Bob', title: 'Severance S1E2', client_name: 'Safari', mode: 'transcode', started_at: '2026-12-13T21:00:00Z' }],
+    failed_starts: [{ user: 'Bob', title: 'Severance S1E2', client_name: 'Safari', mode: 'transcode', play_method: 'transcode', started_at: '2026-12-13T21:00:00Z' }],
     end_reasons: [{ name: 'idle', count: 9 }, { name: 'stopped', count: 4 }, { name: 'replaced', count: 1 }],
     transcode_reasons: [{ name: 'audio_codec', count: 3 }],
     refusals: {
@@ -639,8 +639,8 @@ test('the people tab asks moss to sort and page', async () => {
   expect(asked.at(-1)!.searchParams.get('offset')).toBe('0')
   await waitFor(() => expect(personNames()[0]).toContain('Person 01'))
   expect(screen.getByRole('columnheader', { name: /Person/ })).toHaveAttribute('aria-sort', 'ascending')
-  // Direct play and Finished have no sort: moss has no such order
-  expect(screen.queryByRole('button', { name: 'Direct play' })).not.toBeInTheDocument()
+  // Not transcoded and Finished have no sort: moss has no such order
+  expect(screen.queryByRole('button', { name: 'Not transcoded' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Finished' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Plays' }))
   await waitFor(() => expect(asked.at(-1)!.searchParams.get('sort')).toBe('plays'))
@@ -707,10 +707,10 @@ test('peak streams switch between lines, stacked columns and one total line', as
   let table = within(card).getByRole('region', { name: 'Most streams and transcodes open at once per day, whole server, as a table' })
   expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Day', 'Streams', 'Transcodes'])
   expect(within(table).getAllByRole('cell').map((c) => c.textContent)).toEqual(['5', '2'])
-  // Stacked: direct play is streams minus transcodes
+  // Stacked: not transcoded is streams minus transcodes
   fireEvent.click(screen.getByRole('radio', { name: 'Stacked' }))
-  table = within(card).getByRole('region', { name: 'Most streams open at once per day, direct play and transcode, whole server, as a table' })
-  expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Day', 'Direct play', 'Transcodes', 'Total'])
+  table = within(card).getByRole('region', { name: 'Most streams open at once per day, not transcoded and transcoded, whole server, as a table' })
+  expect(within(table).getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Day', 'Not transcoded', 'Transcodes', 'Total'])
   expect(within(table).getAllByRole('cell').map((c) => c.textContent)).toEqual(['3', '2', '5'])
   // Total: one line
   fireEvent.click(screen.getByRole('radio', { name: 'Total' }))
@@ -724,7 +724,7 @@ const ago = (s: number) => new Date(NOW - s * 1000).toISOString()
 
 const session = (id: string, over: Partial<S['StreamSession']>): S['StreamSession'] => ({
   id, user: { id: 'u1', name: 'Ada' }, item: { id: 'm1', kind: 'movie', title: 'Heat', year: 1995 }, started_at: ago(3600), last_seen_at: ago(2),
-  idle: false, mode: 'remux', client: { name: 'Living room TV' }, bitrate_bps: 8_000_000, ...over,
+  idle: false, mode: 'remux', play_method: 'direct_stream', client: { name: 'Living room TV' }, bitrate_bps: 8_000_000, ...over,
 })
 
 const streams = (): S['Streams'] => ({
@@ -734,7 +734,7 @@ const streams = (): S['Streams'] => ({
     session('s1', {}),
     session('s2', {
       user: { id: 'u2', name: 'Bob' }, item: { id: 'e1', kind: 'episode', title: 'Hello, Ms. Cobel', series_title: 'Severance', season: 1, episode: 2 },
-      mode: 'transcode', transcode_reason: 'codec_unsupported', client: { name: 'Safari' }, bitrate_bps: 4_000_000, started_at: ago(600),
+      mode: 'transcode', play_method: 'transcode', transcode_reason: 'codec_unsupported', client: { name: 'Safari' }, bitrate_bps: 4_000_000, started_at: ago(600),
       protocol: 'hls', packager: 'mpegts', duration_ms: 3_000_000, position_ms: 600_000,
       video: { codec: 'hevc', width: 3840, height: 2160 }, audio: { codec: 'eac3', channels: 6, language: 'eng' }, output: { video_codec: 'h264', max_height: 1080, bitrate_bps: 6_000_000 },
     }),
@@ -793,7 +793,7 @@ test('the Live tab shows the summary and a row per open session', async () => {
   const table = await screen.findByRole('table', { name: 'Open sessions' })
   expect(within(tile('Send speed')).getByText('12 Mb/s')).toBeInTheDocument()
   expect(within(tile('Streams')).getByText('3')).toBeInTheDocument()
-  expect(within(tile('Direct play')).getByText('2')).toBeInTheDocument()
+  expect(within(tile('Not transcoding')).getByText('2')).toBeInTheDocument()
   expect(within(tile('Transcoding')).getByText('1')).toBeInTheDocument()
   expect(within(tile('Idle')).getByText('1')).toBeInTheDocument()
   expect(within(table).getAllByRole('columnheader').map((h) => h.textContent?.replace(/[↑↓]/g, ''))).toEqual(
@@ -821,6 +821,18 @@ test('the Live tab shows the summary and a row per open session', async () => {
   // the 24 hour history from the metrics
   expect(await screen.findByRole('figure', { name: 'Media send speed over the last 24 hours' })).toBeInTheDocument()
   expect(screen.getByRole('figure', { name: 'Open streams and transcodes over the last 24 hours' })).toBeInTheDocument()
+})
+
+test('a session with only its audio converted has the name the play history gives it', async () => {
+  liveStub({ active: 1, transcodes: 0, items: [session('s1', { mode: 'transcode', play_method: 'direct_stream', transcode_reason: 'codec_unsupported' })] })
+  renderAt('/insights')
+  const table = await screen.findByRole('table', { name: 'Open sessions' })
+  expect(within(table).getByText('Direct stream')).toBeInTheDocument()
+  expect(within(table).getByText('Codec not supported')).toBeInTheDocument()
+  expect(within(table).queryByText('Transcode')).not.toBeInTheDocument()
+  fireEvent.click(within(table).getByText('Heat (1995)'))
+  expect(await screen.findByText('The video is copied into a new container. The audio is converted.')).toBeInTheDocument()
+  expect(screen.getByText('Why the audio is converted')).toBeInTheDocument()
 })
 
 test('the Live tab searches by user, title or client', async () => {

@@ -3,7 +3,7 @@
 import { useId, useMemo, useState } from 'react'
 import {
   ApiError, ConfirmDialog, Drawer, EmptyState, ErrorPanel, Menu, SettingsSection, useNow, usePhoneLayout, useToast, AddIcon, DotsIcon, RefreshIcon,
-  describeError, type MenuEntry,
+  describeError, type MenuEntry, DrawerCancel
 } from '@kow/shared'
 import { useAccessKeys, useCreateAccessKey, useRevokeAccessKey, type AccessKey, type AccessKeyCreated } from '../api/queries/otherApps'
 import { useUserList } from '../api/queries/users'
@@ -59,7 +59,7 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: (ke
   const footer = (
     <>
       {refusal && !refusal.field && <FormNotice tone="negative">{refusal.text}</FormNotice>}
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={create.isPending}>{create.isPending ? 'Making…' : 'Make key'}</button>
     </>
   )
@@ -69,6 +69,7 @@ function CreateKey({ onClose, onCreated }: { onClose: () => void; onCreated: (ke
       title="New access key"
       description="The app sees the libraries this user may see."
       onClose={onClose}
+      unsaved={(name !== '' || userId !== '') && !create.isPending}
       variant={phone ? 'bottom' : 'modal'}
       className="key-form-modal"
       footer={footer}

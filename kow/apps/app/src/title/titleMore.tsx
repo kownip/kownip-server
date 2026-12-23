@@ -1,9 +1,10 @@
 // A title's More menu (⋯): the admin title actions at the top, the general items below, and the dialogs they open.
 // The title page and the library's poster cards show the same menu, so both build it here.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   CalendarIcon, DownloadIcon, InfoIcon, UserIcon, WarningIcon,
   useErrorToast, type components, type MenuEntry,
+  useLayerEntry,
 } from '@kow/shared'
 import type { LoadedTitle } from '../queries/titleCalls'
 import { downloadFile } from './playback'
@@ -36,11 +37,12 @@ export function useDownload() {
 }
 
 export function FileInfoDialog({ file, pending, label, what, onClose }: { file?: VideoFile; pending: boolean; label: string; what: string; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal() }, [])
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
+  useEffect(() => { if (dialog && !dialog.open) dialog.showModal() }, [dialog])
+  useLayerEntry(dialog, onClose)
   const rows = file ? fileRows(file) : []
   return (
-    <dialog ref={ref} className="td-info" data-material="sheet" onClose={onClose}>
+    <dialog ref={setDialog} className="td-info" data-material="sheet" onClose={onClose}>
       <h3>File info</h3>
       <p className="td-info-sub">{label}</p>
       {pending ? <p>Loading…</p> : !file ? <p>No file is attached to this {what}.</p> : (

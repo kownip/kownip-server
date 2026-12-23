@@ -28,6 +28,11 @@ html:has(.dk-rail-foot, .wpp-foot):not(:has(.pl[data-mode="mini"])) .icon-btn.bu
 /* Over the player it would cover the video's own controls. */
 html:has(.pl[data-mode="full"]) .bug-btn { display: none; }
 
+/* On an upright tablet the Shell's side rail is a floating bar at the bottom, 12px from the edge and 68px high (Shell.css). */
+@media (760px < width <= 860px) {
+  html[data-shell] .bug-btn { --bug-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+}
+
 @media (max-width: 760px) {
   .bug-btn { --bug-right: var(--gap); --bug-bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px)); }
   .kb-help ~ .bug-btn { --bug-right: calc(var(--gap) + 52px); }

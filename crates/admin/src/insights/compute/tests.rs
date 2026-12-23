@@ -68,6 +68,16 @@ fn a_play_counts_in_the_library_and_method_of_its_sessions() {
 }
 
 #[test]
+fn a_play_with_copied_video_is_direct() {
+    let mut audio_only = row("a", "u", "m1", 0, 10 * MIN, false);
+    audio_only.mode = MODE_TRANSCODE.to_string();
+    audio_only.play_method = METHOD_DIRECT_STREAM.to_string();
+    let all = plays(&[audio_only], &filter(0, DAY));
+    assert!(all[0].direct);
+    assert_eq!(all[0].method, METHOD_DIRECT_STREAM);
+}
+
+#[test]
 fn every_play_lands_in_one_bucket() {
     let rows: Vec<Row> = (0..48)
         .map(|h| {

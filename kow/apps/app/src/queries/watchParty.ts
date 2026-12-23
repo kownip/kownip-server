@@ -11,7 +11,7 @@ export type WatchPartyItemRef = components['schemas']['WatchPartyItemRef']
 
 export const listWatchPartyRooms = () => api.get('/api/v1/watch-party/rooms').then((r) => r.items)
 
-/** The caller's room, or null when they are in none (moss answers 404 `not_found`). */
+/** The caller's room, or null when they are in none (moss answers 404 `not_in_room`). */
 export const currentWatchPartyRoom = () => api.get('/api/v1/watch-party/rooms/current').catch(on404(null))
 
 /** The code is read without regard to case, dashes or spaces: send what was typed, trimmed. */
