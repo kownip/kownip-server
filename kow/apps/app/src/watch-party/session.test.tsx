@@ -89,6 +89,21 @@ test('a room that closes says its farewell once and ends the session', async () 
   vi.unstubAllGlobals()
 })
 
+test('a room the person left before is not entered again when the next room lets go of them', async () => {
+  member({ id: 'r1' }) // moss answered this before it had the leave of r1
+  const room = (value: WatchParty) => <WatchPartyContext.Provider value={value}>{tree()}</WatchPartyContext.Provider>
+  const view = render(room(makeWatchParty()))
+  await waitFor(() => expect(session.entered).toEqual({ id: 'r1', auto: true }))
+  act(() => session.exit())
+  act(() => session.enter({ id: 'r2' }))
+  view.rerender(room(makeWatchParty({ closed: { kind: 'removed', reason: 'no_access' } })))
+  expect(session.entered).toBeNull()
+  expect(session.farewell).toMatch(/a title that you have no access to/)
+  act(() => session.enter({ id: 'r1' })) // the person's own choice still counts
+  expect(session.entered).toEqual({ id: 'r1' })
+  vi.unstubAllGlobals()
+})
+
 test('two open pages of one browser have two ids in the room', () => {
   render(tree())
   const first = provider.deviceId
