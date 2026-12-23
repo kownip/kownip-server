@@ -8115,7 +8115,8 @@ paths:
         then sort each group by popularity.
 
         The same query (per provider, kind and year) is answered from memory
-        for 10 minutes. Users who are not administrators need online search
+        for 10 minutes, as long as every title in the answer is still stored.
+        Users who are not administrators need online search
         allowed (`admin.settings.search.online_for_users`, on by default) and
         are limited to `admin.settings.search.online_per_minute` provider
         requests a minute; answers from memory do not count.

@@ -774,6 +774,49 @@ async fn online_search_retries_a_query_that_finds_nothing() {
     assert_eq!(fake.calls(), 3, "no retry after a hit");
 }
 
+/// A cached answer is used only while every title in it has its row. Without
+/// one the provider is asked again, once, and that takes the user's quota; a
+/// repeat of the search takes none.
+#[tokio::test]
+async fn a_cached_answer_whose_title_is_gone_asks_the_provider_again() {
+    let policy = Arc::new(Mutex::new(OnlinePolicy {
+        users_allowed: true,
+        per_minute: 2,
+    }));
+    let (h, fake) = slime_env(Arc::new(Grants::default()), policy).await;
+    let search = || async {
+        let reply = h
+            .do_request(Method::GET, &online_url(SLIME), Some(("bob", false)))
+            .await;
+        (reply.status, reply.json())
+    };
+    let gone = |id: String| async {
+        let deleted = h.env.store.delete_title_metadata(&[id]).await;
+        assert_eq!(deleted.expect("delete").deleted, 1);
+    };
+    let id_of = |body: &serde_json::Value| s(body["items"][0]["id"].as_str().expect("id"));
+
+    let (_, first) = search().await;
+    let (_, repeat) = search().await;
+    assert_eq!(repeat["items"], first["items"]);
+    assert_eq!(repeat["providers"][0]["cached"], true, "{repeat}");
+    assert_eq!(fake.calls(), 1);
+
+    gone(id_of(&first)).await;
+    let (status, again) = search().await;
+    assert_eq!(status, 200, "{again}");
+    assert_eq!(again["items"][0]["title"], SLIME, "{again}");
+    assert_eq!(again["providers"][0]["cached"], false, "{again}");
+    assert_eq!(fake.calls(), 2);
+    let (status, _) = search().await;
+    assert_eq!((status, fake.calls()), (200, 2), "a repeat is free");
+
+    // Both requests of the minute are used, so no provider call goes out.
+    gone(id_of(&again)).await;
+    let (status, _) = search().await;
+    assert_eq!((status, fake.calls()), (429, 2));
+}
+
 // --- the title sweep ---------------------------------------------------------
 
 /// Provider data older than the max age is fetched again when a library holds

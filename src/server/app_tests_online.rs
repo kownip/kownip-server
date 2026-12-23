@@ -1,20 +1,27 @@
 //! `TestOnlineSearchPolicy` from `internal/server/search_test.go`: the admin
 //! config route changes the running online-search policy.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
 use http::Method;
 use serde_json::{json, Value};
 
 use super::app_tests::{new_env_with, num_at, str_at};
 
-/// A TMDB stand-in answering mixed searches with a series followed by a film.
-async fn tmdb_stub() -> String {
+/// A TMDB stand-in answering mixed searches with a series followed by a film,
+/// and how many searches it answered.
+pub(crate) async fn tmdb_stub() -> (String, Arc<AtomicUsize>) {
     use axum::routing::get;
     use axum::Json;
 
+    let searches = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&searches);
     let app = axum::Router::new()
         .route(
             "/search/multi",
-            get(|| async {
+            get(move || async move {
+                count.fetch_add(1, Ordering::Relaxed);
                 Json(json!({"results": [
                     {"media_type": "tv", "id": 2, "name": "A Show", "first_air_date": "2020-01-01", "popularity": 1.0},
                     {"media_type": "movie", "id": 1, "title": "A Film", "release_date": "2020-01-01", "popularity": 2.0}
@@ -31,13 +38,13 @@ async fn tmdb_stub() -> String {
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
-    format!("http://{addr}")
+    (format!("http://{addr}"), searches)
 }
 
 /// `TestOnlineSearchPolicy`.
 #[tokio::test]
 async fn online_search_policy() {
-    let base = tmdb_stub().await;
+    let (base, _) = tmdb_stub().await;
     let mut env = new_env_with(|cfg| {
         cfg.tmdb_api_key = moss_platform::secrets::Secret::new("stub-key");
         cfg.tmdb_base_url = base;

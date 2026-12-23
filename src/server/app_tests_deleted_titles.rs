@@ -227,6 +227,73 @@ async fn a_film_deleted_with_its_files_can_be_found_and_requested_again() {
     assert_ne!(again, movie);
 }
 
+/// A film that came from a scan and was never requested loses its guide row
+/// when it is deleted. The search that found it online before finds it again,
+/// with one more question to the provider, and a request for it is taken.
+#[tokio::test]
+async fn a_scanned_film_deleted_from_the_library_is_found_online_again() {
+    let (base, searches) = super::app_tests_online::tmdb_stub().await;
+    let env = super::app_tests::new_env_with(|cfg| {
+        cfg.tmdb_api_key = moss_platform::secrets::Secret::new("stub-key");
+        cfg.tmdb_base_url = base;
+    })
+    .await;
+    let films = env.deletable_library("movies").await;
+    film_title(&env, "603").await; // for the quality profile
+    let film = || async {
+        let (status, body, _) = env
+            .call(Method::GET, "/api/v1/search/online?q=film", None)
+            .await;
+        assert_eq!(status, 200, "{body}");
+        let hit = body["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .find(|hit| hit["title"] == "A Film")
+            .unwrap_or_else(|| panic!("A Film is missing: {body}"))
+            .clone();
+        (hit, searches.load(std::sync::atomic::Ordering::Relaxed))
+    };
+    let (hit, asked) = film().await;
+    assert_eq!(asked, 1);
+    let movie = fixtures::movie(&env.app.store, &films, "A Film", 2020).await;
+    env.app
+        .store
+        .link_metadata("movie", &movie.id, str_at(&hit, &["id"]), &[])
+        .await
+        .expect("link");
+    env.app
+        .store
+        .set_match_status(&movie.id, moss_catalog::MATCH_MANUAL)
+        .await
+        .expect("match status");
+    env.file_on_disk(&films, "movie", &movie.id, "A Film (2020)/A Film.mkv")
+        .await;
+    let (hit, asked) = film().await;
+    assert_eq!((str_at(&hit, &["id"]), asked), (movie.id.as_str(), 1));
+
+    let (status, body, _) = env
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/admin/movies/{}?delete_files=true", movie.id),
+            None,
+        )
+        .await;
+    assert_eq!(status, 204, "{body}");
+
+    let (hit, asked) = film().await;
+    assert_eq!((&hit["discovery"], asked), (&json!(true), 2), "{hit}");
+    assert_eq!(film().await, (hit.clone(), 2), "a repeat asks nobody");
+    let (status, body, _) = env
+        .call(
+            Method::POST,
+            "/api/v1/requests",
+            Some(json!({ "metadata_id": hit["id"], "library_id": films.id, "search": false })),
+        )
+        .await;
+    assert_eq!(status, 201, "{body}");
+}
+
 #[tokio::test]
 async fn the_file_delete_route_names_the_deleted_episodes() {
     let env = new_env().await;
