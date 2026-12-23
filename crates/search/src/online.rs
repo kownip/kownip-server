@@ -17,6 +17,7 @@ use thiserror::Error as ThisError;
 
 use super::details::{Cache, DetailsProvider};
 use super::http::{to_hit_json, HitJson};
+use super::normalize::trailing_year;
 use super::{fold, Handler, Index, KIND_MOVIE, KIND_SERIES, MAX_QUERY_LEN};
 use moss_catalog::{Store, TitleMetadata};
 use moss_platform::api::{self, Failure, Query as QueryString};
@@ -185,7 +186,7 @@ pub struct OnlineAnswer {
     /// Why the search failed, if it did.
     pub error: Option<OnlineError>,
     /// The query that found the results when the one asked for found nothing
-    /// and a shorter one was tried (see [`retry_queries`]).
+    /// and they do not match all of it (see [`retries`]).
     pub retried_query: Option<String>,
 }
 
@@ -208,7 +209,7 @@ const SENT_MAX_USERS: usize = 10_000;
 /// The status error of a provider that has no credentials.
 const NOT_CONFIGURED: &str = "not configured";
 
-/// The most shorter queries one online search tries after it found nothing.
+/// The most other queries one online search tries after it found nothing.
 /// Each goes to every provider and kind, and counts against the per-user limit.
 pub const MAX_RETRIES: usize = 4;
 
@@ -253,6 +254,45 @@ pub fn retry_queries(query: &str) -> Vec<String> {
             push(rest);
         }
     }
+    out
+}
+
+/// Another way to ask for a query that found nothing.
+struct Retry {
+    query: String,
+    year: i64,
+    /// It asks for all that the person typed, so its results need no remark.
+    as_asked: bool,
+}
+
+/// What to try, in order, when `query` with the year filter `year` (0 none)
+/// found nothing. A query that ends with a year is a title and its year: first
+/// the title of that year, then the title of any year. A `year` filter wins over
+/// the year in the text. Then the [`retry_queries`] of the title.
+fn retries(query: &str, year: i64, now: Timestamp) -> Vec<Retry> {
+    let mut out = Vec::new();
+    let mut title = query;
+    if let Some((words, typed)) = trailing_year(query, now) {
+        title = words;
+        let filter = if year == 0 { typed } else { year };
+        out.push(Retry {
+            query: title.to_string(),
+            year: filter,
+            as_asked: filter == typed,
+        });
+        if year == 0 {
+            out.push(Retry {
+                query: title.to_string(),
+                year: 0,
+                as_asked: false,
+            });
+        }
+    }
+    out.extend(retry_queries(title).into_iter().map(|query| Retry {
+        query,
+        year,
+        as_asked: false,
+    }));
     out
 }
 
@@ -342,11 +382,11 @@ impl Online {
     }
 
     /// Asks the providers (or the cache) and stores the results. When every
-    /// provider answered and none found anything, shorter queries from
-    /// [`retry_queries`] are tried in turn, at most [`MAX_RETRIES`] of them; the
-    /// first that finds something is the answer, with `retried_query` set. Each
-    /// retry counts against the per-user limit like any other search, and a
-    /// retry that fails ends the retries with the first, empty, answer.
+    /// provider answered and none found anything, the queries of [`retries`] are
+    /// tried in turn, at most [`MAX_RETRIES`] of them; the first that finds
+    /// something is the answer. Each retry counts against the per-user limit
+    /// like any other search, and a retry that fails ends the retries with the
+    /// first, empty, answer.
     pub async fn search(
         &self,
         user: &identity::User,
@@ -362,13 +402,18 @@ impl Online {
         if answer.error.is_some() || !answer.ids.is_empty() || !every_provider_answered {
             return answer;
         }
-        for candidate in retry_queries(query).into_iter().take(MAX_RETRIES) {
-            let mut retried = self.search_once(user, &candidate, kinds, year).await;
+        for retry in retries(query, year, (self.now)())
+            .into_iter()
+            .take(MAX_RETRIES)
+        {
+            let mut retried = self
+                .search_once(user, &retry.query, kinds, retry.year)
+                .await;
             if retried.error.is_some() {
                 break;
             }
             if !retried.ids.is_empty() {
-                retried.retried_query = Some(candidate);
+                retried.retried_query = (!retry.as_asked).then_some(retry.query);
                 return retried;
             }
         }
@@ -763,7 +808,7 @@ impl Index {
 struct OnlineResponse {
     items: Vec<HitJson>,
     providers: Vec<ProviderStatus>,
-    /// The query that found `items` when the one asked for found nothing.
+    /// The query that found `items` when nothing matched the one asked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     retried_query: Option<String>,
 }

@@ -450,6 +450,9 @@ struct FakeProvider {
     /// When set, the provider answers only a query whose every word is in it,
     /// as TMDB does.
     vocabulary: Mutex<Option<Vec<String>>>,
+    /// Answers only the results whose title has every word of the query and
+    /// whose year is the one asked for, as TMDB does.
+    match_titles: bool,
     /// Every query asked, in order.
     queries: Mutex<Vec<String>>,
 }
@@ -462,6 +465,7 @@ impl FakeProvider {
             error: Mutex::new(None),
             not_serving: Mutex::new(None),
             vocabulary: Mutex::new(None),
+            match_titles: false,
             queries: Mutex::new(Vec::new()),
             results: results
                 .iter()
@@ -506,7 +510,7 @@ impl OnlineProvider for FakeProvider {
         &self,
         kind: &str,
         query: &str,
-        _year: i64,
+        year: i64,
     ) -> StdResult<Vec<OnlineResult>, ProviderError> {
         *self.calls.lock().expect("calls") += 1;
         self.queries
@@ -521,7 +525,16 @@ impl OnlineProvider for FakeProvider {
                 return Ok(Vec::new());
             }
         }
-        Ok(self.results.get(kind).cloned().unwrap_or_default())
+        let mut results = self.results.get(kind).cloned().unwrap_or_default();
+        if self.match_titles {
+            let query = fold(query);
+            results.retain(|r| {
+                let title = fold(&r.title);
+                let words: Vec<&str> = title.split(' ').collect();
+                query.split(' ').all(|w| words.contains(&w)) && (year == 0 || r.year == year)
+            });
+        }
+        Ok(results)
     }
 }
 
@@ -772,6 +785,175 @@ async fn online_search_retries_a_query_that_finds_nothing() {
     assert_eq!(body["items"][0]["title"], SLIME, "{body}");
     assert!(body.get("retried_query").is_none(), "{body}");
     assert_eq!(fake.calls(), 3, "no retry after a hit");
+}
+
+fn film(id: &str, title: &str, year: i64) -> OnlineResult {
+    online_result(id, title, year, 1.0)
+}
+
+/// Films whose title or neighbours hold a number, behind a provider that
+/// answers like TMDB: every word must be in the title, and a year filters.
+async fn films_env(policy: OnlinePolicy) -> (HttpEnv, Arc<FakeProvider>) {
+    let mut h = new_http_env(Arc::new(Grants::default())).await;
+    let mut fake = FakeProvider::new(&[(
+        KIND_MOVIE,
+        vec![
+            film("771", "Home Alone", 1990),
+            film("772", "Home Alone 2: Lost in New York", 1992),
+            film("9001", "Home Movies 1990", 1991),
+            film("662", "La Jetée", 1962),
+            film("335984", "Blade Runner 2049", 2017),
+            film("14161", "2012", 2009),
+            film("530915", "1917", 2019),
+            film("464052", "Wonder Woman 1984", 2020),
+        ],
+    )]);
+    fake.match_titles = true;
+    let fake = Arc::new(fake);
+    h.rebuild(Some(Arc::new(Online::new(
+        Arc::clone(&h.env.index),
+        Arc::clone(&h.env.store) as Arc<dyn OnlineStore>,
+        vec![Arc::clone(&fake) as Arc<dyn OnlineProvider>],
+        Some(Box::new(move || policy.clone())),
+    ))));
+    (h, fake)
+}
+
+/// The titles found for the film search `q` (with `&year=` when wanted), and
+/// `retried_query`.
+async fn films_found(h: &HttpEnv, q: &str) -> (Vec<String>, Option<String>) {
+    let target = format!(
+        "/api/v1/search/online?kind=movie&q={}",
+        q.replace(' ', "%20").replace('é', "%C3%A9")
+    );
+    let reply = h
+        .do_request(Method::GET, &target, Some(("admin", true)))
+        .await;
+    assert_eq!(reply.status, 200, "{q}: {}", reply.text());
+    let body = reply.json();
+    let items = body["items"].as_array().expect("items");
+    (
+        items
+            .iter()
+            .map(|item| s(item["title"].as_str().expect("title")))
+            .collect(),
+        body["retried_query"].as_str().map(s),
+    )
+}
+
+/// The query as typed goes first, so a number in a title stays a word of it.
+/// Only when that finds nothing is a year at the end read as the year.
+#[tokio::test]
+async fn online_search_reads_a_year_after_a_title() {
+    let (h, _) = films_env(OnlinePolicy {
+        users_allowed: true,
+        per_minute: 0,
+    })
+    .await;
+    for (q, want, retried) in [
+        ("home alone 1990", "Home Alone", None),
+        ("home alone (1990)", "Home Alone", None),
+        ("home alone 1992", "Home Alone 2: Lost in New York", None),
+        ("la jetée 1962", "La Jetée", None),
+        ("blade runner 2049", "Blade Runner 2049", None),
+        ("blade runner 2049 2017", "Blade Runner 2049", None),
+        ("2012", "2012", None),
+        ("1917", "1917", None),
+        ("1917 2019", "1917", None),
+        ("wonder woman 1984", "Wonder Woman 1984", None),
+        // The wrong year: the title of any year, and the page says so.
+        ("la jetée 1963", "La Jetée", Some("la jetée")),
+        // A wrong word too.
+        (
+            "blade runners 2049 2017",
+            "Blade Runner 2049",
+            Some("blade 2049"),
+        ),
+        // The year filter wins over the year in the text.
+        (
+            "home alone 1990&year=1992",
+            "Home Alone 2: Lost in New York",
+            Some("home alone"),
+        ),
+        ("home alone 1990&year=1990", "Home Alone", None),
+    ] {
+        let (found, said) = films_found(&h, q).await;
+        assert_eq!(
+            (found, said.as_deref()),
+            (vec![s(want)], retried),
+            "search {q:?}"
+        );
+    }
+}
+
+/// A title and the same title with a year are cached apart.
+#[tokio::test]
+async fn online_search_caches_a_title_and_its_year_apart() {
+    let (h, fake) = films_env(DEFAULT_ONLINE_POLICY).await;
+    let both = vec![s("Home Alone"), s("Home Alone 2: Lost in New York")];
+    let one = vec![s("Home Alone")];
+    assert_eq!(films_found(&h, "home alone 1990").await.0, one);
+    assert_eq!(films_found(&h, "home alone").await.0, both);
+    let asked = fake.calls();
+    assert_eq!(asked, 3, "as typed, with the year, without a year");
+    assert_eq!(films_found(&h, "home alone 1990").await.0, one);
+    assert_eq!(films_found(&h, "home alone").await.0, both);
+    assert_eq!(fake.calls(), asked);
+}
+
+/// A year at the end does not add tries, and each one counts for the limit.
+#[tokio::test]
+async fn online_search_with_a_year_keeps_to_the_retry_limit() {
+    let (h, fake) = films_env(DEFAULT_ONLINE_POLICY).await;
+    let (found, _) = films_found(&h, "zeta eta theta iota kappa 1990").await;
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(fake.calls(), 1 + crate::online::MAX_RETRIES as i64);
+    assert_eq!(
+        fake.queries()[..3],
+        [
+            "zeta eta theta iota kappa 1990",
+            "zeta eta theta iota kappa",
+            "zeta eta theta iota kappa"
+        ]
+    );
+
+    let one_a_minute = OnlinePolicy {
+        users_allowed: true,
+        per_minute: 1,
+    };
+    let (h, fake) = films_env(one_a_minute).await;
+    let (found, _) = films_found(&h, "home alone 1990").await;
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(fake.calls(), 1);
+}
+
+#[test]
+fn a_year_is_read_only_after_a_title() {
+    let now = Timestamp::parse_rfc3339("2026-12-23T00:00:00Z").expect("time");
+    for (query, want) in [
+        ("home alone 1990", Some(("home alone", 1990))),
+        ("Home Alone (1990) ", Some(("Home Alone", 1990))),
+        ("Home Alone[1990]", Some(("Home Alone", 1990))),
+        ("Home Alone, 1990", Some(("Home Alone", 1990))),
+        ("1917 2019", Some(("1917", 2019))),
+        ("roundhay 1870", Some(("roundhay", 1870))),
+        ("roundhay 1869", None),
+        ("next film 2027", Some(("next film", 2027))),
+        ("next film 2028", None),
+        ("blade runner 2049", None),
+        ("2001 a space odyssey", None),
+        ("1917", None),
+        ("(1990)", None),
+        ("home alone1990", None),
+        ("apollo 13", None),
+        ("", None),
+    ] {
+        assert_eq!(
+            crate::normalize::trailing_year(query, now),
+            want,
+            "{query:?}"
+        );
+    }
 }
 
 /// A cached answer is used only while every title in it has its row. Without
