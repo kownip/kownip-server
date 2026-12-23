@@ -5,7 +5,7 @@
 .mr-page h1:focus { outline: none; }
 .mr-page h2 { margin: 0 0 8px; font-size: var(--fs-lg); font-weight: 600; }
 .mr-count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
-.mr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 4px var(--gap); margin: 0 -10px; padding: 0; list-style: none; }
+.mr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); align-items: start; gap: 4px var(--gap); margin: 0 -10px; padding: 0; list-style: none; }
 
 .mr-row { position: relative; display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px; border-radius: var(--radius-item); transition: background-color var(--dur-fast) var(--ease-soft); }
 .mr-row:has(.mr-open:hover) { background: var(--glass-row-hover); }
@@ -15,7 +15,8 @@
 .mr-blank { background: var(--skeleton); }
 .mr-row .poster-blank { font-size: var(--fs-xl); }
 
-.mr-text { display: grid; gap: 2px; min-width: 0; }
+/* From the top, so that the titles of the rows beside each other are on one line. */
+.mr-text { display: grid; align-self: start; gap: 2px; min-width: 0; padding-top: 4px; }
 .mr-text p { margin: 0; font-size: var(--fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
 .mr-text h3 { margin: 0; font-size: var(--fs-md); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .mr-text .sk { margin: 4px 0; }
@@ -40,6 +41,7 @@
   .mr-page { gap: 22px; }
   .mr-list { margin: 0; gap: 0; }
   .mr-row { grid-template-columns: 60px minmax(0, 1fr); gap: 10px 12px; padding: 12px 0; border-radius: 0; }
+  .mr-row:nth-child(n + 13) { contain-intrinsic-size: auto none auto 150px; }
   .mr-row + .mr-row { border-top: 1px solid var(--surface-line); }
   .mr-row > .btn { grid-column: 2; justify-self: start; }
 }

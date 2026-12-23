@@ -2,7 +2,7 @@
 // season. Records that read the same are one entry, with the words of the request card (`requestGroups`), so that a
 // request has the same words in both places.
 import type { TitleRequest } from '../queries/requests'
-import { isOpenRequest, requestGroups, seasonsName, type RequestGroup } from '../search/requests'
+import { STATE_TEXT, isOpenRequest, requestGroups, seasonsName, type RequestGroup } from '../search/requests'
 import { notFoundLine } from '../title/acquisition'
 
 /** One row: the records of one title in one library, in one state. */
@@ -89,7 +89,8 @@ export function requestEntries(requests: TitleRequest[], now = Date.now()): { op
         titleId: first.title_id,
         state: first.state,
         scope: scopeText(group.requests),
-        text: group.state,
+        // How many episodes are here says nothing about a request that ended without them.
+        text: closed ? STATE_TEXT[first.state] : group.state,
         detail: detailOf(group, now),
         changedAt: group.requests.map((r) => r.updated_at).sort().at(-1)!,
         cancel: group.cancel,
