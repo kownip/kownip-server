@@ -133,3 +133,56 @@ fn one_protected_entry_of_two_refuses_the_file() {
     let clear = edit_entries(&fixture(), 0, &|e| vec![e.to_vec(), e.to_vec()]);
     assert!(!refused(&clear), "two clear entries still play");
 }
+
+/// The Dolby Vision configuration box of a sample entry is read. The names end
+/// in a capital C, like `avcC`.
+#[test]
+fn a_dolby_vision_box_is_read() {
+    for name in [b"dvcC", b"dvvC", b"dvwC"] {
+        let record = [1, 0, 0x0a, 0x35, 0x00, 0, 0, 0];
+        let file = edit_entries(&fixture(), 0, &|entry| {
+            let mut payload = entry[8..].to_vec();
+            payload.extend(bx(name, &record));
+            vec![bx(entry[4..8].try_into().unwrap(), &payload)]
+        });
+        let parsed = parse_file(&file, ParseOptions::default()).unwrap();
+        let video = parsed
+            .tracks
+            .iter()
+            .find_map(|t| t.media_info.video.as_ref())
+            .unwrap();
+        let dovi = video.dovi.expect("a configuration");
+        assert_eq!((dovi.profile, dovi.level), (5, 6));
+        assert!(video.needs_dovi_decoder());
+    }
+}
+
+/// A Dolby Vision file is served under the entry name that picks the right
+/// decoder, whatever name it has itself.
+#[test]
+fn a_dolby_vision_entry_is_named_by_what_can_decode_it() {
+    const NONE: [u8; 5] = [1, 0, 0x0a, 0x35, 0x00];
+    const HDR10: [u8; 5] = [1, 0, 0x10, 0x35, 0x10];
+    for (name, record, want, kept) in [
+        (b"hev1", NONE, b"dvh1", false),
+        (b"hvc1", NONE, b"dvh1", false),
+        (b"dvhe", NONE, b"dvh1", false),
+        (b"dvh1", NONE, b"dvh1", true),
+        (b"dvh1", HDR10, b"hvc1", false),
+        (b"dvhe", HDR10, b"hev1", false),
+        (b"hev1", HDR10, b"hev1", true),
+        (b"hvc1", HDR10, b"hvc1", true),
+    ] {
+        let file = edit_entries(&fixture(), 0, &|entry| {
+            let mut payload = entry[8..].to_vec();
+            payload.extend(bx(b"hvcC", &[1; 23]));
+            payload.extend(bx(b"dvcC", &record));
+            vec![bx(name, &payload)]
+        });
+        let parsed = parse_file(&file, ParseOptions::default()).unwrap();
+        let track = &parsed.tracks[0];
+        let format = track.media_info.format.to_le_bytes();
+        assert_eq!(&format, want, "{name:?} {record:?}");
+        assert_eq!(!track.raw_stsd.is_empty(), kept, "{name:?} {record:?}");
+    }
+}

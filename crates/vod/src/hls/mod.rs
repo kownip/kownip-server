@@ -116,6 +116,8 @@ pub struct Track {
     pub frame_duration_ns: u64,
     pub key_frame_bitrate: u32,
     pub transfer_chr: u8,
+    /// Dolby Vision without a compatible base layer: PQ, whatever the
+    /// bitstream says.
     pub is_dovi: bool,
     pub channels: u16,
     pub label: ByteString,

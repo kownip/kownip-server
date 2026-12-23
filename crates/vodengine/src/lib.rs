@@ -41,14 +41,14 @@ pub use vod::api::location;
 pub mod real {
     pub use vod::api::{
         can_serve_with, capability_matrix, pick_track, sort_capability_entries,
-        transcode_capabilities_for, transcode_entries,
+        transcode_capabilities_for, transcode_entries, ToneMapping,
     };
     pub use vod::transcode::ffargs::Info as FfmpegInfo;
     pub use vod::transcode::spec::{codecs_attr, default_bitrate, level, output_size};
 }
 pub use vod::api::{subtitle_location, SubtitleLocation, SUBTITLE_SEGMENT_INDEX};
 pub use vod::api::{
-    AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities, CapabilityEntry, Extra,
+    AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities, CapabilityEntry, DolbyVision, Extra,
     HWBackendStatus, HWSettings, Hooks, IndexDialect, LoadEvent, MediaInfo, RequestEvent, Target,
     Track, TrackVerdict, TranscodeCapabilities, TranscodeEvent, TranscodeOptions, TranscodeSpec,
     Verdict, VideoInfo,

@@ -85,7 +85,7 @@ fn can_serve_audio_transcode_refusals() {
     assert!(!v.ok);
     assert_eq!(v.tracks[1].reason, REASON_CODEC_UNSUPPORTED_FOR_TARGET);
 
-    let v = can_serve_with(&info, &audio_target(1, 0), false, false, None).unwrap();
+    let v = can_serve_with(&info, &audio_target(1, 0), false, Default::default(), None).unwrap();
     assert!(!v.ok);
     assert_eq!(v.tracks[1].reason, REASON_TRANSCODE_UNAVAILABLE);
     assert_eq!(v.tracks[0].mode, MODE_REMUX);

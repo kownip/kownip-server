@@ -9,6 +9,8 @@ pub const TONE_MAP_OPENCL: &str = "tonemap_opencl";
 pub const TONE_MAP_VAAPI: &str = "tonemap_vaapi";
 pub const TONE_MAP_QSV: &str = "vpp_qsv";
 pub const TONE_MAP_VT: &str = "tonemap_videotoolbox";
+/// jellyfin-ffmpeg's software tone mapper.
+pub const TONE_MAP_X: &str = "tonemapx";
 pub const TONE_MAPS: &[&str] = &[
     TONE_MAP_VT,
     TONE_MAP_VAAPI,
@@ -16,6 +18,7 @@ pub const TONE_MAPS: &[&str] = &[
     TONE_MAP_PLACEBO,
     TONE_MAP_OPENCL,
     TONE_MAP_ZSCALE,
+    TONE_MAP_X,
 ];
 
 pub fn tone_map_filters(t: &str) -> &'static [&'static str] {
@@ -26,6 +29,7 @@ pub fn tone_map_filters(t: &str) -> &'static [&'static str] {
         TONE_MAP_VAAPI => &["tonemap_vaapi"],
         TONE_MAP_QSV => &["vpp_qsv"],
         TONE_MAP_VT => &["tonemap_videotoolbox"],
+        TONE_MAP_X => &["tonemapx"],
         _ => &[],
     }
 }
@@ -46,6 +50,12 @@ pub fn tone_map_hardware_output(t: &str) -> bool {
 pub fn tone_map_needs_full(t: &str) -> bool {
     t == TONE_MAP_VT
 }
+/// Whether the chain rebuilds a Dolby Vision picture from its RPU (both
+/// filters do by default). A picture without a compatible base layer comes out
+/// of any other chain in purple and green, or not at all.
+pub fn tone_map_applies_dovi(t: &str) -> bool {
+    [TONE_MAP_PLACEBO, TONE_MAP_X].contains(&t)
+}
 pub fn tone_map_init(t: &str) -> Vec<String> {
     let mut args = Vec::new();
     if t == TONE_MAP_OPENCL {
@@ -63,6 +73,7 @@ pub fn tone_map_chain(t: &str) -> &'static str {
         TONE_MAP_OPENCL => "format=p010le,hwupload,tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709,hwdownload,format=nv12",
         TONE_MAP_VAAPI => "format=p010le,hwupload,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709",
         TONE_MAP_QSV => "format=p010le,hwupload=extra_hw_frames=64,vpp_qsv=tonemap=1:format=nv12",
+        TONE_MAP_X => "tonemapx=tonemap=bt2390:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p",
         TONE_MAP_VT => "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709", _ => "",
     }
 }

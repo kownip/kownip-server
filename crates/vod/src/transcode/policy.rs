@@ -30,6 +30,8 @@ pub struct Source {
     pub fps: f64,
     pub vfr: bool,
     pub hdr: bool,
+    /// The picture is right only once its Dolby Vision RPU is applied.
+    pub dovi: bool,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Input {
@@ -48,6 +50,9 @@ pub struct Input {
     /// The chain each hardware backend uses for HDR with burned-in subtitles.
     /// The overlay needs software frames, so it is never a chain of the GPU.
     pub burn_tone_map: HashMap<String, String>,
+    /// The chain each backend, `software` included, uses for a source that is
+    /// `dovi`. It takes software frames, so burned-in subtitles use it too.
+    pub dovi_tone_map: HashMap<String, String>,
     pub decode: bool,
     pub codec: String,
     pub burn: bool,
@@ -57,6 +62,23 @@ pub struct Decision {
     pub profile: Profile,
     pub reason: String,
     pub tone_map: String,
+}
+impl Input {
+    /// The tone-map chain of `backend` for this source.
+    fn chain(&self, backend: &str) -> &str {
+        let chains = if self.source.dovi {
+            &self.dovi_tone_map
+        } else if self.burn && backend != "software" {
+            &self.burn_tone_map
+        } else {
+            &self.tone_map
+        };
+        chains.get(backend).map_or("", String::as_str)
+    }
+    /// The chain a stream of this source uses when it is encoded in software.
+    pub fn software_chain(&self) -> &str {
+        self.chain("software")
+    }
 }
 fn software(reason: &str) -> Decision {
     Decision {
@@ -80,7 +102,7 @@ pub fn choose(input: &Input) -> Decision {
         d.profile.codec = input.codec.clone();
     }
     if input.source.hdr && !d.profile.hardware() && d.reason != REASON_CODEC_UNAVAILABLE {
-        d.tone_map = input.tone_map.get("software").cloned().unwrap_or_default();
+        d.tone_map = input.software_chain().into();
     }
     d
 }
@@ -120,12 +142,7 @@ fn choose_inner(input: &Input) -> Decision {
         return software(REASON_GRID);
     }
     let tm = if input.source.hdr {
-        let chains = if input.burn {
-            &input.burn_tone_map
-        } else {
-            &input.tone_map
-        };
-        let tm = chains.get(b).map(String::as_str).unwrap_or("");
+        let tm = input.chain(b);
         let full_ok = input.decode && b == ffargs::BACKEND_VIDEOTOOLBOX;
         if tm.is_empty() || (ffargs::tone_map_needs_full(tm) && !full_ok) {
             return software(REASON_HDR);
@@ -310,6 +327,27 @@ mod tests {
         i.max_sessions = 1;
         i.hw_in_use = 1;
         cases.push((i, REASON_MAX_SESSIONS, false));
+        // Dolby Vision without a compatible base layer needs a chain that
+        // applies its RPU, burned-in subtitles or not.
+        let mut dovi = base();
+        dovi.source.hdr = true;
+        dovi.source.dovi = true;
+        for chains in [&mut dovi.tone_map, &mut dovi.burn_tone_map] {
+            chains.insert("videotoolbox".into(), "zscale".into());
+            chains.insert("software".into(), "zscale".into());
+        }
+        cases.push((dovi.clone(), REASON_HDR, false));
+        assert_eq!(choose(&dovi).tone_map, "", "a wrong picture is not made");
+        dovi.dovi_tone_map
+            .insert("software".into(), "tonemapx".into());
+        assert_eq!(choose(&dovi).tone_map, "tonemapx");
+        dovi.dovi_tone_map
+            .insert("videotoolbox".into(), "libplacebo".into());
+        cases.push((dovi.clone(), REASON_HARDWARE, true));
+        assert_eq!(choose(&dovi).tone_map, "libplacebo");
+        dovi.burn = true;
+        cases.push((dovi.clone(), REASON_HARDWARE, true));
+        assert_eq!(choose(&dovi).tone_map, "libplacebo");
         let mut i = base();
         i.max_sessions = 2;
         i.hw_in_use = 2;

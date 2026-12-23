@@ -208,6 +208,8 @@ pub struct StreamKey {
     pub fmp4: bool,
     pub encoder: ffargs::Profile,
     pub hdr: bool,
+    /// An HDR source that is right only with its Dolby Vision RPU applied.
+    pub dovi: bool,
     pub tone_map: String,
     pub intent: String,
 }
@@ -257,6 +259,9 @@ impl StreamKey {
         }
         if self.hdr {
             s.push_str(&format!(" hdr {:?}", self.tone_map));
+        }
+        if self.dovi {
+            s.push_str(" dovi");
         }
         if self.audio_only() {
             s.push_str(&format!(
@@ -1162,6 +1167,7 @@ impl Manager {
         inp.burn = key.burn_pos >= 0;
         inp.codec = key.spec.video_codec.clone();
         inp.source.hdr = key.hdr;
+        inp.source.dovi = key.dovi;
         inp.segment_ms = key.segment_ms;
         inp.source.width = key.src_width;
         inp.source.height = key.src_height;
@@ -1181,7 +1187,7 @@ impl Manager {
             profile: d.profile,
             reason: d.reason,
             tone_map: d.tone_map,
-            sw_tm: inp.tone_map.get("software").cloned().unwrap_or_default(),
+            sw_tm: inp.software_chain().into(),
         });
         key.encoder = p.profile.clone();
         key.tone_map = p.tone_map.clone();
@@ -1375,8 +1381,11 @@ impl Manager {
         self.pin(key)
     }
 
-    pub fn hdr_ok(&self) -> bool {
+    /// Whether an HDR source can be converted; `dovi` asks for one that needs
+    /// its Dolby Vision RPU applied.
+    pub fn hdr_ok(&self, dovi: bool) -> bool {
         match (&self.cfg.policy, &self.cfg.policy_base) {
+            (Some(_), Some(base)) if dovi => !base().dovi_tone_map.is_empty(),
             (Some(_), Some(base)) => !base().tone_map.is_empty(),
             _ => false,
         }
