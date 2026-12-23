@@ -45,6 +45,9 @@ pub struct Input {
     pub source: Source,
     pub segment_ms: u64,
     pub tone_map: HashMap<String, String>,
+    /// The chain each hardware backend uses for HDR with burned-in subtitles.
+    /// The overlay needs software frames, so it is never a chain of the GPU.
+    pub burn_tone_map: HashMap<String, String>,
     pub decode: bool,
     pub codec: String,
     pub burn: bool,
@@ -117,12 +120,14 @@ fn choose_inner(input: &Input) -> Decision {
         return software(REASON_GRID);
     }
     let tm = if input.source.hdr {
-        let tm = input.tone_map.get(b).map(String::as_str).unwrap_or("");
-        let full_ok = input.decode && !input.burn && b == ffargs::BACKEND_VIDEOTOOLBOX;
-        if tm.is_empty()
-            || (input.burn && ffargs::tone_map_hardware_output(tm))
-            || (ffargs::tone_map_needs_full(tm) && !full_ok)
-        {
+        let chains = if input.burn {
+            &input.burn_tone_map
+        } else {
+            &input.tone_map
+        };
+        let tm = chains.get(b).map(String::as_str).unwrap_or("");
+        let full_ok = input.decode && b == ffargs::BACKEND_VIDEOTOOLBOX;
+        if tm.is_empty() || (ffargs::tone_map_needs_full(tm) && !full_ok) {
             return software(REASON_HDR);
         }
         tm
@@ -280,6 +285,31 @@ mod tests {
         i.source.hdr = true;
         i.tone_map.insert("videotoolbox".into(), "zscale".into());
         cases.push((i, REASON_HARDWARE, true));
+        // Burned-in subtitles use their own chain: a chain of the GPU cannot
+        // take the overlay's software frames.
+        let mut burn = base();
+        burn.source.hdr = true;
+        burn.burn = true;
+        burn.tone_map
+            .insert("videotoolbox".into(), "tonemap_videotoolbox".into());
+        cases.push((burn.clone(), REASON_HDR, false));
+        burn.burn_tone_map
+            .insert("videotoolbox".into(), "libplacebo".into());
+        cases.push((burn.clone(), REASON_HARDWARE, true));
+        assert_eq!(choose(&burn).tone_map, "libplacebo");
+        let mut i = burn.clone();
+        i.mode = "videotoolbox".into();
+        cases.push((i, REASON_HARDWARE, true));
+        let mut i = burn.clone();
+        i.mode = "vaapi".into();
+        cases.push((i, REASON_UNUSABLE, false));
+        let mut i = burn.clone();
+        i.prefer = "speed".into();
+        cases.push((i, REASON_FAST_SOFTWARE, false));
+        let mut i = burn;
+        i.max_sessions = 1;
+        i.hw_in_use = 1;
+        cases.push((i, REASON_MAX_SESSIONS, false));
         let mut i = base();
         i.max_sessions = 2;
         i.hw_in_use = 2;
