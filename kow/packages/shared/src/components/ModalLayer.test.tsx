@@ -1,3 +1,4 @@
+import { StrictMode, useRef, useState } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { Drawer } from './Drawer'
@@ -36,6 +37,26 @@ test('Escape closes an open menu first and the drawer only on the next press', (
   expect(onClose).not.toHaveBeenCalled()
   fireEvent.keyDown(trigger, { key: 'Escape' })
   expect(onClose).toHaveBeenCalledTimes(1)
+})
+
+test('focus goes back to the opener, not to the fallback, also when StrictMode mounts the layer twice', () => {
+  function Page() {
+    const [open, setOpen] = useState(false)
+    const heading = useRef<HTMLHeadingElement>(null)
+    return (
+      <>
+        <h1 ref={heading} tabIndex={-1}>Page</h1>
+        <button type="button" onClick={() => setOpen(true)}>Open</button>
+        {open && <ModalLayer label="Ask" onClose={() => setOpen(false)} fallbackFocus={() => heading.current}>Sure?</ModalLayer>}
+      </>
+    )
+  }
+  render(<StrictMode><Page /></StrictMode>)
+  const opener = screen.getByRole('button', { name: 'Open' })
+  opener.focus()
+  fireEvent.click(opener)
+  fireEvent.keyDown(screen.getByRole('dialog', { name: 'Ask' }), { key: 'Escape' })
+  expect(opener).toHaveFocus()
 })
 
 /** A modal whose field is in a scrolling body, in a clipped panel. jsdom has no layout, so each box gets its place here. */
