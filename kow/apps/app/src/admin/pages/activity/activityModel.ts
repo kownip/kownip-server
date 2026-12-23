@@ -118,7 +118,7 @@ export interface Finished { series: ChartSeries[]; columns: Column[]; done: numb
 export function finishedChart(queue: Queue, now: Date): Finished {
   const seen = new Set(queue.finished.flatMap((hour) => hour.work.filter((w) => w.done > 0).map((w) => w.id)))
   const kinds = queue.work.filter((work) => seen.has(work.id))
-  const columns = queue.finished.map(({ start, work }): Column => {
+  const columns = queue.finished.map(({ start, work }) => {
     const from = new Date(start)
     return {
       key: start,
@@ -132,6 +132,6 @@ export function finishedChart(queue: Queue, now: Date): Finished {
     series: kinds.map((kind) => ({ id: kind.id, name: kind.name, color: WORK_COLOR[kind.id] })),
     columns,
     done: columns.reduce((sum, c) => sum + c.values.reduce((a, b) => a + b, 0), 0),
-    failed: columns.reduce((sum, c) => sum + (c.failed ?? 0), 0),
+    failed: columns.reduce((sum, c) => sum + c.failed, 0),
   }
 }

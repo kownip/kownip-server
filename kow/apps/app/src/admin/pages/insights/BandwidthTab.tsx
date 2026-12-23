@@ -5,7 +5,7 @@ import { BarList, ColumnChart, byteTicks } from '../../components/charts'
 import { formatBytes } from '../librariesModel'
 import { AUDIO_LABEL, ENCODER_KIND_LABEL, SUBTITLE_LABEL, named } from './deliveryModel'
 import { Card, CardPart, Kpis, Pair, TabBody, type TabProps } from './InsightsParts'
-import { count, plural, shareOf, utcDay } from './insightsModel'
+import { count, everyUtcDay, plural, shareOf, utcDay } from './insightsModel'
 
 type Measure = 'bytes' | 'speed'
 const MEASURE_LABEL: Record<Measure, string> = { bytes: 'Data sent', speed: 'Peak speed' }
@@ -39,11 +39,11 @@ export function BandwidthTab({ filters, all }: TabProps) {
               label={measure === 'bytes' ? 'Data sent per day, whole server' : 'Peak send speed per day, whole server'}
               category="Day"
               series={[{ id: measure, name: MEASURE_LABEL[measure], color: 'accent' }]}
-              columns={days.map((d) => ({
-                key: d.day,
-                label: utcDay.short(d.day),
-                long: utcDay.long(d.day),
-                values: [measure === 'bytes' ? d.bytes : d.peak_bytes_per_s],
+              columns={everyUtcDay(days).map(({ day, record }) => ({
+                key: day,
+                label: utcDay.short(day),
+                long: utcDay.long(day),
+                values: record && [measure === 'bytes' ? record.bytes : record.peak_bytes_per_s],
               }))}
               format={measure === 'bytes' ? formatBytes : speed}
               tick={(v) => (v === 0 ? '0' : measure === 'bytes' ? formatBytes(v) : speed(v)).replace('.0 ', ' ')}

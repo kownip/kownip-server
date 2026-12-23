@@ -441,6 +441,41 @@ test('the bandwidth tab shows totals, a chart per day that switches to peak spee
   expect(within(network).getByText('3.0 GB')).toBeInTheDocument()
 })
 
+/** The rows of a chart's table, as "Mon, Dec 1, 2026: 5, 2". */
+const rowsOf = (figure: HTMLElement) => within(within(figure).getByRole('table')).getAllByRole('row').slice(1)
+  .map((row) => `${within(row).getByRole('rowheader').textContent}: ${within(row).getAllByRole('cell').map((c) => c.textContent).join(', ')}`)
+/** The server did not run on Dec 21, and it ran on Dec 22 without a stream. */
+const gappy: S['InsightsDay'][] = [
+  { day: '2026-12-20', peak_streams: 5, peak_transcodes: 2, peak_bytes_per_s: 2 * 1024 ** 2, bytes: 6 * 1024 ** 3 },
+  { day: '2026-12-22', peak_streams: 0, peak_transcodes: 0, peak_bytes_per_s: 0, bytes: 0 },
+]
+
+test('the bandwidth chart keeps a day with no record, and the average still counts the recorded days', async () => {
+  stub({
+    '/api/v1/admin/insights/bandwidth': () => json({
+      range: range(), summary: { bytes: 6 * 1024 ** 3, daily_avg_bytes: 3 * 1024 ** 3, peak_bytes_per_s: 2 * 1024 ** 2, peak_day: '2026-12-20' }, days: gappy, users: [],
+      transcodes: { sessions: 0, tone_mapped: 0, encoder_kinds: [], encoders: [], delivered: [], subtitles: [], burned_formats: [], audio: [] }, networks: [],
+    } satisfies S['InsightsBandwidth']),
+  })
+  renderAt('/insights?tab=bandwidth')
+  expect(rowsOf(await screen.findByRole('figure', { name: 'Data sent per day, whole server' }))).toEqual(['Sun, Dec 20, 2026: 6.0 GB', 'Mon, Dec 21, 2026: No record', 'Tue, Dec 22, 2026: 0 B'])
+  expect(within(tile('Daily average')).getByText('Over 2 days with a record')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('radio', { name: 'Peak speed' }))
+  expect(rowsOf(screen.getByRole('figure', { name: 'Peak send speed per day, whole server' }))).toEqual(['Sun, Dec 20, 2026: 2.0 MB/s', 'Mon, Dec 21, 2026: No record', 'Tue, Dec 22, 2026: 0 B/s'])
+})
+
+test('peak streams keep a day with no record in every view', async () => {
+  stub({ '/api/v1/admin/insights/playback': () => json(playback({ peaks: gappy })) })
+  renderAt('/insights?tab=playback')
+  const card = await screen.findByRole('region', { name: 'Peak streams' })
+  const rows = () => rowsOf(within(card).getByRole('figure'))
+  expect(rows()).toEqual(['Sun, Dec 20, 2026: 5, 2', 'Mon, Dec 21, 2026: No record, No record', 'Tue, Dec 22, 2026: 0, 0'])
+  fireEvent.click(screen.getByRole('radio', { name: 'Stacked' }))
+  expect(rows()).toEqual(['Sun, Dec 20, 2026: 3, 2, 5', 'Mon, Dec 21, 2026: No record, No record, No record', 'Tue, Dec 22, 2026: 0, 0, 0'])
+  fireEvent.click(screen.getByRole('radio', { name: 'Total' }))
+  expect(rows()).toEqual(['Sun, Dec 20, 2026: 5', 'Mon, Dec 21, 2026: No record', 'Tue, Dec 22, 2026: 0'])
+})
+
 test('the problems tab shows issues and failed starts, and links the recent issues to the Issues page', async () => {
   const problems: S['InsightsProblems'] = {
     range: range(),

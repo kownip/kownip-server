@@ -8,7 +8,7 @@ import { formatBytes } from '../librariesModel'
 import { TitleLink } from '../insights/InsightsParts'
 import type { WidgetSize } from './catalog'
 import {
-  BUCKET_WORD, bucketNames, browserZone, count, countTick, filtersOf, formatDuration, plural, utcDay, type RangeId,
+  BUCKET_WORD, bucketNames, browserZone, count, countTick, everyUtcDay, filtersOf, formatDuration, plural, utcDay, type RangeId,
 } from '../insights/insightsModel'
 import {
   LIVE_LABEL, LIVE_RANGES, LIVE_TITLE, RANK_LABEL, RANK_RANGES, RANK_SENTENCE, RANK_TITLE, egressOf, formatMbps, formatRate, megabits,
@@ -159,7 +159,7 @@ function EgressDays({ range, picker }: { range: '7d' | '30d'; picker: ReactNode 
             label="Fastest media send speed per day in megabits per second"
             category="Day"
             series={[{ id: 'egress', name: 'Peak speed', color: CHART_COLOR.total }]}
-            points={days.map((d) => ({ key: d.day, label: utcDay.short(d.day), long: utcDay.long(d.day), values: [megabits(d.peak_bytes_per_s)] }))}
+            points={everyUtcDay(days).map(({ day, record }) => ({ key: day, label: utcDay.short(day), long: utcDay.long(day), values: record && [megabits(record.peak_bytes_per_s)] }))}
             format={formatMbps}
             empty={`The server sent no media in the ${LIVE_TITLE[range]}.`}
           />
