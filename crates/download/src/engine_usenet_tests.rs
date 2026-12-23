@@ -1245,8 +1245,28 @@ async fn a_speed_limit_on_one_downloader_does_not_limit_another() {
     assert_eq!(downloaded(folder.path(), "Slow.Movie"), data);
 }
 
+/// Waits until the accounts of `dl` delivered `bytes`, and nothing more is on its way.
+async fn delivered(dl: &UsenetRuntime, bytes: usize) -> UsenetSnapshot {
+    let quiet = async {
+        loop {
+            let s = dl.snapshot().await;
+            if s.servers[0].bytes >= bytes as u64 && s.servers[0].connections.busy == 0 {
+                return s;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let s = tokio::time::timeout(Duration::from_secs(10), quiet)
+        .await
+        .expect("the accounts delivered it");
+    assert_eq!(s.servers[0].bytes, bytes as u64);
+    s
+}
+
+/// A stream is listed until it is dropped, with what the accounts delivered for it: the
+/// read-ahead too, and nothing for what it reads again from the article cache.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_open_playback_stream_is_listed_with_its_bytes_read_until_dropped() {
+async fn an_open_playback_stream_is_listed_with_what_its_accounts_delivered() {
     let data = mkv(ARTICLE * 8);
     let articles = post("listed", "movie.mkv", &data, ARTICLE);
     let nntp = LoopbackServer::start(articles.clone()).await.unwrap();
@@ -1280,14 +1300,18 @@ async fn an_open_playback_stream_is_listed_with_its_bytes_read_until_dropped() {
         panic!("one open stream: {listed:?}")
     };
     assert_eq!(
-        (open.file_id.as_str(), open.name.as_str(), open.bytes_read),
-        ("file-1", "movie.mkv", 1000)
+        (open.file_id.as_str(), open.name.as_str()),
+        ("file-1", "movie.mkv")
     );
+    // The opening window is the whole file.
+    let open = delivered(&dl, data.len()).await.open_streams.remove(0);
+    assert_eq!(open.bytes_read, data.len() as u64);
 
     let mut more = vec![0u8; 30_000];
     stream.read_exact(&mut more).await.unwrap();
     assert_eq!(more, data[1000..31_000]);
-    assert_eq!(dl.snapshot().await.open_streams[0].bytes_read, 31_000);
+    let open = delivered(&dl, data.len()).await.open_streams.remove(0);
+    assert_eq!(open.bytes_read, data.len() as u64);
 
     drop(stream);
     assert!(dl.snapshot().await.open_streams.is_empty());
@@ -1325,7 +1349,8 @@ fn stored_file(
 }
 
 /// The readers vod's pool opens on one file are one entry on the downloader's page:
-/// their bytes and rates summed, since the first opened, with their number.
+/// their bytes and rates summed, since the first opened, with their number. An article
+/// that several readers read counts once: the accounts delivered it once.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_readers_of_one_file_are_one_entry() {
     let data = mkv(ARTICLE * 8);
@@ -1360,24 +1385,28 @@ async fn the_readers_of_one_file_are_one_entry() {
         .unwrap();
     second.read_exact(&mut [0u8; 500]).await.unwrap();
 
-    let listed = dl.snapshot().await.open_streams;
+    let listed = delivered(&dl, data.len()).await.open_streams;
     let [first, two] = listed.as_slice() else {
         panic!("one entry per file: {listed:?}")
     };
     assert_eq!(
         (first.file_id.as_str(), first.readers, first.bytes_read),
-        ("file-1", 4, 10_000)
+        ("file-1", 4, data.len() as u64)
     );
     assert_eq!(
         (two.file_id.as_str(), two.readers, two.bytes_read),
-        ("file-2", 1, 500)
+        ("file-2", 1, 0),
+        "the same articles, from the cache"
     );
     assert!(first.opened_at <= two.opened_at);
 
-    // A reader that closes leaves the file listed with what it read.
+    // A reader that closes leaves the file listed with what was delivered for it.
     readers.truncate(1);
     let listed = dl.snapshot().await.open_streams;
-    assert_eq!((listed[0].readers, listed[0].bytes_read), (1, 10_000));
+    assert_eq!(
+        (listed[0].readers, listed[0].bytes_read),
+        (1, data.len() as u64)
+    );
     assert_eq!(listed[0].opened_at, first.opened_at);
     readers.clear();
     let listed = dl.snapshot().await.open_streams;
@@ -1486,7 +1515,7 @@ async fn a_file_left_open_unread_frees_the_downloader() {
     let [file] = listed.as_slice() else {
         panic!("one entry: {listed:?}")
     };
-    assert_eq!((file.readers, file.bytes_read), (2, 36_096));
+    assert_eq!(file.readers, 2);
     assert!(dl.busy());
 
     tokio::time::advance(IDLE_CLOSE - Duration::from_millis(1)).await;
@@ -1523,7 +1552,11 @@ async fn a_file_left_open_unread_frees_the_downloader() {
     let [file] = listed.as_slice() else {
         panic!("listed again: {listed:?}")
     };
-    assert_eq!((file.readers, file.bytes_read), (1, 32_000));
+    assert_eq!(
+        (file.readers, file.bytes_read),
+        (1, 0),
+        "a new entry, read from the cache"
+    );
     assert!(dl.busy());
 }
 
@@ -1624,7 +1657,7 @@ async fn vod_file(
 
 /// An on-demand downloader's work is its streams: the bytes a stream reads from the
 /// accounts are the downloader's rate, and bytes served again from the shared cache
-/// are not (no account delivered them), though the stream's own count has them.
+/// are neither in it nor in the stream's own count: no account delivered them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stream_counts_in_the_downloader_rate_with_the_bytes_its_accounts_delivered() {
     let data = mkv(ARTICLE * 8);
@@ -1662,12 +1695,13 @@ async fn a_stream_counts_in_the_downloader_rate_with_the_bytes_its_accounts_deli
     assert_eq!(first.servers[0].bytes, data.len() as u64);
     assert_eq!(history(&first), data.len() as u64);
 
-    // The same bytes again come from the shared cache: the stream counts them, the
-    // downloader's rate does not.
+    assert_eq!(first.open_streams[0].bytes_read, data.len() as u64);
+
+    // The same bytes again come from the shared cache.
     stream.seek(std::io::SeekFrom::Start(0)).await.unwrap();
     stream.read_exact(&mut read).await.unwrap();
     let again = dl.snapshot().await;
-    assert_eq!(again.open_streams[0].bytes_read, 2 * data.len() as u64);
+    assert_eq!(again.open_streams[0].bytes_read, data.len() as u64);
     assert_eq!(again.servers[0].bytes, data.len() as u64);
     assert_eq!(history(&again), data.len() as u64);
 }

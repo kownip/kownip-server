@@ -28,12 +28,12 @@ export function StreamsTable({ usenet: u }: { usenet: UsenetSnapshot }) {
       sortValue: (s) => openSeconds(s, now),
     },
     {
-      id: 'read', header: 'Read', numeric: true, defaultWidth: 104, minWidth: 90, cellClassName: 'dlr-num', label: 'Read',
+      id: 'read', header: 'Downloaded', numeric: true, defaultWidth: 116, minWidth: 104, cellClassName: 'dlr-num', label: 'Downloaded',
       render: (s) => bytes(s.bytes_read),
       sortValue: (s) => s.bytes_read,
     },
     {
-      id: 'speed', header: 'Speed', numeric: true, defaultWidth: 104, minWidth: 90, cellClassName: 'dlr-num', label: 'Speed',
+      id: 'speed', header: 'Read speed', numeric: true, defaultWidth: 116, minWidth: 104, cellClassName: 'dlr-num', label: 'Read speed',
       render: (s) => (s.rate_bytes_per_second > 0 ? rate(s.rate_bytes_per_second) : <span className="dlr-dash">Idle</span>),
       sortValue: (s) => s.rate_bytes_per_second,
     },

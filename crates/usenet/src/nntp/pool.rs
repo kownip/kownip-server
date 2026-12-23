@@ -11,7 +11,7 @@ use tokio::sync::{mpsc, oneshot, watch, Notify};
 use tokio::time::timeout;
 
 use super::article::Body;
-use super::client::BodySink;
+use super::client::{BodySink, Received};
 #[cfg(test)]
 use super::connection::validate_message_id;
 use super::connection::{Commands, Connection, Endpoint, Progress, Replies};
@@ -326,6 +326,7 @@ pub(crate) struct Tag {
     pub(crate) fresh: bool,
     /// Whether a read waits for it, which lets it go before read-ahead.
     pub(crate) need: Need,
+    pub(crate) received: Option<Received>,
 }
 
 impl Tag {
@@ -340,6 +341,7 @@ impl Tag {
             sink: None,
             fresh: false,
             need: Need::now(),
+            received: None,
         }
     }
 
@@ -395,6 +397,9 @@ impl Request {
         self.recorded = true;
         if let Some(meter) = &self.tag.meter {
             meter.request(self.tag.workload, outcome, bytes, self.started.elapsed());
+        }
+        if let Some(received) = self.tag.received.as_ref().filter(|_| bytes > 0) {
+            received.tell(bytes);
         }
         if matches!(outcome, Outcome::Retrieved | Outcome::Cancelled) {
             self.tag.stage(Stage::Done);

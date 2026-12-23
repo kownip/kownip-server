@@ -31,7 +31,7 @@ use cache::{Cursor, Place};
 pub use gaps::Gaps;
 
 use crate::layout::{Layout, Segment};
-use crate::nntp::{BodyOpts, Client, Error, Need, Progress, Stage, Step, Workload};
+use crate::nntp::{BodyOpts, Client, Error, Need, Progress, Received, Stage, Step, Workload};
 
 /// What ffmpeg reads at most to open a file (its default `probesize`).
 const PROBE_BYTES: u64 = 5_000_000;
@@ -456,6 +456,7 @@ pub struct SegmentReader {
     hedge: Option<JoinHandle<io::Result<(Bytes, bool)>>>,
     recheck: Option<Pin<Box<Sleep>>>,
     report: Option<Report>,
+    received: Option<Received>,
     gaps: Option<Arc<Gaps>>,
 }
 
@@ -495,6 +496,7 @@ impl SegmentReader {
             hedge: None,
             recheck: None,
             report: None,
+            received: None,
             gaps: None,
         }
     }
@@ -510,6 +512,14 @@ impl SegmentReader {
     #[must_use]
     pub fn with_report(mut self, report: Report) -> Self {
         self.set_report(report);
+        self
+    }
+
+    /// Tells `received` the size of every article providers deliver for this reader. One
+    /// that comes from the cache, or from a fetch another reader started, is not counted.
+    #[must_use]
+    pub fn with_received(mut self, received: Received) -> Self {
+        self.set_received(received);
         self
     }
 
@@ -546,6 +556,10 @@ impl SegmentReader {
 
     pub(crate) fn set_report(&mut self, report: Report) {
         self.report = Some(report);
+    }
+
+    pub(crate) fn set_received(&mut self, received: Received) {
+        self.received = Some(received);
     }
 
     pub(crate) fn set_gaps(&mut self, gaps: Arc<Gaps>) {
@@ -642,6 +656,7 @@ impl SegmentReader {
             opening: !self.bounded && self.cursor.as_ref().is_some_and(Cursor::opening),
             workload: self.opts.priority,
             strict: self.opts.strict,
+            received: self.received.clone(),
         }
     }
 
@@ -1247,6 +1262,7 @@ struct Spec {
     opening: bool,
     workload: Workload,
     strict: bool,
+    received: Option<Received>,
 }
 
 /// Names the file `layout` posts, the same for every reader of it (also over a post
@@ -1322,7 +1338,11 @@ async fn fetch(
     let size = usize::try_from(segment.size)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "segment too large"))?;
     let begin = segment.begin;
-    let opts = BodyOpts { begin, ..opts };
+    let opts = BodyOpts {
+        begin,
+        received: spec.received.clone(),
+        ..opts
+    };
     let repaired = spec
         .client
         .repaired(&segment.message_id, begin)
