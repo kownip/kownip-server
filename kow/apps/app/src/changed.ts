@@ -5,6 +5,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import { dashboardKeys, jobKeys, jobsKeys, jobTaskKeys, libraryKeys, queueKeys, scanKeys, titleMetadataKeys } from '@kow/shared'
 import { calendarKeys } from './queries/calendar'
+import { searchKeys } from './queries/search'
 import { continueKeys, episodeKeys, seriesEpisodesKeys, titleKeys } from './queries/titles'
 
 export function markOld(client: QueryClient, ...keys: QueryKey[]): void {
@@ -46,10 +47,11 @@ export function downloadsChanged(client: QueryClient): void {
   expectDownloads(client)
 }
 
-/** A title's files were added, changed, renamed or deleted. Its history lists that, and its settings hold its folder. */
+/** A title's files were added, changed, renamed or deleted. Its history lists that, and its settings hold its folder.
+    Search and the information modal say whether a library has it, and a delete cancels the requests it had filled. */
 export const titleFilesChanged = (client: QueryClient) =>
   markOld(client, titleKeys.all, ['title-files'], ['title-history'], seriesEpisodesKeys.all, episodeKeys.all, ['series-languages'],
-    ['series-settings'], ['movie-settings'], ['library-files'], ['library-titles'], dashboardKeys.all)
+    ['series-settings'], ['movie-settings'], ['library-files'], ['library-titles'], titleMetadataKeys.all, searchKeys.all, searchKeys.online, ['my-requests'], dashboardKeys.all)
 
 /** A library was added, changed or removed. Users have access to it, and a request can go into it. */
 export const librariesChanged = (client: QueryClient) =>

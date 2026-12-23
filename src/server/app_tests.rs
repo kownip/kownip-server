@@ -881,7 +881,7 @@ impl Env {
 // --- request options (T8) ---------------------------------------------------
 
 /// A film guide row for requests.
-async fn film_title(env: &Env, provider_id: &str) -> String {
+pub(crate) async fn film_title(env: &Env, provider_id: &str) -> String {
     let mut title = moss_catalog::TitleMetadata {
         kind: "movie".into(),
         provider: "tmdb".into(),

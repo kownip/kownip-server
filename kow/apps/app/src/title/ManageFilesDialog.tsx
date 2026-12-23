@@ -1,6 +1,7 @@
 // The Manage files dialog of a title (Manage Episodes for a series), as Sonarr's: the title's files with their
 // episodes, quality, languages, release group and size. Edit sets a file's quality, languages and release group;
-// the chosen files can be deleted from disk, after a confirm that also stops monitoring what has no file left. With acquisition on, a
+// the chosen files can be deleted from disk, after a confirm that also stops monitoring what has no file left. The
+// delete of every file of a movie is the delete of the movie (`onDeleteTitle`). With acquisition on, a
 // Usenet stream file shows its article health, and Check now runs its health check.
 import { useId, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -113,7 +114,12 @@ function FileEditor({ file, onDone }: { file: TitleFile; onDone: (saved: boolean
   )
 }
 
-export function ManageFilesDialog({ title, onClose }: { title: TitleRef; onClose: () => void }) {
+export function ManageFilesDialog({ title, onClose, onDeleteTitle }: {
+  title: TitleRef
+  onClose: () => void
+  /** Every file of a movie is chosen: open the movie's Delete dialog in place of this one. */
+  onDeleteTitle: () => void
+}) {
   const client = useQueryClient()
   const acquisition = useAcquisition()
   const query = titleFilesQuery(title)
@@ -128,7 +134,8 @@ export function ManageFilesDialog({ title, onClose }: { title: TitleRef; onClose
   const [checkNotes, setCheckNotes] = useState<ReadonlyMap<string, string>>(new Map())
   const items = files.data?.items ?? []
   const picked = items.filter((f) => chosen.has(f.id))
-  const lastGoes = acquisition && losesLastFile(title, items, chosen)
+  const wholeMovie = title.kind === 'movie' && losesLastFile(title, items, chosen)
+  const lastGoes = acquisition && title.kind === 'series' && losesLastFile(title, items, chosen)
   const pathOf = new Map(items.map((f) => [f.id, f.rel_path]))
 
   const toggle = (id: string, on: boolean) => setChosen((s) => { const next = new Set(s); if (on) next.add(id); else next.delete(id); return next })
@@ -229,8 +236,8 @@ export function ManageFilesDialog({ title, onClose }: { title: TitleRef; onClose
             {result.failed.length > 0 && <ul className="tdf-failed">{result.failed.map((f) => <li key={f}>{f}</li>)}</ul>}
           </div>
         )}
-        <button type="button" className="btn danger" disabled={picked.length === 0} onClick={() => { setResult(null); setUnmonitor(true); setAsking(true) }}>
-          {picked.length > 0 ? `Delete ${picked.length}` : 'Delete'}
+        <button type="button" className="btn danger" disabled={picked.length === 0} onClick={() => { if (wholeMovie) { onDeleteTitle(); return } setResult(null); setUnmonitor(true); setAsking(true) }}>
+          {picked.length > 0 && !wholeMovie ? `Delete ${picked.length}` : 'Delete'}
         </button>
         <button type="button" className="btn" onClick={onClose}>Close</button>
       </>}>
@@ -239,7 +246,7 @@ export function ManageFilesDialog({ title, onClose }: { title: TitleRef; onClose
         <ConfirmDialog layer="page" title={picked.length === 1 ? 'Delete 1 file?' : `Delete ${picked.length} files?`} tone="danger" confirmLabel="Delete" pending={pending} pendingLabel="Deleting…"
           onConfirm={() => void remove()} onCancel={() => setAsking(false)}>
           <p>The files are deleted from disk. This cannot be undone.</p>
-          {lastGoes && <StopMonitoring kind={title.kind} checked={unmonitor} onChange={setUnmonitor} />}
+          {lastGoes && <StopMonitoring checked={unmonitor} onChange={setUnmonitor} />}
           <ul className="tdf-failed">{picked.map((f) => <li key={f.id}>{f.rel_path}</li>)}</ul>
         </ConfirmDialog>
       )}

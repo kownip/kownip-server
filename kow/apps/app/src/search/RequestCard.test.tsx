@@ -1,11 +1,13 @@
 // The request card and the Request dialog: the card's states, the quick request body, the dialog's body per kind,
 // the single-server dropdown, the advanced fields only with `request_advanced`, and moss's refusals.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { AuthProvider, ToastProvider, type SearchHit } from '@kow/shared'
 import { RequestCard } from './RequestCard'
+import { SearchPage } from './SearchPages'
+import { deleteTitleNow } from '../title/dropTitle'
 import { RequestDialog } from './RequestDialog'
 import { draftFrom, folderProblem, requestBody, requestStateText, useCreateRequest } from './requests'
 import type { RequestOptions, TitleRequest } from '../queries/requests'
@@ -98,12 +100,14 @@ function server(answers: Record<string, Reply> = {}) {
 }
 const refuse = (status: number, code: string, message: string, details?: unknown): Answer => [status, { error: { code, message, details } }]
 
-function mount(node: React.ReactNode) {
+function mount(node: React.ReactNode, at = '/') {
+  const client = acquisitionClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={acquisitionClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider><MemoryRouter><ToastProvider>{node}</ToastProvider></MemoryRouter></AuthProvider>
+    <QueryClientProvider client={client}>
+      <AuthProvider><MemoryRouter initialEntries={[at]}><ToastProvider>{node}</ToastProvider></MemoryRouter></AuthProvider>
     </QueryClientProvider>,
   )
+  return client
 }
 /** Pictures "load" as soon as they are asked for, as jsdom loads none. `fail` names the ones that cannot load. */
 function pictures(fail: (src: string) => boolean = () => false) {
@@ -326,6 +330,25 @@ test('card, available: links to the title and has no request actions', async () 
   expect(card().getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/title/t9')
   expect(card().queryByRole('button', { name: 'Quick request' })).toBeNull()
   expect(card().queryByRole('button', { name: 'Request…' })).toBeNull()
+})
+
+test('search: a film deleted while its card is open leaves no card, and is then a title to request', async () => {
+  const held = { ...FILM_HIT, id: 't9', discovery: undefined, library_id: 'films', subtitle: 'Films' }
+  let gone = false
+  server({
+    'GET /api/v1/search': () => [200, { items: [gone ? FILM_HIT : held], next_cursor: null }],
+    'GET /api/v1/search/online': () => [200, { items: [gone ? FILM_HIT : held], providers: [] }],
+    'GET /api/v1/movies/t9': [200, { id: 't9', metadata_id: 'm1', title: 'Night Train', files: [], genres: [] }],
+    'DELETE /api/v1/admin/movies/t9': () => { gone = true; return [200] },
+  })
+  const client = mount(<SearchPage />, '/search?q=night')
+  fireEvent.click(await within(await screen.findByRole('region', { name: 'In your library' })).findByRole('button', { name: /^Night Train/ }))
+  expect(await screen.findByText('In your library.')).toBeInTheDocument()
+  await act(() => deleteTitleNow(client, { kind: 'movie', id: 't9', title: 'Night Train' }, { deleteFiles: true, exclude: false }, vi.fn()))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Night Train' })).toBeNull())
+  fireEvent.click(await within(screen.getByRole('region', { name: 'Not in your library' })).findByRole('button', { name: /^Night Train/ }))
+  expect(await screen.findByText('Not in your library. Not requested.')).toBeInTheDocument()
+  expect(cardButton('Quick request')).toBeEnabled()
 })
 
 test('card, requested: shows the status and has no request actions', async () => {
