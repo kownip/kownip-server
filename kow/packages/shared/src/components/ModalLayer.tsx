@@ -20,6 +20,22 @@ interface ModalLayerOptions {
   fallbackFocus?: () => HTMLElement | null | undefined
 }
 
+/** Scrolls the bodies that hold `target` by the least that shows it, and never the dialog or a clipped box. A target
+    taller than its body shows its top. */
+function reveal(target: HTMLElement, dialog: HTMLElement) {
+  if (target === dialog) return
+  for (let box = target.parentElement; box && box !== dialog; box = box.parentElement) {
+    if (!/^(auto|scroll)$/.test(getComputedStyle(box).overflowY)) continue
+    const field = target.getBoundingClientRect()
+    const view = box.getBoundingClientRect()
+    const above = field.top - view.top
+    const below = field.bottom - view.bottom
+    const by = above < 0 || field.height > view.height ? above : Math.max(0, below)
+    // The boxes are measured on the screen, and scrollTop is in the body's own pixels: a zoomed panel has both.
+    if (by) box.scrollTop += by / (view.height / box.offsetHeight || 1)
+  }
+}
+
 /** A full-window, transparent native modal `<dialog>`. The browser keeps the page behind it inert, draws it in the top
     layer above everything, and keeps focus inside it. The panel, the backdrop and the motion are the caller's children.
     The layer opens on mount and closes on unmount. */
@@ -66,7 +82,9 @@ export function ModalLayer({
     let closing = false
     if (!dialog.open) dialog.showModal()
     const target = latest.current.initialFocus?.(dialog) ?? dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog
-    target.focus()
+    // The panel can still be below the screen: a focus that scrolls would leave it too high once it is in.
+    target.focus({ preventScroll: true })
+    reveal(target, dialog)
 
     // A close request that is not a keydown (the Android back gesture) arrives as `cancel`.
     const onCancel = (event: Event) => {
