@@ -20,6 +20,8 @@
 (* element and nothing told the controller, whose flag still said "play"   *)
 (* from the first load. It must break `LeavingStartsNothing`.              *)
 (* Time, positions and the browser's refusal of a play are not modelled.   *)
+(* The end of the room is no phase: `Room::handle` sends no last State when *)
+(* the room is over, so the device leaves from the phase it knew.          *)
 (***************************************************************************)
 EXTENDS Naturals
 
