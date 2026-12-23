@@ -143,6 +143,13 @@ test('a change that moss announces updates the page', async () => {
   refresher.stop()
 })
 
+test('what other people asked for is not on the page', async () => {
+  moss({ answers: { 'GET /api/v1/requests': () => [200, { items: [], total: 0, others: [{ metadata_id: 'meta-x', library_id: 'films', season: null, episodes: [], state: 'pending' }] }] } })
+  mount()
+  expect(await screen.findByText('The movies and series that you request show here.')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'In progress' })).toBeNull()
+})
+
 test('with no request the page says so and leads to Search', async () => {
   moss({})
   mount()
