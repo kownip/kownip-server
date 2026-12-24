@@ -404,6 +404,27 @@ describe('PlayerHost', () => {
     } finally { farewellState.text = null }
   })
 
+  it.each(['playing', 'paused'])('opened from the corner and minimised again during the loading screen, the opening ends there and the film is %s as before', async (was) => {
+    reduce(false)
+    await opened()
+    fake(video()).readyState = 4
+    if (was === 'paused') key('k')
+    key('i')
+    await advance(1000)
+    fireEvent.click(screen.getByRole('button', { name: 'Open player' }))
+    await advance(100)
+    key('i')
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    expect(root()).toHaveAttribute('data-locked')
+    expect(video().paused).toBe(true) // held behind the loading screen
+    await advance(OPENING_MS)
+    expect(root()).not.toHaveAttribute('data-opening')
+    expect(root()).not.toHaveAttribute('data-locked')
+    expect(video().paused).toBe(was === 'paused')
+    fireEvent.click(screen.getByRole('button', { name: was === 'paused' ? 'Play' : 'Pause' }))
+    expect(video().paused).toBe(was !== 'paused')
+  })
+
   it('toggles with Space and K once the opening is gone, and not before', async () => {
     reduce(false) // with reduced motion the opening ends at once
     await open()
