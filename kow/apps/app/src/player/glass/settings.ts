@@ -14,8 +14,9 @@ export interface GlassLook {
 }
 export interface GlassSettings extends GlassLook { on: boolean }
 
-/** The look the owner chose. 50 is the value of liquid-glass-js itself, and a transparency of 80 is its tint of 0.2. */
-export const BALANCED: GlassLook = { transparency: 80, blur: 50, bending: 50, light: 50, shadow: 50 }
+/** The default: the look the owner chose on 2026-12-23. liquid-glass-js itself is a transparency of 80 (its tint of 0.2) and 50 for
+    all the others; this is clearer and less soft, so that the shapes of the film show inside a button. */
+export const BALANCED: GlassLook = { transparency: 88, blur: 36, bending: 50, light: 50, shadow: 50 }
 
 export const PRESETS: { name: string; look: GlassLook }[] = [
   { name: 'Clear', look: { transparency: 100, blur: 20, bending: 50, light: 60, shadow: 40 } },
@@ -41,7 +42,7 @@ export const PLAYER_GLASS = defineKey<GlassSettings>(APP_KEYS.playerGlass, { on:
 })
 export const setPlayerGlass = (patch: Partial<GlassSettings>) => writeStored(PLAYER_GLASS, { ...readStored(PLAYER_GLASS), ...patch })
 
-/** What the shaders take. Lengths are shares of the picture's size, so the glass looks the same in a large and a small player. */
+/** What the shaders take: the scale of each setting is set so that the library's look is 80 and 50. Lengths are shares of the picture's size, so the glass looks the same in a large and a small player. */
 export interface GlassParams {
   /** 0 to 1: how much of the picture the glass's own colour covers. */
   tint: number
@@ -75,7 +76,7 @@ export function glassParams(look: GlassLook): GlassParams {
 }
 
 /** The full scrim under dense glass, and less and less of it as the glass gets clearer: there the dark edge that the icon
-    itself has (glass.css) keeps it readable. */
+    itself has (glass.css) keeps it readable. The bend at 80, the library's own transparency, is not tied to the default. */
 function coverOf(transparency: number): number {
   return transparency > 80 ? mix(0.6, 0.35, (transparency - 80) / 20) : mix(1, 0.6, transparency / 80)
 }

@@ -27,11 +27,17 @@ test('settings: a preset sets each value and leaves the switch', () => {
   expect(presetOf(readStored(PLAYER_GLASS))).toBeUndefined()
 })
 
-test('params: Balanced is the look of the library', () => {
-  const p = glassParams(BALANCED)
+test('params: a transparency of 80 and 50 for the others is the look of the library, and Balanced is clearer', () => {
+  const p = glassParams({ transparency: 80, blur: 50, bending: 50, light: 50, shadow: 50 })
   expect(p).toMatchObject({ bend: 1, light: 1, shadow: 0.25 })
   expect(p.tint).toBeCloseTo(0.2)
   expect(p.sigma * REFERENCE).toBeCloseTo(2.1 ** 2)
+  const [clear, balanced, frosted] = ['Clear', 'Balanced', 'Frosted'].map((name) => glassParams(PRESETS.find((preset) => preset.name === name)!.look))
+  for (const field of ['tint', 'sigma', 'cover'] as const) {
+    expect(balanced![field]).toBeLessThan(p[field])
+    expect(balanced![field]).toBeGreaterThan(clear![field])
+    expect(balanced![field]).toBeLessThan(frosted![field])
+  }
 })
 
 test('params: more transparency gives less tint and less dark under the icon, with no jump', () => {

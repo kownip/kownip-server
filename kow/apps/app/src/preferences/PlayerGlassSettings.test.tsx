@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { applyLook, readStored, setLook } from '@kow/shared'
-import { BALANCED, PLAYER_GLASS } from '../player/glass/settings'
+import { BALANCED, PLAYER_GLASS, PRESETS } from '../player/glass/settings'
 import { setGlassLimit } from '../player/glass/support'
 import { GlassPresetControl, GlassSlider, LiquidGlassControl, LiquidGlassNote } from './PlayerGlassSettings'
 
@@ -26,6 +26,18 @@ test('a preset sets the sliders, a slider leaves the preset, and Reset brings Ba
   for (const name of ['Clear', 'Balanced', 'Frosted']) expect(preset(name)).not.toBeChecked()
   fireEvent.click(reset())
   expect(readStored(PLAYER_GLASS)).toEqual({ on: true, ...BALANCED })
+})
+
+test('the sliders can stand at the exact values of each preset', () => {
+  show()
+  for (const { name, look } of PRESETS) {
+    fireEvent.click(preset(name))
+for (const [label, value] of [['Transparency', look.transparency], ['Blur', look.blur]] as const) {
+      expect(slider(label), name).toHaveValue(String(value))
+      // A browser moves a value that is between two steps to the next one: the slider would then show another value.
+      expect((slider(label) as HTMLInputElement).validity.stepMismatch, `${name}, ${label}`).toBe(false)
+    }
+  }
 })
 
 test('off keeps the transparency, which the plain buttons take too', () => {

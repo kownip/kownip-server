@@ -51,7 +51,7 @@ export function GlassSlider({ label, field }: { label: string; field: keyof Glas
   const { settings, on, solid } = useGlass()
   return (
     <div className="pf-glass-slider">
-      <Slider label={label} value={settings[field]} min={0} max={100} step={5} unit="%" disabled={field === 'transparency' ? solid : !on}
+      <Slider label={label} value={settings[field]} min={0} max={100} step={1} unit="%" disabled={field === 'transparency' ? solid : !on}
         onChange={(value) => setPlayerGlass({ [field]: value })} />
     </div>
   )

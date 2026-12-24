@@ -78,6 +78,7 @@ export default async function playerGlass({ open, app, expect, step, evidence, s
   step('pg-settings: a change in another tab shows at once, and off gives the plain buttons')
   const other = await a.page.context().newPage()
   await other.goto(app('/preferences/player'))
+  const standard = await other.getByRole('slider', { name: 'Transparency' }).inputValue() // nothing was changed yet: the default
   await other.getByRole('switch', { name: 'Liquid glass' }).click({ force: true })
   await plain(a.pl)
   await other.getByRole('switch', { name: 'Liquid glass' }).click({ force: true })
@@ -87,7 +88,7 @@ export default async function playerGlass({ open, app, expect, step, evidence, s
   await other.getByRole('radiogroup', { name: 'Glass preset' }).getByRole('radio', { name: 'Clear' }).click({ force: true })
   await expect.poll(() => a.page.evaluate((k) => JSON.parse(localStorage.getItem(k)).transparency, KEY)).toBe(100)
   await other.getByRole('button', { name: 'Reset to default' }).click()
-  await expect.poll(() => a.page.evaluate((k) => JSON.parse(localStorage.getItem(k)).transparency, KEY)).toBe(80)
+  await expect.poll(() => a.page.evaluate((k) => JSON.parse(localStorage.getItem(k)).transparency, KEY)).toBe(Number(standard))
   await other.close()
 
   step('pg-solid: Reduce transparency gives solid buttons')

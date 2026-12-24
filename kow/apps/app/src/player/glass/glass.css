@@ -9,7 +9,8 @@
   --mat-control-fill: transparent; --mat-control-blur: none; --mat-control-line: transparent; --mat-control-edge: transparent; --pl-scrim-share: 0; --pl-veil: 0;
 }
 /* The glass covers little of the picture, so the icon brings its own dark edge: close and strong for a line of the picture right
-   beside it, and a soft one around that. */
-[data-glass] .pl-btn[data-material="control"] svg { filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--ground) 80%, transparent)) drop-shadow(0 0 4px color-mix(in srgb, var(--ground) 45%, transparent)); }
+   beside it, and a soft one around that. With it the Play icon has a median contrast of 3:1 or more on snow, at the default look,
+   also in the small player of a phone. */
+[data-glass] .pl-btn[data-material="control"] svg { filter: drop-shadow(0 0 1.5px var(--ground)) drop-shadow(0 0 3px color-mix(in srgb, var(--ground) 70%, transparent)); }
 [data-glass] .pl-btn[data-material="control"] { text-shadow: 0 0 1.5px color-mix(in srgb, var(--ground) 85%, transparent), 0 0 3px color-mix(in srgb, var(--ground) 70%, transparent), 0 0 6px color-mix(in srgb, var(--ground) 45%, transparent); }
 [data-glass] .pl-btn .pl-tip { text-shadow: none; }
