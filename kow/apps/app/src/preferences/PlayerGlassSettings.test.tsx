@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { applyLook, readStored, setLook } from '@kow/shared'
 import { BALANCED, PLAYER_GLASS, PRESETS } from '../player/glass/settings'
 import { setGlassLimit } from '../player/glass/support'
+import { MemoryRouter } from 'react-router'
+import { PLAYBACK } from './plan'
+import { TabSection } from './PreferenceTabs'
 import { GlassPresetControl, GlassSlider, LiquidGlassControl, LiquidGlassNote } from './PlayerGlassSettings'
 
 beforeEach(() => { localStorage.clear(); applyLook(); act(() => setGlassLimit(null)) })
@@ -47,6 +50,19 @@ test('off keeps the transparency, which the plain buttons take too', () => {
   expect(slider('Transparency')).toBeEnabled()
   expect(slider('Blur')).toBeDisabled()
   expect(screen.getByText('The plain buttons take only the transparency from the settings below.')).toBeInTheDocument()
+})
+
+test('no line about the state of a setting stands above its control, where it would push the control away', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const tab = PLAYBACK.find(({ id }) => id === 'video')!
+  render(<MemoryRouter><TabSection tab={{ ...tab, groups: tab.groups.filter(({ title }) => title === 'Glass buttons') }} /></MemoryRouter>)
+  const row = document.querySelector('[data-setting="liquid-glass"]')!
+  const above = () => row.querySelector('.kow-set-text')!.textContent
+  const before = above()
+  expect(row.querySelector('.kow-set-extra')).toBeEmptyDOMElement()
+  fireEvent.click(glass())
+  expect(above()).toBe(before)
+  expect(row.querySelector('.kow-set-extra')).toHaveTextContent('The plain buttons take only the transparency')
 })
 
 test('a browser without WebGL cannot turn it on, and the row says so', () => {

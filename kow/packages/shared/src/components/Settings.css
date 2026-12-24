@@ -42,6 +42,8 @@ html[data-reduced-motion] .kow-set-fade { translate: none; }
 .kow-set-control { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
 .kow-set-control .kow-input { width: 168px; text-align: right; }
 .kow-set-extra { grid-column: 1 / -1; display: grid; gap: var(--space-md); min-width: 0; }
+.kow-set-extra:empty { display: none; } /* what it holds has nothing to say now: no gap for it */
+.kow-set-extra > .kow-set-meta { margin-top: 0; }
 /* A row with an icon: the icon, the text, the control; what spans the row starts under the text. */
 .kow-set-row[data-icon] { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 14px; }
 .kow-set-row[data-icon] > .kow-set-control { margin-left: 14px; }

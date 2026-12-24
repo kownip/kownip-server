@@ -26,7 +26,8 @@ import { SubtitleStyleControl } from './SubtitleDesign'
     `below` spans the row under the preview: more of a built row that needs the width, such as a list. */
 /** `desc` may hold line breaks (`\n`), `**bold**` for a choice and `_italic_` for a side note. */
 export type Row = { id: string; name: string; desc: string; preview?: ReactNode; below?: ReactNode } & (
-  | { control: ReactNode; /** A line under the description, for a state that the setting depends on. */ note?: ReactNode }
+  | { control: ReactNode; /** A line for a state that the setting depends on. It is under the control: one above it would push the control away from the finger
+    that uses it. */ note?: ReactNode }
   | { kind: 'choice'; options: string[]; value: string }
   | { kind: 'switch'; value: boolean }
 )
@@ -62,7 +63,7 @@ export const LAYOUT: Tab[] = [
           },
           {
             id: 'row-order', name: 'Row order', desc: 'Choose Custom to put the rows of Home in the order you like.',
-            control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><SaveProblem doc="home" fields={['rowOrder', 'customOrder']} /><RowOrderList /></>,
+            control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><RowOrderList /><SaveProblem doc="home" fields={['rowOrder', 'customOrder']} /></>,
           },
         ],
       },

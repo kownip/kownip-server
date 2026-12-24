@@ -3,14 +3,12 @@ import { flushSync } from 'react-dom'
 import { DisclosureChevronIcon, ErrorPanel, MenuIcon, SPRING, SkeletonBar, glide, glideAt, scrollBehavior, stopGlide, useDebounced, useHandleDrag } from '@kow/shared'
 import { useHomeLayout } from '../../home/layout'
 import { moveRow, orderRows, type RowKey } from '../../home/rowOrder'
+import { useClickRun } from '../useClickRun'
 import { useEmptyRows, useHomeRowList, type NamedRow } from './homeRows'
 import './RowOrderList.css'
 
 /** How long the screen reader has to say what has the focus, before it hears where the row is now (ms). */
 const SAY_AFTER_MS = 500
-/** A click this soon after the last one (ms), and this near to it (px), belongs to the same run of clicks. */
-const RUN_MS = 1000
-const RUN_NEAR = 4
 const KINDS: Partial<Record<NamedRow['kind'], string>> = { collection: 'Collection', library: 'Library' }
 /** How far past the first and the last place a held row can go (px of the page). */
 const SLACK = 12
@@ -62,7 +60,6 @@ function SortableRows({ rows, empty, onPlace, onReset }: {
   const [drag, setDrag] = useState<Drag>()
   /** Where the rows are at rest, from the top of the list, and where on the held row the pointer is. Pixels of the page. */
   const rest = useRef<{ tops: number[]; heights: number[]; grab: number }>({ tops: [], heights: [], grab: 0 })
-  const run = useRef<{ key: RowKey; by: 1 | -1; x: number; y: number; at: number }>(undefined)
   const [said, setSaid] = useState<{ text: string }>()
   const say = useDebounced(said, SAY_AFTER_MS)
 
@@ -105,22 +102,10 @@ function SortableRows({ rows, empty, onPlace, onReset }: {
     tell(row)
   }
 
-  /** A click on a button. The keyboard (`detail` 0) begins no run: the focus goes with the row. */
-  const press = ({ detail, clientX: x, clientY: y, timeStamp: at }: MouseEvent, row: NamedRow, by: 1 | -1) => {
-    run.current = detail > 0 ? { key: row.key, by, x, y, at } : undefined
-    step(row, by)
-  }
-  /** A row leaves the pointer when it moves. A run of clicks on one spot still moves the row it began with: not the row that
-      is there then, and also while no button is there. */
-  const pressAgain = (event: MouseEvent) => {
-    const last = run.current
-    if (!last || event.detail === 0 || event.timeStamp - last.at > RUN_MS || Math.hypot(event.clientX - last.x, event.clientY - last.y) > RUN_NEAR) return
-    const row = rows.find((one) => one.key === last.key)
-    if (!row) return
-    event.stopPropagation()
-    last.at = event.timeStamp
-    step(row, last.by)
-  }
+  const run = useClickRun<RowKey>((key, by) => {
+    const row = rows.find((one) => one.key === key)
+    if (row) step(row, by)
+  })
 
   /** Where the held row is for a pointer at `y`: how far it is from its place, and the place it asks for. */
   const aim = (from: number, y: number) => {
@@ -196,10 +181,10 @@ function SortableRows({ rows, empty, onPlace, onReset }: {
 
   return (
     <div className="ro">
-      <ol ref={list} className="ro-list" aria-label="Order of the rows on Home" data-dragging={drag ? '' : undefined} onClickCapture={pressAgain}>
+      <ol ref={list} className="ro-list" aria-label="Order of the rows on Home" data-dragging={drag ? '' : undefined} onClickCapture={run.again}>
         {rows.map((row, i) => (
           <Row key={row.key} row={row} shift={aside(i)} held={drag?.key === row.key} first={i === 0} last={i === rows.length - 1} empty={empty.has(row.key)}
-            handle={{ ...handle(row.key), onKeyDown: (event: KeyboardEvent) => keys(event, row) }} onStep={(event, by) => press(event, row, by)} />
+            handle={{ ...handle(row.key), onKeyDown: (event: KeyboardEvent) => keys(event, row) }} onStep={(event, by) => run.press(event, row.key, by)} />
         ))}
       </ol>
       {onReset && <button type="button" className="btn ro-reset" onClick={() => {
