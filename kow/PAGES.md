@@ -1145,7 +1145,8 @@ They all show the chosen item in the same way:
 rail as it widens. The side rail is wide by default and does not react to the pointer. The
 icon-only double-chevron toggle at the bottom collapses it to icons and expands it again: the chevrons point
 left while it is wide and turn half a turn to point right when it is narrow, and hovering it names the action: "Collapse" fades in beside the icon while the side rail is wide, an "Expand sidebar"
-tooltip shows while it is narrow (persisted as `kow.rail`).
+tooltip shows while it is narrow (persisted as `kow.rail`). While it is narrow, hovering or focusing an item shows its name in one
+fixed tip beside the list (`RailTip.tsx`, `data-rail-tip` on the item), because the rail and its scrolling list clip what leaves them.
 
 ## Reuse, do not rebuild
 
