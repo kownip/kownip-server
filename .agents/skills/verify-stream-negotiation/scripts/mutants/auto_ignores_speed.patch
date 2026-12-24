@@ -1,0 +1,13 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+index e755d8d..6ed37b5 100644
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -907,7 +907,7 @@ impl Picker<'_> {
+                     break;
+                 }
+                 // An unknown speed holds nothing back.
+-                let in_time = verdict.speed.is_none_or(|speed| speed >= MIN_SPEED);
++                let in_time = verdict.speed.is_none_or(|speed| speed >= 0.0);
+                 if !in_time && step + 1 < rungs.len() {
+                     continue;
+                 }

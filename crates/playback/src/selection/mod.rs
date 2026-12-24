@@ -41,11 +41,15 @@ const MAX_LIST_LEN: usize = 64;
 /// BCP 47 tags are shorter than this; ISO 639-2 is 3.
 const MAX_LANGUAGE: usize = 35;
 
-/// The output quality the client asked for. `original` plays the file as it is
-/// and is the default; a preset forces a transcode.
+/// The output quality the client asked for. `auto`, the default, and `original`
+/// play the file as it is when the client can; a preset forces a transcode.
+/// When the file must be converted, `original` keeps its height and `auto`
+/// takes one the server makes in time.
 pub type Quality = String;
 
-/// The file as it is.
+/// The file as it is, or converted at a height the server makes in time.
+pub const QUALITY_AUTO: &str = "auto";
+/// The file as it is, or converted at its own height.
 pub const QUALITY_ORIGINAL: &str = "original";
 /// 1080p.
 pub const QUALITY_1080P: &str = "1080p";
@@ -53,6 +57,14 @@ pub const QUALITY_1080P: &str = "1080p";
 pub const QUALITY_720P: &str = "720p";
 /// 480p.
 pub const QUALITY_480P: &str = "480p";
+
+/// The presets `auto` goes down to, highest first.
+const LOWER_QUALITIES: [&str; 3] = [QUALITY_1080P, QUALITY_720P, QUALITY_480P];
+
+/// The speed a conversion must be expected to run at for `auto` to take it, as
+/// a multiple of real time. The part over 1 fills the player's buffer and
+/// covers scenes that take longer than the average.
+const MIN_SPEED: f64 = 1.2;
 
 /// The one table that maps a preset to its transcode caps. The bitrates are
 /// vod's defaults for the height, written out so the contract does not drift
@@ -83,25 +95,24 @@ struct Preset {
 }
 
 /// Turns the request's quality name into a quality. The empty string is the
-/// default, `original`. `auto` is not a value yet, so it is rejected like every
-/// other name the table does not hold.
+/// default, `auto`. A name the table does not hold is rejected.
 pub fn parse_quality(raw: &str) -> Result<Quality, Error> {
     if raw.is_empty() {
-        return Ok(QUALITY_ORIGINAL.to_string());
+        return Ok(QUALITY_AUTO.to_string());
     }
-    if raw == QUALITY_ORIGINAL || quality_presets(raw).is_some() {
+    if raw == QUALITY_AUTO || raw == QUALITY_ORIGINAL || quality_presets(raw).is_some() {
         return Ok(raw.to_string());
     }
     Err(Error::Invalid(format!(
-        "selection: unknown quality {raw:?}: want original, 1080p, 720p or 480p"
+        "selection: unknown quality {raw:?}: want auto, original, 1080p, 720p or 480p"
     )))
 }
 
-/// Returns the table entry for `quality`, if any. The empty string and
-/// `original` both mean "no preset".
+/// Returns the table entry for `quality`, if any. The empty string, `auto` and
+/// `original` mean "no preset".
 fn quality_preset(quality: &str) -> Result<Option<Preset>, Error> {
     match quality {
-        "" | QUALITY_ORIGINAL => Ok(None),
+        "" | QUALITY_AUTO | QUALITY_ORIGINAL => Ok(None),
         other => match quality_presets(other) {
             Some(preset) => Ok(Some(preset)),
             None => Err(Error::Invalid(format!(
@@ -288,6 +299,10 @@ pub struct Preferences {
     /// playback request. It wins over `audio_languages`; zero means none.
     #[serde(skip)]
     pub audio_track: i64,
+    /// With the quality `auto`: the height of a conversion that did not keep
+    /// up, supplied by the playback request. A new one is lower; zero means none.
+    #[serde(skip)]
+    pub below_height: i64,
 }
 
 impl Preferences {
@@ -360,6 +375,9 @@ pub struct Selection {
     /// Empty for a remux, set for a transcode.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub transcode_reason: TranscodeReason,
+    /// `auto` took a lower height than the file's, so that the server converts
+    /// it in time.
+    pub lowered_for_speed: bool,
     /// Refused tracks.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unavailable: Vec<UnavailableTrack>,
@@ -467,10 +485,11 @@ pub fn select(
 /// A file the client plays as it is (see [`ClientProfile::direct_containers`])
 /// is a direct play, before any remux is tried.
 ///
-/// `quality` is the client's request: `original` tries a remux first and only
-/// transcodes when no remux target is playable; a preset transcodes at that
-/// preset and keeps the remux as a fallback. When the engine advertises no
-/// transcode section, quality is ignored and selection behaves as it did before
+/// `quality` is the client's request: `auto` and `original` try a remux first
+/// and only transcode when no remux target is playable, `auto` at the largest
+/// height the engine expects to make in time ([`Verdict::speed`]); a preset
+/// transcodes at that preset and keeps the remux as a fallback. When the engine
+/// advertises no transcode section, quality is ignored and selection behaves as it did before
 /// transcoding existed.
 ///
 /// `burn` is the `burn_subtitle` request: the subtitle track number to draw into
@@ -570,6 +589,7 @@ pub fn select_with_defaults(
             },
             mode: MODE_DIRECT.to_string(),
             transcode_reason: String::new(),
+            lowered_for_speed: false,
             // The client reads every track from the file itself, picture
             // subtitles included, so nothing is unavailable.
             unavailable: Vec::new(),
@@ -580,6 +600,8 @@ pub fn select_with_defaults(
         info,
         caps,
         profile,
+        auto: matches!(quality, "" | QUALITY_AUTO),
+        below_height: prefs.below_height,
         can_serve,
         target,
         last_err: None,
@@ -697,6 +719,7 @@ pub fn select_with_defaults(
                 verdict,
                 mode,
                 transcode_reason: String::new(),
+                lowered_for_speed: false,
                 unavailable: unavailable.clone(),
             });
         }
@@ -789,6 +812,10 @@ struct Picker<'a> {
     info: &'a MediaInfo,
     caps: &'a Capabilities,
     profile: &'a ClientProfile,
+    /// The quality is `auto`: a conversion may be lower than the file.
+    auto: bool,
+    /// See [`Preferences::below_height`].
+    below_height: i64,
     can_serve: &'a CanServe<'a>,
     target: Target,
     last_err: Option<String>,
@@ -797,6 +824,42 @@ struct Picker<'a> {
 }
 
 impl Picker<'_> {
+    /// The presets a conversion may use, best first, and whether the first one
+    /// is already lower than the file. `None` is the height of the file, or
+    /// the client's limit.
+    fn rungs(&self, preset: Option<Preset>, video: i64) -> (Vec<Option<Preset>>, bool) {
+        if !self.auto || preset.is_some() {
+            return (vec![preset], false);
+        }
+        let limit = transcode_profile(self.profile, &self.info.tracks, video).max_height;
+        let source = (self.info.tracks.iter())
+            .find(|t| t.track_type == TRACK_VIDEO && t.number == video)
+            .and_then(|t| t.video.as_ref())
+            .map_or(0, |v| v.height);
+        let full = if limit > 0 && limit < source {
+            limit
+        } else {
+            source
+        };
+        let mut rungs = vec![(full, None)];
+        rungs.extend(
+            LOWER_QUALITIES
+                .iter()
+                .filter_map(|q| quality_presets(q))
+                .filter(|p| p.height < full)
+                .map(|p| (p.height, Some(p))),
+        );
+        let slow = if self.below_height > 0 {
+            // The lowest one stays: there is nothing under it.
+            let slow = rungs.iter().filter(|(h, _)| *h >= self.below_height);
+            slow.count().min(rungs.len() - 1)
+        } else {
+            0
+        };
+        let rungs = rungs.split_off(slow);
+        (rungs.into_iter().map(|(_, p)| p).collect(), slow > 0)
+    }
+
     /// Tries the transcode targets in their fixed order. A refusal stores its
     /// per-track reasons for the final answer.
     fn try_transcode(
@@ -813,6 +876,7 @@ impl Picker<'_> {
         if self.caps.transcode.is_none() || video == 0 {
             return None;
         }
+        let (rungs, lowered) = self.rungs(preset, video);
         for (protocol, packager) in TRANSCODE_ORDER {
             if !profile_allows(self.profile, protocol, packager)
                 || !transcode_supports(self.caps, protocol, packager)
@@ -821,20 +885,32 @@ impl Picker<'_> {
             }
             self.target.protocol = protocol.to_string();
             self.target.packager = packager.to_string();
-            self.target.transcode = Some(transcode_spec(
-                preset,
-                transcode_profile(self.profile, &self.info.tracks, video),
-                burn,
-            ));
+            for (step, rung) in rungs.iter().enumerate() {
+                self.target.transcode = Some(transcode_spec(
+                    *rung,
+                    transcode_profile(self.profile, &self.info.tracks, video),
+                    burn,
+                ));
 
-            let verdict = match (self.can_serve)(self.info, &self.target) {
-                Ok(verdict) => verdict,
-                Err(e) => {
-                    self.last_err = Some(e.message().to_string());
+                let verdict = match (self.can_serve)(self.info, &self.target) {
+                    Ok(verdict) => verdict,
+                    Err(e) => {
+                        self.last_err = Some(e.message().to_string());
+                        break;
+                    }
+                };
+                if !verdict.ok {
+                    // A refusal is about the tracks: no height changes it.
+                    if !verdict.tracks.is_empty() {
+                        self.transcode_reasons = verdict_reasons(&self.info.tracks, &verdict);
+                    }
+                    break;
+                }
+                // An unknown speed holds nothing back.
+                let in_time = verdict.speed.is_none_or(|speed| speed >= MIN_SPEED);
+                if !in_time && step + 1 < rungs.len() {
                     continue;
                 }
-            };
-            if verdict.ok {
                 let mut mode = verdict.mode.clone();
                 if mode.is_empty() {
                     mode = MODE_TRANSCODE.to_string();
@@ -853,13 +929,11 @@ impl Picker<'_> {
                     verdict,
                     mode,
                     transcode_reason: reason.to_string(),
+                    lowered_for_speed: lowered || step > 0,
                     // A transcode serves only the selected video and audio, so the
                     // engine's per-track reasons for the rest are informative.
                     unavailable,
                 });
-            }
-            if !verdict.tracks.is_empty() {
-                self.transcode_reasons = verdict_reasons(&self.info.tracks, &verdict);
             }
         }
         self.target.transcode = None;
@@ -924,6 +998,7 @@ impl Picker<'_> {
             verdict,
             mode,
             transcode_reason: reason.to_string(),
+            lowered_for_speed: false,
             unavailable,
         })
     }

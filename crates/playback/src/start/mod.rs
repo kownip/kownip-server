@@ -226,7 +226,7 @@ pub struct EnginePlan {
     pub profile: ClientProfile,
     /// The request's track preferences.
     pub preferences: Preferences,
-    /// `"original"` or a quality preset.
+    /// `"auto"`, `"original"` or a quality preset.
     pub quality: String,
     /// The subtitle track to burn in; 0 burns nothing.
     pub burn: i64,
@@ -1052,6 +1052,7 @@ impl Service {
             mut preferences,
             mut file_id,
             quality,
+            below_height,
             burn_subtitle,
             subtitle_track,
             audio_track,
@@ -1070,6 +1071,14 @@ impl Service {
             .map_err(|e| StartError::Invalid(InvalidRequest::Preferences(e.to_string())))?;
         let quality = selection::parse_quality(&quality)
             .map_err(|e| StartError::Invalid(InvalidRequest::Quality(e.to_string())))?;
+        if let Some(height) = below_height {
+            if height < 1 {
+                return Err(StartError::Invalid(InvalidRequest::Quality(
+                    "below_height must be 1 or more".to_string(),
+                )));
+            }
+            preferences.below_height = height;
+        }
         let mut burn = 0;
         if let Some(requested) = burn_subtitle {
             if requested < 1 {
@@ -1367,6 +1376,7 @@ impl Service {
             packager: selection.target.packager.clone(),
             mode: selection.mode.clone(),
             transcode_reason: selection.transcode_reason.clone(),
+            lowered_for_speed: selection.lowered_for_speed,
             container: if direct {
                 info.container.clone()
             } else {
@@ -1454,8 +1464,11 @@ pub struct StartRequest {
     pub preferences: Preferences,
     /// The file to play; empty picks one.
     pub file_id: String,
-    /// `"original"` or a quality preset; empty means original.
+    /// `"auto"`, `"original"` or a quality preset; empty means auto.
     pub quality: String,
+    /// With the quality auto: the height of the conversion that did not keep
+    /// up, so that a new one is lower.
+    pub below_height: Option<i64>,
     /// The subtitle track number drawn into the picture; `None` burns nothing.
     pub burn_subtitle: Option<i64>,
     /// An explicit subtitle track selection.
@@ -1677,6 +1690,10 @@ pub struct StartResponse {
     /// Why the start transcodes; empty otherwise.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub transcode_reason: String,
+    /// The conversion is lower than the file, because this server does not make
+    /// a higher one in time. Only the quality `auto` does that.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lowered_for_speed: bool,
     /// The file's container, for a direct play only.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub container: String,

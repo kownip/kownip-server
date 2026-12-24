@@ -17386,15 +17386,28 @@ components:
           description: A Watch Party room id. Lets a member without library access play the room's current item with a room pass.
         quality:
           type: string
-          enum: [original, 1080p, 720p, 480p]
-          default: original
+          enum: [auto, original, 1080p, 720p, 480p]
+          default: auto
           description: |
-            `original` plays the file as it is (remux) and transcodes only when
-            the client cannot play it. A preset forces a transcode capped at
-            that height and a matching bitrate. Unknown values, including
-            `auto`, are rejected with `invalid_quality`. When the server has
+            `auto` and `original` play the file as it is (remux) and transcode
+            only when the client cannot play it. Then `original` keeps the
+            file's height, and `auto` takes the largest of it, 1080p, 720p and
+            480p that kownip expects to convert faster than real time, from
+            what this server measured. When nothing was measured yet, `auto`
+            keeps the file's height. A preset forces a transcode capped at
+            that height and a matching bitrate. Unknown values are
+            rejected with `invalid_quality`. When the server has
             transcoding disabled, selection behaves as it did before this
             field existed.
+        below_height:
+          type: integer
+          minimum: 1
+          description: |
+            For `quality: auto`, when a conversion stopped to buffer again and
+            again: the height of its picture. The new conversion is lower, or
+            the lowest there is. Ignored with another quality and for a file
+            that needs no conversion. A value below 1 is rejected with
+            `invalid_quality`.
         subtitle_track:
           type: integer
           minimum: 1
@@ -17563,6 +17576,12 @@ components:
             wins, and a codec problem on any track reports
             `codec_unsupported`. `burn_subtitle` wins over `quality` when both
             are requested.
+        lowered_for_speed:
+          type: boolean
+          description: |
+            True when `quality: auto` converts to a lower height than the
+            file's, so that this server keeps up with playback. Left out
+            otherwise.
         session_id:
           type: string
           description: |
@@ -18070,7 +18089,7 @@ components:
             language: { $ref: "#/components/schemas/PreferenceLanguage" }
         autoplay_next_episode: { type: boolean }
         seek_seconds: { type: integer, enum: [5, 10, 15, 30] }
-        quality: { type: string, enum: [original, 1080p, 720p, 480p], description: The quality a stream starts at. }
+        quality: { type: string, enum: [auto, original, 1080p, 720p, 480p], description: The quality a stream starts at. }
         hide_controls_seconds: { type: integer, enum: [0, 2, 3, 5], description: Seconds the player's controls stay up when nothing moves; 0 keeps them up. }
         skip_buttons: { type: boolean, description: "The player offers a button to skip an intro, recap, credits or preview." }
         remember_volume: { type: boolean, description: Each stream starts at the volume last used on the device. }
