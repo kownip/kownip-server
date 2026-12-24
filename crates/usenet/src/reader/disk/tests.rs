@@ -178,6 +178,30 @@ async fn a_full_level_keeps_what_a_reader_still_reaches() {
     });
 }
 
+/// After a seek the place the player left goes before the new one, also when no reader has
+/// come to that yet: the rule of the memory.
+#[tokio::test]
+async fn a_full_level_keeps_the_new_place_of_a_seek_before_the_old_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = Cache::new(0);
+    let disk = Disk::start_with(
+        dir.path().join("cache"),
+        LIMIT,
+        Arc::clone(&cache.positions),
+        Io::default(),
+        tuning(),
+    );
+    let at = |index: u64| index * ARTICLE as u64;
+    let left = cache.cursor("film".into(), 0, 0);
+    save(&disk, 0..50);
+    left.moved(at(0), at(160), u64::MAX);
+    left.stopped(at(0));
+    // 80 articles have room: 20 of the old place go, the last that its reader would reach.
+    save(&disk, 100..150);
+    let kept: Vec<u64> = (0..30).chain(100..150).collect();
+    assert_eq!(held(&disk, 0..150), kept);
+}
+
 /// The space other programs take is given back while the process runs, all of it when too
 /// little is left, and the level begins again when there is room.
 #[test]
