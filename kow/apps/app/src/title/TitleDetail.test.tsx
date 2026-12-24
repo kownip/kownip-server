@@ -985,6 +985,35 @@ test.each([['phone', true], ['desktop', false]])('%s: a title that is open in th
   expect(screen.queryByRole('button', { name: 'Play from beginning' })).toBeNull()
   cleanup()
   mount(movie, null, play, { client, page: tree('m2') }) // another title plays
-  expect(await screen.findByRole('button', { name: phone ? /^Resume/ : /^Play/ })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: phone ? /^Resume/ : /^Play.*left/ })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Open player' })).toBeNull()
+})
+
+test("wide: a film that is partly watched has Play from beginning beside Play, and an unwatched film has not", async () => {
+  const play = vi.fn<PlayFn>()
+  const client = acquisitionClient(noRetry)
+  const { queryKey } = progressQuery('m1')
+  client.setQueryDefaults(queryKey, { staleTime: Infinity })
+  client.setQueryData(queryKey, { position_ms: 1_200_000, duration_ms: 7_000_000, watched: false } as never)
+  mount(movie, null, play, { client })
+  const fromStart = await screen.findByRole('button', { name: 'Play from beginning' })
+  expect(fromStart.previousElementSibling).toBe(screen.getByRole('button', { name: /^Play.*left/ }))
+  fireEvent.click(fromStart)
+  expect(play).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm1', startMs: 0 }))
+  cleanup()
+  client.setQueryData(queryKey, null as never)
+  mount(movie, null, play, { client })
+  await screen.findByRole('button', { name: /^Play/ })
+  expect(screen.queryByRole('button', { name: 'Play from beginning' })).toBeNull()
+})
+
+test("wide: a series' next episode that is partly watched has Play from beginning beside Resume", async () => {
+  vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [{ episode_id: 'e1', position_ms: 1_200_000, duration_ms: 2_700_000, watched: false }], next_episode_id: 'e1' } as never)
+  const play = vi.fn<PlayFn>()
+  mount(series, null, play)
+  const resume = await screen.findByRole('button', { name: 'Resume S1·E1' })
+  const fromStart = resume.nextElementSibling as HTMLElement
+  expect(fromStart).toHaveAccessibleName('Play from beginning')
+  fireEvent.click(fromStart)
+  expect(play).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'e1', startMs: 0 }))
 })

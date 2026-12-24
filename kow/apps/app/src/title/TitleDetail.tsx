@@ -118,6 +118,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
         {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}<span className="td-play-label">{label}</span>{title.kind === 'movie' && partial && progress && <span className="td-left">{left(progress)}</span>}
       </HeroButton>
     )}
+    {playable && itemId && partial && <HeroIconButton label="Play from beginning" tip onClick={() => playFrom(0)}><RefreshIcon /></HeroIconButton>}
     {canToggleWatched && <HeroIconButton label={watchedLabel} tip aria-pressed={watched} onClick={toggleHeroWatched}><WatchedIcon on={watched} /></HeroIconButton>}
     {calendar && <HeroIconButton label={calendarLabel} tip aria-pressed={calendar.on} onClick={calendar.toggle}><CalendarIcon /></HeroIconButton>}
   </>
