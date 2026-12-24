@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import { ApiError, type ErrorDescription } from '@kow/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, goBack, topModal, useTopModal } from '@kow/shared'
+import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, goBack, replaceAddress, topModal, useTopModal } from '@kow/shared'
 import { KeyList } from '../help/KeyList'
 import { PROFILE, QUALITIES, audioPickFor, fileOfPick, reportPlayback, requestPlayback, saveProgress, stopPlayback, saveSubtitle, saveItemAudio, type AudioPick, type Quality, type SavedPick, type SubtitlePick } from '../title/playback'
 import { audioChoices, heightClass, resolution, subtitleChoices, type AudioChoice } from '../title/specs'
@@ -37,7 +37,7 @@ import { episodeQuery, filesQuery, itemAudioKeys, itemAudioQuery, itemSubtitleKe
 import { DEFAULT_HIDE_CONTROLS, PLAYBACK_DEFAULTS, playbackDocQuery } from '../preferences/playbackDoc'
 import { PLAYER_DEBUG_INFO, PLAYER_VOLUME } from '../storageKeys'
 import './PlayerHost.css'
-import { enterFullscreen, useCast, useNativeFullscreen, useNowPlaying, useNowPlayingArt, useStreamSubtitles, useZoomCompensation } from './host/hooks'
+import { enterFullscreen, useCast, useNativeFullscreen, useNowPlaying, useNowPlayingItem, useStreamSubtitles, useZoomCompensation } from './host/hooks'
 import { CLOSE_MS, FADE_MS, HOLD_MS, LATE_MS, ROOM_HOLD_MAX, SHORTCUTS, SKIP, TALLY_FADE_MS, TALLY_MS, TURN_MS, isTextEntry, playerKeys } from './host/constants'
 import { useMiniBox } from './host/useMiniBox'
 import { useOverModal } from './host/overModal'
@@ -96,9 +96,11 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const root = useRef<HTMLDivElement>(null)
   const playbackMenu = useRef<PlaybackMenuHandle>(null)
   const idle = useRef<number>(0)
-  // Before the effect that loads the stream, so the stream starts with its name.
-  const nowPlayingArt = useNowPlayingArt(session.id)
-  useNowPlaying(session.title, session.sub, nowPlayingArt)
+  // Before the effect that loads the stream, so the stream starts with its name. A player opened by its address has no name until moss
+  // says what the item is.
+  const item = useNowPlayingItem(session.id)
+  const { title, sub } = session.title ? session : { title: item?.title ?? '', sub: session.sub || (item?.sub ?? '') }
+  useNowPlaying(title, sub, item?.art)
   const menuUp = useRef(false) // a menu is open: the controls stay, or the button it hangs from would vanish under it
   const cast = useCast(video)
   const roomSync = useContext(SyncContext)
@@ -144,8 +146,6 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const detailsOpen = !!failed && detailsFor === failed
   const canRetry = failed?.retry !== false
   const canReport = full && failed?.report !== false
-  // A player opened by its address has no title to show before the picture is there.
-  const name = session.title || (started && !failed ? 'Playing' : '')
   // After a reload the player can ask before the room is known. The room's pass can open what was not available without it.
   const askWithPass = useEffectEvent(() => { if (failed?.message === UNAVAILABLE.message) controller.retry() })
   useEffect(() => { if (partyRoom) askWithPass() }, [partyRoom])
@@ -726,7 +726,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
         <Btn label={showPause ? 'Pause' : 'Play'} onClick={toggle} className="pl-play">{showPause ? <PauseIcon /> : <PlayIcon />}</Btn>
         <Btn label={`Forward ${skipSeconds} seconds`} onClick={() => skip(skipSeconds)} className="pl-more"><SkipForwardIcon seconds={skipSeconds} /></Btn>
       </div>
-      <div className="pl-corner-title">{session.title}</div>
+      <div className="pl-corner-title">{title}</div>
       <div className="pl-corner-open"><Btn label="Open player" onClick={openPage}><OpenPlayerIcon /></Btn></div>
       <CornerLine controller={controller} />
     </div>
@@ -749,7 +749,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
                 Technical details<DisclosureChevronIcon className="pl-error-chev" />
               </button>
             )}
-            {canReport && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, session, controller.diagnostics()))}>Report problem</button>}
+            {canReport && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, { id: session.id, title, sub }, controller.diagnostics()))}>Report problem</button>}
           </div>
         )}
       </div>
@@ -793,7 +793,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
           </svg>
           {full && (intro || !started) && (
             <div className="pl-load-text">
-              {(name || session.sub) && <div className="pl-load-name">{session.sub && <span>{session.sub}</span>}{name && <b>{name}</b>}</div>}
+              {(title || sub) && <div className="pl-load-name">{sub && <span>{sub}</span>}{title && <b>{title}</b>}</div>}
               {!started && <p className="pl-load-note">{preparing ? PREPARING_TEXT : snap.phase !== 'idle' ? 'Buffering…' : 'Starting the stream…'}</p>}
               {started && settled && holding && <p className="pl-load-note">Getting in sync with the room…</p>}
             </div>
@@ -821,7 +821,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
 
           <div className="pl-head">
             <Btn label="Back" tip onClick={back}><BackIcon /></Btn>
-            <div className="pl-name">{name && <b>{name}</b>}{session.sub && <span>{session.sub}</span>}</div>
+            <div className="pl-name">{title && <b>{title}</b>}{sub && <span>{sub}</span>}</div>
             <WatchPartyWidget variant="player" onOpenChange={menuOpen} />
             {castEl}
           </div>
@@ -918,7 +918,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
 }
 
 /** A playback failure as an error the viewer can send to the admin: what failed, the title, and what the player knows. */
-function playbackError(failed: PlaybackFailure, session: Session, player: string[]): ErrorDescription {
+function playbackError(failed: PlaybackFailure, session: Pick<Session, 'id' | 'title' | 'sub'>, player: string[]): ErrorDescription {
   return {
     title: "Can't play this",
     message: failed.message,
@@ -948,7 +948,7 @@ function editAddress(id: string, edit: (q: URLSearchParams) => void) {
   if (matchPath('/watch/:id', path!)?.params.id !== id) return
   const q = new URLSearchParams(search)
   edit(q)
-  window.history.replaceState(window.history.state, '', `#${path}?${q}`)
+  replaceAddress(`#${path}?${q}`)
 }
 
 type Choices = Pick<Session, 'fileId' | 'audio' | 'subtitle' | 'keep'>

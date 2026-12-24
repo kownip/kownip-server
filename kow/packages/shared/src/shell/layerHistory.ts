@@ -9,7 +9,8 @@ import { UNSAFE_createHashHistory as createHashHistory } from 'react-router'
  *  with it. The router never hears of these steps.
  *
  *  - A new page opened from a layer takes the place of the layer's entry, so Back from it goes to the page under the layer.
- *  - A `replace` while a layer is open (a filter, a tab) also reaches the page's entry, once the browser is back on it.
+ *  - A `replace` while a layer is open (a filter, a tab), or a `replaceAddress`, also reaches the page's entry, once the browser is
+ *    back on it.
  *  - An entry whose layer is gone (Forward, a reload) is stepped over at once.
  *  - `idx`, the router's number for an entry, counts these entries too, so a difference of two is a number of steps.
  *    Use `pageIndex` for the page's own.
@@ -85,6 +86,14 @@ function plan() {
   if (!on || planned) return
   planned = true
   queueMicrotask(settle)
+}
+
+/** Changes the address of the page on screen, without the router. An open layer lies on an entry of its own, so the page's entry
+ *  gets the address when the layer goes. */
+export function replaceAddress(url: string) {
+  const state = entry()
+  window.history.replaceState(state, '', url)
+  if (state.kowLayer) carried = { state, url: window.location.href }
 }
 
 /** Gives a layer its history entry while it is open. Returns how to take it back. */

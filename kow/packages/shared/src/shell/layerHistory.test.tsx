@@ -4,7 +4,7 @@ import { Link, Route, Routes, unstable_HistoryRouter as HistoryRouter, useLocati
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { Drawer } from '../components/Drawer'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { createLayerHistory, pageIndex } from './layerHistory'
+import { createLayerHistory, pageIndex, replaceAddress } from './layerHistory'
 
 /** A page with a panel, a dialog over the panel, and the ways out of both. */
 function Page() {
@@ -63,6 +63,19 @@ test('Back closes the panel and leaves the page; Back again leaves the page', as
   await at('/list')
   await move(-1)
   await at('/start')
+})
+
+test('an address that changes under an open panel is there when the panel closes, also for a reload', async () => {
+  replaceAddress('#/list?t=1')
+  press('Open panel')
+  await rest()
+  replaceAddress('#/list?t=2')
+  expect(layer()).toBe(1)
+  await move(-1)
+  expect(panel()).toBeNull()
+  expect(window.location.hash).toBe('#/list?t=2')
+  expect(layer()).toBe(0)
+  expect(pageIndex()).toBe(before)
 })
 
 test('Back closes the dialog over the panel first, then the panel', async () => {

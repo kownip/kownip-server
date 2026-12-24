@@ -19,6 +19,7 @@ import type { Origin, RoomSync } from '../transport'
 const SAVE_EVERY = 10 // seconds of played time between two saves
 const SEEK_SAVE_MS = 400 // a seek is saved once no other follows it for this long (a held arrow key, a drag)
 const WATCHED = 1 // seconds of play that a room's warm-up of the element never reaches
+const TAIL = 1 // seconds; a place this near the end, or past it, is no place to start from
 const MAX_STEP = 5 // seconds; a larger move between two timeupdates is not play
 
 export type Phase = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'upnext' | 'missing'
@@ -154,7 +155,9 @@ export class PlayerController implements EventListenerObject {
   private played = 0 // seconds played since the last save
   private watched = 0 // seconds played in all
   private untouched = false // a room moved the element, and the viewer has not watched or sought yet: their saved place stays
+  private toStart = false // the player itself seeks to the beginning
   private lastTime: number | undefined
+  private startMs: number | undefined // where the player was opened; unset: at the saved place
   private savedMs = 0 // the saved place, from the first answer
   private begun = false // the saved choices are in: streams may be asked for
   private applied: Choice | null = null // what the loaded stream was asked for
@@ -171,6 +174,7 @@ export class PlayerController implements EventListenerObject {
   private stopScrim: (() => void) | null = null
 
   constructor(private readonly options: PlayerOptions) {
+    this.startMs = options.startMs
     this.state = {
       phase: 'idle', playing: false, waiting: true, seeking: false, started: false, rolls: 0, ended: false, next: null, nextMissing: null, nextDeclined: false, volume: 1, muted: false, failed: undefined,
       preparing: false, choice: { quality: 'original', subtitle: undefined, audio: undefined }, noOriginal: false, stream: undefined, activeAudio: 0, subtitle: null, activeSub: 0,
@@ -278,10 +282,12 @@ export class PlayerController implements EventListenerObject {
         this.placed = true
         this.setLine({ length: el.duration })
         this.findSegment()
+        const lost = this.dropLostStart(el.duration)
         const at = this.startsAt()
         const h = this.handoff
         this.handoff = null
-        if (at > 0) this.seek(at, 'auto')
+        // HLS.js still goes to a place that was dropped, unless a seek tells it another one: also to 0.
+        if (at > 0 || lost) this.seek(at, 'auto')
         if (h?.play) void this.play('auto').catch(() => {})
         break
       }
@@ -315,7 +321,10 @@ export class PlayerController implements EventListenerObject {
         this.lastTime = el.currentTime
         this.set({ seeking: false })
         clearTimeout(this.seekSave)
-        this.seekSave = setTimeout(() => this.save(), SEEK_SAVE_MS)
+        this.seekSave = undefined
+        // The player's own way to the beginning is no news: it must not take the place that is saved, or the watched mark.
+        if (el.currentTime || !this.toStart) this.seekSave = setTimeout(() => this.save(), SEEK_SAVE_MS)
+        this.toStart = false
         break
       case 'playing': this.set({ waiting: false, seeking: false, started: true, rolls: this.state.rolls + 1 }); break
       case 'canplay': this.set({ waiting: false }); break
@@ -505,7 +514,18 @@ export class PlayerController implements EventListenerObject {
 
   /** Where the stream that loads begins, in seconds: where the one before it was, else where the player was opened. */
   private startsAt(): number {
-    return this.handoff?.at ?? this.sync?.startsAt() ?? (this.options.startMs ?? this.savedMs) / 1000
+    return this.handoff?.at ?? this.sync?.startsAt() ?? (this.startMs ?? this.savedMs) / 1000
+  }
+
+  /** An address can name a place that the title does not have (`?t=` past the end). The stream then starts at the saved place, else at the
+      beginning: at the last picture it would end at once, and the title would count as watched. Returns true when that is so. */
+  private dropLostStart(duration: number): boolean {
+    if (this.handoff || this.sync?.startsAt() !== undefined) return false
+    const lost = (ms: number) => ms > 0 && ms / 1000 > duration - TAIL
+    if (!lost(this.startMs ?? this.savedMs)) return false
+    this.startMs = lost(this.savedMs) ? 0 : undefined
+    this.toStart = this.startsAt() === 0
+    return true
   }
 
   /** What the player knows about the stream and the element, as lines of text for an issue sent to the admin. No

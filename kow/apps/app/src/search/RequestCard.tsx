@@ -11,7 +11,7 @@
 // reads "In your library."; Open leads to the title page of any row, and there is none on that page itself
 // (`canOpen={false}`). A title with no library of its kind open to the caller has no request buttons: the state line
 // says why.
-import { Fragment, useEffect, useState, type CSSProperties } from 'react'
+import { Fragment, useEffect, useState, type CSSProperties, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Collapse, Drawer, FoldToggle, HeroActions, HeroButton, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, useAcquisition, type SearchHit, type components } from '@kow/shared'
@@ -174,13 +174,16 @@ function Seasons({ seasons, seriesId }: { seasons: Season[]; seriesId?: string }
   return <section className="rqc-sec" aria-label="Seasons"><h4>Seasons</h4>{list}</section>
 }
 
-export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
+export function RequestCard({ hit, libraryItem, canOpen = true, onClose, onOpen = onClose }: {
   hit: Pick<SearchHit, 'id' | 'kind' | 'title' | 'year' | 'poster_url'>
   /** `hit.id` is a library film or series, not a metadata row. The modal reads the row it is linked to. */
   libraryItem?: boolean
   /** A title in a library has Open, which goes to its page. The title's own page sets this to false. */
   canOpen?: boolean
   onClose: () => void
+  /** Open was pressed. The card closes, so that Back from the title leads to what is under the card: on a phone that page stays
+      mounted under the title. A card with an address of its own stays. */
+  onOpen?: () => void
 }) {
   const phone = usePhoneLayout()
   const queryClient = useQueryClient()
@@ -251,6 +254,8 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   const asks = acquisition && !!metadataId && (hidden ? groups.length === 0 : offer !== 'none' && !(playable && !options.data))
   const cancels = groups.filter((g) => g.cancel.length > 0)
   const opens = canOpen && !!openId
+  // A click for a new tab or window leaves this page as it is.
+  const opened = (e: MouseEvent) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) onOpen() }
 
   const seasons = details.data?.seasons ?? []
   const count = seasons.filter((s) => s.number > 0).length
@@ -292,7 +297,7 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
           <div className="rqc-acts-row">
             {(asks || cancels.length > 0 || opens) && (
               <HeroActions className="td-hero-acts rqc-acts">
-                {opens && playable && <Link className="btn hero-btn primary" to={`/title/${openId}`}>Open</Link>}
+                {opens && playable && <Link className="btn hero-btn primary" to={`/title/${openId}`} onClick={opened}>Open</Link>}
                 {asks && (
                   <>
                     <HeroButton data-checking={hidden || undefined} disabled={hidden || inFlight} onClick={() => setGranular(true)}>
@@ -311,7 +316,7 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
                   </HeroButton>
                 ))}
                 {/* A title with no file can still be opened on purpose, to monitor it or to search it. */}
-                {opens && !playable && <Link className="btn hero-btn" to={`/title/${openId}`}>Open</Link>}
+                {opens && !playable && <Link className="btn hero-btn" to={`/title/${openId}`} onClick={opened}>Open</Link>}
               </HeroActions>
             )}
             {/* "Already requested" is said by the state line, which the refusal reads again. */}

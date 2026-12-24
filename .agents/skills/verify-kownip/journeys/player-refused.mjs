@@ -10,6 +10,7 @@ export default async function playerRefused({ page, app, expect, step, evidence,
   await page.setViewportSize(phone ? { width: 384, height: 673 } : { width: 1400, height: 860 })
   const player = page.locator('.pl[aria-label="Player"]')
   const alert = player.getByRole('alert')
+  const press = (l) => (phone ? l.tap() : l.click())
 
   step('ref-unknown: a link to a title that is not there')
   await page.goto(app('/'))
@@ -26,13 +27,50 @@ export default async function playerRefused({ page, app, expect, step, evidence,
   await expect(player).toHaveCount(0)
   await evidence(page, 'ref-leave')
 
-  step('ref-offline: the server cannot be reached: Retry starts the film')
+  step('ref-offline: the server cannot be reached; Retry tries again')
   const start = `**/api/v1/items/${film.id}/playback`
   await page.route(start, (r) => r.abort())
   await page.goto(app(`/watch/${film.id}`))
   await expect(alert).toContainText("The server can't be reached.")
   await expect(alert.getByRole('button', { name: 'Report problem' })).toBeVisible()
   await evidence(page, 'ref-offline')
+  await alert.getByRole('button', { name: 'Retry' }).click()
+  await expect(alert).toBeVisible()
+
+  step('ref-back: the Back arrow above the error leaves the player')
+  await press(player.getByRole('button', { name: 'Back', exact: true }))
+  await expect(page).not.toHaveURL(/#\/watch\//)
+  await expect(player).toHaveCount(0)
+
+  step('ref-mini: Close works on the corner card while the film loads, and after it failed')
+  let end
+  await page.unroute(start)
+  await page.route(start, (r) => new Promise((done) => { end = () => { done(); return r.abort() } }))
+  for (const failed of [false, true]) {
+    end = undefined
+    await page.goto(app(`/watch/${film.id}`))
+    await expect.poll(() => !!end).toBe(true)
+    if ((await player.getAttribute('data-up')) === null && !phone) await player.hover()
+    await press(player.getByRole('button', { name: 'Minimise to a small window' }))
+    await expect(player).toHaveAttribute('data-mode', 'mini')
+    // On a phone the title is a sheet, and the card's controls are over it.
+    if (phone && (await page.locator('dialog[open]').count())) await page.keyboard.press('Escape')
+    await expect(page.locator('dialog[open]')).toHaveCount(0)
+    if (failed) { await end(); await expect(player).toHaveAttribute('data-failed', /.*/) }
+    if (!phone) await player.hover()
+    await page.waitForTimeout(500)
+    await evidence(page, failed ? 'ref-mini-failed' : 'ref-mini-loading')
+    // The error has a Close of its own: this is the X.
+    await press(player.locator('.pl-corner-top').getByRole('button', { name: 'Close', exact: true }))
+    await expect(player).toHaveCount(0)
+    if (!failed) await end()
+  }
+  await page.unroute(start)
+
+  step('ref-retry: Retry starts the film when the server is back')
+  await page.route(start, (r) => r.abort())
+  await page.goto(app(`/watch/${film.id}`))
+  await expect(alert).toBeVisible()
   await page.unroute(start)
   await alert.getByRole('button', { name: 'Retry' }).click()
   await expect(player).not.toHaveAttribute('data-opening', /.*/, { timeout: 60_000 })

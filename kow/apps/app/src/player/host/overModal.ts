@@ -17,18 +17,37 @@ export function useOverModal(root: RefObject<HTMLElement | null>, controls: RefO
   }, [root, controls, over])
 }
 
-const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="slider"], h1, h2, h3'
-const MAIN = '.primary, .drawer-close, .drawer-back, .drawer-foot *, h1'
+const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="slider"]'
+const HEADINGS = 'h1, h2, h3'
+const TAKEN = `${CONTROLS}, ${HEADINGS}`
+const MAIN = '.primary, .drawer-close, .drawer-back, .drawer-foot *'
 
-/** The controls of `dialog` that show in the window, where they stand once a sheet that still slides in is in its place. */
+/** The controls and headings of `dialog` that show in the window, where they stand once a sheet that still slides in is in its place. */
 export function takenIn(dialog: HTMLElement): Taken[] {
   const sheet = dialog.querySelector<HTMLElement>(':scope > .drawer-bottom')
   const sliding = sheet ? sheet.getBoundingClientRect().top - sheet.offsetTop : 0
-  return [...dialog.querySelectorAll<HTMLElement>(CONTROLS)].flatMap((el) => {
+  return [...dialog.querySelectorAll<HTMLElement>(TAKEN)].flatMap((el) => {
     if (el.closest('.pl') || el.closest('[aria-hidden="true"]')) return []
     const r = el.getBoundingClientRect()
     const y = r.top - (sheet?.contains(el) ? sliding : 0)
     if (r.width < 2 || r.height < 2 || y + r.height <= 0 || y >= innerHeight) return []
-    return [{ x: r.left, y, w: r.width, h: r.height, main: el.matches(MAIN) }]
+    return [{ x: r.left, y, w: r.width, h: r.height, rank: el.matches(MAIN) ? 'main' : el.matches(HEADINGS) ? 'heading' : 'control' }]
   })
+}
+
+/** Calls `changed` when something in `dialog` can have moved: content comes or goes, or a control or a block of the body gets another
+    size (a title picture that loads). Returns how to stop. */
+export function watchTaken(dialog: HTMLElement, changed: () => void): () => void {
+  const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(changed)
+  const seen = new WeakSet<Element>()
+  // An element that is observed again reports again: only new ones.
+  const follow = () => dialog.querySelectorAll(`${TAKEN}, .drawer-body, .drawer-body > *`).forEach((el) => {
+    if (seen.has(el) || el.closest('.pl')) return
+    seen.add(el)
+    sizes?.observe(el)
+  })
+  const content = new MutationObserver(() => { follow(); changed() })
+  content.observe(dialog, { subtree: true, childList: true })
+  follow()
+  return () => { content.disconnect(); sizes?.disconnect() }
 }
