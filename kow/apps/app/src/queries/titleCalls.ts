@@ -11,10 +11,13 @@ export type SeasonDetail = components['schemas']['SeasonDetail']
 export type VideoFile = components['schemas']['VideoFile']
 export type ContinueItem = components['schemas']['ContinueItem']
 
-/** A title page's answer: the kind is part of it, because moss serves each kind from its own path. */
-export type LoadedTitle = { kind: 'movie'; movie: Movie } | { kind: 'series'; series: Series }
+/** What moss says of an id alone: the kind, and the movie, series or episode. */
+export type Item = components['schemas']['Item']
+/** A title page's answer. */
+export type LoadedTitle = Exclude<Item, { kind: 'episode' }>
+/** What the player can play. */
+export type PlayableItem = Exclude<Item, { kind: 'series' }>
 
-/** moss answers 404 for an id of the other kind. */
 const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404
 
 export const loadMovie = (id: string, priority?: RequestPriority) => api.get('/api/v1/movies/{id}', { path: { id }, priority })
@@ -25,24 +28,22 @@ export const loadEpisode = (id: string, priority?: RequestPriority) => api.get('
 export const loadDetail = (kind: 'movie' | 'series', id: string, priority?: RequestPriority) =>
   api.get(kind === 'movie' ? '/api/v1/movies/{id}' : '/api/v1/series/{id}', { path: { id }, priority })
 
+/** An item whose kind is not known, in one request. */
+const loadAny = (id: string) => api.get('/api/v1/items/{id}', { path: { id } })
+const wrongKind = (what: string) => new ApiError(404, 'not_found', `${what} not found`)
+
 /** A title id is a movie or a series. */
 export async function loadTitle(id: string): Promise<LoadedTitle> {
-  try {
-    return { kind: 'movie', movie: await loadMovie(id) }
-  } catch (err) {
-    if (!isNotFound(err)) throw err
-    return { kind: 'series', series: await loadSeries(id) }
-  }
+  const item = await loadAny(id)
+  if (item.kind === 'episode') throw wrongKind('title')
+  return item
 }
 
 /** An item id is a movie or an episode. */
-export async function loadItem(id: string, priority?: RequestPriority): Promise<{ kind: 'movie'; movie: Movie } | { kind: 'episode'; episode: Episode }> {
-  try {
-    return { kind: 'movie', movie: await loadMovie(id, priority) }
-  } catch (err) {
-    if (!isNotFound(err)) throw err
-    return { kind: 'episode', episode: await loadEpisode(id, priority) }
-  }
+export async function loadItem(id: string): Promise<PlayableItem> {
+  const item = await loadAny(id)
+  if (item.kind === 'series') throw wrongKind('item')
+  return item
 }
 
 /** Every season and episode of a series, the ones the server does not hold included. */

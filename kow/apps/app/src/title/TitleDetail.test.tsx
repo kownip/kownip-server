@@ -1017,3 +1017,40 @@ test("wide: a series' next episode that is partly watched has Play from beginnin
   fireEvent.click(fromStart)
   expect(play).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'e1', startMs: 0 }))
 })
+
+/* ---- no Play, and why ---- */
+
+const noFilm = { kind: 'movie', movie: { ...(movie as { movie: object }).movie, files: [] } } as unknown as LoadedTitle
+const NO_FILM = 'This film has no file on the server, so it cannot be played.'
+const NO_SERIES = 'No episode of this series is on the server, so there is nothing to play.'
+
+test.each([['desktop', false], ['phone', true]])('%s: a film without a file says why it has no Play', async (_, phone) => {
+  if (phone) phoneWidth()
+  mount(noFilm, null, undefined, { acquisition: false })
+  expect(await screen.findByText(NO_FILM)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^(Play|Resume)/ })).toBeNull()
+  cleanup()
+  mount(movie, null, undefined, { acquisition: false })
+  expect(await screen.findByRole('button', { name: /^Play/ })).toBeInTheDocument()
+  expect(screen.queryByText(NO_FILM)).toBeNull()
+})
+
+test('a series says why it has no Play only when the server holds none of its episodes', async () => {
+  vi.mocked(loadSeriesEpisodes).mockResolvedValueOnce({ seasons: guide.seasons, items: guide.items.map((e) => ({ ...e, availability: 'missing', playable: false })) } as never)
+  mount(series, null)
+  expect(await screen.findByText(NO_SERIES)).toBeInTheDocument()
+  cleanup()
+  mount(series, null)
+  await screen.findByRole('button', { name: /^Play S1/ })
+  expect(screen.queryByText(NO_SERIES)).toBeNull()
+})
+
+/* ---- the number of seasons ---- */
+
+test.each([['desktop', false], ['phone', true]])('%s: the specials are not counted as a season', async (_, phone) => {
+  if (phone) phoneWidth()
+  const withSpecials = { kind: 'series', series: { ...(series as { series: object }).series, seasons: [0, 1, 2].map((number) => ({ id: `se${number}`, number })) } } as unknown as LoadedTitle
+  mount(withSpecials, null)
+  await waitFor(() => expect(document.body).toHaveTextContent('2 seasons'))
+  expect(document.body).not.toHaveTextContent('3 seasons')
+})

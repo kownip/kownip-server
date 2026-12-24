@@ -239,6 +239,34 @@ async fn a_watched_title_starts_over_and_a_stale_row_is_not_the_sessions() {
     assert!(!row.completed);
 }
 
+/// A replay keeps the watched mark, and its session is complete only at the end.
+#[tokio::test]
+async fn a_short_replay_is_not_a_completed_session() {
+    let env = Env::new().await;
+    env.save_position("m1", 100 * MIN, true).await;
+    env.at(MIN);
+    let session = env.open("m1").await;
+    env.at(2 * MIN);
+    let replay = progress::Entry {
+        user_id: "u1".to_string(),
+        owner_kind: "movie".to_string(),
+        owner_id: "m1".to_string(),
+        position_ms: MIN,
+        duration_ms: 100 * MIN,
+        ..progress::Entry::default()
+    };
+    env.progress
+        .save_playback(replay, None)
+        .await
+        .expect("replay");
+    env.at(10 * MIN);
+    env.recorder.tick().await;
+    let row = env.stored(&session).await;
+    assert!(row.ended_at.is_some());
+    assert_eq!((row.start_position_ms, row.end_position_ms), (0, MIN));
+    assert!(!row.completed);
+}
+
 #[tokio::test]
 async fn a_later_session_ends_the_earlier_ones_reading() {
     let env = Env::new().await;

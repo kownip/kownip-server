@@ -92,6 +92,15 @@ pub struct Entry {
     pub duration_ms: i64,
     /// Whether the item counts as watched.
     pub watched: bool,
+    /// The item is watched, and the position is a place in a later playback.
+    pub replay: bool,
     /// When the row was last written.
     pub updated_at: Timestamp,
+}
+
+impl Entry {
+    /// Watched to the end, and not being played again.
+    pub fn finished(&self) -> bool {
+        self.watched && !self.replay
+    }
 }

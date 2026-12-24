@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Collapse, Drawer, FoldToggle, HeroActions, HeroButton, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, useAcquisition, type SearchHit, type components } from '@kow/shared'
 import { CrewFolds, EpisodeFacts, Fold } from '../title/EpisodeFacts'
 import { episodeCredits } from '../title/episodeCredits'
+import { seasonsText } from '../title/detail/model'
 import { heroSrc } from '../title/titleImages'
 import { usePosterTintState } from '../title/posterTint'
 import { RequestDialog } from './RequestDialog'
@@ -253,8 +254,7 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   const opens = canOpen && !!openId
 
   const seasons = details.data?.seasons ?? []
-  const count = seasons.filter((s) => s.number > 0).length
-  const length = series ? (count ? `${count} ${count === 1 ? 'season' : 'seasons'}` : undefined) : formatRuntime(t?.runtime_s)
+  const length = series ? seasonsText(seasons) : formatRuntime(t?.runtime_s)
   const year = t?.year ?? hit.year
   const genres = t?.genres.slice(0, 4).join(', ')
   const line = [t?.content_rating, length ?? (series ? 'Series' : 'Movie'), genres].filter(Boolean)

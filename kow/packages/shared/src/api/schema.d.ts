@@ -4789,6 +4789,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a movie, a series or an episode by its id alone
+         * @description For a client that does not know the kind of the id, for example from a link. `kind` says which one it is. The item is the answer of `getMovie`, `getSeries` or `getEpisode`.
+         */
+        get: operations["getItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/movies/{id}": {
         parameters: {
             query?: never;
@@ -6417,6 +6439,10 @@ export interface paths {
          * @description Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
          *     duration marks the item watched.
          *
+         *     A watched item stays watched when it is played again: a position before
+         *     the 90% is the place in the replay (`replay`). Only `watched: false` or
+         *     `deleteProgress` takes the mark away.
+         *
          *     A position past the end of the item's file is refused
          *     (`invalid_position`).
          *
@@ -6624,7 +6650,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Items the user can resume */
+        /**
+         * Items the user can resume
+         * @description A watched item is in the list again when a replay is past the resume
+         *     minimum, or past 5% when that is 0.
+         */
         get: operations["listContinueWatching"];
         put?: never;
         post?: never;
@@ -8756,6 +8786,8 @@ export interface components {
                 /** Format: int64 */
                 duration_ms: number;
                 watched: boolean;
+                /** @description As in `Progress`. Omitted when false. */
+                replay?: boolean;
             }[];
             /** @description The episode to watch next. Absent when there is none (see the operation). */
             next_episode_id?: string;
@@ -11382,6 +11414,20 @@ export interface components {
             order: number | null;
             episode_count: number;
         };
+        /** @description An item and its kind. */
+        Item: {
+            /** @enum {string} */
+            kind: "movie";
+            movie: components["schemas"]["Movie"];
+        } | {
+            /** @enum {string} */
+            kind: "series";
+            series: components["schemas"]["Series"];
+        } | {
+            /** @enum {string} */
+            kind: "episode";
+            episode: components["schemas"]["Episode"];
+        };
         Movie: {
             /** @description The linked guide row (`getTitleMetadata`). Absent when the title is unmatched. */
             metadata_id?: string;
@@ -12851,6 +12897,11 @@ export interface components {
             /** Format: int64 */
             duration_ms: number;
             watched: boolean;
+            /**
+             * @description The item is watched and played again: `position_ms` is the place in
+             *     that playback. Omitted when false.
+             */
+            replay?: boolean;
             /** Format: date-time */
             updated_at: string;
         };
@@ -12864,7 +12915,7 @@ export interface components {
              */
             duration_ms: number;
             file_id?: string;
-            /** @description Overrides the 90% rule. */
+            /** @description The mark that the person sets. Overrides the 90% rule. */
             watched?: boolean;
             /** @description Where this save stands among the saves of one player. */
             player?: {
@@ -23564,6 +23615,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item and its kind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

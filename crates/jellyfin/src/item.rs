@@ -73,7 +73,7 @@ impl UserData {
         };
         data.played = entry.watched;
         data.play_count = i64::from(entry.watched);
-        if !entry.watched && entry.position_ms > 0 {
+        if !entry.finished() && entry.position_ms > 0 {
             data.playback_position_ticks = entry.position_ms * TICKS_PER_MS;
             if entry.duration_ms > 0 {
                 let percent = entry.position_ms as f64 * 100.0 / entry.duration_ms as f64;

@@ -18,9 +18,12 @@ export function useEpisode(id: string | undefined, on = true) {
   return useQuery({ ...episodeQuery(id), enabled: on })
 }
 
-/** One season's cast and crew, read when its details open. The data is null for a season only the guide lists. */
-export function useSeason(seriesId: string, number: number) {
-  return useQuery(seasonQuery(seriesId, number))
+/** One season's cast and crew, read when its details open. Null for a season that only the guide lists: moss has no
+    details of it. */
+export function useSeason(series: Series, number: number) {
+  const stored = series.seasons.some((s) => s.number === number)
+  const { data, isPending, isError } = useQuery({ ...seasonQuery(series.id, number), enabled: stored })
+  return stored ? { data, isPending, isError } : { data: null, isPending: false, isError: false }
 }
 
 /** The seasons and episodes that a series page lists: all that the metadata provider knows or, without acquisition, only
@@ -86,7 +89,8 @@ export function useWatchedToggle() {
   }
 }
 
-/** Marks every episode the server holds watched, or clears them all when each one already is watched. */
+/** Marks every episode the server holds watched, or clears them all when each one already is watched. `none`: the server
+    holds no episode. */
 export function useSeriesWatchedToggle(seriesId: string) {
   const client = useQueryClient()
   const showError = useErrorToast()
@@ -102,7 +106,7 @@ export function useSeriesWatchedToggle(seriesId: string) {
       .catch((err: unknown) => showError(err, "Couldn't save the watched state"))
       .finally(() => Promise.all([client.invalidateQueries({ queryKey: seriesProgressKeys.series(seriesId) }), client.invalidateQueries({ queryKey: progressKeys.all })]))
   }
-  return { watched, toggle, enabled: episodes.length > 0 }
+  return { watched, toggle, enabled: episodes.length > 0, none: !!guide && episodes.length === 0 }
 }
 
 /** Marks several episodes watched, or unwatched, in one go. */

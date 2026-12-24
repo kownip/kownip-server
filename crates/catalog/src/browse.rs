@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use super::badges::TitleBadges;
 use super::reads::{
-    EpisodeArt, EpisodeEntry, FileDetail, ImageRef, Rating, ReadError, Reads, SeasonSummary,
-    TitleRequest, TitleSet, TitleStart, MAX_CREDITS,
+    EpisodeArt, EpisodeEntry, FileDetail, ImageRef, Rating, ReadError, ReadResult, Reads,
+    SeasonSummary, TitleRequest, TitleSet, TitleStart, MAX_CREDITS,
 };
 use super::*;
 
@@ -69,6 +69,7 @@ impl Handler {
                 Level::User,
                 list_titles,
             )
+            .add("GET /api/v1/items/{id}", Level::User, get_item)
             .add("GET /api/v1/movies/{id}", Level::User, get_movie)
             .add("GET /api/v1/series/{id}", Level::User, get_series)
             .add(
@@ -538,6 +539,50 @@ async fn list_titles(
         .await
 }
 
+/// The answer of `getItem`: the kind of the item, and the item.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ItemJson {
+    Movie { movie: Box<MovieJson> },
+    Series { series: Box<SeriesJson> },
+    Episode { episode: Box<EpisodeJson> },
+}
+
+/// GET `/api/v1/items/{id}`: a movie, a series or an episode, for a client that
+/// has only the id.
+async fn get_item(
+    State(h): State<Arc<Handler>>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+    request: Request,
+) -> R<Response> {
+    let kind = h.store.item_kind(&id).await.map_err(Failure::internal)?;
+    let read = match kind {
+        Some(OWNER_MOVIE) => movie_json(&h, &user, &id)
+            .await
+            .map(|movie| ItemJson::Movie {
+                movie: Box::new(movie),
+            }),
+        Some(OWNER_SERIES) => series_json(&h, &user, &id)
+            .await
+            .map(|series| ItemJson::Series {
+                series: Box::new(series),
+            }),
+        Some(_) => episode_json(&h, &user, &id)
+            .await
+            .map(|episode| ItemJson::Episode {
+                episode: Box::new(episode),
+            }),
+        None => return Err(not_found("item", &id)),
+    };
+    let body = read.map_err(|e| match e {
+        // The kind of an item the caller may not see is not told.
+        ReadError::NotFound { .. } => not_found("item", &id),
+        e => read_failure(e),
+    })?;
+    api::write_conditional_json(&request, &body)
+}
+
 /// GET `/api/v1/movies/{id}`.
 async fn get_movie(
     State(h): State<Arc<Handler>>,
@@ -545,14 +590,16 @@ async fn get_movie(
     Path(id): Path<String>,
     request: Request,
 ) -> R<Response> {
-    let detail = h
-        .reads
-        .movie(Some(&user), &id)
-        .await
-        .map_err(read_failure)?;
+    let body = movie_json(&h, &user, &id).await.map_err(read_failure)?;
+    api::write_conditional_json(&request, &body)
+}
+
+/// The movie `id` as `user` may see it.
+async fn movie_json(h: &Handler, user: &identity::User, id: &str) -> ReadResult<MovieJson> {
+    let detail = h.reads.movie(Some(user), id).await?;
     let movie = detail.movie;
     let art = detail.art;
-    let body = MovieJson {
+    Ok(MovieJson {
         cast: credit_list(&detail.credits.cast),
         crew: credit_list(&detail.credits.crew),
         metadata_id: (!movie.metadata_id.is_empty()).then(|| movie.metadata_id.clone()),
@@ -586,8 +633,7 @@ async fn get_movie(
         added_at: movie.added_at,
         metadata_updated_at: movie.metadata_updated_at,
         files: file_list(&detail.files),
-    };
-    api::write_conditional_json(&request, &body)
+    })
 }
 
 /// GET `/api/v1/series/{id}`.
@@ -597,14 +643,16 @@ async fn get_series(
     Path(id): Path<String>,
     request: Request,
 ) -> R<Response> {
-    let detail = h
-        .reads
-        .series(Some(&user), &id)
-        .await
-        .map_err(read_failure)?;
+    let body = series_json(&h, &user, &id).await.map_err(read_failure)?;
+    api::write_conditional_json(&request, &body)
+}
+
+/// The series `id` as `user` may see it.
+async fn series_json(h: &Handler, user: &identity::User, id: &str) -> ReadResult<SeriesJson> {
+    let detail = h.reads.series(Some(user), id).await?;
     let series = detail.series;
     let art = detail.art;
-    let body = SeriesJson {
+    Ok(SeriesJson {
         cast: credit_list(&detail.credits.cast),
         crew: credit_list(&detail.credits.crew),
         metadata_id: (!series.metadata_id.is_empty()).then(|| series.metadata_id.clone()),
@@ -638,8 +686,7 @@ async fn get_series(
         // A season's credits are left out: they made up most of the body, and
         // `getSeason` serves them for the one season a client shows.
         seasons: detail.seasons.into_iter().map(season_json).collect(),
-    };
-    api::write_conditional_json(&request, &body)
+    })
 }
 
 /// The season of a season route. The number is text here, so one that does
@@ -793,18 +840,20 @@ async fn get_episode(
     Path(id): Path<String>,
     request: Request,
 ) -> R<Response> {
-    let detail = h
-        .reads
-        .episode(Some(&user), &id)
-        .await
-        .map_err(read_failure)?;
+    let body = episode_json(&h, &user, &id).await.map_err(read_failure)?;
+    api::write_conditional_json(&request, &body)
+}
+
+/// The episode `id` as `user` may see it.
+async fn episode_json(h: &Handler, user: &identity::User, id: &str) -> ReadResult<EpisodeJson> {
+    let detail = h.reads.episode(Some(user), id).await?;
     let episode = detail.episode;
     let image_url = |image: &Option<ImageRef>| match image {
         Some(image) if image.kind == IMAGE_STILL => episode_still_url(&episode.id),
         Some(_) => episode_thumb_url(&episode.id),
         None => String::new(),
     };
-    let body = EpisodeJson {
+    Ok(EpisodeJson {
         cast: credit_list(&detail.credits.cast),
         crew: credit_list(&detail.credits.crew),
         thumb_url: image_url(&detail.thumb),
@@ -824,8 +873,7 @@ async fn get_episode(
         added_at: episode.has_file.then_some(episode.added_at),
         metadata_updated_at: episode.metadata_updated_at,
         files: file_list(&detail.files),
-    };
-    api::write_conditional_json(&request, &body)
+    })
 }
 /// GET `/api/v1/me/shortcuts`.
 async fn list_shortcuts(

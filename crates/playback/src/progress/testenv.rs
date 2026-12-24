@@ -15,7 +15,7 @@ use tower::ServiceExt as _;
 use super::http::Handler;
 use super::items::{CardArt, Items, Summary};
 use super::{Entry, Store, KIND_EPISODE, KIND_MOVIE};
-use crate::{NextEpisode, NextLookup};
+use crate::{NextEpisode, NextLookup, SkippedEpisode};
 use moss_platform::api;
 use moss_platform::db::dbtest;
 use moss_platform::identity;
@@ -29,6 +29,8 @@ pub struct FakeItems {
     pub episodes: Mutex<BTreeMap<String, Summary>>,
     /// item id -> file ids.
     files: Mutex<BTreeMap<String, Vec<String>>>,
+    /// The items that have no file to play.
+    pub gone: Mutex<std::collections::BTreeSet<String>>,
     next: Mutex<BTreeMap<String, NextEpisode>>,
     /// series id -> episode ids in watch order.
     pub series: Mutex<BTreeMap<String, Vec<String>>>,
@@ -142,6 +144,10 @@ impl Items for FakeItems {
             .is_some_and(|files| files.iter().any(|id| id == file_id)))
     }
 
+    async fn has_file(&self, _kind: &str, id: &str) -> moss_catalog::Result<bool> {
+        Ok(!self.gone.lock().expect("gone").contains(id))
+    }
+
     async fn summary(&self, kind: &str, id: &str) -> moss_catalog::Result<Summary> {
         if kind == KIND_EPISODE {
             return self
@@ -187,6 +193,21 @@ impl Items for FakeItems {
             Some(ids) => Ok((ids.clone(), true)),
             None => Ok((Vec::new(), false)),
         }
+    }
+
+    async fn series_missing(&self, series_id: &str) -> moss_catalog::Result<Vec<SkippedEpisode>> {
+        let (ids, _) = self.series_episodes(series_id).await?;
+        let gone = self.gone.lock().expect("gone");
+        Ok(ids
+            .into_iter()
+            .filter(|id| gone.contains(id))
+            .map(|id| SkippedEpisode {
+                id,
+                season_number: 1,
+                number: 1,
+                title: String::new(),
+            })
+            .collect())
     }
 }
 

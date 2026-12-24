@@ -73,6 +73,8 @@ pub trait Items: Send + Sync {
         item_id: &str,
         file_id: &str,
     ) -> moss_catalog::Result<bool>;
+    /// Whether the item has a live file: something to play.
+    async fn has_file(&self, kind: &str, id: &str) -> moss_catalog::Result<bool>;
     /// The card data for an item.
     async fn summary(&self, kind: &str, id: &str) -> moss_catalog::Result<Summary>;
     /// The art of each card, in the order of `cards`. One call for the whole
@@ -138,6 +140,10 @@ impl Items for CatalogItems {
             _ => return Ok(false),
         };
         Ok(files.iter().any(|file| file.id == file_id))
+    }
+
+    async fn has_file(&self, kind: &str, id: &str) -> moss_catalog::Result<bool> {
+        self.store.has_live_file(kind, id).await
     }
 
     async fn summary(&self, kind: &str, id: &str) -> moss_catalog::Result<Summary> {

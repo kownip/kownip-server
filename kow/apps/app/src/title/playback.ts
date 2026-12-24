@@ -29,9 +29,9 @@ export function clock(ms: number): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`
 }
 
-/** Whether a saved position is partway through: the one state that shows time left. */
+/** Whether a saved position is partway through: the one state that shows time left. A watched title is, while it is played again. */
 export function isPartial(progress: Progress | null | undefined): progress is Progress {
-  return !!progress && !progress.watched && progress.position_ms > 0 && progress.duration_ms > progress.position_ms
+  return !!progress && (!progress.watched || !!progress.replay) && progress.position_ms > 0 && progress.duration_ms > progress.position_ms
 }
 
 /** Where Play starts for a person who wants to go on: the place that the page shows. Without one it is undefined, and the

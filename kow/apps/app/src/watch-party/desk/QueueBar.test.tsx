@@ -16,7 +16,7 @@ const guest = { id: 'u2:d2', user_id: 'u2', name: 'Sam' }
 function mount(o: { me: 'host' | 'guest'; rule?: QueueAdds; room?: Partial<Room>; now?: boolean; compact?: boolean; onOpen?: () => void; onJoin?: () => void }) {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const id = String(input).split('/').pop()
-    return json({ id, title: `Title ${id}`, year: 2020, files: [], runtime_s: 0, poster_url: null, backdrop_url: null })
+    return json({ kind: 'movie', movie: { id, title: `Title ${id}`, year: 2020, files: [], runtime_s: 0, poster_url: null, backdrop_url: null } })
   }))
   const send = vi.fn()
   const watchParty = makeWatchParty({

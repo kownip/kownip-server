@@ -9,6 +9,11 @@ use std::sync::Arc;
 /// duration marks the item watched.
 pub const DEFAULT_RESUME_MAX_PERCENT: i64 = 90;
 
+/// How far in a replay counts as started when the resume minimum is 0, in
+/// percent: a short second look at a finished title is no reason to continue it.
+/// Jellyfin's own resume minimum.
+const REPLAY_MIN_PERCENT: i64 = 5;
+
 /// The resume and watched percentages of a title. Below `min` percent a title
 /// does not resume; at or above `max` percent it counts as watched.
 #[derive(Debug)]
@@ -53,6 +58,16 @@ impl Thresholds {
     /// far enough in to resume from.
     pub fn resumable(&self, position: i64, duration: i64) -> bool {
         position * 100 >= duration * self.min()
+    }
+
+    /// Whether a replay at `position` ms in an item of `duration` ms is far
+    /// enough in to list the title as being watched again.
+    pub fn replayed(&self, position: i64, duration: i64) -> bool {
+        let min = match self.min() {
+            min if min > 0 => min,
+            _ => REPLAY_MIN_PERCENT,
+        };
+        position * 100 >= duration * min
     }
 
     /// Whether a position of `position` ms in an item of `duration` ms counts as

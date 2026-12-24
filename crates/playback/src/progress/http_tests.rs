@@ -126,6 +126,48 @@ async fn continue_watching_groups_series_before_limit() {
     assert_eq!(items[0]["next_episode"]["id"], "e2");
 }
 
+#[tokio::test]
+async fn continue_watching_leaves_out_an_item_until_its_file_is_back() {
+    let env = Env::new().await;
+    for (kind, id) in [
+        (KIND_MOVIE, "m2"),
+        (KIND_EPISODE, "e1"),
+        (KIND_EPISODE, "e2"),
+        (KIND_MOVIE, "m1"),
+    ] {
+        env.upsert(Entry {
+            user_id: "local".to_string(),
+            owner_kind: kind.to_string(),
+            owner_id: id.to_string(),
+            position_ms: 1000,
+            duration_ms: 10_000,
+            ..Entry::default()
+        })
+        .await;
+    }
+    // (items without a file, the row)
+    for (gone, want) in [
+        (vec![], vec!["m1", "e2", "m2"]),
+        (vec!["m1"], vec!["e2", "m2"]),
+        // The older started episode of the series, which still plays.
+        (vec!["m1", "e2"], vec!["e1", "m2"]),
+        (vec!["m1", "e1", "e2"], vec!["m2"]),
+        (vec![], vec!["m1", "e2", "m2"]),
+    ] {
+        *env.items.gone.lock().expect("gone") = gone.iter().map(|id| id.to_string()).collect();
+        let (status, raw) = env.do_request("GET", "/api/v1/continue-watching", "").await;
+        assert_eq!(status, 200);
+        let got = decode(&raw);
+        let ids: Vec<&str> = got["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|i| i["item_id"].as_str().expect("id"))
+            .collect();
+        assert_eq!(ids, want, "without a file: {gone:?}");
+    }
+}
+
 /// `KIND_EPISODE`/`KIND_MOVIE` are used by the series tests too.
 #[allow(dead_code)]
 fn kinds() -> (&'static str, &'static str) {
