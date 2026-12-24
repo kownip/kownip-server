@@ -4,6 +4,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -61,16 +62,15 @@ export default async function homeWaitsForLookup({ page, api, app, expect, step,
   step('hw-live: the provider is back; with Home open the film appears, with no reload')
   await page.goto(app('/'))
   await page.locator('.hm-main').waitFor({ timeout: 30000 })
-  // A new process, in its own session so it outlives this drive. `stop` kills it by the pid in the state file.
+  // A new process in a group of its own, as `launch` starts it: it outlives this drive, and `stop` ends the group.
   // The binary `launch` started (state.stubBin): the checkout the drive runs from may have no build of its own.
   const bin = run.stubBin
   if (!bin || !existsSync(bin)) throw new Error(`no kownip-mocks binary (the TMDB stub) in the run's state (${bin}): stop, then launch --fresh again`)
-  const child = spawn('sh', ['-c', `nohup "${bin}" --tmdb-addr 127.0.0.1:${run.stubPort} </dev/null >/dev/null 2>&1 & echo $!`], { stdio: ['ignore', 'pipe', 'ignore'] })
-  let pid = ''
-  child.stdout.on('data', (d) => { pid += d })
-  await new Promise((r) => child.on('close', r))
+  const child = spawn(bin, ['--tmdb-only', '--tmdb-addr', `127.0.0.1:${run.stubPort}`], { detached: true, stdio: 'ignore' })
+  await once(child, 'spawn')
+  child.unref()
   const now = JSON.parse(readFileSync(STATE, 'utf8'))
-  now.pids[2] = Number(pid.trim())
+  now.pids[2] = child.pid
   writeFileSync(STATE, JSON.stringify(now, null, 2))
   await page.evaluate(() => { window.__noReload = true })
   // moss pauses the metadata lane for 3 minutes after an outage, then looks the film up again.
