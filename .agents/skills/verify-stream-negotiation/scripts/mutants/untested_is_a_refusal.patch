@@ -1,5 +1,5 @@
 diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
-index 3787be62..54ca7c51 100644
+index 2976ebfc..358b9980 100644
 --- a/crates/playback/src/selection/mod.rs
 +++ b/crates/playback/src/selection/mod.rs
 @@ -900,7 +900,7 @@ impl Picker<'_> {

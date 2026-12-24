@@ -54,6 +54,8 @@ struct Engine {
     /// How fast a conversion to 1080 lines is, as a multiple of real time;
     /// `None` is a server that has not measured it.
     speed: Option<f64>,
+    /// The speed is only the most it can be: the host was too slow to be timed.
+    speed_is_limit: bool,
 }
 
 impl Engine {
@@ -133,7 +135,12 @@ impl Engine {
     /// The expected speed of a conversion to `height` lines.
     fn speed_at(&self, height: i64) -> Speed {
         self.speed.map_or(Speed::Unknown, |speed| {
-            Speed::Times(speed * 1080.0 / height as f64)
+            let speed = speed * 1080.0 / height as f64;
+            if self.speed_is_limit {
+                Speed::AtMost(speed)
+            } else {
+                Speed::Times(speed)
+            }
         })
     }
 }
@@ -909,15 +916,25 @@ fn engine() -> impl Strategy<Value = Engine> {
         any::<bool>(),
         select(&[None, None, Some("truehd"), Some("dca")][..]),
         select(&[None, Some(0.1), Some(0.7), Some(1.0), Some(1.5), Some(9.0)][..]),
+        any::<bool>(),
     )
         .prop_map(
-            |(transcode_on, hdr_ok, dovi_ok, eac3_encoder, missing_decoder, speed)| Engine {
+            |(
                 transcode_on,
                 hdr_ok,
                 dovi_ok,
                 eac3_encoder,
                 missing_decoder,
                 speed,
+                speed_is_limit,
+            )| Engine {
+                transcode_on,
+                hdr_ok,
+                dovi_ok,
+                eac3_encoder,
+                missing_decoder,
+                speed,
+                speed_is_limit,
             },
         )
 }
@@ -1150,7 +1167,7 @@ fn in_time(
     let height = height(&stream.video);
     // The definition of "in time": a fifth faster than the film plays.
     let slow = |height: i64| {
-        matches!(engine.speed_at(height), Speed::Times(speed) if speed < 1.2)
+        matches!(engine.speed_at(height), Speed::Times(speed) | Speed::AtMost(speed) if speed < 1.2)
             || (request.below_height > 0 && height >= request.below_height)
     };
     if slow(height) && height > 480 {
@@ -1307,6 +1324,7 @@ fn exhaustive_client_plays_what_it_is_sent() {
             eac3_encoder: false,
             missing_decoder: None,
             speed: None,
+            speed_is_limit: false,
         },
         Engine {
             transcode_on: false,
@@ -1315,6 +1333,7 @@ fn exhaustive_client_plays_what_it_is_sent() {
             eac3_encoder: false,
             missing_decoder: None,
             speed: None,
+            speed_is_limit: false,
         },
     ];
     let request = Request {
@@ -1427,6 +1446,7 @@ fn open_findings_still_reproduce() {
         eac3_encoder: false,
         missing_decoder: None,
         speed: None,
+        speed_is_limit: false,
     };
     let request = Request {
         quality: QUALITY_ORIGINAL,
