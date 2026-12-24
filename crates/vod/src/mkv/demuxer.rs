@@ -212,6 +212,8 @@ pub struct CueIndex {
     /// Cue times of the first video track (or `times` when no video track
     /// has cues), sorted and deduplicated, in `timescale` ticks.
     pub key_times: Vec<u64>,
+    /// Where the cluster of each of `key_times` starts in the Segment.
+    pub key_positions: Vec<u64>,
     /// Every cue time of a video or audio track, sorted and deduplicated.
     pub times: Vec<u64>,
     /// The memory of the cue points, here and in the metadata.
@@ -269,23 +271,22 @@ impl Demuxer {
         }
         times.sort_unstable();
         times.dedup();
-        let key_times = match video {
-            Some(id) => {
-                let mut v: Vec<u64> = md
-                    .cues
-                    .iter()
-                    .filter(|c| c.track == id)
-                    .map(|c| c.time)
-                    .collect();
-                v.sort_unstable();
-                v.dedup();
-                v
-            }
-            None => times.clone(),
-        };
+        let mut keys: Vec<(u64, u64)> = md
+            .cues
+            .iter()
+            .filter(|c| match video {
+                Some(id) => c.track == id,
+                None => !frames::is_subtitle_track(&md, c.track),
+            })
+            .map(|c| (c.time, c.cluster_pos))
+            .collect();
+        keys.sort_unstable();
+        keys.dedup_by_key(|k| k.0);
+        let (key_times, key_positions): (Vec<_>, Vec<_>) = keys.into_iter().unzip();
         Some(CueIndex {
             mem_bytes: size_of_val(&md.cues[..])
                 + size_of_val(&key_times[..])
+                + size_of_val(&key_positions[..])
                 + size_of_val(&times[..]),
             timescale: md.timescale,
             duration: md.duration,
@@ -295,6 +296,7 @@ impl Demuxer {
                 .position_reference
                 .saturating_add(md.layout.segment_size),
             key_times,
+            key_positions,
             times,
         })
     }

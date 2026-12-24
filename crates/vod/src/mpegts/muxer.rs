@@ -133,6 +133,17 @@ fn packets_size(payload: u64, groups: u64) -> u64 {
         + groups * PACKET_SIZE as u64
 }
 
+/// The bytes of `frames` frames of one track in a segment, at most: a PES
+/// packet for each video frame, and for each 2 KB or so of audio.
+pub fn segment_size(payload: u64, frames: u64, video: bool) -> u64 {
+    let groups = if video {
+        frames
+    } else {
+        frames.min(payload / 2048 + 1)
+    };
+    packets_size(payload + frames * 7, groups)
+}
+
 impl OutStream {
     fn emit_group(&mut self, out: &mut Vec<u8>, dts: u64, pts: u64, payload: &[u8], last: bool) {
         emit_group(&self.stream, &mut self.cc, out, dts, pts, payload, last);

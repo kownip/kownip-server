@@ -338,10 +338,10 @@ impl Engine {
         {
             return Err(super::not_found("no video stream was selected"));
         }
-        let mut ht: Vec<Option<hls::Track>> = super::hls_tracks(asset, &tracks)
-            .into_iter()
-            .map(Some)
-            .collect();
+        let container = hls::ContainerFormat::Fmp4;
+        let mut served = super::hls_tracks(asset, &tracks);
+        let segments_ms = self.measure_segments(asset, &tracks, container, &mut served)?;
+        let mut ht: Vec<Option<hls::Track>> = served.into_iter().map(Some).collect();
         ht.push(Some(audio_rendition_track(asset, &plan, route)));
         // The converted audio is its own playlist, so the master must not mux
         // it into the video variant: force the video-only variant plus AUDIO
@@ -356,7 +356,7 @@ impl Engine {
             base_url: "",
             media_uri: "",
             tracks: &ht,
-            container: hls::ContainerFormat::Fmp4,
+            container,
             sample_aes_cenc: false,
             closed_captions_set: false,
             closed_captions: &[],
@@ -367,6 +367,8 @@ impl Engine {
             has_multi_sequences: false,
             default_audio: 0,
             default_subtitle: tokens.tracks.default_subtitle as i32,
+            segments_ms: &segments_ms,
+            rate_window_ms: self.segment_conf.segment_duration / 2,
         })
         .map_err(Error::new)
     }
@@ -547,6 +549,8 @@ impl Engine {
             has_multi_sequences: false,
             default_audio: 0,
             default_subtitle: default_subtitle as i32,
+            segments_ms: &[],
+            rate_window_ms: 0,
         })
         .map_err(Error::new)
     }

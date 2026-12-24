@@ -41,6 +41,8 @@ fn params<'a>(conf: &'a Config, tracks: &'a [Option<Track>]) -> MasterParams<'a>
         has_multi_sequences: false,
         default_audio: 0,
         default_subtitle: 0,
+        segments_ms: &[],
+        rate_window_ms: 0,
     }
 }
 #[test]
@@ -103,6 +105,44 @@ fn master_shapes() {
     let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
     assert!(s.contains("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\",LANGUAGE=\"en\",AUTOSELECT=NO,DEFAULT=NO,URI=\"index.m3u8\""));
     assert!(s.contains(",SUBTITLES=\"subs\""));
+}
+/// BANDWIDTH is the rate of the busiest run of segments that is long enough,
+/// and AVERAGE-BANDWIDTH that of all of them (RFC 8216, 4.3.4.2).
+#[test]
+fn the_rates_are_those_of_the_segments() {
+    let conf = Config::default();
+    let (mut v, mut a) = (v(), a());
+    // 4 Mbit/s, 8 Mbit/s for a second (too short to count alone), 1 Mbit/s.
+    let parts = [4000, 1000, 4000];
+    v.segment_sizes = vec![2_000_000, 1_000_000, 500_000];
+    a.segment_sizes = vec![50_000, 12_500, 50_000];
+    let rates = |tracks: &[Option<Track>], parts: &[u64]| {
+        let mut p = params(&conf, tracks);
+        p.segments_ms = parts;
+        p.rate_window_ms = 2000;
+        let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
+        let line = s.lines().find(|l| l.starts_with("#EXT-X-STREAM-INF"));
+        let line = line.unwrap().to_string();
+        let number = |key: &str| {
+            let rest = line.split_once(key).map(|(_, rest)| rest.to_string())?;
+            rest.split(',').next()?.parse::<u64>().ok()
+        };
+        (number("BANDWIDTH=").unwrap(), number("AVERAGE-BANDWIDTH="))
+    };
+    let both = [Some(v.clone()), Some(a.clone())];
+    // The first two parts: 3 062 500 bytes in 5 s.
+    assert_eq!(rates(&both, &parts), (4_900_000, Some(3_211_112)));
+    // The audio has no sizes: its bitrate and a tenth.
+    a.segment_sizes.clear();
+    let both = [Some(v.clone()), Some(a.clone())];
+    assert_eq!(rates(&both, &parts), (4_940_897, Some(3_252_009)));
+    // Audio alone, and a stream with no sizes at all.
+    a.segment_sizes = vec![50_000, 12_500, 90_000];
+    assert_eq!(rates(&[Some(a.clone())], &parts), (180_000, Some(135_556)));
+    let sum = u64::from(v.bitrate) + u64::from(a.bitrate);
+    v.segment_sizes.clear();
+    a.segment_sizes.clear();
+    assert_eq!(rates(&[Some(v), Some(a)], &parts).0, sum);
 }
 /// Dolby Vision over a base layer: the variant is the base layer to all, and
 /// names the Dolby Vision codec beside it where the segments can carry it.

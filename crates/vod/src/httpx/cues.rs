@@ -894,6 +894,31 @@ impl MkvLazy {
         })
     }
 
+    /// The spans between the key cues, in ms, and about how many bytes of video
+    /// a playlist has for each: the clusters there, less the nominal rate of
+    /// the other tracks, and 3 % for the container.
+    pub fn key_spans(&self, tracks: &[media::Track]) -> (Vec<u64>, Vec<u64>) {
+        let cues = &self.cues;
+        let ms = |ticks| media::rescale_time(ticks, cues.timescale.max(1), 1000);
+        let others: u64 = tracks
+            .iter()
+            .filter(|t| t.media_info.media_type == media::MediaType::Audio)
+            .map(|t| u64::from(t.media_info.bitrate))
+            .sum();
+        let keys = cues.key_times.iter().zip(&cues.key_positions);
+        let ends = keys
+            .clone()
+            .skip(1)
+            .chain([(&cues.duration, &cues.segment_size)]);
+        keys.zip(ends)
+            .map(|((&start, &from), (&end, &to))| {
+                let (span, bytes) = (ms(end).saturating_sub(ms(start)), to.saturating_sub(from));
+                let video = bytes.saturating_sub(others * span / 8000).max(bytes / 2);
+                (span, video * 103 / 100)
+            })
+            .unzip()
+    }
+
     /// The key-frame grid (`key_frame_grid`'s shape) from the cue times of
     /// the first video track, on the final timeline.
     pub fn key_frame_grid(&self, tracks: &[media::Track]) -> Option<(Vec<u32>, i64)> {

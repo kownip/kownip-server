@@ -118,6 +118,9 @@ pub struct Track {
     /// `MediaInfo::frame_duration_ns`.
     pub frame_duration_ns: u64,
     pub key_frame_bitrate: u32,
+    /// The bytes of the track in each of `MasterParams::segments_ms`, with the
+    /// container's own. Empty when they are not known: then `bitrate` counts.
+    pub segment_sizes: Vec<u64>,
     pub transfer_chr: u8,
     /// Dolby Vision without a compatible base layer: PQ, whatever the
     /// bitstream says.

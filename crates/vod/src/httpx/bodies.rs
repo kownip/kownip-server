@@ -1,7 +1,7 @@
 //! Request bodies assembled from cached assets and the media writers.
 use super::{container::SubtitleReadError, Asset, Engine, Kind, Route};
 use super::{KeptFile, LazyTimeline, LazyWindow, MkvLazy, Pictures};
-use crate::{error::Result, media, mp4};
+use crate::{error::Result, media, mp4, mpegts};
 use std::borrow::Borrow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1250,10 +1250,10 @@ impl Engine {
             earliest_presentation_time,
             initial_pts_delay: initials[0],
         };
-        // The samples and about the size of the moof (a trun entry is at most 16 bytes).
         let samples: u64 = params.tracks.iter().map(|t| t.total_frame_size).sum();
         let frames: usize = params.tracks.iter().map(|t| t.frames.len()).sum();
-        let mut body = Vec::with_capacity(samples as usize + frames * 16 + 4096);
+        let mut body =
+            Vec::with_capacity(mp4::fragment_size_bound(samples, frames as u64) as usize);
         {
             let mut writer = media::SegmentWriter::with_tail(|p| {
                 body.extend_from_slice(p);
@@ -1263,6 +1263,48 @@ impl Engine {
         }
         Ok((body, fragment_content_type(&tracks)))
     }
+}
+
+/// The bytes of `track` in each of `parts` (consecutive, in ms), with what the
+/// container adds to them, at most.
+fn segment_sizes(
+    track: &media::Track,
+    parts: &[u64],
+    container: crate::hls::ContainerFormat,
+) -> Vec<u64> {
+    let mut ends = parts.iter().scan(0, |end, ms| {
+        *end += ms;
+        Some(media::milliseconds_to_ticks(
+            *end,
+            track.media_info.timescale,
+        ))
+    });
+    let mut sizes = Vec::with_capacity(parts.len());
+    let (mut bytes, mut frames) = (0u64, 0u64);
+    let mut end = ends.next().unwrap_or(u64::MAX);
+    let video = track.media_info.media_type == media::MediaType::Video;
+    let with_container = |bytes: u64, frames: u64| {
+        if container == crate::hls::ContainerFormat::Fmp4 {
+            mp4::fragment_size_bound(bytes, frames)
+        } else {
+            mpegts::segment_size(bytes, frames, video)
+        }
+    };
+    let mut dts = track.first_frame_time_offset;
+    for frame in &track.frames {
+        // The last segment has every frame that is left.
+        while dts >= end && sizes.len() + 1 < parts.len() {
+            sizes.push(with_container(bytes, frames));
+            (bytes, frames) = (0, 0);
+            end = ends.next().unwrap_or(u64::MAX);
+        }
+        bytes += u64::from(frame.size);
+        frames += 1;
+        dts += u64::from(frame.duration);
+    }
+    sizes.push(with_container(bytes, frames));
+    sizes.resize(parts.len(), 0);
+    sizes
 }
 
 /// Reference key-frame bitrate estimate used by the HLS master iframe entry.
@@ -1359,6 +1401,7 @@ impl Engine {
                 }
             }
         }
+        let segments_ms = self.measure_segments(asset, &tracks, container, &mut ht)?;
         let ht: Vec<_> = ht.into_iter().map(Some).collect();
         let tokens = route.tokens.as_ref().expect("master has tokens");
         hls::build_master_playlist(&hls::MasterParams {
@@ -1377,8 +1420,82 @@ impl Engine {
             has_multi_sequences: false,
             default_audio: tokens.tracks.default_audio as i32,
             default_subtitle: tokens.tracks.default_subtitle as i32,
+            segments_ms: &segments_ms,
+            rate_window_ms: self.segment_conf.segment_duration / 2,
         })
         .map_err(crate::error::Error::new)
+    }
+
+    /// The segments a media playlist of `tracks` lists.
+    fn playlist_durations(
+        &self,
+        asset: &Asset,
+        tracks: &[media::Track],
+        container: crate::hls::ContainerFormat,
+        total: u64,
+    ) -> Result<crate::segment::SegmentDurations> {
+        let grid = if container == crate::hls::ContainerFormat::Fmp4 {
+            asset_key_frame_grid(asset, tracks, total)
+        } else {
+            None
+        };
+        let seq = if let Some((durations, offset)) = grid {
+            crate::segment::SequenceInfo {
+                first_key_frame_offset: offset,
+                key_frame_durations: Some(durations),
+                ..Default::default()
+            }
+        } else {
+            Default::default()
+        };
+        crate::segment::estimate_for_set(
+            &self.segment_conf,
+            super::clip_timing(total)?,
+            false,
+            0,
+            seq,
+            0,
+        )
+    }
+
+    /// Fills `segment_sizes` of `served` (the playlist's view of `tracks`) and
+    /// returns the length of each part in ms.
+    ///
+    /// A whole-file asset is measured on the segments of its playlist. A
+    /// Cues-loaded one has no frames: its parts are the spans between key
+    /// frames. They make up the fMP4 segments; TS segments are cut anywhere, so
+    /// their peak can be over the one found here.
+    pub(super) fn measure_segments(
+        &self,
+        asset: &Asset,
+        tracks: &[media::Track],
+        container: crate::hls::ContainerFormat,
+        served: &mut [crate::hls::Track],
+    ) -> Result<Vec<u64>> {
+        if let Some(lazy) = &asset.mkv_lazy {
+            let (parts, sizes) = lazy.key_spans(&asset.tracks);
+            let mut video = served
+                .iter_mut()
+                .filter(|t| t.media_type == media::MediaType::Video);
+            if let Some(video) = video.next() {
+                video.segment_sizes = sizes;
+            }
+            return Ok(parts);
+        }
+        let total = super::timeline_total_millis(self.segment_conf.segment_duration, tracks);
+        let durations = self.playlist_durations(asset, tracks, container, total)?;
+        let parts: Vec<u64> = durations
+            .items
+            .iter()
+            .flat_map(|item| std::iter::repeat_n(item.duration, item.repeat_count as usize))
+            .map(|d| media::rescale_time(d, durations.timescale, 1000))
+            .collect();
+        for (track, out) in tracks.iter().zip(served) {
+            if out.media_type != media::MediaType::Subtitle && !track.frames.is_empty() {
+                out.segment_sizes = segment_sizes(track, &parts, container);
+            }
+        }
+        Ok(parts)
     }
 
     pub fn hls_index_body(&self, route: &Route, asset: &Asset) -> Result<Vec<u8>> {
@@ -1406,28 +1523,7 @@ impl Engine {
         } else {
             super::timeline_total_millis(self.segment_conf.segment_duration, grid_tracks)
         };
-        let grid = if container == ContainerFormat::Fmp4 {
-            asset_key_frame_grid(asset, grid_tracks, total)
-        } else {
-            None
-        };
-        let seq = if let Some((durations, offset)) = grid {
-            crate::segment::SequenceInfo {
-                first_key_frame_offset: offset,
-                key_frame_durations: Some(durations),
-                ..Default::default()
-            }
-        } else {
-            Default::default()
-        };
-        let durations = crate::segment::estimate_for_set(
-            &self.segment_conf,
-            super::clip_timing(total)?,
-            false,
-            0,
-            seq,
-            0,
-        )?;
+        let durations = self.playlist_durations(asset, grid_tracks, container, total)?;
         let set = hls::PlaylistSet {
             tracks: hls_tracks(asset, &tracks).into_iter().map(Some).collect(),
             media_type_vod: true,

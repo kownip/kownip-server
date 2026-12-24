@@ -169,6 +169,8 @@ fn reference_goldens() {
             has_multi_sequences: false,
             default_audio: 0,
             default_subtitle: 0,
+            segments_ms: &[],
+            rate_window_ms: 0,
         })
         .unwrap();
         let want = std::fs::read(golden.join(format!("{file}-master-{spec}.m3u8"))).unwrap();
