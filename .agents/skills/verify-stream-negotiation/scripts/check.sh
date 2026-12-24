@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Checks the stream negotiation promises: the client plays every stream
-# selection answers with (N1), and an explicit audio track is the one the
-# stream carries (N2). See ../SKILL.md.
+# selection answers with (N1), an explicit audio track is the one the stream
+# carries (N2), and no audio is converted while another track of its language
+# plays as it is (N3). See ../SKILL.md.
 #
 #   check.sh             the property, the exhaustive sweep and the open-finding replays (~2 min cold, ~30 s warm)
-#   check.sh --mutants   also each broken variant in mutants/: every one must fail N1 or N2 (~2 min each)
+#   check.sh --mutants   also each broken variant in mutants/: every one must fail N1, N2 or N3 (~2 min each)
 #   check.sh --strict    fail on the open findings too (NEGOTIATION_STRICT=1)
 #
 # Exit 0: everything passed and, with --mutants, every variant was caught.
@@ -55,7 +56,7 @@ if [ $MUTANTS -eq 1 ]; then
     out=$(run_tests)
     code=$?
     if [ $code -ne 0 ] && echo "$out" | grep -qE "N1 (prop|exhaustive)_client_plays_what_it_is_sent"; then
-      why=$(echo "$out" | grep -m1 -oE "(the client cannot play what it was sent|the request named audio track)[^\\]*" | head -c 160)
+      why=$(echo "$out" | grep -m1 -oE "(the client cannot play what it was sent|the request named audio track|audio track [0-9]+ is converted|commentary)[^\\]*" | head -c 160)
       echo "ok   mutant $name caught: $why"
     elif [ $code -ne 0 ]; then
       echo "FAIL: mutant $name broke the build or another test, not N1:"
