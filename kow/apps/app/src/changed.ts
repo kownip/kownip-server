@@ -57,6 +57,16 @@ export const titleFilesChanged = (client: QueryClient) =>
 export const librariesChanged = (client: QueryClient) =>
   markOld(client, libraryKeys.all, ['library'], ['users'], ['search'], ['library-profiles'], ['request-options'], continueKeys.all, dashboardKeys.all)
 
+/** The lists of titles with posters. moss puts what the user watched in them (`TitleBadges`). */
+const POSTER_KEYS: QueryKey[] = [['row'], ['home-deferred-row'], ['library-all'], ['library-recent'], ['more-titles'], searchKeys.all]
+
 /** Watch progress was saved or cleared. The season list opens at the season of Continue watching, so a page on show
-    keeps its place. The calendar marks what was watched. */
-export const watchChanged = (client: QueryClient) => markOld(client, continueKeys.all, calendarKeys.all)
+    keeps its place. The calendar marks what was watched, and the badges on posters count the unwatched episodes. */
+export const watchChanged = (client: QueryClient) => markOld(client, continueKeys.all, calendarKeys.all, ...POSTER_KEYS)
+
+/** The user marked titles as watched or not watched. On a phone the title is a sheet over the list it came from, so a list on
+    show reads its counts again now. The player saves every few seconds, and does not do this. */
+export function markedWatched(client: QueryClient): void {
+  watchChanged(client)
+  for (const queryKey of POSTER_KEYS) void client.invalidateQueries({ queryKey })
+}

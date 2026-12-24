@@ -152,6 +152,9 @@ that base; it does not add a base token. The AA floor pairs this base with
   `--glass-heavy-base` (black 72%) with `--glass-heavy-blur`. Menus use the lighter
   `--glass-menu` with `--glass-blur` and no dim layer (see MATERIALS.md). `Preview`, `ConfirmDialog` and `Drawer` are the exception: at 80% of the window the heavy fill reads as a hole, so it lightens the sheet to `--glass-stage` over `--glass-stage-base` (36% grey 58 / 6% black) with the same blur, and dims the page with `--scrim-stage` (black 40%).
   Components inside a `Preview` use the glass fills `--stage-fill`, `--stage-fill-hover` and `--stage-well` (translucent white, with the `--stage-ring` hairline); the rim of a hovered list row is `--sheen-rim-row` and its pane `--glass-row-hover`; a picked row or chip is `--glass-select` (`--glass-select-hover` on hover); `Preview.css` remaps `--active`, `--well` and `--control` to them.
+- Blur strength (Preferences): `--blur-scale` (1; Low 0.22, High 2) multiplies each blur radius, and `--blur-veil` (0; Low 0.16) is
+  added to the opacity of `--glass-bar`, `--glass-menu`, `--glass-stage` and the tip fill. Low also has its own `--glass`,
+  `--mat-control-*` and `--mat-tip-*` (see MATERIALS.md, "Blur strength").
 - The list pages' lower Activity and Jobs sections are not a panel material: they
   sit on the page ground with a `--rule` hairline, by design.
 
@@ -583,6 +586,12 @@ custom property, so the 500px is written where it is used (`HomePage.css`, `Titl
 - `--phone-action`: `44px`, a round phone action with a label under it (`LabelledActions`), and the Play row's height.
 - `--phone-logo-h`: `72px`, the height of the Home hero's clear-art box (the title text uses the same box).
 - `--phone-pages-h`: `20px`, the row of the Home hero's page bars.
+- `--preview-h` (`188px`) and `--preview-h-tall` (`320px`): the two heights of the picture under a setting (`PreviewStage`,
+  `preferences/preview/`). The stage is a `well` with `--radius-tile` corners and `--space-md` inside; `tall` is for a poster in the size it
+  has in the app. `DrawnArt` takes its hues from `--accent` and the chart colours, mixed with `--ground` and `--text`.
+- The badges on posters (`badges/badges.css`) have no tokens of their own. Dark is `--ground` at 84% under `--text`, light is `--text` at 92%
+  under `--ground`, accent is `--accent` under `--ground`. The unwatched count has `--accent` in the dark and light looks, and the
+  dark pair in the accent look. The heights are 18, 22 and 26px on a poster under 150px, from 150px and from 260px.
 - `--setting-row-h`: `50px`, a row of the grouped settings list (`SettingList.tsx`: `SettingGroup`, `SettingRow`,
   `SettingValueRow`, `SettingSwitchRow`, `SettingStepperRow`, `Stepper`). Groups are `well` boxes; header and footer
   are `--fs-xs` in `--muted`.

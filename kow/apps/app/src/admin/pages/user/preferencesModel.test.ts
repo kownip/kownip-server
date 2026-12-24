@@ -49,6 +49,15 @@ test('the appearance, browse, swipe, search and portal fields', () => {
   ])
 })
 
+test('what the user shows on Home, with the rows by name', () => {
+  expect(pairs(doc('home', {
+    heroBanner: false, continueWatching: true, rowOrder: 'custom', customOrder: ['library:l1', 'row:continue', 'library:gone', 'collection:c1', 'row:new'],
+  }))).toEqual([
+    'Hero banner on Home: Off', 'Continue watching on Home: On', 'Row order on Home: Custom',
+    'Custom order of the Home rows: Films, Continue watching, A removed library, Collection c1, new',
+  ])
+})
+
 test('pinned libraries show their ids when the libraries are unknown', () => {
   const [line] = preferenceLines([doc('browse', { pinnedLibraries: ['l1'] })], null)
   expect(line!.value).toBe('l1')

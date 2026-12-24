@@ -3,6 +3,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckIcon, DotsIcon, Drawer, Menu, ErrorPanel, SlidersIcon, Select, SkeletonBar, Surface, getConfig, imageWidthFor, posterSrc, scrollBehavior, useAcquisition, useDebounced, type MenuEntry, type components } from '@kow/shared'
 import { AppShell } from '../AppShell'
+import { BadgeNames, PosterBadges } from '../badges/PosterBadges'
 import { SIZE_SCALE, cardCssWidth, useCardSize, useWindowCardScale } from '../cardSize'
 import { allTitlesQuery, libraryCollectionsQuery, libraryGenresQuery, type TitleSort } from '../queries/libraries'
 import { titleQuery } from '../queries/titles'
@@ -39,17 +40,20 @@ function TitleCard({ t, width }: { t: Title; width: number }) {
   // The full title loads when the pointer or focus reaches the card, so its ⋯ menu is complete by the time it opens.
   const [wanted, setWanted] = useState(false)
   const want = () => setWanted(true)
+  const facts = { ...t.badges, content_rating: t.content_rating }
   return (
     <div className="lp-item" onPointerEnter={want} onFocus={want}>
       <Link to={`/title/${t.id}`} state={t.kind === 'series' ? { collapseHero: true } : undefined} className="lp-card" data-letter={letterOf(t.title)}>
         <span className="lp-art" data-material="tile" style={{ ...tint(t.title), ...style }}>
           {t.available === false && <span className="poster-flag">Requested</span>}
           {!art && <span className="lp-ph"><b>{t.title}</b>{t.year ? <small>{t.year}</small> : null}</span>}
+          <PosterBadges facts={facts} />
         </span>
         <span className="lp-cap">
           <span className="lp-name">{t.title}</span>
           {t.year ? <span className="lp-year">{t.year}</span> : null}
         </span>
+        <BadgeNames facts={facts} />
       </Link>
       <TitleCardMore t={t} load={wanted} onOpen={want} />
     </div>

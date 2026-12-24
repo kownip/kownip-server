@@ -8,6 +8,8 @@ const SCHEMES = ['moss', 'ocean', 'canyon', 'nebula', 'blossom']
 const SIZES = ['compact', 'medium', 'large', 'x-large']
 const ACTIONS = ['none', 'play', 'restart', 'watched', 'search']
 
+const BADGES = ['resolution', 'hdr', 'audio', 'multi_audio', 'rating', 'content_rating', 'status', 'unwatched', 'new']
+
 const named = (v: unknown, most: number) => typeof v === 'string' && v.length <= most && /^[A-Za-z0-9_-]+$/.test(v)
 /** One widget of the admin Dashboard: an id, a size and, when it has one, its range. */
 const isWidget = (v: unknown) => {
@@ -41,11 +43,23 @@ const SHAPES: Record<string, Record<string, (v: unknown) => boolean>> = {
     showAdvancedSettings: (v) => typeof v === 'boolean',
     dashboard: (v) => Array.isArray(v) && v.length <= 60 && v.every(isWidget),
   },
+  badges: {
+    enabled: (v) => typeof v === 'boolean',
+    show: (v) => Array.isArray(v) && new Set(v).size === v.length && v.every((id) => BADGES.includes(id as string)),
+    corner: (v) => v === 'top-left' || v === 'top-right' || v === 'bottom-left',
+    look: (v) => v === 'dark' || v === 'light' || v === 'accent',
+  },
   calendar: {
     enabled: (v) => typeof v === 'boolean',
     view: (v) => v === 'month' || v === 'week' || v === 'list',
     weekStart: (v) => v === 'auto' || v === 'sunday' || v === 'monday',
     specials: (v) => typeof v === 'boolean',
+  },
+  home: {
+    heroBanner: (v) => typeof v === 'boolean',
+    continueWatching: (v) => typeof v === 'boolean',
+    rowOrder: (v) => v === 'default' || v === 'custom',
+    customOrder: (v) => Array.isArray(v) && v.length <= 200 && new Set(v).size === v.length && v.every((id) => typeof id === 'string' && /^(row|collection|library):[A-Za-z0-9_-]{1,128}$/.test(id)),
   },
 }
 

@@ -58,9 +58,9 @@
 
   /* tip: every tooltip. Glass, lighter than the page and the chrome under it: a grey fill with a strong blur, a lit
      top edge and a drop shadow, so it stands out (a user request: the near-black tip blended in). */
-  --mat-tip-fill: rgba(64, 64, 70, 0.55);
+  --mat-tip-fill: rgba(64, 64, 70, calc(0.55 + var(--blur-veil)));
   --mat-tip-base: transparent;
-  --mat-tip-blur: blur(24px) saturate(1.8);
+  --mat-tip-blur: blur(calc(24px * var(--blur-scale))) saturate(1.8);
   --mat-tip-line: rgba(255, 255, 255, 0.16);
   --mat-tip-edge: rgba(255, 255, 255, 0.42);
   --mat-tip-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
@@ -128,4 +128,13 @@
   --mat-well-shadow: none;
   --mat-well-radius: var(--radius-nested);
   --mat-well-fallback: var(--ground);
+}
+
+/* Blur strength Low: a page has many controls and tips, and each blur is a pass of its own on the GPU. They get a denser fill
+   and no blur; the large panes keep a small one. */
+:root[data-blur="low"] {
+  --mat-control-fill: rgba(72, 72, 76, 0.5);
+  --mat-control-blur: none;
+  --mat-tip-fill: rgba(44, 44, 48, 0.92);
+  --mat-tip-blur: none;
 }

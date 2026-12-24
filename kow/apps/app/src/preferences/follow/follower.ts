@@ -1,5 +1,6 @@
-import { ApiError, defineKey, readStored, subscribeStored, writeStored } from '@kow/shared'
-import { APP_KEYS } from '../../storageKeys'
+import { ApiError, readStored, subscribeStored, writeStored } from '@kow/shared'
+import { PREFS_OWNER, prefsSeededKey } from '../../storageKeys'
+import { reportFailedSave, saveStarted } from './failedSaves'
 import type { FollowedDoc, StoredDoc } from './followDoc'
 
 /** Makes the settings of `FOLLOWED` follow the user. localStorage is the first answer and the cache: kow reads it first and
@@ -11,8 +12,8 @@ export class PreferenceFollower {
   private readonly queues = new Map<string, Promise<unknown>>()
   /** The fields of each document as this device held them at the last look, as JSON by field name. */
   private readonly seen = new Map<string, Map<string, string>>()
-  /** Fields changed on this device since the pull of their key began: the answer of moss is older than them, so it does not replace them. */
-  private readonly changedSince = new Map<string, Set<string>>()
+  /** Fields changed on this device whose save has not begun. Every answer of moss is older than them, so a pull does not replace them. */
+  private readonly unsaved = new Map<string, Set<string>>()
   private readonly lastPull = new Map<string, number>()
   private counter = 0
   private connectedAt = 0
@@ -23,17 +24,18 @@ export class PreferenceFollower {
   private readonly seededKey
   /** Documents whose local keys were put back to the defaults for this user: what they hold now is nobody's choice, so it is not uploaded. A change made here ends that. */
   private readonly forgotten = new Set<string>()
-  private readonly ownerKey = defineKey<string | null>(APP_KEYS.prefsOwner, null, (raw) => (typeof raw === 'string' ? raw : undefined))
+  /** Of an exact document: what moss held at the last answer. */
+  private readonly confirmed = new Map<string, StoredDoc>()
 
   constructor(private readonly docs: readonly FollowedDoc[], private readonly userId: string, private readonly log: (message: string, error: unknown) => void = (message, error) => console.warn(message, error)) {
-    this.seededKey = defineKey<string[]>(`${APP_KEYS.prefsSeededPrefix}${userId}`, [], (raw) => (Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string') : undefined))
+    this.seededKey = prefsSeededKey(userId)
   }
 
   /** Starts to watch the local keys. A change of one is written to moss. */
   start(): void {
     // The local keys are not per user. When they hold the settings of someone else, they go back to the defaults before
     // anything is read or sent: moss's values for this user then replace them, and none of them is uploaded as this user's.
-    const owner = readStored(this.ownerKey)
+    const owner = readStored(PREFS_OWNER)
     if (owner !== null && owner !== this.userId) {
       for (const doc of this.docs) { doc.forget(); this.forgotten.add(doc.key) }
     }
@@ -76,18 +78,21 @@ export class PreferenceFollower {
   private pull(doc: FollowedDoc): void {
     this.enqueue(doc.key, async () => {
       this.lastPull.set(doc.key, ++this.counter)
-      this.changedSince.set(doc.key, new Set())
+      let theirs: ReadonlySet<string> = new Set()
       let stored: StoredDoc | undefined
       try {
         stored = await doc.pull(
-          () => { this.applying = true; return this.changedSince.get(doc.key) ?? new Set() },
+          () => { theirs = this.unheard(doc); this.applying = true; return new Set([...this.unsavedOf(doc), ...theirs]) },
           () => { this.applying = false },
         )
       } catch (error) {
         this.log(`kow could not read the preference ${doc.key}; it keeps the value of this device`, error)
+        // The screens that wait for this document go on with what this device has, or the defaults.
+        if (doc.exact) this.write(() => doc.apply({ ...this.confirmed.get(doc.key), ...doc.read() }, new Set()))
         return
       }
-      this.seen.set(doc.key, snapshot(doc))
+      if (doc.exact) this.confirmed.set(doc.key, stored ?? {})
+      this.look(doc, theirs)
       await this.seed(doc, stored)
     })
   }
@@ -110,9 +115,38 @@ export class PreferenceFollower {
     this.markSeeded(doc.key)
   }
 
+  private unsavedOf(doc: FollowedDoc): Set<string> {
+    let names = this.unsaved.get(doc.key)
+    if (!names) this.unsaved.set(doc.key, (names = new Set()))
+    return names
+  }
+
+  /** The fields that another tab wrote a moment ago: its storage event is still on the way, and marks them as unsaved here. */
+  private unheard(doc: FollowedDoc): Set<string> {
+    return changes(this.seen.get(doc.key), snapshot(doc))
+  }
+
+  /** What the local keys hold now is known, except the fields in `unheard`: their event must still count as a change. */
+  private look(doc: FollowedDoc, unheard: ReadonlySet<string> = new Set()): void {
+    const now = snapshot(doc)
+    const before = this.seen.get(doc.key)
+    for (const name of unheard) {
+      const was = before?.get(name)
+      if (was === undefined) now.delete(name)
+      else now.set(name, was)
+    }
+    this.seen.set(doc.key, now)
+  }
+
+  /** Writes into the local keys what moss has, not a choice of the person. */
+  private write(apply: () => void): void {
+    this.applying = true
+    try { apply() } finally { this.applying = false }
+  }
+
   /** The followed local keys hold this user's settings from now on. */
   private claim(): void {
-    if (readStored(this.ownerKey) !== this.userId) writeStored(this.ownerKey, this.userId)
+    if (readStored(PREFS_OWNER) !== this.userId) writeStored(PREFS_OWNER, this.userId)
   }
 
   private markSeeded(key: string): void {
@@ -124,14 +158,15 @@ export class PreferenceFollower {
     if (this.applying || this.stopped) return
     this.claim()
     this.forgotten.delete(doc.key)
-    const before = this.seen.get(doc.key) ?? new Map<string, string>()
     const now = snapshot(doc)
+    const names = changes(this.seen.get(doc.key), now)
     this.seen.set(doc.key, now)
-    const names = new Set([...now.keys()].filter((name) => now.get(name) !== before.get(name)))
     if (names.size === 0) return
-    const dirty = this.changedSince.get(doc.key)
-    names.forEach((name) => dirty?.add(name))
+    const unsaved = this.unsavedOf(doc)
+    names.forEach((name) => unsaved.add(name))
+    if (doc.exact) return this.saveExact(doc, unsaved)
     this.enqueue(doc.key, async () => {
+      names.forEach((name) => unsaved.delete(name))
       try {
         await doc.patch(names)
       } catch (error) {
@@ -142,8 +177,31 @@ export class PreferenceFollower {
     })
   }
 
+  /** Saves what is not saved yet. Fast changes share one save, which sends the newest values. After a save that fails with
+      nothing newer to send, the local keys go back to what moss has, and the setting says that the save failed. */
+  private saveExact(doc: FollowedDoc, unsaved: Set<string>): void {
+    saveStarted(doc.key)
+    this.enqueue(doc.key, async () => {
+      if (unsaved.size === 0) return
+      const sending = new Set(unsaved)
+      unsaved.clear()
+      try {
+        this.confirmed.set(doc.key, await doc.patch(sending))
+      } catch (error) {
+        this.log(`kow could not save the preference ${doc.key} to moss`, error)
+        // A newer change is waiting: its save sends these fields too.
+        if (unsaved.size > 0) { sending.forEach((name) => unsaved.add(name)); return }
+        const keep = new Set(Object.keys(doc.read()).filter((name) => !sending.has(name)))
+        const theirs = this.unheard(doc)
+        this.write(() => doc.apply(this.confirmed.get(doc.key) ?? {}, new Set([...keep, ...theirs])))
+        this.look(doc, theirs)
+        reportFailedSave(doc.key, sending)
+      }
+    })
+  }
+
   private enqueue(key: string, job: () => Promise<void>): void {
-    const run = (this.queues.get(key) ?? Promise.resolve()).then(() => (this.stopped ? undefined : job()))
+    const run = (this.queues.get(key) ?? Promise.resolve()).then(() => (this.stopped ? undefined : oneTabAtATime(key, job)))
     this.queues.set(key, run)
     void run.finally(() => { if (this.queues.get(key) === run) this.queues.delete(key) })
   }
@@ -153,6 +211,27 @@ export class PreferenceFollower {
     return Promise.all([...this.queues.values()])
   }
 }
+
+/** How long a tab waits for another one that reads or saves the same document (ms). */
+const TAB_WAIT_MS = 10_000
+
+/** Runs `job` while no other tab reads or saves the document `key`: a save reads the document, changes it and writes it, and
+    two tabs that do this at once would undo each other. Goes on without the lock where the browser has none (a page that is
+    not on HTTPS or localhost), and when another tab holds it too long. */
+async function oneTabAtATime(key: string, job: () => Promise<void>): Promise<void> {
+  if (!('locks' in navigator)) return job()
+  let started = false
+  try {
+    await navigator.locks.request(`kow.prefs.${key}`, { signal: AbortSignal.timeout(TAB_WAIT_MS) }, () => { started = true; return job() })
+  } catch (error) {
+    if (started) throw error
+    await job()
+  }
+}
+
+/** The fields whose value is not the one last seen. */
+const changes = (seen: ReadonlyMap<string, string> | undefined, now: ReadonlyMap<string, string>): Set<string> =>
+  new Set([...now.keys()].filter((name) => now.get(name) !== seen?.get(name)))
 
 const snapshot = (doc: FollowedDoc): Map<string, string> =>
   new Map(Object.entries(doc.read()).map(([name, value]) => [name, JSON.stringify(value)]))

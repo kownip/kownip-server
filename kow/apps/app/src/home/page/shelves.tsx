@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronIcon, HeroActions, Hero, PlayIcon, SkeletonBar, PosterArt, getConfig, isKeyboardInput, imageSrcSet, imageWidthFor, posterSrc, useErrorToast, useToast, scrollBehavior } from '@kow/shared'
+import { ChevronIcon, HeroActions, Hero, PlayIcon, SkeletonBar, PosterArt, getConfig, isKeyboardInput, imageSrcSet, imageWidthFor, posterSrc, useElapsed, useErrorToast, useToast, scrollBehavior } from '@kow/shared'
+import { BadgeNames, PosterBadges } from '../../badges/PosterBadges'
 import { useHeroIntent } from '../heroIntent'
-import { deferredRowKey, fetchDeferredRow, DEFERRED_ROW_KEY, type DeferredRow } from '../useHomeRows'
-import { readHomeCopy } from '../homeCopy'
+import { deferredRowKey, fetchDeferredRow, savedCards, DEFERRED_ROW_KEY, FIRST_ROWS, type DeferredRow } from '../useHomeRows'
 import { prioritizeRow, scheduleRow } from '../deferredRows'
 import { MAX_ROW, type Title } from '../model'
 import { cardCssWidth, useCardSize, useWindowCardScale } from '../../cardSize'
@@ -114,12 +114,14 @@ function Card({ t, wide, preview: hoverPreview, reveal, shelf, fade, heroCurrent
               onError={() => setImageState({ url: poster, status: 'error' })} />
           )}
           {t.offline && <span className="hm-badge">Offline</span>}
+          <PosterBadges facts={t.badges} />
           {t.resume && <i className="hm-bar-progress"><i style={{ width: `${t.resume.pos * 100}%` }} /></i>}
         </PosterArt>
         <span className="hm-cap">
           <span className="hm-t">{t.title}</span>
           <span className="hm-d">{t.resume ? `${t.resume.label ? `${t.resume.label} · ` : ''}${t.resume.left}` : sub(t)}</span>
         </span>
+        <BadgeNames facts={t.badges} />
       </button>
       {/* Over the picture, not inside the open button: only the disc plays; the rest of the card opens the title. */}
       {!t.offline && t.playable !== false && <span className="hm-disc-box"><button type="button" className="hm-disc" data-material="control" aria-label={`Play ${t.title}`} aria-busy={loading(t) || undefined} onClick={() => { if (!loading(t)) void playTitle(t) }}>
@@ -153,8 +155,7 @@ export function Shelf({ name, items, all, wide, preview, reveal, fade, heroTitle
   )
 }
 
-/** Home before moss has answered: the hero's frame and a shelf of card-shaped blocks, so the page fills in rather than
-    jumping. Marked `aria-busy`, and its hero is labelled Loading. */
+/** The hero before moss has answered: its frame, so the page fills in rather than jumping. It is labelled Loading. */
 export function HeroLoading({ sectionRef }: { sectionRef?: RefObject<HTMLElement | null> }) {
   return <Hero sectionRef={sectionRef} label="Loading" art="var(--skeleton)" hue={0}>
     <p className="hero-eyebrow"><SkeletonBar width={96} /></p>
@@ -172,7 +173,7 @@ function LoadingCard() {
   </div>
 }
 
-function DeferredShelfContent({ row, scope, visibleRef }: { row: DeferredRow; scope: string; visibleRef: RefObject<boolean> }) {
+function DeferredShelfContent({ row, scope, visibleRef, heroTitle }: { row: DeferredRow; scope: string; visibleRef: RefObject<boolean>; heroTitle?: Title }) {
   const client = useQueryClient()
   const queueKey = `${scope}:${row.kind}:${row.id}`
   const result = useQuery({
@@ -187,24 +188,25 @@ function DeferredShelfContent({ row, scope, visibleRef }: { row: DeferredRow; sc
       }, 0)
       return items
     }),
-    initialData: () => readHomeCopy(scope)?.deferred[`${row.kind}:${row.id}`],
+    initialData: () => savedCards(scope, row),
     initialDataUpdatedAt: 0,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
   })
-  return result.data ? result.data.length > 0 && <Shelf name={row.name} items={result.data} all={row.to} /> : result.isError
+  return result.data ? result.data.length > 0 && <Shelf name={row.name} items={result.data} all={row.to} heroTitle={heroTitle} /> : result.isError
     ? <section className="hm-shelf"><h2>{row.name}</h2><p>Couldn’t load this row. <button type="button" className="btn" onClick={() => void result.refetch()}>Retry</button></p></section>
     : <section className="hm-shelf" aria-busy="true"><h2>{row.name}</h2><div className="hm-row hm-row--sk">{Array.from({ length: 8 }, (_, i) => <LoadingCard key={i} />)}</div></section>
 }
 
-/** The slot preserves a shelf's height while its cards are outside the scroll buffer. */
-export function DeferredShelf({ row, scope }: { row: DeferredRow; scope: string }) {
+/** The slot preserves a shelf's height while its cards are outside the scroll buffer. A shelf that is `inView` when the page
+    opens is drawn in the first frame: one that waits for the observer comes in later and moves the rows under it down. */
+export function DeferredShelf({ row, scope, heroTitle, inView = false }: { row: DeferredRow; scope: string; heroTitle?: Title; inView?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
-  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined' || pendingCardShelf() === row.name)
-  const [visible, setVisible] = useState(false)
+  const [near, setNear] = useState(() => inView || typeof IntersectionObserver === 'undefined' || pendingCardShelf() === row.name)
+  const [visible, setVisible] = useState(inView)
   const [height, setHeight] = useState<number>()
   const inBuffer = useRef(false)
-  const visibleRef = useRef(false)
+  const visibleRef = useRef(inView)
   const queueKey = `${scope}:${row.kind}:${row.id}`
   useEffect(() => { prioritizeRow(queueKey, visible) }, [queueKey, visible])
   useEffect(() => {
@@ -228,34 +230,43 @@ export function DeferredShelf({ row, scope }: { row: DeferredRow; scope: string 
     observer.observe(el)
     return () => observer.disconnect()
   }, [near])
-  return <div ref={host} className="hm-deferred-shelf" data-row-key={`${row.kind}:${row.id}`} data-near={near || undefined} style={!near && height !== undefined ? { height } : undefined} onBlur={(event) => {
+  return <div ref={host} className="hm-deferred-shelf" data-row-key={`${row.kind}:${row.id}`} data-near={near || undefined} data-empty={height === 0 || undefined} style={!near && height !== undefined ? { height } : undefined} onBlur={(event) => {
     if (!inBuffer.current && !event.currentTarget.contains(event.relatedTarget)) setNear(false)
   }}>
-    {near && <DeferredShelfContent row={row} scope={scope} visibleRef={visibleRef} />}
+    {near && <DeferredShelfContent row={row} scope={scope} visibleRef={visibleRef} heroTitle={heroTitle} />}
   </div>
 }
 
-export function ContinueShelf({ items, preview, featured }: { items: Title[]; preview: Preview; featured?: Title }) {
+/** `preview` shows the card under the pointer or the focus in the hero. Without a hero there is none. */
+export function ContinueShelf({ items, preview, featured }: { items: Title[]; preview?: Preview; featured?: Title }) {
   return <section className="hm-shelf"><h2>Continue watching</h2><div className="hm-row" data-hero-row={featured ? true : undefined}>
     {items.map((t) => <Card key={t.playId ?? t.id} t={t} wide preview={preview} reveal fade shelf="Continue watching" heroCurrent={t.id === featured?.id && t.kind === featured.kind} />)}
   </div></section>
 }
 
-export function HomeLoading({ showShelf = true }: { showShelf?: boolean }) {
+/** How long Home waits for the person's layout before it shows that it is loading (ms). */
+const LAYOUT_WAIT_MS = 300
+
+/** Rows with no names, for a Home whose layout is on its way: they say nothing about which rows there are, or about the
+    banner. A fast answer comes before them, so they do not flash. */
+export function LayoutWaits() {
+  const slow = useElapsed(LAYOUT_WAIT_MS)
+  return slow && Array.from({ length: FIRST_ROWS }, (_, i) => <ShelfLoading key={i} />)
+}
+
+/** A shelf before moss has answered: card-shaped blocks at the size of the cards. */
+export function ShelfLoading() {
   return (
-    <div className="hm-loading" aria-busy="true">
-      <HeroLoading />
-      {showShelf && <section className="hm-shelf" aria-hidden="true">
-        <h2><SkeletonBar width={160} className="hm-sk-name" /></h2>
-        <div className="hm-row hm-row--sk">
-          {Array.from({ length: 10 }, (_, i) => (
-            <div key={i} className="hm-card">
-              <span className="hm-art hm-art--sk sk" />
-              <span className="hm-cap"><SkeletonBar width="75%" className="hm-sk-line" /><SkeletonBar width="45%" /></span>
-            </div>
-          ))}
-        </div>
-      </section>}
-    </div>
+    <section className="hm-shelf" aria-hidden="true">
+      <h2><SkeletonBar width={160} className="hm-sk-name" /></h2>
+      <div className="hm-row hm-row--sk">
+        {Array.from({ length: 10 }, (_, i) => (
+          <div key={i} className="hm-card">
+            <span className="hm-art hm-art--sk sk" />
+            <span className="hm-cap"><SkeletonBar width="75%" className="hm-sk-line" /><SkeletonBar width="45%" /></span>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }

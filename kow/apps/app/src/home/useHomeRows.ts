@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { librariesQuery, type components } from '@kow/shared'
 import type { Title } from './model'
 import { readHomeCopy } from './homeCopy'
+import { CONTINUE_ROW, orderRows, rowKey, type RowKey } from './rowOrder'
 import { loadLibraryTitles, type Library } from '../queries/libraries'
 import { homeCollectionsQuery, loadRow } from '../queries/rows'
 import { continueQuery } from '../queries/titles'
@@ -36,6 +37,7 @@ export function toCard(t: components['schemas']['Title']): Title {
     meta: t.genres.slice(0, 2).join(', '),
     poster: t.poster_url,
     playable: t.playable,
+    badges: { ...t.badges, content_rating: t.content_rating },
   }
 }
 
@@ -47,28 +49,43 @@ export interface HomeRow {
   to?: string
 }
 
-const combineRows = (results: { data: Title[] | undefined; isPending: boolean }[]): { rows: HomeRow[]; ready: boolean } => ({
-  rows: HOME_ROWS.flatMap((row, i) => {
-    const items = results[i]?.data ?? []
-    return items.length ? [{ ...row, items }] : []
-  }),
-  ready: results.every((result) => !result.isPending),
+export type FixedRow = (typeof HOME_ROWS)[number]['id']
+
+/** The titles of one of moss's rows. Every Home shelf asks for `looked_up`, so a new title waits for its first metadata
+    lookup instead of showing as a bare file. The saved copy of the scope's first cards paints at once and is loaded again
+    in the background. */
+export const rowQuery = (scope: string, id: FixedRow) => queryOptions({
+  queryKey: ['row', id],
+  queryFn: async () => (await loadRow(id, { limit: ROW_LIMIT, looked_up: true }, 'low')).items.map(toCard),
+  initialData: () => readHomeCopy(scope)?.fixed[id],
+  initialDataUpdatedAt: 0,
+  staleTime: 60_000,
 })
 
-/** moss `GET /api/v1/rows/{id}`; a row that fails or is empty is left out, so Home never shows an empty shelf. Every Home
-    shelf asks for `looked_up`, so a new title waits for its first metadata lookup instead of showing as a bare file. The saved
-    copy of the scope's first cards paints at once and is loaded again in the background. */
-export function useHomeRows(scope: string): { rows: HomeRow[]; ready: boolean } {
-  return useQueries({
-    queries: HOME_ROWS.map((row) => ({
-      queryKey: ['row', row.id],
-      queryFn: async () => (await loadRow(row.id, { limit: ROW_LIMIT, looked_up: true }, 'low')).items.map(toCard),
-      initialData: () => readHomeCopy(scope)?.fixed[row.id],
-      initialDataUpdatedAt: 0,
-      staleTime: 60_000,
-    })),
-    combine: combineRows,
-  })
+export interface HomeRows {
+  /** The rows that have titles, in the default order. */
+  rows: HomeRow[]
+  /** The rows that were asked for and are not here yet. */
+  waiting: ReadonlySet<string>
+  ready: boolean
+}
+
+/** moss `GET /api/v1/rows/{id}` for the rows that Home needs at once: the ones in `first` (they are at the top of the page),
+    and with `hero` the first row that has titles, because the banner features it. A row that fails or is empty is left
+    out, so Home never shows an empty shelf. */
+export function useHomeRows(scope: string, first: ReadonlySet<string>, hero: boolean): HomeRows {
+  const [added, rated] = HOME_ROWS
+  const askAdded = hero || first.has(added.id)
+  const justAdded = useQuery({ ...rowQuery(scope, added.id), enabled: askAdded })
+  const askRated = first.has(rated.id) || (hero && !justAdded.isPending && !justAdded.data?.length)
+  const topRated = useQuery({ ...rowQuery(scope, rated.id), enabled: askRated })
+  const asked = [{ row: added, ask: askAdded, result: justAdded }, { row: rated, ask: askRated, result: topRated }].filter(({ ask }) => ask)
+  const waiting = new Set<string>(asked.filter(({ result }) => result.isPending).map(({ row }) => row.id))
+  return {
+    rows: asked.flatMap(({ row, result }) => (result.data?.length ? [{ ...row, items: result.data }] : [])),
+    waiting,
+    ready: waiting.size === 0,
+  }
 }
 
 /** The libraries the user may see, in moss's order. */
@@ -77,11 +94,18 @@ export function useLibraries(): Library[] {
   return res.data ?? []
 }
 
-export interface DeferredRow { id: string; name: string; kind: 'library' | 'collection'; to?: string }
+/** A row of Home, before its titles are known. `row`: Continue watching and moss's rows (`HOME_ROWS`). */
+export interface DeferredRow { id: string; name: string; kind: 'row' | 'library' | 'collection'; to?: string }
 
 /** The key of a deferred shelf's titles. */
 export const DEFERRED_ROW_KEY = ['home-deferred-row'] as const
-export const deferredRowKey = (scope: string, row: Pick<DeferredRow, 'kind' | 'id'>) => [...DEFERRED_ROW_KEY, scope, row.kind, row.id] as const
+export const deferredRowKey = (scope: string, row: Pick<DeferredRow, 'kind' | 'id'>) =>
+  row.kind === 'row' ? ['row', row.id] : [...DEFERRED_ROW_KEY, scope, row.kind, row.id]
+/** The cards of a row that the saved copy has. */
+export const savedCards = (scope: string, row: Pick<DeferredRow, 'kind' | 'id'>) => {
+  const copy = readHomeCopy(scope)
+  return row.kind === 'row' ? copy?.fixed[row.id] : copy?.deferred[rowKey(row)]
+}
 
 /** The shelves Home draws after the fixed rows: the collections, then the libraries. */
 export const shelvesOf = (collections: { id: string; name: string }[], libraries: { id: string; name: string }[]): DeferredRow[] => [
@@ -90,16 +114,48 @@ export const shelvesOf = (collections: { id: string; name: string }[], libraries
 ]
 
 /** Discover shelves without fetching each shelf's titles until it approaches the viewport. Until moss has answered
-    for the libraries and the collections, the saved copy's shelves stand in; its first answer replaces them. */
-export function useDeferredRows(scope: string): DeferredRow[] {
+    for the libraries and the collections, the saved copy's shelves stand in; its first answer replaces them. `ready` is
+    false while neither is here. */
+export function useDeferredRows(scope: string): { shelves: DeferredRow[]; ready: boolean } {
   const libraries = useQuery({ ...librariesQuery(), select: (data) => data.items, staleTime: 60_000 })
   const collections = useQuery(homeCollectionsQuery())
   const [saved] = useState(() => readHomeCopy(scope)?.shelves)
-  if (saved && (libraries.isPending || collections.isPending)) return saved
-  return shelvesOf(collections.data?.items ?? [], libraries.data ?? [])
+  const ready = !libraries.isPending && !collections.isPending
+  if (saved && !ready) return { shelves: saved, ready: true }
+  return { shelves: shelvesOf(collections.data?.items ?? [], libraries.data ?? []), ready }
+}
+
+/** Every row that Home can show, in the default order: Continue watching, moss's rows, the collections, the libraries. */
+export const allRows = (shelves: readonly DeferredRow[]): DeferredRow[] => [
+  { kind: 'row', id: 'continue', name: 'Continue watching' },
+  ...HOME_ROWS.map((row): DeferredRow => ({ kind: 'row', ...row })),
+  ...shelves,
+]
+
+/** How many rows at the top of Home load at once. The others load when they come near the window. */
+export const FIRST_ROWS = 3
+
+/** The rows of Home in the person's order. While `ready` is false the libraries and the collections are not known: the
+    order then ends before the first row that cannot be named yet, so that no row is pushed down later. `first` has the
+    ids of moss's rows that are at the top. */
+export function orderedRows({ custom, shelves, ready, showContinue }: {
+  custom?: readonly RowKey[]
+  shelves: readonly DeferredRow[]
+  ready: boolean
+  showContinue: boolean
+}): { rows: DeferredRow[]; first: ReadonlySet<string> } {
+  const all = new Map(allRows(shelves).map((row) => [rowKey(row), row]))
+  const order = orderRows(custom ?? [], [...all.keys()])
+    .filter((key) => (all.has(key) ? key !== CONTINUE_ROW || showContinue : !ready))
+  const end = order.findIndex((key) => !all.has(key))
+  return {
+    rows: (end < 0 ? order : order.slice(0, end)).map((key) => all.get(key)!),
+    first: new Set(order.slice(0, FIRST_ROWS).flatMap((key) => { const row = all.get(key); return row?.kind === 'row' ? [row.id] : [] })),
+  }
 }
 
 export async function fetchDeferredRow(row: DeferredRow, priority: RequestPriority): Promise<Title[]> {
+  if (row.kind === 'row') return (await loadRow(row.id, { limit: ROW_LIMIT, looked_up: true }, priority)).items.map(toCard)
   const page = row.kind === 'library'
     ? await loadLibraryTitles(row.id, { limit: ROW_LIMIT, looked_up: true }, priority)
     : await loadRow('just_added', { limit: ROW_LIMIT, collection_id: row.id, looked_up: true }, priority)
@@ -130,11 +186,12 @@ export function resumeCard(c: ContinueItem): Title {
 }
 
 /** Continue watching from moss's one list. Until it answers, the cards of the saved copy stand in (marked `saved`); the
-    answer then replaces them all at once, so a finished or removed entry leaves without a card flashing in its place. */
-export function useContinueWatching(scope: string): { items: Title[]; ready: boolean } {
+    answer then replaces them all at once, so a finished or removed entry leaves without a card flashing in its place. Home asks
+    only when its row or its banner shows them. */
+export function useContinueWatching(scope: string, asked: boolean): { items: Title[]; ready: boolean } {
   const [saved] = useState(() => readHomeCopy(scope)?.continue?.map((t): Title => ({ ...t, saved: true })))
-  const list = useQuery(continueQuery())
-  const items = useMemo(() => (list.data?.items ?? []).map(resumeCard), [list.data])
-  if (saved && list.isPending) return { items: saved, ready: true }
-  return { items, ready: !list.isPending }
+  const list = useQuery({ ...continueQuery(), enabled: asked })
+  const items = useMemo(() => (asked ? list.data?.items ?? [] : []).map(resumeCard), [asked, list.data])
+  if (asked && saved && list.isPending) return { items: saved, ready: true }
+  return { items, ready: !asked || !list.isPending }
 }

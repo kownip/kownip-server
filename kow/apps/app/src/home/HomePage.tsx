@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeroActions, HeroButton, Hero, HeroTitle, InfoIcon, PlayIcon, isKeyboardInput, useAuth, scrollBehavior } from '@kow/shared'
 import { ChromeProvider, type Chrome } from './chrome'
 import { useHeroIntent } from './heroIntent'
-import { useContinueWatching, useDeferredRows, useHomeRows, type DeferredRow, type HomeRow } from './useHomeRows'
+import { FIRST_ROWS, orderedRows, useContinueWatching, useDeferredRows, useHomeRows, type DeferredRow, type HomeRow } from './useHomeRows'
+import { useHomeLayout } from './layout'
+import { CONTINUE_ROW, rowKey } from './rowOrder'
 import { homeScope } from './homeCopy'
 import { useSaveHomeCopy } from './useSaveHomeCopy'
 import { isDropped } from '../title/dropTitle'
@@ -20,7 +22,7 @@ import { PhoneHero } from './PhoneHero'
 import { HomeEmpty } from './HomeEmpty'
 import './HomePage.css'
 import '../phone/backdropScroll.css'
-import { ContinueShelf, DeferredShelf, HERO_HOVER_DWELL_MS, HeroLoading, HomeLoading, SAFARI_FOCUS_DWELL_MS, Shelf, usePlayTitle } from './page/shelves'
+import { ContinueShelf, DeferredShelf, HERO_HOVER_DWELL_MS, HeroLoading, LayoutWaits, SAFARI_FOCUS_DWELL_MS, Shelf, ShelfLoading, usePlayTitle } from './page/shelves'
 import { TopBar } from './page/TopBar'
 
 let returningHero: { title: Title; target: 'hero' | 'play' } | undefined
@@ -59,17 +61,23 @@ function CarouselPreview({ t }: { t: Title }) {
   return <><div className="hero-fill" style={{ '--hh': t.hue } as CSSProperties}><div className="hero-art hero-blur" style={{ background: backdrop ? `url("${backdrop}") center / cover` : wash(t.hue) }} /><div className="hero-art hero-wide-blur" style={{ background: backdrop ? `url("${backdrop}")` : wash(t.hue), backgroundSize: '115% 100%', backgroundPosition: '35% center', backgroundRepeat: 'no-repeat' }} /><div className="hero-art hero-picture" style={{ background: backdrop ? `url("${backdrop}") right center / auto 100% no-repeat` : wash(t.hue) }} /><div className="hero-scrim" /></div><div className="hero-copy">{!t.resume && <p className="hero-eyebrow">Just added</p>}<HeroTitle title={t.title} src={logo} />{meta && <p className="hero-meta">{meta}</p>}</div></>
 }
 
-/** What a Home body is built from: the rows its hero steps through and the shelves under it. The front page fills it
-    from every library; a library page fills it from that library alone. */
+/** What a Home body is built from: the rows its hero steps through and the shelves under it. */
 export interface HomeData {
+  /** What the person can resume: the hero shows it, and the Continue watching row if `order` has that row. */
   resuming: Title[]
   resumeReady: boolean
+  /** moss's rows that have titles and load at once. The hero takes the first one when there is nothing to resume. */
   rows: HomeRow[]
   rowsReady: boolean
-  collections?: HomeRow[]
-  libraryRows?: HomeRow[]
-  deferredRows?: DeferredRow[]
-  scope?: string
+  /** Of moss's rows, the ones that load at once and are not here yet. */
+  waiting: ReadonlySet<string>
+  /** The shelves from the top to the bottom. */
+  order: DeferredRow[]
+  /** The rows of moss (their ids) that load at once; the other shelves load when they come near. */
+  first: ReadonlySet<string>
+  /** False while more shelves may follow the ones in `order`. */
+  orderReady: boolean
+  scope: string
 }
 
 /** The page's `main`. Inside another page's `main` (the library page's) it is a plain div, since a page has one. */
@@ -92,6 +100,10 @@ function useBackdropHero(embedded?: boolean) {
   return wide
 }
 
+/** The first shelf that has something to show (the same selector is in HomePage.css). A shelf that loads when it comes near
+    has a slot around it, which is empty when the shelf has no titles. */
+const FIRST_SHELF = '.hm-main > :nth-child(1 of .hm-shelf, .hm-deferred-shelf:not([data-near]:empty, [data-empty]))'
+
 /** Where the hero is the backdrop, the first shelf sits over its foot and the hero's text must end above it. The shelf's
     height depends on the row (posters or wide cards), the card size and the window, so it is measured: `--shelf-h` on
     the page is the first shelf's height with its bottom margin, kept current as shelves load and resize. */
@@ -103,29 +115,30 @@ function useFirstShelfHeight(page: RefObject<HTMLElement | null>, active: boolea
     // Its margin counts too: the shelf's bottom margin is the space between it and the hero's bottom edge.
     const shelves = new ResizeObserver(() => { if (shelf) root.style.setProperty('--shelf-h', `${shelf.getBoundingClientRect().height + parseFloat(getComputedStyle(shelf).marginBottom)}px`) })
     const find = () => {
-      const first = root.querySelector('.hm-main > .hero + .hm-shelf, .hm-main > [aria-busy] + .hm-shelf, .hm-loading > .hero + .hm-shelf')
+      const first = root.querySelector(FIRST_SHELF)
       if (first === shelf) return
       if (shelf) shelves.unobserve(shelf)
       shelf = first
       if (shelf) shelves.observe(shelf)
       else root.style.removeProperty('--shelf-h')
     }
-    // The first shelf changes as rows load (Continue watching may arrive after the others): watch main's children.
+    // The first shelf changes as rows load (Continue watching may arrive after the others, a slot may turn out empty).
     const rows = new MutationObserver(find)
     const main = root.querySelector('.hm-main')
-    if (main) rows.observe(main, { childList: true })
+    if (main) rows.observe(main, { childList: true, subtree: true })
     find()
     return () => { rows.disconnect(); shelves.disconnect(); root.style.removeProperty('--shelf-h') }
   }, [page, active])
 }
 
-/** The body of a Home-style page: the hero, Continue watching and the shelves, from `data`. `top` is the bar above it
-    (the front page's top bar; a library page has none). `hero` turns the billboard off. */
+/** The body of a Home-style page: the hero and the shelves, from `data`. `top` is the bar above it (the front page's top
+    bar). With `hero` off there is no billboard: nothing asks for its details or its pictures, and the first shelf starts
+    under the bar. */
 export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }: { chrome: Chrome; data: HomeData; top?: ReactNode; embedded?: boolean; hero?: boolean }) {
   const skipHeroKeyboard = useBackdropHero(embedded)
   const returning = useRef(returningHero)
   const size = useCardSize()
-  const [hovered, setHovered] = useState<Title | undefined>(() => returningHero?.title) // the hero follows the continue-watching card last hovered or focused
+  const [hovered, setHovered] = useState<Title | undefined>(() => (showHero ? returningHero?.title : undefined)) // the hero follows the continue-watching card last hovered or focused
   const [slide, setSlide] = useState<{ direction: number; sequence: number }>()
   const pendingStep = useRef<Title | undefined>(undefined)
   const hero = useRef<HTMLElement>(null)
@@ -141,9 +154,9 @@ export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }:
     document.addEventListener('kow:input-mode', mode)
     return () => { pending.current++; document.removeEventListener('kow:input-mode', mode) }
   }, [])
-  useHomeScopes(page, skipHeroKeyboard)
-  useFirstShelfHeight(page, skipHeroKeyboard)
-  const { resuming, resumeReady, rows, rowsReady, collections = [], libraryRows = [], deferredRows = [], scope = '' } = data
+  useHomeScopes(page, skipHeroKeyboard || !showHero)
+  useFirstShelfHeight(page, skipHeroKeyboard && showHero)
+  const { resuming, resumeReady, rows, rowsReady, waiting, order, first, orderReady, scope } = data
   // A title deleted just now leaves the hero at once, even when the person last pointed at it.
   const heroRow = (resuming.length > 0 ? resuming : rows[0]?.items ?? []).slice(0, MAX_ROW)
   // What the user picked, as the row has it now: its details may have arrived since.
@@ -157,13 +170,14 @@ export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }:
   const featured = !showHero ? undefined : picked ?? (resumeReady ? resuming[0] : undefined) ?? (choice && chosen)
   const { data: readyHero } = useQuery(heroReadyQuery(client, featured))
   useLayoutEffect(() => {
+    if (!showHero) { returning.current = undefined; returningHero = undefined; return }
     if (!returning.current || !hero.current || !readyHero) return
     const target = returning.current.target === 'hero' ? (skipHeroKeyboard ? page.current?.querySelector<HTMLElement>('.hm-row [data-hero-current] .hm-open, .hm-row .hm-open') : hero.current) : hero.current.querySelector<HTMLElement>('[data-hero-play]')
     target?.focus({ preventScroll: true })
     target?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'nearest' })
     returning.current = undefined
     returningHero = undefined
-  }, [featured, readyHero, skipHeroKeyboard])
+  }, [featured, readyHero, showHero, skipHeroKeyboard])
   // The hero's next arrow steps through the row the hero is showing from (Continue watching, else the first row), the
   // way the shelf lists it, and comes back round to the start.
   const at = featured ? heroRow.findIndex((t) => t.id === featured.id) : -1
@@ -191,7 +205,7 @@ export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }:
   })
   const heroRowKey = JSON.stringify(heroRow.map((t) => [t.kind, t.id]))
   useEffect(() => {
-    if (!resumeReady || !rowsReady) return
+    if (!showHero || !resumeReady || !rowsReady) return
     let cancelled = false
     let idle: number | undefined
     const timer = window.setTimeout(() => {
@@ -234,7 +248,7 @@ export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }:
       window.clearTimeout(timer)
       if (idle !== undefined) window.cancelIdleCallback(idle)
     }
-  }, [client, heroRowKey, resumeReady, rowsReady])
+  }, [client, heroRowKey, resumeReady, rowsReady, showHero])
   const preview = useHeroIntent<Title>(hero, (item, source) => {
     pendingStep.current = undefined
     const requestId = ++previewRequest.current
@@ -297,38 +311,55 @@ export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }:
   const phone = usePhoneLayout()
   const phoneHero = phone && !embedded
   const phoneRow = at >= 0 ? heroRow : featured ? [featured] : []
-  const shelves = (list: HomeRow[], heroSource = false) => list.map((row, index) => <Shelf key={row.id} name={row.name} items={row.items} all={row.to} heroTitle={heroSource && index === 0 ? featured : undefined} />)
-  const loading = !resumeReady || !rowsReady
-  const empty = !loading && [resuming, rows, collections, libraryRows].every((list) => list.length === 0)
+  const heroWaits = showHero && !featured && (!resumeReady || !rowsReady || (!orderReady && heroRow.length === 0))
+  // The row that the hero shows, when it is one of moss's: its card is marked there, wherever the row is.
+  const heroSource = resuming.length === 0 && rows[0] ? rows[0].id : undefined
+  const shelf = (row: DeferredRow, place: number) => {
+    const key = rowKey(row)
+    if (key === CONTINUE_ROW) return resuming.length > 0 ? <ContinueShelf key={key} items={resuming} preview={showHero ? preview : undefined} featured={featured} /> : !resumeReady && <ShelfLoading key={key} />
+    const heroTitle = row.kind === 'row' && row.id === heroSource ? featured : undefined
+    if (row.kind !== 'row' || !first.has(row.id)) return <DeferredShelf key={key} row={row} scope={scope} heroTitle={heroTitle} inView={place < FIRST_ROWS} />
+    const loaded = rows.find((r) => r.id === row.id)
+    return loaded ? <Shelf key={key} name={loaded.name} items={loaded.items} heroTitle={heroTitle} /> : waiting.has(row.id) && <ShelfLoading key={key} />
+  }
+  // It looks at the libraries itself. It stays while they load again, because each new one asks for them again after a failure.
+  const empty = resumeReady && rowsReady && resuming.length === 0 && rows.length === 0
   return (
     <ChromeProvider value={chrome}>
-      <div ref={page} className={embedded ? 'hm hm--embedded' : 'hm'} data-size={size} data-skin={chrome.skin}>
+      <div ref={page} className={embedded ? 'hm hm--embedded' : 'hm'} data-size={size} data-skin={chrome.skin} data-bare={!showHero || undefined}>
         {top}
         <Main embedded={embedded}>
-          {loading && !featured && <HomeLoading showShelf={!resumeReady} />}
+          {heroWaits && <div aria-busy="true"><HeroLoading /></div>}
           {featured && phoneHero && <PhoneHero row={phoneRow} index={Math.max(0, at)} sectionRef={hero} onIndex={(i) => setHovered(phoneRow[i])} onPlay={(t) => void playHero(t)} />}
           {featured && !phoneHero && (readyHero ? <Billboard t={featured} sectionRef={hero} slide={slide} ready={readyHero} next={next} previous={previous} onNext={next && (() => stepHero(1))} onPrevious={previous && (() => stepHero(-1))} /> : <div aria-busy="true"><HeroLoading sectionRef={hero} /></div>)}
-          {resuming.length > 0 && <ContinueShelf items={resuming} preview={preview} featured={featured} />}
-          {shelves(rows, resuming.length === 0)}
-          {shelves(collections)}
-          {shelves(libraryRows)}
           {empty && <HomeEmpty />}
-          {deferredRows.map((row) => <DeferredShelf key={`${row.kind}:${row.id}`} row={row} scope={scope} />)}
+          {order.map(shelf)}
+          {!orderReady && <ShelfLoading />}
         </Main>
       </div>
     </ChromeProvider>
   )
 }
 
+const NO_ROWS: ReadonlySet<string> = new Set()
+
 /** The post-sign-in front page: everything on it comes from moss. `chrome` decides how the glass pieces are drawn. */
 export function HomePage({ chrome }: { chrome: Chrome }) {
   const { state } = useAuth()
   const client = useQueryClient()
   const scope = homeScope(state.status === 'signedIn' ? state.user.id : '')
-  const { items: resuming, ready: resumeReady } = useContinueWatching(scope)
-  const { rows, ready: rowsReady } = useHomeRows(scope)
-  const deferredRows = useDeferredRows(scope)
+  const size = useCardSize()
+  const [layout] = useHomeLayout()
+  const { known, heroBanner } = layout
+  const custom = layout.rowOrder === 'custom' ? layout.customOrder : undefined
+  const { shelves, ready: orderReady } = useDeferredRows(scope)
+  const { rows: order, first } = useMemo(() => orderedRows({ custom, shelves, ready: orderReady, showContinue: layout.continueWatching }), [custom, layout.continueWatching, orderReady, shelves])
+  // The hero shows what the person can resume, also when the row is off. With both off nothing asks for the list.
+  const { items: resuming, ready: resumeReady } = useContinueWatching(scope, known && (heroBanner || layout.continueWatching))
+  const { rows, ready: rowsReady, waiting } = useHomeRows(scope, known ? first : NO_ROWS, known && heroBanner && resumeReady && resuming.length === 0)
   useState(() => seedHeroes(client, scope))
-  useSaveHomeCopy(scope)
-  return <><SetItemAnswers /><HomeBody chrome={chrome} top={<TopBar />} data={{ resuming, resumeReady, rows, rowsReady, deferredRows, scope }} /></>
+  useSaveHomeCopy(scope, custom)
+  // Not a banner and not a named row: it can be one that the person turned off. The rows are where they are without a banner.
+  if (!known) return <ChromeProvider value={chrome}><div className="hm" data-size={size} data-skin={chrome.skin} data-bare><TopBar /><main className="hm-main" aria-busy="true"><LayoutWaits /></main></div></ChromeProvider>
+  return <><SetItemAnswers /><HomeBody chrome={chrome} top={<TopBar />} hero={heroBanner} data={{ resuming, resumeReady, rows, rowsReady, waiting, order, first, orderReady, scope }} /></>
 }

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { BackIcon, DisclosureChevronIcon, DotsIcon, Hero, HeroTitle, Menu, PosterArt, SkeletonBar, getConfig, imageWidthFor, posterSrc, useErrorToast, useToast, type MenuEntry } from '@kow/shared'
 import { cardCssWidth, useWindowCardScale } from '../../cardSize'
+import { BadgeNames, PosterBadges } from '../../badges/PosterBadges'
 import { heroSrc, logoSrc } from '../titleImages'
 import { TopBar } from '../../home/page/TopBar'
 import { ChromeProvider } from '../../home/chrome'
@@ -64,8 +65,9 @@ export function MoreTitles({ libraryId, selfId, library }: { libraryId: string; 
                 } catch (err) { showError(err, "Couldn't start this") }
               })()
             }} onClick={() => navigate(`/title/${t.id}`)}>
-              <PosterArt className="hm-art" style={t.poster ? { background: `url("${posterSrc(t.poster, getConfig().apiBase, imageWidthFor(width))}") center / cover` } : undefined}>{!t.poster && <b>{t.title}</b>}</PosterArt>
+              <PosterArt className="hm-art" style={t.poster ? { background: `url("${posterSrc(t.poster, getConfig().apiBase, imageWidthFor(width))}") center / cover` } : undefined}>{!t.poster && <b>{t.title}</b>}<PosterBadges facts={t.badges} /></PosterArt>
               <span className="hm-cap"><span className="hm-t">{t.title}</span><span className="hm-d">{t.year || ''}</span></span>
+              <BadgeNames facts={t.badges} />
             </button>
           </div>
         ))}

@@ -241,9 +241,13 @@ export default async function playerControls({ page, app, expect, step, evidence
   }
 
   step('pc-mini: the mini player: size, skip, pause, open, close')
-  const mini = page.locator('.pl[data-mode="mini"]')
+  // On a phone the page under it is a dialog, and the browser makes all that is outside a dialog inert. The controls of
+  // the mini player are then a group of their own inside the dialog, over the picture (features/mini-player-sheet.md).
+  const picture = player.and(page.locator('[data-mode="mini"]'))
+  const mini = phone ? page.getByRole('group', { name: 'Mini player' }) : picture
   await soft('pc-mini', async () => {
     await press('Minimise to a small window')
+    await expect(picture).toBeVisible()
     await expect(mini).toBeVisible()
     await evidence(page, 'pc-mini')
     // The mini player sits on top of the page it went back to (on a phone that page is a sheet).
@@ -264,6 +268,8 @@ export default async function playerControls({ page, app, expect, step, evidence
       await mini.getByRole('button', { name: was ? 'Play' : 'Pause', exact: true }).click()
       await expect.poll(() => v((x) => x.paused)).toBe(!was)
     }
+    // The card has the skip buttons from 300 px. A phone has two sizes, so the three presses above end on its small one.
+    if ((await mini.boundingBox()).width < 300) await size.click()
     await video.evaluate((x) => { x.currentTime = 13 })
     await expect.poll(time).toBeGreaterThan(12)
     const t0 = await time()
@@ -275,6 +281,7 @@ export default async function playerControls({ page, app, expect, step, evidence
     if (!phone) await mini.hover()
     await mini.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(mini).toHaveCount(0)
+    await expect(player).toHaveCount(0)
   })
 
   step('pc-back: Back leaves the player for the title page')

@@ -40,7 +40,7 @@ error card whose buttons work. The transcoded stream plays to its end with no fa
   - Esc: "Close the player?". Cancel keeps the player.
   - I: the mini player. "Open player" brings back the full player.
 - `pc-mini` is the mini player. It sits on top of the page under it (`pc-mini.on-top.json`). Its buttons:
-  - The size button cycles Small, Medium and Large, and the width changes each time.
+  - The size button cycles Small, Medium and Large, and the width changes each time. A phone has two sizes.
   - Pause and Play work.
   - Back 10 seconds works.
   - Open player opens the full player.
@@ -71,33 +71,21 @@ the mini player have a page to go back to. A `/watch/` address opened directly h
 `about:blank`. When a check fails, the journey notes it and goes on. When an error card is up, it opens the film
 again. At the end, it fails on `pc-failures.json`.
 
-Last result: 2026-12-17, runs `2026-12-17T21-23-52` (this branch) and `2026-12-17T21-28-58` (the same kow with
-moss at `261c5252`, for comparison), branch kownip-server/transcode-segment-plan.
-- Desktop: everything passes except `pc-menu.Audio.pick-2`.
-- `--phone`: everything passes except `pc-menu.Audio.pick-2` and `pc-mini`.
-
-Both are app bugs (Gotchas). `pc-play-end` passes on both since the transcode grid fix. With moss at `261c5252` it
-failed: `seg-5-a1-qaac6r384.m4s` answered 502 four times.
+Last result: 2026-12-23, `launch --fresh`: everything passes, desktop and `--phone`.
 
 ## Gotchas
 
-- App bug (2026-12-17, open): picking a second audio track in the same language does nothing.
-  - kow keys the audio choice by language. `PlayerController.setAudio` calls `choose({ audio })`, and
-    `sameChoice` stops it, so no playback request is sent. The request carries only `audio_languages`, never the
-    track number.
-  - After picking "English AC-3 2.0", "English E-AC-3 5.1" stays checked.
-  - It also fails with moss at `261c5252`. Earlier runs hid it: the end-of-stream error card made the journey open
-    the film again, and the pick then ran on a fresh player.
 - Fixed (2026-12-17): the end of a transcoded stream failed. Its segment grid was measured on vod's served timeline
   (84 ms later than the source here, for the B-frame delay), so the `-qa` rendition listed a fifth segment that
   ffmpeg never wrote. `pc-play-end` still checks the media answers.
-- App bug (2026-12-17, open): on a phone the mini player is under the title page sheet it went back to, and its
-  buttons cannot be tapped.
-  - `document.elementFromPoint` at the mini player's centre is `div.menu-wrap`, the title sheet's More menu.
-  - The mini player's position is in `PlayerHost.css:12` and `PhoneChrome.css:15`.
+- On a phone the mini player is over the title sheet, which is a dialog. Its picture is `.pl[aria-label="Player"]`, which is
+  then inert, and its controls are the group `Mini player` in the dialog (mini-player-sheet.md). The journey uses the group.
+- The mini player has Back 10 seconds and Forward 10 seconds only when it is 300 px wide or wider. A phone has two sizes, 260 px
+  and 340 px at 390 px, so three presses of the size button end on the small one.
+- When `pc-mini` fails, the mini player stays open and `pc-back` and `pc-episode` fail after it. Look at `pc-mini` first.
 - The keys are not driven on a phone (it has no keyboard).
 - On a phone the controls come up with a tap in the centre, and only when they are down. A second tap would pause.
 - The `<video>` is read directly for the effects (`paused`, `currentTime`, `playbackRate`, `muted`, `volume`). The
-  mini player is `.pl[data-mode="mini"]`, which has no accessible name of its own.
+  mini player's picture is `.pl[aria-label="Player"][data-mode="mini"]`.
 - The saved audio pick stays in the run's data. A later drive opens with French selected. The checks do not depend
   on which row is checked first.

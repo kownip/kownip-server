@@ -1546,3 +1546,59 @@ async fn the_title_list_searches_a_whole_library() {
     assert!(!tags[0].is_empty());
     assert_ne!(tags[0], tags[1]);
 }
+
+/// A movie or series that a library holds carries its badges, with what the
+/// caller watched. A caller who may not see the library gets no hit, and an
+/// episode has no badges.
+#[tokio::test]
+async fn search_hits_carry_the_badges_of_the_caller() {
+    let grants = Arc::new(Grants::default());
+    let h = new_http_env(Arc::clone(&grants)).await;
+    let films = h.library("Films", KIND_MOVIES).await;
+    let shows = h.library("Shows", KIND_SHOWS).await;
+    let rated = MovieUpdate {
+        content_rating: "PG-13".to_string(),
+        ..MovieUpdate::default()
+    };
+    h.movie(&films, "Harbor Lights", 2020, rated).await;
+    let (_, episodes) = h
+        .series(
+            &shows,
+            "Harbor Watch",
+            2021,
+            &["Harbor One", "Harbor Two", "Three"],
+        )
+        .await;
+    let db = h.env.store.db();
+    db.query("UPDATE episodes SET has_file = TRUE")
+        .execute(db)
+        .await
+        .expect("files");
+    db.query(
+        "INSERT INTO watch_progress (user_id, owner_kind, owner_id, position_ms, duration_ms, watched, updated_at) \
+         VALUES ('ann', 'episode', ?, 1, 1, TRUE, 1)",
+    )
+    .bind(episodes[0].id.clone())
+    .execute(db)
+    .await
+    .expect("watched");
+    for user in ["ann", "bob"] {
+        grants.set(user, Some(vec![films.id.clone(), shows.id.clone()]));
+    }
+    grants.set("cat", Some(vec![films.id.clone()]));
+
+    for (user, unwatched) in [("ann", Some(2)), ("bob", Some(3)), ("cat", None)] {
+        let found = h.get("/api/v1/search?q=harbor", Some((user, false))).await;
+        let of = |kind: &str| found.items().iter().find(|item| item["kind"] == kind);
+        let film = of("movie").expect("the film");
+        assert_eq!(film["content_rating"], "PG-13");
+        assert!(film["badges"].is_object(), "{film}");
+        assert!(film["badges"].get("unwatched").is_none(), "{film}");
+        assert_eq!(
+            of("series").map(|series| series["badges"]["unwatched"].as_i64()),
+            unwatched.map(Some),
+            "{user}"
+        );
+        assert!(of("episode").is_none_or(|episode| episode.get("badges").is_none()));
+    }
+}

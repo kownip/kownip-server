@@ -1,4 +1,5 @@
 import { defineKey } from '@kow/shared'
+import { isRowKey, type RowKey } from './home/rowOrder'
 
 /** The viewer's localStorage keys, as they have always been written (a saved setting survives only if its key string
     and its shape stay as they are). The shared package's keys are in `@kow/shared` (`STORAGE_KEYS`), the portal's in
@@ -24,6 +25,31 @@ export const CALENDAR_SPECIALS = defineKey<boolean>('kow.calendar.specials', fal
     requests is there from the start and does not push the items below it down. */
 export const ACQUISITION_SEEN = defineKey<boolean>('kow.acquisition.seen', false, onOff)
 
+/** What Home shows, and the order of its rows. A field that is left out has its default. */
+export interface HomeLayout {
+  heroBanner?: boolean
+  continueWatching?: boolean
+  rowOrder?: 'default' | 'custom'
+  /** The person's own order. It stays while `rowOrder` is `default`. */
+  customOrder?: RowKey[]
+}
+
+/** The parts of a stored Home layout that fit; one that does not fit is left out. */
+export function parseHomeLayout(raw: unknown): HomeLayout | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const { heroBanner, continueWatching, rowOrder, customOrder } = raw as Record<string, unknown>
+  return {
+    ...(typeof heroBanner === 'boolean' && { heroBanner }),
+    ...(typeof continueWatching === 'boolean' && { continueWatching }),
+    ...((rowOrder === 'default' || rowOrder === 'custom') && { rowOrder }),
+    ...(Array.isArray(customOrder) && { customOrder: customOrder.filter(isRowKey) }),
+  }
+}
+
+/** Home's layout, as this browser last knew it. moss holds it for the user (`preferences/follow/docs.ts`). `null` until moss
+    has answered once: Home then waits, so that it never shows a banner or an order that the person did not choose. */
+export const HOME_LAYOUT = defineKey<HomeLayout | null>('kow.home.layout', null, parseHomeLayout)
+
 /** The width of the libraries page's server pane, in px. */
 export const LIBRARIES_PANE = defineKey<number>('kow.libraries.pane', 240, (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined))
 
@@ -39,6 +65,8 @@ export const PLAYER_DEBUG_INFO = defineKey<boolean>('kow.player.debugInfo', fals
 export const APP_KEYS = {
   cardSize: 'kow-card-size',
   swipeActions: 'kow-swipe-actions',
+  /** The glass of the player's controls. Device only. */
+  playerGlass: 'kow.player.glass',
   slashTip: 'kow.tip.slash',
   keyboardTipSeenPrefix: 'kow.keyboardTip.seen.',
   /** Home's one saved copy of its rows, one key for each server and user. */
@@ -54,3 +82,8 @@ export const APP_KEYS = {
   watchPartyPlacePrefix: 'kownip.watchParty.place.',
   watchPartySeekPrefix: 'kownip.watchParty.seekMs.',
 } as const
+
+/** The user whose settings the followed local keys hold (`APP_KEYS.prefsOwner`). */
+export const PREFS_OWNER = defineKey<string | null>(APP_KEYS.prefsOwner, null, (raw) => (typeof raw === 'string' ? raw : undefined))
+export const prefsSeededKey = (userId: string) =>
+  defineKey<string[]>(`${APP_KEYS.prefsSeededPrefix}${userId}`, [], (raw) => (Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string') : undefined))

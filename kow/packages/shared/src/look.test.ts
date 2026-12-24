@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { applyLook, getLook as readLook, installLook, setLook } from './look'
+import { applyLook, getLook as readLook, installLook, reducedTransparency, setLook } from './look'
 import { STORAGE_KEYS } from './storageKeys'
 
 // The Reduce motion preference: how the choice and the device's setting give the answer.
@@ -64,4 +64,28 @@ test('with no matchMedia, follow system is full motion', () => {
   vi.stubGlobal('matchMedia', undefined)
   applyLook()
   expect(isReduced()).toBe(false)
+})
+
+test('blur strength: Medium leaves the page as it is, Low and High mark it, in every open tab', () => {
+  const mark = () => document.documentElement.getAttribute('data-blur')
+  installLook()
+  expect(readLook().blur).toBe('medium')
+  expect(mark()).toBeNull()
+  setLook({ blur: 'low' })
+  expect(mark()).toBe('low')
+  localStorage.setItem(LOOK_KEY, '{"blur":"high"}')
+  window.dispatchEvent(new StorageEvent('storage', { key: LOOK_KEY }))
+  expect(mark()).toBe('high')
+  localStorage.setItem(LOOK_KEY, '{"blur":"huge"}')
+  window.dispatchEvent(new StorageEvent('storage', { key: LOOK_KEY }))
+  expect(mark()).toBeNull()
+})
+
+test('surfaces are solid when the choice says so, and follow the device otherwise', () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduced-transparency'), addEventListener() {}, removeEventListener() {} }))
+  expect(reducedTransparency()).toBe(true)
+  setLook({ reduceTransparency: 'off' })
+  expect(reducedTransparency()).toBe(false)
+  setLook({ reduceTransparency: 'on' })
+  expect(reducedTransparency()).toBe(true)
 })

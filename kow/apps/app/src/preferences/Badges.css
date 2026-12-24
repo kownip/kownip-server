@@ -1,0 +1,39 @@
+/* The settings of the badges on posters (Badges.tsx). The posters have the size of the medium ones on Home, and stay in view
+   while the choices scroll: beside them, or pinned above them where there is no room. */
+.bdg { container: badges / inline-size; min-width: 0; }
+.bdg-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); align-items: start; }
+/* Solid, because the choices scroll under it on a narrow page. The page's own padding already clears the header there. */
+.bdg-stage { position: sticky; top: 0; z-index: 1; border-radius: var(--radius-tile); background: var(--ground); }
+.bdg-stage .pf-stage[data-size] > .pf-stage-art { height: 224px; }
+.bdg-stage > .pf-problem { padding: var(--space-sm) var(--space-md) var(--space-md); }
+.bdg-controls { display: grid; gap: var(--space-md); min-width: 0; }
+.bdg-controls > .pf-help { padding-inline: 0; }
+.bdg-controls > .btn, .bdg-controls .kow-segmented { justify-self: start; }
+.bdg-choices { position: relative; }
+/* A control that gets the focus stops below the pinned posters, not behind them. */
+.bdg-controls :is(button, input) { scroll-margin-top: calc(var(--header-h) + 236px); }
+.bdg-card { flex: none; display: grid; gap: var(--space-sm); width: 104px; color: var(--muted); font-size: var(--fs-sm); text-align: center; }
+.bdg-card > .poster-art { border-radius: var(--radius-tile); }
+@container badges (min-width: 660px) {
+  .bdg-body { grid-template-columns: 336px minmax(0, 1fr); gap: var(--space-lg); }
+  .bdg-stage { top: calc(var(--header-h) + 12px); }
+  .bdg-stage .pf-stage[data-size] > .pf-stage-art { height: 280px; }
+  .bdg-card { width: 142px; }
+  .bdg-controls :is(button, input) { scroll-margin-top: calc(var(--header-h) + 12px); }
+}
+@container badges (min-width: 760px) {
+  .bdg-body { grid-template-columns: 392px minmax(0, 1fr); }
+  .bdg-stage .pf-stage[data-size] > .pf-stage-art { height: var(--preview-h-tall); }
+  .bdg-card { width: 168px; }
+}
+
+.bdg-list { list-style: none; margin: 0; padding: 0; }
+.bdg-list > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
+.bdg-list > li + li { border-top: 1px solid var(--surface-line); }
+.bdg-list .kow-switch { flex: 1; height: auto; min-width: 0; padding-block: 8px; }
+.bdg-move { display: flex; flex: none; }
+.bdg-move .icon-btn { width: 36px; height: 36px; margin: 0; }
+.bdg-move .icon-btn[aria-disabled] { opacity: 0.35; cursor: default; }
+.bdg-move [data-step='-1'] svg { rotate: -90deg; }
+.bdg-move [data-step='1'] svg { rotate: 90deg; }
+.bdg-news { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

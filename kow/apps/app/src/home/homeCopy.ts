@@ -1,4 +1,5 @@
 import { defineKey, defineKeys, getConfig, readRaw, readStored, storedKeys, writeRaw, writeStored, clearStored } from '@kow/shared'
+import { parseFacts } from '../badges/model'
 import { APP_KEYS } from '../storageKeys'
 import { MAX_ROW, type Title } from './model'
 import type { DeferredRow } from './useHomeRows'
@@ -27,7 +28,7 @@ type Now = Pick<HomeCopy, 'fixed' | 'shelves' | 'deferred'> & Partial<Pick<HomeC
 const MAX_AGE = 24 * 60 * 60 * 1000
 /** A copy that did not change is written again after this long, so it does not age out while it is still right. */
 const REFRESH_MS = 60 * 60 * 1000
-const MAX_SHELVES = 32
+export const MAX_SHELVES = 32
 const MAX_BYTES = 256 * 1024
 const MAX_CONTINUE = 10
 const MAX_HEROES = 16
@@ -38,6 +39,7 @@ const isTitle = (v: unknown): v is Title => isRecord(v) && typeof v.id === 'stri
   && (v.kind === 'movie' || v.kind === 'series') && Array.isArray(v.genres) && v.genres.every((g) => typeof g === 'string') && typeof v.hue === 'number'
   && typeof v.meta === 'string' && (v.poster === undefined || typeof v.poster === 'string') && (v.playable === undefined || typeof v.playable === 'boolean')
   && (v.playId === undefined || typeof v.playId === 'string') && (v.resume === undefined || (isRecord(v.resume) && typeof v.resume.label === 'string' && typeof v.resume.pos === 'number' && typeof v.resume.at === 'number' && typeof v.resume.left === 'string'))
+  && (v.badges === undefined || parseFacts(v.badges) !== undefined)
   && (v.hero === undefined || (isRecord(v.hero) && optional(v.hero.backdrop_url) && optional(v.hero.logo_url) && optional(v.hero.tagline) && optional(v.hero.overview)))
 const isShelf = (v: unknown): v is DeferredRow => isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string'
   && (v.kind === 'library' || v.kind === 'collection') && (v.to === undefined || typeof v.to === 'string')

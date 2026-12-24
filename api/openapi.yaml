@@ -7301,8 +7301,8 @@ paths:
         client revalidates every time (`If-None-Match`), so a delete or an
         import shows at once. A request whose `If-None-Match` matches the
         `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-        may see changes, so a cached page is never older than the last change
-        to its libraries.
+        may see changes, and when the user watches something, as `badges` says
+        what they watched. It names the user, so no two users share a page.
       tags: [user]
       security:
         - bearerAuth: []
@@ -7506,8 +7506,8 @@ paths:
         client revalidates every time (`If-None-Match`), so a delete or an
         import shows at once. A request whose `If-None-Match` matches the
         `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-        may see changes, so a cached page is never older than the last change
-        to its libraries.
+        may see changes, and when the user watches something, as `badges` says
+        what they watched. It names the user, so no two users share a page.
       tags: [user]
       security:
         - bearerAuth: []
@@ -7559,8 +7559,8 @@ paths:
         client revalidates every time (`If-None-Match`), so a delete or an
         import shows at once. A request whose `If-None-Match` matches the
         `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-        may see changes, so a cached page is never older than the last change
-        to its libraries.
+        may see changes, and when the user watches something, as `badges` says
+        what they watched. It names the user, so no two users share a page.
       tags: [user, admin]
       security:
         - bearerAuth: []
@@ -9566,6 +9566,8 @@ paths:
           | `browse` | yes | `pinnedLibraries`, `searchView` |
           | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
           | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
+          | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+          | `badges` | yes | `enabled`, `show`, `corner`, `look` |
           | `recent-searches` | yes | `items` |
           | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
 
@@ -9606,6 +9608,8 @@ paths:
                 - swipe-actions
                 - recent-searches
                 - calendar
+                - home
+                - badges
                 - admin-portal
                 - user.settings.subtitles.style
                 - user.settings.playback.audio_language
@@ -9653,9 +9657,9 @@ paths:
         and only the fields that shape names, each with its type, range or set
         of values. A field the shape does not name is refused. Size limits:
         256 bytes for `swipe-actions` and the series and item keys, 64 for the
-        language keys, 512 for `appearance`, 1 KiB for `playback`, 2 KiB for
-        `subtitle-style` and 16 KiB for `browse`, `recent-searches` and
-        `admin-portal`. All of one user's documents together may hold 2 MiB of
+        language keys, 512 for `appearance` and `badges`, 1 KiB for `playback`, 2 KiB for
+        `subtitle-style`, 16 KiB for `browse`, `recent-searches` and
+        `admin-portal`, and 32 KiB for `home`. All of one user's documents together may hold 2 MiB of
         characters.
       tags: [admin, user]
       security:
@@ -16580,6 +16584,11 @@ components:
             Artwork for the hit: the poster of a movie or series, the thumb of
             an episode (or its series poster when it has none). Absent when
             there is none.
+        content_rating: { type: string, description: "The age rating. Movies and series in a library only." }
+        badges:
+          description: Movies and series in a library only.
+          allOf:
+            - $ref: "#/components/schemas/TitleBadges"
         discovery:
           type: boolean
           description: |
@@ -16790,9 +16799,67 @@ components:
         mapping:
           movie: "#/components/schemas/MovieListItem"
           series: "#/components/schemas/SeriesListItem"
+    TitleBadges:
+      type: object
+      description: |
+        Short facts about a title, for the badges a client draws on its poster.
+        A field that is absent is not known, or does not apply.
+
+        `resolution`, `hdr` and `audio` come from the files the server has
+        read. A film counts its best file: by picture size, then by HDR format,
+        then by sound. A series says, for each field on its own, the best value
+        that more than half of its episodes with a file reach, so one 4K
+        episode does not make a 4K series. Specials do not count, unless the
+        server has nothing else.
+
+        `unwatched` and `new_until` are the caller's own: a cache must not
+        share them between users.
+      properties:
+        resolution:
+          type: string
+          enum: ["2160p", "1080p", "720p", "sd"]
+          description: The size class of the picture. A cropped film counts by its width.
+        hdr:
+          type: string
+          enum: [dolby_vision, hdr10plus, hdr10, hlg]
+          description: |
+            Absent for SDR. HDR10+ is an HDR10 picture whose file or release
+            name says HDR10+.
+        audio:
+          type: string
+          enum: [atmos, "7.1", "5.1"]
+          description: |
+            The best sound. Dolby Atmos is a TrueHD or E-AC-3 track in a file
+            whose name or release name says Atmos. Absent for stereo and mono.
+        multi_audio:
+          type: boolean
+          description: True when there is audio in two or more languages. Absent otherwise.
+        rating:
+          type: object
+          description: The rating the title sorts by. Absent when nobody voted.
+          required: [source, value]
+          properties:
+            source: { type: string, description: "Who gave it, for example `tmdb`." }
+            value: { type: number, description: "The score on the scale of the source; 0 to 10 for `tmdb`." }
+        status:
+          type: string
+          enum: [returning, ended, canceled]
+          description: Series only.
+        unwatched:
+          type: integer
+          minimum: 0
+          description: Series only. Episodes with a file that the caller has not watched.
+        new_until:
+          type: string
+          format: date-time
+          description: |
+            The title is new to the caller until this time, 14 days after the
+            server added it. Absent when it is over, when the caller started
+            the title, when it has no file, and for the titles that came with
+            the first day of their library.
     MovieListItem:
       type: object
-      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at]
+      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, badges]
       properties:
         kind: { type: string, const: movie }
         id: { type: string }
@@ -16809,6 +16876,7 @@ components:
         playable: { type: boolean }
         available: { type: boolean, description: "True when the title has a live video file. A library's list also holds monitored titles with no file yet (for example a request that is still downloading); those have false." }
         added_at: { type: string, format: date-time }
+        badges: { $ref: "#/components/schemas/TitleBadges" }
     Collection:
       type: object
       description: |
@@ -16941,7 +17009,7 @@ components:
       items: { type: string }
     SeriesListItem:
       type: object
-      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at]
+      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, badges]
       properties:
         kind: { type: string, const: series }
         id: { type: string }
@@ -16955,6 +17023,7 @@ components:
         playable: { type: boolean }
         available: { type: boolean, description: "True when the title has a live video file. A library's list also holds monitored titles with no file yet (for example a request that is still downloading); those have false." }
         added_at: { type: string, format: date-time }
+        badges: { $ref: "#/components/schemas/TitleBadges" }
     Season:
       type: object
       description: |
@@ -17904,6 +17973,8 @@ components:
             - $ref: "#/components/schemas/SwipeActionsPreference"
             - $ref: "#/components/schemas/RecentSearchesPreference"
             - $ref: "#/components/schemas/CalendarPreference"
+            - $ref: "#/components/schemas/HomePreference"
+            - $ref: "#/components/schemas/BadgesPreference"
             - $ref: "#/components/schemas/AdminPortalPreference"
         updated_at: { type: string, format: date-time }
     PreferenceUpdate:
@@ -17924,6 +17995,8 @@ components:
             - $ref: "#/components/schemas/SwipeActionsPreference"
             - $ref: "#/components/schemas/RecentSearchesPreference"
             - $ref: "#/components/schemas/CalendarPreference"
+            - $ref: "#/components/schemas/HomePreference"
+            - $ref: "#/components/schemas/BadgesPreference"
             - $ref: "#/components/schemas/AdminPortalPreference"
     PreferenceLanguage:
       type: string
@@ -18085,6 +18158,43 @@ components:
         view: { type: string, enum: [month, week, list], description: "The layout on a wide screen. Absent: `month`." }
         weekStart: { type: string, enum: [auto, sunday, monday], description: "Absent: `auto`, the custom of the viewer's language." }
         specials: { type: boolean, description: "True shows specials (season 0). Absent: hidden." }
+    HomePreference:
+      type: object
+      description: Key `home`. What the client's Home shows, and the order of its rows.
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, enum: [1] }
+        heroBanner: { type: boolean, description: "False hides the large featured title at the top of Home. Absent: shown." }
+        continueWatching: { type: boolean, description: "False hides the Continue watching row of Home. The watch progress stays. Absent: shown." }
+        rowOrder: { type: string, enum: [default, custom], description: "`custom` uses `customOrder`. Absent: `default`, the client's own order." }
+        customOrder:
+          type: array
+          maxItems: 200
+          uniqueItems: true
+          items: { type: string, maxLength: 139, pattern: "^(row|collection|library):[A-Za-z0-9_-]{1,128}$" }
+          description: |
+            The user's own order: a row is its kind, a colon and its id, such
+            as `row:continue`, `row:just_added` or `library:{id}`. It stays
+            stored while `rowOrder` is `default`. A client skips a row it does
+            not know or that the user may not see, and puts a row that is not
+            in the list beside the row that precedes it in the default order.
+    BadgesPreference:
+      type: object
+      description: Key `badges`. The badges on posters (see `TitleBadges`).
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, enum: [1] }
+        enabled: { type: boolean, description: "False hides every badge. Absent: shown." }
+        show:
+          type: array
+          maxItems: 9
+          uniqueItems: true
+          items: { type: string, enum: [resolution, hdr, audio, multi_audio, rating, content_rating, status, unwatched, new] }
+          description: "The badges that are on, in their order. Absent: `resolution`, `unwatched`, `new`."
+        corner: { type: string, enum: [top-left, top-right, bottom-left], description: "Absent: `top-right`." }
+        look: { type: string, enum: [dark, light, accent], description: "Absent: `dark`." }
     AdminPortalPreference:
       type: object
       description: Key `admin-portal`.

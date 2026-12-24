@@ -292,6 +292,8 @@ copy's libraries are your real folders. What `./dev mock` is filled with is in [
 - **TRaSH Guides** (MIT, `LICENSES/trash-guides-MIT.txt`): the presets of quality profiles, custom formats and sizes are a
   copy of their JSON (`crates/acquisition/presets/trash-guides.json`, written by `scripts/refresh-trash-guides.py`). The
   TRaSH Guides do not endorse kownip.
+- **liquid-glass-js** (MIT, `LICENSES/liquid-glass-js-MIT.txt`): the bending, the edge light and the tint of the player's
+  liquid glass buttons are derived from its shaders (`kow/apps/app/src/player/glass/shaders.ts`).
 - **jellyfin-ffmpeg**: the ffmpeg build in the container image, from the Jellyfin project.
 - Film and series data and artwork come from [TMDB](https://www.themoviedb.org/). kownip uses the TMDB API but is not
   endorsed or certified by TMDB.

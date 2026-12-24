@@ -1,9 +1,10 @@
-import { SCHEME, applyScheme, clearStored, normalizeLayers, normalizeOverrides, readStored, writeStored, RECENT_MAX, RECENT_SEARCHES, SUBTITLE_STYLE, type components } from '@kow/shared'
+import { SCHEME, applyScheme, clearStored, normalizeLayers, normalizeOverrides, readStored, writeStored, RECENT_MAX, RECENT_SEARCHES, SUBTITLE_STYLE, type StoredKey, type components } from '@kow/shared'
+import { BADGE_CHOICES } from '../../badges/model'
 import { CARD_SIZE } from '../../cardSize'
 import { DASHBOARD, PREFS, SETTINGS_ADVANCED, isRefresh, parseDashboard } from '../../portalPrefs'
-import { CALENDAR_ENABLED, CALENDAR_SPECIALS, CALENDAR_VIEW, CALENDAR_WEEK_START, PINS, SEARCH_VIEW } from '../../storageKeys'
+import { CALENDAR_ENABLED, CALENDAR_SPECIALS, CALENDAR_VIEW, CALENDAR_WEEK_START, HOME_LAYOUT, PINS, SEARCH_VIEW } from '../../storageKeys'
 import { SWIPES, SWIPE_ACTIONS, type SwipeSlot } from '../../title/swipeActions'
-import { followDoc, isStored, scalar, type FollowedDoc, type Part } from './followDoc'
+import { followDoc, isStored, scalar, type Fields, type FollowedDoc, type Part } from './followDoc'
 
 /* The settings that follow the user, by moss key. What stays on the device is not here (see docs/user-preferences.md of
    the kownip docs: the look, the rail, pane widths, the device layer of the subtitle style, tips, Watch Party state, Home
@@ -102,7 +103,27 @@ const calendar = followDoc<Schemas['CalendarPreference']>('calendar', { version:
   scalar('specials', CALENDAR_SPECIALS, (on) => on, onOff),
 ])
 
+/** A document whose fields are in one local key, so a screen sees one change. The key holds only what moss has. It is written at
+    the first answer of moss, also when moss has nothing: that says that the choices are known (`useFollowed.ts`). */
+const oneKey = <D, L extends Fields<D>>(local: StoredKey<L | null>): Part<D> => ({
+  locals: [local],
+  read: () => ({ ...readStored(local) }),
+  apply: (doc, skip) => {
+    const saved = readStored(local)
+    const kept = Object.fromEntries(Object.entries(saved ?? {}).filter(([field]) => skip.has(field)))
+    const next = { ...local.parse(doc), ...kept } as L
+    if (saved === null || JSON.stringify(next) !== JSON.stringify(saved)) writeStored(local, next)
+  },
+  forget: () => clearStored(local),
+})
+
+/** What Home shows and the order of its rows. */
+const home = followDoc<Schemas['HomePreference']>('home', { version: 1 }, [oneKey(HOME_LAYOUT)], { exact: true })
+
+/** The badges on posters. */
+const badges = followDoc<Schemas['BadgesPreference']>('badges', { version: 1 }, [oneKey(BADGE_CHOICES)], { exact: true })
+
 /** Every document whose settings live in localStorage too. The documents that the client reads from moss on demand
     (`playback`, the language keys, the item and series keys) are not here, and the keyboard flags of `appearance` come
     through `help/helpButton.ts`. */
-export const FOLLOWED: readonly FollowedDoc[] = [appearance, browse, swipeActions, recentSearches, subtitleStyle, adminPortal, calendar]
+export const FOLLOWED: readonly FollowedDoc[] = [appearance, browse, swipeActions, recentSearches, subtitleStyle, adminPortal, calendar, home, badges]

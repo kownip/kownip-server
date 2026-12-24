@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link } from 'react-router'
 import { ChevronIcon, Collapse, FoldToggle, PosterStrip, useStored } from '@kow/shared'
+import { BadgeNames, PosterBadges } from '../badges/PosterBadges'
 import { LIBRARIES_PANE } from '../storageKeys'
 import { LibraryActions } from './LibraryActions'
 import { agoText, countText, detailText, titleCount, useRecentTitles, type Group, type Library, type Server } from './model'
@@ -40,7 +41,7 @@ function Shelf({ lib, v, open, onToggle }: { lib: Library; v: ShelvesProps; open
       </div>
       <Collapse open={open}>
         {recent.data && recent.data.length > 0
-          ? <PosterStrip label={lib.name} items={recent.data} focusable end={end} />
+          ? <PosterStrip label={lib.name} items={recent.data.map((t) => ({ ...t, badges: <PosterBadges facts={t.facts} />, badgeNames: <BadgeNames facts={t.facts} /> }))} focusable end={end} />
           : <p className="lb-sub lb-shelf-note">{recent.isPending ? 'Loading titles…' : 'Nothing here yet.'}</p>}
       </Collapse>
     </section>

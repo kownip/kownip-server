@@ -1,7 +1,13 @@
 import type { ComponentType, ReactNode } from 'react'
+import { BadgesDesign, BadgesSwitch } from './Badges'
 import { ColorPalette } from './ColorPalette'
 import { EmbeddedStyle } from './EmbeddedStyle'
-import { ReduceMotionControl, ReduceTransparencyControl, SurfaceStyle } from './Effects'
+import { SaveProblem } from './follow/SaveProblem'
+import { HomePicture } from './home/HomePicture'
+import { ContinueWatchingSwitch, HeroBannerSwitch, RowOrderChoice } from './home/HomeSettings'
+import { RowOrderList } from './home/RowOrderList'
+import { BlurStrengthControl, BlurStrengthNote, BlurStrengthPreview, ReduceMotionControl, ReduceTransparencyControl, SurfaceStyle } from './Effects'
+import { GlassPresetControl, GlassSlider, LiquidGlassControl, LiquidGlassNote, PlayerGlassPreview } from './PlayerGlassSettings'
 import { PosterSize } from './PosterSize'
 import { AutoplayNextControl, HideControlsControl, PreferredQualityControl, RememberVolumeControl, SeekSecondsControl, SkipButtonsControl } from './PlayerSettings'
 import { AudioLanguage, SubtitleLanguage, SubtitleMode } from './SubtitleChoosing'
@@ -9,10 +15,12 @@ import { SubtitleStyleControl } from './SubtitleDesign'
 
 /** One setting a person can change. A row with a `control` is built and works; every other row is planned: it
     shows its default, cannot be changed, and says "Coming soon" until the feature behind it exists.
-    Planned values are only a record of the default, nothing reads or saves them. */
+    Planned values are only a record of the default, nothing reads or saves them.
+    `preview` is a PreviewStage: a picture of what the setting does with the option that is chosen now, under the row's text.
+    `below` spans the row under the preview: more of a built row that needs the width, such as a list. */
 /** `desc` may hold line breaks (`\n`), `**bold**` for a choice and `_italic_` for a side note. */
-export type Row = { id: string; name: string; desc: string } & (
-  | { control: ReactNode }
+export type Row = { id: string; name: string; desc: string; preview?: ReactNode; below?: ReactNode } & (
+  | { control: ReactNode; /** A line under the description, for a state that the setting depends on. */ note?: ReactNode }
   | { kind: 'choice'; options: string[]; value: string }
   | { kind: 'switch'; value: boolean }
 )
@@ -42,8 +50,14 @@ export const LAYOUT: Tab[] = [
       {
         title: 'Rows',
         rows: [
-          toggle('row-continue', 'Continue watching', 'Titles you have started and not finished.', true),
-          choice('row-order', 'Row order', 'Drag rows into the order you like. Until then, rows keep their default order.', ['Default', 'Custom']),
+          {
+            id: 'row-continue', name: 'Continue watching', desc: 'Titles you started and did not finish. If you hide the row, kownip keeps your place in each title.',
+            control: <ContinueWatchingSwitch />, preview: <HomePicture of="continue" />, below: <SaveProblem doc="home" fields={['continueWatching']} />,
+          },
+          {
+            id: 'row-order', name: 'Row order', desc: 'Choose Custom to put the rows of Home in the order you like.',
+            control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><SaveProblem doc="home" fields={['rowOrder', 'customOrder']} /><RowOrderList /></>,
+          },
         ],
       },
       {
@@ -59,9 +73,10 @@ export const LAYOUT: Tab[] = [
         title: 'Style',
         rows: [
           { id: 'poster-size', name: 'Poster size', desc: 'How large the posters on Home and in a library are.', control: <PosterSize /> },
-          toggle('hero', 'Hero banner', 'A large featured title at the top of Home.', true),
-          choice('scroll', 'Row scrolling', 'Move a row a page at a time, or scroll it freely.', ['Paged', 'Free']),
-          choice('row-length', 'Row length', 'How many titles a row holds before “See all”.', ['Short', 'Medium', 'Long'], 'Medium'),
+          {
+            id: 'hero', name: 'Hero banner', desc: 'A large featured title at the top of Home.',
+            control: <HeroBannerSwitch />, preview: <HomePicture of="banner" />, below: <SaveProblem doc="home" fields={['heroBanner']} />,
+          },
         ],
       },
     ],
@@ -83,7 +98,7 @@ export const LAYOUT: Tab[] = [
       {
         title: 'Overlays and hover',
         rows: [
-          toggle('badges', 'Badges', 'Show unwatched counts, quality and “new” on posters.', true),
+          { id: 'badges', name: 'Badges', desc: 'Short facts on the posters of films and series, for example 4K or New.', control: <BadgesSwitch />, preview: <BadgesDesign /> },
           toggle('progress', 'Watched and progress overlay', 'Mark finished titles and draw a bar on ones you have started.', true),
           choice('hover', 'Hover effect', 'What a poster does when you point at it.', ['None', 'Lift', 'Zoom', 'Preview'], 'Lift'),
         ],
@@ -149,13 +164,12 @@ export const APPEARANCE: Tab[] = [
   {
     id: 'effects',
     label: 'Effects',
-    about: 'Glass, motion and light effects on this device.',
+    about: 'Glass and motion effects on this device.',
     groups: [{ rows: [
       { id: 'surface-style', name: 'Surface style', desc: 'How panels and menus look: **Glass** lets the backdrop show through. _Flat black and Original are coming._', control: <SurfaceStyle /> },
       { id: 'reduce-transparency', name: 'Reduce transparency', desc: 'Swap glass for solid surfaces. **Follow system** uses your device setting.', control: <ReduceTransparencyControl /> },
       { id: 'reduce-motion', name: 'Reduce motion', desc: 'Swap slides and zooms for quick fades. **Follow system** uses your device setting.', control: <ReduceMotionControl /> },
-      toggle('sheen', 'Edge sheen', 'A soft light on the edges of things you can use.', true),
-      choice('blur', 'Blur strength', 'How much the glass blurs what is behind it. Less blur is faster on older devices.', ['Low', 'Medium', 'High'], 'Medium'),
+      { id: 'blur', name: 'Blur strength', desc: 'How much the glass blurs what is behind it. **Low** is faster on older devices.', control: <BlurStrengthControl />, note: <BlurStrengthNote />, preview: <BlurStrengthPreview /> },
     ] }],
   },
 ]
@@ -165,7 +179,7 @@ export const PLAYBACK: Tab[] = [
   {
     id: 'video',
     label: 'Video',
-    about: 'The quality titles start at, and how the controls behave.',
+    about: 'The quality titles start at, and how the controls behave and look.',
     groups: [
       {
         title: 'Playback',
@@ -184,19 +198,30 @@ export const PLAYBACK: Tab[] = [
           { id: 'skip-buttons', name: 'Skip intro button', desc: 'Offer a button to jump past an intro, a recap or the credits.', control: <SkipButtonsControl /> },
         ],
       },
+      {
+        title: 'Glass buttons',
+        about: 'How much of the film shows through the player’s buttons, on this device.',
+        demo: <PlayerGlassPreview />,
+        rows: [
+          { id: 'liquid-glass', name: 'Liquid glass', desc: 'The buttons bend and blur the film behind them. When off, they are plain glass.', control: <LiquidGlassControl />, note: <LiquidGlassNote /> },
+          { id: 'glass-preset', name: 'Preset', desc: 'Sets all the values below at once. **Balanced** is the default.', control: <GlassPresetControl /> },
+          { id: 'glass-transparency', name: 'Transparency', desc: 'How clear the buttons are. The icons keep a thin dark edge, so you can read them on a bright film.', control: <GlassSlider label="Transparency" field="transparency" /> },
+          { id: 'glass-blur', name: 'Blur', desc: 'How soft the film is behind a button.', control: <GlassSlider label="Blur" field="blur" /> },
+          { id: 'glass-bending', name: 'Edge bending', desc: 'How far the edge of a button bends the film, as a lens does.', control: <GlassSlider label="Edge bending" field="bending" /> },
+          { id: 'glass-light', name: 'Edge light', desc: 'How bright the light on the edge is.', control: <GlassSlider label="Edge light" field="light" /> },
+          { id: 'glass-shadow', name: 'Shadow', desc: 'How dark the shadow around a button is.', control: <GlassSlider label="Shadow" field="shadow" /> },
+        ],
+      },
     ],
   },
   {
     id: 'audio',
     label: 'Audio',
-    about: 'Which sound track plays and how it is mixed.',
+    about: 'Which sound track plays, and the volume it starts at.',
     groups: [
       {
         rows: [
           { id: 'audio-lang', name: 'Preferred language', desc: 'The audio language to prefer when a title has more than one. **None** leaves the choice to the server.', control: <AudioLanguage /> },
-          choice('audio-channels', 'Channels', 'Downmix surround sound if your speakers are stereo.', ['Auto', 'Stereo', 'Surround']),
-          toggle('night', 'Night mode', 'Even out loud and quiet parts so dialogue stays clear at low volume.', false),
-          toggle('normalize', 'Normalize volume', 'Keep different titles at a similar loudness.', false),
           { id: 'remember-volume', name: 'Remember volume', desc: 'Start each title at the volume you last used on this device.', control: <RememberVolumeControl /> },
         ],
       },

@@ -4,6 +4,7 @@
 #![deny(unsafe_code)]
 
 pub mod art_files;
+pub mod badges;
 pub mod browse;
 pub mod calendar;
 pub mod codes;

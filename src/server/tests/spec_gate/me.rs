@@ -111,9 +111,19 @@ pub(super) async fn run() -> Report {
             json!({"version": 1, "items": [""]}),
         ),
         (
+            "badges",
+            json!({"version": 1, "enabled": true, "show": ["resolution", "new"], "corner": "top-right", "look": "dark"}),
+            json!({"version": 1, "show": ["year"]}),
+        ),
+        (
             "calendar",
             json!({"version": 1, "enabled": true, "view": "week", "weekStart": "monday", "specials": false}),
             json!({"version": 1, "view": "year"}),
+        ),
+        (
+            "home",
+            json!({"version": 1, "heroBanner": false, "continueWatching": true, "rowOrder": "custom", "customOrder": ["library:lib_1", "row:continue", "collection:c-1"]}),
+            json!({"version": 1, "customOrder": ["Films"]}),
         ),
         (
             "admin-portal",

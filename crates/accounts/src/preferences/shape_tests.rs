@@ -47,6 +47,9 @@ struct Case {
 fn cases() -> Vec<Case> {
     let long_query = "q".repeat(201);
     let many_queries: Vec<String> = (0..21).map(|n| format!("search {n}")).collect();
+    let home_rows: Vec<String> = (0..=shapes::MAX_HOME_ROWS)
+        .map(|i| format!("collection:{i:0>128}"))
+        .collect();
     let many_widgets = vec![json!({"id": "egress", "size": "large", "option": "24h"}); 61];
     let many_pins: Vec<String> = (0..101).map(|n| format!("lib{n}")).collect();
     vec![
@@ -254,6 +257,32 @@ fn cases() -> Vec<Case> {
             ],
         },
         Case {
+            key: "badges",
+            good: vec![
+                json!({"version": 1}),
+                json!({"version": 1, "enabled": false, "show": [], "corner": "top-left", "look": "light"}),
+                json!({"version": 1, "show": [
+                    "new", "unwatched", "status", "content_rating", "rating", "multi_audio", "audio",
+                    "hdr", "resolution"
+                ]}),
+            ],
+            bad: vec![
+                json!({"version": 1, "enabled": "yes"}),
+                json!({"version": 1, "show": "new"}),
+                json!({"version": 1, "show": ["year"]}),
+                json!({"version": 1, "show": ["new", "hdr", "new"]}),
+                json!({"version": 1, "show": [1]}),
+                json!({"version": 1, "show": [
+                    "new", "unwatched", "status", "content_rating", "rating", "multi_audio", "audio",
+                    "hdr", "resolution", "new"
+                ]}),
+                json!({"version": 1, "corner": "bottom-right"}),
+                json!({"version": 1, "look": "glass"}),
+                json!({"version": 1, "size": "large"}),
+                json!({"version": 2, "look": "dark"}),
+            ],
+        },
+        Case {
             key: "calendar",
             good: vec![
                 json!({"version": 1}),
@@ -269,6 +298,37 @@ fn cases() -> Vec<Case> {
                 json!({"version": 1, "specials": 1}),
                 json!({"version": 1, "week_start": "monday"}),
                 json!({"version": 2, "view": "month"}),
+            ],
+        },
+        Case {
+            key: "home",
+            good: vec![
+                json!({"version": 1}),
+                json!({"version": 1, "heroBanner": false, "continueWatching": false}),
+                json!({"version": 1, "rowOrder": "custom"}),
+                // The order stays while the default order is in use, and names rows that moss does not check.
+                json!({"version": 1, "rowOrder": "default", "customOrder": ["library:gone_1", "row:continue", "collection:5f-2"]}),
+                json!({"version": 1, "customOrder": []}),
+                // The longest order there can be fits the size limit of the key.
+                json!({"version": 1, "heroBanner": false, "continueWatching": false, "rowOrder": "default", "customOrder": home_rows[..shapes::MAX_HOME_ROWS].to_vec()}),
+            ],
+            bad: vec![
+                json!({"version": 1, "heroBanner": "off"}),
+                json!({"version": 1, "continueWatching": 0}),
+                json!({"version": 1, "rowOrder": "mine"}),
+                json!({"version": 1, "rowOrder": null}),
+                json!({"version": 1, "customOrder": "row:continue"}),
+                json!({"version": 1, "customOrder": [7]}),
+                json!({"version": 1, "customOrder": ["Films"]}),
+                json!({"version": 1, "customOrder": ["library:"]}),
+                json!({"version": 1, "customOrder": ["shelf:l1"]}),
+                json!({"version": 1, "customOrder": ["library:my films"]}),
+                json!({"version": 1, "customOrder": ["library:a:b"]}),
+                json!({"version": 1, "customOrder": [format!("library:{}", "x".repeat(129))]}),
+                json!({"version": 1, "customOrder": ["library:l1", "library:l1"]}),
+                json!({"version": 1, "customOrder": home_rows}),
+                json!({"version": 1, "rowLength": "short"}),
+                json!({"heroBanner": true}),
             ],
         },
         Case {
