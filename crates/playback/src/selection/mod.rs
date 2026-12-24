@@ -436,6 +436,9 @@ const TRANSCODE_ORDER: [(&str, &str); 2] = [
 /// decodes anything decodes, and the one vod's build requires.
 const AUDIO_ONLY_CODEC: &str = "aac";
 
+/// vod's name for the source audio as it is, beside a converted video.
+const AUDIO_COPY: &str = "copy";
+
 /// The only output codec vod's build accepts.
 const TRANSCODE_VIDEO_CODEC: &str = "h264";
 
@@ -822,11 +825,13 @@ impl Picker<'_> {
             }
             self.target.protocol = protocol.to_string();
             self.target.packager = packager.to_string();
-            self.target.transcode = Some(transcode_spec(
+            let mut spec = transcode_spec(
                 preset,
                 transcode_profile(self.profile, &self.info.tracks, video),
                 burn,
-            ));
+            );
+            self.target.audio_transcode = self.copied_audio(audio, &mut spec);
+            self.target.transcode = Some(spec);
 
             let verdict = match (self.can_serve)(self.info, &self.target) {
                 Ok(verdict) => verdict,
@@ -845,7 +850,7 @@ impl Picker<'_> {
                     verdict_reasons(&self.info.tracks, &verdict),
                 );
                 let target = self.target.clone();
-                self.target.transcode = None;
+                (self.target.transcode, self.target.audio_transcode) = (None, None);
                 return Some(Selection {
                     target,
                     video,
@@ -863,8 +868,39 @@ impl Picker<'_> {
                 self.transcode_reasons = verdict_reasons(&self.info.tracks, &verdict);
             }
         }
-        self.target.transcode = None;
+        (self.target.transcode, self.target.audio_transcode) = (None, None);
         None
+    }
+
+    /// The audio beside a converted video: a copy of the source track when the
+    /// client plays it as it is, or `None` for the stereo AAC vod mixes into
+    /// the video's segments. A copy needs a target with separate renditions
+    /// (HLS with fMP4), and under a bitrate cap at most a quarter of it, which
+    /// then comes off the video's share.
+    fn copied_audio(&self, audio: i64, spec: &mut TranscodeSpec) -> Option<AudioTranscodeSpec> {
+        let track = self
+            .info
+            .tracks
+            .iter()
+            .find(|t| t.track_type == TRACK_AUDIO && t.number == audio)?;
+        let served = self.caps.entries.iter().any(|entry| {
+            entry.codec == track.codec_name
+                && (entry.mode.is_empty() || entry.mode == MODE_REMUX)
+                && entry.target.protocol == PROTOCOL_HLS
+                && entry.target.packager == PACKAGER_FMP4
+        });
+        if self.target.packager != PACKAGER_FMP4
+            || !served
+            || !audio_fits_profile(&self.info.tracks, audio, self.profile)
+            || !leave_room(self.profile, spec, track.bitrate_bps)
+        {
+            return None;
+        }
+        Some(AudioTranscodeSpec {
+            codec: AUDIO_COPY.to_string(),
+            channels: 0,
+            bitrate_bps: 0,
+        })
     }
 
     /// Converts only the selected audio to AAC and leaves the video on the remux
@@ -928,6 +964,27 @@ impl Picker<'_> {
             unavailable,
         })
     }
+}
+
+/// Whether an audio rendition of `audio_bps` fits beside a video transcode
+/// under the bitrate cap, if there is one. With the client's own cap, which
+/// counts the whole stream, the video gives up what the audio takes.
+fn leave_room(profile: &ClientProfile, spec: &mut TranscodeSpec, audio_bps: u64) -> bool {
+    let whole = match profile.max_bitrate_bps {
+        cap if cap > 0 => cap as u64,
+        _ => spec.max_bitrate_bps,
+    };
+    if whole == 0 {
+        return true;
+    }
+    if audio_bps == 0 || audio_bps > whole / 4 {
+        return false;
+    }
+    if profile.max_bitrate_bps > 0 {
+        let video = (whole - audio_bps) / 10 * 9 / 1000 * 1000;
+        spec.max_bitrate_bps = spec.max_bitrate_bps.min(video);
+    }
+    true
 }
 
 /// The AAC conversion of the audio track with the given number: the source's

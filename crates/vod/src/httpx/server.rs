@@ -727,17 +727,17 @@ impl Engine {
             Ok(lease) => lease,
             Err(err) => return error_response(&err),
         };
-        let asset = lease.asset();
         let audio = route
             .tokens
             .as_ref()
             .is_some_and(|t| t.audio_transcode.is_some());
         match route.kind {
             Kind::HlsMaster => {
-                let body = if audio {
-                    self.audio_master_body(route, asset)
+                let video = route.tokens.as_ref().is_some_and(|t| t.transcode.is_some());
+                let body = if audio && !video {
+                    self.audio_master_body(route, &lease)
                 } else {
-                    self.transcode_master_body(route, asset)
+                    self.transcode_master_body(route, &lease)
                 };
                 match body {
                     Ok(body) => success(request, body, crate::hls::CONTENT_TYPE_M3U8),
@@ -746,9 +746,9 @@ impl Engine {
             }
             Kind::HlsIndex => {
                 let body = if audio {
-                    self.audio_index_body(route, asset)
+                    self.audio_index_body(route, &lease)
                 } else {
-                    self.transcode_index_body(route, asset)
+                    self.transcode_index_body(route, &lease)
                 };
                 match body {
                     Ok(body) => success(request, body, crate::hls::CONTENT_TYPE_M3U8),
@@ -756,7 +756,7 @@ impl Engine {
                 }
             }
             Kind::HlsTs | Kind::HlsFmp4 => {
-                match self.transcode_segment_body(request, route, asset, false) {
+                match self.transcode_segment_body(request, route, &lease, false) {
                     Ok((body, ct, (start_ms, end_ms))) => {
                         let mut response = generated_response(request, body, ct);
                         response.start_ms = start_ms;
@@ -766,7 +766,7 @@ impl Engine {
                     Err(err) => error_response(&err),
                 }
             }
-            Kind::HlsInit => match self.transcode_segment_body(request, route, asset, true) {
+            Kind::HlsInit => match self.transcode_segment_body(request, route, &lease, true) {
                 Ok((body, ct, _)) => generated_response(request, body, ct),
                 Err(err) => error_response(&err),
             },

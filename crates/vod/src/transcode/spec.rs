@@ -1,6 +1,17 @@
 use crate::error::{Error, Result};
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
-pub const BASE_OFFSET_MS: u32 = 10000;
+/// Where an MPEG-TS transcode starts on its own clock.
+const TS_OFFSET_MS: u64 = 10000;
+/// Where a transcode's output starts on its own clock. An fMP4 one starts at 0,
+/// as a remux does, so a copied or converted audio rendition beside it is on the
+/// same clock.
+pub fn base_offset_ms(fmp4: bool) -> u64 {
+    if fmp4 {
+        0
+    } else {
+        TS_OFFSET_MS
+    }
+}
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Spec {
     pub video_codec: String,
@@ -190,6 +201,11 @@ pub fn default_bitrate(h: i64) -> u64 {
     }
 }
 
+/// The codec of an [`AudioSpec`] that keeps the source audio as it is, beside a
+/// converted video.
+pub const AUDIO_COPY: &str = "copy";
+const AUDIO_COPY_TOKEN: &str = "qak";
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AudioSpec {
     pub codec: String,
@@ -204,7 +220,13 @@ fn audio_letter(codec: &str) -> Option<char> {
     }
 }
 impl AudioSpec {
+    pub fn is_copy(&self) -> bool {
+        self.codec == AUDIO_COPY
+    }
     pub fn validate(&self) -> Result<()> {
+        if self.is_copy() && self.channels == 0 && self.bitrate_bps == 0 {
+            return Ok(());
+        }
         if audio_letter(&self.codec).is_none() {
             return Err(Error::new(format!(
                 "spec: audio codec {:?}: want aac or eac3",
@@ -228,6 +250,9 @@ impl AudioSpec {
         Ok(())
     }
     pub fn audio_token(&self) -> String {
+        if self.is_copy() {
+            return AUDIO_COPY_TOKEN.to_string();
+        }
         format!(
             "qa{}c{}r{}",
             audio_letter(&self.codec).unwrap_or('\0'),
@@ -235,6 +260,11 @@ impl AudioSpec {
             self.bitrate_bps / 1000
         )
     }
+}
+/// Whether a `q` token is an [`AudioSpec`]'s: a letter follows its `qa`, where
+/// the height follows in an AV1 [`Spec`]'s.
+pub fn is_audio_token(tok: &[u8]) -> bool {
+    tok.starts_with(b"qa") && !tok.get(2).is_some_and(u8::is_ascii_digit)
 }
 pub fn parse_audio_token(tok: &str) -> Result<AudioSpec> {
     parse_audio_token_bytes(tok.as_bytes())
@@ -246,6 +276,12 @@ pub fn parse_audio_token_bytes(tok: &[u8]) -> Result<AudioSpec> {
         return Err(Error::new(format!(
             "spec: audio token {q}: want qa<c>c<N>r<K>"
         )));
+    }
+    if tok == AUDIO_COPY_TOKEN.as_bytes() {
+        return Ok(AudioSpec {
+            codec: AUDIO_COPY.into(),
+            ..Default::default()
+        });
     }
     let codec = match tok[2] {
         b'a' => "aac",
@@ -292,6 +328,7 @@ mod tests {
             ("eac3", 6, 640_000, "qaec6r640"),
             ("aac", 1, 32_000, "qaac1r32"),
             ("eac3", 6, 1_024_000, "qaec6r1024"),
+            (AUDIO_COPY, 0, 0, "qak"),
         ] {
             let s = AudioSpec {
                 codec: codec.into(),

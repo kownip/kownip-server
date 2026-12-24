@@ -1350,3 +1350,52 @@ fn unknown_audio_track_is_invalid_audio() {
         assert!(matches!(err, Error::InvalidAudio(_)), "{number}: {err:?}");
     }
 }
+
+/// A new picture is no reason to convert a sound the client plays.
+#[test]
+fn a_video_transcode_keeps_the_audio_the_client_plays() {
+    let mut caps = transcode_caps();
+    caps.entries.push(CapabilityEntry {
+        target: Target::new(PROTOCOL_HLS, PACKAGER_FMP4),
+        codec: "eac3".to_string(),
+        mode: MODE_REMUX.to_string(),
+    });
+    let choose = |codec: &str, bitrate_bps, quality: &str, profile: &ClientProfile| {
+        let mut audio = track(1, 1, TRACK_AUDIO, codec, "eng");
+        audio.bitrate_bps = bitrate_bps;
+        let info = test_info(vec![track(0, 1, TRACK_VIDEO, "h264", "und"), audio]);
+        let prefs = Preferences::default();
+        let target = select(&info, &caps, profile, prefs, quality, 0, &mode_aware())
+            .expect("a stream")
+            .target;
+        let spec = target.transcode.as_ref().expect("a transcode").clone();
+        (
+            target.audio_transcode.map(|a| a.codec),
+            spec.max_bitrate_bps,
+        )
+    };
+    let copy = Some("copy".to_string());
+    let profile = surround_profile();
+    let caps_at = |max_bitrate_bps| ClientProfile {
+        max_bitrate_bps,
+        ..surround_profile()
+    };
+    assert_eq!(
+        choose("eac3", 640_000, QUALITY_720P, &profile),
+        (copy.clone(), 4_000_000)
+    );
+    // More than a quarter of the preset, a codec outside the profile, and a
+    // bitrate nobody knows.
+    assert_eq!(choose("eac3", 640_000, QUALITY_480P, &profile).0, None);
+    assert_eq!(choose("dts", 640_000, QUALITY_720P, &profile).0, None);
+    assert_eq!(choose("eac3", 0, QUALITY_720P, &profile).0, None);
+    // The client's cap is for the whole stream: the video makes room.
+    assert_eq!(
+        choose("eac3", 640_000, QUALITY_720P, &caps_at(4_000_000)),
+        (copy, 3_024_000)
+    );
+    // MPEG-TS has the audio in the video's segments.
+    let mut mpegts = surround_profile();
+    mpegts.packagers = vec![PACKAGER_MPEGTS.to_string()];
+    assert_eq!(choose("eac3", 640_000, QUALITY_720P, &mpegts).0, None);
+}

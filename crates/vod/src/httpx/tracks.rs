@@ -501,26 +501,41 @@ pub fn track_set_duration_millis(tracks: &[media::Track]) -> u64 {
 /// remux. A track cut by an edit list sits `ffmpeg_skew` earlier in ffmpeg's
 /// timeline, so that comes off too. 0 without video.
 pub fn presentation_origin_millis(tracks: &[media::Track]) -> u64 {
-    let Some(v) = tracks.iter().find(|t| {
+    first_video_pts(tracks).map_or(0, |(v, first)| {
+        media::rescale_time(
+            (first + v.start_shift)
+                .saturating_sub(v.timeline_late)
+                .saturating_sub(v.ffmpeg_skew),
+            v.media_info.timescale,
+            1000,
+        )
+    })
+}
+
+/// Where the first video frame is presented in the remux, in ms: the delay
+/// B-frames add before it. An fMP4 transcode starts there, so its tracks and
+/// the remux's are on one clock. 0 without video.
+pub fn served_start_millis(tracks: &[media::Track]) -> u64 {
+    first_video_pts(tracks).map_or(0, |(v, first)| {
+        media::rescale_time(first, v.media_info.timescale, 1000)
+    })
+}
+
+/// The video track and the earliest presentation time of its first frames, in
+/// its ticks on the served timeline.
+fn first_video_pts(tracks: &[media::Track]) -> Option<(&media::Track, u64)> {
+    let v = tracks.iter().find(|t| {
         t.media_info.media_type == media::MediaType::Video
             && !t.frames.is_empty()
             && t.media_info.timescale != 0
-    }) else {
-        return 0;
-    };
+    })?;
     let mut dts = v.first_frame_time_offset;
     let mut first = u64::MAX;
     for f in v.frames.iter().take(32) {
         first = first.min(dts + f.pts_delay as u64);
         dts += f.duration as u64;
     }
-    media::rescale_time(
-        (first + v.start_shift)
-            .saturating_sub(v.timeline_late)
-            .saturating_sub(v.ffmpeg_skew),
-        v.media_info.timescale,
-        1000,
-    )
+    Some((v, first))
 }
 
 /// The end of the timeline of a set of tracks: the latest point any track
@@ -803,6 +818,10 @@ mod origin_tests {
         // B-frame delay of 80 ms counts: it presents 80 ms after its dts.
         assert_eq!(presentation_origin_millis(&[video(0, 80, 0, 0)]), 80);
         assert_eq!(presentation_origin_millis(&[]), 0);
+        // The remux presents the frame where it stands after the shifts.
+        assert_eq!(served_start_millis(&[video(21, 0, 0, 21)]), 21);
+        assert_eq!(served_start_millis(&[video(0, 0, 5000, 0)]), 0);
+        assert_eq!(served_start_millis(&[video(0, 80, 0, 0)]), 80);
     }
 
     #[test]

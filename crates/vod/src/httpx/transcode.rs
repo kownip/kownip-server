@@ -101,7 +101,20 @@ impl Engine {
         }
     }
 
-    fn transcode_plan(&self, route: &Route, asset: &super::Asset) -> Result<TranscodePlan> {
+    /// Where the first video frame is in the remux (`served_start_millis`), for
+    /// any asset. A Cues-loaded one reads its first frames for it, once.
+    fn served_start_ms(&self, lease: &super::AssetLease) -> Result<u64> {
+        let asset = lease.asset();
+        match &asset.mkv_lazy {
+            Some(lazy) => Ok(lazy
+                .timeline(&self.counters, lease.file(), self.ignore_edit_list)?
+                .served_start_ms),
+            None => Ok(super::served_start_millis(&asset.tracks)),
+        }
+    }
+
+    fn transcode_plan(&self, route: &Route, lease: &super::AssetLease) -> Result<TranscodePlan> {
+        let asset = lease.asset();
         let sp = match &route.tokens {
             Some(t) => match &t.transcode {
                 Some(s) => s.clone(),
@@ -190,6 +203,11 @@ impl Engine {
             segment_ms: seg_ms,
             duration_ms: total_ms,
             source_start_ms,
+            served_start_ms: if container == crate::hls::ContainerFormat::Fmp4 {
+                self.served_start_ms(lease)?
+            } else {
+                0
+            },
             source_cut: asset.tracks.iter().any(|t| t.edit_cut),
             fmp4: container == crate::hls::ContainerFormat::Fmp4,
             hdr,
@@ -211,13 +229,13 @@ impl Engine {
 
     /// stream_plan is the plan of whichever stream the route names: the audio
     /// rendition of a -qa URL, or the video transcode of a -q one.
-    fn stream_plan(&self, route: &Route, asset: &super::Asset) -> Result<StreamPlan> {
+    fn stream_plan(&self, route: &Route, lease: &super::AssetLease) -> Result<StreamPlan> {
         if route
             .tokens
             .as_ref()
             .is_some_and(|t| t.audio_transcode.is_some())
         {
-            let plan = self.audio_transcode_plan(route, asset)?;
+            let plan = self.audio_transcode_plan(route, lease)?;
             return Ok(StreamPlan {
                 key: plan.key,
                 total_ms: plan.total_ms,
@@ -225,7 +243,7 @@ impl Engine {
                 fmp4: true,
             });
         }
-        let plan = self.transcode_plan(route, asset)?;
+        let plan = self.transcode_plan(route, lease)?;
         let fmp4 = plan.container == crate::hls::ContainerFormat::Fmp4;
         Ok(StreamPlan {
             key: plan.key,
@@ -241,8 +259,9 @@ impl Engine {
     fn audio_transcode_plan(
         &self,
         route: &Route,
-        asset: &super::Asset,
+        lease: &super::AssetLease,
     ) -> Result<AudioTranscodePlan> {
+        let asset = lease.asset();
         let sp = match &route.tokens {
             Some(t) => match &t.audio_transcode {
                 Some(s) => s.clone(),
@@ -277,6 +296,7 @@ impl Engine {
             segment_ms: seg_ms,
             duration_ms: total_ms,
             source_start_ms,
+            served_start_ms: self.served_start_ms(lease)?,
             source_cut: asset.tracks.iter().any(|t| t.edit_cut),
             fmp4: true,
             ..Default::default()
@@ -300,9 +320,10 @@ impl Engine {
     /// audio_master_body builds the master: the remux video variant and
     /// subtitle renditions as the request's other tokens select them, plus the
     /// converted audio as the AUDIO rendition.
-    pub fn audio_master_body(&self, route: &Route, asset: &super::Asset) -> Result<Vec<u8>> {
+    pub fn audio_master_body(&self, route: &Route, lease: &super::AssetLease) -> Result<Vec<u8>> {
+        let asset = lease.asset();
         use crate::hls;
-        let plan = self.audio_transcode_plan(route, asset)?;
+        let plan = self.audio_transcode_plan(route, lease)?;
         // The remux tracks come from the same request with the audio mask
         // cleared: the source audio (DTS, TrueHD) is replaced by the converted
         // rendition, and serve_tracks would otherwise refuse or list it.
@@ -352,9 +373,10 @@ impl Engine {
 
     /// audio_index_body builds the audio rendition's media playlist on the
     /// fixed encoder grid.
-    pub fn audio_index_body(&self, route: &Route, asset: &super::Asset) -> Result<Vec<u8>> {
+    pub fn audio_index_body(&self, route: &Route, lease: &super::AssetLease) -> Result<Vec<u8>> {
+        let asset = lease.asset();
         use crate::hls;
-        let plan = self.audio_transcode_plan(route, asset)?;
+        let plan = self.audio_transcode_plan(route, lease)?;
         let audio = audio_rendition_track(asset, &plan, route);
         let durations = transcode_durations(plan.total_ms, plan.seg_ms);
         let body = hls::build_index_playlist(&hls::IndexParams {
@@ -387,9 +409,56 @@ impl Engine {
         Ok(body)
     }
 
-    pub fn transcode_master_body(&self, route: &Route, asset: &super::Asset) -> Result<Vec<u8>> {
+    /// The audio rendition beside a converted video, for a master that names
+    /// both specs: the remux's own playlist of the track (a copy), or the
+    /// converted one's.
+    fn transcode_audio_rendition(
+        &self,
+        route: &Route,
+        lease: &super::AssetLease,
+    ) -> Result<Option<crate::hls::Track>> {
+        let asset = lease.asset();
+        let tokens = route.tokens.as_ref().expect("a transcode has tokens");
+        let Some(audio) = &tokens.audio_transcode else {
+            return Ok(None);
+        };
+        if !audio.is_copy() {
+            let plan = self.audio_transcode_plan(route, lease)?;
+            return Ok(Some(audio_rendition_track(asset, &plan, route)));
+        }
+        let mut remux = route.clone();
+        let tokens = remux.tokens.as_mut().expect("a transcode has tokens");
+        (tokens.transcode, tokens.audio_transcode) = (None, None);
+        for typ in [MediaType::Video, MediaType::Subtitle] {
+            tokens.tracks.masks[typ.0 as usize] = Default::default();
+        }
+        tokens.tracks.default_subtitle = 0;
+        let offer = asset.subtitle_offer();
+        let tracks = super::serve_tracks(&remux, asset.format, &asset.tracks, &offer)?;
+        super::hls_tracks(asset, &tracks)
+            .into_iter()
+            .next()
+            .map(Some)
+            .ok_or_else(|| super::not_found("the selected audio stream does not exist"))
+    }
+
+    pub fn transcode_master_body(
+        &self,
+        route: &Route,
+        lease: &super::AssetLease,
+    ) -> Result<Vec<u8>> {
+        let asset = lease.asset();
         use crate::hls;
-        let plan = self.transcode_plan(route, asset)?;
+        // Audio with its own playlist is not in the video's.
+        let mut video_route = route.clone();
+        if let Some(tokens) = video_route
+            .tokens
+            .as_mut()
+            .filter(|t| t.audio_transcode.is_some())
+        {
+            tokens.tracks.masks[MediaType::Audio.0 as usize] = Default::default();
+        }
+        let plan = self.transcode_plan(&video_route, lease)?;
         let src_w = plan.video.media_info.video.as_ref().unwrap().width as i64;
         let src_h = plan.video.media_info.video.as_ref().unwrap().height as i64;
         let (out_w, out_h) = spec::output_size(src_w, src_h, plan.spec.max_height);
@@ -402,7 +471,13 @@ impl Engine {
         }
         bandwidth = (bandwidth * 11).div_ceil(10);
 
-        let codecs = spec::codecs_attr(&plan.spec.video_codec, out_h, plan.audio.is_some());
+        let mut codecs = spec::codecs_attr(&plan.spec.video_codec, out_h, plan.audio.is_some());
+        let rendition = self.transcode_audio_rendition(route, lease)?;
+        if let Some(audio) = &rendition {
+            bandwidth += u64::from(audio.bitrate) * 11 / 10;
+            codecs.push(',');
+            codecs.push_str(&audio.codec_name);
+        }
         let mut video =
             hls::track_from_media_info(&plan.video.media_info, plan.video.index, &codecs, false);
         video.width = out_w as u16;
@@ -425,6 +500,8 @@ impl Engine {
             at.transcode_token = plan.token.clone();
             tracks.push(Some(at));
         }
+        let force_unmuxed = rendition.is_some();
+        tracks.extend(rendition.map(Some));
         // dt<N> marks a listed subtitle rendition the default, as on the
         // remux master.
         let default_subtitle = route.tokens.as_ref().unwrap().tracks.default_subtitle;
@@ -452,7 +529,10 @@ impl Engine {
             tracks.push(Some(st));
         }
         hls::build_master_playlist(&hls::MasterParams {
-            conf: &hls::Config::default(),
+            conf: &hls::Config {
+                force_unmuxed,
+                ..Default::default()
+            },
             base_url: "",
             media_uri: "",
             tracks: &tracks,
@@ -471,7 +551,12 @@ impl Engine {
         .map_err(Error::new)
     }
 
-    pub fn transcode_index_body(&self, route: &Route, asset: &super::Asset) -> Result<Vec<u8>> {
+    pub fn transcode_index_body(
+        &self,
+        route: &Route,
+        lease: &super::AssetLease,
+    ) -> Result<Vec<u8>> {
+        let asset = lease.asset();
         use crate::hls;
         let (sel_video, sel_audio, _subs) =
             transcode_selection(asset, &route.tokens.as_ref().unwrap().tracks.masks);
@@ -526,7 +611,7 @@ impl Engine {
             .map_err(Error::new)?;
             return Ok(body);
         }
-        let plan = self.transcode_plan(route, asset)?;
+        let plan = self.transcode_plan(route, lease)?;
         let mut tracks = vec![Some(hls::Track {
             media_type: MediaType::Video,
             index: plan.video.index,
@@ -579,7 +664,7 @@ impl Engine {
         self: &Arc<Self>,
         request: &super::Request,
         route: &Route,
-        asset: &super::Asset,
+        lease: &super::AssetLease,
         init: bool,
     ) -> Result<(Vec<u8>, &'static str, (u64, u64))> {
         let ctx = request.context();
@@ -588,7 +673,7 @@ impl Engine {
             None => return Err(super::not_found("transcoding is not enabled")),
         };
         let route_file = route.tokens.as_ref().map(|t| t.segment_index).unwrap_or(0);
-        let mut plan = self.stream_plan(route, asset)?;
+        let mut plan = self.stream_plan(route, lease)?;
         let opener = {
             let engine = self.clone();
             let id = plan.key.id.clone();

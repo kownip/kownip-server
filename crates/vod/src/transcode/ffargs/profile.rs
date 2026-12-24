@@ -300,7 +300,7 @@ pub fn probe_args(p: &ProbeJob) -> Vec<String> {
         &mut argv,
         &[
             "-output_ts_offset",
-            &secs(spec::BASE_OFFSET_MS as u64),
+            &secs(spec::base_offset_ms(false)),
             "-muxdelay",
             "0",
             "-muxpreload",

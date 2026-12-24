@@ -362,6 +362,8 @@ pub struct LazyTimeline {
     pub min_pts: Vec<i64>,
     /// `presentation_origin_millis` of the whole-file tracks.
     pub origin_ms: u64,
+    /// `served_start_millis` of the whole-file tracks.
+    pub served_start_ms: u64,
     /// `timeline_late` / `start_shift` per track, for the served tracks.
     pub late: Vec<u64>,
     pub start_shift: Vec<u64>,
@@ -571,6 +573,7 @@ fn startup(
     }
     let mut tl = LazyTimeline {
         origin_ms: super::presentation_origin_millis(&tracks),
+        served_start_ms: super::served_start_millis(&tracks),
         subtitle_late_ms: window.late_us.div_ceil(1000),
         ..Default::default()
     };

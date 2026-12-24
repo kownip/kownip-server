@@ -679,7 +679,8 @@ impl Engine {
                 })?;
             crate::subtitles::segment_body(doc, start, end)
         };
-        if tokens.transcode.is_some() {
+        // An fMP4 transcode starts at 0, as the cues do.
+        if tokens.transcode.is_some() && route.proto == super::Proto::Hls {
             body = crate::subtitles::with_mpegts_offset(&body, crate::subtitles::BASE_OFFSET_TICKS);
         }
         Ok((body, "text/vtt"))

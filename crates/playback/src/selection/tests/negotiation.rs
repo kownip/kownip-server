@@ -336,7 +336,8 @@ fn source_audio(file: &File, number: i64) -> Option<AudioOut> {
 
 /// What vod sends for `selection`: the file itself for a direct play, the
 /// selected tracks copied for a remux, the audio converted for an audio
-/// transcode, and vod's H.264 and stereo AAC for a transcode.
+/// transcode, and for a transcode vod's H.264 with the source audio beside it
+/// or stereo AAC in it.
 fn delivered(file: &File, selection: &Selection) -> Stream {
     let target = &selection.target;
     let mut stream = Stream {
@@ -374,23 +375,32 @@ fn delivered(file: &File, selection: &Selection) -> Stream {
                 height,
             },
         });
-        // `ffargs::build` maps audio only when the target names a track.
-        stream.audio = (target.audio > 0).then(|| AudioOut {
-            name: "aac".into(),
-            codec: "mp4a.40.2".into(),
-            channels: 2,
-        });
+        // Without a spec for the audio, `ffargs::build` mixes it to stereo.
+        let source_bps = file
+            .info
+            .tracks
+            .iter()
+            .find(|t| t.track_type == TRACK_AUDIO && t.number == target.audio)
+            .map_or(0, |t| t.bitrate_bps);
+        let audio_bps = match &target.audio_transcode {
+            Some(audio) if audio.codec == "copy" => source_bps,
+            Some(_) => unreachable!("selection converts the audio in the video's segments"),
+            None => {
+                // `ffargs::build` maps audio only when the target names a track.
+                stream.audio = (target.audio > 0).then(|| AudioOut {
+                    name: "aac".into(),
+                    codec: "mp4a.40.2".into(),
+                    channels: 2,
+                });
+                TRANSCODE_AUDIO_BPS
+            }
+        };
         let video_bps = if spec.max_bitrate_bps == 0 {
             default_bitrate(height)
         } else {
             spec.max_bitrate_bps
         };
-        stream.bitrate = video_bps
-            + if stream.audio.is_some() {
-                TRANSCODE_AUDIO_BPS
-            } else {
-                0
-            };
+        stream.bitrate = video_bps + if stream.audio.is_some() { audio_bps } else { 0 };
         return stream;
     }
     if let Some(audio) = &target.audio_transcode {

@@ -18,6 +18,10 @@ pub struct Job {
     /// Where the presentation starts in the source, in ms: the first video
     /// frame. Input seeking begins here, so output time 0 is that frame.
     pub source_start_ms: u64,
+    /// Where the first video frame is presented in the output, in ms: where
+    /// the remux presents it, for an fMP4 output, so that renditions of both
+    /// kinds play together.
+    pub served_start_ms: u64,
     /// The source's edit list cuts a track. ffmpeg then skips the edit's
     /// media_time of audio after every seek (the AAC decoder applies the
     /// demuxer's start skip to the first packet it reads), so the decoder is
@@ -49,6 +53,14 @@ pub struct Job {
 /// video segment) wrote an init without it, and every other run of the stream
 /// then failed with "init differs from the pinned one".
 const FMP4_SEGMENT_OPTIONS: &str = "movflags=+frag_discont+negative_cts_offsets:use_editlist=0";
+
+/// The AAC encoder's first packet holds no sound and comes one frame before
+/// the start. Where that is before zero, the muxer moves the whole run later to
+/// fit it in, off the clock of the stream's other runs and renditions. So that
+/// packet is dropped from an fMP4 output that starts within a frame of zero.
+const DROP_BEFORE_START: [&str; 2] = ["-bsf:a", "noise=drop=lt(pts\\,0)"];
+/// One AAC frame at the lowest rate a film has, in ms.
+const AAC_FRAME_MS: u64 = 64;
 
 fn add(argv: &mut Vec<String>, args: &[&str]) {
     argv.extend(args.iter().map(|s| (*s).to_owned()));
@@ -159,12 +171,15 @@ pub fn build(j: &Job) -> Vec<String> {
     );
     if j.audio_pos >= 0 {
         add(&mut argv, &["-c:a", "aac", "-ac", "2", "-b:a", "160k"]);
+        if j.fmp4 && start_ms + j.served_start_ms < AAC_FRAME_MS {
+            add(&mut argv, &DROP_BEFORE_START);
+        }
     }
     add(
         &mut argv,
         &[
             "-output_ts_offset",
-            &secs(start_ms.wrapping_add(spec::BASE_OFFSET_MS as u64)),
+            &secs(start_ms + spec::base_offset_ms(j.fmp4) + j.served_start_ms),
             "-muxdelay",
             "0",
             "-muxpreload",
@@ -239,6 +254,10 @@ pub struct AudioJob {
     /// Where the presentation starts in the source, in ms: the first video
     /// frame. Input seeking begins here, so output time 0 is that frame.
     pub source_start_ms: u64,
+    /// Where the first video frame is presented in the output, in ms: where
+    /// the remux presents it, for an fMP4 output, so that renditions of both
+    /// kinds play together.
+    pub served_start_ms: u64,
     /// The source's edit list cuts a track. ffmpeg then skips the edit's
     /// media_time of audio after every seek (the AAC decoder applies the
     /// demuxer's start skip to the first packet it reads), so the decoder is
@@ -305,8 +324,13 @@ pub fn build_audio(j: &AudioJob) -> Vec<String> {
         j.spec.channels.to_string(),
         "-b:a".into(),
         j.spec.bitrate_bps.to_string(),
+    ]);
+    if j.spec.codec == "aac" && start_ms + j.served_start_ms < AAC_FRAME_MS {
+        argv.extend(DROP_BEFORE_START.map(str::to_owned));
+    }
+    argv.extend([
         "-output_ts_offset".into(),
-        secs(start_ms),
+        secs(start_ms + j.served_start_ms),
         "-f".into(),
         "hls".into(),
         "-hls_time".into(),
@@ -368,7 +392,7 @@ mod tests {
     fn build_audio_golden() {
         let mut j = job();
         let tail = "-f hls -hls_time 6.000 -hls_list_size 0 -hls_playlist_type event -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0 -method PUT -http_persistent 1";
-        assert_eq!(build_audio(&j).join(" "), format!("ffmpeg -hide_banner -nostdin -loglevel error -y -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:1 -vn -sn -dn -af aresample=async=1:first_pts=0 -c:a aac -ac 6 -b:a 384000 -output_ts_offset 0.000 {tail} -start_number 0 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8"));
+        assert_eq!(build_audio(&j).join(" "), format!("ffmpeg -hide_banner -nostdin -loglevel error -y -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:1 -vn -sn -dn -af aresample=async=1:first_pts=0 -c:a aac -ac 6 -b:a 384000 -bsf:a noise=drop=lt(pts\\,0) -output_ts_offset 0.000 {tail} -start_number 0 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8"));
         j.start_segment = 3;
         j.audio_pos = 2;
         j.threads = 2;
@@ -388,6 +412,9 @@ mod tests {
         let a = build_audio(&j).join(" ");
         assert!(a.contains("-ss 17.080 -reconnect"), "{a}");
         assert!(a.contains("-output_ts_offset 12.000"), "{a}");
+        j.served_start_ms = 83;
+        let a = build_audio(&j).join(" ");
+        assert!(a.contains("-output_ts_offset 12.083"), "{a}");
     }
 }
 
@@ -417,10 +444,15 @@ mod video_tests {
     #[test]
     fn software_golden_and_fmp4() {
         let mut j = job();
-        let head = "ffmpeg -hide_banner -nostdin -loglevel error -y -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:0 -vf format=yuv420p -map 0:1 -c:v libx264 -preset veryfast -profile:v high -level:v 4.1 -crf 21 -maxrate 4000000 -bufsize 8000000 -sc_threshold 0 -bf 0 -force_key_frames expr:gte(t,n_forced*4.000) -c:a aac -ac 2 -b:a 160k -output_ts_offset 10.000 -muxdelay 0 -muxpreload 0 -f hls -hls_time 4.000 -hls_list_size 0 -hls_playlist_type event";
-        assert_eq!(build(&j).join(" "), format!("{head} -hls_segment_type mpegts -method PUT -http_persistent 1 -start_number 0 -hls_segment_filename <OUT>/seg-%d.ts <OUT>/ffmpeg.m3u8"));
+        let head = |offset| {
+            format!("ffmpeg -hide_banner -nostdin -loglevel error -y -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:0 -vf format=yuv420p -map 0:1 -c:v libx264 -preset veryfast -profile:v high -level:v 4.1 -crf 21 -maxrate 4000000 -bufsize 8000000 -sc_threshold 0 -bf 0 -force_key_frames expr:gte(t,n_forced*4.000) -c:a aac -ac 2 -b:a 160k -output_ts_offset {offset} -muxdelay 0 -muxpreload 0 -f hls -hls_time 4.000 -hls_list_size 0 -hls_playlist_type event")
+        };
+        assert_eq!(build(&j).join(" "), format!("{} -hls_segment_type mpegts -method PUT -http_persistent 1 -start_number 0 -hls_segment_filename <OUT>/seg-%d.ts <OUT>/ffmpeg.m3u8", head("10.000")));
+        // An fMP4 stream is on the remux's clock: its first frame is where the
+        // remux presents it.
         j.fmp4 = true;
-        assert_eq!(build(&j).join(" "), format!("{head} -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0 -method PUT -http_persistent 1 -start_number 0 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8"));
+        j.served_start_ms = 83;
+        assert_eq!(build(&j).join(" "), format!("{} -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0 -method PUT -http_persistent 1 -start_number 0 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8", head("0.083")));
     }
     #[test]
     fn backend_golden_matrix() {
@@ -536,7 +568,7 @@ mod video_more_tests {
     #[test]
     fn software_restart_geometry_and_burn_goldens() {
         let a = "-c:a aac -ac 2 -b:a 160k ";
-        for fmp4 in [false, true] {
+        for (fmp4, at_0, at_4) in [(false, "10.000", "14.000"), (true, "0.000", "4.000")] {
             let mut j = job();
             j.fmp4 = fmp4;
             j.start_segment = 1;
@@ -554,7 +586,7 @@ mod video_more_tests {
                     "6000000",
                     "4.000",
                     a,
-                    "14.000",
+                    at_4,
                     "1",
                     fmp4
                 )
@@ -564,7 +596,7 @@ mod video_more_tests {
             j.spec.max_bitrate_bps = 0;
             j.audio_pos = -1;
             j.burn_pos = 3;
-            assert_eq!(build(&j).join(" "), expected("", "-filter_complex [0:0][0:3]overlay=eof_action=pass[ov];[ov]scale=w=-2:h=720:flags=bicubic,format=yuv420p[v] -map [v]", "veryfast", "4.1", "4000000", "8000000", "4.000", "", "10.000", "0", fmp4));
+            assert_eq!(build(&j).join(" "), expected("", "-filter_complex [0:0][0:3]overlay=eof_action=pass[ov];[ov]scale=w=-2:h=720:flags=bicubic,format=yuv420p[v] -map [v]", "veryfast", "4.1", "4000000", "8000000", "4.000", "", at_0, "0", fmp4));
             j.src_width = 3840;
             j.src_height = 2160;
             j.spec.max_height = 0;
@@ -573,7 +605,7 @@ mod video_more_tests {
             j.burn_pos = 2;
             j.audio_pos = 1;
             j.preset = "medium".into();
-            assert_eq!(build(&j).join(" "), expected("-ss 4.000 ", "-filter_complex [0:0][0:2]overlay=eof_action=pass[ov];[ov]format=yuv420p[v] -map [v] -map 0:1", "medium", "5.1", "20000000", "40000000", "2.000", a, "14.000", "2", fmp4));
+            assert_eq!(build(&j).join(" "), expected("-ss 4.000 ", "-filter_complex [0:0][0:2]overlay=eof_action=pass[ov];[ov]format=yuv420p[v] -map [v] -map 0:1", "medium", "5.1", "20000000", "40000000", "2.000", a, at_4, "2", fmp4));
         }
         let mut j = job();
         j.video_pos = 2;

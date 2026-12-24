@@ -211,12 +211,7 @@ pub fn can_serve_with(
         validate_track_number(info, typ, n)?;
     }
     if target.transcode.is_some() {
-        if target.audio_transcode.is_some() {
-            return Err(Error::new(
-                "vod: a target cannot set both Transcode and AudioTranscode",
-            ));
-        }
-        return can_serve_transcode(info, target, transcode_on, tone_map);
+        return can_serve_transcode(info, target, transcode_on, tone_map, ff);
     }
     if target.audio_transcode.is_some() {
         return can_serve_audio_transcode(info, target, transcode_on, ff);
@@ -281,8 +276,12 @@ fn can_serve_transcode(
     target: &Target,
     transcode_on: bool,
     tone_map: ToneMapping,
+    ff: Option<&ffargs::Info>,
 ) -> Result<Verdict> {
     check_transcode_target(target)?;
+    if target.audio_transcode.is_some() {
+        check_audio_transcode_target(target)?;
+    }
     let spec = target.transcode.as_ref().unwrap();
     let burn = spec.burn_subtitle;
     let mut burn_idx: i64 = -1;
@@ -331,7 +330,18 @@ fn can_serve_transcode(
             let (s, r) = transcode_video_verdict(track, tone_map);
             (served, burn_in, in_scope, reason, mode) = (s, false, true, r, MODE_TRANSCODE);
         } else if i as i64 == audio_idx {
-            (served, burn_in, in_scope, reason, mode) = (true, false, true, "", MODE_TRANSCODE);
+            let (s, r, m) = match &target.audio_transcode {
+                None => (true, "", MODE_TRANSCODE),
+                Some(audio) if audio.codec == spec::AUDIO_COPY => {
+                    let (s, r) = track_verdict(track, &target.protocol, &target.packager, true);
+                    (s, r, MODE_REMUX)
+                }
+                Some(audio) => {
+                    let (s, r) = audio_convert_verdict(track, &audio.codec, ff);
+                    (s, r, MODE_TRANSCODE)
+                }
+            };
+            (served, burn_in, in_scope, reason, mode) = (s, false, true, r, m);
         } else if track.track_type == TRACK_VIDEO || track.track_type == TRACK_AUDIO {
             (served, burn_in, in_scope, reason, mode) =
                 (false, false, false, REASON_NOT_SELECTED, "");
@@ -401,15 +411,8 @@ fn can_serve_audio_transcode(
             mode = MODE_TRANSCODE;
             if !transcode_on {
                 (served, reason) = (false, REASON_TRANSCODE_UNAVAILABLE);
-            } else if !audio_convert_inputs().contains(&track.codec_name.as_str()) {
-                (served, reason) = (false, REASON_CODEC_UNSUPPORTED_FOR_TARGET);
-            } else if ff.is_some_and(|ff| {
-                !(ff.can_decode_audio(&track.codec_name)
-                    && ff.can_encode_audio(&audio_transcode.codec))
-            }) {
-                (served, reason) = (false, REASON_TRANSCODE_UNAVAILABLE);
             } else {
-                (served, reason) = (true, "");
+                (served, reason) = audio_convert_verdict(track, &audio_transcode.codec, ff);
             }
         } else if track.track_type == TRACK_AUDIO {
             (served, reason, mode) = (false, REASON_NOT_SELECTED, "");
@@ -442,14 +445,26 @@ fn can_serve_audio_transcode(
     Ok(verdict)
 }
 
+/// Whether this build converts `track` to `codec`.
+fn audio_convert_verdict(
+    track: &Track,
+    codec: &str,
+    ff: Option<&ffargs::Info>,
+) -> (bool, &'static str) {
+    if !audio_convert_inputs().contains(&track.codec_name.as_str()) {
+        return (false, REASON_CODEC_UNSUPPORTED_FOR_TARGET);
+    }
+    let able =
+        |ff: &ffargs::Info| ff.can_decode_audio(&track.codec_name) && ff.can_encode_audio(codec);
+    if ff.is_some_and(|ff| !able(ff)) {
+        return (false, REASON_TRANSCODE_UNAVAILABLE);
+    }
+    (true, "")
+}
+
 /// checkAudioTranscodeTarget holds the input rules that need no MediaInfo, so
 /// Location and CanServe refuse the same Targets.
 pub fn check_audio_transcode_target(target: &Target) -> Result<()> {
-    if target.transcode.is_some() {
-        return Err(Error::new(
-            "vod: a target cannot set both Transcode and AudioTranscode",
-        ));
-    }
     if target.protocol != PROTOCOL_HLS || target.packager != PACKAGER_FMP4 {
         return Err(Error::wrap(
             format!(
@@ -467,13 +482,13 @@ pub fn check_audio_transcode_target(target: &Target) -> Result<()> {
             "vod: audio transcode target needs Video and Audio track numbers",
         ));
     }
-    if let Err(error) = target
-        .audio_transcode
-        .as_ref()
-        .unwrap()
-        .to_spec()
-        .validate()
-    {
+    let audio = target.audio_transcode.as_ref().unwrap().to_spec();
+    if audio.is_copy() && target.transcode.is_none() {
+        return Err(Error::new(
+            "vod: an audio copy goes beside a video transcode; without one it is a remux",
+        ));
+    }
+    if let Err(error) = audio.validate() {
         return Err(Error::wrap(
             format!("vod: audio transcode target: {error}"),
             &error,

@@ -339,7 +339,7 @@ pub fn check_packets(csv: &str, k: usize, seg_ms: u64) -> Result<()> {
     if !seen {
         return Err(Error::new(format!("segment {} has no video packets", k)));
     }
-    let want = spec::BASE_OFFSET_MS as f64 / 1000.0 + k as f64 * seg_ms as f64 / 1000.0;
+    let want = spec::base_offset_ms(false) as f64 / 1000.0 + k as f64 * seg_ms as f64 / 1000.0;
     if !first_key {
         return Err(Error::new(format!(
             "segment {} does not start with a keyframe",

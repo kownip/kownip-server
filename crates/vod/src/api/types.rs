@@ -264,6 +264,9 @@ pub struct Target {
     pub all_subtitles: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcode: Option<TranscodeSpec>,
+    /// With `transcode` too, the audio is a rendition of its own beside the
+    /// converted video; without it, `transcode` mixes the audio to stereo AAC
+    /// in the same segments.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_transcode: Option<AudioTranscodeSpec>,
 }
@@ -276,13 +279,23 @@ impl Target {
             ..Default::default()
         }
     }
+
+    /// Whether the target re-encodes the selected audio: a converted video
+    /// takes it along unless `audio_transcode` asks for a copy.
+    pub fn converts_audio(&self) -> bool {
+        match &self.audio_transcode {
+            Some(audio) => !audio.to_spec().is_copy(),
+            None => self.transcode.is_some(),
+        }
+    }
 }
 
 /// AudioTranscodeSpec asks for one audio track converted to another codec.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioTranscodeSpec {
-    /// "aac" or "eac3".
+    /// "aac" or "eac3"; or "copy", beside `Target::transcode`: the source track
+    /// as it is, with 0 channels and 0 bitrate.
     pub codec: String,
     /// 1 to 6 minor units; 6 keeps 5.1.
     pub channels: i64,

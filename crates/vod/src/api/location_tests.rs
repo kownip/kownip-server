@@ -561,6 +561,18 @@ fn location_all_subtitles() {
             "hlsfmp4/9f3a/master-v1-a2-t-dt3-qaac2r128.m3u8",
         ),
         (
+            "video transcode with the audio copied beside it",
+            Target {
+                transcode: Some(h720.clone()),
+                audio_transcode: Some(AudioTranscodeSpec {
+                    codec: "copy".into(),
+                    ..Default::default()
+                }),
+                ..all(3, hls_fmp4())
+            },
+            "hlsfmp4/9f3a/master-v1-a2-t-dt3-qh720r3000-qak.m3u8",
+        ),
+        (
             "default audio, no explicit token: every track is listed already",
             Target {
                 video: 0,
