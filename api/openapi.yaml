@@ -7586,6 +7586,42 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/libraries/{id}/genres:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listLibraryGenres
+      summary: List the genres of a library
+      description: |
+        Every genre that a title of the library has, by name, with how many
+        titles have it. A title with three genres counts in all three. Pass a
+        name as `genre` and the library as `library_id` to `listAllTitles` to
+        list those titles: with the same `requested`, the list holds `count`
+        titles. A library that the user may not see answers 404.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FilterRequested"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "200":
+          description: The genres. Empty when no title has one.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/GenreCount" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/libraries/{id}/collections:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -16801,6 +16837,15 @@ components:
         sort:
           type: string
           enum: [added_desc, release_desc, rating_desc, title]
+    GenreCount:
+      type: object
+      required: [name, count]
+      properties:
+        name: { type: string }
+        count:
+          type: integer
+          minimum: 1
+          description: The titles of the library that have the genre.
     TitlePage:
       type: object
       required: [items, has_more, next_cursor]

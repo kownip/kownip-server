@@ -4714,6 +4714,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{id}/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the genres of a library
+         * @description Every genre that a title of the library has, by name, with how many
+         *     titles have it. A title with three genres counts in all three. Pass a
+         *     name as `genre` and the library as `library_id` to `listAllTitles` to
+         *     list those titles: with the same `requested`, the list holds `count`
+         *     titles. A library that the user may not see answers 404.
+         */
+        get: operations["listLibraryGenres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{id}/collections": {
         parameters: {
             query?: never;
@@ -11275,6 +11301,11 @@ export interface components {
             title: string;
             /** @enum {string} */
             sort: "added_desc" | "release_desc" | "rating_desc" | "title";
+        };
+        GenreCount: {
+            name: string;
+            /** @description The titles of the library that have the genre. */
+            count: number;
         };
         TitlePage: {
             items: components["schemas"]["Title"][];
@@ -23503,6 +23534,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listLibraryGenres: {
+        parameters: {
+            query?: {
+                /** @description Also list monitored titles that have no video file yet, such as a request that is still downloading; their `available` is false. A library page sets it; Home rows leave it off. */
+                requested?: components["parameters"]["FilterRequested"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The genres. Empty when no title has one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["GenreCount"][];
+                    };
+                };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];

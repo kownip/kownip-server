@@ -299,6 +299,11 @@ async fn exhaustive_library_access_upheld_across_all_surfaces() {
         ),
         (
             Method::GET,
+            format!("/api/v1/libraries/{}/genres", f.movie_lib),
+            None,
+        ),
+        (
+            Method::GET,
             format!("/api/v1/collections/{collection_id}"),
             None,
         ),
@@ -442,6 +447,11 @@ async fn exhaustive_library_access_upheld_across_all_surfaces() {
         (
             Method::GET,
             format!("/api/v1/libraries/{}/collections", f.show_lib),
+            None,
+        ),
+        (
+            Method::GET,
+            format!("/api/v1/libraries/{}/genres", f.show_lib),
             None,
         ),
         (

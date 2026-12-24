@@ -1850,3 +1850,75 @@ async fn looked_up_waits_for_the_first_lookup() {
     let bad = env.get("/api/v1/rows/just_added?looked_up=yes").await;
     assert_eq!(bad.status, 400, "{}", bad.text());
 }
+
+/// Each count is the total of the list that the genre filters, with and
+/// without requested titles, and a library the user may not see is not found.
+#[tokio::test]
+async fn library_genres_count_what_the_genre_filter_lists() {
+    let access = FixedAccess::default();
+    let env = env_with(Some(Arc::new(access.clone()))).await;
+    let films = films(&env.store).await;
+    let other = library_named(&env.store, "Other films", KIND_MOVIES).await;
+    let empty = shows(&env.store).await;
+    access.0.lock().expect("access lock").insert(
+        "harness".to_string(),
+        vec![films.id.clone(), other.id.clone(), empty.id.clone()],
+    );
+    for (library, title, genres, file) in [
+        (&films, "One", &["Drama", "Sci-Fi & Fantasy"][..], true),
+        (&films, "Two", &["Drama", "Drama"][..], true),
+        (&films, "None", &[][..], true),
+        (&films, "Gone", &["Horror"][..], false),
+        (&films, "Coming", &["Drama", "Comedy"][..], false),
+        (&other, "Elsewhere", &["Western"][..], true),
+    ] {
+        let movie = super::movie(&env.store, library, title, 0).await;
+        set_movie_fields(&env.db, &movie.id, "", None, genres, true).await;
+        if file {
+            super::file(&env.store, library, &movie, &format!("{title}.mkv")).await;
+        }
+        if title == "Coming" {
+            env.db
+                .query("UPDATE movies SET monitored = TRUE WHERE id = ?")
+                .bind(movie.id)
+                .execute(env.db.db())
+                .await
+                .expect("monitored");
+        }
+    }
+
+    let path = format!("/api/v1/libraries/{}/genres", films.id);
+    for (query, want) in [
+        ("", vec![("Drama", 2), ("Sci-Fi & Fantasy", 1)]),
+        (
+            "requested=true",
+            vec![("Comedy", 1), ("Drama", 3), ("Sci-Fi & Fantasy", 1)],
+        ),
+    ] {
+        let reply = env.get(&format!("{path}?{query}")).await;
+        assert_eq!(reply.status, 200, "{}", reply.text());
+        let items: Vec<_> = want
+            .iter()
+            .map(|(name, count)| serde_json::json!({"name": name, "count": count}))
+            .collect();
+        assert_eq!(reply.json(), serde_json::json!({"items": items}), "{query}");
+        for (name, count) in want {
+            let genre =
+                percent_encoding::utf8_percent_encode(name, percent_encoding::NON_ALPHANUMERIC);
+            let list = format!(
+                "/api/v1/titles?library_id={}&genre={genre}&{query}",
+                films.id
+            );
+            let listed = env.get(&list).await;
+            assert_eq!(listed.titles().len(), count, "{name} {query}");
+        }
+    }
+
+    let reply = env
+        .get(&format!("/api/v1/libraries/{}/genres", empty.id))
+        .await;
+    assert_eq!(reply.json(), serde_json::json!({"items": []}));
+    assert_eq!(env.get_as("stranger", &path).await.status, 404);
+    let unknown = env.get("/api/v1/libraries/nope/genres").await;
+    assert_eq!(unknown.status, 404);
+}

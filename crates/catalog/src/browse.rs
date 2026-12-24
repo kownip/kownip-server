@@ -69,6 +69,11 @@ impl Handler {
                 Level::User,
                 list_titles,
             )
+            .add(
+                "GET /api/v1/libraries/{id}/genres",
+                Level::User,
+                list_library_genres,
+            )
             .add("GET /api/v1/movies/{id}", Level::User, get_movie)
             .add("GET /api/v1/series/{id}", Level::User, get_series)
             .add(
@@ -536,6 +541,29 @@ async fn list_titles(
     };
     h.title_response(&mut db, &user, &set, request.uri(), request.headers(), page)
         .await
+}
+
+/// GET `/api/v1/libraries/{id}/genres`.
+async fn list_library_genres(
+    State(h): State<Arc<Handler>>,
+    CurrentUser(user): CurrentUser,
+    Path(library_id): Path<String>,
+    request: Request,
+) -> R<Response> {
+    let query = Query::parse(request.uri().query().unwrap_or(""))?;
+    let genres = h
+        .reads
+        .library_genres(Some(&user), &library_id, parse_requested(&query)?)
+        .await
+        .map_err(read_failure)?;
+    let items = genres
+        .into_iter()
+        .map(|(name, count)| GenreCountJson { name, count })
+        .collect();
+    Ok(api::write_json(
+        StatusCode::OK,
+        &GenreListResponse { items },
+    ))
 }
 
 /// GET `/api/v1/movies/{id}`.
@@ -1144,6 +1172,18 @@ struct RowJson {
     id: &'static str,
     title: &'static str,
     sort: &'static str,
+}
+
+/// One genre of a library, as the API answers it.
+#[derive(Serialize)]
+struct GenreCountJson {
+    name: String,
+    count: i64,
+}
+
+#[derive(Serialize)]
+struct GenreListResponse {
+    items: Vec<GenreCountJson>,
 }
 
 #[derive(Serialize)]
@@ -1918,6 +1958,20 @@ fn parse_looked_up(query: &Query) -> R<bool> {
     }
 }
 
+/// `requested`: whether to list monitored titles that have no file yet too.
+fn parse_requested(query: &Query) -> R<bool> {
+    match query.get("requested").unwrap_or("") {
+        "" | "false" => Ok(false),
+        "true" => Ok(true),
+        _ => Err(
+            api::Invalid::new("requested", api::Expected::OneOf, api::Got::Unknown)
+                .allowed(["true", "false"])
+                .error(api::codes::INVALID_QUERY, "requested must be true or false")
+                .into(),
+        ),
+    }
+}
+
 fn parse_title_filter(raw: &str) -> R<TitleFilter> {
     let query = Query::parse(raw)?;
     let mut filter = TitleFilter::default();
@@ -1958,18 +2012,7 @@ fn parse_title_filter(raw: &str) -> R<TitleFilter> {
         }
     }
     filter.library_ids = libraries;
-    match query.get("requested").unwrap_or("") {
-        "" | "false" => {}
-        "true" => filter.include_wanted = true,
-        _ => {
-            return Err(
-                api::Invalid::new("requested", api::Expected::OneOf, api::Got::Unknown)
-                    .allowed(["true", "false"])
-                    .error(api::codes::INVALID_QUERY, "requested must be true or false")
-                    .into(),
-            );
-        }
-    }
+    filter.include_wanted = parse_requested(&query)?;
     filter.looked_up = parse_looked_up(&query)?;
     if let Some(raw_year) = query.get("year") {
         if !raw_year.is_empty() {

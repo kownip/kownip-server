@@ -1,6 +1,9 @@
 //! Title lists across libraries: one sort, a flat AND of filters and a page of
 //! movies and series the caller may see. Port of `internal/catalog/titles_list.go`.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::store::parse_list;
 use super::tables::TitleTable;
 use super::*;
 use moss_platform::db::{self, DbRef};
@@ -102,6 +105,38 @@ impl Store {
             total += row.get::<i64>("total")?;
         }
         Ok(total)
+    }
+
+    /// How many titles of `q` have each genre, by genre name: the same scope,
+    /// filters and search as [`Self::count_titles`], so a count equals the
+    /// total of the list that the genre filters.
+    pub(crate) async fn count_genres_on(
+        &self,
+        db: &mut DbRef<'_>,
+        q: &TitleQuery,
+    ) -> Result<BTreeMap<String, i64>> {
+        check_search(q)?;
+        let mut counts = BTreeMap::new();
+        for branch in title_branches(q) {
+            let (table, filter, args) = self.title_branch_where(q, &branch)?;
+            // Many titles share one list of genres: each list is read once.
+            let query = format!(
+                "SELECT genres, COUNT(*) AS total FROM {} WHERE {filter} GROUP BY genres",
+                table.as_sql()
+            );
+            let mut builder = db.query(&query);
+            for arg in args {
+                builder = builder.bind(arg);
+            }
+            for row in builder.fetch_all_on(db).await? {
+                let total = row.get::<i64>("total")?;
+                let genres: BTreeSet<String> = parse_list(&row, "genres")?.into_iter().collect();
+                for genre in genres {
+                    *counts.entry(genre).or_default() += total;
+                }
+            }
+        }
+        Ok(counts)
     }
 
     /// Runs one branch query on one held connection.
