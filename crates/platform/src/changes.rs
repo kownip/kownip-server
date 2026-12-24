@@ -54,6 +54,10 @@ pub enum Kind {
     /// A series was added to or removed from the signed-in user's calendar;
     /// the id is the series. Only that user hears of it.
     Calendar,
+    /// What the signed-in user watched of a movie or an episode changed; the
+    /// id is the item. Only that user hears of it, so their other devices
+    /// refetch. A position that only moves on during a play is not announced.
+    Progress,
     /// The titles of a library changed: added, removed, or their metadata or
     /// artwork changed. The id is the library. Announced with every move of
     /// the library's stamp (`libraries.updated_at`).
@@ -83,6 +87,7 @@ impl Kind {
             Kind::Scanned => "scanned",
             Kind::Preference => "preference",
             Kind::Calendar => "calendar",
+            Kind::Progress => "progress",
             Kind::Library => "library",
             Kind::WatchParty => "watch_party",
             Kind::Asked => "asked",
@@ -174,6 +179,15 @@ impl Change {
         Change {
             kind: Kind::Calendar,
             id: series_id.into(),
+            audience: Audience::User(user_id.into()),
+        }
+    }
+
+    /// What `user_id` watched of movie or episode `item_id`; that user only.
+    pub fn progress(user_id: impl Into<String>, item_id: impl Into<String>) -> Change {
+        Change {
+            kind: Kind::Progress,
+            id: item_id.into(),
             audience: Audience::User(user_id.into()),
         }
     }

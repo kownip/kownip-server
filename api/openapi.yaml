@@ -8565,6 +8565,16 @@ paths:
           added a series to the calendar or removed one, from any device. The
           id is the series. Refetch `listCalendar`, `listCalendarSeries` and
           `listCalendarSuggestions`.
+        - `progress` (the signed-in user only, not administrators): what the
+          user watched of a movie or an episode changed, on any device. The id
+          is the movie or the episode, also when a play belongs to a series.
+          It comes when the item gets its first progress, when a play makes
+          its first save, when a play ends (the player stopped it, or no
+          request came for some minutes), when the watched mark changes and
+          when the progress is cleared. The saves in between, while the
+          position only moves on, send no event. Refetch
+          `listContinueWatching`, `getProgress` and `getSeriesProgress`, and
+          what shows a watched mark.
         - `library` (every user who may see that library, and
           administrators): titles were added to or removed from the library,
           or their metadata or artwork changed. The id is the library. Refetch
@@ -13914,8 +13924,8 @@ components:
             t: { type: string, enum: [change] }
             kind:
               type: string
-              enum: [job, grab, request, preference, calendar, library, asked, watch_party]
-              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed."
+              enum: [job, grab, request, preference, calendar, progress, library, asked, watch_party]
+              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference`, `calendar` and `progress` (the ids are movies and episodes) reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed."
             ids:
               type: array
               minItems: 1

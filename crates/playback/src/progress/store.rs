@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::{Entry, Error, Result, SaveOrder, KIND_EPISODE, KIND_MOVIE};
+use crate::sessions::{Play, Registry};
+use moss_platform::changes::Change;
 use moss_platform::db::{Db, DbRef, Row};
 use moss_platform::timestamp::Timestamp;
 
@@ -72,9 +74,32 @@ pub struct EpisodeCounts {
     pub seasons: i64,
 }
 
-/// Reads and writes the `watch_progress` table.
+/// The stored progress that a save replaces.
+#[derive(Debug, Clone, Copy)]
+struct Replaced {
+    watched: bool,
+    updated_at: Timestamp,
+}
+
+/// Whether a save changes what the user's other devices show of the item. A
+/// player saves every few seconds, and a position that only moves on is not
+/// news. News is the item's first progress, a change of `watched`, the first
+/// save of a play (the item moves to the top of Continue watching) and a save
+/// that comes after the play stopped (the place it ended at: a player sends
+/// its last save and its stop at the same time, in no set order).
+fn is_news(replaced: Option<Replaced>, watched: bool, play: Option<Play>) -> bool {
+    let Some(replaced) = replaced else {
+        return true;
+    };
+    replaced.watched != watched
+        || play.is_some_and(|play| play.stopped || replaced.updated_at < play.started_at)
+}
+
+/// Reads and writes the `watch_progress` table. It announces what the user's
+/// other devices must read again ([`Change::progress`]).
 pub struct Store {
     conn: Db,
+    sessions: Option<Arc<Registry>>,
     now: Arc<dyn Fn() -> Timestamp + Send + Sync>,
 }
 
@@ -83,8 +108,21 @@ impl Store {
     pub fn new(database: Db, now: Option<Arc<dyn Fn() -> Timestamp + Send + Sync>>) -> Store {
         Store {
             conn: database,
+            sessions: None,
             now: now.unwrap_or_else(|| Arc::new(Timestamp::now)),
         }
+    }
+
+    /// Reads from `sessions` which save is the first of a play and which comes
+    /// after its stop.
+    pub fn with_sessions(mut self, sessions: Arc<Registry>) -> Store {
+        self.sessions = Some(sessions);
+        self
+    }
+
+    /// Announces that a play of `item` by `user` ended without a stop.
+    pub(crate) fn play_ended(&self, user: &str, item: &str) {
+        self.conn.announce(vec![Change::progress(user, item)]);
     }
 
     /// Overrides the clock, so a test can make `updated_at` deterministic.
@@ -110,6 +148,27 @@ impl Store {
     pub async fn save(&self, entry: Entry, order: Option<&SaveOrder>) -> Result<()> {
         let updated_at = (self.now)();
         let mut tx = self.conn.begin().await?;
+        // Two devices can save at once: each compares with what it replaces.
+        // SQLite holds the write lock from the start of the transaction.
+        let lock = if tx.is_postgres() { " FOR UPDATE" } else { "" };
+        let replaced = tx
+            .fetch_optional(
+                tx.query(&format!(
+                    "SELECT watched, updated_at FROM watch_progress
+		WHERE user_id = ? AND owner_kind = ? AND owner_id = ?{lock}"
+                ))
+                .bind(entry.user_id.clone())
+                .bind(entry.owner_kind.clone())
+                .bind(entry.owner_id.clone()),
+            )
+            .await?
+            .map(|row| -> Result<Replaced> {
+                Ok(Replaced {
+                    watched: row.get("watched")?,
+                    updated_at: Timestamp(row.get("updated_at")?),
+                })
+            })
+            .transpose()?;
         let saved = tx
             .execute(
                 tx.query(
@@ -132,7 +191,7 @@ impl Store {
                 )
                 .bind(entry.user_id.clone())
                 .bind(entry.owner_kind)
-                .bind(entry.owner_id)
+                .bind(entry.owner_id.clone())
                 .bind(null_string(entry.video_file_id))
                 .bind(entry.position_ms)
                 .bind(entry.duration_ms)
@@ -147,6 +206,17 @@ impl Store {
         }
         bump_revision(&mut tx, &entry.user_id).await?;
         tx.commit().await?;
+        // Read after the commit. A stop before this read makes the save news,
+        // and a stop after it is announced after the commit, so a device that
+        // reads again always finds the place the play ended at.
+        let play = self
+            .sessions
+            .as_ref()
+            .and_then(|sessions| sessions.play(&entry.user_id, &entry.owner_id));
+        if is_news(replaced, entry.watched, play) {
+            self.conn
+                .announce(vec![Change::progress(entry.user_id, entry.owner_id)]);
+        }
         Ok(())
     }
 
@@ -235,6 +305,7 @@ impl Store {
             .await?;
         if n > 0 {
             bump_revision(&mut tx, user).await?;
+            tx.announce(Change::progress(user, id));
         }
         tx.commit().await?;
         Ok(())

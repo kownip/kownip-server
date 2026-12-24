@@ -473,7 +473,10 @@ impl App {
         } else {
             cfg.session_drop
         };
-        let session_reg = Arc::new(sessions::Registry::new(session_idle, session_drop));
+        let session_reg = Arc::new(
+            sessions::Registry::new(session_idle, session_drop)
+                .with_changes(database.changes().clone()),
+        );
 
         // 12. the metrics history and its sampler.
         let history = Arc::new(Ring::new());
@@ -858,7 +861,9 @@ impl App {
             cfg.resume_max_percent
         };
         let thresholds = progress::Thresholds::new(cfg.resume_min_percent, resume_max);
-        let progress_store = Arc::new(progress::Store::new(database.clone(), None));
+        let progress_store = Arc::new(
+            progress::Store::new(database.clone(), None).with_sessions(Arc::clone(&session_reg)),
+        );
         // The playback history: the rows a crash left open close first, then
         // the recorder follows the session registry.
         let playback_history = Arc::new(

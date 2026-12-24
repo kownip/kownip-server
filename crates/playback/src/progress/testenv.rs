@@ -228,6 +228,11 @@ impl Env {
         *now = Timestamp(now.0 + millis);
     }
 
+    /// The fixture's time now.
+    pub fn time(&self) -> Timestamp {
+        *self.now.lock().expect("clock")
+    }
+
     pub async fn upsert(&self, entry: Entry) {
         self.store.upsert(entry).await.expect("upsert");
         self.advance(1000);

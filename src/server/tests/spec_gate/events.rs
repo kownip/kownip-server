@@ -46,9 +46,22 @@ pub(super) async fn run() -> Report {
     let calendar = frame(&mut viewer, "change").await;
     g.check_schema("a change frame", "EventFrame", &calendar);
     assert_eq!(calendar["kind"], "calendar");
+    g.env
+        .app
+        .db
+        .announce(vec![Change::progress(&viewer_id, "e1")]);
+    let progress = frame(&mut viewer, "change").await;
+    g.check_schema("a change frame", "EventFrame", &progress);
+    assert_eq!(progress["kind"], "progress");
+    assert_eq!(progress["ids"], serde_json::json!(["e1"]));
+    // The administrator hears the viewer's request, and then nothing of the
+    // viewer's calendar or progress: the next change is the library's.
+    let theirs = frame(&mut admin, "change").await;
+    assert_eq!(theirs["kind"], "request");
     g.env.app.db.announce(vec![Change::library("films")]);
     let library = frame(&mut admin, "change").await;
     g.check_schema("a change frame", "EventFrame", &library);
+    assert_eq!(library["kind"], "library");
     g.env
         .app
         .users
