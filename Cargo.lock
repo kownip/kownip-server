@@ -3217,6 +3217,7 @@ dependencies = [
  "kownip-mocks",
  "moss-platform",
  "openidconnect",
+ "proptest",
  "reqwest 0.12.28",
  "rustls",
  "serde",
