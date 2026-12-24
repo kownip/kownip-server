@@ -456,8 +456,37 @@ fn select_served<'a>(
     Ok(selected)
 }
 
+/// Serves an `hev1` track as `hvc1`, the only name Apple allows in HLS. The two
+/// differ in where the parameter sets may be, so one that has them only in its
+/// samples keeps its name.
+fn name_hevc_entry(track: &mut media::Track) {
+    const HEV1: &[u8] = b"hev1";
+    const HVC1: &[u8] = b"hvc1";
+    /// Of a decoder configuration: the parameter set arrays, and their count.
+    const ARRAYS: usize = 22;
+    let info = &mut track.media_info;
+    let has_sets = info.extra_data.get(ARRAYS).is_some_and(|&n| n > 0);
+    if info.format.to_le_bytes() != HEV1 || !has_sets {
+        return;
+    }
+    info.format = u32::from_le_bytes(*b"hvc1");
+    // The copied sample description: a box and its entry count, then entries.
+    let mut at = 16;
+    while let Some(size) = track.raw_stsd.get(at..at + 4) {
+        let size = u32::from_be_bytes(size.try_into().expect("4 bytes")) as usize;
+        if track.raw_stsd.get(at + 4..at + 8) == Some(HEV1) {
+            track.raw_stsd[at + 4..at + 8].copy_from_slice(HVC1);
+        }
+        if size < 8 {
+            break;
+        }
+        at += size;
+    }
+}
+
 /// The codec name, language and label a served track carries.
 fn name_track(route: &super::Route, track: &mut media::Track) {
+    name_hevc_entry(track);
     let info = &mut track.media_info;
     info.codec_name = crate::codec::codec_name(info, None);
     // HLS has these in fMP4 and names the sample entry (Apple's players compare
@@ -831,5 +860,24 @@ mod origin_tests {
         let mut t = video(420, 80, 0, 0);
         t.ffmpeg_skew = 20;
         assert_eq!(presentation_origin_millis(&[t]), 480);
+    }
+
+    #[test]
+    fn hev1_is_served_as_hvc1_when_its_parameter_sets_are_in_the_entry() {
+        let entry = |name: &[u8]| [&[0, 0, 0, 12][..], name, &[7; 4]].concat();
+        let stsd = |name: &[u8]| [&[0; 16][..], &entry(name), &entry(name)].concat();
+        for (name, sets, want) in [
+            (b"hev1", 3, b"hvc1"),
+            (b"hev1", 0, b"hev1"),
+            (b"dvh1", 3, b"dvh1"),
+        ] {
+            let mut track = video(0, 0, 0, 0);
+            track.media_info.format = u32::from_le_bytes(*name);
+            track.media_info.extra_data = [&[1; 22][..], &[sets]].concat().into();
+            track.raw_stsd = stsd(name);
+            name_hevc_entry(&mut track);
+            assert_eq!(&track.media_info.format.to_le_bytes(), want);
+            assert_eq!(track.raw_stsd, stsd(want));
+        }
     }
 }

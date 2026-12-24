@@ -1399,3 +1399,45 @@ fn a_video_transcode_keeps_the_audio_the_client_plays() {
     mpegts.packagers = vec![PACKAGER_MPEGTS.to_string()];
     assert_eq!(choose("eac3", 640_000, QUALITY_720P, &mpegts).0, None);
 }
+
+/// Apple's players show no picture for a file whose HEVC entry is `hev1`. A
+/// profile says so by listing `hvc1` alone, and gets a remux, which vod names
+/// `hvc1`.
+#[test]
+fn an_hev1_file_is_not_a_direct_play_for_an_hvc1_client() {
+    let mode = |codec: &str, listed: &[&str]| {
+        let mut video = track(0, 1, TRACK_VIDEO, "hevc", "und");
+        video.codec = codec.to_string();
+        let mut info = test_info(vec![video, track(1, 1, TRACK_AUDIO, "aac", "und")]);
+        info.container = "mp4".to_string();
+        let profile = ClientProfile {
+            video_codecs: listed.iter().map(|s| s.to_string()).collect(),
+            direct_containers: vec!["mp4".to_string()],
+            ..surround_profile()
+        };
+        let mut caps = transcode_caps();
+        for codec in ["hevc", "aac"] {
+            caps.entries.push(CapabilityEntry {
+                target: Target::new(PROTOCOL_HLS, PACKAGER_FMP4),
+                codec: codec.to_string(),
+                mode: MODE_REMUX.to_string(),
+            });
+        }
+        select(
+            &info,
+            &caps,
+            &profile,
+            Preferences::default(),
+            QUALITY_ORIGINAL,
+            0,
+            &mode_aware(),
+        )
+        .expect("a stream")
+        .mode
+    };
+    assert_eq!(mode("hev1.1.6.L93.B0", &["h264", "hvc1"]), MODE_REMUX);
+    assert_eq!(mode("hvc1.1.6.L93.B0", &["h264", "hvc1"]), MODE_DIRECT);
+    for listed in [&["hevc"][..], &["hvc1", "hev1"], &[]] {
+        assert_eq!(mode("hev1.1.6.L93.B0", listed), MODE_DIRECT, "{listed:?}");
+    }
+}

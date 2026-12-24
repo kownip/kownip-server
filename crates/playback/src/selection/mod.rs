@@ -1197,6 +1197,27 @@ fn direct_fits(info: &MediaInfo, profile: &ClientProfile, video: i64, audio: i64
         .any(|listed| direct_container(listed) == Some(container))
         && tracks_fit_profile(&info.tracks, video, audio, profile)
         && !bitrate_over(info, profile)
+        && info
+            .tracks
+            .iter()
+            .filter(|t| t.track_type == TRACK_VIDEO && t.number == video)
+            .all(|t| takes_hevc_entry(t, &profile.video_codecs))
+}
+
+/// Whether the client reads the HEVC sample entry of a file it plays itself.
+/// Apple's players show no picture for `hev1`, which a remux renames, so a
+/// profile with only the `hvc1` spelling is one that needs that entry.
+fn takes_hevc_entry(track: &Track, allowed: &[String]) -> bool {
+    let head = |spelling: &str| {
+        let s = spelling.trim().to_lowercase();
+        s.split('.').next().unwrap_or_default().to_string()
+    };
+    if !matches!(head(&track.codec).as_str(), "hev1" | "dvhe") || allowed.is_empty() {
+        return true;
+    }
+    allowed.iter().any(|entry| {
+        codec_family(entry) == "hevc" && !matches!(head(entry).as_str(), "hvc1" | "dvh1")
+    })
 }
 
 /// Whether the file's bitrate is over the profile's `max_bitrate_bps`. An

@@ -168,7 +168,10 @@ fn video_track(index: i64, number: i64, facts: &VideoFacts, default: bool) -> (T
                 Some("rext") => 4,
                 _ => 1,
             };
-            format!("hvc1.{idc}.6.L{}.B0", facts.level.unwrap_or(41) * 3)
+            let level = facts.level.unwrap_or(41);
+            // Both names a file can have; the odd levels get the second.
+            let entry = ["hvc1", "hev1"][(level % 2) as usize];
+            format!("{entry}.{idc}.6.L{}.B0", level * 3)
         }
         "av1" => {
             let p = match facts.profile.as_deref() {
@@ -524,6 +527,20 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
                 "video {} ({}) is not in video_codecs",
                 video.name, video.codec
             ));
+        }
+        // A remux is `hvc1`. A file keeps its own name, which a list that
+        // says only `hvc1` does not take.
+        let mut hevc = profile
+            .video_codecs
+            .iter()
+            .filter(|c| family(c) == "hevc")
+            .peekable();
+        if stream.container.is_some()
+            && video.codec.starts_with("hev1")
+            && hevc.peek().is_some()
+            && hevc.all(|c| c.starts_with("hvc1"))
+        {
+            return Err("direct play of an hev1 file to a client of hvc1".into());
         }
         if (profile.max_width > 0 && f.width > profile.max_width)
             || (profile.max_height > 0 && f.height > profile.max_height)
