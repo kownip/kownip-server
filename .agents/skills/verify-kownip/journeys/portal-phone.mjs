@@ -80,11 +80,11 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
     await page.getByRole('button', { name: 'Close' }).last().click()
     await settled()
   }
-  if (!await page.getByText(/^Revoked \d/).count()) {
+  if (!await page.locator('.keys-table .pill', { hasText: 'Revoked' }).count()) {
     await page.getByRole('button', { name: 'Actions for Old player' }).click()
     await page.getByRole('menuitem', { name: 'Revoke' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click()
-    await expect(page.getByText(/^Revoked \d/)).toBeVisible()
+    await expect(page.locator('.keys-table .pill', { hasText: 'Revoked' })).toBeVisible()
   }
 
   step('pp-turn-provider: Add sign-in provider keeps its text')
@@ -187,7 +187,7 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
   step('pp-keys: the two dates of a key are apart')
   for (const width of [320, 374, 390, 820]) {
     await at('/admin/security/keys', { width, height: 844 })
-    await expect(page.getByText(/^Revoked \d/)).toBeVisible()
+    await expect(page.locator('.keys-table .pill', { hasText: 'Revoked' })).toBeVisible()
     await settled()
     await page.getByText('Old player').scrollIntoViewIfNeeded()
     await evidence(page, `pp-keys-${width}`)
@@ -256,9 +256,14 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
   }).toPass({ timeout: 30_000 })
   await settled()
   await evidence(page, 'pp-back-player-open')
+  // The address follows the film also under the menu, and keeps the place when Back closes the menu.
+  const place = () => page.evaluate(() => Number(new URLSearchParams(location.hash.split('?')[1]).get('t')))
+  await page.locator('.pl video').evaluate((v) => { v.pause(); v.currentTime = 11 })
+  await expect.poll(place).toBeGreaterThanOrEqual(11_000)
   await page.goBack()
   await expect(page.getByRole('dialog', { name: 'Playback settings' })).toHaveCount(0)
   await expect(page.locator('.pl[data-mode="full"]')).toBeVisible()
+  await expect.poll(place).toBeGreaterThanOrEqual(11_000)
   await evidence(page, 'pp-back-player-closed')
 
   step('pp-turn-party: the Watch Party panel of the player keeps a typed code when the phone turns, and Back closes it')

@@ -68,8 +68,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
     with a label on the open one only (each tab needs an `icon`, in admin `AREA_ICONS`). Panels in a folder have no box
     of their own, and a section title that repeats a tab's label is hidden. The tabs scroll with the page. The open tab
     slides along the panel to a new choice. A label that needs more than its equal share gets it, and closed icon tabs
-    shrink to 44px on a small phone, so a label is not cut at 320px. More tabs, or tabs without icons, are the sticky chips. Folders are for settings on a phone only: pages of data (Insights) keep
-    `LineTabs`.
+    shrink to 44px on a small phone, so a label is not cut at 320px. More tabs, or tabs without icons, are the sticky chips. Folders are
+    for settings on a phone only: pages of data (Insights) keep `LineTabs`.
   - The body has one place in the tree at every width (`FolderTabs` with `off` on a wide screen, also in `FormSections`), so a
     turn of the phone keeps typed text and open dialogs. Do not return two trees by a width hook around content with state.
   - Keys (`Tabs` and `Chips`, everywhere): arrow keys, Home and End move the focus and do not choose; Enter or Space

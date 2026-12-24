@@ -263,6 +263,8 @@ export default async function playerControls({ page, app, expect, step, evidence
     const sizes = []
     for (let i = 0; i < 3; i++) { sizes.push(await size.getAttribute('aria-label')); const w0 = (await mini.boundingBox()).width; await size.click(); await expect.poll(async () => (await mini.boundingBox()).width).not.toBe(w0) }
     saveJson('pc-mini.sizes', sizes)
+    // The size button works during the opening of the player; Play does nothing until the opening is over.
+    await expect(picture).not.toHaveAttribute('data-opening', /.*/)
     for (let i = 0; i < 2; i++) {
       const was = await v((x) => x.paused)
       await mini.getByRole('button', { name: was ? 'Play' : 'Pause', exact: true }).click()
