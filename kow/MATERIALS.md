@@ -117,12 +117,53 @@ that needs a fallback uses the same pair form and never its own media query. A t
 other CSS under `packages/shared/src` and `apps/*/src` declares a `backdrop-filter`, unless the line is `none` or carries a
 `material-allow:` comment (for example `control`'s lit state).
 
+## Blur strength
+
+Preferences, Appearance, Effects has **Blur strength** (`blur` in `look.ts`, kept in this browser). Low and High set `data-blur` on
+`<html>`. Medium sets nothing and is the look in this file.
+
+- `--blur-scale` multiplies the radius of every blur of glass: write `blur(calc(36px * var(--blur-scale)))`. A test fails on a fixed radius.
+- `--blur-veil` is added to the opacity of the dark see-through fills in Low, so that text stays readable over sharper shapes.
+- The radius alone does not make a page faster. On an M5 Pro, 12 large panes at 2560x1440 and 2x cost about 30% of the GPU at 36px,
+  30% at 6px, 38% at 11px and 20% with no blur: Chrome makes the picture smaller before a large blur. The number of blurred layers
+  sets the cost. So Low also takes the blur off `control` and `tip` (in the theme, with a denser fill): Home has 3 blurred layers
+  instead of 25, a title page 3 instead of 14.
+- Reduce transparency wins: there is no blur, and the setting is off and says why (`useReducedTransparency`).
+
+## Liquid glass of the player
+
+The player's buttons keep `data-material="control"`. Where the browser can do it, one canvas draws their panes from the video
+instead of `backdrop-filter` (`apps/app/src/player/glass/`). It is for the player only: a page has no single picture to read, and the
+canvas would cost it far more than the CSS glass. Menus, sheets and tips keep their material, so there is no glass on glass.
+
+- **Layers.** `.pl-glass` lies over the picture and the fades, and under the controls. `data-glass` on the player says that it draws
+  now. `glass.css` then takes the button's own paint off (`--mat-control-*`, `--pl-scrim-share`, `--pl-veil`). The buttons keep
+  their place, size, name, focus ring and icon.
+- **One frame.** The video is drawn to a small 2D canvas, and that goes to WebGL one time for each frame of the film. The blur runs one time for all
+  buttons. Read the video only through the 2D canvas: straight to WebGL, Chrome gives an HDR film grey colours.
+- **When it runs.** Only while a button shows and the film has a new frame, a button moves or a setting changes. With the
+  controls hidden, or a paused film, nothing runs. `player-glass` (verify-kownip) checks both.
+- **Lengths** are shares of the picture's size, so the glass looks the same in the corner card and in a full window.
+- **Icons.** The glass covers less of the film than the CSS look, so the icon has a dark edge of its own. The shader still adds black under
+  the icon on a bright film (`LIMIT` and `CEIL` of `scrim.ts`, times `cover`).
+- **The plain buttons stay** with no WebGL2 on a GPU, with Reduce transparency, with a film that the page may not read (until the next film), after
+  a third lost WebGL context, and on a device that is too slow (`Pace` in `support.ts`): more than half of the last 24 drawings
+  took more than 8 ms on the CPU or on the GPU, or the video lost 10 in 100 frames more than it does with the controls hidden.
+  A slow device is asked again at the next load, or when the viewer turns the glass off and on.
+- **No flash.** The buttons lose their own paint only after the first drawing, and get it back in the same step that hides the canvas.
+
+The values are in Preferences, Player, Video, **Glass buttons** (`settings.ts`, kept in this browser). `Balanced` has the values of
+liquid-glass-js. Transparency also changes the plain buttons (`plainLook`); its default leaves them as they were.
+
 ## Fading glass
 
 Fade the glass element itself, never an element around it. An element with `opacity` below 1 (or a `filter` or a `mask`) cuts its
 children off from the page behind them, so glass in it shows with no blur until the fade ends, and then the blur appears at
 once. To show and hide a group of glass controls, set a custom property on the group and let each control read it
 (`--pl-shown` in `PlayerHost.css`).
+
+A `view-transition-name` cuts an element off in the same way, also at rest. Set it only while a transition runs
+(`:root[data-slide] .topbar`), or the glass in the element has nothing to blur. A test checks the stylesheets.
 
 ## Adding a theme
 

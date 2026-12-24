@@ -105,17 +105,21 @@
   --sheen-edge-large: 2px;
   --glass-line: rgba(255, 255, 255, 0.16);
   --grabber: rgba(255, 255, 255, 0.5);  /* a grab pill over content (the title sheet), like the phone's home indicator */
-  --glass-blur: blur(36px) saturate(1.5);
-  --glass-bar: rgba(0, 0, 0, 0.55);   /* the floating header */
-  --glass-menu: rgba(18, 18, 18, 0.58); /* menus and toasts: glass, not a solid panel */
+  /* the Blur strength preference (data-blur, look.ts): --blur-scale multiplies every blur of glass, and --blur-veil is added
+     to the opacity of the see-through dark fills, so that text stays readable over a picture that is less blurred */
+  --blur-scale: 1;
+  --blur-veil: 0;
+  --glass-blur: blur(calc(36px * var(--blur-scale))) saturate(1.5);
+  --glass-bar: rgba(0, 0, 0, calc(0.55 + var(--blur-veil)));   /* the floating header */
+  --glass-menu: rgba(18, 18, 18, calc(0.58 + var(--blur-veil))); /* menus and toasts: glass, not a solid panel */
   --glass-menu-base: rgba(0, 0, 0, 0.62); /* the dim under the menu fill, so a menu over glass is not glass on glass */
   /* heavy glass: menus and drawers. A mostly opaque fill under a strong blur, so the backdrop only
      tints it and text never sits on a bright patch. The dim goes under the fill. */
   --glass-heavy: rgba(18, 18, 18, 0.8);
   --glass-heavy-base: rgba(0, 0, 0, 0.72);
-  --glass-heavy-blur: blur(56px) saturate(1.6);
+  --glass-heavy-blur: blur(calc(56px * var(--blur-scale))) saturate(1.6);
   /* the Preview is 80% of the window, so the drawer's near-black reads as a hole: lighter fill and dim, same blur */
-  --glass-stage: rgba(58, 58, 58, 0.36);
+  --glass-stage: rgba(58, 58, 58, calc(0.36 + var(--blur-veil)));
   --glass-stage-base: rgba(0, 0, 0, 0.06);
   /* Fills for components inside a stage panel (Preview): lit, see-through glass instead of dark wells. */
   --stage-fill: rgba(255, 255, 255, 0.07);
@@ -245,3 +249,12 @@
   --chart-key: 10px;         /* a series swatch in a legend, a line key in a tooltip */
   --radius-mark: 4px;        /* the rounded end of a data mark (a column's top, a heatmap cell, a swatch) */
 }
+
+/* Blur strength: Low and High. Medium is the values above. The number of blurred layers sets the cost, and the radius almost
+   does not (measured, MATERIALS.md): so Low also takes the blur off the small roles, in the theme. */
+:root[data-blur="low"] {
+  --blur-scale: 0.22;
+  --blur-veil: 0.16;
+  --glass: rgba(112, 112, 112, 0.2); /* the white 9% over black 12% */
+}
+:root[data-blur="high"] { --blur-scale: 2; }

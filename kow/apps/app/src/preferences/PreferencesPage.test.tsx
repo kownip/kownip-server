@@ -9,6 +9,7 @@ import { acquisitionClient } from '../testAcquisition'
 beforeEach(() => {
   localStorage.clear()
   applyLook()
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 afterEach(() => {
   cleanup()
@@ -34,12 +35,23 @@ test('Effects: reduce transparency and reduce motion apply and are kept in this 
   expect(within(motion).getByRole('radio', { name: 'Follow system' })).toBeChecked()
   fireEvent.click(within(motion).getByRole('radio', { name: 'On' }))
   expect(document.documentElement).toHaveAttribute('data-reduced-motion')
-  expect(localStorage.getItem('kow-look')).toBe('{"theme":"glass","reduceTransparency":"on","reduceMotion":"on"}')
+  expect(localStorage.getItem('kow-look')).toBe('{"theme":"glass","reduceTransparency":"on","reduceMotion":"on","blur":"medium"}')
   fireEvent.click(within(motion).getByRole('radio', { name: 'Off' }))
   expect(document.documentElement).not.toHaveAttribute('data-reduced-motion')
-  const blur = screen.getByRole('radiogroup', { name: 'Blur strength' })
-  expect(within(blur).getByRole('radio', { name: 'Low' })).toBeDisabled()
   expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0)
+})
+
+test('Effects: blur strength applies at once, and Reduce transparency turns it off and says why', () => {
+  renderAt('/preferences/appearance?tab=effects')
+  const low = within(screen.getByRole('radiogroup', { name: 'Blur strength' })).getByRole('radio', { name: 'Low' })
+  fireEvent.click(low)
+  expect(low).toBeChecked()
+  expect(document.documentElement).toHaveAttribute('data-blur', 'low')
+  const reason = 'Reduce transparency is on, so there is no blur.'
+  expect(screen.queryByText(reason)).toBeNull()
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Reduce transparency' })).getByRole('radio', { name: 'On' }))
+  expect(low).toBeDisabled()
+  expect(screen.getByText(reason)).toBeInTheDocument()
 })
 
 test('subtitle design edits are a draft until Save writes them', () => {
@@ -110,6 +122,14 @@ test('Calendar on a phone has no view to choose', () => {
   renderAt('/preferences/calendar')
   expect(screen.getByRole('radiogroup', { name: 'Week starts on' })).toBeInTheDocument()
   expect(screen.queryByRole('radiogroup', { name: 'Calendar view' })).toBeNull()
+})
+
+test('settings that kownip will not have on the web are gone, and the Audio tab keeps the rest', () => {
+  const { unmount } = renderAt('/preferences/appearance?tab=effects')
+  expect(screen.queryByText('Edge sheen')).toBeNull()
+  unmount()
+  renderAt('/preferences/player?tab=audio')
+  expect([...document.querySelectorAll('[data-setting]')].map((row) => row.getAttribute('data-setting'))).toEqual(['audio-lang', 'remember-volume'])
 })
 
 test('Player Video shows Controls as a section of its own, without the removed settings', () => {

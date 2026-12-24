@@ -100,6 +100,9 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
     so the options must differ in it.
   - Previews in view together play one after another. A scene stops when it leaves the view or the browser tab is hidden.
   - `caption` says in one sentence what the picture shows now, for screen readers. The art is `aria-hidden` and `inert`.
+  - One preview for a whole section goes in `demo` of its group (`plan.tsx`): the first row of the section. **Glass buttons** (Player, Video)
+    has one for its seven rows. It stays at the top while the rows scroll under it, in a window of 700px or taller. It is drawn by the
+    player's own renderer over a drawn film (`glassScene.ts`), and the film moves only under `[data-playing]`, as in each other preview.
 - **Home settings** (`apps/app/src/preferences/home/`): Hero banner, Continue watching and Row order are the fields of the preference
   document `home`. `useHomeLayout` (`home/layout.ts`) is the one way to read and change them.
   - A row has an id of its kind: `row:continue`, `row:just_added`, `row:top_rated`, `collection:<id>` or `library:<id>`. The id never holds a name.

@@ -78,10 +78,12 @@ html:has(.pl[data-mode="full"]) body { overflow: hidden; overscroll-behavior: no
 
 /* ---- the glass buttons ---- */
 @property --pl-scrim { syntax: '<number>'; inherits: false; initial-value: 0.22; }
-/* Black under the glass fill, set per button from the picture behind it (useScrim). */
+/* Black under the glass fill, set per button from the picture behind it (scrimSampler.ts). The transparency of the player's glass (glass/settings.ts)
+   sets --pl-scrim-share, a factor on it, and --pl-veil, a grey under the icon. */
 .pl-btn[data-material="control"] {
   --pl-scrim: 0.22; transition: --pl-scrim var(--dur-slow) var(--ease-soft), transform var(--dur-fast) var(--ease-elastic), scale var(--dur-base) var(--ease-overshoot), opacity var(--pl-fade, var(--dur-base)) var(--ease-soft);
-  background: linear-gradient(color-mix(in srgb, var(--ground) calc(var(--pl-scrim) * 100%), transparent), color-mix(in srgb, var(--ground) calc(var(--pl-scrim) * 100%), transparent)),
+  background: linear-gradient(color-mix(in srgb, var(--ground) calc(var(--pl-scrim) * var(--pl-scrim-share, 1) * 100%), transparent), color-mix(in srgb, var(--ground) calc(var(--pl-scrim) * var(--pl-scrim-share, 1) * 100%), transparent)),
+    linear-gradient(color-mix(in srgb, var(--surface) calc(var(--pl-veil, 0) * 100%), transparent) 0 0),
     var(--mat-chrome-live, var(--mat-control-fill)) var(--mat-chrome-solid, var(--mat-control-fallback));
 }
 .pl-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: var(--radius-control); cursor: pointer; font: inherit; font-size: var(--fs-xs); }

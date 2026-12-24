@@ -62,6 +62,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | My requests in the side rail and the account menu | [my-requests-rail.md](./my-requests-rail.md) | `my-requests-rail`, after `launch --fresh` | passes, 1400, 3440 and 390 in one drive (2026-12-23) |
 | The tips of the collapsed side rail are whole, at every height | [rail-tips.md](./rail-tips.md) | `rail-tips`, after `launch --fresh` | passes, app and portal at 1400x900, 1400x420 and 3440 (2026-12-23) |
 | A closed or reloaded page ends its playback session | [player-session-end.md](./player-session-end.md) | `player-session-end`, and `player-session-end --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
+| Liquid glass of the player's buttons: what it draws and when, its settings, and each way back to the plain buttons | [player-glass.md](./player-glass.md) | `player-glass`, and `player-glass --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | Player settings: Video and Audio rows that work, and the player following them | [player-settings.md](./player-settings.md) | `player-settings` | passes, desktop and `--phone` (2026-12-17, after the phone tap on Open) |
 | Player subtitle size against the picture when the window changes shape | [player-subtitle-size.md](./player-subtitle-size.md) | `player-subtitle-size` | passes (2026-12-17) |
 | Links and buttons of bottom sheets with a mouse in a narrow window | [sheet-mouse.md](./sheet-mouse.md) | `sheet-mouse` | passes (2026-12-23) |

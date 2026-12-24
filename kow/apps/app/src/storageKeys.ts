@@ -65,6 +65,8 @@ export const PLAYER_DEBUG_INFO = defineKey<boolean>('kow.player.debugInfo', fals
 export const APP_KEYS = {
   cardSize: 'kow-card-size',
   swipeActions: 'kow-swipe-actions',
+  /** The glass of the player's controls. Device only. */
+  playerGlass: 'kow.player.glass',
   slashTip: 'kow.tip.slash',
   keyboardTipSeenPrefix: 'kow.keyboardTip.seen.',
   /** Home's one saved copy of its rows, one key for each server and user. */
