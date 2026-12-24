@@ -5,7 +5,7 @@ use crate::{
     error::{Error, Result, EOF},
     gotime::Time,
     media,
-    mkv::build::*,
+    mkv::{build::*, repack::*, *},
     source::{File, Id, Source},
 };
 use std::sync::{
@@ -137,6 +137,43 @@ fn cue_times_past_the_timeline() {
         assert_eq!(got.status, status, "{name}");
         assert!(got.body == want.body, "{name}");
     }
+}
+
+/// A picture that lasts longer than 32 bits of ticks can say, then many key frames. A
+/// segment in that picture ends before each of them, by the clamped length.
+#[test]
+fn a_segment_does_not_read_the_rest_of_a_film_key_by_key() {
+    const KEYS: u64 = 1000;
+    const GAP: u64 = 1000 * 1000 * MS;
+    let size = [
+        uint_element(ID_VIDEO_PIXEL_WIDTH, 640),
+        uint_element(ID_VIDEO_PIXEL_HEIGHT, 360),
+    ];
+    let extra = [
+        uint_element(ID_TRACK_DEFAULT_DURATION, 40 * MS),
+        element(ID_TRACK_VIDEO, &size.concat()),
+    ];
+    let mut file = crate::mkv::build::File {
+        scale: 1,
+        duration: (GAP + KEYS * MS) as f64,
+        tracks: track(1, TRACK_TYPE_VIDEO, b"V_VP9", &extra.concat()),
+        ..Default::default()
+    };
+    let at = file.clusters_at();
+    for time in std::iter::once(0).chain((0..KEYS).map(|key| GAP + key * MS)) {
+        let pos = at + file.clusters.len() as u64;
+        file.cues.extend(cue(1, time, pos, 0));
+        let picture = block(1, 0, 0x80, &[0x82; 4096]);
+        file.clusters.extend(cluster(time, &[picture]));
+    }
+    let data = file.bytes();
+    let size = data.len() as u64;
+    let server = Server::new(data, size, true);
+    assert_eq!(server.get("/dash/a/manifest.mpd").status, 200);
+    let before = server.read.load(Ordering::Relaxed);
+    server.get("/dash/a/fragment-125-v1.webm");
+    let read = server.read.load(Ordering::Relaxed) - before;
+    assert!(read < size / 4, "{read} bytes of a file of {size}");
 }
 
 #[test]
