@@ -446,6 +446,7 @@ impl Engine {
                 asset.format == media::FormatId::MKV,
             );
             st.forced = sub.forced;
+            st.sdh = sub.is_sdh();
             st.embedded_subtitle = embedded_subtitle_asset(asset);
             st.transcode_token = plan.token.clone();
             tracks.push(Some(st));

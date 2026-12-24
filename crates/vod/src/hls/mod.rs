@@ -125,6 +125,9 @@ pub struct Track {
     pub default_set: bool,
     pub is_default: bool,
     pub forced: bool,
+    /// A subtitle track for people who are deaf or hard of hearing
+    /// (`media::Track::is_sdh`).
+    pub sdh: bool,
     pub embedded_subtitle: bool,
     pub transcode_token: String,
     pub bandwidth_override: u64,
