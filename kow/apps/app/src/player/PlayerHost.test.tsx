@@ -425,6 +425,22 @@ describe('PlayerHost', () => {
     expect(video().paused).toBe(was !== 'paused')
   })
 
+  it('opened from the corner while the film still loads there, the loading screen ends', async () => {
+    reduce(false)
+    await open()
+    key('i')
+    await advance(TURN_MS + 10) // the corner has had the least time of a loading screen
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    fireEvent.click(screen.getByRole('button', { name: 'Open player' }))
+    await fire(video(), 'loadeddata')
+    await advance(TURN_MS - 10)
+    expect(root()).toHaveAttribute('data-boot') // the page's own screen has its time too
+    await advance(OPENING_MS)
+    expect(root()).not.toHaveAttribute('data-boot')
+    expect(root()).not.toHaveAttribute('data-opening')
+    expect(video().paused).toBe(false)
+  })
+
   it('toggles with Space and K once the opening is gone, and not before', async () => {
     reduce(false) // with reduced motion the opening ends at once
     await open()

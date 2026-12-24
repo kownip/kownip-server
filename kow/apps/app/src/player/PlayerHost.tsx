@@ -203,10 +203,10 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   // warm-up and the seeks that bring it there. After ROOM_HOLD_MAX it ends anyway.
   const roomHold = driven && !!watchParty?.room && !watchParty.inPlace
   useEffect(() => {
-    if (!roomHold || !started || !intro) return
+    if (!roomHold || !started || !intro || holdOver) return
     const t = window.setTimeout(() => setHoldOver(true), ROOM_HOLD_MAX)
     return () => window.clearTimeout(t)
-  }, [roomHold, started, intro])
+  }, [roomHold, started, intro, holdOver, full])
   const holding = roomHold && !holdOver
   const pouring = intro && started && settled && !holding
   // Until the picture shows, the controls that need a loaded stream are off. Quality, audio and subtitles stay on: they
@@ -361,10 +361,10 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const textSubs = useMemo(() => subtitleChoices(file).filter((c) => !c.picture), [file])
   useStreamSubtitles(video, away, textSubs, subtitle ? activeSub : 0)
   useEffect(() => {
-    if (!intro) return
+    if (!intro || settled) return
     const t = window.setTimeout(() => setSettled(true), TURN_MS)
     return () => window.clearTimeout(t)
-  }, [intro])
+  }, [intro, settled, full]) // the player page starts a screen of its own, also while the corner's still runs
   // The ring's pour ends the screen (onTransitionEnd on the full ring); this is the way out when no transition runs
   // (reduced motion) or one is cut short.
   useEffect(() => {
