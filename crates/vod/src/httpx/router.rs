@@ -22,6 +22,9 @@ pub enum Kind {
     HlsIframes,
     HlsTs,
     HlsFmp4,
+    /// `iframe-N-vK.m4s`: the key frame that fMP4 segment N starts with, for an
+    /// I-frame playlist.
+    HlsKeyFrame,
     HlsInit,
     HlsEncryptionKey,
     HlsVtt,
@@ -63,6 +66,8 @@ pub fn select_descriptor(proto: Proto, name: &[u8]) -> Result<(Kind, &[u8], u32,
             Some((Kind::HlsTs, r, EXPECT_SEGMENT, H::TsSegment))
         } else if let Some(r) = match_name(name, b"seg", b".m4s") {
             Some((Kind::HlsFmp4, r, EXPECT_SEGMENT, H::Fmp4Segment))
+        } else if let Some(r) = match_name(name, b"iframe", b".m4s") {
+            Some((Kind::HlsKeyFrame, r, EXPECT_SEGMENT, H::Fmp4Segment))
         } else if let Some(r) = match_name(name, b"seg", b".vtt") {
             Some((Kind::HlsVtt, r, EXPECT_SEGMENT, H::VttSegment))
         } else if let Some(r) = match_name(name, b"seg", b".ass") {

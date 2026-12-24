@@ -88,6 +88,13 @@ fn reference_goldens() {
         } else {
             ContainerFormat::Fmp4
         };
+        if container == ContainerFormat::Fmp4 {
+            // The reference has no I-frame playlist for fMP4. vod's master names
+            // one when the server states its rate (`Engine::offer_iframes`).
+            for track in tracks.iter_mut().flatten() {
+                track.key_frame_bitrate = 0;
+            }
+        }
         let conf = Config::default();
         let set = PlaylistSet {
             tracks: tracks.clone(),
@@ -106,6 +113,7 @@ fn reference_goldens() {
                 durations: &durations,
                 max_segment_duration: sc.max_segment_duration,
                 encryption: EncryptionMethod::None,
+                iframes_only: false,
             })
             .unwrap();
             let want = std::fs::read(golden.join(format!("{file}-index-{spec}.m3u8"))).unwrap();

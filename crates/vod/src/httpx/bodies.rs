@@ -22,18 +22,16 @@ pub fn fragment_content_type(tracks: &[media::Track]) -> &'static str {
 }
 impl Engine {
     pub fn iframe_body(&self, route: &Route, asset: &Asset) -> Result<Vec<u8>> {
+        let tracks =
+            super::serve_tracks(route, asset.format, &asset.tracks, &asset.subtitle_offer())?;
+        if hls_container(route, asset, &tracks) == crate::hls::ContainerFormat::Fmp4 {
+            return self.fmp4_iframe_body(asset, &tracks);
+        }
         if asset.mkv_lazy.is_some() {
             return Err(super::bad_request(
                 "iframes playlist not supported for a file served through its cues",
             ));
         }
-        if route.proto == super::Proto::HlsFmp4 {
-            return Err(super::bad_request(
-                "iframes playlist not supported with fmp4 container",
-            ));
-        }
-        let tracks =
-            super::serve_tracks(route, asset.format, &asset.tracks, &asset.subtitle_offer())?;
         // The byte ranges come from the frame sizes, with no read.
         let mut stripped = Vec::with_capacity(tracks.len());
         for track in &tracks {
@@ -113,11 +111,6 @@ impl Engine {
                 e
             }
         })?;
-        if hls_container(route, asset, &tracks) == crate::hls::ContainerFormat::Fmp4 {
-            return Err(super::bad_request(
-                "iframes playlist not supported with fmp4 container",
-            ));
-        }
         let entries: Vec<_> = points
             .iter()
             .map(|p| crate::hls::IframeEntry {
@@ -138,6 +131,39 @@ impl Engine {
                 entries: &entries,
             },
         ))
+    }
+
+    /// The I-frame playlist of an fMP4 video: the segments of its media
+    /// playlist, each with the key frame it starts with. Without a key-frame
+    /// grid the segments start anywhere, and there is none.
+    fn fmp4_iframe_body(&self, asset: &Asset, tracks: &[media::Track]) -> Result<Vec<u8>> {
+        use crate::hls;
+        let total = super::timeline_total_millis(self.segment_conf.segment_duration, tracks);
+        let one_video =
+            tracks.len() == 1 && tracks[0].media_info.media_type == media::MediaType::Video;
+        if !one_video || asset_key_frame_grid(asset, tracks, total).is_none() {
+            return Err(super::bad_request(
+                "an fmp4 iframes playlist needs one video track with key frames",
+            ));
+        }
+        let container = hls::ContainerFormat::Fmp4;
+        hls::build_index_playlist(&hls::IndexParams {
+            conf: &hls::Config::default(),
+            base_url: "",
+            segments_base_url: "",
+            container,
+            set: &hls::PlaylistSet {
+                tracks: hls_tracks(asset, tracks).into_iter().map(Some).collect(),
+                media_type_vod: true,
+                presentation_end: true,
+                ..Default::default()
+            },
+            durations: &self.playlist_durations(asset, tracks, container, total)?,
+            max_segment_duration: self.segment_conf.max_segment_duration,
+            encryption: hls::EncryptionMethod::None,
+            iframes_only: true,
+        })
+        .map_err(crate::error::Error::new)
     }
 
     /// The raw (ASS/SSA) subtitle track `number` (the route's and
@@ -1187,8 +1213,42 @@ impl Engine {
         route: &Route,
         lease: &super::AssetLease,
     ) -> Result<(Vec<u8>, &'static str)> {
+        self.fragment_of(route, lease, |_, sliced| Ok(sliced))
+    }
+
+    /// The key frame an fMP4 segment starts with, as a fragment of its own that
+    /// lasts as long as the segment.
+    pub fn key_frame_body(
+        &self,
+        route: &Route,
+        lease: &super::AssetLease,
+    ) -> Result<(Vec<u8>, &'static str)> {
+        self.fragment_of(route, lease, |tracks, mut sliced| {
+            let video = |t: &media::Track| t.media_info.media_type == media::MediaType::Video;
+            match (tracks, &mut sliced[..]) {
+                ([track], [(frames, ..)])
+                    if video(track) && frames.first().is_some_and(|f| f.key_frame != 0) =>
+                {
+                    let whole = frames.iter().map(|f| u64::from(f.duration)).sum();
+                    frames.truncate(1);
+                    frames[0].duration = media::frame_ticks(whole);
+                    Ok(sliced)
+                }
+                _ => Err(super::not_found("the segment starts with no key frame")),
+            }
+        })
+    }
+
+    /// The fragment of a segment with the frames that `keep` leaves of it.
+    fn fragment_of(
+        &self,
+        route: &Route,
+        lease: &super::AssetLease,
+        keep: impl FnOnce(&[media::Track], Vec<SlicedFrames>) -> Result<Vec<SlicedFrames>>,
+    ) -> Result<(Vec<u8>, &'static str)> {
         let tokens = route.tokens.as_ref().expect("routable fragment has tokens");
-        let (tracks, mut sliced, kept) = self.segment_frames(route, lease, true, |_| Ok(()))?;
+        let (tracks, sliced, kept) = self.segment_frames(route, lease, true, |_| Ok(()))?;
+        let mut sliced = keep(&tracks, sliced)?;
         let (src, base) = self.segment_samples(lease, &tracks, &mut sliced, kept.as_deref())?;
         let mut fragment_tracks = Vec::with_capacity(tracks.len());
         let mut presentations = Vec::with_capacity(tracks.len());
@@ -1263,6 +1323,26 @@ impl Engine {
         }
         Ok((body, fragment_content_type(&tracks)))
     }
+}
+
+/// The highest rate of a playlist with the first frame of each of `parts`
+/// (consecutive, in ms) of `track`.
+fn key_frame_rate(track: &media::Track, parts: &[u64]) -> u64 {
+    let ticks = |ms| media::milliseconds_to_ticks(ms, track.media_info.timescale);
+    let mut dts = track.first_frame_time_offset;
+    let mut frames = track.frames.iter().map(|f| {
+        let start = dts;
+        dts += u64::from(f.duration);
+        (start, f.size)
+    });
+    let mut start = 0;
+    let rates = parts.iter().map(|&part| {
+        let first = frames.find(|(at, _)| *at >= ticks(start));
+        start += part;
+        let size = first.map_or(0, |(_, size)| u64::from(size));
+        mp4::fragment_size_bound(size, 1) * 8000 / part.max(1)
+    });
+    rates.max().unwrap_or(0)
 }
 
 /// The bytes of `track` in each of `parts` (consecutive, in ms), with what the
@@ -1402,6 +1482,9 @@ impl Engine {
             }
         }
         let segments_ms = self.measure_segments(asset, &tracks, container, &mut ht)?;
+        if container == ContainerFormat::Fmp4 {
+            self.offer_iframes(asset, &tracks, &segments_ms, &mut ht);
+        }
         let ht: Vec<_> = ht.into_iter().map(Some).collect();
         let tokens = route.tokens.as_ref().expect("master has tokens");
         hls::build_master_playlist(&hls::MasterParams {
@@ -1424,6 +1507,35 @@ impl Engine {
             rate_window_ms: self.segment_conf.segment_duration / 2,
         })
         .map_err(crate::error::Error::new)
+    }
+
+    /// States the rate of the I-frame playlist of each video of an fMP4 master,
+    /// which lists that playlist then: the key frames that its segments start
+    /// with. A Cues-loaded asset does not know their sizes, and a key frame has
+    /// less than its segment: the average rate of the video is stated.
+    pub(super) fn offer_iframes(
+        &self,
+        asset: &Asset,
+        tracks: &[media::Track],
+        segments_ms: &[u64],
+        served: &mut [crate::hls::Track],
+    ) {
+        let total = super::timeline_total_millis(self.segment_conf.segment_duration, tracks);
+        if asset_key_frame_grid(asset, tracks, total).is_none() {
+            return;
+        }
+        for (track, out) in tracks.iter().zip(served) {
+            if out.media_type != media::MediaType::Video {
+                continue;
+            }
+            let rate = if asset.mkv_lazy.is_some() {
+                let bytes: u64 = out.segment_sizes.iter().sum();
+                bytes * 8000 / segments_ms.iter().sum::<u64>().max(1)
+            } else {
+                key_frame_rate(track, segments_ms)
+            };
+            out.key_frame_bitrate = u32::try_from(rate).unwrap_or(u32::MAX);
+        }
     }
 
     /// The segments a media playlist of `tracks` lists.
@@ -1543,6 +1655,7 @@ impl Engine {
             durations: &durations,
             max_segment_duration: self.segment_conf.max_segment_duration,
             encryption: EncryptionMethod::None,
+            iframes_only: false,
         })
         .map_err(crate::error::Error::new)
     }

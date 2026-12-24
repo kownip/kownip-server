@@ -105,6 +105,7 @@ pub fn request_kind(kind: super::Kind) -> &'static str {
         Kind::HlsInit | Kind::DashInit | Kind::DashWebmInit => "init",
         Kind::HlsTs => "segment",
         Kind::HlsFmp4 => "segment",
+        Kind::HlsKeyFrame => "iframe",
         Kind::DashFragment | Kind::DashWebmFragment => "fragment",
         Kind::HlsVtt | Kind::DashVtt | Kind::DashTtml => "subtitle",
         Kind::HlsAss => "subtitle_ass_segment",

@@ -22,7 +22,13 @@ pub struct IndexParams<'a> {
     pub durations: &'a SegmentDurations,
     pub max_segment_duration: u32,
     pub encryption: EncryptionMethod,
+    /// An I-frame playlist: each entry is the key frame its segment starts with
+    /// (`IFRAME_PREFIX`), and lasts as long as the segment.
+    pub iframes_only: bool,
 }
+/// The name of the file with just the key frame of an fMP4 segment.
+pub const IFRAME_PREFIX: &str = "iframe";
+
 pub fn build_index_playlist(p: &IndexParams<'_>) -> Result<Vec<u8>, &'static str> {
     if p.encryption != EncryptionMethod::None {
         return Err("hls: encrypted playlists not implemented");
@@ -83,6 +89,14 @@ pub fn build_index_playlist(p: &IndexParams<'_>) -> Result<Vec<u8>, &'static str
         "#EXT-X-VERSION:{version}\n#EXT-X-MEDIA-SEQUENCE:{}\n",
         p.durations.items[0].segment_index.wrapping_add(1)
     ));
+    if p.iframes_only {
+        out.push_str("#EXT-X-I-FRAMES-ONLY\n");
+    }
+    let prefix = if p.iframes_only {
+        IFRAME_PREFIX
+    } else {
+        p.conf.segment_prefix.as_str()
+    };
     let map = |out: &mut String, clip: Option<u32>| {
         out.push_str("#EXT-X-MAP:URI=\"");
         out.push_str(p.base_url);
@@ -119,21 +133,11 @@ pub fn build_index_playlist(p: &IndexParams<'_>) -> Result<Vec<u8>, &'static str
         let duration = media::rescale_time(item.duration, p.durations.timescale, scale) as u32;
         let extinf = format!("#EXTINF:{},\n", format_double(duration, scale));
         out.push_str(&extinf);
-        out.push_str(&segment_name(
-            p.segments_base_url,
-            &p.conf.segment_prefix,
-            index,
-            &suffix,
-        ));
+        out.push_str(&segment_name(p.segments_base_url, prefix, index, &suffix));
         index = index.wrapping_add(1);
         while index < last {
             out.push_str(&extinf);
-            out.push_str(&segment_name(
-                p.segments_base_url,
-                &p.conf.segment_prefix,
-                index,
-                &suffix,
-            ));
+            out.push_str(&segment_name(p.segments_base_url, prefix, index, &suffix));
             index = index.wrapping_add(1);
         }
     }

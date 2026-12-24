@@ -365,8 +365,13 @@ impl Engine {
         // request that needs its key-frame grid or its frames.
         if let Some(lazy) = &asset.mkv_lazy {
             let needs = match route.kind {
-                Kind::HlsTs | Kind::HlsFmp4 | Kind::DashFragment | Kind::DashWebmFragment => true,
-                Kind::HlsIndex => {
+                Kind::HlsTs
+                | Kind::HlsFmp4
+                | Kind::HlsKeyFrame
+                | Kind::DashFragment
+                | Kind::DashWebmFragment => true,
+                // A master names the I-frame playlist when there is a grid.
+                Kind::HlsMaster | Kind::HlsIndex | Kind::HlsIframes => {
                     route.proto == super::Proto::HlsFmp4
                         || super::serve_tracks(
                             &route,
@@ -407,6 +412,8 @@ impl Engine {
                 window = self.segment_window(&route, asset);
                 self.fragment_body(&route, &lease)
             }
+            // No window: a scrub is not a position.
+            Kind::HlsKeyFrame => self.key_frame_body(&route, &lease),
             Kind::HlsTs => {
                 // The window follows the resolved container, not the muxer: a
                 // .ts URL on the hlsfmp4 location reports the aligned grid

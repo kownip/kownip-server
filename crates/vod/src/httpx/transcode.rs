@@ -341,6 +341,7 @@ impl Engine {
         let container = hls::ContainerFormat::Fmp4;
         let mut served = super::hls_tracks(asset, &tracks);
         let segments_ms = self.measure_segments(asset, &tracks, container, &mut served)?;
+        self.offer_iframes(asset, &tracks, &segments_ms, &mut served);
         let mut ht: Vec<Option<hls::Track>> = served.into_iter().map(Some).collect();
         ht.push(Some(audio_rendition_track(asset, &plan, route)));
         // The converted audio is its own playlist, so the master must not mux
@@ -402,6 +403,7 @@ impl Engine {
             durations: &durations,
             max_segment_duration: self.segment_conf.max_segment_duration,
             encryption: hls::EncryptionMethod::None,
+            iframes_only: false,
         })
         .map_err(Error::new)?;
         // Reading the playlist is watching: keep the stream's runs alive.
@@ -611,6 +613,7 @@ impl Engine {
                 durations: &durations,
                 max_segment_duration: self.segment_conf.max_segment_duration,
                 encryption: hls::EncryptionMethod::None,
+                iframes_only: false,
             })
             .map_err(Error::new)?;
             return Ok(body);
@@ -649,6 +652,7 @@ impl Engine {
             durations: &durations,
             max_segment_duration: self.segment_conf.max_segment_duration,
             encryption: hls::EncryptionMethod::None,
+            iframes_only: false,
         })
         .map_err(Error::new)?;
         if let Some(rt) = &self.transcode {

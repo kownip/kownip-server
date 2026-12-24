@@ -377,7 +377,6 @@ pub fn build_master_playlist(p: &MasterParams<'_>) -> Result<Vec<u8>, &'static s
     let iframe = p.conf.output_iframes_playlist
         && (p.media_type_vod || p.is_live_event)
         && p.clip_count <= 1
-        && p.container != ContainerFormat::Fmp4
         && !p.audio_filtering_needed
         && (!s.muxed.is_empty() || !s.video.is_empty());
     let mut out = b"#EXTM3U\n".to_vec();
@@ -437,6 +436,8 @@ pub fn build_master_playlist(p: &MasterParams<'_>) -> Result<Vec<u8>, &'static s
         variants(&mut out, p, &s, group);
     }
     if iframe {
+        // An fMP4 I-frame playlist has the video alone.
+        let fmp4 = p.container == ContainerFormat::Fmp4;
         let rows: Vec<_> = if !s.muxed.is_empty() {
             s.muxed.clone()
         } else {
@@ -444,7 +445,10 @@ pub fn build_master_playlist(p: &MasterParams<'_>) -> Result<Vec<u8>, &'static s
         };
         for (v, a) in rows {
             if let Some(v) = v {
-                if (p.conf.container == ContainerFormat::Auto && v.codec_id != CodecId::AVC)
+                let a = a.filter(|_| !fmp4);
+                if (!fmp4
+                    && p.conf.container == ContainerFormat::Auto
+                    && v.codec_id != CodecId::AVC)
                     || v.key_frame_bitrate == 0
                 {
                     continue;
