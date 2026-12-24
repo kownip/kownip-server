@@ -67,6 +67,10 @@ pub const DEFAULT_SABNZBD_CATEGORIES: &str = "tv,movies,music";
 /// How often the newest releases of every indexer are read, in minutes
 /// (KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES).
 pub const DEFAULT_RSS_INTERVAL_MINUTES: i64 = 15;
+/// The disk space for articles of files played from Usenet
+/// (KOWNIP_ACQUISITION_USENET_CACHE_BYTES): 8 GiB, about
+/// 50 minutes of a film at 22 Mbit/s.
+pub const DEFAULT_USENET_CACHE_BYTES: i64 = 8 << 30;
 /// The gap after which a playback session is idle.
 pub const DEFAULT_SESSION_IDLE: Duration = Duration(30 * SECOND.nanos());
 /// The gap after which a playback session is no longer listed.
@@ -284,6 +288,8 @@ pub struct Config {
     pub acquisition_maximum_size_mb: i64,
     /// KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES. 0 means no RSS sync.
     pub acquisition_rss_interval_minutes: i64,
+    /// KOWNIP_ACQUISITION_USENET_CACHE_BYTES. 0 keeps no articles on the disk.
+    pub acquisition_usenet_cache_bytes: i64,
     /// KOWNIP_SEARCH_METADATA_MAX_AGE.
     pub title_metadata_max_age: Duration,
     /// KOWNIP_SEARCH_METADATA_MAX_SIZE in GB. 0 means no limit.
@@ -462,6 +468,7 @@ impl Default for Config {
             acquisition_retention_days: 0,
             acquisition_maximum_size_mb: 0,
             acquisition_rss_interval_minutes: 0,
+            acquisition_usenet_cache_bytes: 0,
             title_metadata_max_age: Duration::ZERO,
             title_metadata_max_size: 0,
             playback_link_ttl: Duration::ZERO,
@@ -584,6 +591,7 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
         export_strm_files: "on_demand".to_string(),
         export_sabnzbd_categories: DEFAULT_SABNZBD_CATEGORIES.to_string(),
         acquisition_rss_interval_minutes: DEFAULT_RSS_INTERVAL_MINUTES,
+        acquisition_usenet_cache_bytes: DEFAULT_USENET_CACHE_BYTES,
         ..Config::default()
     };
 
@@ -617,6 +625,7 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
         "KOWNIP_ACQUISITION_RETENTION_DAYS",
         "KOWNIP_ACQUISITION_MAXIMUM_SIZE_MB",
         "KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES",
+        "KOWNIP_ACQUISITION_USENET_CACHE_BYTES",
     ] {
         if let Some(raw) = non_empty(env, key) {
             let value = lookup_setting(key)

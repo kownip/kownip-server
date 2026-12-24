@@ -27,9 +27,9 @@ use moss_acquisition::grab::{state as grab_state, GrabRecord, GrabStore};
 use moss_acquisition::testing::{account as stored_account, keep_layout, usenet_client};
 use moss_download::engine_torrent::{self, EngineOptions};
 use moss_download::engine_usenet::{
-    ArticleCounts, CacheSnapshot, JobSnapshot, JobState, Level, Pause, ServerConnections,
-    ServerSnapshot, ServerState, StoredLayout, UsenetRuntime, UsenetRuntimes, UsenetSnapshot,
-    Warning,
+    ArticleCounts, CacheSnapshot, DiskState, DiskStats, JobSnapshot, JobState, Level, Pause,
+    ServerConnections, ServerSnapshot, ServerState, StoredLayout, UsenetRuntime, UsenetRuntimes,
+    UsenetSnapshot, Warning,
 };
 use moss_download::usenet_testkit::{mkv, nzb_of, plain_layout, posted, LoopbackServer, ARTICLE};
 use moss_download::{GrabSource, Verify};
@@ -994,6 +994,12 @@ fn engine_snapshot(account: &str) -> UsenetSnapshot {
             capacity_bytes: 2,
             hits: 3,
             misses: 4,
+            disk: DiskStats {
+                state: DiskState::NoSpace,
+                used_bytes: 5,
+                limit_bytes: 6,
+                hits: 7,
+            },
         },
         servers: vec![ServerSnapshot {
             id: account.into(),
@@ -1119,7 +1125,10 @@ fn the_engine_snapshot_is_shaped_for_the_page() {
     assert_eq!(body["activity"], json!({"streams": 2, "downloads": 1}));
     assert_eq!(
         body["cache"],
-        json!({"used_bytes": 1, "capacity_bytes": 2, "hits": 3, "misses": 4})
+        json!({
+            "used_bytes": 1, "capacity_bytes": 2, "hits": 3, "misses": 4,
+            "disk": {"state": "no_space", "used_bytes": 5, "capacity_bytes": 6, "hits": 7},
+        })
     );
     assert_eq!(body["free_bytes"], Value::Null);
 

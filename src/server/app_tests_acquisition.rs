@@ -205,6 +205,7 @@ async fn off_shows_only_the_switch_in_the_settings_search() {
             "admin.settings.acquisition.require_approval",
             "admin.settings.acquisition.retention_days",
             "admin.settings.acquisition.rss_interval_minutes",
+            "admin.settings.acquisition.usenet_cache_bytes",
         ]
     );
 }
@@ -297,4 +298,36 @@ async fn off_lists_no_acquisition_jobs() {
             assert_eq!(left, want, "{path}: {body}");
         }
     }
+}
+
+/// The disk space for what plays from Usenet: a change of the
+/// setting takes effect without a restart.
+#[tokio::test]
+async fn the_usenet_cache_follows_its_setting_at_once() {
+    use moss_download::engine_usenet::DiskState;
+
+    let env = new_env().await;
+    let state = async || {
+        env.app
+            .usenet_runtime
+            .idle_snapshot()
+            .await
+            .cache
+            .disk
+            .state
+    };
+    let set = async |bytes: Value| {
+        let change = json!({"KOWNIP_ACQUISITION_USENET_CACHE_BYTES": bytes});
+        env.call(Method::PATCH, "/api/v1/admin/config", Some(change))
+            .await
+            .0
+    };
+    assert_eq!(state().await, DiskState::Off);
+    assert_eq!(set(json!(1 << 30)).await, 200);
+    // `NoSpace` on a machine whose disk is nearly full.
+    assert_ne!(state().await, DiskState::Off);
+    assert_eq!(set(json!(-1)).await, 400);
+    assert_ne!(state().await, DiskState::Off);
+    assert_eq!(set(json!(0)).await, 200);
+    assert_eq!(state().await, DiskState::Off);
 }

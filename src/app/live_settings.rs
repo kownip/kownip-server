@@ -20,6 +20,7 @@ enum Target {
     MetadataProvider,
     RequestApproval,
     Releases,
+    UsenetCache,
     Playback,
     SignIn,
     Server,
@@ -55,6 +56,7 @@ fn target(key: &str) -> Option<Target> {
         | acquisition::RETENTION
         | acquisition::MAXIMUM_SIZE
         | moss_acquisition::wanted::RSS_SETTING => Target::Releases,
+        "KOWNIP_ACQUISITION_USENET_CACHE_BYTES" => Target::UsenetCache,
         "KOWNIP_PLAYBACK_SUBTITLE_DEFAULT_LANGUAGE"
         | "KOWNIP_PLAYBACK_SUBTITLE_DEFAULT_MODE"
         | "KOWNIP_PLAYBACK_AUDIO_DEFAULT_LANGUAGE"
@@ -136,6 +138,8 @@ pub(super) trait Components: Send + Sync {
     fn set_requests_need_approval(&self, on: bool);
     /// A limit every release must pass, or the RSS sync's interval.
     fn set_release_setting(&self, key: &str, value: i64);
+    /// `KOWNIP_ACQUISITION_USENET_CACHE_BYTES`.
+    fn set_usenet_cache_bytes(&self, bytes: i64);
     /// A sign-in setting: `KOWNIP_SERVER_PUBLIC_URL`, `KOWNIP_ACCOUNTS_SIGNIN_METHODS`
     /// or `KOWNIP_SIGNIN_ARTWORK`.
     fn set_signin_setting(&self, key: &str, value: &SettingValue);
@@ -193,6 +197,7 @@ impl<C: Components> Applier for LiveSettings<C> {
                 Target::MetadataProvider => to.set_metadata_provider(text),
                 Target::RequestApproval => to.set_requests_need_approval(text == "true"),
                 Target::Releases => to.set_release_setting(key, value.integer()),
+                Target::UsenetCache => to.set_usenet_cache_bytes(value.integer()),
                 Target::Playback => to.set_playback_setting(key, value),
                 Target::SignIn => to.set_signin_setting(key, value),
                 Target::Server => to.set_server_setting(key, value),

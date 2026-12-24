@@ -35,6 +35,7 @@ beforeEach(() => {
     setting('KOWNIP_ACQUISITION_MINIMUM_AGE_MINUTES', 0),
     setting('KOWNIP_ACQUISITION_RETENTION_DAYS', 0),
     setting('KOWNIP_ACQUISITION_MAXIMUM_SIZE_MB', 0),
+    setting('KOWNIP_ACQUISITION_USENET_CACHE_BYTES', 8 * 1024 ** 3),
   ]
   profile = PROFILE
   sent = []
@@ -78,14 +79,16 @@ const type = (field: HTMLElement, text: string) => {
   fireEvent.blur(field)
 }
 
-test('one page without tabs: the release limits in their order, then the delay; Settings goes back to the queue', async () => {
+test('one page without tabs: the release limits in their order, the delay, then the Usenet cache; Settings goes back to the queue', async () => {
   open()
   await row('Protocol')
   await row('Minimum Age (minutes)')
+  await row('Usenet Cache Size')
   const names = [...document.querySelectorAll('.kow-set-name')].map((n) => n.textContent)
   expect(names).toEqual([
     'Minimum Age (minutes)', 'Retention (days)', 'Maximum Size (MB)', 'RSS Sync Interval (minutes)',
     'Protocol', 'Usenet Delay (minutes)', 'Torrent Delay (minutes)', 'No Delay for the Highest Quality', 'No Delay for a High Score',
+    'Usenet Cache Size',
   ])
   expect(screen.queryByRole('tab')).toBeNull()
   expect(screen.getByRole('heading', { name: 'Downloads', level: 1 })).toBeInTheDocument()
@@ -107,6 +110,20 @@ test.each([
   type(it.getByRole('textbox'), String(value))
   await waitFor(() => expect(sent).toEqual([{ method: 'PATCH', path: '/api/v1/admin/config', body: { [key]: value } }]))
   expect(await it.findByText('Saved')).toBeInTheDocument()
+})
+
+test('the Usenet cache is shown and typed as a size; 0 turns it off', async () => {
+  open()
+  const it = await row('Usenet Cache Size')
+  expect(it.getByRole('textbox')).toHaveValue('8G')
+  type(it.getByRole('textbox'), '8')
+  expect(it.getByRole('alert')).toHaveTextContent('Use a size such as 512M or 2G.')
+  expect(sent).toEqual([])
+  for (const [text, value] of [['20G', 20 * 1024 ** 3], ['0', 0]] as const) {
+    type(it.getByRole('textbox'), text)
+    await waitFor(() => expect(sent.at(-1)?.body).toEqual({ KOWNIP_ACQUISITION_USENET_CACHE_BYTES: value }))
+    expect(await it.findByText('Saved')).toBeInTheDocument()
+  }
 })
 
 test('an RSS interval that is too short shows the refusal under its row', async () => {

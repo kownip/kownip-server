@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::observe::Warning;
 use super::runtime::{Shared, UsenetRuntime, UsenetRuntimes};
-use super::{item_of, Job, Pause, State, UsenetEngine};
+use super::{item_of, DiskStats, Job, Pause, State, UsenetEngine};
 
 /// Finished jobs a snapshot lists, the newest first.
 pub const FINISHED_JOBS: usize = 50;
@@ -117,13 +117,14 @@ impl JobSnapshot {
     }
 }
 
-/// The article cache.
+/// The article cache: the memory, the disk below it, and what neither had.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CacheSnapshot {
     pub used_bytes: u64,
     pub capacity_bytes: u64,
     pub hits: u64,
     pub misses: u64,
+    pub disk: DiskStats,
 }
 
 /// The downloader's state.
@@ -289,6 +290,7 @@ fn cache_snapshot(shared: &Shared) -> CacheSnapshot {
         capacity_bytes: cache.memory_capacity,
         hits: cache.memory_hits,
         misses: cache.misses,
+        disk: cache.disk,
     }
 }
 

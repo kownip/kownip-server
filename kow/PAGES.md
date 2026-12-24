@@ -229,8 +229,8 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   phone the gear), a strip of facts
   (`StatusStrip`, from `GET .../live` every 2 seconds: in download mode the pause pill with its lengths and the
   limit; the speed; what is left and free space, or the streams playing; the count of warnings) and, with no tabs, a grid of the Dashboard's widgets (`dashboard/Widget`). Usenet: **Warnings** (only while there are
-  any), **Speed** (the last 5 minutes, `SpeedChart`) beside **Article cache** (`StorageFacts`; in download mode also the
-  working folder), then what it works on, then **Accounts**. Download mode works on the **Queue** (a `dl-table`, a row opens to its detail;
+  any), **Speed** (the last 5 minutes, `SpeedChart`) beside **Article cache** (`StorageFacts`: in memory, and on
+  disk with why it is off; in download mode also the working folder), then what it works on, then **Accounts**. Download mode works on the **Queue** (a `dl-table`, a row opens to its detail;
   `?job=<id>` opens it, scrolls to it and lights it once; a download another app added, through the SABnzbd API or the
   WebDAV share, says so there and has **Remove**, `useJobRemove`), **Accounts** (a card for each account in priority order,
   Primary, Fallback 1…, with "Shares load with" at equal priority). On demand: **Streams**, then **Checks** while there are any; no pause
@@ -248,10 +248,11 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   link to its page with `?job=`.
 - **Downloads settings** (`pages/DownloadSettings.tsx`, `/download/settings`): one settings page without tabs, opened by
   the Settings button of Downloads and by Settings under Downloads in the side rail. `pages/acquisition/DownloadSettingsPanel.tsx`
-  is two `SettingsSection`s. **Releases** has four server settings: minimum age, retention, maximum size (0 is no limit)
+  is three `SettingsSection`s. **Releases** has four server settings: minimum age, retention, maximum size (0 is no limit)
   and the RSS sync interval (0 is off). **Delay** has the default delay profile (`/admin/delay-profiles`): the protocol as
   one choice (`delayModel.ts`), a delay for Usenet and for torrents, and the two ways to skip it; the score shows only
-  while its switch is on. Each row saves at once and shows "Saved" or the refusal.
+  while its switch is on. **Playing from Usenet** has the disk space for what plays from Usenet (a size, 0 is off). Each
+  row saves at once and shows "Saved" or the refusal.
 - **Downloads** (`pages/Download.tsx`, `/download`): the queue, with no tab strip, polled every 10 seconds. A summary
   line (`6 in the queue · 2 downloading · 1 needs you · 9.6 GB left`) is over a `dt-flat` table (`dl-table`, rows of
   `--row-h-dense`, one line each as in sonarr; a cell's hover text has what it cuts): Title (the title, with a film's
