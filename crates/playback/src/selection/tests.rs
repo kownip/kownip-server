@@ -177,7 +177,7 @@ fn codec_allowed_spellings() {
         ),
         (
             &P_MP3,
-            vec!["mp3", "mp4a.6B", "mp4a.6b", "mp4a.69"],
+            vec!["mp3", "mp4a.6B", "mp4a.6b", "mp4a.69", "mp4a.40.34"],
             vec!["aac", "mp4a.40.2"],
         ),
         (
@@ -1440,4 +1440,64 @@ fn an_hev1_file_is_not_a_direct_play_for_an_hvc1_client() {
     for listed in [&["hevc"][..], &["hvc1", "hev1"], &[]] {
         assert_eq!(mode("hev1.1.6.L93.B0", listed), MODE_DIRECT, "{listed:?}");
     }
+}
+
+/// Apple's players have MP3 in MPEG-TS and not in fMP4, which their profile says
+/// with its MPEG-TS name. HEVC needs fMP4, so there the MP3 is converted and the
+/// video is not.
+#[test]
+fn mp3_goes_in_mpegts_to_a_client_that_has_it_only_there() {
+    let mut caps = transcode_caps();
+    caps.transcode.as_mut().expect("transcoding").audio_only = vec!["aac".to_string()];
+    let ts = ["h264", "mp3"].map(|c| (PACKAGER_MPEGTS, c));
+    let fmp4 = ["h264", "hevc", "mp3"].map(|c| (PACKAGER_FMP4, c));
+    for (packager, codec) in ts.into_iter().chain(fmp4) {
+        caps.entries.push(CapabilityEntry {
+            target: Target::new(PROTOCOL_HLS, packager),
+            codec: codec.to_string(),
+            mode: MODE_REMUX.to_string(),
+        });
+    }
+    let target = |video: &str, mp3: &str| {
+        let info = test_info(vec![
+            track(0, 1, TRACK_VIDEO, video, "und"),
+            track(1, 1, TRACK_AUDIO, "mp3", "und"),
+        ]);
+        let profile = ClientProfile {
+            packagers: vec![PACKAGER_MPEGTS.to_string(), PACKAGER_FMP4.to_string()],
+            video_codecs: vec!["h264".to_string(), "hevc".to_string()],
+            audio_codecs: vec!["aac".to_string(), mp3.to_string()],
+            ..surround_profile()
+        };
+        let serves = |info: &MediaInfo, target: &Target| {
+            let known = |t: &Track| {
+                target.audio_transcode.is_some() && t.track_type == TRACK_AUDIO
+                    || caps.entries.iter().any(|entry| {
+                        entry.target.packager == target.packager && entry.codec == t.codec_name
+                    })
+            };
+            Ok(Verdict {
+                ok: info.tracks.iter().all(known),
+                ..Verdict::default()
+            })
+        };
+        let target = select(
+            &info,
+            &caps,
+            &profile,
+            Preferences::default(),
+            QUALITY_ORIGINAL,
+            0,
+            &serves,
+        )
+        .expect("a stream")
+        .target;
+        assert!(target.transcode.is_none(), "{video} is converted");
+        (target.packager, target.audio_transcode.is_some())
+    };
+    let (ts, fmp4) = (PACKAGER_MPEGTS.to_string(), PACKAGER_FMP4.to_string());
+    assert_eq!(target("h264", "mp4a.40.34"), (ts, false));
+    assert_eq!(target("hevc", "mp4a.40.34"), (fmp4.clone(), true));
+    assert_eq!(target("hevc", "mp3"), (fmp4.clone(), false));
+    assert_eq!(target("h264", "mp3"), (fmp4, false));
 }

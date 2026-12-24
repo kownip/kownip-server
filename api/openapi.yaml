@@ -17353,6 +17353,12 @@ components:
           items: { type: string }
         audio_codecs:
           type: array
+          description: |
+            The audio codecs the client decodes, as names (`aac`, `eac3`,
+            `mp3`) or RFC 6381 strings (`mp4a.40.2`). `mp4a.40.34`, without
+            another spelling of MP3, says that the client plays MP3 in MPEG-TS
+            but not in fMP4 (Apple's players), so MP3 beside a video that
+            needs fMP4 is converted.
           items: { type: string }
         max_width:
           type: integer

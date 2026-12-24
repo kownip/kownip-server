@@ -499,6 +499,11 @@ fn name_track(route: &super::Route, track: &mut media::Track) {
                     info.codec_name = name;
                 }
             }
+            // The one name Apple's players take, in MPEG-TS. In fMP4 they play MP3
+            // under no name.
+            media::CodecId::MP3 if route.proto == super::Proto::Hls => {
+                info.codec_name = "mp4a.40.34".into();
+            }
             _ => {}
         }
     }
@@ -873,11 +878,28 @@ mod origin_tests {
         ] {
             let mut track = video(0, 0, 0, 0);
             track.media_info.format = u32::from_le_bytes(*name);
-            track.media_info.extra_data = [&[1; 22][..], &[sets]].concat().into();
+            track.media_info.extra_data = [&[1; 22][..], &[sets]].concat();
             track.raw_stsd = stsd(name);
             name_hevc_entry(&mut track);
             assert_eq!(&track.media_info.format.to_le_bytes(), want);
             assert_eq!(track.raw_stsd, stsd(want));
+        }
+    }
+
+    #[test]
+    fn mp3_has_its_apple_name_in_mpegts_only() {
+        for (path, want) in [("hls", "mp4a.40.34"), ("hlsfmp4", "mp4a.6b")] {
+            let route = crate::httpx::parse_route(&format!("/{path}/a.mkv/index-a1.m3u8")).unwrap();
+            let mut track = video(0, 0, 0, 0);
+            track.media_info.media_type = media::MediaType::Audio;
+            track.media_info.codec_id = media::CodecId::MP3;
+            track.media_info.format = u32::from_le_bytes(*b"mp4a");
+            track.media_info.audio = Some(Box::new(media::AudioInfo {
+                object_type_id: 0x6b,
+                ..Default::default()
+            }));
+            name_track(&route, &mut track);
+            assert_eq!(track.media_info.codec_name.to_string(), want);
         }
     }
 }

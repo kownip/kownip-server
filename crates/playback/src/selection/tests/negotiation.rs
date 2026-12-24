@@ -428,6 +428,7 @@ fn family(spelling: &str) -> &'static str {
     let head = parts.next().unwrap_or_default();
     if head == "mp4a" {
         return match parts.next().unwrap_or_default() {
+            "40" if parts.next() == Some("34") => "mp3",
             "" | "40" => "aac",
             "69" | "6b" => "mp3",
             "a5" => "ac3",
@@ -609,6 +610,15 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
                 "audio {} ({}) is not in audio_codecs",
                 audio.name, audio.codec
             ));
+        }
+        let mut mp3 = profile.audio_codecs.iter().filter(|c| family(c) == "mp3");
+        if fam == "mp3"
+            && stream.container.is_none()
+            && stream.packager == PACKAGER_FMP4
+            && !profile.audio_codecs.is_empty()
+            && mp3.all(|c| c.ends_with(".34"))
+        {
+            return Err("mp3 in fMP4 to a client that has it in MPEG-TS only".into());
         }
         let limit = profile
             .audio_limits
@@ -813,7 +823,7 @@ fn spellings(family: &str) -> &'static [&'static str] {
         "truehd" => &["truehd"],
         "flac" => &["flac"],
         "opus" => &["opus"],
-        "mp3" => &["mp3", "mp4a.6b"],
+        "mp3" => &["mp3", "mp4a.6b", "mp4a.40.34"],
         "vorbis" => &["vorbis"],
         _ => &["h264"],
     }

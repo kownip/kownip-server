@@ -675,7 +675,9 @@ pub fn select_with_defaults(
         if !profile_allows(profile, protocol, packager) {
             continue;
         }
-        if !caps_supports(caps, protocol, packager) {
+        if !caps_supports(caps, protocol, packager)
+            || !audio_takes(&info.tracks, audio, packager, profile)
+        {
             continue;
         }
         picker.target.protocol = protocol.to_string();
@@ -710,6 +712,11 @@ pub fn select_with_defaults(
     }
 
     if !transcode_tried {
+        // No packaging takes both tracks as they are. The audio alone is tried
+        // first: it is the cheaper one, and the video keeps its quality.
+        if let Some(selection) = picker.try_audio_transcode(video, audio, subtitle, mismatch) {
+            return Ok(selection);
+        }
         if let Some(selection) =
             picker.try_transcode(preset, mismatch, video, audio, subtitle, burn)
         {
@@ -892,6 +899,7 @@ impl Picker<'_> {
         if self.target.packager != PACKAGER_FMP4
             || !served
             || !audio_fits_profile(&self.info.tracks, audio, self.profile)
+            || !takes_packaged(track, PACKAGER_FMP4, self.profile)
             || !leave_room(self.profile, spec, track.bitrate_bps)
         {
             return None;
@@ -1309,6 +1317,7 @@ fn playable_twin(
                     entry.codec == track.codec_name
                         && (entry.mode.is_empty() || entry.mode == MODE_REMUX)
                         && profile_allows(profile, &entry.target.protocol, &entry.target.packager)
+                        && takes_packaged(track, &entry.target.packager, profile)
                 }))
     };
     let tracks = || info.tracks.iter().filter(|t| t.track_type == TRACK_AUDIO);
@@ -1556,6 +1565,31 @@ fn codec_allowed(track: &Track, allowed: &[String]) -> bool {
     false
 }
 
+/// MP3's object type and audio object type in the name HLS has for it in
+/// MPEG-TS, `mp4a.40.34`.
+const MP3_IN_TS: &str = "40.34";
+
+/// Whether the client plays the track in the packager's segments. Apple's
+/// players play MP3 in MPEG-TS and not in fMP4. Their profile says it by listing
+/// MP3 under its MPEG-TS name alone.
+fn takes_packaged(track: &Track, packager: &str, profile: &ClientProfile) -> bool {
+    packager != PACKAGER_FMP4
+        || codec_family(&track.codec_name) != "mp3"
+        || profile.audio_codecs.is_empty()
+        || profile
+            .audio_codecs
+            .iter()
+            .any(|entry| codec_family(entry) == "mp3" && !entry.trim().ends_with(MP3_IN_TS))
+}
+
+/// [`takes_packaged`] for the audio track with the given number, if there is one.
+fn audio_takes(tracks: &[Track], audio: i64, packager: &str, profile: &ClientProfile) -> bool {
+    tracks
+        .iter()
+        .filter(|t| t.track_type == TRACK_AUDIO && t.number == audio)
+        .all(|t| takes_packaged(t, packager, profile))
+}
+
 /// Maps the spellings clients use to the short name vod's probe reports. The
 /// head of an RFC 6381 string (the part before the first dot) is looked up here;
 /// "mp4a" is resolved by its object type in [`codec_family`].
@@ -1596,6 +1630,7 @@ pub fn codec_family(spelling: &str) -> &'static str {
     if head == "mp4a" {
         let object_type = rest.split('.').next().unwrap_or("");
         return match object_type {
+            "40" if rest == MP3_IN_TS => "mp3",
             "" | "40" => "aac",
             "69" | "6b" => "mp3",
             "a5" => "ac3",
