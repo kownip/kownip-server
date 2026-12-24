@@ -387,7 +387,14 @@ fn delivered(file: &File, selection: &Selection) -> Stream {
             .map_or(0, |t| t.bitrate_bps);
         let audio_bps = match &target.audio_transcode {
             Some(audio) if audio.codec == "copy" => source_bps,
-            Some(_) => unreachable!("selection converts the audio in the video's segments"),
+            Some(audio) => {
+                stream.audio = Some(AudioOut {
+                    name: audio.codec.clone(),
+                    codec: audio_codec_string(&audio.codec).into(),
+                    channels: audio.channels,
+                });
+                audio.bitrate_bps
+            }
             None => {
                 // `ffargs::build` maps audio only when the target names a track.
                 stream.audio = (target.audio > 0).then(|| AudioOut {

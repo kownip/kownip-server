@@ -432,9 +432,13 @@ const TRANSCODE_ORDER: [(&str, &str); 2] = [
     (PROTOCOL_HLS, PACKAGER_MPEGTS),
 ];
 
-/// The codec an audio-only transcode converts to: AAC, which every client that
+/// The codec audio is converted to for any client: AAC, which every client that
 /// decodes anything decodes, and the one vod's build requires.
 const AUDIO_ONLY_CODEC: &str = "aac";
+
+/// The codec surround audio is converted to for a client that names it: a
+/// receiver takes it as it is, where AAC reaches it as PCM or in stereo.
+const SURROUND_CODEC: &str = "eac3";
 
 /// vod's name for the source audio as it is, beside a converted video.
 const AUDIO_COPY: &str = "copy";
@@ -837,7 +841,9 @@ impl Picker<'_> {
                 transcode_profile(self.profile, &self.info.tracks, video),
                 burn,
             );
-            self.target.audio_transcode = self.copied_audio(audio, &mut spec);
+            self.target.audio_transcode = self
+                .copied_audio(audio, &mut spec)
+                .or_else(|| self.surround_rendition(audio, &mut spec));
             self.target.transcode = Some(spec);
 
             let verdict = match (self.can_serve)(self.info, &self.target) {
@@ -911,7 +917,41 @@ impl Picker<'_> {
         })
     }
 
-    /// Converts only the selected audio to AAC and leaves the video on the remux
+    /// The surround audio beside a converted video, when it cannot be copied:
+    /// E-AC-3 with its own playlist, under the rules of a copy.
+    fn surround_rendition(
+        &self,
+        audio: i64,
+        spec: &mut TranscodeSpec,
+    ) -> Option<AudioTranscodeSpec> {
+        let converted = self.surround_spec(audio)?;
+        (self.target.packager == PACKAGER_FMP4
+            && leave_room(self.profile, spec, converted.bitrate_bps))
+        .then_some(converted)
+    }
+
+    /// The E-AC-3 conversion of the audio track `audio`, up to 5.1. `None` when
+    /// the track or the client's limit is stereo, when the client does not name
+    /// E-AC-3, or when the server has no encoder for it.
+    fn surround_spec(&self, audio: i64) -> Option<AudioTranscodeSpec> {
+        let listed = &self.profile.audio_codecs;
+        let encodes = &self.caps.transcode.as_ref()?.audio_only;
+        if listed.is_empty()
+            || !codec_list_allows(listed, &[SURROUND_CODEC, "ec-3"])
+            || !contains_string(encodes, SURROUND_CODEC)
+        {
+            return None;
+        }
+        let limit = limits::max_channels(&self.profile.audio_limits, SURROUND_CODEC);
+        let channels = converted_channels(&self.info.tracks, audio, limit);
+        (channels > 2).then(|| AudioTranscodeSpec {
+            codec: SURROUND_CODEC.to_string(),
+            channels,
+            bitrate_bps: if channels > 5 { 640_000 } else { 448_000 },
+        })
+    }
+
+    /// Converts only the selected audio to E-AC-3 or AAC and leaves the video on the remux
     /// path. It is for a client whose profile excludes the audio codec but takes
     /// the video as it is.
     fn try_audio_transcode(
@@ -922,9 +962,13 @@ impl Picker<'_> {
         reason: &str,
     ) -> Option<Selection> {
         let transcode = self.caps.transcode.as_ref()?;
+        let takes_aac = contains_string(&transcode.audio_only, AUDIO_ONLY_CODEC)
+            && codec_list_allows(&self.profile.audio_codecs, &[AUDIO_ONLY_CODEC, "mp4a.40.2"]);
+        let converted = self.surround_spec(audio).or_else(|| {
+            let limit = limits::max_channels(&self.profile.audio_limits, AUDIO_ONLY_CODEC);
+            takes_aac.then(|| audio_transcode_spec(&self.info.tracks, audio, limit))
+        })?;
         if audio == 0
-            || !contains_string(&transcode.audio_only, AUDIO_ONLY_CODEC)
-            || !codec_list_allows(&self.profile.audio_codecs, &[AUDIO_ONLY_CODEC, "mp4a.40.2"])
             || !profile_allows(self.profile, PROTOCOL_HLS, PACKAGER_FMP4)
             || !transcode_supports(self.caps, PROTOCOL_HLS, PACKAGER_FMP4)
         {
@@ -935,11 +979,7 @@ impl Picker<'_> {
         let mut target = self.target.clone();
         target.protocol = PROTOCOL_HLS.to_string();
         target.packager = PACKAGER_FMP4.to_string();
-        target.audio_transcode = Some(audio_transcode_spec(
-            &self.info.tracks,
-            audio,
-            limits::max_channels(&self.profile.audio_limits, AUDIO_ONLY_CODEC),
-        ));
+        target.audio_transcode = Some(converted);
         let verdict = match (self.can_serve)(self.info, &target) {
             Ok(verdict) => verdict,
             Err(e) => {
@@ -995,28 +1035,29 @@ fn leave_room(profile: &ClientProfile, spec: &mut TranscodeSpec, audio_bps: u64)
     true
 }
 
-/// The AAC conversion of the audio track with the given number: the source's
-/// channel count up to 5.1 (stereo when the probe has none) and up to
-/// `max_channels` when that is set, at a bitrate that keeps AAC transparent
-/// for that layout.
+/// The channels of a conversion of the audio track with the given number: the
+/// source's up to 5.1 (stereo when the probe has none) and up to `max_channels`
+/// when that is set.
+fn converted_channels(tracks: &[Track], audio: i64, max_channels: i64) -> i64 {
+    let channels = tracks
+        .iter()
+        .find(|t| t.track_type == TRACK_AUDIO && t.number == audio)
+        .and_then(|t| t.audio.as_ref())
+        .map(|info| info.channels)
+        .filter(|channels| *channels > 0)
+        .unwrap_or(2)
+        .min(6);
+    if max_channels > 0 {
+        channels.min(max_channels)
+    } else {
+        channels
+    }
+}
+
+/// The AAC conversion of the audio track with the given number, at a bitrate
+/// that keeps AAC transparent for its layout.
 fn audio_transcode_spec(tracks: &[Track], audio: i64, max_channels: i64) -> AudioTranscodeSpec {
-    let mut channels = 2;
-    for track in tracks {
-        if track.track_type != TRACK_AUDIO || track.number != audio {
-            continue;
-        }
-        if let Some(info) = &track.audio {
-            if info.channels > 0 {
-                channels = info.channels;
-            }
-        }
-    }
-    if channels > 6 {
-        channels = 6;
-    }
-    if max_channels > 0 && channels > max_channels {
-        channels = max_channels;
-    }
+    let channels = converted_channels(tracks, audio, max_channels);
     let bitrate: u64 = match channels {
         c if c >= 6 => 384_000,
         c if c > 2 => 256_000,

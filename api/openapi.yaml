@@ -17413,8 +17413,10 @@ components:
           maxItems: 64
           description: |
             Per audio codec, the most channels the client plays. Audio over
-            it is converted to AAC (`transcode_reason: audio_channels`) with
-            at most the AAC entry's channels, and the video stays a remux.
+            it is converted (`transcode_reason: audio_channels`) with at most
+            the channels of the entry of the codec it becomes, and the video
+            stays a remux. Surround audio becomes E-AC-3 for a client that
+            names `eac3` in `audio_codecs` and AAC for any other.
           items: { $ref: "#/components/schemas/AudioLimit" }
         max_bitrate_bps:
           type: integer

@@ -1400,6 +1400,70 @@ fn a_video_transcode_keeps_the_audio_the_client_plays() {
     assert_eq!(choose("eac3", 640_000, QUALITY_720P, &mpegts).0, None);
 }
 
+/// Surround audio that must be converted becomes E-AC-3 for a client that names
+/// it, with and without a new picture. Every other client gets what it got.
+#[test]
+fn surround_is_converted_to_eac3_for_a_client_that_names_it() {
+    let mut caps = transcode_caps();
+    caps.transcode.as_mut().expect("transcode").audio_only =
+        vec!["aac".to_string(), "eac3".to_string()];
+    let choose = |caps: &Capabilities, channels, quality: &str, profile: &ClientProfile| {
+        let mut audio = track(1, 1, TRACK_AUDIO, "dts", "eng");
+        audio.audio = Some(AudioInfo {
+            channels,
+            ..AudioInfo::default()
+        });
+        let info = test_info(vec![track(0, 1, TRACK_VIDEO, "h264", "und"), audio]);
+        let prefs = Preferences::default();
+        let judge = vod_like(true, true);
+        let got = select(&info, caps, profile, prefs, quality, 0, &judge).expect("a stream");
+        got.target
+            .audio_transcode
+            .map(|a| (a.codec, a.channels, a.bitrate_bps))
+    };
+    let eac3 = |channels, bitrate| Some(("eac3".to_string(), channels, bitrate));
+    let aac = |channels, bitrate| Some(("aac".to_string(), channels, bitrate));
+    let surround = uhd_profile();
+    for quality in [QUALITY_ORIGINAL, QUALITY_720P] {
+        assert_eq!(choose(&caps, 8, quality, &surround), eac3(6, 640_000));
+        assert_eq!(choose(&caps, 5, quality, &surround), eac3(5, 448_000));
+    }
+    // Stereo gains nothing from it.
+    assert_eq!(
+        choose(&caps, 2, QUALITY_ORIGINAL, &surround),
+        aac(2, 128_000)
+    );
+    assert_eq!(choose(&caps, 2, QUALITY_720P, &surround), None);
+    // More than a quarter of the preset.
+    assert_eq!(choose(&caps, 6, QUALITY_480P, &surround), None);
+    // A client with only AAC, one that names nothing, one with a stereo limit,
+    // and a server without the encoder.
+    let named = |codecs: &[&str]| ClientProfile {
+        audio_codecs: codecs.iter().map(|c| c.to_string()).collect(),
+        ..uhd_profile()
+    };
+    let mut stereo = uhd_profile();
+    stereo.audio_limits = vec![AudioLimit {
+        codec: "eac3".to_string(),
+        max_channels: 2,
+    }];
+    let without = audio_only_caps();
+    for (caps, profile) in [
+        (&caps, named(&["aac"])),
+        (&caps, stereo),
+        (&without, uhd_profile()),
+    ] {
+        assert_eq!(choose(caps, 6, QUALITY_ORIGINAL, &profile), aac(6, 384_000));
+        assert_eq!(choose(caps, 6, QUALITY_720P, &profile), None);
+    }
+    assert_eq!(choose(&caps, 6, QUALITY_720P, &named(&[])), None);
+    // E-AC-3 needs no AAC beside it.
+    assert_eq!(
+        choose(&caps, 6, QUALITY_ORIGINAL, &named(&["eac3"])),
+        eac3(6, 640_000)
+    );
+}
+
 /// Apple's players show no picture for a file whose HEVC entry is `hev1`. A
 /// profile says so by listing `hvc1` alone, and gets a remux, which vod names
 /// `hvc1`.
