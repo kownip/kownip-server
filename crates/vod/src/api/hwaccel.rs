@@ -1,8 +1,9 @@
 //! Hardware probing and the engine's hardware view (backlog B8, plan §7).
 //!
-//! `HWState` holds the probe report and the inputs of the encoder policy. Until
-//! the probe finishes the report is empty and the policy answers software (plan
-//! §7.3), so New never waits on a GPU.
+//! `HWState` holds the probe report and the inputs of the encoder policy. New
+//! never waits on a GPU: the probe runs in the background, and what it has not
+//! answered yet is not known ([`HWState::untested_for`]), which is not a "no".
+//! Whoever needs the answer waits for it ([`HWState::wait_tested`]).
 use super::types::*;
 use crate::context::{CancelFunc, Context};
 use crate::error::{Error, Result};
@@ -13,8 +14,9 @@ use crate::transcode::policy;
 use crate::transcode::session::Logger;
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex},
     thread::{self, JoinHandle},
+    time::Instant,
 };
 
 /// validHWAccel reports whether v is a value HWAccel accepts.
@@ -64,6 +66,8 @@ pub fn validate_hw_settings(s: &HWSettings) -> Result<()> {
 /// The engine's hardware view: the probe report and the policy inputs.
 pub struct HWState {
     state: Mutex<State>,
+    /// Signals a change of `State::tested`, and the close.
+    tested: Condvar,
     cfg: hw::Config,
     host: hw::HostFs,
     info: ffargs::Info,
@@ -88,6 +92,9 @@ struct State {
     tone_maps: ToneMaps,
     goos: String,
     generation: u64,
+    /// The last part of a probe that finished, whatever it found; `None` until
+    /// the first one has.
+    tested: Option<FfmpegTest>,
 }
 
 /// The HDR to SDR chain of each backend; "software" is a backend here.
@@ -138,7 +145,9 @@ pub fn new_hw_state(
             tone_maps: ToneMaps::default(),
             goos: hw::goos().into(),
             generation: 0,
+            tested: None,
         }),
+        tested: Condvar::new(),
         cfg,
         host: hw::HostFs::default(),
         info,
@@ -192,7 +201,15 @@ impl HWState {
         let (ctx, cancel) = self.root.with_cancel();
         *self.cancel.lock().unwrap() = Some(cancel);
         let me = self.clone();
-        let handle = thread::spawn(move || me.run(ctx, generation));
+        let handle = thread::spawn(move || {
+            // Whatever ends the probe, nobody waits for it any more.
+            let _ended = ProbeEnded {
+                hw: &me,
+                ctx: ctx.clone(),
+                generation,
+            };
+            me.run(&ctx, generation);
+        });
         self.threads.lock().unwrap().push(handle);
     }
 
@@ -220,7 +237,7 @@ impl HWState {
     }
 
     /// run probes the candidate backends and software, and stores the report.
-    fn run(self: Arc<Self>, ctx: Context, generation: u64) {
+    fn run(&self, ctx: &Context, generation: u64) {
         let (mode, device, goos) = {
             let state = self.state.lock().unwrap();
             (state.mode.clone(), state.device.clone(), state.goos.clone())
@@ -265,7 +282,7 @@ impl HWState {
                 statuses.push(status);
                 continue;
             }
-            let mut status = hw::probe(&ctx, &self.cfg, &profile);
+            let mut status = hw::probe(ctx, &self.cfg, &profile);
             if status.usable {
                 // The other output codecs are probed the same way (backlog B8
                 // P7); a backend lists the codecs whose probe passed.
@@ -277,7 +294,7 @@ impl HWState {
                     {
                         continue;
                     }
-                    let codec_status = hw::probe(&ctx, &self.cfg, &candidate);
+                    let codec_status = hw::probe(ctx, &self.cfg, &candidate);
                     if codec_status.usable {
                         status.codecs.push(codec.into());
                     } else {
@@ -292,10 +309,10 @@ impl HWState {
             statuses.push(status);
         }
         // Software is measured too: "prefer speed" compares against it.
-        let software = hw::probe(&ctx, &self.cfg, &Profile::default());
+        let software = hw::probe(ctx, &self.cfg, &Profile::default());
         statuses.push(software.clone());
         // Tone-map chains are probed with hardware off too.
-        let tone_maps = self.probe_tone_maps(&ctx, &statuses);
+        let tone_maps = self.probe_tone_maps(ctx, &statuses);
         {
             let mut state = self.state.lock().unwrap();
             // A probe that was replaced or stopped while it ran would store a
@@ -304,17 +321,19 @@ impl HWState {
                 state.report = statuses;
                 state.soft_spd = software.speed;
                 state.tone_maps = tone_maps;
+                state.tested = state.tested.max(Some(FfmpegTest::Abilities));
+                self.tested.notify_all();
             }
         }
         self.log(&format!(
             "hardware probe done mode={} software_speed={}",
             mode, software.speed
         ));
-        self.probe_pace(&ctx, generation);
+        self.probe_pace(ctx, generation);
     }
 
-    /// Measures what software conversions cost on this host. It comes last:
-    /// streams start without the answer, and it takes the longest.
+    /// Measures what software conversions cost on this host. It comes last: it
+    /// takes the longest, and only an automatic quality needs the answer.
     fn probe_pace(&self, ctx: &Context, generation: u64) {
         let mut chains = vec![String::new()];
         {
@@ -438,6 +457,29 @@ impl HWState {
         out
     }
 
+    /// Whether a conversion needs an answer the first probe has not given yet.
+    /// With hardware off only an HDR source (`hdr`) does, for its tone map.
+    pub fn untested_for(&self, hdr: bool) -> bool {
+        let state = self.state.lock().unwrap();
+        state.tested.is_none() && (hdr || !state.off)
+    }
+
+    /// Waits until `part` of a probe has finished, at most until `until`;
+    /// whether it has. A closed state answers at once.
+    pub fn wait_tested(&self, part: FfmpegTest, until: Instant) -> bool {
+        let mut state = self.state.lock().unwrap();
+        loop {
+            if state.tested >= Some(part) {
+                return true;
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() || self.root.err().is_some() {
+                return false;
+            }
+            state = self.tested.wait_timeout(state, left).unwrap().0;
+        }
+    }
+
     /// policyBase is the engine-owned part of the policy input.
     pub fn policy_base(&self) -> policy::Input {
         let state = self.state.lock().unwrap();
@@ -448,6 +490,7 @@ impl HWState {
             report: state.report.clone(),
             software_spd: state.soft_spd,
             software_costs: state.costs.clone(),
+            measuring_costs: state.tested < Some(FfmpegTest::Pace),
             max_sessions: state.max,
             decode: state.decode,
             tone_map: state.tone_maps.streams.clone(),
@@ -492,6 +535,12 @@ impl HWState {
 
     pub fn close(&self) {
         self.stop.cancel();
+        {
+            // Under the lock, so no waiter misses it between its check and its
+            // wait.
+            let _state = self.state.lock().unwrap();
+            self.tested.notify_all();
+        }
         let handles: Vec<_> = self.threads.lock().unwrap().drain(..).collect();
         for handle in handles {
             let _ = handle.join();
@@ -537,6 +586,27 @@ impl HWState {
     }
 }
 
+/// Marks the whole probe as finished when it ends, also when a part of it
+/// failed: a part that found nothing is an answer.
+struct ProbeEnded<'a> {
+    hw: &'a HWState,
+    ctx: Context,
+    generation: u64,
+}
+
+impl Drop for ProbeEnded<'_> {
+    fn drop(&mut self) {
+        let Ok(mut state) = self.hw.state.lock() else {
+            return;
+        };
+        // A probe that was replaced or stopped answers nothing.
+        if self.ctx.err().is_none() && state.generation == self.generation {
+            state.tested = Some(FfmpegTest::Pace);
+            self.hw.tested.notify_all();
+        }
+    }
+}
+
 #[cfg(test)]
 impl HWState {
     /// A state with no background probe, an explicit OS and a fake runner and
@@ -572,7 +642,9 @@ impl HWState {
                 tone_maps: ToneMaps::default(),
                 goos: goos.into(),
                 generation: 0,
+                tested: None,
             }),
+            tested: Condvar::new(),
             cfg,
             host,
             info,
@@ -586,7 +658,7 @@ impl HWState {
     /// Runs one probe synchronously.
     pub(crate) fn run_once(self: &Arc<Self>, ctx: &Context) {
         let generation = self.state.lock().unwrap().generation;
-        self.clone().run(ctx.clone(), generation);
+        self.run(ctx, generation);
     }
     pub(crate) fn probe_once(self: &Arc<Self>) {
         self.probe();

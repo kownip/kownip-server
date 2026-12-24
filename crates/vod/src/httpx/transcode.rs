@@ -149,10 +149,14 @@ impl Engine {
         }
         let hdr = transcode_hdr(asset, &video);
         let dovi = transcode_dovi(&video);
-        let hdr_ok = self
-            .transcode
-            .as_ref()
-            .is_some_and(|runtime| runtime.manager.hdr_ok(dovi));
+        let mut hdr_ok = false;
+        if let (true, Some(runtime)) = (hdr, &self.transcode) {
+            let manager = &runtime.manager;
+            manager
+                .wait_tested(true)
+                .map_err(|e| transcode_http_error(&e))?;
+            hdr_ok = manager.hdr_ok(dovi);
+        }
         if hdr_refused(hdr, hdr_ok) {
             return Err(super::not_found(
                 "the video stream is HDR and no tone-mapping chain passed the probe",
@@ -912,6 +916,9 @@ fn transcode_http_error(err: &Error) -> Error {
     }
     if err.is(&session::ERR_TIMEOUT) {
         return super::retryable(503, 2, "transcode: segment not ready in time");
+    }
+    if err.is(&session::ERR_NOT_TESTED) {
+        return super::retryable(503, 2, "transcode: ffmpeg is still being tested");
     }
     if err.is(&session::ERR_ENCODER) {
         return super::bad_gateway(format!("transcode: encoder failed: {}", err.message()));

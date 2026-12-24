@@ -1909,7 +1909,9 @@ fn film(id: &str, height: i64) -> StreamKey {
 }
 
 fn assert_speed(h: &Harness, key: &StreamKey, want: f64) {
-    let got = h.m.expected_speed(key).expect("a speed");
+    let crate::api::Speed::Times(got) = h.m.expected_speed(key) else {
+        panic!("no speed");
+    };
     assert!((got - want).abs() < 1e-3, "got {got}, want {want}");
 }
 
@@ -1919,7 +1921,10 @@ fn the_expected_speed_follows_the_conversions_that_run() {
     assert_speed(&h, &film("A", 0), 1.0 / 1.2);
     assert_speed(&h, &film("A", 1080), 1.0 / 0.6);
     // A source the probe did not measure has no answer.
-    assert_eq!(h.m.expected_speed(&test_key("sdr")), None);
+    assert_eq!(
+        h.m.expected_speed(&test_key("sdr")),
+        crate::api::Speed::Unknown
+    );
 
     let run = h.watch("one", film("A", 1080), 0);
     // Another film gets what the first conversion leaves; the same film is a
@@ -1953,5 +1958,25 @@ fn only_a_conversion_alone_on_a_local_file_is_measured() {
     h.clock.add(Duration::from_secs(8));
     run.emit(1);
     assert_speed(&h, &film("A", 1080), 1.0 / 0.6);
+    h.finish();
+}
+
+/// An encoder is pinned for the life of a stream, so none is chosen before the
+/// policy knows what the host can do: a player that outlived a restart asks for
+/// segments before that.
+#[test]
+fn no_encoder_is_pinned_before_the_host_is_tested() {
+    let tested = Arc::new(AtomicBool::new(false));
+    let answer = tested.clone();
+    let h = Harness::with("memory", None, move |cfg, _| {
+        cfg.wait_tested = Some(Arc::new(move |_, _| answer.load(Ordering::SeqCst)));
+        cfg.policy_base = Some(Arc::new(policy::Input::default));
+        cfg.policy = Some(Arc::new(|_: &policy::Input| policy::Decision::default()));
+    });
+    let key = test_key("A");
+    let err = h.m.test_pin(key.clone()).expect_err("not known yet");
+    assert!(err.is(&ERR_NOT_TESTED), "{}", err.message());
+    tested.store(true, Ordering::SeqCst);
+    h.m.test_pin(key).expect("a pin");
     h.finish();
 }

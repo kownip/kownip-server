@@ -28,12 +28,17 @@ use super::policy;
 use super::proc;
 use super::spec::{AudioSpec, Spec};
 use super::store;
+use crate::api::Speed;
 
 sentinel!(pub ERR_BUSY, "transcode: concurrency cap reached");
 sentinel!(pub ERR_TIMEOUT, "transcode: segment not ready in time");
 sentinel!(pub ERR_ENCODER, "transcode: encoder failed");
 sentinel!(pub ERR_PAST_END, "transcode: segment past end of output");
 sentinel!(pub ERR_CLOSED, "transcode: manager closed");
+sentinel!(
+    /// What the answer depends on is not known yet: ask again.
+    pub ERR_NOT_TESTED, "transcode: ffmpeg is still being tested"
+);
 sentinel!(
     pub ERR_CODEC_UNAVAILABLE,
     "transcode: no hardware encoder for the codec"
@@ -142,6 +147,10 @@ pub struct Config {
     pub preset: String,
     pub policy: Option<Arc<dyn Fn(&policy::Input) -> policy::Decision + Send + Sync>>,
     pub policy_base: Option<Arc<dyn Fn() -> policy::Input + Send + Sync>>,
+    /// Waits, at most the given time, until the policy knows what this ffmpeg
+    /// can do for a stream (`true`: of an HDR source); `false` when it still
+    /// does not. `None`: it always knows.
+    pub wait_tested: Option<Arc<dyn Fn(bool, Duration) -> bool + Send + Sync>>,
     pub starter: Option<Arc<dyn proc::Starter>>,
     pub loopback: Option<Arc<dyn Registrar>>,
     pub logger: Option<Logger>,
@@ -176,6 +185,7 @@ impl Default for Config {
             preset: String::new(),
             policy: None,
             policy_base: None,
+            wait_tested: None,
             starter: None,
             loopback: None,
             logger: None,
@@ -1296,6 +1306,7 @@ impl Manager {
             key.tone_map = p.tone_map.clone();
             return Ok(key);
         }
+        self.wait_tested(key.hdr)?;
         let inp = self.policy_input(&key);
         let d = policy(&inp);
         if d.reason == policy::REASON_CODEC_UNAVAILABLE {
@@ -1316,6 +1327,16 @@ impl Manager {
         key.encoder = p.profile.clone();
         key.tone_map = p.tone_map.clone();
         Ok(key)
+    }
+
+    /// Waits until the policy knows what this ffmpeg can do. A decision made
+    /// before that would pin software, or refuse HDR, for a host that can do
+    /// better.
+    pub fn wait_tested(&self, hdr: bool) -> Result<()> {
+        match &self.cfg.wait_tested {
+            Some(wait) if !wait(hdr, self.cfg.segment_timeout) => Err(ERR_NOT_TESTED.clone()),
+            _ => Ok(()),
+        }
     }
 
     /// What the policy is asked for a new stream.
@@ -1354,9 +1375,11 @@ impl Manager {
     /// How many times faster than real time a new conversion of `key` is
     /// expected to run now, next to the software conversions of other files.
     /// Runs of the same file are left out: a viewer who changes the quality
-    /// leaves one. `None` when nothing was measured that says it.
-    pub fn expected_speed(&self, key: &StreamKey) -> Option<f64> {
-        let policy = self.cfg.policy.as_ref()?;
+    /// leaves one.
+    pub fn expected_speed(&self, key: &StreamKey) -> Speed {
+        let Some(policy) = self.cfg.policy.as_ref() else {
+            return Speed::Unknown;
+        };
         let inp = self.policy_input(key);
         let choice = policy(&inp);
         let mut key = key.clone();
@@ -1365,9 +1388,16 @@ impl Manager {
         let now = self.now();
         let state = self.state.lock().unwrap();
         let cost = |key: &StreamKey| state.pace.cost(&key.work(), &inp.software_costs, now);
-        let own = cost(&key)?;
+        let Some(own) = cost(&key) else {
+            // The measurement is of software conversions only.
+            return if inp.measuring_costs && !key.encoder.hardware() {
+                Speed::Measuring
+            } else {
+                Speed::Unknown
+            };
+        };
         if key.encoder.hardware() {
-            return Some(1.0 / own);
+            return Speed::Times(1.0 / own);
         }
         let taken: f64 = state
             .runs
@@ -1382,7 +1412,7 @@ impl Manager {
             // One that keeps ahead pauses, so it takes its cost and no more.
             .map(|r| cost(&r.s.key).unwrap_or(0.0).min(1.0))
             .sum();
-        Some((1.0 - taken).max(0.0) / own)
+        Speed::Times((1.0 - taken).max(0.0) / own)
     }
 
     fn downgrade(&self, key: &StreamKey, hash: &str) -> Option<StreamKey> {

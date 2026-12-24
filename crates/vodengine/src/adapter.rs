@@ -8,14 +8,15 @@
 //! except through this error.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use async_trait::async_trait;
 use tokio::task::JoinError;
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    Capabilities, Engine, EngineTask, Error, HWSettings, MediaInfo, Result, Source, SyncEngine,
-    Target, TaskOutput, Verdict, VodRequest, VodResponse,
+    Capabilities, Engine, EngineTask, Error, FfmpegTest, HWSettings, MediaInfo, Result, Source,
+    SyncEngine, Target, TaskOutput, Verdict, VodRequest, VodResponse,
 };
 
 /// The adapter over one running vod engine.
@@ -163,6 +164,10 @@ impl SyncEngine for SyncVod<'_> {
 
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> Result<Verdict> {
         self.engine.can_serve(info, target)
+    }
+
+    fn wait_tested(&self, part: FfmpegTest, until: Instant) -> bool {
+        self.engine.wait_tested(part, until)
     }
 
     fn location(&self, id: &str, target: &Target) -> Result<String> {

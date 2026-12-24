@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks the stream negotiation promises: the client plays every stream
 # selection answers with (N1), and an explicit audio track is the one the
-# stream carries (N2). See ../SKILL.md.
+# stream carries (N2), an automatic quality converts in time (N3), and nothing is
+# guessed while ffmpeg is still being tested (N4). See ../SKILL.md.
 #
 #   check.sh             the property, the exhaustive sweep and the open-finding replays (~2 min cold, ~30 s warm)
 #   check.sh --mutants   also each broken variant in mutants/: every one must fail N1 or N2 (~2 min each)
@@ -55,7 +56,7 @@ if [ $MUTANTS -eq 1 ]; then
     out=$(run_tests)
     code=$?
     if [ $code -ne 0 ] && echo "$out" | grep -qE "N1 (prop|exhaustive)_client_plays_what_it_is_sent"; then
-      why=$(echo "$out" | grep -m1 -oE "(the client cannot play what it was sent|the request named audio track|the conversion is not in time)[^\\]*" | head -c 160)
+      why=$(echo "$out" | grep -m1 -oE "(the client cannot play what it was sent|the request named audio track|the conversion is not in time|the answer guesses during the ffmpeg test)[^\\]*" | head -c 160)
       echo "ok   mutant $name caught: $why"
     elif [ $code -ne 0 ]; then
       echo "FAIL: mutant $name broke the build or another test, not N1:"

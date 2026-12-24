@@ -25,9 +25,9 @@ use moss_vodengine::real::{
     ToneMapping,
 };
 use moss_vodengine::{
-    AudioInfo, Capabilities, MediaInfo, Target, Track, Verdict, VideoInfo, PACKAGER_FMP4,
-    PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS, TRACK_AUDIO, TRACK_SUBTITLE,
-    TRACK_VIDEO,
+    AudioInfo, Capabilities, FfmpegTest, MediaInfo, Speed, Target, Track, Verdict, VideoInfo,
+    PACKAGER_FMP4, PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS, TRACK_AUDIO,
+    TRACK_SUBTITLE, TRACK_VIDEO,
 };
 
 use crate::selection::{
@@ -131,8 +131,10 @@ impl Engine {
     }
 
     /// The expected speed of a conversion to `height` lines.
-    fn speed_at(&self, height: i64) -> Option<f64> {
-        self.speed.map(|speed| speed * 1080.0 / height as f64)
+    fn speed_at(&self, height: i64) -> Speed {
+        self.speed.map_or(Speed::Unknown, |speed| {
+            Speed::Times(speed * 1080.0 / height as f64)
+        })
     }
 }
 
@@ -968,16 +970,27 @@ fn request() -> impl Strategy<Value = Request> {
 // The check.
 // ---------------------------------------------------------------------------
 
-/// Runs selection as `start::plan_on` does and returns the stream it chose,
-/// or `None` for a refusal or a request error.
-fn negotiate(
+/// Runs selection as `start::plan_on` does, on an engine whose ffmpeg test
+/// still runs the part `testing`.
+fn select_on(
     engine: &Engine,
     profile: &ClientProfile,
     file: &File,
     request: &Request,
-) -> Option<(Selection, Stream)> {
+    testing: Option<FfmpegTest>,
+) -> Result<Selection, Error> {
     let caps = engine.capabilities();
-    let can_serve = |info: &MediaInfo, target: &Target| engine.can_serve(info, target);
+    let can_serve = |info: &MediaInfo, target: &Target| {
+        let converts = target.transcode.is_some();
+        if converts && testing == Some(FfmpegTest::Abilities) {
+            return Err(moss_vodengine::ERR_NOT_TESTED.clone());
+        }
+        let mut verdict = engine.can_serve(info, target)?;
+        if converts && testing == Some(FfmpegTest::Pace) {
+            verdict.speed = Speed::Measuring;
+        }
+        Ok(verdict)
+    };
     let prefs = Preferences {
         audio_languages: request
             .audio_language
@@ -989,7 +1002,7 @@ fn negotiate(
         audio_track: request.audio_track,
         below_height: request.below_height,
     };
-    match select_with_defaults(
+    select_with_defaults(
         &file.info,
         &caps,
         profile,
@@ -998,7 +1011,18 @@ fn negotiate(
         request.burn,
         &can_serve,
         &Defaults::default(),
-    ) {
+    )
+}
+
+/// The stream selection chose on an engine that has tested its ffmpeg, or
+/// `None` for a refusal or a request error.
+fn negotiate(
+    engine: &Engine,
+    profile: &ClientProfile,
+    file: &File,
+    request: &Request,
+) -> Option<(Selection, Stream)> {
+    match select_on(engine, profile, file, request, None) {
         Ok(selection) => {
             let stream = delivered(file, &selection);
             Some((selection, stream))
@@ -1009,7 +1033,26 @@ fn negotiate(
             | Error::InvalidAudio(_)
             | Error::Invalid(_),
         ) => None,
+        Err(Error::NotTested(part)) => panic!("not tested: {part:?}"),
     }
+}
+
+/// N4: while a part of the ffmpeg test runs, selection says that it needs the
+/// part, or it answers what it answers once the part is over.
+fn no_guess(
+    engine: &Engine,
+    profile: &ClientProfile,
+    file: &File,
+    request: &Request,
+) -> Result<(), String> {
+    let settled = select_on(engine, profile, file, request, None).map(|s| s.target);
+    for part in [FfmpegTest::Abilities, FfmpegTest::Pace] {
+        let early = select_on(engine, profile, file, request, Some(part)).map(|s| s.target);
+        if early != Err(Error::NotTested(part)) && early != settled {
+            return Err(format!("{part:?}: {early:?}, and later {settled:?}"));
+        }
+    }
+    Ok(())
 }
 
 /// The open findings: violations of N1 the current code is known to make.
@@ -1107,7 +1150,7 @@ fn in_time(
     let height = height(&stream.video);
     // The definition of "in time": a fifth faster than the film plays.
     let slow = |height: i64| {
-        engine.speed_at(height).is_some_and(|speed| speed < 1.2)
+        matches!(engine.speed_at(height), Speed::Times(speed) if speed < 1.2)
             || (request.below_height > 0 && height >= request.below_height)
     };
     if slow(height) && height > 480 {
@@ -1124,6 +1167,9 @@ fn in_time(
 }
 
 fn outcome(engine: &Engine, profile: &ClientProfile, file: &File, request: &Request) -> Outcome {
+    if let Err(why) = no_guess(engine, profile, file, request) {
+        return Outcome::Broken(format!("the answer guesses during the ffmpeg test: {why}"));
+    }
     let Some((selection, stream)) = negotiate(engine, profile, file, request) else {
         return Outcome::Fine;
     };

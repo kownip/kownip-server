@@ -1212,7 +1212,9 @@ fn convert_4k(speeds: &[(i64, f64)], quality: &str, below_height: i64) -> (i64, 
         });
         Ok(Verdict {
             ok: true,
-            speed: height.and_then(|h| Some(speeds.iter().find(|(at, _)| *at == h)?.1)),
+            speed: height
+                .and_then(|h| speeds.iter().find(|(at, _)| *at == h))
+                .map_or(Speed::Unknown, |(_, speed)| Speed::Times(*speed)),
             ..Verdict::default()
         })
     };

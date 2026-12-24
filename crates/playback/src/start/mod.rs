@@ -11,6 +11,7 @@ pub mod routes;
 pub mod user_defaults;
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use async_trait::async_trait;
 use serde::Serialize;
@@ -24,7 +25,7 @@ use moss_metadata::segments::store::PlaybackSegment;
 use moss_platform::db::{Db, DbConn, DbRef};
 use moss_platform::identity;
 use moss_platform::timestamp::{Duration, Timestamp};
-use moss_vodengine::{MediaInfo, Target, TRACK_AUDIO, TRACK_VIDEO};
+use moss_vodengine::{FfmpegTest, MediaInfo, Speed, Target, TRACK_AUDIO, TRACK_VIDEO};
 
 pub use delivery::Delivery;
 pub use facts::{
@@ -232,6 +233,9 @@ pub struct EnginePlan {
     pub burn: i64,
     /// The server and user defaults selection fills in from.
     pub defaults: selection::Defaults,
+    /// How long the plan may wait for a part of the engine's ffmpeg test that
+    /// it depends on.
+    pub wait_until: Instant,
 }
 
 /// What the engine answered in that one hop.
@@ -252,19 +256,39 @@ pub struct EngineAnswers {
 /// Selection is synchronous, as Go's is, and its can-serve callback is the sync
 /// engine itself: this runs on the engine's blocking thread, so every answer is
 /// available where selection asks for it.
+///
+/// Right after the server started the engine still tests its ffmpeg. A plan
+/// that needs an answer of that test waits for it, until
+/// [`EnginePlan::wait_until`]; every other plan goes on. Without the abilities
+/// there is no answer then ([`selection::Error::NotTested`]). Without the pace
+/// the conversion is possible all the same, so its speed counts as unknown.
 pub fn plan_on(sync: &dyn moss_vodengine::SyncEngine, plan: EnginePlan) -> EngineAnswers {
-    let capabilities = sync.capabilities();
-    let can_serve = |info: &MediaInfo, target: &Target| sync.can_serve(info, target);
-    let selection = selection::select_with_defaults(
-        &plan.info,
-        &capabilities,
-        &plan.profile,
-        plan.preferences,
-        &plan.quality,
-        plan.burn,
-        &can_serve,
-        &plan.defaults,
-    );
+    let mut skip_pace = false;
+    let (capabilities, selection) = loop {
+        let capabilities = sync.capabilities();
+        let can_serve = |info: &MediaInfo, target: &Target| {
+            let mut verdict = sync.can_serve(info, target)?;
+            if skip_pace && verdict.speed == Speed::Measuring {
+                verdict.speed = Speed::Unknown;
+            }
+            Ok(verdict)
+        };
+        let selection = selection::select_with_defaults(
+            &plan.info,
+            &capabilities,
+            &plan.profile,
+            plan.preferences.clone(),
+            &plan.quality,
+            plan.burn,
+            &can_serve,
+            &plan.defaults,
+        );
+        match selection {
+            Err(selection::Error::NotTested(part)) if sync.wait_tested(part, plan.wait_until) => {}
+            Err(selection::Error::NotTested(FfmpegTest::Pace)) => skip_pace = true,
+            selection => break (capabilities, selection),
+        }
+    };
     let location = selection
         .as_ref()
         .ok()
@@ -326,6 +350,10 @@ pub const DEFAULT_PROBE_TIMEOUT: Duration = Duration(30 * 1_000_000_000);
 /// How long a probe goes on in the background after a start gave up waiting:
 /// as long as the scan's probe task may run.
 pub const DEFAULT_PROBE_HAND_OFF: Duration = moss_catalog::probe::PROBE_TIMEOUT;
+
+/// How long a start waits for the ffmpeg test that the engine runs after the
+/// server started.
+const ENGINE_TEST_TIMEOUT: Duration = Duration(15 * 1_000_000_000);
 
 /// The `Retry-After` of a `preparing` answer, in seconds.
 const PREPARING_RETRY_AFTER: i64 = 5;
@@ -962,9 +990,16 @@ impl Service {
                 quality: ask.quality.clone(),
                 burn: ask.burn,
                 defaults,
+                wait_until: ask.wait_until,
             })
             .await
             .map_err(|e| StartError::Internal(format!("plan playback of file {}: {e}", file.id)))?;
+        if let Err(selection::Error::NotTested(_)) = answers.selection {
+            return Err(StartError::Preparing {
+                file_id: file.id,
+                retry_after_s: PREPARING_RETRY_AFTER,
+            });
+        }
         Ok(Planned {
             file,
             info,
@@ -1162,6 +1197,7 @@ impl Service {
             burn,
             user_choices,
             series_choices,
+            wait_until: Instant::now() + ENGINE_TEST_TIMEOUT.std(),
         };
         let file = choose_file(&item.files, &file_id, self.prober.is_some())?;
         let mut planned = self.plan_file(file, &ask).await?;
@@ -1521,7 +1557,8 @@ pub enum StartError {
     /// An on-demand file's post list cannot be read, so it cannot be played.
     #[error("invalid stream layout")]
     InvalidStreamLayout,
-    /// An on-demand probe still runs: retry after `retry_after_s` seconds.
+    /// An on-demand probe, or the engine's ffmpeg test that this start depends
+    /// on, still runs: retry after `retry_after_s` seconds.
     #[error("file {file_id} is being prepared")]
     Preparing {
         /// The file being probed.
@@ -1794,6 +1831,8 @@ struct Ask {
     burn: i64,
     user_choices: user_defaults::UserChoices,
     series_choices: user_defaults::UserChoices,
+    /// See [`EnginePlan::wait_until`]; one limit for every file it looks at.
+    wait_until: Instant,
 }
 
 /// One file of the item, and how the engine would play it.
@@ -2038,6 +2077,8 @@ impl SubtitleDocument<'_> {
 
 #[cfg(test)]
 mod dolby_vision_tests;
+#[cfg(test)]
+mod engine_test_tests;
 #[cfg(test)]
 mod hand_off_tests;
 #[cfg(test)]

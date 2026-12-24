@@ -113,6 +113,23 @@ pub(crate) struct FakeEngine {
     pub(crate) judgements: Arc<Mutex<usize>>,
     /// How many locations the plan asked for.
     pub(crate) locations: Arc<Mutex<usize>>,
+    /// The ffmpeg test of an engine that just started; `None`: it is over.
+    pub(crate) testing: Option<Testing>,
+}
+
+/// The parts of an ffmpeg test that still run.
+pub(crate) struct Testing {
+    pub(crate) running: Mutex<Vec<moss_vodengine::FfmpegTest>>,
+    /// A wait sees the part finish; otherwise it runs out of time.
+    pub(crate) finishes: bool,
+    /// The parts that somebody waited for.
+    pub(crate) waits: Mutex<Vec<moss_vodengine::FfmpegTest>>,
+}
+
+impl FakeEngine {
+    fn still_tests(&self, part: moss_vodengine::FfmpegTest) -> bool {
+        (self.testing.as_ref()).is_some_and(|t| t.running.lock().expect("running").contains(&part))
+    }
 }
 
 /// The fake's synchronous view: every answer is canned, so the conversation
@@ -139,13 +156,36 @@ impl moss_vodengine::SyncEngine for FakeSync<'_> {
 
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> moss_vodengine::Result<Verdict> {
         *self.0.judgements.lock().expect("judgements") += 1;
-        match &self.0.can_serve {
-            Some(can_serve) => Ok(can_serve(info, target)),
-            None => Ok(Verdict {
+        let converts = target.transcode.is_some();
+        if converts && self.0.still_tests(moss_vodengine::FfmpegTest::Abilities) {
+            return Err(moss_vodengine::ERR_NOT_TESTED.clone());
+        }
+        let mut verdict = match &self.0.can_serve {
+            Some(can_serve) => can_serve(info, target),
+            None => Verdict {
                 ok: true,
                 ..Verdict::default()
-            }),
+            },
+        };
+        if converts && self.0.still_tests(moss_vodengine::FfmpegTest::Pace) {
+            verdict.speed = moss_vodengine::Speed::Measuring;
         }
+        Ok(verdict)
+    }
+
+    fn wait_tested(&self, part: moss_vodengine::FfmpegTest, _until: std::time::Instant) -> bool {
+        let Some(testing) = &self.0.testing else {
+            return true;
+        };
+        testing.waits.lock().expect("waits").push(part);
+        if testing.finishes {
+            testing
+                .running
+                .lock()
+                .expect("running")
+                .retain(|p| *p > part);
+        }
+        testing.finishes
     }
 
     fn location(&self, id: &str, target: &Target) -> moss_vodengine::Result<String> {

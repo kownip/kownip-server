@@ -19,6 +19,7 @@ pub mod storage;
 mod tests;
 
 use std::any::Any;
+use std::time::Instant;
 
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
@@ -49,9 +50,9 @@ pub mod real {
 pub use vod::api::{subtitle_location, SubtitleLocation, SUBTITLE_SEGMENT_INDEX};
 pub use vod::api::{
     Attachment, AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities, CapabilityEntry,
-    DolbyVision, Extra, HWBackendStatus, HWSettings, Hooks, IndexDialect, LoadEvent, MediaInfo,
-    RequestEvent, Target, Track, TrackVerdict, TranscodeCapabilities, TranscodeEvent,
-    TranscodeOptions, TranscodeSpec, Verdict, VideoInfo,
+    DolbyVision, Extra, FfmpegTest, HWBackendStatus, HWSettings, Hooks, IndexDialect, LoadEvent,
+    MediaInfo, RequestEvent, Speed, Target, Track, TrackVerdict, TranscodeCapabilities,
+    TranscodeEvent, TranscodeOptions, TranscodeSpec, Verdict, VideoInfo,
 };
 pub use vod::context::Context;
 pub use vod::error::{Error, Result};
@@ -127,6 +128,9 @@ pub const SUBTITLE_LOOKBACK_MS: u64 = vod::api::SUBTITLE_LOOKBACK_MS;
 pub use vod::api::ERR_FORBIDDEN;
 /// The item or route does not exist.
 pub use vod::api::ERR_NOT_FOUND;
+/// The verdict depends on a part of the ffmpeg test that still runs: see
+/// [`SyncEngine::wait_tested`].
+pub use vod::api::ERR_NOT_TESTED;
 /// Transcoding is turned off.
 pub use vod::api::ERR_TRANSCODE_OFF;
 /// The request is not signed in.
@@ -206,7 +210,15 @@ pub trait SyncEngine: Send + Sync {
     fn capabilities(&self) -> Capabilities;
 
     /// Whether `target` can serve `info`, and which tracks would appear.
+    /// [`ERR_NOT_TESTED`] when that is not known yet.
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> Result<Verdict>;
+
+    /// Waits until `part` of the test the engine runs on its ffmpeg has
+    /// finished, at most until `until`; whether it has. An engine that tests
+    /// nothing knows every answer.
+    fn wait_tested(&self, _part: FfmpegTest, _until: Instant) -> bool {
+        true
+    }
 
     /// The relative path of the manifest for `id`.
     fn location(&self, id: &str, target: &Target) -> Result<String>;

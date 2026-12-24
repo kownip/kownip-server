@@ -42,5 +42,6 @@ moss-platform = { workspace = true, features = ["testing"] }
 moss-jobs = { workspace = true, features = ["testing"] }
 moss-scan = { workspace = true, features = ["testing"] }
 moss-vodengine = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 tower.workspace = true

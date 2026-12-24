@@ -338,10 +338,38 @@ pub struct Verdict {
     pub mode: String,
     /// One per MediaInfo track.
     pub tracks: Vec<TrackVerdict>,
-    /// For a video transcode: how many times faster than real time it is
-    /// expected to run now. `None` when nothing measured says it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub speed: Option<f64>,
+    /// For a video transcode: how fast it is expected to run now.
+    #[serde(skip_serializing_if = "Speed::is_unknown")]
+    pub speed: Speed,
+}
+
+/// How fast a video transcode is expected to run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Speed {
+    /// Nothing measured says it, and no test that would say it runs.
+    #[default]
+    Unknown,
+    /// The test that says it still runs ([`FfmpegTest::Pace`]).
+    Measuring,
+    /// This many times faster than real time.
+    Times(f64),
+}
+
+impl Speed {
+    fn is_unknown(&self) -> bool {
+        *self == Speed::Unknown
+    }
+}
+
+/// The parts of the test an engine runs on its ffmpeg in the background after
+/// it was built, in the order they finish.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FfmpegTest {
+    /// Which encoders and tone-map chains work.
+    Abilities,
+    /// What a software conversion costs.
+    Pace,
 }
 
 /// TrackVerdict says whether one track would appear in the manifest.

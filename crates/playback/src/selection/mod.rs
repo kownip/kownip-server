@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 
 use moss_platform::languagecode;
 use moss_vodengine::{
-    AudioTranscodeSpec, Capabilities, MediaInfo, Mode, Packager, Protocol, Target, Track,
-    TranscodeSpec, Verdict, MODE_REMUX, MODE_TRANSCODE, PACKAGER_FMP4, PACKAGER_MPEGTS,
-    PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS, REASON_CODEC_UNSUPPORTED_FOR_TARGET,
-    REASON_SUBTITLE_IMAGE_BASED, REASON_TRANSCODE_UNAVAILABLE, TRACK_AUDIO, TRACK_SUBTITLE,
-    TRACK_VIDEO,
+    AudioTranscodeSpec, Capabilities, FfmpegTest, MediaInfo, Mode, Packager, Protocol, Speed,
+    Target, Track, TranscodeSpec, Verdict, MODE_REMUX, MODE_TRANSCODE, PACKAGER_FMP4,
+    PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS,
+    REASON_CODEC_UNSUPPORTED_FOR_TARGET, REASON_SUBTITLE_IMAGE_BASED, REASON_TRANSCODE_UNAVAILABLE,
+    TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO,
 };
 
 pub use defaults::{Defaults, DefaultsHolder};
@@ -402,6 +402,9 @@ pub struct CannotPlayError {
 pub enum Error {
     /// Every viable target was refused.
     CannotPlay(Box<CannotPlayError>),
+    /// The answer depends on a part of the engine's ffmpeg test that still
+    /// runs: ask again once it has finished.
+    NotTested(FfmpegTest),
     /// The requested subtitle is not a subtitle track of the file.
     InvalidSubtitle(String),
     /// The requested audio track is not an audio track of the file.
@@ -417,6 +420,7 @@ impl std::fmt::Display for Error {
                 Some(cause) => write!(f, "{ERR_CANNOT_PLAY}: {cause}"),
                 None => f.write_str(ERR_CANNOT_PLAY),
             },
+            Error::NotTested(part) => write!(f, "the ffmpeg test still runs: {part:?}"),
             Error::InvalidSubtitle(detail) => write!(f, "{ERR_INVALID_SUBTITLE}: {detail}"),
             Error::InvalidAudio(detail) => write!(f, "{ERR_INVALID_AUDIO}: {detail}"),
             Error::Invalid(detail) => f.write_str(detail),
@@ -620,7 +624,7 @@ pub fn select_with_defaults(
             audio,
             subtitle,
             burn,
-        ) {
+        )? {
             return Ok(selection);
         }
         let mut reasons = std::mem::take(&mut picker.transcode_reasons);
@@ -648,7 +652,7 @@ pub fn select_with_defaults(
             audio,
             subtitle,
             burn,
-        ) {
+        )? {
             return Ok(selection);
         }
     }
@@ -679,7 +683,7 @@ pub fn select_with_defaults(
             }
         }
         if let Some(selection) =
-            picker.try_transcode(preset, mismatch, video, audio, subtitle, burn)
+            picker.try_transcode(preset, mismatch, video, audio, subtitle, burn)?
         {
             return Ok(selection);
         }
@@ -730,7 +734,7 @@ pub fn select_with_defaults(
 
     if !transcode_tried {
         if let Some(selection) =
-            picker.try_transcode(preset, mismatch, video, audio, subtitle, burn)
+            picker.try_transcode(preset, mismatch, video, audio, subtitle, burn)?
         {
             return Ok(selection);
         }
@@ -861,7 +865,8 @@ impl Picker<'_> {
     }
 
     /// Tries the transcode targets in their fixed order. A refusal stores its
-    /// per-track reasons for the final answer.
+    /// per-track reasons for the final answer. An answer that is not known yet
+    /// is an error, not a refusal.
     fn try_transcode(
         &mut self,
         preset: Option<Preset>,
@@ -870,11 +875,11 @@ impl Picker<'_> {
         audio: i64,
         subtitle: i64,
         burn: i64,
-    ) -> Option<Selection> {
+    ) -> Result<Option<Selection>, Error> {
         // Transcoding re-encodes the selected video; without one, or with the
         // capability section absent, there is nothing to ask the engine for.
         if self.caps.transcode.is_none() || video == 0 {
-            return None;
+            return Ok(None);
         }
         let (rungs, lowered) = self.rungs(preset, video);
         for (protocol, packager) in TRANSCODE_ORDER {
@@ -894,6 +899,9 @@ impl Picker<'_> {
 
                 let verdict = match (self.can_serve)(self.info, &self.target) {
                     Ok(verdict) => verdict,
+                    Err(e) if e.is(&moss_vodengine::ERR_NOT_TESTED) => {
+                        return Err(Error::NotTested(FfmpegTest::Abilities));
+                    }
                     Err(e) => {
                         self.last_err = Some(e.message().to_string());
                         break;
@@ -906,10 +914,13 @@ impl Picker<'_> {
                     }
                     break;
                 }
-                // An unknown speed holds nothing back.
-                let in_time = verdict.speed.is_none_or(|speed| speed >= MIN_SPEED);
-                if !in_time && step + 1 < rungs.len() {
-                    continue;
+                if step + 1 < rungs.len() {
+                    match verdict.speed {
+                        Speed::Times(speed) if speed < MIN_SPEED => continue,
+                        Speed::Measuring => return Err(Error::NotTested(FfmpegTest::Pace)),
+                        // An unknown speed holds nothing back.
+                        Speed::Times(_) | Speed::Unknown => {}
+                    }
                 }
                 let mut mode = verdict.mode.clone();
                 if mode.is_empty() {
@@ -921,7 +932,7 @@ impl Picker<'_> {
                 );
                 let target = self.target.clone();
                 self.target.transcode = None;
-                return Some(Selection {
+                return Ok(Some(Selection {
                     target,
                     video,
                     audio,
@@ -933,11 +944,11 @@ impl Picker<'_> {
                     // A transcode serves only the selected video and audio, so the
                     // engine's per-track reasons for the rest are informative.
                     unavailable,
-                });
+                }));
             }
         }
         self.target.transcode = None;
-        None
+        Ok(None)
     }
 
     /// Converts only the selected audio to AAC and leaves the video on the remux

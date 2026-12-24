@@ -355,3 +355,106 @@ fn the_probe_measures_what_a_4k_hdr_conversion_costs() {
     assert!(costs.contains_key("zscale"), "{costs:?}");
     state.close();
 }
+
+/// A state whose probe waits in its first ffmpeg run until the sender of the
+/// answer speaks.
+fn held_state(mode: &str) -> (Arc<HWState>, std::sync::mpsc::Sender<()>) {
+    let (open, gate) = std::sync::mpsc::channel::<()>();
+    let gate = Mutex::new(gate);
+    let state = HWState::test_state(
+        mode,
+        "darwin",
+        vt_info(),
+        hw::Config {
+            run: Some(Arc::new(move |_: &Context, _: &[String]| {
+                // A closed channel lets every run through.
+                let _ = gate.lock().unwrap().recv();
+                (String::new(), None)
+            })),
+            grid: Some(Arc::new(ok_grid)),
+            ..config()
+        },
+    );
+    state.probe_once();
+    (state, open)
+}
+
+fn soon() -> Instant {
+    Instant::now() + std::time::Duration::from_millis(20)
+}
+
+fn later() -> Instant {
+    Instant::now() + std::time::Duration::from_secs(60)
+}
+
+/// Before the first probe has finished the abilities are not known, and a wait
+/// ends with the probe.
+#[test]
+fn an_unfinished_probe_is_not_an_answer() {
+    let (state, open) = held_state("smart");
+    assert!(state.untested_for(false));
+    assert!(!state.wait_tested(FfmpegTest::Abilities, soon()));
+    let waiter = {
+        let state = state.clone();
+        thread::spawn(move || state.wait_tested(FfmpegTest::Abilities, later()))
+    };
+    drop(open);
+    assert!(waiter.join().unwrap());
+    assert!(!state.untested_for(true));
+    assert_eq!(state.active(), "videotoolbox");
+    // No conversion could be timed here, which ends the wait for it too.
+    assert!(state.wait_tested(FfmpegTest::Pace, later()));
+    assert!(!state.policy_base().measuring_costs);
+
+    // A new probe leaves the last answer in place.
+    state.configure(&HWSettings {
+        accel: "smart".into(),
+        device: "other".into(),
+        ..Default::default()
+    });
+    assert!(!state.untested_for(true));
+    state.close();
+}
+
+/// With hardware off only the tone map of an HDR source is a question.
+#[test]
+fn hardware_off_leaves_only_hdr_untested() {
+    let (state, open) = held_state("none");
+    assert!(!state.untested_for(false));
+    assert!(state.untested_for(true));
+    drop(open);
+    state.close();
+}
+
+/// A probe that dies answers with what it found, and a close ends every wait.
+#[test]
+fn nobody_waits_for_a_probe_that_is_gone() {
+    let state = HWState::test_state(
+        "smart",
+        "darwin",
+        vt_info(),
+        hw::Config {
+            run: Some(Arc::new(|_: &Context, _: &[String]| {
+                panic!("the runner died")
+            })),
+            grid: Some(Arc::new(ok_grid)),
+            ..config()
+        },
+    );
+    state.probe_once();
+    assert!(state.wait_tested(FfmpegTest::Pace, later()));
+    assert!(!state.tone_map_any());
+
+    let (state, open) = held_state("smart");
+    let waiter = {
+        let state = state.clone();
+        thread::spawn(move || state.wait_tested(FfmpegTest::Abilities, later()))
+    };
+    let closer = {
+        let state = state.clone();
+        thread::spawn(move || state.close())
+    };
+    assert!(!waiter.join().unwrap());
+    drop(open);
+    closer.join().unwrap();
+}
