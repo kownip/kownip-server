@@ -354,6 +354,8 @@ pub enum Speed {
     Measuring,
     /// This many times faster than real time.
     Times(f64),
+    /// No faster than this: the host was too slow to be measured to the end.
+    AtMost(f64),
 }
 
 impl Speed {

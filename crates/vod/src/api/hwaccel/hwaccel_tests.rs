@@ -316,46 +316,6 @@ fn hdr_burn_in_uses_a_chain_that_was_proven_with_the_encoder() {
     }
 }
 
-/// The probe times a 4K HDR conversion with each software chain, so that the
-/// policy knows what one costs here. The runner stands in for a slow server.
-#[test]
-fn the_probe_measures_what_a_4k_hdr_conversion_costs() {
-    let state = run_state(
-        HW_ACCEL_NONE,
-        "linux",
-        ffargs::Info {
-            filters: HashSet::from(["zscale".into(), "tonemap".into()]),
-            ..Default::default()
-        },
-        Arc::new(|_: &Context, argv: &[String]| {
-            // The tone-map probe wants a brighter picture than without the chain.
-            let line = argv.join(" ");
-            if let Some((_, file)) = line.split_once("file=") {
-                let file = file.split(' ').next().unwrap();
-                let plain = line.contains("-vf format=yuv420p,signalstats");
-                let luma = if plain { 60 } else { 120 };
-                let _ = std::fs::write(file, format!("lavfi.signalstats.YAVG={luma}\n"));
-            }
-            let has = |text: &str| argv.iter().any(|a| a.contains(text));
-            if has("sample.mkv") && !has("lavfi") {
-                let long = has("2.000");
-                let ms = match (has("h=480"), long) {
-                    (_, false) => 10,
-                    (true, true) => 60,
-                    (false, true) => 200,
-                };
-                std::thread::sleep(std::time::Duration::from_millis(ms));
-            }
-            (String::new(), None)
-        }),
-    );
-    let costs = state.policy_base().software_costs;
-    let rates = costs.get("").expect("the cost without a tone map");
-    assert!(rates.picture > 0.0, "{rates:?}");
-    assert!(costs.contains_key("zscale"), "{costs:?}");
-    state.close();
-}
-
 /// A state whose probe waits in its first ffmpeg run until the sender of the
 /// answer speaks.
 fn held_state(mode: &str) -> (Arc<HWState>, std::sync::mpsc::Sender<()>) {

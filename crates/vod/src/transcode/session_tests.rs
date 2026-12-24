@@ -1980,3 +1980,26 @@ fn no_encoder_is_pinned_before_the_host_is_tested() {
     h.m.test_pin(key).expect("a pin");
     h.finish();
 }
+
+/// A lower limit of the cost is an upper limit of the speed, also when it is
+/// the cost of the conversion beside this one.
+#[test]
+fn a_host_too_slow_to_measure_has_a_top_speed() {
+    let h = Harness::with("memory", None, |cfg, _| {
+        let mp = 24.0 * pace::megapixels(3840, 2160);
+        let rates = pace::Rates {
+            at_least: true,
+            ..pace::Rates::fit(mp, (mp, 5.0), (mp / 4.0, 2.0))
+        };
+        cfg.policy_base = Some(Arc::new(move || policy::Input {
+            software_costs: pace::Costs::from([(String::new(), rates)]),
+            ..Default::default()
+        }));
+        cfg.policy = Some(Arc::new(|_: &policy::Input| policy::Decision::default()));
+    });
+    let crate::api::Speed::AtMost(speed) = h.m.expected_speed(&film("A", 0)) else {
+        panic!("no limit");
+    };
+    assert!((speed - 0.2).abs() < 1e-3, "{speed}");
+    h.finish();
+}

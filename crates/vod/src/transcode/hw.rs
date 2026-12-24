@@ -8,6 +8,7 @@ use super::pace::{self, Rates};
 use super::spec;
 use crate::context::Context;
 use crate::error::{Error, Result};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -761,28 +762,158 @@ pub fn probe_burn(ctx: &Context, c: &Config, tm: &str, enc: &Profile) -> Option<
     failed
 }
 
-/// How long the pace probe may take in all. Making the clip is slow on a small
-/// host, and such a host needs the answer most.
+/// How long the pace probe may take in all, making the clip, and one
+/// conversion. A small host is slow at each of them and needs the answer most.
 const PACE_TIMEOUT: Duration = Duration::from_secs(300);
-/// The shorter of the two runs it times for each height.
-const PACE_SHORT: i64 = 16;
+const PACE_CLIP_TIMEOUT: Duration = Duration::from_secs(120);
+const PACE_RUN_TIMEOUT: Duration = Duration::from_secs(45);
+/// A conversion is measured over at least this time and this many frames.
+const PACE_WINDOW: Duration = Duration::from_millis(1500);
+const PACE_MIN_FRAMES: i64 = 24;
 /// The two output heights it times. Any other follows from them.
 const PACE_HEIGHTS: (i64, i64) = (2160, 480);
 
-/// Times software conversions of a 4K HDR clip, for each of `chains` (the empty
-/// name is no tone map). A chain that fails is left out.
-pub fn probe_pace(ctx: &Context, c: &Config, chains: &[&str]) -> Result<pace::Costs> {
-    let run = |ctx: &Context, argv: &[String]| {
-        let start = Instant::now();
-        let (stderr, err) = match &c.run {
-            Some(run) => run(ctx, argv),
-            None => exec_runner(ctx, argv),
+/// What ffmpeg said about the frames it finished, and when.
+#[derive(Clone, Copy, Debug)]
+struct Report {
+    at: Duration,
+    frames: i64,
+}
+
+/// How an ffmpeg that reports its frames ended.
+enum Ended {
+    /// By itself, without an error.
+    Finished,
+    /// `enough` said so.
+    Enough,
+    TimedOut,
+}
+
+/// Runs `argv` for at most `limit` and gives each report of finished frames to
+/// `enough`, which ends the run when it answers `true`. Returns how long the
+/// run took too.
+fn run_reporting(
+    ctx: &Context,
+    argv: &[String],
+    limit: Duration,
+    mut enough: impl FnMut(Report) -> bool + Send,
+) -> Result<(Ended, Duration)> {
+    let (ctx, cancel) = ctx.with_timeout(limit);
+    let (reader, writer) = std::io::pipe().map_err(|e| Error::from_io(&e))?;
+    let start = Instant::now();
+    let (done, stopped_here) = std::thread::scope(|scope| {
+        let stop = cancel.clone();
+        let reports = scope.spawn(move || {
+            for line in BufReader::new(reader).lines() {
+                let Ok(line) = line else { break };
+                let frames = line.strip_prefix("frame=").map(|n| n.trim().parse());
+                let Some(Ok(frames)) = frames else { continue };
+                let at = start.elapsed();
+                if enough(Report { at, frames }) {
+                    stop.cancel();
+                    return true;
+                }
+            }
+            false
+        });
+        let done = {
+            let mut cmd = std::process::Command::new(&argv[0]);
+            cmd.args(&argv[1..])
+                .stdout(writer)
+                .stderr(std::process::Stdio::piped());
+            run_child(&ctx, &mut cmd)
+            // The end of `cmd` closes our side of the pipe: the reader ends
+            // with the last ffmpeg that writes to it.
         };
-        match err {
-            Some(err) => Err(Error::new(format!("{}: {}", err.message(), tail(&stderr)))),
-            None => Ok(start.elapsed().as_secs_f64()),
+        (done, reports.join().unwrap_or(false))
+    });
+    let took = start.elapsed();
+    cancel.cancel();
+    let done = done.map_err(|e| Error::from_io(&e))?;
+    let ended = match done.stopped {
+        _ if stopped_here => Ended::Enough,
+        Some(err) if err.is(&crate::error::DEADLINE_EXCEEDED) => Ended::TimedOut,
+        Some(err) => return Err(err),
+        None if done.status.success() => Ended::Finished,
+        None => {
+            let text = String::from_utf8_lossy(&done.stderr.unwrap_or_default()).into_owned();
+            return Err(Error::new(format!("{}: {}", done.status, tail(&text))));
         }
     };
+    Ok((ended, took))
+}
+
+/// The seconds a frame takes, and whether that is only the least it takes.
+#[derive(Clone, Copy, Debug)]
+struct FrameTime {
+    seconds: f64,
+    at_least: bool,
+}
+
+/// Times one conversion while it runs: the frames ffmpeg finished between two of
+/// its own reports. The time before the first finished frame is left out, which
+/// is for the start of ffmpeg and for filling its queues; a film pays it once.
+///
+/// It is one run, not the difference of two: with one, a moment in which the
+/// host does something else is a small part of the time, and never a negative
+/// one.
+fn time_frames(ctx: &Context, argv: &[String], limit: Duration) -> Result<FrameTime> {
+    let mut seen: Option<(Report, Report)> = None;
+    let (ended, took) = run_reporting(ctx, argv, limit, |report| {
+        if report.frames <= 0 {
+            return false;
+        }
+        let (first, last) = seen.get_or_insert((report, report));
+        *last = report;
+        last.at - first.at >= PACE_WINDOW && last.frames - first.frames >= PACE_MIN_FRAMES
+    })?;
+    let made = seen.map_or(0, |(first, last)| last.frames - first.frames);
+    if let (true, Some((first, last))) = (made >= PACE_MIN_FRAMES, seen) {
+        return Ok(FrameTime {
+            seconds: (last.at - first.at).as_secs_f64() / made as f64,
+            at_least: false,
+        });
+    }
+    if !matches!(ended, Ended::TimedOut) {
+        return Err(Error::new(format!(
+            "ffmpeg ended after {} frames",
+            seen.map_or(0, |(_, last)| last.frames)
+        )));
+    }
+    // Too slow to be measured, which says how slow it is at least. The next
+    // frame was not finished; before the first one, all that ffmpeg may read
+    // can be under way.
+    let seconds = match seen {
+        Some((first, _)) => took.saturating_sub(first.at).as_secs_f64() / (made + 1) as f64,
+        None => took.as_secs_f64() / ffargs::PACE_FRAMES as f64,
+    };
+    Ok(FrameTime {
+        seconds,
+        at_least: true,
+    })
+}
+
+/// Times software conversions of a 4K HDR clip, for each of `chains` (the empty
+/// name is no tone map). A chain that could not be timed has the reason.
+pub fn probe_pace(
+    ctx: &Context,
+    c: &Config,
+    chains: &[&str],
+) -> Result<Vec<(String, Result<Rates>)>> {
+    let (ctx, cancel) = ctx.with_timeout(PACE_TIMEOUT);
+    let measured = measure_pace(&ctx, c, chains);
+    cancel.cancel();
+    measured
+}
+
+fn measure_pace(
+    ctx: &Context,
+    c: &Config,
+    chains: &[&str],
+) -> Result<Vec<(String, Result<Rates>)>> {
+    if c.run.is_some() {
+        return Err(Error::new("a fake ffmpeg reports no frames"));
+    }
     let tmp = if c.temp_dir.is_empty() {
         std::env::temp_dir()
     } else {
@@ -793,45 +924,58 @@ pub fn probe_pace(ctx: &Context, c: &Config, chains: &[&str]) -> Result<pace::Co
         .tempdir_in(&tmp)
         .map_err(|e| Error::from_io(&e))?;
     let sample = dir.path().join("sample.mkv").to_string_lossy().into_owned();
-    let (ctx, cancel) = ctx.with_timeout(PACE_TIMEOUT);
+    let limit = |max: Duration| if c.timeout.is_zero() { max } else { c.timeout };
+
+    // A clip that is cut short is not the work that is asked for.
+    let mut written = 0;
+    let (ended, took) = run_reporting(
+        ctx,
+        &ffargs::pace_sample_args(&c.ffmpeg, &sample),
+        limit(PACE_CLIP_TIMEOUT),
+        |report| {
+            written = report.frames;
+            false
+        },
+    )?;
+    if !matches!(ended, Ended::Finished) || written != ffargs::PACE_CLIP_FRAMES {
+        return Err(Error::new(format!(
+            "the clip has {written} of {} frames after {:.1} s",
+            ffargs::PACE_CLIP_FRAMES,
+            took.as_secs_f64()
+        )));
+    }
+
     let preset = if c.preset.is_empty() {
         "veryfast"
     } else {
         &c.preset
     };
-    let timed = |chain: &str, height: i64, frames: i64| {
-        let argv = ffargs::pace_args(&c.ffmpeg, &sample, chain, height, frames, preset, c.threads);
-        run(&ctx, &argv)
+    let point = |chain: &str, height: i64| {
+        let argv = ffargs::pace_args(&c.ffmpeg, &sample, chain, height, preset, c.threads);
+        time_frames(ctx, &argv, limit(PACE_RUN_TIMEOUT))
+            .map_err(|e| Error::new(format!("at {height} lines: {}", e.message())))
     };
-    // ffmpeg needs time to start and to fill its queues, which a film pays only
-    // once: the difference between two lengths leaves that out.
-    let frames = (ffargs::PACE_FRAMES - PACE_SHORT) as f64;
-    let point = |chain: &str, height: i64| -> Result<(f64, f64)> {
+    let made = |height: i64| {
         let (w, h) = spec::output_size(ffargs::PACE_WIDTH, ffargs::PACE_HEIGHT, height);
-        let took = timed(chain, height, ffargs::PACE_FRAMES)? - timed(chain, height, PACE_SHORT)?;
-        if took <= 0.0 {
-            return Err(Error::new("the longer conversion took less time"));
-        }
-        Ok((frames * pace::megapixels(w, h), took))
+        pace::megapixels(w, h)
     };
     let rates = |chain: &str| -> Result<Rates> {
-        let source = frames * pace::megapixels(ffargs::PACE_WIDTH, ffargs::PACE_HEIGHT);
+        let source = pace::megapixels(ffargs::PACE_WIDTH, ffargs::PACE_HEIGHT);
         let (large, small) = PACE_HEIGHTS;
-        Ok(Rates::fit(
-            source,
-            point(chain, large)?,
-            point(chain, small)?,
-        ))
+        let (slow, fast) = (point(chain, large)?, point(chain, small)?);
+        Ok(Rates {
+            at_least: slow.at_least || fast.at_least,
+            ..Rates::fit(
+                source,
+                (made(large), slow.seconds),
+                (made(small), fast.seconds),
+            )
+        })
     };
-    let made = run(&ctx, &ffargs::pace_sample_args(&c.ffmpeg, &sample));
-    let costs = made.map(|_| {
-        chains
-            .iter()
-            .filter_map(|chain| Some((chain.to_string(), rates(chain).ok()?)))
-            .collect()
-    });
-    cancel.cancel();
-    costs
+    Ok(chains
+        .iter()
+        .map(|chain| (chain.to_string(), rates(chain)))
+        .collect())
 }
 
 /// meanYAVG averages the lavfi.signalstats.YAVG values of a metadata=print file.

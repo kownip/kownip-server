@@ -1196,6 +1196,23 @@ fn explicit_audio_track_wins_in_every_mode() {
 /// The answer for a 4K HEVC file on a client that plays H.264 only, on a server
 /// that converts at `speeds` (height, multiple of real time).
 fn convert_4k(speeds: &[(i64, f64)], quality: &str, below_height: i64) -> (i64, bool, String) {
+    let speed = |height: i64| {
+        (speeds.iter().find(|(at, _)| *at == height))
+            .map_or(Speed::Unknown, |(_, speed)| Speed::Times(*speed))
+    };
+    convert_4k_with(&speed, quality, below_height)
+}
+
+fn convert_4k_at(speed: &(dyn Fn(i64) -> Speed + Sync)) -> (i64, bool) {
+    let (height, lowered, _) = convert_4k_with(speed, "auto", 0);
+    (height, lowered)
+}
+
+fn convert_4k_with(
+    speed: &(dyn Fn(i64) -> Speed + Sync),
+    quality: &str,
+    below_height: i64,
+) -> (i64, bool, String) {
     let mut video = track(0, 1, TRACK_VIDEO, "hevc", "");
     video.video = Some(VideoInfo {
         width: 3840,
@@ -1212,9 +1229,7 @@ fn convert_4k(speeds: &[(i64, f64)], quality: &str, below_height: i64) -> (i64, 
         });
         Ok(Verdict {
             ok: true,
-            speed: height
-                .and_then(|h| speeds.iter().find(|(at, _)| *at == h))
-                .map_or(Speed::Unknown, |(_, speed)| Speed::Times(*speed)),
+            speed: height.map_or(Speed::Unknown, speed),
             ..Verdict::default()
         })
     };
@@ -1258,6 +1273,16 @@ fn auto_converts_at_a_height_the_server_makes_in_time() {
     // Real time alone leaves nothing for a scene that takes longer.
     assert_eq!(got(&[(2160, 1.1), (1080, 1.9)], "auto", 0), (1080, true));
     assert_eq!(got(&[(2160, 3.0), (1080, 9.0)], "auto", 0), (0, false));
+    // A host that is too slow to be timed is slow; one that is only no faster
+    // than a speed above the need is unknown.
+    let limit = |at_most: f64| {
+        convert_4k_at(&|h| match h {
+            2160 => Speed::AtMost(at_most),
+            _ => Speed::Times(2.0),
+        })
+    };
+    assert_eq!(limit(0.3), (1080, true));
+    assert_eq!(limit(1.5), (0, false));
     // Not measured, as with a hardware encoder.
     assert_eq!(got(&[], "auto", 0), (0, false));
     let all_slow = [(2160, 0.1), (1080, 0.2), (720, 0.3), (480, 0.4)];

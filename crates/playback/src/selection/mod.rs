@@ -916,10 +916,12 @@ impl Picker<'_> {
                 }
                 if step + 1 < rungs.len() {
                     match verdict.speed {
-                        Speed::Times(speed) if speed < MIN_SPEED => continue,
+                        Speed::Times(speed) | Speed::AtMost(speed) if speed < MIN_SPEED => {
+                            continue;
+                        }
                         Speed::Measuring => return Err(Error::NotTested(FfmpegTest::Pace)),
                         // An unknown speed holds nothing back.
-                        Speed::Times(_) | Speed::Unknown => {}
+                        Speed::Times(_) | Speed::AtMost(_) | Speed::Unknown => {}
                     }
                 }
                 let mut mode = verdict.mode.clone();

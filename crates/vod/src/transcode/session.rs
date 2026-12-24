@@ -1397,8 +1397,9 @@ impl Manager {
             };
         };
         if key.encoder.hardware() {
-            return Speed::Times(1.0 / own);
+            return Speed::Times(1.0 / own.seconds);
         }
+        let mut at_most = own.at_least;
         let taken: f64 = state
             .runs
             .iter()
@@ -1410,9 +1411,18 @@ impl Manager {
                     && !r.fields().stopping
             })
             // One that keeps ahead pauses, so it takes its cost and no more.
-            .map(|r| cost(&r.s.key).unwrap_or(0.0).min(1.0))
+            .filter_map(|r| cost(&r.s.key))
+            .map(|other| {
+                at_most |= other.at_least && other.seconds < 1.0;
+                other.seconds.min(1.0)
+            })
             .sum();
-        Speed::Times((1.0 - taken).max(0.0) / own)
+        let speed = (1.0 - taken).max(0.0) / own.seconds;
+        if at_most {
+            Speed::AtMost(speed)
+        } else {
+            Speed::Times(speed)
+        }
     }
 
     fn downgrade(&self, key: &StreamKey, hash: &str) -> Option<StreamKey> {

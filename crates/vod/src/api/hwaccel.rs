@@ -343,13 +343,23 @@ impl HWState {
         }
         chains.dedup();
         let chains: Vec<&str> = chains.iter().map(String::as_str).collect();
-        let costs = match hw::probe_pace(ctx, &self.cfg, &chains) {
-            Ok(costs) => costs,
+        let measured = match hw::probe_pace(ctx, &self.cfg, &chains) {
+            Ok(measured) => measured,
             Err(err) => {
                 self.log(&format!("conversion pace probe failed: {}", err.message()));
                 return;
             }
         };
+        let mut costs = pace::Costs::new();
+        for (chain, rates) in measured {
+            match rates {
+                Ok(rates) => drop(costs.insert(chain, rates)),
+                Err(err) => self.log(&format!(
+                    "conversion pace of chain={chain:?} is unknown: {}",
+                    err.message()
+                )),
+            }
+        }
         for (chain, rates) in &costs {
             let speed = |height| {
                 let work = pace::Work {
@@ -362,7 +372,7 @@ impl HWState {
                 };
                 let cost =
                     pace::Ledger::default().cost(&work, &costs, std::time::SystemTime::now());
-                1.0 / cost.unwrap_or(f64::INFINITY)
+                cost.map_or(0.0, |cost| 1.0 / cost.seconds)
             };
             self.log(&format!(
                 "conversion pace of 4K 24 fps in software chain={chain:?} speed_2160={:.2} speed_1080={:.2} speed_480={:.2} rates={rates:?}",
@@ -684,3 +694,5 @@ impl HWState {
 
 #[cfg(test)]
 mod hwaccel_tests;
+#[cfg(test)]
+mod pace_tests;

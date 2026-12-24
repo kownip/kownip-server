@@ -22,6 +22,25 @@ pub struct Rates {
     pub source: f64,
     /// To scale, tone map and encode the output.
     pub picture: f64,
+    /// The host was too slow to be timed to the end: it costs this or more.
+    pub at_least: bool,
+}
+
+/// Seconds of work, for a frame or for a second of film.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cost {
+    pub seconds: f64,
+    /// It can be more.
+    pub at_least: bool,
+}
+
+impl Cost {
+    fn exact(seconds: f64) -> Cost {
+        Cost {
+            seconds,
+            at_least: false,
+        }
+    }
 }
 
 impl Rates {
@@ -32,6 +51,7 @@ impl Rates {
         Rates {
             source: ((small.1 - picture * small.0) / source).max(0.0),
             picture,
+            at_least: false,
         }
     }
 }
@@ -65,7 +85,7 @@ impl Work {
 
     /// The cost of a frame at the output height `height`, from the probe. It
     /// measures software only: a short clip says little about a GPU at 4K.
-    fn modelled(&self, costs: &Costs, height: i64) -> Option<f64> {
+    fn modelled(&self, costs: &Costs, height: i64) -> Option<Cost> {
         if !self.backend.is_empty() || self.src_height <= 0 {
             return None;
         }
@@ -73,7 +93,10 @@ impl Work {
         let (width, height) = super::spec::output_size(self.src_width, self.src_height, height);
         let frame = rates.source * megapixels(self.src_width, self.src_height)
             + rates.picture * megapixels(width, height);
-        (frame > 0.0).then_some(frame)
+        (frame > 0.0).then_some(Cost {
+            seconds: frame,
+            at_least: rates.at_least,
+        })
     }
 
     fn key(&self) -> Key {
@@ -123,7 +146,7 @@ impl Ledger {
     /// The expected cost of `work`; `None` when nothing was measured that says
     /// it. A conversion of the same kind at another height corrects the
     /// probe's answer: real films cost more or less than the sample.
-    pub fn cost(&self, work: &Work, costs: &Costs, now: SystemTime) -> Option<f64> {
+    pub fn cost(&self, work: &Work, costs: &Costs, now: SystemTime) -> Option<Cost> {
         let modelled = work.modelled(costs, work.height);
         let nearest = self.0.get(&work.key()).and_then(|heights| {
             heights
@@ -132,11 +155,17 @@ impl Ledger {
                 .min_by_key(|(height, _)| (*height - work.height).abs())
         });
         let frame = match nearest {
-            Some((height, m)) if *height == work.height => m.frame,
-            Some((height, m)) => modelled? * m.frame / work.modelled(costs, *height)?,
-            None => modelled?,
+            Some((height, m)) if *height == work.height => Cost::exact(m.frame),
+            Some((height, m)) if modelled.is_some_and(|cost| !cost.at_least) => {
+                Cost::exact(modelled?.seconds * m.frame / work.modelled(costs, *height)?.seconds)
+            }
+            // The ratio of two lower limits says nothing.
+            _ => modelled?,
         };
-        Some(frame * work.fps())
+        Some(Cost {
+            seconds: frame.seconds * work.fps(),
+            ..frame
+        })
     }
 }
 
@@ -159,8 +188,10 @@ mod tests {
         }
     }
 
-    fn near(got: Option<f64>, want: f64) {
+    fn near(got: Option<Cost>, want: f64) {
         let got = got.expect("a cost");
+        assert!(!got.at_least, "{got:?}");
+        let got = got.seconds;
         assert!((got - want).abs() < 1e-6, "got {got}, want {want}");
     }
 
@@ -209,6 +240,27 @@ mod tests {
         near(ledger.cost(&small, &costs(), now), 0.3);
         // An old measurement no longer counts.
         near(ledger.cost(&work(2160), &costs(), now + MEMORY), 1.2);
+    }
+
+    /// A conversion that ran is known. Its ratio to a lower limit is not.
+    #[test]
+    fn a_lower_limit_stays_one() {
+        let (mut ledger, now) = (Ledger::default(), SystemTime::now());
+        let mut costs = costs();
+        costs.get_mut("zscale").unwrap().at_least = true;
+        let limit = |seconds| Cost {
+            seconds,
+            at_least: true,
+        };
+        let close = |got: Option<Cost>, want: Cost| {
+            let got = got.expect("a cost");
+            assert!(got.at_least == want.at_least, "{got:?}");
+            assert!((got.seconds - want.seconds).abs() < 1e-6, "{got:?}");
+        };
+        close(ledger.cost(&work(2160), &costs, now), limit(1.2));
+        ledger.record(&work(1080), 2.0, now);
+        near(ledger.cost(&work(1080), &costs, now), 2.0);
+        close(ledger.cost(&work(2160), &costs, now), limit(1.2));
     }
 
     #[test]
