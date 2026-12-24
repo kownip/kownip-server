@@ -68,7 +68,7 @@ impl File {
             element(ID_CUES, &self.cues),
         ]
     }
-    fn seek_head(entries: &[(u32, u64)]) -> Vec<u8> {
+    pub fn seek_head(entries: &[(u32, u64)]) -> Vec<u8> {
         let entries = entries.iter().map(|&(id, at)| {
             let seek = [
                 uint_element(ID_SEEK_ID, id as u64),

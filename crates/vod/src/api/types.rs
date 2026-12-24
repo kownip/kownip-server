@@ -264,6 +264,9 @@ pub struct Target {
     pub all_subtitles: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcode: Option<TranscodeSpec>,
+    /// With `transcode` too, the audio is a rendition of its own beside the
+    /// converted video; without it, `transcode` mixes the audio to stereo AAC
+    /// in the same segments.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_transcode: Option<AudioTranscodeSpec>,
 }
@@ -276,13 +279,23 @@ impl Target {
             ..Default::default()
         }
     }
+
+    /// Whether the target re-encodes the selected audio: a converted video
+    /// takes it along unless `audio_transcode` asks for a copy.
+    pub fn converts_audio(&self) -> bool {
+        match &self.audio_transcode {
+            Some(audio) => !audio.to_spec().is_copy(),
+            None => self.transcode.is_some(),
+        }
+    }
 }
 
 /// AudioTranscodeSpec asks for one audio track converted to another codec.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioTranscodeSpec {
-    /// "aac" or "eac3".
+    /// "aac" or "eac3"; or "copy", beside `Target::transcode`: the source track
+    /// as it is, with 0 channels and 0 bitrate.
     pub codec: String,
     /// 1 to 6 minor units; 6 keeps 5.1.
     pub channels: i64,
@@ -304,7 +317,8 @@ impl AudioTranscodeSpec {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TranscodeSpec {
-    /// "h264" is the only value this build accepts.
+    /// "h264", or a codec a hardware encoder passed its probe for: "hevc",
+    /// "hevc10" (Main 10, keeps an HDR source's format) or "av1".
     pub video_codec: String,
     /// 0 keeps the source height.
     #[serde(skip_serializing_if = "is_zero_i64")]
@@ -368,8 +382,10 @@ impl Speed {
 /// it was built, in the order they finish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FfmpegTest {
-    /// Which encoders and tone-map chains work.
-    Abilities,
+    /// Which encoders work, and for which codecs.
+    Encoders,
+    /// Which chains convert HDR to SDR.
+    ToneMaps,
     /// What a software conversion costs.
     Pace,
 }

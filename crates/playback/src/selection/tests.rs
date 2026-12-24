@@ -177,7 +177,7 @@ fn codec_allowed_spellings() {
         ),
         (
             &P_MP3,
-            vec!["mp3", "mp4a.6B", "mp4a.6b", "mp4a.69"],
+            vec!["mp3", "mp4a.6B", "mp4a.6b", "mp4a.69", "mp4a.40.34"],
             vec!["aac", "mp4a.40.2"],
         ),
         (
@@ -1323,6 +1323,112 @@ fn language_alone_picks_the_first_track_of_it() {
     assert_eq!((got.audio, got.target.audio), (1, 1));
 }
 
+/// The track that plays as it is must do so beside the video. VP8 goes to this
+/// client in WebM only, which carries Opus and not AAC.
+#[test]
+fn the_audio_goes_where_the_video_goes() {
+    let caps = moss_vodengine::real::capability_matrix();
+    let profile = ClientProfile {
+        protocols: vec![PROTOCOL_HLS.to_string(), PROTOCOL_DASH.to_string()],
+        packagers: vec![PACKAGER_FMP4.to_string(), PACKAGER_WEBM.to_string()],
+        ..ClientProfile::default()
+    };
+    let surround = |number, codec| Track {
+        audio: Some(AudioInfo {
+            channels: 6,
+            ..AudioInfo::default()
+        }),
+        ..track(number, number, TRACK_AUDIO, codec, "eng")
+    };
+    let pick = |video: &str, quality: &str| {
+        let info = test_info(vec![
+            track(0, 1, TRACK_VIDEO, video, "und"),
+            surround(1, "aac"),
+            surround(2, "opus"),
+        ]);
+        let prefs = Preferences::default();
+        let judge = vod_like(true, true);
+        let got = select(&info, &caps, &profile, prefs, quality, 0, &judge);
+        got.map(|selection| selection.audio)
+    };
+    assert_eq!(pick("vp8", QUALITY_ORIGINAL), Ok(2));
+    // H.264 goes into fMP4, where the first track plays.
+    assert_eq!(pick("h264", QUALITY_ORIGINAL), Ok(1));
+}
+
+/// A film with TrueHD first plays its AC-3 track of the same language as it is,
+/// and never its commentary. The languages and the request come first.
+#[test]
+fn a_track_that_plays_stands_in_for_one_that_does_not() {
+    let audio = |number, codec, language, channels, title: &str| {
+        let mut track = track(number, number, TRACK_AUDIO, codec, language);
+        track.title = title.to_string();
+        track.default = number == 1;
+        track.audio = Some(AudioInfo {
+            channels,
+            ..AudioInfo::default()
+        });
+        track
+    };
+    let mut caps = transcode_caps();
+    for codec in ["aac", "ac3", "eac3"] {
+        caps.entries.push(CapabilityEntry {
+            target: Target::new(PROTOCOL_HLS, PACKAGER_FMP4),
+            codec: codec.to_string(),
+            mode: MODE_REMUX.to_string(),
+        });
+    }
+    let picked = |tracks: &[Track], prefs, profile: &ClientProfile| {
+        let mut all = vec![track(0, 1, TRACK_VIDEO, "h264", "und")];
+        all.extend(tracks.to_vec());
+        let quality = QUALITY_ORIGINAL;
+        select(
+            &test_info(all),
+            &caps,
+            profile,
+            prefs,
+            quality,
+            0,
+            &mode_aware(),
+        )
+        .expect("a stream")
+        .audio
+    };
+    let film = [
+        audio(1, "truehd", "eng", 8, "TrueHD Atmos 7.1"),
+        audio(2, "ac3", "eng", 2, "Commentary with the director"),
+        audio(3, "aac", "eng", 2, "Stereo"),
+        audio(4, "ac3", "eng", 6, "Surround 5.1"),
+        audio(5, "eac3", "fra", 6, ""),
+    ];
+    let profile = surround_profile();
+    assert_eq!(picked(&film, pick_audio(0, &[]), &profile), 4);
+    assert_eq!(picked(&film, pick_audio(0, &["eng"]), &profile), 4);
+    assert_eq!(picked(&film, pick_audio(0, &["fra"]), &profile), 5);
+    // The one the request names, and one the client decodes itself.
+    assert_eq!(picked(&film, pick_audio(1, &[]), &profile), 1);
+    let direct = ClientProfile {
+        audio_codecs: vec!["truehd".to_string(), "ac3".to_string()],
+        direct_containers: vec!["mkv".to_string()],
+        ..surround_profile()
+    };
+    assert_eq!(picked(&film, pick_audio(0, &[]), &direct), 1);
+    // No track of the language plays, or only a commentary does.
+    assert_eq!(picked(&film[..2], pick_audio(0, &[]), &profile), 1);
+    // A stereo track without a clear title can be the commentary: the film's
+    // own sound is converted.
+    for (main, title) in [(6, ""), (6, "Kommentar"), (2, "Comentario"), (1, "")] {
+        let film = [
+            audio(1, "dts", "eng", main, ""),
+            audio(2, "ac3", "eng", 2, title),
+        ];
+        assert_eq!(picked(&film, pick_audio(0, &[]), &profile), 1, "{title}");
+    }
+    // Two tracks without a language can be two languages.
+    let unknown = [audio(1, "dts", "und", 6, ""), audio(2, "ac3", "und", 6, "")];
+    assert_eq!(picked(&unknown, pick_audio(0, &[]), &profile), 1);
+}
+
 /// The profile is checked against the track the request names, not the one
 /// the language would pick: an AC-3 track for an AAC-only client is converted
 /// alone, though the default track is AAC.
@@ -1397,5 +1503,365 @@ fn unknown_audio_track_is_invalid_audio() {
         )
         .expect_err("invalid");
         assert!(matches!(err, Error::InvalidAudio(_)), "{number}: {err:?}");
+    }
+}
+
+/// A new picture is no reason to convert a sound the client plays.
+#[test]
+fn a_video_transcode_keeps_the_audio_the_client_plays() {
+    let mut caps = transcode_caps();
+    caps.entries.push(CapabilityEntry {
+        target: Target::new(PROTOCOL_HLS, PACKAGER_FMP4),
+        codec: "eac3".to_string(),
+        mode: MODE_REMUX.to_string(),
+    });
+    let choose = |codec: &str, bitrate_bps, quality: &str, profile: &ClientProfile| {
+        let mut audio = track(1, 1, TRACK_AUDIO, codec, "eng");
+        audio.bitrate_bps = bitrate_bps;
+        let info = test_info(vec![track(0, 1, TRACK_VIDEO, "h264", "und"), audio]);
+        let prefs = Preferences::default();
+        let target = select(&info, &caps, profile, prefs, quality, 0, &mode_aware())
+            .expect("a stream")
+            .target;
+        let spec = target.transcode.as_ref().expect("a transcode").clone();
+        (
+            target.audio_transcode.map(|a| a.codec),
+            spec.max_bitrate_bps,
+        )
+    };
+    let copy = Some("copy".to_string());
+    let profile = surround_profile();
+    let caps_at = |max_bitrate_bps| ClientProfile {
+        max_bitrate_bps,
+        ..surround_profile()
+    };
+    assert_eq!(
+        choose("eac3", 640_000, QUALITY_720P, &profile),
+        (copy.clone(), 4_000_000)
+    );
+    // More than a quarter of the preset, a codec outside the profile, and a
+    // bitrate nobody knows.
+    assert_eq!(choose("eac3", 640_000, QUALITY_480P, &profile).0, None);
+    assert_eq!(choose("dts", 640_000, QUALITY_720P, &profile).0, None);
+    assert_eq!(choose("eac3", 0, QUALITY_720P, &profile).0, None);
+    // The client's cap is for the whole stream: the video makes room.
+    assert_eq!(
+        choose("eac3", 640_000, QUALITY_720P, &caps_at(4_000_000)),
+        (copy, 3_024_000)
+    );
+    // MPEG-TS has the audio in the video's segments.
+    let mut mpegts = surround_profile();
+    mpegts.packagers = vec![PACKAGER_MPEGTS.to_string()];
+    assert_eq!(choose("eac3", 640_000, QUALITY_720P, &mpegts).0, None);
+}
+
+/// Surround audio that must be converted becomes E-AC-3 for a client that names
+/// it, with and without a new picture. Every other client gets what it got.
+#[test]
+fn surround_is_converted_to_eac3_for_a_client_that_names_it() {
+    let mut caps = transcode_caps();
+    caps.transcode.as_mut().expect("transcode").audio_only =
+        vec!["aac".to_string(), "eac3".to_string()];
+    let choose = |caps: &Capabilities, channels, quality: &str, profile: &ClientProfile| {
+        let mut audio = track(1, 1, TRACK_AUDIO, "dts", "eng");
+        audio.audio = Some(AudioInfo {
+            channels,
+            ..AudioInfo::default()
+        });
+        let info = test_info(vec![track(0, 1, TRACK_VIDEO, "h264", "und"), audio]);
+        let prefs = Preferences::default();
+        let judge = vod_like(true, true);
+        let got = select(&info, caps, profile, prefs, quality, 0, &judge).expect("a stream");
+        got.target
+            .audio_transcode
+            .map(|a| (a.codec, a.channels, a.bitrate_bps))
+    };
+    let eac3 = |channels, bitrate| Some(("eac3".to_string(), channels, bitrate));
+    let aac = |channels, bitrate| Some(("aac".to_string(), channels, bitrate));
+    let surround = uhd_profile();
+    for quality in [QUALITY_ORIGINAL, QUALITY_720P] {
+        assert_eq!(choose(&caps, 8, quality, &surround), eac3(6, 640_000));
+        assert_eq!(choose(&caps, 5, quality, &surround), eac3(5, 448_000));
+    }
+    // Stereo gains nothing from it.
+    assert_eq!(
+        choose(&caps, 2, QUALITY_ORIGINAL, &surround),
+        aac(2, 128_000)
+    );
+    assert_eq!(choose(&caps, 2, QUALITY_720P, &surround), None);
+    // More than a quarter of the preset.
+    assert_eq!(choose(&caps, 6, QUALITY_480P, &surround), None);
+    // A client with only AAC, one that names nothing, one with a stereo limit,
+    // and a server without the encoder.
+    let named = |codecs: &[&str]| ClientProfile {
+        audio_codecs: codecs.iter().map(|c| c.to_string()).collect(),
+        ..uhd_profile()
+    };
+    let mut stereo = uhd_profile();
+    stereo.audio_limits = vec![AudioLimit {
+        codec: "eac3".to_string(),
+        max_channels: 2,
+    }];
+    let without = audio_only_caps();
+    for (caps, profile) in [
+        (&caps, named(&["aac"])),
+        (&caps, stereo),
+        (&without, uhd_profile()),
+    ] {
+        assert_eq!(choose(caps, 6, QUALITY_ORIGINAL, &profile), aac(6, 384_000));
+        assert_eq!(choose(caps, 6, QUALITY_720P, &profile), None);
+    }
+    assert_eq!(choose(&caps, 6, QUALITY_720P, &named(&[])), None);
+    // E-AC-3 needs no AAC beside it.
+    assert_eq!(
+        choose(&caps, 6, QUALITY_ORIGINAL, &named(&["eac3"])),
+        eac3(6, 640_000)
+    );
+}
+
+/// Apple's players show no picture for a file whose HEVC entry is `hev1`. A
+/// profile says so by listing `hvc1` alone, and gets a remux, which vod names
+/// `hvc1`.
+#[test]
+fn an_hev1_file_is_not_a_direct_play_for_an_hvc1_client() {
+    let mode = |codec: &str, listed: &[&str]| {
+        let mut video = track(0, 1, TRACK_VIDEO, "hevc", "und");
+        video.codec = codec.to_string();
+        let mut info = test_info(vec![video, track(1, 1, TRACK_AUDIO, "aac", "und")]);
+        info.container = "mp4".to_string();
+        let profile = ClientProfile {
+            video_codecs: listed.iter().map(|s| s.to_string()).collect(),
+            direct_containers: vec!["mp4".to_string()],
+            ..surround_profile()
+        };
+        let mut caps = transcode_caps();
+        for codec in ["hevc", "aac"] {
+            caps.entries.push(CapabilityEntry {
+                target: Target::new(PROTOCOL_HLS, PACKAGER_FMP4),
+                codec: codec.to_string(),
+                mode: MODE_REMUX.to_string(),
+            });
+        }
+        select(
+            &info,
+            &caps,
+            &profile,
+            Preferences::default(),
+            QUALITY_ORIGINAL,
+            0,
+            &mode_aware(),
+        )
+        .expect("a stream")
+        .mode
+    };
+    assert_eq!(mode("hev1.1.6.L93.B0", &["h264", "hvc1"]), MODE_REMUX);
+    assert_eq!(mode("hvc1.1.6.L93.B0", &["h264", "hvc1"]), MODE_DIRECT);
+    for listed in [&["hevc"][..], &["hvc1", "hev1"], &[]] {
+        assert_eq!(mode("hev1.1.6.L93.B0", listed), MODE_DIRECT, "{listed:?}");
+    }
+}
+
+/// Apple's players have MP3 in MPEG-TS and not in fMP4, which their profile says
+/// with its MPEG-TS name. HEVC needs fMP4, so there the MP3 is converted and the
+/// video is not.
+#[test]
+fn mp3_goes_in_mpegts_to_a_client_that_has_it_only_there() {
+    let mut caps = transcode_caps();
+    caps.transcode.as_mut().expect("transcoding").audio_only = vec!["aac".to_string()];
+    let ts = ["h264", "mp3"].map(|c| (PACKAGER_MPEGTS, c));
+    let fmp4 = ["h264", "hevc", "mp3"].map(|c| (PACKAGER_FMP4, c));
+    for (packager, codec) in ts.into_iter().chain(fmp4) {
+        caps.entries.push(CapabilityEntry {
+            target: Target::new(PROTOCOL_HLS, packager),
+            codec: codec.to_string(),
+            mode: MODE_REMUX.to_string(),
+        });
+    }
+    let target = |video: &str, mp3: &str| {
+        let info = test_info(vec![
+            track(0, 1, TRACK_VIDEO, video, "und"),
+            track(1, 1, TRACK_AUDIO, "mp3", "und"),
+        ]);
+        let profile = ClientProfile {
+            packagers: vec![PACKAGER_MPEGTS.to_string(), PACKAGER_FMP4.to_string()],
+            video_codecs: vec!["h264".to_string(), "hevc".to_string()],
+            audio_codecs: vec!["aac".to_string(), mp3.to_string()],
+            ..surround_profile()
+        };
+        let serves = |info: &MediaInfo, target: &Target| {
+            let known = |t: &Track| {
+                target.audio_transcode.is_some() && t.track_type == TRACK_AUDIO
+                    || caps.entries.iter().any(|entry| {
+                        entry.target.packager == target.packager && entry.codec == t.codec_name
+                    })
+            };
+            Ok(Verdict {
+                ok: info.tracks.iter().all(known),
+                ..Verdict::default()
+            })
+        };
+        let target = select(
+            &info,
+            &caps,
+            &profile,
+            Preferences::default(),
+            QUALITY_ORIGINAL,
+            0,
+            &serves,
+        )
+        .expect("a stream")
+        .target;
+        assert!(target.transcode.is_none(), "{video} is converted");
+        (target.packager, target.audio_transcode.is_some())
+    };
+    let (ts, fmp4) = (PACKAGER_MPEGTS.to_string(), PACKAGER_FMP4.to_string());
+    assert_eq!(target("h264", "mp4a.40.34"), (ts, false));
+    assert_eq!(target("hevc", "mp4a.40.34"), (fmp4.clone(), true));
+    assert_eq!(target("hevc", "mp3"), (fmp4.clone(), false));
+    assert_eq!(target("h264", "mp3"), (fmp4, false));
+}
+
+/// A smaller HDR picture stays HDR for a client that shows it, when the server
+/// has the encoder. Every other case is the H.264 it was.
+#[test]
+fn a_converted_hdr_picture_stays_hdr() {
+    let mut caps = transcode_caps();
+    let section = caps.transcode.as_mut().expect("transcode");
+    section.video_codecs.push("hevc10".to_string());
+    let info = |hdr: &str| {
+        let mut video = track(0, 1, TRACK_VIDEO, "hevc", "und");
+        video.codec = "hvc1.2.4.L153.B0".to_string();
+        video.video = Some(VideoInfo {
+            width: 3840,
+            height: 2160,
+            hdr: hdr.to_string(),
+            ..VideoInfo::default()
+        });
+        test_info(vec![video, track(1, 1, TRACK_AUDIO, "aac", "eng")])
+    };
+    let choose = |caps: &Capabilities, hdr: &str, burn: i64, profile: &ClientProfile| {
+        let mut info = info(hdr);
+        let mut subtitle = track(2, 1, TRACK_SUBTITLE, "hdmv_pgs_subtitle", "eng");
+        subtitle.subtitle_format = "pgs".to_string();
+        info.tracks.push(subtitle);
+        let prefs = Preferences::default();
+        let judge = vod_like(true, true);
+        let got = select(&info, caps, profile, prefs, QUALITY_1080P, burn, &judge);
+        let target = got.expect("a stream").target;
+        let codec = target.transcode.expect("a transcode").video_codec;
+        (target.packager, codec)
+    };
+    let kept = (PACKAGER_FMP4.to_string(), "hevc10".to_string());
+    let mapped = (PACKAGER_FMP4.to_string(), "h264".to_string());
+    let limited = |limit: VideoLimit| ClientProfile {
+        video_limits: vec![limit],
+        ..uhd_profile()
+    };
+    assert_eq!(choose(&caps, "hdr10", 0, &uhd_profile()), kept);
+    assert_eq!(choose(&caps, "hlg", 0, &uhd_profile()), kept);
+    let sdr = "";
+    for hdr in [sdr, "dolby_vision"] {
+        assert_eq!(choose(&caps, hdr, 0, &uhd_profile()), mapped, "{hdr:?}");
+    }
+    assert_eq!(choose(&caps, "hdr10", 1, &uhd_profile()), mapped, "burn-in");
+    assert_eq!(
+        choose(&transcode_caps(), "hdr10", 0, &uhd_profile()),
+        mapped,
+        "no encoder"
+    );
+    // The size of the output counts, not that of the source: 1080p is level 4.1.
+    let level = |max_level| VideoLimit {
+        max_level,
+        ..hevc_limit()
+    };
+    assert_eq!(choose(&caps, "hdr10", 0, &limited(level(41))), kept);
+    assert_eq!(choose(&caps, "hdr10", 0, &limited(level(40))), mapped);
+    let sdr_only = VideoLimit {
+        hdr: Some(Vec::new()),
+        ..hevc_limit()
+    };
+    assert_eq!(choose(&caps, "hdr10", 0, &limited(sdr_only)), mapped);
+    let no_hevc = ClientProfile {
+        video_codecs: vec!["h264".to_string()],
+        ..uhd_profile()
+    };
+    assert_eq!(choose(&caps, "hdr10", 0, &no_hevc), mapped);
+}
+
+/// The answer names what is wrong with each track, not only the first thing
+/// found. `transcode_reason` stays the one it was.
+#[test]
+fn every_reason_for_a_transcode_is_named() {
+    let mut video = track(0, 1, TRACK_VIDEO, "hevc", "und");
+    video.codec = "hvc1.2.4.L153.B0".to_string();
+    video.video = Some(VideoInfo {
+        width: 3840,
+        height: 2160,
+        hdr: "hdr10".to_string(),
+        ..VideoInfo::default()
+    });
+    let with_audio = |codec: &str| {
+        let audio = track(1, 1, TRACK_AUDIO, codec, "eng");
+        test_info(vec![video.clone(), audio])
+    };
+    let caps = audio_only_caps();
+    let reasons = |info: &MediaInfo, profile: &ClientProfile, quality: &str| {
+        let judge = vod_like(true, true);
+        let prefs = Preferences::default();
+        let got = select(info, &caps, profile, prefs, quality, 0, &judge).expect("a stream");
+        let all: Vec<String> = got
+            .transcode_reasons
+            .iter()
+            .map(|r| format!("{} {}", r.track_type, r.reason))
+            .collect();
+        (got.transcode_reason, all.join(", "))
+    };
+    let sdr = ClientProfile {
+        video_limits: vec![VideoLimit {
+            hdr: Some(Vec::new()),
+            ..hevc_limit()
+        }],
+        ..uhd_profile()
+    };
+    let small = ClientProfile {
+        max_width: 1920,
+        max_height: 1080,
+        ..sdr.clone()
+    };
+    let (dts, aac) = (with_audio("dts"), with_audio("aac"));
+    let codec = "audio codec_unsupported";
+    for (info, profile, quality, first, all) in [
+        (
+            &dts,
+            &sdr,
+            QUALITY_ORIGINAL,
+            "codec_unsupported",
+            format!("video hdr, {codec}"),
+        ),
+        (&aac, &sdr, QUALITY_ORIGINAL, "hdr", "video hdr".to_string()),
+        (
+            &aac,
+            &small,
+            QUALITY_ORIGINAL,
+            "resolution",
+            "video resolution, video hdr".to_string(),
+        ),
+        (
+            &dts,
+            &uhd_profile(),
+            QUALITY_ORIGINAL,
+            "codec_unsupported",
+            codec.to_string(),
+        ),
+        (
+            &dts,
+            &uhd_profile(),
+            QUALITY_720P,
+            "quality",
+            format!("video quality, {codec}"),
+        ),
+        (&aac, &uhd_profile(), QUALITY_ORIGINAL, "", String::new()),
+    ] {
+        assert_eq!(reasons(info, profile, quality), (first.to_string(), all));
     }
 }

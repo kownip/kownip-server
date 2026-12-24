@@ -1,6 +1,31 @@
 use crate::error::{Error, Result};
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
-pub const BASE_OFFSET_MS: u32 = 10000;
+/// Where an MPEG-TS transcode starts on its own clock.
+const TS_OFFSET_MS: u64 = 10000;
+/// Where a transcode's output starts on its own clock. An fMP4 one starts at 0,
+/// as a remux does, so a copied or converted audio rendition beside it is on the
+/// same clock.
+pub fn base_offset_ms(fmp4: bool) -> u64 {
+    if fmp4 {
+        0
+    } else {
+        TS_OFFSET_MS
+    }
+}
+/// HEVC Main 10 that keeps the source's HDR format. The other output codecs are
+/// 8-bit SDR, and an HDR source is tone-mapped for them.
+pub const HEVC10: &str = "hevc10";
+/// Whether the output keeps an HDR source's format.
+pub fn keeps_hdr(codec: &str) -> bool {
+    codec == HEVC10
+}
+/// The codec a client and a viewer see for an output codec.
+pub fn codec_name(codec: &str) -> &str {
+    match codec {
+        HEVC10 => "hevc",
+        codec => codec,
+    }
+}
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Spec {
     pub video_codec: String,
@@ -12,6 +37,7 @@ fn letter(c: &str) -> Option<char> {
     match c {
         "h264" => Some('h'),
         "hevc" => Some('x'),
+        HEVC10 => Some('y'),
         "av1" => Some('a'),
         _ => None,
     }
@@ -23,7 +49,7 @@ impl Spec {
     pub fn validate(&self) -> Result<()> {
         if letter(&self.video_codec).is_none() {
             return Err(Error::new(format!(
-                "spec: video codec {:?}: want h264, hevc or av1",
+                "spec: video codec {:?}: want h264, hevc, hevc10 or av1",
                 self.video_codec
             )));
         }
@@ -43,6 +69,11 @@ impl Spec {
                 "spec: max bitrate {}: want 0 or a multiple of 1000 in [100000, 100000000]",
                 self.max_bitrate_bps
             )));
+        }
+        if self.burn_subtitle > 0 && keeps_hdr(&self.video_codec) {
+            return Err(Error::new(
+                "spec: a subtitle is drawn in SDR and cannot go into an HDR picture",
+            ));
         }
         if self.burn_subtitle < 0 {
             return Err(Error::new(format!(
@@ -111,6 +142,7 @@ pub fn parse_token_bytes(tok: &[u8]) -> Result<Spec> {
     let codec = match tok[1] {
         b'h' => "h264",
         b'x' => "hevc",
+        b'y' => HEVC10,
         b'a' => "av1",
         c => {
             return Err(Error::new(format!(
@@ -171,6 +203,8 @@ pub fn codecs_attr(codec: &str, h: i64, audio: bool) -> String {
     let name = match (codec, big) {
         ("hevc", false) => "hvc1.1.6.L123.B0",
         ("hevc", true) => "hvc1.1.6.L153.B0",
+        (HEVC10, false) => "hvc1.2.4.L123.B0",
+        (HEVC10, true) => "hvc1.2.4.L153.B0",
         ("av1", false) => "av01.0.08M.08",
         ("av1", true) => "av01.0.13M.08",
         (_, false) => "avc1.640029",
@@ -190,6 +224,11 @@ pub fn default_bitrate(h: i64) -> u64 {
     }
 }
 
+/// The codec of an [`AudioSpec`] that keeps the source audio as it is, beside a
+/// converted video.
+pub const AUDIO_COPY: &str = "copy";
+const AUDIO_COPY_TOKEN: &str = "qak";
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AudioSpec {
     pub codec: String,
@@ -204,7 +243,13 @@ fn audio_letter(codec: &str) -> Option<char> {
     }
 }
 impl AudioSpec {
+    pub fn is_copy(&self) -> bool {
+        self.codec == AUDIO_COPY
+    }
     pub fn validate(&self) -> Result<()> {
+        if self.is_copy() && self.channels == 0 && self.bitrate_bps == 0 {
+            return Ok(());
+        }
         if audio_letter(&self.codec).is_none() {
             return Err(Error::new(format!(
                 "spec: audio codec {:?}: want aac or eac3",
@@ -228,6 +273,9 @@ impl AudioSpec {
         Ok(())
     }
     pub fn audio_token(&self) -> String {
+        if self.is_copy() {
+            return AUDIO_COPY_TOKEN.to_string();
+        }
         format!(
             "qa{}c{}r{}",
             audio_letter(&self.codec).unwrap_or('\0'),
@@ -235,6 +283,11 @@ impl AudioSpec {
             self.bitrate_bps / 1000
         )
     }
+}
+/// Whether a `q` token is an [`AudioSpec`]'s: a letter follows its `qa`, where
+/// the height follows in an AV1 [`Spec`]'s.
+pub fn is_audio_token(tok: &[u8]) -> bool {
+    tok.starts_with(b"qa") && !tok.get(2).is_some_and(u8::is_ascii_digit)
 }
 pub fn parse_audio_token(tok: &str) -> Result<AudioSpec> {
     parse_audio_token_bytes(tok.as_bytes())
@@ -246,6 +299,12 @@ pub fn parse_audio_token_bytes(tok: &[u8]) -> Result<AudioSpec> {
         return Err(Error::new(format!(
             "spec: audio token {q}: want qa<c>c<N>r<K>"
         )));
+    }
+    if tok == AUDIO_COPY_TOKEN.as_bytes() {
+        return Ok(AudioSpec {
+            codec: AUDIO_COPY.into(),
+            ..Default::default()
+        });
     }
     let codec = match tok[2] {
         b'a' => "aac",
@@ -292,6 +351,7 @@ mod tests {
             ("eac3", 6, 640_000, "qaec6r640"),
             ("aac", 1, 32_000, "qaac1r32"),
             ("eac3", 6, 1_024_000, "qaec6r1024"),
+            (AUDIO_COPY, 0, 0, "qak"),
         ] {
             let s = AudioSpec {
                 codec: codec.into(),
@@ -361,5 +421,16 @@ mod go_vector_tests {
         ] {
             assert!(parse_token(tok).is_err(), "{tok}");
         }
+    }
+
+    /// The output that keeps HDR has a token of its own, and nothing is drawn
+    /// into it.
+    #[test]
+    fn hdr_token() {
+        let spec = parse_token("qy1080r8000").unwrap();
+        assert_eq!(spec.video_codec, HEVC10);
+        assert_eq!(spec.token(), "qy1080r8000");
+        assert!(parse_token("qy1080r8000b1").is_err());
+        assert_eq!(codecs_attr(HEVC10, 1080, false), "hvc1.2.4.L123.B0");
     }
 }

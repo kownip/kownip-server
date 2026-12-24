@@ -1202,7 +1202,7 @@ describe('the playback preference', () => {
     it('says that a conversion is lower because the server would not keep up', async () => {
       prefs({})
       withFile('aac')
-      answerWith({ mode: 'transcode', transcode_reason: 'hdr_unsupported', lowered_for_speed: true, processing: { video: 'transcode', audio: 'remux' } })
+      answerWith({ mode: 'transcode', transcode_reason: 'hdr', lowered_for_speed: true, processing: { video: 'transcode', audio: 'remux' } })
       await opened()
       fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
       expect(options()[0]).toEqual(['Automatic', null, 'true'])

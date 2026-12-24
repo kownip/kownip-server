@@ -27,6 +27,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 const USAGE: &str = "usage: vod-test-server -root DIR -listen HOST:PORT
   -ignore-edit-list           ignore MP4 edit lists, as the nginx reference does
+  -mkv-cues-min-size N        serve MKV files of N bytes or more through their Cues
   -revalidate-ms N            re-check a cached file after N ms (default 2000)
   -auth-token TOKEN           require `Authorization: Bearer TOKEN`
   -ffmpeg PATH                turn transcoding on
@@ -109,6 +110,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<(String, Options
             "-revalidate-ms" => {
                 options.revalidate_after = Revalidate::After(Duration::from_millis(value.parse()?));
             }
+            "-mkv-cues-min-size" => options.mkv_cues_min_size = value.parse()?,
             "-auth-token" => options.authorizer = Some(bearer(value)),
             "-ffmpeg" => options.transcode.ffmpeg_path = value,
             "-transcode-dir" => options.transcode.work_dir = value,

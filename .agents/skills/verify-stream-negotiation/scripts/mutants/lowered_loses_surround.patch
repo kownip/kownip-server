@@ -1,0 +1,12 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -930,7 +930,7 @@
+         // is no reason to give up the sound: it is lower for the server's sake.
+         let cap = match self.profile.max_bitrate_bps {
+             cap if cap > 0 => cap as u64,
+-            _ => preset.map_or(0, |p| p.bitrate),
++            _ => specs[specs.len() - 1].max_bitrate_bps,
+         };
+         for (protocol, packager, codec) in order {
+             if !profile_allows(self.profile, protocol, packager)

@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "entries": [
     {
       "target": {
@@ -206,6 +206,14 @@
         "protocol": "hls",
         "packager": "fmp4"
       },
+      "codec": "alac",
+      "mode": "remux"
+    },
+    {
+      "target": {
+        "protocol": "hls",
+        "packager": "fmp4"
+      },
       "codec": "ass",
       "mode": "remux"
     },
@@ -278,6 +286,14 @@
         "protocol": "hls",
         "packager": "fmp4"
       },
+      "codec": "opus",
+      "mode": "remux"
+    },
+    {
+      "target": {
+        "protocol": "hls",
+        "packager": "fmp4"
+      },
       "codec": "srt",
       "mode": "remux"
     },
@@ -287,6 +303,14 @@
         "packager": "fmp4"
       },
       "codec": "ssa",
+      "mode": "remux"
+    },
+    {
+      "target": {
+        "protocol": "hls",
+        "packager": "fmp4"
+      },
+      "codec": "vp9",
       "mode": "remux"
     },
     {

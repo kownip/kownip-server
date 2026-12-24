@@ -151,14 +151,29 @@ impl moss_vodengine::SyncEngine for FakeSync<'_> {
                 ..moss_vodengine::Capabilities::default()
             };
         }
-        self.0.caps.clone()
+        let mut caps = self.0.caps.clone();
+        if self.0.still_tests(moss_vodengine::FfmpegTest::Encoders) {
+            // Only H.264 has an encoder that needs no test.
+            if let Some(transcode) = &mut caps.transcode {
+                transcode.video_codecs.retain(|codec| codec == "h264");
+            }
+        }
+        caps
     }
 
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> moss_vodengine::Result<Verdict> {
         *self.0.judgements.lock().expect("judgements") += 1;
         let converts = target.transcode.is_some();
-        if converts && self.0.still_tests(moss_vodengine::FfmpegTest::Abilities) {
-            return Err(moss_vodengine::ERR_NOT_TESTED.clone());
+        if let Some(spec) = &target.transcode {
+            use moss_vodengine::FfmpegTest::{Encoders, ToneMaps};
+            let hdr = |t: &Track| t.video.as_ref().is_some_and(|v| !v.hdr.is_empty());
+            let tone_mapped =
+                info.tracks.iter().any(hdr) && !moss_vodengine::keeps_hdr(&spec.video_codec);
+            for (part, needed) in [(Encoders, true), (ToneMaps, tone_mapped)] {
+                if needed && self.0.still_tests(part) {
+                    return Err(moss_vodengine::real::not_tested(part));
+                }
+            }
         }
         let mut verdict = match &self.0.can_serve {
             Some(can_serve) => can_serve(info, target),

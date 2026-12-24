@@ -164,10 +164,6 @@ pub fn build_init_segment(p: &InitSegmentParams) -> Result<Vec<u8>, Error> {
     let wide = duration > u32::MAX as u64;
     let mut blobs = Vec::with_capacity(p.tracks.len());
     for t in &p.tracks {
-        // stsdSize runs before media type validation in Go.
-        if t.raw_stsd.is_empty() {
-            stsd_synth::synth_stsd_size(&t.media_info)?;
-        }
         if t.media_info.media_type != media::MediaType::Video
             && t.media_info.media_type != media::MediaType::Audio
         {

@@ -23,7 +23,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-pub use crate::transcode::session::ERR_NOT_TESTED;
+pub use crate::transcode::session::untested_part;
 
 sentinel!(
     /// ErrTranscodeOff is returned by SetHardware when the engine was built
@@ -366,14 +366,15 @@ impl Engine {
     }
 
     /// CanServe reports whether t can serve info, the same answer as the
-    /// package-level `can_serve`. It is [`ERR_NOT_TESTED`] while the answer
-    /// depends on what this ffmpeg can do and the test of that still runs: see
-    /// [`Engine::wait_tested`].
+    /// package-level `can_serve`. While the answer depends on what this ffmpeg
+    /// can do and the test of that still runs, it is an error that
+    /// [`untested_part`] knows: see [`Engine::wait_tested`].
     pub fn can_serve(&self, info: &MediaInfo, target: &Target) -> Result<Verdict> {
-        self.check_codec(target)?;
-        if self.untested_for(info, target) {
-            return Err(session::ERR_NOT_TESTED.clone());
+        if let Some(part) = self.untested_for(info, target) {
+            return Err(session::not_tested(part));
         }
+        self.check_codec(target)?;
+        self.check_encoder(info, target)?;
         let mut verdict = can_serve_with(
             info,
             target,
@@ -395,21 +396,24 @@ impl Engine {
             .is_none_or(|hw| hw.wait_tested(part, until))
     }
 
-    /// Whether the verdict on `target` needs an ability that is not known yet.
-    fn untested_for(&self, info: &MediaInfo, target: &Target) -> bool {
-        let (Some(hw), Some(_)) = (&self.hw, &target.transcode) else {
-            return false;
+    /// The part of the ffmpeg test that the verdict on `target` still needs.
+    fn untested_for(&self, info: &MediaInfo, target: &Target) -> Option<FfmpegTest> {
+        let (Some(hw), Some(wanted)) = (&self.hw, &target.transcode) else {
+            return None;
         };
-        hw.untested_for(source_video(info, target).is_some_and(|video| !video.hdr.is_empty()))
+        hw.untested_for(source_track(info, target).is_some_and(|t| tone_mapped(t, wanted)))
     }
 
     /// How fast the video conversion `target` asks for is expected to run now.
     fn expected_speed(&self, info: &MediaInfo, target: &Target) -> Speed {
-        let (Some(wanted), Some(video), Some(transcode)) = (
+        let (Some(wanted), Some(track), Some(transcode)) = (
             &target.transcode,
-            source_video(info, target),
+            source_track(info, target),
             &self.engine.transcode,
         ) else {
+            return Speed::Unknown;
+        };
+        let Some(video) = &track.video else {
             return Speed::Unknown;
         };
         let key = session::StreamKey {
@@ -423,9 +427,10 @@ impl Engine {
             burn_pos: if wanted.burn_subtitle > 0 { 0 } else { -1 },
             src_width: video.width,
             src_height: video.height,
+            src_codec: track.codec_name.clone(),
             fps: video.frame_rate,
             segment_ms: self.engine.segment_conf.segment_duration,
-            hdr: !video.hdr.is_empty(),
+            hdr: tone_mapped(track, wanted),
             dovi: video.hdr == "dolby_vision",
             ..Default::default()
         };
@@ -492,6 +497,32 @@ impl Engine {
             .map_or(0, |t| t.manager.running())
     }
 
+    /// Refuses a codec without a software encoder for a stream the hardware
+    /// would not take now: its sessions are in use, it failed lately, or the
+    /// picture is too large. The caller then asks for H.264, which has one.
+    fn check_encoder(&self, info: &MediaInfo, target: &Target) -> Result<()> {
+        let (Some(transcode), Some(runtime)) = (&target.transcode, &self.engine.transcode) else {
+            return Ok(());
+        };
+        let picture = source_track(info, target).and_then(|t| t.video.as_ref());
+        let (width, height) = picture.map_or((0, 0), |v| (v.width, v.height));
+        if !spec::fmp4_only(&transcode.video_codec)
+            || runtime
+                .manager
+                .encodes(&transcode.video_codec, width, height)
+        {
+            return Ok(());
+        }
+        Err(Error::wrap(
+            format!(
+                "{}: the hardware encoder for {} is not free",
+                crate::verr::ERR_UNSUPPORTED_FORMAT.message(),
+                transcode.video_codec
+            ),
+            &crate::verr::ERR_UNSUPPORTED_FORMAT,
+        ))
+    }
+
     /// checkCodec refuses a HEVC or AV1 transcode the hardware cannot encode:
     /// these codecs have no software encoder (backlog B8 P7).
     fn check_codec(&self, target: &Target) -> Result<()> {
@@ -500,9 +531,6 @@ impl Engine {
         };
         if !spec::fmp4_only(&transcode.video_codec) {
             return Ok(());
-        }
-        if self.hw.as_ref().is_some_and(|hw| hw.untested_for(false)) {
-            return Err(session::ERR_NOT_TESTED.clone());
         }
         let codecs = self.hw.as_ref().map_or_else(Vec::new, |hw| hw.codecs());
         if codecs.contains(&transcode.video_codec) {
@@ -519,13 +547,16 @@ impl Engine {
     }
 }
 
-/// The video of the track `target` selects.
-fn source_video<'a>(info: &'a MediaInfo, target: &Target) -> Option<&'a VideoInfo> {
+/// The video track `target` selects.
+fn source_track<'a>(info: &'a MediaInfo, target: &Target) -> Option<&'a Track> {
     let index = pick_track(info, TRACK_VIDEO, target.video);
-    info.tracks
-        .get(usize::try_from(index).ok()?)?
-        .video
-        .as_ref()
+    info.tracks.get(usize::try_from(index).ok()?)
+}
+
+/// Whether the conversion `wanted` of `track` turns HDR into SDR.
+fn tone_mapped(track: &Track, wanted: &TranscodeSpec) -> bool {
+    let hdr = track.video.as_ref().is_some_and(|v| !v.hdr.is_empty());
+    hdr && !spec::keeps_hdr(&wanted.video_codec)
 }
 
 /// New builds an Engine over the configured Source (or a DirSource over the
@@ -786,9 +817,14 @@ fn new_transcode(
         preset: options.preset.clone(),
         policy: Some(Arc::new(policy::choose)),
         policy_base: Some(Arc::new(move || hw_for_policy.policy_base())),
-        wait_tested: Some(Arc::new(move |hdr, max| {
-            !hw_for_wait.untested_for(hdr)
-                || hw_for_wait.wait_tested(FfmpegTest::Abilities, Instant::now() + max)
+        wait_tested: Some(Arc::new(move |tone_mapped, max| {
+            let until = Instant::now() + max;
+            while let Some(part) = hw_for_wait.untested_for(tone_mapped) {
+                if !hw_for_wait.wait_tested(part, until) {
+                    return Some(part);
+                }
+            }
+            None
         })),
         starter: Some(crate::transcode::proc::exec_starter()),
         loopback: Some(loop_server.clone() as Arc<dyn session::Registrar>),

@@ -96,16 +96,13 @@ fn can_serve_audio_transcode_refusals() {
     mpegts.packager = PACKAGER_MPEGTS.into();
     let mut bad_spec = audio_target(1, 0);
     bad_spec.audio_transcode.as_mut().unwrap().channels = 9;
-    let mut both = audio_target(1, 0);
-    both.transcode = Some(TranscodeSpec {
-        video_codec: "h264".into(),
-        ..Default::default()
-    });
+    let mut copy_only = audio_target(1, 0);
+    copy_only.audio_transcode = Some(audio_copy());
     for (name, tg, in_info) in [
         ("dash", dash, info.clone()),
         ("mpegts", mpegts.clone(), info.clone()),
         ("bad spec", bad_spec, info.clone()),
-        ("both", both, info.clone()),
+        ("a copy without a video conversion", copy_only, info.clone()),
         (
             "no audio",
             audio_target(1, 0),
@@ -123,6 +120,41 @@ fn can_serve_audio_transcode_refusals() {
     }
     let err = can_serve(&info, &mpegts).unwrap_err();
     assert!(err.is(&crate::verr::ERR_UNSUPPORTED_FORMAT));
+}
+
+fn audio_copy() -> AudioTranscodeSpec {
+    AudioTranscodeSpec {
+        codec: "copy".into(),
+        ..Default::default()
+    }
+}
+
+/// A converted video with the audio beside it, copied or converted.
+#[test]
+fn can_serve_a_video_transcode_with_its_own_audio() {
+    let with = |spec: AudioTranscodeSpec| Target {
+        transcode: Some(TranscodeSpec {
+            video_codec: "h264".into(),
+            ..Default::default()
+        }),
+        audio_transcode: Some(spec),
+        ..audio_target(1, 0)
+    };
+    let converted = audio_target(1, 0).audio_transcode.unwrap();
+    let ask = |codec: &str, target: &Target| {
+        let mut info = dts_file();
+        info.tracks[1].codec_name = codec.into();
+        let verdict = can_serve(&info, target).unwrap();
+        assert_eq!(verdict.ok, verdict.tracks[1].served, "{codec}");
+        (verdict.ok, verdict.tracks[1].mode.clone())
+    };
+    assert_eq!(ask("eac3", &with(audio_copy())), (true, MODE_REMUX.into()));
+    assert_eq!(ask("dts", &with(converted)), (true, MODE_TRANSCODE.into()));
+    // A copy goes where the remux of the track goes, so not for TrueHD.
+    assert!(!ask("truehd", &with(audio_copy())).0);
+    let mut mpegts = with(audio_copy());
+    mpegts.packager = PACKAGER_MPEGTS.into();
+    assert!(can_serve(&dts_file(), &mpegts).is_err());
 }
 
 fn eac3_file() -> MediaInfo {

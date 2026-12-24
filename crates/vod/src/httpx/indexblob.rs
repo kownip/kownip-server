@@ -14,7 +14,7 @@ use std::{collections::HashMap, io::Read};
 sentinel!(pub ERR_INDEX_MISS, "httpx: index blob miss");
 sentinel!(pub ERR_INDEX_UNSUPPORTED, "httpx: index blob supports MKV assets only");
 pub const INDEX_FORMAT_VERSION: u16 = 6;
-pub const INDEX_PARSER_VERSION: u16 = 8;
+pub const INDEX_PARSER_VERSION: u16 = 9;
 pub const INDEX_MAGIC: &[u8; 8] = b"VODIDX\r\n";
 
 #[derive(Default)]

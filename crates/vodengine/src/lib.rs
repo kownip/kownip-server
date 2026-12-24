@@ -45,19 +45,24 @@ pub mod real {
         transcode_capabilities_for, transcode_entries, ToneMapping,
     };
     pub use vod::transcode::ffargs::Info as FfmpegInfo;
+    pub use vod::transcode::session::not_tested;
     pub use vod::transcode::spec::{codecs_attr, default_bitrate, level, output_size};
 }
 pub use vod::api::{subtitle_location, SubtitleLocation, SUBTITLE_SEGMENT_INDEX};
 pub use vod::api::{
-    Attachment, AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities, CapabilityEntry,
-    DolbyVision, Extra, FfmpegTest, HWBackendStatus, HWSettings, Hooks, IndexDialect, LoadEvent,
-    MediaInfo, RequestEvent, Speed, Target, Track, TrackVerdict, TranscodeCapabilities,
-    TranscodeEvent, TranscodeOptions, TranscodeSpec, Verdict, VideoInfo,
+    untested_part, Attachment, AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities,
+    CapabilityEntry, DolbyVision, Extra, FfmpegTest, HWBackendStatus, HWSettings, Hooks,
+    IndexDialect, LoadEvent, MediaInfo, RequestEvent, Speed, Target, Track, TrackVerdict,
+    TranscodeCapabilities, TranscodeEvent, TranscodeOptions, TranscodeSpec, Verdict, VideoInfo,
 };
 pub use vod::context::Context;
 pub use vod::error::{Error, Result};
 pub use vod::httpx::{attachment_mime, MAX_ATTACHMENT_BYTES};
 pub use vod::source::{File, Id, Source};
+pub use vod::transcode::spec::{
+    codec_name as transcode_codec_name, codecs_attr as transcode_codecs, keeps_hdr,
+    output_size as transcode_size, HEVC10 as TRANSCODE_HEVC10,
+};
 
 /// Go's named string type for a track's `type` field. Rust models it as a
 /// `String`; the constants below are the values, exactly as vod spells them.
@@ -128,9 +133,6 @@ pub const SUBTITLE_LOOKBACK_MS: u64 = vod::api::SUBTITLE_LOOKBACK_MS;
 pub use vod::api::ERR_FORBIDDEN;
 /// The item or route does not exist.
 pub use vod::api::ERR_NOT_FOUND;
-/// The verdict depends on a part of the ffmpeg test that still runs: see
-/// [`SyncEngine::wait_tested`].
-pub use vod::api::ERR_NOT_TESTED;
 /// Transcoding is turned off.
 pub use vod::api::ERR_TRANSCODE_OFF;
 /// The request is not signed in.
@@ -210,7 +212,7 @@ pub trait SyncEngine: Send + Sync {
     fn capabilities(&self) -> Capabilities;
 
     /// Whether `target` can serve `info`, and which tracks would appear.
-    /// [`ERR_NOT_TESTED`] when that is not known yet.
+    /// An error that [`untested_part`] knows when that is not known yet.
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> Result<Verdict>;
 
     /// Waits until `part` of the test the engine runs on its ffmpeg has

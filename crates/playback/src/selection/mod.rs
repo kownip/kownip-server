@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 
 use moss_platform::languagecode;
 use moss_vodengine::{
-    AudioTranscodeSpec, Capabilities, FfmpegTest, MediaInfo, Mode, Packager, Protocol, Speed,
-    Target, Track, TranscodeSpec, Verdict, MODE_REMUX, MODE_TRANSCODE, PACKAGER_FMP4,
-    PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS,
-    REASON_CODEC_UNSUPPORTED_FOR_TARGET, REASON_SUBTITLE_IMAGE_BASED, REASON_TRANSCODE_UNAVAILABLE,
-    TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO,
+    transcode_codecs, transcode_size, untested_part, AudioTranscodeSpec, Capabilities, FfmpegTest,
+    MediaInfo, Mode, Packager, Protocol, Speed, Target, Track, TranscodeSpec, Verdict, VideoInfo,
+    MODE_REMUX, MODE_TRANSCODE, PACKAGER_FMP4, PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH,
+    PROTOCOL_HLS, REASON_CODEC_UNSUPPORTED_FOR_TARGET, REASON_SUBTITLE_IMAGE_BASED,
+    REASON_TRANSCODE_UNAVAILABLE, TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO, TRANSCODE_HEVC10,
 };
 
 pub use defaults::{Defaults, DefaultsHolder};
@@ -354,6 +354,16 @@ pub struct UnavailableTrack {
     pub reason: String,
 }
 
+/// One reason a stream is converted, and the kind of track it is about.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct TrackReason {
+    /// "video" or "audio".
+    #[serde(rename = "type")]
+    pub track_type: String,
+    /// One of the transcode reasons.
+    pub reason: TranscodeReason,
+}
+
 /// The result of a selection: the target to hand to can-serve/location, the
 /// chosen per-type track numbers, the engine's verdict, how the stream is
 /// produced and tracks that were refused before or during evaluation.
@@ -375,6 +385,9 @@ pub struct Selection {
     /// Empty for a remux, set for a transcode.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub transcode_reason: TranscodeReason,
+    /// Every reason for a transcode, by track: `transcode_reason` names one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transcode_reasons: Vec<TrackReason>,
     /// `auto` took a lower height than the file's, so that the server converts
     /// it in time.
     pub lowered_for_speed: bool,
@@ -454,9 +467,16 @@ const TRANSCODE_ORDER: [(&str, &str); 2] = [
     (PROTOCOL_HLS, PACKAGER_MPEGTS),
 ];
 
-/// The codec an audio-only transcode converts to: AAC, which every client that
+/// The codec audio is converted to for any client: AAC, which every client that
 /// decodes anything decodes, and the one vod's build requires.
 const AUDIO_ONLY_CODEC: &str = "aac";
+
+/// The codec surround audio is converted to for a client that names it: a
+/// receiver takes it as it is, where AAC reaches it as PCM or in stereo.
+const SURROUND_CODEC: &str = "eac3";
+
+/// vod's name for the source audio as it is, beside a converted video.
+const AUDIO_COPY: &str = "copy";
 
 /// The only output codec vod's build accepts.
 const TRANSCODE_VIDEO_CODEC: &str = "h264";
@@ -528,11 +548,13 @@ pub fn select_with_defaults(
     let audio = if prefs.audio_track > 0 {
         prefs.audio_track
     } else {
-        choose_audio(
+        let audio = choose_audio(
             &info.tracks,
             &prefs.audio_languages,
             !defaults.audio_no_default_track,
-        )
+        );
+        let new_picture = burn > 0 || preset.is_some();
+        playable_twin(info, caps, profile, (video, new_picture), audio)
     };
     let mut subtitle = choose_subtitle(info, audio, &prefs, false);
     if prefs.subtitle_track > 0 {
@@ -593,6 +615,7 @@ pub fn select_with_defaults(
             },
             mode: MODE_DIRECT.to_string(),
             transcode_reason: String::new(),
+            transcode_reasons: Vec::new(),
             lowered_for_speed: false,
             // The client reads every track from the file itself, picture
             // subtitles included, so nothing is unavailable.
@@ -697,7 +720,9 @@ pub fn select_with_defaults(
         if !profile_allows(profile, protocol, packager) {
             continue;
         }
-        if !caps_supports(caps, protocol, packager) {
+        if !caps_supports(caps, protocol, packager)
+            || !audio_takes(&info.tracks, audio, packager, profile)
+        {
             continue;
         }
         picker.target.protocol = protocol.to_string();
@@ -723,6 +748,7 @@ pub fn select_with_defaults(
                 verdict,
                 mode,
                 transcode_reason: String::new(),
+                transcode_reasons: Vec::new(),
                 lowered_for_speed: false,
                 unavailable: unavailable.clone(),
             });
@@ -733,6 +759,11 @@ pub fn select_with_defaults(
     }
 
     if !transcode_tried {
+        // No packaging takes both tracks as they are. The audio alone is tried
+        // first: it is the cheaper one, and the video keeps its quality.
+        if let Some(selection) = picker.try_audio_transcode(video, audio, subtitle, mismatch) {
+            return Ok(selection);
+        }
         if let Some(selection) =
             picker.try_transcode(preset, mismatch, video, audio, subtitle, burn)?
         {
@@ -882,7 +913,26 @@ impl Picker<'_> {
             return Ok(None);
         }
         let (rungs, lowered) = self.rungs(preset, video);
-        for (protocol, packager) in TRANSCODE_ORDER {
+        let limits = transcode_profile(self.profile, &self.info.tracks, video);
+        let specs: Vec<TranscodeSpec> = rungs
+            .into_iter()
+            .map(|rung| transcode_spec(rung, limits.clone(), burn))
+            .collect();
+        // HDR that the client shows stays HDR when it can. H.264 follows for a
+        // refusal, which can be just an encoder without a free session.
+        let hdr_order = (PROTOCOL_HLS, PACKAGER_FMP4, TRANSCODE_HEVC10);
+        let order = self
+            .keeps_hdr(&specs[0], video)
+            .then_some(hdr_order)
+            .into_iter()
+            .chain(TRANSCODE_ORDER.map(|(p, k)| (p, k, TRANSCODE_VIDEO_CODEC)));
+        // What the viewer or the client asked for. The bitrate of a lower rung
+        // is no reason to give up the sound: it is lower for the server's sake.
+        let cap = match self.profile.max_bitrate_bps {
+            cap if cap > 0 => cap as u64,
+            _ => preset.map_or(0, |p| p.bitrate),
+        };
+        for (protocol, packager, codec) in order {
             if !profile_allows(self.profile, protocol, packager)
                 || !transcode_supports(self.caps, protocol, packager)
             {
@@ -890,19 +940,22 @@ impl Picker<'_> {
             }
             self.target.protocol = protocol.to_string();
             self.target.packager = packager.to_string();
-            for (step, rung) in rungs.iter().enumerate() {
-                self.target.transcode = Some(transcode_spec(
-                    *rung,
-                    transcode_profile(self.profile, &self.info.tracks, video),
-                    burn,
-                ));
+            for (step, spec) in specs.iter().enumerate() {
+                let mut spec = TranscodeSpec {
+                    video_codec: codec.to_string(),
+                    ..spec.clone()
+                };
+                self.target.audio_transcode = self
+                    .copied_audio(audio, &mut spec, cap)
+                    .or_else(|| self.surround_rendition(audio, &mut spec, cap));
+                self.target.transcode = Some(spec);
 
                 let verdict = match (self.can_serve)(self.info, &self.target) {
                     Ok(verdict) => verdict,
-                    Err(e) if e.is(&moss_vodengine::ERR_NOT_TESTED) => {
-                        return Err(Error::NotTested(FfmpegTest::Abilities));
-                    }
                     Err(e) => {
+                        if let Some(part) = untested_part(&e) {
+                            return Err(Error::NotTested(part));
+                        }
                         self.last_err = Some(e.message().to_string());
                         break;
                     }
@@ -914,7 +967,7 @@ impl Picker<'_> {
                     }
                     break;
                 }
-                if step + 1 < rungs.len() {
+                if step + 1 < specs.len() {
                     match verdict.speed {
                         Speed::Times(speed) | Speed::AtMost(speed) if speed < MIN_SPEED => {
                             continue;
@@ -933,7 +986,7 @@ impl Picker<'_> {
                     verdict_reasons(&self.info.tracks, &verdict),
                 );
                 let target = self.target.clone();
-                self.target.transcode = None;
+                (self.target.transcode, self.target.audio_transcode) = (None, None);
                 return Ok(Some(Selection {
                     target,
                     video,
@@ -942,6 +995,7 @@ impl Picker<'_> {
                     verdict,
                     mode,
                     transcode_reason: reason.to_string(),
+                    transcode_reasons: self.every_reason(reason, video, audio, false),
                     lowered_for_speed: lowered || step > 0,
                     // A transcode serves only the selected video and audio, so the
                     // engine's per-track reasons for the rest are informative.
@@ -949,11 +1003,143 @@ impl Picker<'_> {
                 }));
             }
         }
-        self.target.transcode = None;
+        (self.target.transcode, self.target.audio_transcode) = (None, None);
         Ok(None)
     }
 
-    /// Converts only the selected audio to AAC and leaves the video on the remux
+    /// Every reason for a conversion, by track. `reason` is the one selection
+    /// acted on. It can be the viewer's choice or the engine's packaging, which
+    /// the profile does not show; it then counts for the track that `audio_only`
+    /// says is converted.
+    fn every_reason(
+        &self,
+        reason: &str,
+        video: i64,
+        audio: i64,
+        audio_only: bool,
+    ) -> Vec<TrackReason> {
+        let mut found = misfits(self.info, video, audio, self.profile);
+        if !found.iter().any(|(_, known)| *known == reason) {
+            let converted = if audio_only { TRACK_AUDIO } else { TRACK_VIDEO };
+            found.insert(0, (converted, reason));
+        }
+        found
+            .into_iter()
+            .map(|(track_type, reason)| TrackReason {
+                track_type: track_type.to_string(),
+                reason: reason.to_string(),
+            })
+            .collect()
+    }
+
+    /// Whether a conversion of the video can keep its HDR format: the engine has
+    /// the encoder, nothing is drawn into the picture, and the client plays the
+    /// result. A Dolby Vision picture without an HDR10 layer has none to keep.
+    fn keeps_hdr(&self, spec: &TranscodeSpec, video: i64) -> bool {
+        let section = self.caps.transcode.as_ref();
+        if spec.burn_subtitle != 0
+            || !section.is_some_and(|t| contains_string(&t.video_codecs, TRANSCODE_HEVC10))
+        {
+            return false;
+        }
+        let source = self
+            .info
+            .tracks
+            .iter()
+            .find(|t| t.track_type == TRACK_VIDEO && t.number == video);
+        let Some((track, picture)) = source.and_then(|t| Some((t, t.video.as_ref()?))) else {
+            return false;
+        };
+        if picture.hdr.is_empty() || picture.height <= 0 || limits::needs_dolby_vision(track) {
+            return false;
+        }
+        let (width, height) = transcode_size(picture.width, picture.height, spec.max_height);
+        let output = Track {
+            codec_name: "hevc".to_string(),
+            codec: transcode_codecs(TRANSCODE_HEVC10, height, false),
+            video: Some(VideoInfo {
+                width,
+                height,
+                ..picture.clone()
+            }),
+            ..track.clone()
+        };
+        video_fits_profile(&[output], video, self.profile)
+    }
+
+    /// The audio beside a converted video: a copy of the source track when the
+    /// client plays it as it is, or `None` for the stereo AAC vod mixes into
+    /// the video's segments. A copy needs a target with separate renditions
+    /// (HLS with fMP4), and under a bitrate cap at most a quarter of it, which
+    /// then comes off the video's share.
+    fn copied_audio(
+        &self,
+        audio: i64,
+        spec: &mut TranscodeSpec,
+        cap: u64,
+    ) -> Option<AudioTranscodeSpec> {
+        let track = self
+            .info
+            .tracks
+            .iter()
+            .find(|t| t.track_type == TRACK_AUDIO && t.number == audio)?;
+        let served = self.caps.entries.iter().any(|entry| {
+            entry.codec == track.codec_name
+                && (entry.mode.is_empty() || entry.mode == MODE_REMUX)
+                && entry.target.protocol == PROTOCOL_HLS
+                && entry.target.packager == PACKAGER_FMP4
+        });
+        if self.target.packager != PACKAGER_FMP4
+            || !served
+            || !audio_fits_profile(&self.info.tracks, audio, self.profile)
+            || !takes_packaged(track, PACKAGER_FMP4, self.profile)
+            || !leave_room(self.profile, spec, cap, track.bitrate_bps)
+        {
+            return None;
+        }
+        Some(AudioTranscodeSpec {
+            codec: AUDIO_COPY.to_string(),
+            channels: 0,
+            bitrate_bps: 0,
+        })
+    }
+
+    /// The surround audio beside a converted video, when it cannot be copied:
+    /// E-AC-3 with its own playlist, under the rules of a copy.
+    fn surround_rendition(
+        &self,
+        audio: i64,
+        spec: &mut TranscodeSpec,
+        cap: u64,
+    ) -> Option<AudioTranscodeSpec> {
+        let converted = self.surround_spec(audio)?;
+        (self.target.packager == PACKAGER_FMP4
+            && leave_room(self.profile, spec, cap, converted.bitrate_bps))
+        .then_some(converted)
+    }
+
+    /// The E-AC-3 conversion of the audio track `audio`, up to 5.1. `None` when
+    /// the track or the client's limit is stereo, when the client does not name
+    /// E-AC-3, or when the server has no encoder for it.
+    fn surround_spec(&self, audio: i64) -> Option<AudioTranscodeSpec> {
+        let listed = &self.profile.audio_codecs;
+        let encodes = &self.caps.transcode.as_ref()?.audio_only;
+        if listed.is_empty()
+            || !codec_list_allows(listed, &[SURROUND_CODEC, "ec-3"])
+            || !contains_string(encodes, SURROUND_CODEC)
+        {
+            return None;
+        }
+        let limit = limits::max_channels(&self.profile.audio_limits, SURROUND_CODEC);
+        let channels = converted_channels(&self.info.tracks, audio, limit);
+        (channels > 2).then(|| AudioTranscodeSpec {
+            codec: SURROUND_CODEC.to_string(),
+            channels,
+            bitrate_bps: if channels > 5 { 640_000 } else { 448_000 },
+        })
+    }
+
+    /// Converts only the selected audio to E-AC-3 or AAC and leaves the video on the remux
     /// path. It is for a client whose profile excludes the audio codec but takes
     /// the video as it is.
     fn try_audio_transcode(
@@ -964,9 +1150,13 @@ impl Picker<'_> {
         reason: &str,
     ) -> Option<Selection> {
         let transcode = self.caps.transcode.as_ref()?;
+        let takes_aac = contains_string(&transcode.audio_only, AUDIO_ONLY_CODEC)
+            && codec_list_allows(&self.profile.audio_codecs, &[AUDIO_ONLY_CODEC, "mp4a.40.2"]);
+        let converted = self.surround_spec(audio).or_else(|| {
+            let limit = limits::max_channels(&self.profile.audio_limits, AUDIO_ONLY_CODEC);
+            takes_aac.then(|| audio_transcode_spec(&self.info.tracks, audio, limit))
+        })?;
         if audio == 0
-            || !contains_string(&transcode.audio_only, AUDIO_ONLY_CODEC)
-            || !codec_list_allows(&self.profile.audio_codecs, &[AUDIO_ONLY_CODEC, "mp4a.40.2"])
             || !profile_allows(self.profile, PROTOCOL_HLS, PACKAGER_FMP4)
             || !transcode_supports(self.caps, PROTOCOL_HLS, PACKAGER_FMP4)
         {
@@ -977,11 +1167,7 @@ impl Picker<'_> {
         let mut target = self.target.clone();
         target.protocol = PROTOCOL_HLS.to_string();
         target.packager = PACKAGER_FMP4.to_string();
-        target.audio_transcode = Some(audio_transcode_spec(
-            &self.info.tracks,
-            audio,
-            limits::max_channels(&self.profile.audio_limits, AUDIO_ONLY_CODEC),
-        ));
+        target.audio_transcode = Some(converted);
         let verdict = match (self.can_serve)(self.info, &target) {
             Ok(verdict) => verdict,
             Err(e) => {
@@ -1011,34 +1197,58 @@ impl Picker<'_> {
             verdict,
             mode,
             transcode_reason: reason.to_string(),
+            transcode_reasons: self.every_reason(reason, video, audio, true),
             lowered_for_speed: false,
             unavailable,
         })
     }
 }
 
-/// The AAC conversion of the audio track with the given number: the source's
-/// channel count up to 5.1 (stereo when the probe has none) and up to
-/// `max_channels` when that is set, at a bitrate that keeps AAC transparent
-/// for that layout.
+/// Whether an audio rendition of `audio_bps` fits beside a video transcode
+/// under the bitrate cap `whole` (0: there is none). With the client's own cap,
+/// which counts the whole stream, the video gives up what the audio takes.
+fn leave_room(
+    profile: &ClientProfile,
+    spec: &mut TranscodeSpec,
+    whole: u64,
+    audio_bps: u64,
+) -> bool {
+    if whole == 0 {
+        return true;
+    }
+    if audio_bps == 0 || audio_bps > whole / 4 {
+        return false;
+    }
+    if profile.max_bitrate_bps > 0 {
+        let video = (whole - audio_bps) / 10 * 9 / 1000 * 1000;
+        spec.max_bitrate_bps = spec.max_bitrate_bps.min(video);
+    }
+    true
+}
+
+/// The channels of a conversion of the audio track with the given number: the
+/// source's up to 5.1 (stereo when the probe has none) and up to `max_channels`
+/// when that is set.
+fn converted_channels(tracks: &[Track], audio: i64, max_channels: i64) -> i64 {
+    let channels = tracks
+        .iter()
+        .find(|t| t.track_type == TRACK_AUDIO && t.number == audio)
+        .and_then(|t| t.audio.as_ref())
+        .map(|info| info.channels)
+        .filter(|channels| *channels > 0)
+        .unwrap_or(2)
+        .min(6);
+    if max_channels > 0 {
+        channels.min(max_channels)
+    } else {
+        channels
+    }
+}
+
+/// The AAC conversion of the audio track with the given number, at a bitrate
+/// that keeps AAC transparent for its layout.
 fn audio_transcode_spec(tracks: &[Track], audio: i64, max_channels: i64) -> AudioTranscodeSpec {
-    let mut channels = 2;
-    for track in tracks {
-        if track.track_type != TRACK_AUDIO || track.number != audio {
-            continue;
-        }
-        if let Some(info) = &track.audio {
-            if info.channels > 0 {
-                channels = info.channels;
-            }
-        }
-    }
-    if channels > 6 {
-        channels = 6;
-    }
-    if max_channels > 0 && channels > max_channels {
-        channels = max_channels;
-    }
+    let channels = converted_channels(tracks, audio, max_channels);
     let bitrate: u64 = match channels {
         c if c >= 6 => 384_000,
         c if c > 2 => 256_000,
@@ -1227,6 +1437,27 @@ fn direct_fits(info: &MediaInfo, profile: &ClientProfile, video: i64, audio: i64
         .any(|listed| direct_container(listed) == Some(container))
         && tracks_fit_profile(&info.tracks, video, audio, profile)
         && !bitrate_over(info, profile)
+        && info
+            .tracks
+            .iter()
+            .filter(|t| t.track_type == TRACK_VIDEO && t.number == video)
+            .all(|t| takes_hevc_entry(t, &profile.video_codecs))
+}
+
+/// Whether the client reads the HEVC sample entry of a file it plays itself.
+/// Apple's players show no picture for `hev1`, which a remux renames, so a
+/// profile with only the `hvc1` spelling is one that needs that entry.
+fn takes_hevc_entry(track: &Track, allowed: &[String]) -> bool {
+    let head = |spelling: &str| {
+        let s = spelling.trim().to_lowercase();
+        s.split('.').next().unwrap_or_default().to_string()
+    };
+    if !matches!(head(&track.codec).as_str(), "hev1" | "dvhe") || allowed.is_empty() {
+        return true;
+    }
+    allowed.iter().any(|entry| {
+        codec_family(entry) == "hevc" && !matches!(head(entry).as_str(), "hvc1" | "dvh1")
+    })
 }
 
 /// Whether the file's bitrate is over the profile's `max_bitrate_bps`. An
@@ -1266,9 +1497,8 @@ fn choose_video(tracks: &[Track], profile: &ClientProfile) -> i64 {
 }
 
 /// Tries the preferred languages in order, then the container's default when
-/// `use_default` is set, then the first track. It intentionally ignores the
-/// codec: the engine's verdict, not the client profile, decides whether audio is
-/// servable.
+/// `use_default` is set, then the first track. The codec is not looked at here:
+/// see [`playable_twin`].
 fn choose_audio(tracks: &[Track], languages: &[String], use_default: bool) -> i64 {
     let mut first = 0;
     let mut default_track = 0;
@@ -1295,6 +1525,82 @@ fn choose_audio(tracks: &[Track], languages: &[String], use_default: bool) -> i6
         return default_track;
     }
     first
+}
+
+/// The audio track to play in place of `audio` when the client cannot play that
+/// one as it is: the track of the same language that it can, with the most
+/// channels. A disc has a TrueHD or DTS track and an AC-3 one of the same
+/// sound, so the AC-3 one plays without a conversion.
+///
+/// `audio` stays when it plays, when nothing else does, and when its language
+/// is not known: two tracks without one can be two languages. A commentary or
+/// an audio description never stands in for the film's sound. Its title does not
+/// always say what it is, but it is stereo: only surround sound with as many
+/// channels as a conversion can keep (5.1) stands in.
+fn playable_twin(
+    info: &MediaInfo,
+    caps: &Capabilities,
+    profile: &ClientProfile,
+    (video, new_picture): (i64, bool),
+    audio: i64,
+) -> i64 {
+    // The remuxes the client opens that carry a codec.
+    let remuxes = |codec: &str| {
+        let codec = codec.to_string();
+        caps.entries.iter().filter(move |entry| {
+            entry.codec == codec
+                && (entry.mode.is_empty() || entry.mode == MODE_REMUX)
+                && profile_allows(profile, &entry.target.protocol, &entry.target.packager)
+        })
+    };
+    let picture = info
+        .tracks
+        .iter()
+        .find(|t| t.track_type == TRACK_VIDEO && t.number == video);
+    let converted = new_picture
+        || bitrate_over(info, profile)
+        || !video_fits_profile(&info.tracks, video, profile)
+        || picture.is_some_and(|t| remuxes(&t.codec_name).next().is_none());
+    // The audio goes where the video goes: a converted video is HLS with fMP4,
+    // and a copied one only into the packagings that carry its codec.
+    let beside_video = |target: &Target| match picture {
+        _ if converted => target.protocol == PROTOCOL_HLS && target.packager == PACKAGER_FMP4,
+        Some(video) => remuxes(&video.codec_name).any(|entry| entry.target == *target),
+        None => true,
+    };
+    let plays = |track: &Track| {
+        (!new_picture && direct_fits(info, profile, video, track.number))
+            || (audio_fits_profile(&info.tracks, track.number, profile)
+                && remuxes(&track.codec_name).any(|entry| {
+                    takes_packaged(track, &entry.target.packager, profile)
+                        && beside_video(&entry.target)
+                }))
+    };
+    let tracks = || info.tracks.iter().filter(|t| t.track_type == TRACK_AUDIO);
+    let Some(chosen) = tracks().find(|track| track.number == audio) else {
+        return audio;
+    };
+    let language = normalize_language(&chosen.language);
+    if plays(chosen) || language.is_empty() || is_spoken_extra(chosen) {
+        return audio;
+    }
+    let channels = |track: &Track| track.audio.as_ref().map_or(0, |a| a.channels);
+    let enough = channels(chosen).clamp(3, 6);
+    tracks()
+        .filter(|track| normalize_language(&track.language) == language)
+        .filter(|track| channels(track) >= enough && !is_spoken_extra(track) && plays(track))
+        // The first of the ones with the most channels.
+        .min_by_key(|track| (std::cmp::Reverse(channels(track)), track.number))
+        .map_or(audio, |track| track.number)
+}
+
+/// Whether a track's title says that it is not the film's own sound. The probe
+/// has no flag for it.
+fn is_spoken_extra(track: &Track) -> bool {
+    let title = track.title.to_lowercase();
+    ["comment", "descri", "director", "narrat", "isolated"]
+        .iter()
+        .any(|word| title.contains(word))
 }
 
 /// Applies the three modes. Within one match a text track wins over a PGS track
@@ -1516,6 +1822,31 @@ fn codec_allowed(track: &Track, allowed: &[String]) -> bool {
     false
 }
 
+/// MP3's object type and audio object type in the name HLS has for it in
+/// MPEG-TS, `mp4a.40.34`.
+const MP3_IN_TS: &str = "40.34";
+
+/// Whether the client plays the track in the packager's segments. Apple's
+/// players play MP3 in MPEG-TS and not in fMP4. Their profile says it by listing
+/// MP3 under its MPEG-TS name alone.
+fn takes_packaged(track: &Track, packager: &str, profile: &ClientProfile) -> bool {
+    packager != PACKAGER_FMP4
+        || codec_family(&track.codec_name) != "mp3"
+        || profile.audio_codecs.is_empty()
+        || profile
+            .audio_codecs
+            .iter()
+            .any(|entry| codec_family(entry) == "mp3" && !entry.trim().ends_with(MP3_IN_TS))
+}
+
+/// [`takes_packaged`] for the audio track with the given number, if there is one.
+fn audio_takes(tracks: &[Track], audio: i64, packager: &str, profile: &ClientProfile) -> bool {
+    tracks
+        .iter()
+        .filter(|t| t.track_type == TRACK_AUDIO && t.number == audio)
+        .all(|t| takes_packaged(t, packager, profile))
+}
+
 /// Maps the spellings clients use to the short name vod's probe reports. The
 /// head of an RFC 6381 string (the part before the first dot) is looked up here;
 /// "mp4a" is resolved by its object type in [`codec_family`].
@@ -1526,6 +1857,9 @@ fn codec_families(head: &str) -> &'static str {
         "av1" | "av01" => "av1",
         "vp8" => "vp8",
         "vp9" | "vp09" => "vp9",
+        "mpeg2video" | "mpeg2" => "mpeg2",
+        "mpeg4" => "mpeg4",
+        "vc1" | "vc-1" => "vc1",
         "aac" => "aac",
         "mp3" => "mp3",
         "ac3" | "ac-3" => "ac3",
@@ -1556,6 +1890,7 @@ pub fn codec_family(spelling: &str) -> &'static str {
     if head == "mp4a" {
         let object_type = rest.split('.').next().unwrap_or("");
         return match object_type {
+            "40" if rest == MP3_IN_TS => "mp3",
             "" | "40" => "aac",
             "69" | "6b" => "mp3",
             "a5" => "ac3",
@@ -1609,35 +1944,51 @@ fn misfit_reason(
     audio: i64,
     profile: &ClientProfile,
 ) -> &'static str {
+    let misfits = misfits(info, video, audio, profile);
+    let codec = |(_, reason): &&(_, &str)| *reason == TRANSCODE_REASON_CODEC_UNSUPPORTED;
+    misfits
+        .iter()
+        .find(codec)
+        .or(misfits.first())
+        .map_or(TRANSCODE_REASON_CODEC_UNSUPPORTED, |(_, reason)| reason)
+}
+
+/// What of the selected tracks is outside the profile, by the kind of track:
+/// the video first, then the audio, then the bitrate of the file, which only a
+/// new video can lower.
+fn misfits(
+    info: &MediaInfo,
+    video: i64,
+    audio: i64,
+    profile: &ClientProfile,
+) -> Vec<(&'static str, &'static str)> {
     let selected = |track_type: &str, number: i64| {
         info.tracks
             .iter()
             .find(|track| track.track_type == track_type && track.number == number)
     };
-    let video_track = selected(TRACK_VIDEO, video);
-    let audio_track = selected(TRACK_AUDIO, audio);
-    if video_track.is_some_and(|track| !codec_allowed(track, &profile.video_codecs))
-        || audio_track.is_some_and(|track| !codec_allowed(track, &profile.audio_codecs))
-    {
-        return TRANSCODE_REASON_CODEC_UNSUPPORTED;
-    }
-    if let Some(track) = video_track {
+    let mut out = Vec::new();
+    if let Some(track) = selected(TRACK_VIDEO, video) {
+        if !codec_allowed(track, &profile.video_codecs) {
+            out.push((TRACK_VIDEO, TRANSCODE_REASON_CODEC_UNSUPPORTED));
+        }
         if !video_within_limits(track, profile) {
-            return TRANSCODE_REASON_RESOLUTION;
+            out.push((TRACK_VIDEO, TRANSCODE_REASON_RESOLUTION));
         }
-        if let Some(reason) = limits::video_misfit(track, &profile.video_limits) {
-            return reason;
-        }
+        let limit = limits::video_misfit(track, &profile.video_limits);
+        out.extend(limit.map(|reason| (TRACK_VIDEO, reason)));
     }
-    if let Some(reason) =
-        audio_track.and_then(|track| limits::audio_misfit(track, &profile.audio_limits))
-    {
-        return reason;
+    if let Some(track) = selected(TRACK_AUDIO, audio) {
+        if !codec_allowed(track, &profile.audio_codecs) {
+            out.push((TRACK_AUDIO, TRANSCODE_REASON_CODEC_UNSUPPORTED));
+        }
+        let limit = limits::audio_misfit(track, &profile.audio_limits);
+        out.extend(limit.map(|reason| (TRACK_AUDIO, reason)));
     }
     if bitrate_over(info, profile) {
-        return TRANSCODE_REASON_BITRATE;
+        out.push((TRACK_VIDEO, TRANSCODE_REASON_BITRATE));
     }
-    TRANSCODE_REASON_CODEC_UNSUPPORTED
+    out
 }
 
 /// Whether the selected video's codec is in the profile, whatever its size.

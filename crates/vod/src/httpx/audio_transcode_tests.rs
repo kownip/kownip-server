@@ -658,3 +658,69 @@ fn late_audio_starts_with_silence_on_the_grid() {
         }
     }
 }
+
+/// Every rendition of a file is on the remux's clock, whose first video frame
+/// comes after the delay of its B-frames: a copied or converted audio beside a
+/// remuxed or converted video is in step with it.
+#[test]
+fn every_rendition_starts_on_the_clock_of_the_remux() {
+    let (Some(ffmpeg), Some(ffprobe)) = (find_bin("ffmpeg"), find_bin("ffprobe")) else {
+        eprintln!("skipping: no ffmpeg");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    for (name, b_frames) in [("b.mkv", "3"), ("p.mkv", "0")] {
+        #[rustfmt::skip]
+        run_ok(
+            &ffmpeg,
+            &[
+                "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=10",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=10",
+                "-c:v", "libx264", "-preset", "ultrafast", "-bf", b_frames, "-g", "48",
+                "-c:a", "eac3", "-ac", "6", &dir.path().join(name).to_string_lossy(),
+            ],
+        );
+    }
+    let rig = Rig::new(&dir.path().to_string_lossy(), &ffmpeg);
+    let master = text(&rig.get_ok("/hlsfmp4/b.mkv/master-v1-a1-qh180r500-qak.m3u8"));
+    assert_eq!(video_uri(&master), "index-v1-qh180r500.m3u8");
+    assert_eq!(audio_uri(&master), "index-a1.m3u8");
+    assert!(master.contains(",ec-3\""), "{master}");
+    let start = |file: &str, index: &str, stream: &str| {
+        let playlist = text(&rig.get_ok(&format!("/hlsfmp4/{file}/{index}")));
+        let (init, segments) = playlist_uris(&playlist);
+        let part = |uri: &str| rig.get_ok(&format!("/hlsfmp4/{file}/{uri}"));
+        let path = write_parts(
+            dir.path(),
+            "first.mp4",
+            &[&part(&init), &part(&segments[0])],
+        );
+        let packets = probe_packets(&ffprobe, &path, stream);
+        packets.iter().map(|p| p.pts).fold(f64::MAX, f64::min)
+    };
+    let remux = start("b.mkv", "index-v1.m3u8", "v:0");
+    assert!(remux > 0.04, "the clip has no B-frame delay: {remux}");
+    for (index, stream) in [
+        ("index-v1-qh180r500.m3u8", "v:0"),
+        ("index-a1.m3u8", "a:0"),
+        ("index-a1-qaec6r448.m3u8", "a:0"),
+        ("index-v1-a1-qh180r500.m3u8", "a:0"),
+    ] {
+        let at = start("b.mkv", index, stream);
+        assert!((at - remux).abs() < 0.03, "{index}: {at}, remux {remux}");
+    }
+    // Without that delay the encoder's priming packet does not push it later.
+    for index in ["index-v1.m3u8", "index-v1-a1-qh180r500.m3u8"] {
+        assert_eq!(start("p.mkv", index, "v:0"), 0.0, "{index}");
+    }
+    for refused in [
+        "index-a1-qak.m3u8",
+        "master-v1-a1-qak.m3u8",
+        "index-v1-a1-qh180r500-qak.m3u8",
+        "master-v1-a1-qak-qh180r500.m3u8",
+        "master-v1-a1-qh180r500-qak-qak.m3u8",
+    ] {
+        let (status, _) = rig.get(&format!("/hlsfmp4/b.mkv/{refused}"));
+        assert!((400..500).contains(&status), "{refused}: {status}");
+    }
+}

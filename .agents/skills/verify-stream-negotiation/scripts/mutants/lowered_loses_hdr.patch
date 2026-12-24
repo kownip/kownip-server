@@ -1,0 +1,11 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -924,6 +924,7 @@
+         let order = self
+             .keeps_hdr(&specs[0], video)
+             .then_some(hdr_order)
++            .filter(|_| !lowered)
+             .into_iter()
+             .chain(TRANSCODE_ORDER.map(|(p, k)| (p, k, TRANSCODE_VIDEO_CODEC)));
+         // What the viewer or the client asked for. The bitrate of a lower rung

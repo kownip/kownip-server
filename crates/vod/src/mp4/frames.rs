@@ -225,7 +225,43 @@ fn raw_stsd(tm: &super::tracks::TrackMeta, moov: &[u8], parse_type: u32) -> Vec<
     {
         return Vec::new();
     }
+    if tm.info.media_type == media::MediaType::Video {
+        return without_quicktime_terminators(raw);
+    }
     raw.to_vec()
+}
+
+/// A QuickTime video sample entry can end with a 32-bit 0 after its boxes. In
+/// an ISO file that is a box of size 0, and Chrome refuses the init segment.
+fn without_quicktime_terminators(stsd: &[u8]) -> Vec<u8> {
+    const ENTRIES: usize = 16;
+    const BOXES: usize = 86;
+    const TERMINATOR: usize = 4;
+    let mut out = stsd[..ENTRIES.min(stsd.len())].to_vec();
+    let mut at = out.len();
+    while at + BOXES <= stsd.len() {
+        let size = be32(&stsd[at..]) as usize;
+        let Some(entry) = stsd.get(at..at + size).filter(|e| e.len() >= BOXES) else {
+            break;
+        };
+        let mut end = BOXES;
+        while end + 8 <= size {
+            match be32(&entry[end..]) as usize {
+                n if n >= 8 && n <= size - end => end += n,
+                _ => break,
+            }
+        }
+        if entry[end..] != [0; TERMINATOR] {
+            end = size;
+        }
+        out.extend((end as u32).to_be_bytes());
+        out.extend(&entry[4..end]);
+        at += size;
+    }
+    out.extend(&stsd[at..]);
+    let size = out.len() as u32;
+    out[..4].copy_from_slice(&size.to_be_bytes());
+    out
 }
 
 fn iso_audio_sample_entry(stsd: &[u8]) -> bool {
@@ -1546,14 +1582,35 @@ mod qt_tests {
         bx(b"stsd", &p)
     }
     fn video_stsd() -> Vec<u8> {
+        video_stsd_with(&[])
+    }
+    fn video_stsd_with(tail: &[u8]) -> Vec<u8> {
         let mut p = vec![0; 6];
         p.extend([0, 1]);
         p.extend([0; 70]);
         p.extend(bx(b"avcC", &[1, 2, 3]));
+        p.extend(tail);
         let entry = bx(b"avc1", &p);
         let mut p = vec![0, 0, 0, 0, 0, 0, 0, 1];
         p.extend(entry);
         bx(b"stsd", &p)
+    }
+    /// Big Buck Bunny's own QuickTime file: `colr`, then a 32-bit 0. Any
+    /// other tail is kept as it is.
+    #[test]
+    fn a_quicktime_terminator_is_not_sent() {
+        let raw = |stsd: &[u8]| {
+            let video = media::MediaType::Video;
+            raw_for(video, stsd, media::PARSE_FLAG_SAVE_RAW_ATOMS)
+        };
+        assert_eq!(raw(&video_stsd_with(&[0; 4])), video_stsd());
+        let colr = bx(b"colr", b"nclc\0\x01\0\x01\0\x01");
+        let ended = [&colr[..], &[0; 4]].concat();
+        assert_eq!(raw(&video_stsd_with(&ended)), video_stsd_with(&colr));
+        for tail in [&[][..], &[0; 3], &[0, 0, 0, 1]] {
+            let stsd = video_stsd_with(tail);
+            assert_eq!(raw(&stsd), stsd);
+        }
     }
     fn raw_for(mt: media::MediaType, stsd: &[u8], flags: u32) -> Vec<u8> {
         let mut a = AtomInfo::default();

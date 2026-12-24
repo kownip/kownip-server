@@ -41,6 +41,8 @@ fn params<'a>(conf: &'a Config, tracks: &'a [Option<Track>]) -> MasterParams<'a>
         has_multi_sequences: false,
         default_audio: 0,
         default_subtitle: 0,
+        segments_ms: &[],
+        rate_window_ms: 0,
     }
 }
 #[test]
@@ -103,6 +105,96 @@ fn master_shapes() {
     let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
     assert!(s.contains("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\",LANGUAGE=\"en\",AUTOSELECT=NO,DEFAULT=NO,URI=\"index.m3u8\""));
     assert!(s.contains(",SUBTITLES=\"subs\""));
+}
+/// BANDWIDTH is the rate of the busiest run of segments that is long enough,
+/// and AVERAGE-BANDWIDTH that of all of them (RFC 8216, 4.3.4.2).
+#[test]
+fn the_rates_are_those_of_the_segments() {
+    let conf = Config::default();
+    let (mut v, mut a) = (v(), a());
+    // 4 Mbit/s, 8 Mbit/s for a second (too short to count alone), 1 Mbit/s.
+    let parts = [4000, 1000, 4000];
+    v.segment_sizes = vec![2_000_000, 1_000_000, 500_000];
+    a.segment_sizes = vec![50_000, 12_500, 50_000];
+    let rates = |tracks: &[Option<Track>], parts: &[u64]| {
+        let mut p = params(&conf, tracks);
+        p.segments_ms = parts;
+        p.rate_window_ms = 2000;
+        let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
+        let line = s.lines().find(|l| l.starts_with("#EXT-X-STREAM-INF"));
+        let line = line.unwrap().to_string();
+        let number = |key: &str| {
+            let rest = line.split_once(key).map(|(_, rest)| rest.to_string())?;
+            rest.split(',').next()?.parse::<u64>().ok()
+        };
+        (number("BANDWIDTH=").unwrap(), number("AVERAGE-BANDWIDTH="))
+    };
+    let both = [Some(v.clone()), Some(a.clone())];
+    // The first two parts: 3 062 500 bytes in 5 s.
+    assert_eq!(rates(&both, &parts), (4_900_000, Some(3_211_112)));
+    // The audio has no sizes: its bitrate and a tenth.
+    a.segment_sizes.clear();
+    let both = [Some(v.clone()), Some(a.clone())];
+    assert_eq!(rates(&both, &parts), (4_940_897, Some(3_252_009)));
+    // Audio alone, and a stream with no sizes at all.
+    a.segment_sizes = vec![50_000, 12_500, 90_000];
+    assert_eq!(rates(&[Some(a.clone())], &parts), (180_000, Some(135_556)));
+    let sum = u64::from(v.bitrate) + u64::from(a.bitrate);
+    v.segment_sizes.clear();
+    a.segment_sizes.clear();
+    assert_eq!(rates(&[Some(v), Some(a)], &parts).0, sum);
+}
+/// Dolby Vision over a base layer: the variant is the base layer to all, and
+/// names the Dolby Vision codec beside it where the segments can carry it.
+#[test]
+fn supplemental_codecs_are_named_in_fmp4() {
+    let conf = Config::default();
+    let mut video = v();
+    video.supplemental_codecs = "dvh1.08.06/db1p".into();
+    let tracks = [Some(video)];
+    let mut p = params(&conf, &tracks);
+    for (container, named) in [
+        (ContainerFormat::Fmp4, true),
+        (ContainerFormat::MpegTs, false),
+    ] {
+        p.container = container;
+        let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
+        let wanted = "CODECS=\"avc1.42c01e\",SUPPLEMENTAL-CODECS=\"dvh1.08.06/db1p\"";
+        assert_eq!(s.contains(wanted), named, "{s}");
+        assert_eq!(s.contains("SUPPLEMENTAL"), named, "{s}");
+    }
+}
+/// Apple's players play a variant silently when its audio group has no default,
+/// so a file whose tracks carry no default flag gets one per group.
+#[test]
+fn every_audio_group_has_a_default() {
+    let conf = Config::default();
+    let track = |index, codec_id, name: &str, is_default| {
+        let mut t = a();
+        (t.index, t.codec_id, t.codec_name) = (index, codec_id, name.into());
+        (t.default_set, t.is_default) = (true, is_default);
+        t.label = ByteString(format!("track {index}").into_bytes());
+        Some(t)
+    };
+    let mut tracks = vec![
+        Some(v()),
+        track(0, CodecId::AAC, "mp4a.40.2", false),
+        track(1, CodecId::AAC, "mp4a.40.2", true),
+        track(2, CodecId::EAC3, "ec-3", false),
+        track(3, CodecId::EAC3, "ec-3", false),
+    ];
+    let defaults = |tracks: &[Option<Track>]| {
+        let mut p = params(&conf, tracks);
+        p.container = ContainerFormat::Fmp4;
+        let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
+        s.lines()
+            .filter(|l| l.starts_with("#EXT-X-MEDIA:TYPE=AUDIO"))
+            .map(|l| l.contains("AUTOSELECT=YES,DEFAULT=YES"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(defaults(&tracks), [false, true, true, false]);
+    tracks.remove(2);
+    assert_eq!(defaults(&tracks), [true, true, false]);
 }
 #[test]
 fn same_codec_labeled_audio_groups() {
@@ -181,4 +273,35 @@ fn only_an_sdh_subtitle_has_characteristics() {
     assert!(!s
         .lines()
         .any(|l| l.contains("TYPE=AUDIO") && l.contains("CHARACTERISTICS")));
+}
+/// Apple's players offer an Atmos rendition as one only by this value.
+#[test]
+fn an_atmos_rendition_says_so_in_its_channels() {
+    let conf = Config::default();
+    let audio = |index, label: &[u8], dec3: &[u8]| {
+        let info = media::MediaInfo {
+            media_type: MediaType::Audio,
+            codec_id: CodecId::EAC3,
+            extra_data: dec3.to_vec(),
+            audio: Some(Box::new(media::AudioInfo {
+                channels: 6,
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        Some(Track {
+            label: ByteString(label.to_vec()),
+            ..track_from_media_info(&info, index, "ec-3", false)
+        })
+    };
+    let atmos = audio(0, b"Atmos", &[0x20, 0, 0x20, 0x0f, 0, 1, 16]);
+    let plain = audio(1, b"Plain", &[0x20, 0, 0x20, 0x0f, 0]);
+    let tracks = [Some(v()), atmos, plain];
+    let mut p = params(&conf, &tracks);
+    p.container = ContainerFormat::Fmp4;
+    let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
+    for (name, channels) in [("Atmos", "16/JOC"), ("Plain", "6")] {
+        let line = s.lines().find(|l| l.contains(name)).unwrap();
+        assert!(line.contains(&format!("CHANNELS=\"{channels}\"")), "{line}");
+    }
 }

@@ -2,7 +2,9 @@
 //! history: the play method, the encoder, tone mapping, the subtitles and the
 //! delivered video and audio.
 
-use moss_vodengine::{MediaInfo, TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO};
+use moss_vodengine::{
+    keeps_hdr, transcode_codec_name, MediaInfo, TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO,
+};
 
 use super::facts::{find_track, output_facts, video_facts};
 use crate::selection::Selection;
@@ -54,13 +56,14 @@ pub struct Delivery {
     pub audio_channels: i64,
 }
 
-/// The ffmpeg H.264 encoder of a backend, as vod names it: `libx264` for
-/// software (an empty backend), `h264_<backend>` for a hardware one.
-pub fn encoder_name(backend: &str) -> String {
+/// The ffmpeg encoder of a backend for an output codec, as vod names it:
+/// `libx264` for software (an empty backend), `<codec>_<backend>` for a
+/// hardware one.
+pub fn encoder_name(backend: &str, codec: &str) -> String {
     if backend.is_empty() {
         "libx264".to_string()
     } else {
-        format!("h264_{backend}")
+        format!("{}_{backend}", transcode_codec_name(codec))
     }
 }
 
@@ -106,9 +109,9 @@ pub fn delivery(
             "hardware"
         }
         .to_string();
-        out.encoder = encoder_name(hwaccel);
-        out.tone_mapped = hdr;
-        out.video_codec = spec.video_codec.clone();
+        out.encoder = encoder_name(hwaccel, &spec.video_codec);
+        out.tone_mapped = hdr && !keeps_hdr(&spec.video_codec);
+        out.video_codec = transcode_codec_name(&spec.video_codec).to_string();
         let source_facts = video_facts(info, selection.video);
         if let Some(output) = output_facts(Some(spec), source_facts.as_ref()) {
             out.height = output.max_height;
@@ -133,17 +136,14 @@ pub fn delivery(
         .to_string();
     }
     if let Some(audio) = find_track(info, TRACK_AUDIO, selection.audio) {
-        if spec.is_some() {
-            // A video transcode always makes stereo AAC.
-            out.audio_action = "convert".to_string();
-            out.audio_channels = 2;
-        } else if let Some(audio_spec) = audio_spec {
-            out.audio_action = "convert".to_string();
-            out.audio_channels = audio_spec.channels;
-        } else {
-            out.audio_action = "copy".to_string();
-            out.audio_channels = audio.audio.as_ref().map_or(0, |a| a.channels);
-        }
+        let (action, channels) = match audio_spec {
+            Some(converted) if selection.target.converts_audio() => ("convert", converted.channels),
+            // A video transcode without an audio spec makes stereo AAC.
+            None if spec.is_some() => ("convert", 2),
+            _ => ("copy", audio.audio.as_ref().map_or(0, |a| a.channels)),
+        };
+        out.audio_action = action.to_string();
+        out.audio_channels = channels;
     }
     out
 }

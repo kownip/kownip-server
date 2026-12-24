@@ -23,7 +23,7 @@ pub use init_segment::build_init_segment;
 pub use writer::*;
 
 mod fragment;
-pub use fragment::{build_fragment_header, write_fragment};
+pub use fragment::{build_fragment_header, fragment_size_bound, write_fragment};
 
 #[cfg(test)]
 mod limits_tests;

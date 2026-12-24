@@ -141,6 +141,12 @@ pub(super) fn interleave(tracks: &[FragmentTrack]) -> (Vec<Run>, Vec<(usize, usi
     }
     (runs, order, offset)
 }
+/// About the bytes of a fragment with `samples` bytes in `frames` frames: a
+/// `trun` entry has at most 16 bytes, and 4 KB hold the other boxes.
+pub fn fragment_size_bound(samples: u64, frames: u64) -> u64 {
+    samples + frames * 16 + 4096
+}
+
 pub fn build_fragment_header(p: &FragmentParams) -> Result<(Vec<u8>, u64), Error> {
     if p.tracks.is_empty() {
         return Err(Error::new("mp4: fragment needs at least one track"));
