@@ -1073,6 +1073,24 @@ impl App {
         scan_timer.zone = Arc::clone(&server_zone);
         Arc::new(scan_timer).start(&background);
 
+        // 23a. the files an older version read, once after an update that
+        // reads more from them.
+        {
+            let scheduler = Arc::clone(&scheduler);
+            let store = Arc::clone(&store);
+            background.spawn("files.reread", async move {
+                match moss_scan::start_reread(&scheduler, &store).await {
+                    Ok(Some(job)) => tracing::info!(
+                        job = %job.id,
+                        subject = job.subject.as_deref().unwrap_or_default(),
+                        "files of an older version are read again"
+                    ),
+                    Ok(None) => {}
+                    Err(e) => tracing::warn!(error = %e, "cannot start to read old files again"),
+                }
+            });
+        }
+
         // 23b. acquisition, when it is on.
         let acquisition = if cfg.acquisition_enabled == Some(true) {
             let started = acquisition::start(acquisition::Parts {

@@ -10,7 +10,7 @@ use super::index::{Entry, Loc};
 use super::scheduler::Inner;
 use super::{
     Error, Hold, HoldReason, LaneSizes, Priority, Result, Scheduler, Store, Task, Work,
-    DEFAULT_MAX_ATTEMPTS, LANE_CPU, LANE_DISK, LANE_TMDB, LANE_WORKERS,
+    DEFAULT_MAX_ATTEMPTS, LANE_CPU, LANE_DISK, LANE_REREAD, LANE_TMDB, LANE_WORKERS,
 };
 
 /// How many of the next tasks the queue view names.
@@ -225,8 +225,11 @@ impl Scheduler {
         Work::ALL
             .into_iter()
             .map(|work| {
+                // A task in the reread lane holds a slot of the disk lane too,
+                // so that lane adds nothing.
                 let limits: Vec<i64> = sizes
                     .iter()
+                    .filter(|(lane, _)| *lane != LANE_REREAD)
                     .filter(|(lane, _)| Work::of_lane(lane) == Some(work))
                     .map(|(_, size)| *size)
                     .collect();

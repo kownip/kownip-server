@@ -9965,7 +9965,9 @@ export interface components {
              *     the files of a deleted or changed download client and searching
              *     again); `export_strm` (a pass of the `.strm` export);
              *     `segments`, `segments.now` and `segments.community` (intro and
-             *     credits detection). The timed upkeep: `tasks.prune` (deletes old
+             *     credits detection); `reread` (after an update that reads more from
+             *     a file: reads the files again, once, that an older version read).
+             *     The timed upkeep: `tasks.prune` (deletes old
              *     job history), `metadata.sweep` (deletes stored title data nothing
              *     uses), `logs.purge` (deletes old stored logs), `db.backup` (the
              *     daily database snapshot), `usenet.layouts` (keeps the Usenet post
@@ -9975,7 +9977,7 @@ export interface components {
              *     for wanted requests). `progress` and `result` follow the kind.
              * @enum {string}
              */
-            kind: "scan" | "metadata" | "reindex" | "title-search" | "title-move" | "request-search" | "wanted-missing" | "wanted-cutoff" | "rss-sync" | "usenet-health" | "download-client-redownload" | "export_strm" | "segments" | "segments.now" | "segments.community" | "tasks.prune" | "metadata.sweep" | "logs.purge" | "db.backup" | "usenet.layouts" | "downloads.refresh" | "downloads.held" | "requests.sweep";
+            kind: "scan" | "metadata" | "reindex" | "title-search" | "title-move" | "request-search" | "wanted-missing" | "wanted-cutoff" | "rss-sync" | "usenet-health" | "download-client-redownload" | "export_strm" | "segments" | "segments.now" | "segments.community" | "tasks.prune" | "metadata.sweep" | "logs.purge" | "db.backup" | "usenet.layouts" | "downloads.refresh" | "downloads.held" | "requests.sweep" | "reread";
             /**
              * @description What the job runs on: the library id for `scan` and `metadata`
              *     (`changes:<provider>` for the timed metadata refresh), `search` for
@@ -9985,20 +9987,23 @@ export interface components {
              *     `usenet-health` and `export_strm`,
              *     `<client id>:<id>` for `download-client-redownload`, the library
              *     id for `segments`, `series:<id>`, `season:<id>`, `movie:<id>` or
-             *     `file:<id>` for `segments.now`, and `community` for
-             *     `segments.community`.
+             *     `file:<id>` for `segments.now`, `community` for
+             *     `segments.community`, and the version of the file reader for
+             *     `reread`.
              */
             key: string;
             /**
              * @description What the job runs on, in words; set for `request-search`,
-             *     `title-search`, `title-move` and `segments.now`, null for the
-             *     other kinds (their `key` names a library, a provider or the kind).
+             *     `title-search`, `title-move`, `segments.now` and `reread`, null for
+             *     the other kinds (their `key` names a library, a provider or the kind).
              *     `segments.now` names its series ("Severance"), season
              *     ("Severance · Season 2", "Severance · Specials"), film, or a
              *     file's episode ("Severance · S02E04") or film. A film has its year
              *     ("Dune (2021)"); a series request adds what it asks for
              *     ("Severance · Season 2", "Severance · S02E04",
              *     "Severance · Season 2 · 3 episodes", "Severance · All seasons").
+             *     `reread` says what it reads and from how many files ("Dolby Vision
+             *     details of 56 files").
              *     A start that joins an active job keeps the job's subject.
              */
             subject: string | null;
@@ -10063,6 +10068,7 @@ export interface components {
              *     - `segments`, `segments.now` and `segments.community`:
              *       `SegmentsJobResult` (what the comparisons and lookups found so
              *       far; set while the job runs).
+             *     - `reread`: always null; `tasks` counts the files.
              */
             result?: components["schemas"]["ScanResult"] | components["schemas"]["MetadataResult"] | components["schemas"]["MetadataProgress"] | components["schemas"]["TitleSearchJobResult"] | components["schemas"]["TitleMoveJobResult"] | components["schemas"]["WantedJobResult"] | components["schemas"]["RssSyncJobResult"] | components["schemas"]["UsenetHealthJobResult"] | components["schemas"]["DownloadClientRedownloadJobResult"] | components["schemas"]["StrmExportJobResult"] | components["schemas"]["PruneJobResult"] | components["schemas"]["TitleSweepJobResult"] | components["schemas"]["LogPurgeJobResult"] | components["schemas"]["SnapshotJobResult"] | components["schemas"]["PostListsJobResult"] | components["schemas"]["DownloadRefreshJobResult"] | components["schemas"]["HeldReleasesJobResult"] | components["schemas"]["RequestSweepJobResult"] | components["schemas"]["SegmentsJobResult"];
             /** @description Things the job noticed that did not stop it. Omitted when none. */
@@ -10225,7 +10231,7 @@ export interface components {
             /** @description Every kind of work, always all of them and in the same order. */
             work: components["schemas"]["QueueWork"][];
             lanes: {
-                /** @description `workers` (every task but short upkeep holds it), `disk`, `cpu`, `tmdb`, `tmdb_details`, `segments`, `segments_now` or `health_now`. */
+                /** @description `workers` (every task but short upkeep holds it), `disk`, `cpu`, `tmdb`, `tmdb_details`, `segments`, `segments_now`, `health_now` or `reread`. */
                 name: string;
                 used: number;
                 /** @description The slots that may be used now; 0 while the lane is closed. */

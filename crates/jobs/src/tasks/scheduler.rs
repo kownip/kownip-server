@@ -2120,6 +2120,13 @@ impl Runtime {
         self.run.cancel.clone()
     }
 
+    /// Whether this attempt ended because it ran longer than its kind's
+    /// timeout. A cancelled attempt for which this is false was interrupted
+    /// or canceled, which says nothing about the work.
+    pub fn timed_out(&self) -> bool {
+        matches!(self.run.cause(), Some(Cause::Timeout(_)))
+    }
+
     /// Adds children to the handler's job at the job's priority, or, for a
     /// standalone task, standalone tasks at its own priority.
     pub async fn enqueue(&self, tasks: Vec<NewTask>) -> Result<()> {

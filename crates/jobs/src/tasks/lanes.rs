@@ -29,6 +29,12 @@ pub const LANE_SEGMENTS_NOW: &str = "segments_now";
 pub const LANE_HEALTH_NOW: &str = "health_now";
 /// The size of [`LANE_HEALTH_NOW`].
 pub const HEALTH_NOW_LANE_SIZE: i64 = 2;
+/// Reading again the files that an older prober read (`reread`). Fixed size
+/// [`REREAD_LANE_SIZE`]; the governor closes it while streams transcode.
+pub const LANE_REREAD: &str = "reread";
+/// The size of [`LANE_REREAD`]: one file at a time, because a probe of an
+/// on-demand file downloads a part of it.
+pub const REREAD_LANE_SIZE: i64 = 1;
 /// Requests to the community segment services: a refusal pauses it, not other
 /// work. It has no size, so only [`LANE_WORKERS`] limits it.
 pub const LANE_SEGMENTS_COMMUNITY: &str = "segments_community";
@@ -56,7 +62,7 @@ pub enum Work {
 /// detection read also holds the disk lane. A new lane needs a row; the tests
 /// `every_sized_lane_has_a_kind_of_work` and (in the app)
 /// `every_registered_lane_has_a_kind_of_work` fail without one.
-pub const LANE_WORK: [(&str, Work); 8] = [
+pub const LANE_WORK: [(&str, Work); 9] = [
     (LANE_SEGMENTS, Work::Intros),
     (LANE_SEGMENTS_NOW, Work::Intros),
     (LANE_HEALTH_NOW, Work::DownloadChecks),
@@ -64,6 +70,7 @@ pub const LANE_WORK: [(&str, Work); 8] = [
     (LANE_TMDB_DETAILS, Work::Details),
     (LANE_CPU, Work::Heavy),
     (LANE_DISK, Work::Files),
+    (LANE_REREAD, Work::Files),
     (LANE_SEGMENTS_COMMUNITY, Work::Other),
 ];
 
@@ -123,7 +130,7 @@ impl Work {
     /// of its tasks had.
     pub fn of_job(kind: &str) -> Work {
         match kind {
-            "scan" => Work::Files,
+            "scan" | "reread" => Work::Files,
             "metadata" => Work::Details,
             "segments" | "segments.now" => Work::Intros,
             _ => Work::Other,
@@ -179,10 +186,8 @@ impl LaneSizes {
     /// Applies the defaults for `procs` (`runtime.GOMAXPROCS`): workers
     /// `max(4, procs)`, disk 4, cpu `max(1, procs/2)`, tmdb and
     /// tmdb_details 1, segments and
-    /// segments_now [`SEGMENTS_LANE_SIZE`], health_now [`HEALTH_NOW_LANE_SIZE`] (not
-    /// configurable).
-    /// A lane absent
-    /// from the result (a kind's private lane) is unlimited.
+    /// segments_now [`SEGMENTS_LANE_SIZE`], health_now [`HEALTH_NOW_LANE_SIZE`],
+    /// reread [`REREAD_LANE_SIZE`] (not configurable). A lane absent from the result (a kind's private lane) is unlimited.
     pub fn resolve(&self, procs: i64) -> std::collections::BTreeMap<String, i64> {
         let or = |v: i64, auto: i64| if v > 0 { v } else { auto };
         let mut out = std::collections::BTreeMap::new();
@@ -194,6 +199,7 @@ impl LaneSizes {
         out.insert(LANE_SEGMENTS.to_string(), SEGMENTS_LANE_SIZE);
         out.insert(LANE_SEGMENTS_NOW.to_string(), SEGMENTS_LANE_SIZE);
         out.insert(LANE_HEALTH_NOW.to_string(), HEALTH_NOW_LANE_SIZE);
+        out.insert(LANE_REREAD.to_string(), REREAD_LANE_SIZE);
         out
     }
 }
