@@ -2,7 +2,9 @@
 //! the hero draw.
 
 use super::*;
-use moss_catalog::testing::{episode, library, movie, season, series, show_library, store};
+use moss_catalog::testing::{
+    episode, episode_file, file, library, movie, season, series, show_library, store,
+};
 use moss_catalog::Image;
 use std::sync::Arc;
 
@@ -79,4 +81,31 @@ async fn card_art_has_urls_only_for_stored_images() {
         "as getEpisode: the still wins over the thumbnail"
     );
     assert!(items.card_art(&[]).await.expect("none").is_empty());
+}
+
+#[tokio::test]
+async fn an_item_has_a_file_while_it_has_a_live_one() {
+    let (store, _db) = store().await;
+    let films = library(&store).await;
+    let film = movie(&store, &films, "Heat", 1995).await;
+    let shows = show_library(&store).await;
+    let show = series(&store, &shows, "Dark", 2017).await;
+    let s1 = season(&store, &show, 1).await;
+    let pilot = episode(&store, &s1, 1, "Secrets").await;
+    let items = CatalogItems::new(Arc::clone(&store));
+    let film_file = file(&store, &films, &film, "heat.mkv").await;
+    let pilot_file = episode_file(&store, &shows, &pilot, "dark.mkv").await;
+    for (kind, id, file) in [
+        (KIND_MOVIE, &film.id, film_file),
+        (KIND_EPISODE, &pilot.id, pilot_file),
+    ] {
+        assert!(items.has_file(kind, id).await.expect("live"), "{kind}");
+        store
+            .mark_file_removed(&file.id, moss_platform::timestamp::Timestamp(5))
+            .await
+            .expect("remove");
+        assert!(!items.has_file(kind, id).await.expect("removed"), "{kind}");
+        store.mark_file_restored(&file.id).await.expect("restore");
+        assert!(items.has_file(kind, id).await.expect("restored"), "{kind}");
+    }
 }

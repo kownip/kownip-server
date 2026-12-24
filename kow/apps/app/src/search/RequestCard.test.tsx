@@ -199,14 +199,24 @@ test('card: a season of a series in the library also shows how much of it is her
   const row = meta('s1', 'series', [{ id: 'lib1', kind: 'series', library_id: 'tv' }])
   const read = vi.fn()
   const stored = { id: 'se1', series_id: 'lib1', number: 1, title: 'Season 1', overview: '', air_date: '', episode_count: 10, available_count: 4, added_at: '', updated_at: '', cast: [person('Sia Season', { order: 0 })], crew: [] }
-  server({ 'GET /api/v1/metadata/s1': [200, row], 'GET /api/v1/metadata/s1/details': [200, details(row, { seasons: GUIDE_SEASONS })],
-    'GET /api/v1/series/lib1/seasons/1': () => { read(); return [200, stored] } })
+  const options = SERIES_OPTIONS(false)
+  options.libraries[0]!.seasons = GUIDE_SEASONS.map((s) => (s.number === 1 ? { ...s, available_count: 4 } : s))
+  const sent = server({ 'GET /api/v1/metadata/s1': [200, row], 'GET /api/v1/metadata/s1/details': [200, details(row, { seasons: GUIDE_SEASONS })],
+    'GET /api/v1/requests/options': [200, options], 'GET /api/v1/series/lib1/seasons/1': () => { read(); return [200, stored] } })
   mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
   const toggle = await screen.findByRole('button', { name: 'Show Season 1' })
   expect(read).not.toHaveBeenCalled()
   fireEvent.click(toggle)
   expect((await screen.findByText('In your library')).nextElementSibling).toHaveTextContent('4 of 10')
   expect(within(toggle.closest('li')!).getByText('Sia Season')).toBeInTheDocument()
+  // moss has no details of a season that the library has no file of: the card shows what the guide says, and does not ask.
+  fireEvent.click(screen.getByRole('button', { name: 'Show Season 2' }))
+  const second = screen.getByRole('button', { name: 'Hide Season 2' }).closest('li')!
+  expect(within(second).getByText('April 1, 2021')).toBeInTheDocument()
+  expect(within(second).queryByText('In your library')).toBeNull()
+  await act(async () => {})
+  expect(read).toHaveBeenCalledOnce()
+  expect(sent.gets('/api/v1/series/lib1/seasons/2')).toBe(0)
 })
 
 test('card on a phone: the cast is right after the overview, then the key crew, seasons, facts and links, and the crew fold', async () => {

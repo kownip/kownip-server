@@ -892,9 +892,9 @@ fn rebind(postgres: bool, query: &str) -> String {
     }
     let mut out = String::with_capacity(query.len() + 8);
     let mut n = 0;
-    for byte in query.bytes() {
-        if byte != b'?' {
-            out.push(byte as char);
+    for c in query.chars() {
+        if c != '?' {
+            out.push(c);
             continue;
         }
         n += 1;

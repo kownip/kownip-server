@@ -7691,6 +7691,30 @@ paths:
               schema: { $ref: "#/components/schemas/CollectionDetail" }
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/items/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getItem
+      summary: Get a movie, a series or an episode by its id alone
+      description: >
+        For a client that does not know the kind of the id, for example from a
+        link. `kind` says which one it is. The item is the answer of `getMovie`,
+        `getSeries` or `getEpisode`.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "200":
+          description: The item and its kind.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/movies/{id}:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -9499,6 +9523,10 @@ paths:
         Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
         duration marks the item watched.
 
+        A watched item stays watched when it is played again: a position before
+        the 90% is the place in the replay (`replay`). Only `watched: false` or
+        `deleteProgress` takes the mark away.
+
         A position past the end of the item's file is refused
         (`invalid_position`).
 
@@ -9835,6 +9863,9 @@ paths:
     get:
       operationId: listContinueWatching
       summary: Items the user can resume
+      description: |
+        A watched item is in the list again when a replay is past the resume
+        minimum, or past 5% when that is 0.
       tags: [user]
       security:
         - bearerAuth: []
@@ -13759,6 +13790,9 @@ components:
               position_ms: { type: integer, format: int64 }
               duration_ms: { type: integer, format: int64 }
               watched: { type: boolean }
+              replay:
+                type: boolean
+                description: As in `Progress`. Omitted when false.
         next_episode_id:
           type: string
           description: The episode to watch next. Absent when there is none (see the operation).
@@ -16930,6 +16964,27 @@ components:
         job: { type: string }
         order: { type: [integer, 'null'] }
         episode_count: { type: integer }
+    Item:
+      description: An item and its kind.
+      oneOf:
+        - type: object
+          required: [kind, movie]
+          additionalProperties: false
+          properties:
+            kind: { type: string, enum: [movie] }
+            movie: { $ref: "#/components/schemas/Movie" }
+        - type: object
+          required: [kind, series]
+          additionalProperties: false
+          properties:
+            kind: { type: string, enum: [series] }
+            series: { $ref: "#/components/schemas/Series" }
+        - type: object
+          required: [kind, episode]
+          additionalProperties: false
+          properties:
+            kind: { type: string, enum: [episode] }
+            episode: { $ref: "#/components/schemas/Episode" }
     Movie:
       type: object
       required:
@@ -18570,6 +18625,11 @@ components:
         position_ms: { type: integer, format: int64 }
         duration_ms: { type: integer, format: int64 }
         watched: { type: boolean }
+        replay:
+          type: boolean
+          description: |
+            The item is watched and played again: `position_ms` is the place in
+            that playback. Omitted when false.
         updated_at: { type: string, format: date-time }
     ProgressUpdate:
       type: object
@@ -18587,7 +18647,7 @@ components:
         file_id: { type: string }
         watched:
           type: boolean
-          description: Overrides the 90% rule.
+          description: The mark that the person sets. Overrides the 90% rule.
         player:
           type: object
           description: Where this save stands among the saves of one player.

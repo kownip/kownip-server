@@ -58,16 +58,21 @@ pub async fn can_see(
     }
 }
 
-/// Whether the row can show `entry`: started, not watched, resumable.
+/// Whether the row can show `entry`: not finished, and far enough in.
 pub fn listed(entry: &Entry, thresholds: &Thresholds) -> bool {
-    !entry.watched
-        && entry.position_ms > 0
-        && thresholds.resumable(entry.position_ms, entry.duration_ms)
+    let far_enough = if entry.replay {
+        thresholds.replayed(entry.position_ms, entry.duration_ms)
+    } else {
+        thresholds.resumable(entry.position_ms, entry.duration_ms)
+    };
+    !entry.finished() && entry.position_ms > 0 && far_enough
 }
 
 /// The first `limit` items of the row from `entries` (newest first, as
 /// [`super::Store::list_continue`] returns them): movies and episodes with a
-/// resumable position the viewer may see, one episode per series.
+/// resumable position and a live file that the viewer may see, one episode per
+/// series. An item without a file keeps its position, so it comes back with its
+/// file.
 pub async fn continue_row(
     entries: Vec<Entry>,
     items: &dyn Items,
@@ -96,6 +101,14 @@ pub async fn continue_row(
             )
             .await?
             {
+                continue;
+            }
+        }
+        match items.has_file(&entry.owner_kind, &entry.owner_id).await {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(e) => {
+                tracing::warn!(item_id = %entry.owner_id, owner_kind = %entry.owner_kind, error = %e, "progress: continue-watching: look for a file");
                 continue;
             }
         }

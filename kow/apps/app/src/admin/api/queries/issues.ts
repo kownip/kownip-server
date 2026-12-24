@@ -36,11 +36,9 @@ export function useIssues(status: IssueStatus | 'all') {
 /** Where the title of an issue opens in the app: a film or a series by its id, an episode on its series' page. Null
     when the title is gone. */
 async function titlePathOf(id: string): Promise<string | null> {
-  const path = { path: { id } }
-  if (await api.get('/api/v1/movies/{id}', path).catch(on404(null))) return `/title/${encodeURIComponent(id)}`
-  if (await api.get('/api/v1/series/{id}', path).catch(on404(null))) return `/title/${encodeURIComponent(id)}`
-  const episode = await api.get('/api/v1/episodes/{id}', path).catch(on404(null))
-  return episode ? `/title/${encodeURIComponent(episode.series_id)}?episode=${encodeURIComponent(id)}` : null
+  const item = await api.get('/api/v1/items/{id}', { path: { id } }).catch(on404(null))
+  if (item?.kind === 'episode') return `/title/${encodeURIComponent(item.episode.series_id)}?episode=${encodeURIComponent(id)}`
+  return item && `/title/${encodeURIComponent(id)}`
 }
 
 export const issueTitleQuery = (itemId: string | null | undefined) =>

@@ -19,6 +19,12 @@ export const isOwned = (e: EpisodeListItem): e is OwnedEpisode => e.availability
 /** A season with at least one episode that the server holds. */
 export const isHeldSeason = (s: Pick<Season, 'available_count'>) => s.available_count > 0
 
+/** "3 seasons", for every place that counts them. The specials (season 0) are not a season. Undefined when there is none. */
+export function seasonsText(seasons: readonly Pick<Season, 'number'>[]): string | undefined {
+  const count = seasons.filter((s) => s.number > 0).length
+  return count ? `${count} ${count === 1 ? 'season' : 'seasons'}` : undefined
+}
+
 /** The seasons and episodes of a series, as moss answers. */
 type Guide = ApiAnswer<'get', '/api/v1/series/{id}/episodes'>
 

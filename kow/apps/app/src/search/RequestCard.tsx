@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Collapse, Drawer, FoldToggle, HeroActions, HeroButton, getConfig, imageWidthFor, posterSrc, SkeletonBar, titleDetailsQuery, titleMetadataQuery, usePhoneLayout, useAcquisition, type SearchHit, type components } from '@kow/shared'
 import { CrewFolds, EpisodeFacts, Fold } from '../title/EpisodeFacts'
 import { episodeCredits } from '../title/episodeCredits'
+import { isHeldSeason, seasonsText } from '../title/detail/model'
 import { heroSrc } from '../title/titleImages'
 import { usePosterTintState } from '../title/posterTint'
 import { RequestDialog } from './RequestDialog'
@@ -129,9 +130,9 @@ function CastSkeleton({ what }: { what: string }) {
 /** The most of a season's cast that its details name. */
 const MAX_SEASON_CAST = 6
 
-/** One season: its name and facts, and under them, unfolded, when it started, its overview and, for a series in the
-    library (`seriesId`), its poster, how much of it is here and its cast. They are asked for at the first unfold. A
-    season with nothing more to say does not unfold. */
+/** One season: its name and facts, and under them, unfolded, when it started, its overview and, for a season that the
+    library has files of (`seriesId`), its poster, how much of it is here and its cast. They are asked for at the first
+    unfold. A season with nothing more to say does not unfold. */
 function SeasonRow({ season, seriesId }: { season: Season; seriesId?: string }) {
   const [open, setOpen] = useState(false)
   const [opened, setOpened] = useState(false)
@@ -164,10 +165,11 @@ function SeasonRow({ season, seriesId }: { season: Season; seriesId?: string }) 
   )
 }
 
-function Seasons({ seasons, seriesId }: { seasons: Season[]; seriesId?: string }) {
+/** `held`: the numbers of the seasons that the library series `seriesId` has files of. moss has no details of another one. */
+function Seasons({ seasons, seriesId, held }: { seasons: Season[]; seriesId?: string; held: ReadonlySet<number> }) {
   const list = (
     <ul className="rqc-seasons">
-      {seasons.map((s) => <SeasonRow key={s.number} season={s} seriesId={seriesId} />)}
+      {seasons.map((s) => <SeasonRow key={s.number} season={s} seriesId={held.has(s.number) ? seriesId : undefined} />)}
     </ul>
   )
   if (seasons.length > MAX_SEASONS) return <div className="ef-folds"><Fold title="Seasons" summary={String(seasons.length)}>{list}</Fold></div>
@@ -235,6 +237,8 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   // A library title with no metadata row is one a scan found: it has its files.
   const playable = rows.some((i) => i.playable) || (!!libraryItem && !metadataId && !library.isPending)
   const openId = libraryItem ? hit.id : row?.id
+  const librarySeasons = library.data?.kind === 'series' ? library.data.series.seasons : options.data?.libraries.find((l) => l.id === row?.library_id)?.seasons
+  const heldSeasons = new Set(librarySeasons?.filter(isHeldSeason).map((s) => s.number))
   // The library check holds the buttons back, so they do not show and then go. A check that failed once or takes
   // long does not: moss refuses a request that cannot go anywhere.
   const checkingLibraries = options.isLoading && options.failureCount === 0 && !waited
@@ -253,8 +257,7 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
   const opens = canOpen && !!openId
 
   const seasons = details.data?.seasons ?? []
-  const count = seasons.filter((s) => s.number > 0).length
-  const length = series ? (count ? `${count} ${count === 1 ? 'season' : 'seasons'}` : undefined) : formatRuntime(t?.runtime_s)
+  const length = series ? seasonsText(seasons) : formatRuntime(t?.runtime_s)
   const year = t?.year ?? hit.year
   const genres = t?.genres.slice(0, 4).join(', ')
   const line = [t?.content_rating, length ?? (series ? 'Series' : 'Movie'), genres].filter(Boolean)
@@ -342,7 +345,7 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose }: {
                 {crew.map(([job, names]) => <div key={job}><dt>{job}</dt><dd>{names}</dd></div>)}
               </dl>
             )}
-            {seasons.length > 0 && <Seasons seasons={seasons} seriesId={openId} />}
+            {seasons.length > 0 && <Seasons seasons={seasons} seriesId={openId} held={heldSeasons} />}
           </div>
           {(facts.length > 0 || links.length > 0) && (
             <div className="rqc-side">

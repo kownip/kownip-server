@@ -3,7 +3,7 @@ import { api, on404, type components } from '@kow/shared'
 /* Playing an item: the stream and the saved position. */
 
 /** A saved position: of an item, or of an episode in its series' progress. */
-export type Progress = Pick<components['schemas']['Progress'], 'position_ms' | 'duration_ms' | 'watched'>
+export type Progress = Pick<components['schemas']['Progress'], 'position_ms' | 'duration_ms' | 'watched' | 'replay'>
 export type PlaybackRequest = components['schemas']['PlaybackRequest']
 
 export const startPlayback = (id: string, body: PlaybackRequest) =>

@@ -3,8 +3,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
-import { AuthProvider, ToastProvider } from '@kow/shared'
+import { ApiError, AuthProvider, ToastProvider } from '@kow/shared'
+import { loadTitle } from '../queries/titleCalls'
 import { TitlePage } from './TitlePages'
+import { TitleSheet } from './TitleSheet'
 
 const episode = (n: number) => ({ id: `e${n}`, series_id: 's1', season_id: 'se1', season_number: 1, number: n, title: `Part ${n}`, availability: 'available', playable: true, files: [] })
 
@@ -44,4 +46,24 @@ test('a link to another episode of the series on screen selects that episode, al
   expect(selected()).toEqual(['e1'])
   fireEvent.click(screen.getByRole('link', { name: 'Found episode' }))
   await waitFor(() => expect(selected()).toEqual(['e3']))
+})
+
+test('a title that cannot open is a message in the sheet, without a second page frame', async () => {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  vi.mocked(loadTitle).mockRejectedValueOnce(new ApiError(404, 'not_found', 'item not found'))
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/title/gone']}>
+          <ToastProvider>
+            <Routes><Route path="title/:id" element={<TitleSheet onClose={vi.fn()} />} /></Routes>
+          </ToastProvider>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByRole('heading', { name: 'Title not found' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('It is not on this server, or your account cannot open its library.')
+  expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1)
+  expect(document.querySelectorAll('nav, header.tb, [role="search"], [role="banner"]')).toHaveLength(0)
 })

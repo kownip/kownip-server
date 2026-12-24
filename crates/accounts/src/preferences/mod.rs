@@ -503,35 +503,18 @@ fn value_required() -> api::Error {
         .error(crate::codes::INVALID_PREFERENCE, "value is required")
 }
 
-/// Removes insignificant whitespace from a JSON document, keeping key order and
-/// the escapes of the original bytes, as Go's `json.Compact` does.
-fn compact(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = String::with_capacity(input.len());
-    let mut in_string = false;
-    let mut escaped = false;
-    for &byte in bytes {
-        if in_string {
-            out.push(byte as char);
-            if escaped {
-                escaped = false;
-            } else if byte == b'\\' {
-                escaped = true;
-            } else if byte == b'"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match byte {
-            b'"' => {
-                in_string = true;
-                out.push('"');
-            }
-            b' ' | b'\t' | b'\n' | b'\r' => {}
-            _ => out.push(byte as char),
-        }
-    }
-    out
+/// The answer that shows one stored document, byte for byte as it was saved.
+fn answer(entry: Entry) -> std::result::Result<Response, api::Failure> {
+    let raw = RawValue::from_string(entry.value)
+        .map_err(|e| api::Failure::internal(PreferenceJsonError(e.to_string())))?;
+    Ok(api::write_json(
+        StatusCode::OK,
+        &PreferenceResponse {
+            key: &entry.key,
+            value: &raw,
+            updated_at: entry.updated_at,
+        },
+    ))
 }
 
 /// The preferences handler over one store.
@@ -568,16 +551,7 @@ impl Handler {
             }
             Err(e) => return Err(api::Failure::internal(e)),
         };
-        let raw = RawValue::from_string(entry.value)
-            .map_err(|e| api::Failure::internal(PreferenceJsonError(e.to_string())))?;
-        Ok(api::write_json(
-            StatusCode::OK,
-            &PreferenceResponse {
-                key: &key,
-                value: &raw,
-                updated_at: entry.updated_at,
-            },
-        ))
+        answer(entry)
     }
 
     /// PUT `/api/v1/me/preferences/{key}`.
@@ -594,8 +568,7 @@ impl Handler {
             .value
             .ok_or_else(|| api::Failure::Api(value_required()))?;
         validate(value.get(), limit, shape)?;
-        let compacted = compact(value.get());
-        match self.store.put(&user.id, &key, &compacted).await {
+        match self.store.put(&user.id, &key, value.get()).await {
             Ok(()) => {}
             Err(Error::TooMuch) => {
                 return Err(api::Failure::Api(
@@ -616,16 +589,7 @@ impl Handler {
             .get(&user.id, &key)
             .await
             .map_err(api::Failure::internal)?;
-        let raw = RawValue::from_string(entry.value)
-            .map_err(|e| api::Failure::internal(PreferenceJsonError(e.to_string())))?;
-        Ok(api::write_json(
-            StatusCode::OK,
-            &PreferenceResponse {
-                key: &key,
-                value: &raw,
-                updated_at: entry.updated_at,
-            },
-        ))
+        answer(entry)
     }
 
     /// DELETE `/api/v1/me/preferences/{key}`.

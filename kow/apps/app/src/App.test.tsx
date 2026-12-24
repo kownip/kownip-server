@@ -187,7 +187,7 @@ test('a title that is opened on a wide window stays a page when the window narro
 test('phone: a title sheet that the person comes back to from the player closes to the page under it, never to the player', async () => {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   const none = () => json(404, { error: { code: 'not_found', message: 'no' } }) // the sheet says so; how it closes is the same
-  moss({ 'GET /api/v1/auth/me': () => json(200, viewer), ...Object.fromEntries(['movies', 'series', 'episodes'].map((kind) => [`GET /api/v1/${kind}/m1`, none])) })
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer), 'GET /api/v1/items/m1': none })
   const Go = () => { const go = useNavigate(); return <>{['/search', '/watch/m1', '/title/m1'].map((to) => <button key={to} type="button" onClick={() => void go(to)}>go {to}</button>)}</> }
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -220,6 +220,7 @@ test('phone: browser Back closes the card of a search result and keeps the searc
   const hit = { id: 'm9', kind: 'movie', title: 'Harvest Moon', year: 2020, library_id: 'l1', library_name: 'Movies' }
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/v1/auth/me') return json(200, viewer)
+    if (url === '/api/v1/items/m9') return json(200, { kind: 'movie', movie: { ...hit, files: [], genres: [], ratings: [] } })
     return url.startsWith('/api/v1/search?') ? json(200, { items: [hit] }) : json(200, { items: [] })
   }))
   renderInBrowser('/search?q=harvest')

@@ -258,3 +258,13 @@ async fn test_databases_made_and_dropped_together_all_open() {
         }
     }
 }
+
+#[test]
+fn rebind_keeps_the_text_of_the_query() {
+    let query = "SELECT 'amélie 日本' WHERE a = ? AND b = ?";
+    assert_eq!(super::rebind(false, query), query);
+    assert_eq!(
+        super::rebind(true, query),
+        "SELECT 'amélie 日本' WHERE a = $1 AND b = $2"
+    );
+}

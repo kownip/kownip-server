@@ -1151,6 +1151,17 @@ async fn episode_rows_without_a_file_are_listed_but_not_counted() {
         .expect("counts");
     assert_eq!((counts.series, counts.seasons, counts.episodes), (1, 1, 1));
 
+    // The specials are not a season; their episodes count.
+    let specials = super::season(&env.store, &series, 0).await;
+    let special = super::episode(&env.store, &specials, 1, "Extra").await;
+    episode_file(&env.store, &library, &special, "s/S00E01.mkv").await;
+    let counts = env
+        .store
+        .library_counts_for(&library.id)
+        .await
+        .expect("counts");
+    assert_eq!((counts.series, counts.seasons, counts.episodes), (1, 1, 2));
+
     // The guide-url image route serves the episode row's own still first.
     env.write_file(&format!("images/{}/thumb.jpg", aired.id), b"own");
     insert_image(
@@ -1849,4 +1860,43 @@ async fn looked_up_waits_for_the_first_lookup() {
 
     let bad = env.get("/api/v1/rows/just_added?looked_up=yes").await;
     assert_eq!(bad.status, 400, "{}", bad.text());
+}
+
+#[tokio::test]
+async fn an_item_is_found_by_its_id_alone() {
+    let access = FixedAccess::default();
+    let env = env_with(Some(Arc::new(access.clone()))).await;
+    let films = films(&env.store).await;
+    let shows = shows(&env.store).await;
+    let film = movie(&env.store, &films, "Heat", 1995).await;
+    let show = series(&env.store, &shows, "Dark", 2017).await;
+    let season = season(&env.store, &show, 1).await;
+    let pilot = episode(&env.store, &season, 1, "Secrets").await;
+    access
+        .0
+        .lock()
+        .expect("access lock")
+        .insert("u1".to_string(), vec![films.id.clone(), shows.id.clone()]);
+    let items = [
+        ("movie", "movies", &film.id),
+        ("series", "series", &show.id),
+        ("episode", "episodes", &pilot.id),
+    ];
+    for (kind, route, id) in items {
+        let reply = env.get_as("u1", &format!("/api/v1/items/{id}")).await;
+        assert_eq!(reply.status, 200, "{kind}");
+        let own = env.get_as("u1", &format!("/api/v1/{route}/{id}")).await;
+        assert_eq!(
+            reply.json(),
+            serde_json::json!({"kind": kind, kind: own.json()})
+        );
+    }
+    // An item the caller may not see answers as one that does not exist.
+    for id in [&film.id, &show.id, &pilot.id, &season.id, "nope"] {
+        let reply = env.get_as("u2", &format!("/api/v1/items/{id}")).await;
+        assert_eq!(reply.status, 404, "{id}");
+        let text = reply.json().to_string().replace(id, "ID");
+        let nope = env.get_as("u2", "/api/v1/items/nope").await;
+        assert_eq!(text, nope.json().to_string().replace("nope", "ID"));
+    }
 }

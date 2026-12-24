@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::progress::testenv::Env;
-use crate::progress::KIND_MOVIE;
+use crate::progress::{KIND_EPISODE, KIND_MOVIE};
 
 fn service(env: &Env) -> Service {
     Service::new(
@@ -75,7 +75,7 @@ async fn the_threshold_follows_the_settings() {
         .expect("stored");
     assert!(stored.watched);
     let stored = service
-        .save(&user(), "m1", save(7_999))
+        .save(&user(), "m2", save(7_999))
         .await
         .expect("save");
     assert!(!stored.watched);
@@ -149,50 +149,105 @@ async fn a_report_without_a_position_keeps_watched() {
     assert_eq!(stored.position_ms, 10_000);
 }
 
+/// The one rule of every client: a replay moves the place and keeps the mark.
 #[tokio::test]
-async fn a_later_low_report_keeps_watched_only_when_asked() {
+async fn a_replay_keeps_the_mark_until_the_person_takes_it_away() {
     let env = Env::new().await;
     let service = service(&env);
-    service
-        .save(&user(), "m1", save(10_000))
-        .await
-        .expect("save");
-    let kept = service
-        .report(
-            &user(),
-            "m1",
-            Report {
-                keep_watched: true,
-                ..report(Some(2_000))
-            },
-        )
-        .await
-        .expect("report")
-        .expect("stored");
-    assert!(kept.watched);
-    assert_eq!(kept.position_ms, 2_000);
+    let user = user();
+    let stored = |watched, replay, position_ms| (watched, replay, position_ms);
+    let of = |e: &Entry| (e.watched, e.replay, e.position_ms);
 
-    let cleared = service
-        .report(&user(), "m1", report(Some(3_000)))
+    let first = service.save(&user, "m1", save(9_500)).await.expect("save");
+    assert_eq!(of(&first), stored(true, false, 9_500));
+    let web = service.save(&user, "m1", save(20)).await.expect("save");
+    assert_eq!(of(&web), stored(true, true, 20));
+    let app = service
+        .report(&user, "m1", report(Some(3_000)))
         .await
         .expect("report")
         .expect("stored");
-    assert!(!cleared.watched);
+    assert_eq!(of(&app), stored(true, true, 3_000));
+    // The replay reaches the end.
+    let end = service.save(&user, "m1", save(9_900)).await.expect("save");
+    assert_eq!(of(&end), stored(true, false, 9_900));
 
-    // Nothing stored: the threshold decides.
-    let fresh = service
-        .report(
-            &user(),
-            "m2",
-            Report {
-                keep_watched: true,
-                ..report(Some(2_000))
-            },
-        )
-        .await
-        .expect("report")
-        .expect("stored");
-    assert!(!fresh.watched);
+    service.save(&user, "m1", save(2_000)).await.expect("save");
+    let mut unwatched = save(2_000);
+    unwatched.watched = Some(false);
+    let mark = service.save(&user, "m1", unwatched).await.expect("save");
+    assert_eq!(of(&mark), stored(false, false, 2_000));
+
+    // The person clears a mark while the player still saves: it stays away.
+    service.save(&user, "m1", save(9_500)).await.expect("save");
+    service.clear(&user, "m1").await.expect("clear");
+    let late = service.save(&user, "m1", save(2_500)).await.expect("save");
+    assert_eq!(of(&late), stored(false, false, 2_500));
+}
+
+/// A short second look is resumable and not in Continue Watching.
+#[tokio::test]
+async fn a_replay_joins_continue_watching_once_it_really_started() {
+    let env = Env::new().await;
+    let user = user();
+    // (resume minimum, position of 10 000, in the row, resumes)
+    for (min, position, listed, resumes) in [
+        (0, 499, false, true),
+        (0, 500, true, true),
+        (2, 199, false, false),
+        (2, 200, true, true),
+        (10, 999, false, false),
+        (10, 1_000, true, true),
+    ] {
+        let thresholds = Some(Thresholds::new(min, 90));
+        let service = service(&env).with_thresholds(thresholds.clone());
+        service.save(&user, "m1", save(10_000)).await.expect("save");
+        assert!(service
+            .continue_row(&user, 5)
+            .await
+            .expect("row")
+            .is_empty());
+        let entry = service
+            .save(&user, "m1", save(position))
+            .await
+            .expect("save");
+        let row = service.continue_row(&user, 5).await.expect("row");
+        assert_eq!(row.len(), usize::from(listed), "min {min}, at {position}");
+        assert_eq!(service.done(&entry), !listed, "min {min}, at {position}");
+        let resume = crate::progress::resume::ResumeLookup::new(Arc::clone(&env.store))
+            .with_thresholds(thresholds);
+        let (_, found) =
+            crate::start::Progress::resume_position(&resume, "local", KIND_MOVIE, "m1").await;
+        assert_eq!(found, resumes, "min {min}, at {position}");
+    }
+}
+
+/// An old episode that is played again moves nothing in the series.
+#[tokio::test]
+async fn a_replayed_episode_does_not_change_next_up() {
+    let env = Env::new().await;
+    env.items.set_series("s1", vec!["e1", "e2", "e3"]);
+    let service = service(&env);
+    let user = user();
+    for id in ["e1", "e2"] {
+        service.save(&user, id, save(10_000)).await.expect("save");
+        env.advance(1_000);
+    }
+    let next = || async { service.next_up(&user, None, 10).await.expect("next up") };
+    let watched = || async {
+        let ids = ["e1", "e2", "e3"].map(String::from);
+        let entries = env
+            .store
+            .list_for_owners("local", KIND_EPISODE, &ids)
+            .await
+            .expect("entries");
+        entries.iter().filter(|e| e.watched).count()
+    };
+    assert_eq!((next().await, watched().await), (vec!["e3".to_string()], 2));
+    service.save(&user, "e1", save(4_000)).await.expect("save");
+    assert_eq!((next().await, watched().await), (vec!["e3".to_string()], 2));
+    let row = service.continue_row(&user, 5).await.expect("row");
+    assert_eq!(row[0].entry.owner_id, "e1", "the episode being replayed");
 }
 
 #[tokio::test]
@@ -375,6 +430,7 @@ async fn a_row_with_a_wrong_duration_reads_right() {
         position_ms,
         duration_ms,
         watched,
+        replay: false,
         updated_at: Timestamp::ZERO,
     };
     for (stored, position, duration) in [
@@ -444,4 +500,28 @@ async fn an_item_in_a_library_the_user_may_not_see_is_not_found() {
         service.save(&user(), "m1", save(1_000)).await,
         Err(ServiceError::ItemNotFound(_))
     ));
+}
+
+#[tokio::test]
+async fn next_up_is_an_episode_with_a_file() {
+    let env = Env::new().await;
+    env.items.set_series("s1", vec!["e1", "e2", "e3"]);
+    let service = service(&env);
+    service
+        .save(&user(), "e2", save(5_000))
+        .await
+        .expect("save");
+    // (episodes without a file, what is next)
+    for (gone, want) in [
+        (vec![], vec!["e2"]),
+        // The started episode has no file: the first one that plays.
+        (vec!["e2"], vec!["e1"]),
+        (vec!["e1", "e2"], vec!["e3"]),
+        (vec!["e1", "e2", "e3"], vec![]),
+        (vec![], vec!["e2"]),
+    ] {
+        *env.items.gone.lock().expect("gone") = gone.iter().map(|id| id.to_string()).collect();
+        let next = service.next_up(&user(), None, 10).await.expect("next up");
+        assert_eq!(next, want, "without a file: {gone:?}");
+    }
 }

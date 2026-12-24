@@ -683,8 +683,19 @@ async fn a_watched_item_stays_watched_after_a_later_low_report() {
     )
     .await;
     let stored = f.stored(OWNER_MOVIE, &f.dune.id).await.expect("stored");
-    assert!(stored.watched);
+    assert!(stored.watched && stored.replay);
     assert_eq!(stored.position_ms, 10_000);
+
+    // A place that an app sets on its own keeps the mark too, and resumes.
+    let data = f
+        .ok(
+            Method::POST,
+            &format!("/UserItems/{}/UserData", f.dune.id),
+            Some(json!({"PlaybackPositionTicks": 200_000_000_i64})),
+        )
+        .await;
+    assert_eq!(data["Played"], json!(true));
+    assert_eq!(data["PlaybackPositionTicks"], json!(200_000_000_i64));
 }
 
 #[tokio::test]

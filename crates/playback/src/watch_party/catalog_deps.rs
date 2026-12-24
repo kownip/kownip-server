@@ -173,7 +173,7 @@ impl CatalogDeps {
             return None;
         }
         match self.progress.store().get(ask.host, &kind, item_id).await {
-            Ok(entry) if entry.watched => return None,
+            Ok(entry) if self.progress.done(&entry) => return None,
             Ok(_) | Err(progress::Error::NotFound) => {}
             Err(_) => return None,
         }

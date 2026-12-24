@@ -1312,6 +1312,14 @@ If a page needs a value that is not a token, add the token and document it in `T
   partly watched. A series card plays the next episode to watch, at its own saved place. The title page has "Play from
   beginning" next to Play while there is a saved place (a film's, or that of the series' next episode): an icon button on a wide
   page, "From start" in the phone's icon row. Only it and the step to another episode in the player give 0. In a Watch Party the host's Play sends the place to the room.
+- **A replay keeps the watched mark.** moss has the one rule for every client: only Set Unwatched takes the mark away. While a
+  watched title is played again its progress has `replay`, and it counts as partly watched (Resume, From start, the bar). It is in
+  Continue watching from 5% on (or the resume minimum of the settings). The episode to watch next stays where it was.
+- **A series opens on the season that Play goes on in** (`SeasonList`): the season in the address, else that of the episode in
+  Continue watching, else of the next one to watch, else the first season with a file. Only a series with no file opens on
+  its first season. When the season in the address has no file, Play still starts the episode to go on with.
+- **No Play has a reason.** A film without a file, and a series with no episode to play, say so where Play is (`.td-noplay`).
+  Continue watching leaves out what has no file, and the saved place stays.
 - **The next episode keeps the subtitles and the speed** (`player/keep.ts`), by Up Next, the buttons and the keys. The
   subtitles go along by language and kind (forced or not, then for people who cannot hear, title, format), never by track
   number. "Off" stays off. An episode without such a track uses the usual choice, and the one after it gets the wish again.
@@ -1516,6 +1524,9 @@ change. The admin portal keeps its own frame.
   clear art, facts, the Play row and the labelled actions, the overview cut to three lines), then the season chips and
   the episodes. An episode opens a tall bottom sheet (`EpisodeSheet`) over it, with every action of the wide screen's
   episode menu (`episodeMenu`). A host's Play still goes through `useRoomPlay`.
+- **Title not found:** the full page keeps the app frame. In the sheet it is the text alone, under the sheet's own X: a frame there would
+  be a second top bar and tab bar. The text also names the other reason, a library that the account cannot open.
+- **"N seasons"** (`seasonsText` in `title/detail/model.ts`) never counts Specials. The title page and the search card both use it.
 - **Labelled actions** (`title/LabelledActions.tsx`, the title header and the episode sheet): the Play row (Play or
   Resume across the width; for Resume a round Play from beginning beside it, as tall), then round 44px actions in equal
   columns, each with a short muted label under it (Watchlist, Watched, Subtitles, Audio, More). 16px above the Play
@@ -1533,7 +1544,7 @@ change. The admin portal keeps its own frame.
   the header's search, with no change of page. It has the layout of the episode details (art, title, facts and actions
   at the top, then the overview, cast, key crew, seasons, facts with the links, and the whole crew folded) in a narrower
   panel: a modal, or a bottom sheet on a phone. The order is the same at every width; a wide panel puts the facts beside
-  the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a series in the library, its poster, how much of it is here and its cast. A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
+  the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a season that the library has files of, its poster, how much of it is here and its cast (moss is not asked about another season). A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
   actions follow the state of the title (one model in `search/requests.ts`, shared with the Request dialog and the
   search rows). "In your library." means that a library has something to play (`playable`); a row with no file yet
@@ -1575,6 +1586,7 @@ change. The admin portal keeps its own frame.
   wide screen's status dialog): the stages, the release, then the actions.
 - **Library tab**: the libraries as a grouped list (the servers first when there are several). A library page has a
   three-column poster grid and one Sort and filter chip that opens a bottom sheet.
+  Above 760px its posters fill the row with even gaps, at 7/8 to 7/6 of the chosen poster size, three a row at least.
 - **Bottom sheets**: `Drawer variant="bottom"`, which always opens to just under the top safe area (every bottom sheet is as tall as the title sheet). A grab bar, then a header
   with the X (or `back`) on the left, the title in the middle and `actions` on the right (`head="float"`: no grab bar
   and no header row, only a round X over the content; once a bottom sheet's body is scrolled, the ground fades in across

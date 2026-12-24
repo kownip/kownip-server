@@ -337,7 +337,8 @@ impl Recorder {
             Ok(entry) => Some(Reading {
                 position_ms: entry.position_ms,
                 duration_ms: entry.duration_ms,
-                watched: entry.watched,
+                // A replay ends where its position says.
+                watched: entry.finished(),
                 updated_at: entry.updated_at,
             }),
             Err(progress::Error::NotFound) => None,

@@ -64,8 +64,8 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   }, [navigate])
 
   // The hero's action follows the episode to watch in the season the page opened on, and stays there.
-  const [hero, setHero] = useState<{ ep: OwnedEpisode; season: Season }>()
-  const onCurrent = useCallback((ep: OwnedEpisode, season: Season) => setHero((h) => h ?? { ep, season }), [])
+  const [hero, setHero] = useState<{ ep: OwnedEpisode; season: Season; final: boolean }>()
+  const onCurrent = useCallback((ep: OwnedEpisode, season: Season, final: boolean) => setHero((h) => (h?.final ? h : { ep, season, final })), [])
   const itemId = title.kind === 'movie' ? title.movie.id : hero?.ep.id
   const movieProgress = useProgress(title.kind === 'movie' ? itemId : undefined).data
   const seriesProgress = useQuery(seriesProgressQuery(title.kind === 'series' ? title.series.id : undefined))
@@ -80,6 +80,9 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   useImportRefresh(info.id, filmAcquisition.data)
   const acqActions = useAcquisitionActions(info.id)
   const filmAcq = title.kind === 'movie' ? episodeActivity(filmAcquisition.data?.items ?? [], null, null, playable) : null
+  // Why there is no Play. A film that is on its way shows that instead.
+  const noPlay = title.kind === 'series' ? (showWatched.none ? 'No episode of this series is on the server, so there is nothing to play.' : null)
+    : !playable && !filmAcq && !filmAcquisition.isLoading ? 'This film has no file on the server, so it cannot be played.' : null
   const code = hero ? `S${hero.season.number}·E${hero.ep.number}` : ''
   // The title is open in the player already (the corner card): Play and From start would not start it again.
   const inPlayer = useOpenItem() === itemId && !!itemId
@@ -134,6 +137,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   </>
   // The phone's header: the Play row, then the labelled icon row (From start when part watched, Watched, a series' Calendar, a movie's Subtitles and Audio, More).
   const phoneActions = <>
+    {noPlay && <p className="td-noplay">{noPlay}</p>}
     {fetching && <SheetAcquisition a={fetching} title={info.title} admin={admin} actions={acqActions} others={ownActions} />}
     {playable && itemId && (
       <PlayRow>
@@ -155,7 +159,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
             <PhoneTitleHeader info={info} kind={title.kind} onInfo={openInfo}>{phoneActions}</PhoneTitleHeader>
           ) : <TitleHero info={info} kind={title.kind} library={lib.data?.name} collapsed={heroCollapsed}
             onToggle={(animate) => toggleTitleHero(() => setHeroCollapsed((value) => !value), animate)} more={more} onInfo={openInfo} viewSwitch={viewSwitch}>
-            {(collapse) => title.kind === 'series' ? (
+            {(collapse) => <>{noPlay && <p className="td-noplay">{noPlay}</p>}{title.kind === 'series' ? (
               <HeroActions className="td-series-actions">
                 <div className="td-series-buttons">{actions}</div>
                 {collapse}
@@ -171,7 +175,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
                 <HeroDivider />
                 <MovieSelectors movie={title.movie} fileId={fileId} onFile={setFileId} audio={audio} onAudio={setAudio} subtitle={burn} onSubtitle={setBurn} />
               </HeroActions>
-            )}
+            )}</>}
           </TitleHero>}
           {title.kind === 'movie' && (
             <>
