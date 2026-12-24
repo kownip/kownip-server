@@ -10,7 +10,7 @@ After the approval, the device gets a session of that user.
   and a six-digit `code`. With `KOWNIP_SERVER_PUBLIC_URL` set it also has `verification_url` and
   `verification_url_complete` (the link of the QR code). A `--fresh` run has no public URL; the server test checks them.
 - `dsi-link` `#/device/<code>`, the page of the QR code, has the code filled in. The device's poll still says `pending`:
-  the user must press Continue, then Approve.
+  the user must press Continue, then Approve. Both steps say to stop when somebody else sent the link.
 - `dsi-panel` the Security page has the panel Sign in a device, with the field Code and the button Continue.
 - `dsi-wrong` a code that no device has shows "No device waits with this code. …" under the field, and the field is
   marked invalid.
