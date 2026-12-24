@@ -27,6 +27,7 @@ class FakeVideo extends EventTarget {
   currentTime = 0
   duration = 600
   readyState = 4
+  videoHeight = 2160
   seeking = false
   muted = false
   volume = 1
@@ -274,7 +275,7 @@ describe('the stream', () => {
     controller.setSubtitle({ track: 3, fileId: 'f2' })
     controller.begin({ audio: { track: 2, fileId: 'f1' } })
     await flush()
-    expect(fetch).toHaveBeenLastCalledWith({ quality: 'original', subtitle: { track: 3, fileId: 'f2' }, audio: undefined, fileId: 'f2' })
+    expect(fetch).toHaveBeenLastCalledWith({ quality: 'auto', subtitle: { track: 3, fileId: 'f2' }, audio: undefined, fileId: 'f2' })
   })
 
   it('another file is a new stream, and the track picks of the old file go', async () => {
@@ -285,7 +286,7 @@ describe('the stream', () => {
     fetch.mockResolvedValue(answer('/b.m3u8', { file_id: 'f2' }))
     controller.setFile('f2', { subtitle: { off: true } })
     await flush()
-    expect(fetch).toHaveBeenLastCalledWith({ quality: 'original', subtitle: { off: true }, audio: undefined, fileId: 'f2' })
+    expect(fetch).toHaveBeenLastCalledWith({ quality: 'auto', subtitle: { off: true }, audio: undefined, fileId: 'f2' })
     expect(streams()).toEqual(['/a.m3u8', '/a2.m3u8', '/b.m3u8'])
     expect(controller.snapshot().stream?.fileId).toBe('f2')
   })
@@ -294,7 +295,7 @@ describe('the stream', () => {
     await loaded()
     controller.setQuality('720p') // the server plays only the file as it is
     await flush()
-    expect(controller.snapshot().choice.quality).toBe('original')
+    expect(controller.snapshot().choice.quality).toBe('auto')
     fetch.mockRejectedValue(new Error('down'))
     controller.setAudio({ track: 2, fileId: 'f1' })
     await flush()
@@ -335,6 +336,78 @@ describe('the stream', () => {
     expect(fetch).toHaveBeenCalledTimes(2) // no second request for Original
   })
 
+  describe('a conversion that stops to buffer', () => {
+    const converted = (url: string) => answer(url, { mode: 'transcode', processing: { video: 'transcode', audio: 'transcode' } })
+    /** Plays 4 seconds, then the picture runs out for a moment. */
+    const stall = () => { vid.advance(4); vid.fire('waiting'); vid.fire('playing') }
+    const converting = async (first = converted('/a.m3u8')) => {
+      fetch.mockResolvedValue(first)
+      await loaded()
+      vid.fire('loadedmetadata')
+      vid.fire('loadeddata')
+      void controller.play('user')
+      fetch.mockResolvedValue(converted('/b.m3u8'))
+    }
+    const below = () => fetch.mock.calls.map(([c]) => c.below)
+
+    it('goes lower at the second stop, stays there, and goes on at the same place', async () => {
+      await converting()
+      stall()
+      await flush()
+      expect(below()).toEqual([undefined])
+      stall()
+      await flush()
+      expect(below()).toEqual([undefined, 2160])
+      expect(streams()).toEqual(['/a.m3u8', '/b.m3u8'])
+      expect(starts().at(-1)).toBe(8)
+      vid.videoHeight = 1080
+      vid.fire('loadedmetadata')
+      vid.advance(300)
+      controller.setAudio({ track: 1, fileId: 'f1' })
+      await flush()
+      expect(below()).toEqual([undefined, 2160, 2160])
+      // Another pick is the viewer's, and moss chooses again.
+      controller.setQuality('original')
+      await flush()
+      expect(below().at(-1)).toBeUndefined()
+      expect(notes).toEqual([])
+    })
+
+    it.each<[string, () => Promise<void>, () => void]>([
+      ['a stop now and then', () => converting(), () => { stall(); vid.advance(61); stall() }],
+      ['a seek, which fills the buffer first', () => converting(), () => { for (const t of [50, 90, 130]) { vid.seekTo(t); vid.fire('waiting'); vid.fire('playing') } }],
+      ['the lowest height', () => converting(), () => { vid.videoHeight = 480; stall(); stall() }],
+      ['a file sent as it is', () => converting(answer('/a.m3u8')), () => { stall(); stall(); stall() }],
+    ])('keeps the stream after %s', async (_, open, happens) => {
+      await open()
+      happens()
+      await flush()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the quality that the viewer picked', async () => {
+      await converting()
+      controller.setQuality('original')
+      await flush()
+      vid.fire('loadedmetadata')
+      stall()
+      stall()
+      await flush()
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('says nothing when the server refuses the lower one: the picture goes on', async () => {
+      await converting()
+      fetch.mockRejectedValue(new ApiError(503, 'transcode_busy', 'busy'))
+      stall()
+      stall()
+      await flush()
+      expect(notes).toEqual([])
+      expect(streams()).toEqual(['/a.m3u8'])
+      expect(controller.snapshot()).toMatchObject({ choice: { quality: 'auto' }, failed: undefined })
+    })
+  })
+
   it('a volume change is in the state at once, before the element tells', () => {
     make()
     controller.setVolume(0.35)
@@ -346,7 +419,7 @@ describe('the stream', () => {
   it('a file moss declines as it is plays converted, and Original is no longer offered', async () => {
     fetch.mockRejectedValueOnce(new ApiError(400, 'cannot_play', 'no'))
     await loaded()
-    expect(fetch.mock.calls.map(([c]) => c.quality)).toEqual(['original', '1080p'])
+    expect(fetch.mock.calls.map(([c]) => c.quality)).toEqual(['auto', '1080p'])
     expect(controller.snapshot()).toMatchObject({ noOriginal: true, choice: { quality: '1080p' } })
     expect(streams()).toEqual(['/a.m3u8'])
   })

@@ -41,7 +41,7 @@ async function journey({ page, app, expect, step, evidence, saveJson, viewer, ph
   step('ps-quality: Preferred quality 720p saves')
   const quality = page.getByRole('radiogroup', { name: 'Preferred quality' })
   await expect(quality.getByRole('radio', { name: 'Original' })).toBeEnabled()
-  await expect(quality.getByRole('radio', { name: 'Original' })).toBeChecked()
+  await expect(quality.getByRole('radio', { name: 'Automatic' })).toBeChecked()
   let doc = await save('ps-quality.playback', quality.getByRole('radio', { name: '720p' }))
   if (doc.quality !== '720p') throw new Error(`quality not saved: ${JSON.stringify(doc)}`)
   await expect(quality.getByRole('radio', { name: '720p' })).toBeChecked()

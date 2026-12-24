@@ -758,7 +758,7 @@ describe('PlayerHost', () => {
       answerWith({ file_id: 'f2', tracks: { audio: 1, subtitle: 3 } })
       await open()
       await advance(50)
-      expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c)).toEqual([{ quality: 'original', fileId: 'f2', subtitle: { track: 3, fileId: 'f2' }, audio: undefined }])
+      expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c)).toEqual([{ quality: 'auto', fileId: 'f2', subtitle: { track: 3, fileId: 'f2' }, audio: undefined }])
     })
 
     it('the file and the audio track in the address are asked for', async () => {
@@ -1141,7 +1141,7 @@ describe('the playback preference', () => {
       withFile('aac')
       await opened()
       fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-      expect(options()).toEqual([['4K', 'Original', 'true'], ['1080p', null, 'false'], ['720p', null, 'false'], ['480p', null, 'false']])
+      expect(options()).toEqual([['Automatic', null, 'true'], ['4K', 'Original', 'false'], ['1080p', null, 'false'], ['720p', null, 'false'], ['480p', null, 'false']])
     })
 
     it('keeps 4K Original when only the audio is converted', async () => {
@@ -1150,7 +1150,7 @@ describe('the playback preference', () => {
       answerWith({ mode: 'transcode', transcode_reason: 'codec_unsupported', processing: { video: 'remux', audio: 'transcode' } })
       await opened()
       fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-      expect(options()[0]).toEqual(['4K', 'Original', 'true'])
+      expect(options()[1]).toEqual(['4K', 'Original', 'false'])
     })
 
     it('drops the Original tag when moss converts the video at its own height', async () => {
@@ -1159,7 +1159,17 @@ describe('the playback preference', () => {
       answerWith({ mode: 'transcode', transcode_reason: 'codec_unsupported', processing: { video: 'transcode', audio: 'remux' } })
       await opened()
       fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-      expect(options()[0]).toEqual(['4K', null, 'true'])
+      expect(options()[1]).toEqual(['4K', null, 'false'])
+    })
+
+    it('says that a conversion is lower because the server would not keep up', async () => {
+      prefs({})
+      withFile('aac')
+      answerWith({ mode: 'transcode', transcode_reason: 'hdr_unsupported', lowered_for_speed: true, processing: { video: 'transcode', audio: 'remux' } })
+      await opened()
+      fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+      expect(options()[0]).toEqual(['Automatic', null, 'true'])
+      expect(screen.getByText(/lower resolution so the server keeps up/)).toBeInTheDocument()
     })
 
     it('tags a subtitle with its format, not brackets', async () => {
@@ -1248,9 +1258,9 @@ describe('the playback preference', () => {
     prefs({ quality: '1080p' })
     vi.mocked(loadFiles).mockResolvedValue({ kind: 'movie', files: [{ id: 'f1', playable: true, tracks: [{ type: 'video', number: 1, codec: 'h264', width: 1920, height: 800, default: true, forced: false }] }] } as never)
     await opened()
-    expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c?.quality)).toEqual(['original'])
+    expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c?.quality)).toEqual(['auto'])
     fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-    expect(screen.getAllByRole('menuitemradio').map((o) => o.querySelector('.pm-opt-label')!.textContent)).toEqual(['1080p', '720p', '480p'])
+    expect(screen.getAllByRole('menuitemradio').map((o) => o.querySelector('.pm-opt-label')!.textContent)).toEqual(['Automatic', '1080p', '720p', '480p'])
     vi.mocked(loadFiles).mockResolvedValue({ files: [] } as never)
   })
 
@@ -2195,7 +2205,7 @@ describe('what the next episode of the series keeps', () => {
   it('without a choice, the settings decide in the next episode too, at normal speed', async () => {
     await opened('/watch/e1?title=One')
     await next()
-    expect(vi.mocked(requestPlayback).mock.calls.at(-1)).toEqual(['e2', { quality: 'original', subtitle: undefined, audio: undefined, fileId: undefined }])
+    expect(vi.mocked(requestPlayback).mock.calls.at(-1)).toEqual(['e2', { quality: 'auto', subtitle: undefined, audio: undefined, fileId: undefined }])
     expect(video().playbackRate).toBe(1)
   })
 

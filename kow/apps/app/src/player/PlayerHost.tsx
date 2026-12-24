@@ -267,7 +267,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
     const cap = QUALITIES.find((q) => q.id === pref)?.height
     const heights = (fileId ? [fileOf(fileId)] : all).map((f) => heightClass(f?.tracks.find((t) => t.type === 'video')))
     const asIs = !!cap && heights.length > 0 && heights.every((h) => h !== undefined && cap >= h)
-    setInitial({ quality: asIs ? 'original' : pref, fileId, audio, subtitle })
+    setInitial({ quality: asIs ? 'auto' : pref, fileId, audio, subtitle })
   }
   // With Remember volume on, the first stream starts at the volume last used on this device.
   const startVolume = useEffectEvent(() => { if (rememberVolume) controller.setVolume(readStored(PLAYER_VOLUME)) })
@@ -310,21 +310,23 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const audioCodec = file?.tracks.find((t) => t.type === 'audio' && t.number === activeAudio)?.codec
   const videoWhy = stream?.reason === 'quality' ? 'lower quality chosen' : stream?.reason === 'burn_subtitle' ? 'subtitles burned in' : stream?.reason === 'codec_unsupported' && !fits(videoCodec, PROFILE.video_codecs) ? `${videoCodec!.toUpperCase()} isn't supported` : undefined
   const audioWhy = stream?.reason === 'codec_unsupported' && !fits(audioCodec, PROFILE.audio_codecs) ? `${audioCodec!.toUpperCase()} isn't supported` : undefined
-  const videoNote = trackNote(stream, 'video', videoWhy)
-  // The top entry is the file's own picture, named by its resolution ("4K"). Without a preset moss keeps the file's height,
-  // also when it converts the file. The tag "Original" shows only while the video plays as is. A preset at or above the
+  const videoNote = trackNote(stream, 'video', [videoWhy, stream?.lowered && 'lower resolution so the server keeps up'].filter(Boolean).join(', ') || undefined)
+  // The first entry leaves the height of a conversion to moss. The next is the file's own picture, named by its resolution
+  // ("4K"): moss keeps that height, also when it converts the file. The tag "Original" shows only while the video plays as is. A preset at or above the
   // file's height would change nothing, so it is left out. When moss refused the file as it is, only the presets stay.
   const videoTrack = file?.tracks.find((t) => t.type === 'video')
   const sourceHeight = heightClass(videoTrack)
-  const videoAsIs = quality === 'original' && stream
+  const forced = quality !== 'auto' && quality !== 'original'
+  const videoAsIs = !forced && stream
     ? (stream.processing?.video ?? stream.mode) === 'remux'
     : fits(videoCodec, PROFILE.video_codecs)
   const presets = QUALITIES.filter((q) => q.height && (snap.noOriginal || !sourceHeight || q.height < sourceHeight))
   const qualities: { id: Quality; label: string; badge?: string }[] = snap.noOriginal ? presets : [
+    { id: 'auto', label: 'Automatic' },
     { id: 'original', label: resolution(videoTrack) ?? 'Original', badge: sourceHeight && videoAsIs ? 'Original' : undefined },
     ...presets,
   ]
-  const shownQuality = snap.noOriginal && quality === 'original' ? qualities[0]?.id : quality
+  const shownQuality = snap.noOriginal && !forced ? qualities[0]?.id : quality
   const audioNote = trackNote(stream, 'audio', audioWhy)
   /** The PGS track that could not be shown, by its URL, while the person has not answered the prompt. */
   const [unshown, setUnshown] = useState<string>()
@@ -571,7 +573,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   }
   // moss can burn a PGS track that the player cannot show into the video. This is the one place that decides if it does so by
   // itself: never when that converts the video in 4K, which can slow down the whole server. Then the person chooses.
-  const burnsIn4k = sourceHeight === 2160 && quality === 'original' && !snap.noOriginal
+  const burnsIn4k = sourceHeight === 2160 && !forced && !snap.noOriginal
   const burnIn = () => { if (file && activeSub) controller.setSubtitle({ burn: activeSub, fileId: file.id }) }
   const pgsFailed = (why: FeedFailure) => {
     if (why === 'refused' || !file) { setToast("Couldn't load the subtitles"); return }
