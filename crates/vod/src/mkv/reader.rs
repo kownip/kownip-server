@@ -457,7 +457,7 @@ pub(super) struct SourceTags {
 fn codec_media_type(c: crate::media::CodecId) -> crate::media::MediaType {
     use crate::media::{CodecId as C, MediaType as M};
     match c {
-        C::AVC | C::HEVC | C::VP8 | C::VP9 | C::AV1 => M::Video,
+        C::AVC | C::HEVC | C::VP8 | C::VP9 | C::AV1 | C::MPEG2 | C::MPEG4 | C::VC1 => M::Video,
         C::AAC
         | C::AC3
         | C::EAC3
@@ -556,7 +556,7 @@ pub(super) fn build_tracks(
             }
             return Err(media::ERR_PROTECTED.clone());
         }
-        let Some(codec) = lookup_codec(&t.codec_id) else {
+        let Some(codec) = lookup_codec(&t.codec_id, &t.codec_private) else {
             continue;
         };
         if codec_media_type(codec.codec) != typ || !media::codec_in_mask(codec.codec, p.codecs_mask)

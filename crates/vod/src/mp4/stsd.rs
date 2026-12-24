@@ -173,6 +173,8 @@ fn parse_video_extra_atom(mp: &mut MetaParse, moov: &[u8], child: &AtomInfo) -> 
             mp.info.extra_data = payload.to_vec();
             Ok(())
         }
+        // Only the object type counts, so a bad one is no reason to refuse.
+        b"esds" => parse_esds(mp, payload).or(Ok(())),
         _ => Ok(()),
     }
 }
@@ -328,7 +330,10 @@ fn parse_esds(mp: &mut MetaParse, payload: &[u8]) -> Result<(), Error> {
         return Ok(());
     }
     let Some(otype) = s.byte() else { return Ok(()) };
-    mp.info.audio.as_mut().unwrap().object_type_id = otype;
+    mp.object_type_id = otype;
+    if let Some(audio) = &mut mp.info.audio {
+        audio.object_type_id = otype;
+    }
     // stream_type(1) + buffer_size(3) + max_bitrate(4) skipped, then avg
     // bitrate (mp4_parser.c:2095-2096).
     if !s.skip(1 + 3 + 4) {
@@ -395,6 +400,7 @@ mod audio_box_tests {
                 media_type: media::MediaType::Audio,
                 ..Default::default()
             },
+            object_type_id: 0,
         };
         parse_stsd(&mut mp, &stsd, &a)?;
         Ok(mp.info)

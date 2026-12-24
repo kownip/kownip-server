@@ -154,10 +154,16 @@ pub fn missing_transcode_decoders(info: &ffargs::Info) -> Vec<String> {
     missing
 }
 
-/// transcodeVideoInputs are the codec names the transcode path decodes. This is
-/// the static answer for CanServe.
+/// transcodeVideoInputs are the codec names the transcode path decodes with
+/// every ffmpeg it accepts. This is the static answer for CanServe.
 pub fn transcode_video_inputs() -> Vec<&'static str> {
     vec!["h264", "hevc", "av1", "vp8", "vp9"]
+}
+
+/// The older codecs the transcode path decodes when its ffmpeg does. No target
+/// packages them, so a client that plays none of them needs a transcode.
+pub fn old_video_inputs() -> Vec<&'static str> {
+    vec!["mpeg2video", "mpeg4", "vc1"]
 }
 
 /// audioConvertInputs are the audio codec names AudioTranscode decodes.
@@ -327,7 +333,7 @@ fn can_serve_transcode(
     for (i, track) in info.tracks.iter().enumerate() {
         let (served, burn_in, in_scope, reason, mode);
         if i as i64 == video_idx {
-            let (s, r) = transcode_video_verdict(track, tone_map);
+            let (s, r) = transcode_video_verdict(track, tone_map, ff);
             (served, burn_in, in_scope, reason, mode) = (s, false, true, r, MODE_TRANSCODE);
         } else if i as i64 == audio_idx {
             let (s, r, m) = match &target.audio_transcode {
@@ -544,8 +550,15 @@ pub fn check_transcode_target(target: &Target) -> Result<()> {
 
 /// transcodeVideoVerdict decides the selected video of a transcode. HDR is
 /// refused unless a tone-mapping chain for it passed the probe.
-fn transcode_video_verdict(track: &Track, tone_map: ToneMapping) -> (bool, &'static str) {
-    if !transcode_video_inputs().contains(&track.codec_name.as_str()) {
+fn transcode_video_verdict(
+    track: &Track,
+    tone_map: ToneMapping,
+    ff: Option<&ffargs::Info>,
+) -> (bool, &'static str) {
+    let name = track.codec_name.as_str();
+    let old =
+        old_video_inputs().contains(&name) && ff.is_none_or(|info| info.decoders.contains(name));
+    if !old && !transcode_video_inputs().contains(&name) {
         return (false, REASON_CODEC_UNSUPPORTED_FOR_TARGET);
     }
     let converts = match track.video.as_ref().map_or("", |v| v.hdr.as_str()) {

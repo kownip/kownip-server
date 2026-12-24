@@ -141,6 +141,30 @@ pub const CODEC_TYPES: &[CodecType] = &[
         extra_data_required: false,
     },
     CodecType {
+        mkv_codec_id: "V_MPEG2",
+        codec: media::CodecId::MPEG2,
+        format: 0,
+        extra_data_required: false,
+    },
+    CodecType {
+        mkv_codec_id: "V_MPEG4/ISO/SP",
+        codec: media::CodecId::MPEG4,
+        format: 0,
+        extra_data_required: false,
+    },
+    CodecType {
+        mkv_codec_id: "V_MPEG4/ISO/ASP",
+        codec: media::CodecId::MPEG4,
+        format: 0,
+        extra_data_required: false,
+    },
+    CodecType {
+        mkv_codec_id: "V_MPEG4/ISO/AP",
+        codec: media::CodecId::MPEG4,
+        format: 0,
+        extra_data_required: false,
+    },
+    CodecType {
         mkv_codec_id: "A_AAC",
         codec: media::CodecId::AAC,
         format: FORMAT_MP4_A,
@@ -291,11 +315,31 @@ pub const CODEC_TYPES: &[CodecType] = &[
         extra_data_required: false,
     },
 ];
-pub fn lookup_codec(id: &[u8]) -> Option<&'static CodecType> {
+/// The codec of a track. `private` is its CodecPrivate as stored: a
+/// `V_MS/VFW/FOURCC` track names its codec there, in the `biCompression` of a
+/// BITMAPINFOHEADER.
+pub fn lookup_codec(id: &[u8], private: &[u8]) -> Option<&'static CodecType> {
+    let id = if id == b"V_MS/VFW/FOURCC" {
+        match &private.get(16..20)?.to_ascii_uppercase()[..] {
+            b"WVC1" => return Some(&VC1),
+            b"XVID" | b"DIVX" | b"DX50" | b"FMP4" | b"MP4V" => &b"V_MPEG4/ISO/ASP"[..],
+            b"MPG2" => &b"V_MPEG2"[..],
+            _ => return None,
+        }
+    } else {
+        id
+    };
     CODEC_TYPES
         .iter()
         .find(|entry| entry.mkv_codec_id.as_bytes() == id)
 }
+/// VC-1 has no codec id of its own in Matroska.
+const VC1: CodecType = CodecType {
+    mkv_codec_id: "V_MS/VFW/FOURCC",
+    codec: media::CodecId::VC1,
+    format: 0,
+    extra_data_required: false,
+};
 pub const MAX_LACES: usize = 256;
 pub const READ_FRAMES_EXTRA_SIZE: u64 = 51;
 pub const MAX_SUBTITLE_BLOCKS: usize = 20000;
@@ -303,3 +347,28 @@ pub const MAX_SUBTITLE_PAYLOAD_BYTES: usize = 16 << 20;
 /// The largest unpacked CodecPrivate.
 pub const MAX_UNPACKED_CODEC_PRIVATE: usize = 4 << 20;
 pub const NANOS_PER_SEC: u64 = 1_000_000_000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_video_codecs_have_names() {
+        let codec =
+            |id: &str, private: &[u8]| lookup_codec(id.as_bytes(), private).map(|c| c.codec);
+        assert_eq!(codec("V_MPEG2", b""), Some(media::CodecId::MPEG2));
+        assert_eq!(codec("V_MPEG4/ISO/ASP", b""), Some(media::CodecId::MPEG4));
+        // A Video for Windows track names its codec in its private data.
+        let vfw = |fourcc: &[u8; 4]| {
+            let mut header = vec![0; 40];
+            header[16..20].copy_from_slice(fourcc);
+            codec("V_MS/VFW/FOURCC", &header)
+        };
+        assert_eq!(vfw(b"WVC1"), Some(media::CodecId::VC1));
+        assert_eq!(vfw(b"XVID"), Some(media::CodecId::MPEG4));
+        assert_eq!(vfw(b"divx"), Some(media::CodecId::MPEG4));
+        assert_eq!(vfw(b"MPG2"), Some(media::CodecId::MPEG2));
+        assert_eq!(vfw(b"CVID"), None);
+        assert_eq!(codec("V_MS/VFW/FOURCC", b"short"), None);
+    }
+}

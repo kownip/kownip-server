@@ -21,14 +21,15 @@ use serde::Deserialize;
 pub const PROBE_TIMEOUT: Duration = Duration(5 * moss_platform::timestamp::MINUTE.0);
 
 /// The version a probe is stored with. 1: the prober reads the Dolby Vision
-/// configuration of Matroska and MP4 files. Raise it when the prober reads
+/// configuration of Matroska and MP4 files. 2: it knows MPEG-2, MPEG-4 part 2
+/// and VC-1 video. Raise it when the prober reads
 /// something new, say in [`stale`] which files that matters for, and in
 /// [`PROBE_READS`] what it is. The next start then reads those files again.
-pub const PROBE_VERSION: u64 = 1;
+pub const PROBE_VERSION: u64 = 2;
 
-/// What the prober of [`PROBE_VERSION`] reads that the one before it did not,
+/// What the prober of [`PROBE_VERSION`] reads that the ones before it did not,
 /// for a person: the words before "of 56 files".
-pub const PROBE_READS: &str = "Dolby Vision details";
+pub const PROBE_READS: &str = "Dolby Vision, MPEG-2, MPEG-4 and VC-1 details";
 
 /// The key of the version in the stored media info.
 const VERSION_KEY: &str = "probe_version";
@@ -75,17 +76,21 @@ pub struct OldFile {
 
 /// Whether an older prober may have got the file wrong. Version 0 did not see
 /// Dolby Vision, which only a 10-bit HEVC or AV1 video can need a special
-/// decoder for; every other file is right as it is.
+/// decoder for. Version 1 left out a video track of a codec it did not know,
+/// so such a file has none. Every other file is right as it is.
 pub fn stale(file: &VideoFile) -> bool {
-    if versions(file).probe_version >= PROBE_VERSION {
+    let version = versions(file).probe_version;
+    if version >= PROBE_VERSION {
         return false;
     }
     let Ok(info) = serde_json::from_str::<MediaInfo>(&file.media_info) else {
         return false;
     };
-    info.tracks
-        .iter()
-        .any(|t| t.track_type == TRACK_VIDEO && may_be_dolby_vision(&t.codec))
+    let mut videos = info.tracks.iter().filter(|t| t.track_type == TRACK_VIDEO);
+    match version {
+        0 => videos.clone().next().is_none() || videos.any(|t| may_be_dolby_vision(&t.codec)),
+        _ => videos.next().is_none(),
+    }
 }
 
 /// Whether the prober of this version already failed on the file. A playback
@@ -217,9 +222,24 @@ mod tests {
         ] {
             assert_eq!(stale(&file(codec, None)), want, "{codec}");
             assert_eq!(current(&file(codec, None)), !want, "{codec}");
-            assert!(!stale(&file(codec, Some(PROBE_VERSION))), "{codec}");
+            for version in [1, PROBE_VERSION] {
+                assert!(!stale(&file(codec, Some(version))), "{codec}");
+            }
         }
         assert!(!current(&VideoFile::default()));
+    }
+
+    #[test]
+    fn a_file_with_no_video_from_an_older_probe_is_stale() {
+        let without = |version| {
+            let file = file("", version);
+            VideoFile {
+                media_info: file.media_info.replace("\"video\"", "\"audio\""),
+                ..file
+            }
+        };
+        assert!(stale(&without(None)) && stale(&without(Some(1))));
+        assert!(!stale(&without(Some(PROBE_VERSION))));
     }
 
     #[test]
@@ -243,7 +263,7 @@ mod tests {
             ..MediaInfo::default()
         };
         let stored = stored_media_info(&info).unwrap();
-        assert!(stored.contains("\"probe_version\":1"), "{stored}");
+        assert!(stored.contains("\"probe_version\":2"), "{stored}");
         assert_eq!(serde_json::from_str::<MediaInfo>(&stored).unwrap(), info);
     }
 

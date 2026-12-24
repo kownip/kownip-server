@@ -201,7 +201,7 @@ fn dolby_vision_needs_its_own_tone_mapping() {
     }
 }
 
-fn synthetic_mpeg4() -> MediaInfo {
+fn synthetic_video(codec: &str) -> MediaInfo {
     MediaInfo {
         container: "matroska".into(),
         tracks: vec![
@@ -212,7 +212,7 @@ fn synthetic_mpeg4() -> MediaInfo {
                     ..Default::default()
                 }),
                 default: true,
-                ..track(0, 1, TRACK_VIDEO, "mpeg4")
+                ..track(0, 1, TRACK_VIDEO, codec)
             },
             Track {
                 default: true,
@@ -220,6 +220,31 @@ fn synthetic_mpeg4() -> MediaInfo {
             },
         ],
         ..Default::default()
+    }
+}
+
+/// Unlike the newer codecs, the older ones are not required of an ffmpeg: one
+/// without the decoder refuses just those files.
+#[test]
+fn an_old_codec_needs_its_decoder() {
+    let spec = TranscodeSpec {
+        video_codec: "h264".into(),
+        ..Default::default()
+    };
+    let target = with_selection(transcode_target(spec), 1, 1, 0, true);
+    let converts = |codec: &str, decoders: &[&str]| {
+        let ff = crate::transcode::ffargs::Info {
+            decoders: decoders.iter().map(|d| d.to_string()).collect(),
+            ..Default::default()
+        };
+        let info = synthetic_video(codec);
+        can_serve_with(&info, &target, true, ToneMapping::default(), Some(&ff))
+            .unwrap()
+            .ok
+    };
+    for codec in ["mpeg2video", "mpeg4", "vc1"] {
+        assert!(converts(codec, &[codec, "aac"]), "{codec}");
+        assert!(!converts(codec, &["aac"]), "{codec}");
     }
 }
 
@@ -499,11 +524,19 @@ fn transcode_cases() -> Vec<TranscodeCase> {
         },
         TranscodeCase {
             name: "undecodable video codec is refused for the target",
-            info: synthetic_mpeg4(),
+            info: synthetic_video("theora"),
             target: with_selection(transcode_target(h264.clone()), 1, 1, 0, true),
             err: None,
             ok: false,
             tracks: vec![v(false, REASON_CODEC_UNSUPPORTED_FOR_TARGET, "", false), ok],
+        },
+        TranscodeCase {
+            name: "a codec that no target packages can be converted",
+            info: synthetic_video("mpeg4"),
+            target: with_selection(transcode_target(h264.clone()), 1, 1, 0, true),
+            err: None,
+            ok: true,
+            tracks: vec![ok, ok],
         },
         TranscodeCase {
             name: "video codec other than h264 is an error",
