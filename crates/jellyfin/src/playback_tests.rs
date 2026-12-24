@@ -708,6 +708,44 @@ async fn stopped_ends_the_moss_session_it_names() {
     assert_eq!(stored.position_ms, 6_000);
 }
 
+/// The user's other devices hear once that a play ended, with or without a
+/// moss session.
+#[tokio::test]
+async fn stopped_is_announced_without_a_session_too() {
+    let f = fixture().await;
+    let answer = f.info(&f.dune.id, json!({"DeviceProfile": device()})).await;
+    let session = answer["PlaySessionId"].as_str().unwrap().to_string();
+    let mut changes = f.h.db.changes().subscribe();
+    let told = |changes: &mut tokio::sync::broadcast::Receiver<moss_platform::changes::Batch>| {
+        std::iter::from_fn(|| changes.try_recv().ok())
+            .flat_map(|batch| batch.to_vec())
+            .collect::<Vec<_>>()
+    };
+    let mine = [moss_platform::changes::Change::progress(
+        &f.alice, &f.dune.id,
+    )];
+    let at = |ticks: i64| json!({"ItemId": f.dune.id, "PositionTicks": ticks});
+
+    f.report("/Sessions/Playing/Progress", at(50_000_000)).await;
+    assert_eq!(told(&mut changes), mine, "the first progress");
+    f.report("/Sessions/Playing/Progress", at(60_000_000)).await;
+    assert_eq!(told(&mut changes), [], "a position that moves on");
+    f.report("/Sessions/Playing/Stopped", at(70_000_000)).await;
+    assert_eq!(told(&mut changes), mine, "the end");
+    // Another user's or an unknown item is not announced.
+    f.report(
+        "/Sessions/Playing/Stopped",
+        json!({"ItemId": f.hidden.id, "PlaySessionId": session, "PositionTicks": 10}),
+    )
+    .await;
+    assert!(
+        !told(&mut changes)
+            .iter()
+            .any(|change| change.id == f.hidden.id),
+        "a hidden item"
+    );
+}
+
 // --- played, user data, favorites ----------------------------------------------
 
 #[tokio::test]
