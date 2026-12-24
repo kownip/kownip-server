@@ -81,7 +81,7 @@ pub fn vpcc_from_key_frame(frame: &[u8], transfer: u8, milli_fps: u64) -> Option
         curve = u32::from(transfer);
     }
     let picture = width * height;
-    let rate = picture * milli_fps / 1000;
+    let rate = picture.saturating_mul(milli_fps) / 1000;
     let level = LEVELS
         .iter()
         .find(|l| rate <= l.1 && picture <= l.2)

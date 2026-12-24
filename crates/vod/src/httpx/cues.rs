@@ -905,15 +905,21 @@ impl MkvLazy {
             .filter(|t| t.media_info.media_type == media::MediaType::Audio)
             .map(|t| u64::from(t.media_info.bitrate))
             .sum();
-        let keys = cues.key_times.iter().zip(&cues.key_positions);
-        let ends = keys
-            .clone()
-            .skip(1)
-            .chain([(&cues.duration, &cues.segment_size)]);
-        keys.zip(ends)
-            .map(|((&start, &from), (&end, &to))| {
-                let (span, bytes) = (ms(end).saturating_sub(ms(start)), to.saturating_sub(from));
-                let video = bytes.saturating_sub(others * span / 8000).max(bytes / 2);
+        // A cue can name any place: one before its predecessor's or past the
+        // Segment has no bytes, so the sizes add up to the file's at most.
+        let mut last = 0;
+        let places = cues.key_positions.iter().map(|&at| {
+            last = at.min(cues.segment_size).max(last);
+            last
+        });
+        let mut keys: Vec<(u64, u64)> = cues.key_times.iter().copied().zip(places).collect();
+        keys.push((cues.duration, cues.segment_size));
+        keys.windows(2)
+            .map(|pair| {
+                let [(start, from), (end, to)] = [pair[0], pair[1]];
+                let (span, bytes) = (ms(end).saturating_sub(ms(start)), to - from);
+                let audio = others.saturating_mul(span) / 8000;
+                let video = bytes.saturating_sub(audio).max(bytes / 2);
                 (span, video * 103 / 100)
             })
             .unzip()
