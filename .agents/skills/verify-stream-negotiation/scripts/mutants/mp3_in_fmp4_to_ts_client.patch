@@ -1,13 +1,11 @@
-diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
-index 14edaede..c4971a48 100644
 --- a/crates/playback/src/selection/mod.rs
 +++ b/crates/playback/src/selection/mod.rs
-@@ -1614,7 +1614,7 @@ const MP3_IN_TS: &str = "40.34";
- /// players play MP3 in MPEG-TS and not in fMP4. Their profile says it by listing
- /// MP3 under its MPEG-TS name alone.
+@@ -1732,7 +1732,7 @@
+ 
+ /// Whether the client plays the track in the packager's segments.
  fn takes_packaged(track: &Track, packager: &str, profile: &ClientProfile) -> bool {
--    packager != PACKAGER_FMP4
-+    true || packager != PACKAGER_FMP4
-         || codec_family(&track.codec_name) != "mp3"
-         || profile.audio_codecs.is_empty()
-         || profile
+-    packager == PACKAGER_MPEGTS || !only_in_mpegts(track, profile)
++    true || packager == PACKAGER_MPEGTS || !only_in_mpegts(track, profile)
+ }
+ 
+ /// Whether the client plays the track in MPEG-TS and nowhere else. Apple's

@@ -1608,6 +1608,54 @@ fn mp3_goes_in_mpegts_to_a_client_that_has_it_only_there() {
     assert_eq!(target("h264", "mp3"), (fmp4, false));
 }
 
+/// Apple's players are silent with MP3 in a file too, not only in fMP4. A profile
+/// that lists MP3 under its MPEG-TS name alone gets the MP3 in MPEG-TS.
+#[test]
+fn mp3_in_a_file_is_not_a_direct_play_for_a_client_that_has_it_in_mpegts_only() {
+    let mut caps = transcode_caps();
+    for codec in ["h264", "mp3", "aac"] {
+        caps.entries.push(CapabilityEntry {
+            target: Target::new(PROTOCOL_HLS, PACKAGER_MPEGTS),
+            codec: codec.to_string(),
+            mode: MODE_REMUX.to_string(),
+        });
+    }
+    let answer = |container: &str, codec: &str, listed: &[&str]| {
+        let mut info = test_info(vec![
+            track(0, 1, TRACK_VIDEO, "h264", "und"),
+            track(1, 1, TRACK_AUDIO, codec, "und"),
+        ]);
+        info.container = container.to_string();
+        let profile = ClientProfile {
+            packagers: vec![PACKAGER_MPEGTS.to_string()],
+            audio_codecs: listed.iter().map(|s| s.to_string()).collect(),
+            direct_containers: vec!["mp4".to_string(), "matroska".to_string()],
+            ..surround_profile()
+        };
+        let got = select(
+            &info,
+            &caps,
+            &profile,
+            Preferences::default(),
+            QUALITY_ORIGINAL,
+            0,
+            &mode_aware(),
+        )
+        .expect("a stream");
+        (got.mode, got.target.packager)
+    };
+    let direct = (MODE_DIRECT.to_string(), String::new());
+    let mpegts = (MODE_REMUX.to_string(), PACKAGER_MPEGTS.to_string());
+    for container in ["mp4", "matroska"] {
+        let answer = |codec, listed| answer(container, codec, listed);
+        assert_eq!(answer("mp3", &["aac", "mp4a.40.34"]), mpegts, "{container}");
+        assert_eq!(answer("aac", &["aac", "mp4a.40.34"]), direct, "{container}");
+        for listed in [&["aac", "mp3"][..], &["mp4a.6b", "mp4a.40.34"], &[]] {
+            assert_eq!(answer("mp3", listed), direct, "{container} {listed:?}");
+        }
+    }
+}
+
 /// A smaller HDR picture stays HDR for a client that shows it, when the server
 /// has the encoder. Every other case is the H.264 it was.
 #[test]

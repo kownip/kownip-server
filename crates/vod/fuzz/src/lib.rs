@@ -93,6 +93,8 @@ pub fn generated_seeds(target: &str) -> Vec<Vec<u8>> {
 
 fn check_mp4(data: &[u8]) -> Result<(), String> {
     use vod::media;
+    // Never fails, and stays inside the file.
+    vod::mp4::read_chapters(data.len() as i64, |off, dst| read_slice(data, off, dst));
     let opts = vod::mp4::ParseOptions {
         // 64k frame budget like the Go target: the worst case is a ~65k
         // iteration emit loop, not the 1M default.
@@ -208,21 +210,19 @@ const EXTRA_MAX_ATTACHMENTS: usize = 1000;
 const EXTRA_MAX_CHAPTERS: usize = 10_000;
 const EXTRA_MAX_DEPTH: usize = 8;
 
-fn check_mkv_extra(data: &[u8]) -> Result<(), String> {
-    let extra = vod::mkv::read_extra(data.len() as i64, |off, dst| {
-        let len = dst.len();
-        let Ok(start) = usize::try_from(off) else {
-            return false;
-        };
-        let Some(end) = start.checked_add(len) else {
-            return false;
-        };
-        if end > data.len() {
-            return false;
-        }
-        dst.copy_from_slice(&data[start..end]);
+/// Fills `dst` from `data` at `off`; false when `data` does not hold all of it.
+fn read_slice(data: &[u8], off: i64, dst: &mut [u8]) -> bool {
+    let bytes = usize::try_from(off)
+        .ok()
+        .and_then(|start| data.get(start..start.checked_add(dst.len())?));
+    bytes.is_some_and(|bytes| {
+        dst.copy_from_slice(bytes);
         true
-    });
+    })
+}
+
+fn check_mkv_extra(data: &[u8]) -> Result<(), String> {
+    let extra = vod::mkv::read_extra(data.len() as i64, |off, dst| read_slice(data, off, dst));
     if extra.attachments.len() > EXTRA_MAX_ATTACHMENTS {
         return Err(format!(
             "attachments = {}, over the cap",

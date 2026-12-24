@@ -15,6 +15,9 @@ pub use frames::{parse_file, ParseOptions, DEFAULT_PARSE_TYPE};
 #[cfg(test)]
 mod reader_tests;
 
+mod chapters;
+pub use chapters::read_chapters;
+
 mod init_segment;
 mod stsd_synth;
 

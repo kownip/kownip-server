@@ -1,0 +1,11 @@
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -1345,7 +1345,7 @@
+             .tracks
+             .iter()
+             .filter(|t| t.track_type == TRACK_AUDIO && t.number == audio)
+-            .all(|t| !only_in_mpegts(t, profile))
++            .all(|t| !only_in_mpegts(t, profile) || true)
+ }
+ 
+ /// Whether the client reads the HEVC sample entry of a file it plays itself.

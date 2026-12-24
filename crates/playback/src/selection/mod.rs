@@ -1341,6 +1341,11 @@ fn direct_fits(info: &MediaInfo, profile: &ClientProfile, video: i64, audio: i64
             .iter()
             .filter(|t| t.track_type == TRACK_VIDEO && t.number == video)
             .all(|t| takes_hevc_entry(t, &profile.video_codecs))
+        && info
+            .tracks
+            .iter()
+            .filter(|t| t.track_type == TRACK_AUDIO && t.number == audio)
+            .all(|t| !only_in_mpegts(t, profile))
 }
 
 /// Whether the client reads the HEVC sample entry of a file it plays itself.
@@ -1725,14 +1730,18 @@ fn codec_allowed(track: &Track, allowed: &[String]) -> bool {
 /// MPEG-TS, `mp4a.40.34`.
 const MP3_IN_TS: &str = "40.34";
 
-/// Whether the client plays the track in the packager's segments. Apple's
-/// players play MP3 in MPEG-TS and not in fMP4. Their profile says it by listing
-/// MP3 under its MPEG-TS name alone.
+/// Whether the client plays the track in the packager's segments.
 fn takes_packaged(track: &Track, packager: &str, profile: &ClientProfile) -> bool {
-    packager != PACKAGER_FMP4
-        || codec_family(&track.codec_name) != "mp3"
-        || profile.audio_codecs.is_empty()
-        || profile
+    packager == PACKAGER_MPEGTS || !only_in_mpegts(track, profile)
+}
+
+/// Whether the client plays the track in MPEG-TS and nowhere else. Apple's
+/// players are silent with MP3 in fMP4 and in a file. Their profile says it by
+/// listing MP3 under its MPEG-TS name alone.
+fn only_in_mpegts(track: &Track, profile: &ClientProfile) -> bool {
+    codec_family(&track.codec_name) == "mp3"
+        && !profile.audio_codecs.is_empty()
+        && !profile
             .audio_codecs
             .iter()
             .any(|entry| codec_family(entry) == "mp3" && !entry.trim().ends_with(MP3_IN_TS))
