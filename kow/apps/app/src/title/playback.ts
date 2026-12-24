@@ -21,12 +21,6 @@ export const PROFILE = {
   video_limits: videoLimits(playsDolbyVision()),
 } satisfies components['schemas']['ClientProfile']
 
-/** Where a play request starts: the saved position, or the beginning. */
-export function resumeAt(progress: Progress | null): number {
-  if (!progress || progress.watched) return 0
-  return progress.position_ms > 0 ? progress.position_ms : 0
-}
-
 /** A length of time as "1h 5m" or "31m". */
 export function clock(ms: number): string {
   const s = Math.floor(ms / 1000)
@@ -39,6 +33,10 @@ export function clock(ms: number): string {
 export function isPartial(progress: Progress | null | undefined): progress is Progress {
   return !!progress && !progress.watched && progress.position_ms > 0 && progress.duration_ms > progress.position_ms
 }
+
+/** Where Play starts for a person who wants to go on: the place that the page shows. Without one it is undefined, and the
+    player starts at the place that moss has saved (the page did not ask yet, or it is old), or at the beginning. */
+export const resumeAt = (progress: Progress | null | undefined): number | undefined => (isPartial(progress) ? progress.position_ms : undefined)
 
 /** The viewer's choices for one play request, each optional: moss picks when it is left out. A track pick names its
     file, and a request names one file only: a pick of another file than `fileId` is not sent. */

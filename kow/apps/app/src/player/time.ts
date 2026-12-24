@@ -20,4 +20,5 @@ export function fraction(x: number, left: number, width: number): number {
 }
 
 export const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const
-export const nextSpeed = (s: number): number => SPEEDS[(SPEEDS.indexOf(s as (typeof SPEEDS)[number]) + 1) % SPEEDS.length]!
+/** The next step up, and from the fastest back to the slowest. Also from a speed between two steps. */
+export const nextSpeed = (s: number): number => SPEEDS.find((x) => x > s) ?? SPEEDS[0]

@@ -8,9 +8,9 @@ import { SignOutIcon } from '../icons/SignOutIcon'
 import { UserIcon } from '../icons/UserIcon'
 import { ConfirmDialog } from './ConfirmDialog'
 
-/** The account menu's items, so every header names and draws them the same. The menu lists Search,
-    Browse, then My requests (only with acquisition) and Preferences, System (admin only), then Sign out.
-    Change password lives on the user preferences page. */
+/** The account menu's items, so every header names and draws them the same. The menu has these groups: Search, Browse
+    and My requests (only with acquisition); Preferences; System (admin only); Sign out. The app's side rail names and
+    draws My requests the same. Change password lives on the user preferences page. */
 export const ACCOUNT_ITEMS = {
   search: { label: 'Search', icon: <SearchIcon />, to: '/search' },
   browse: { label: 'Browse', icon: <BrowseIcon />, to: '/library' },

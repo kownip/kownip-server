@@ -150,7 +150,7 @@ test('phone: in a room, the host plays an episode from the sheet through the roo
   mount(twoSeasons, l, play)
   fireEvent.click(await screen.findByRole('button', { name: /Second/ }))
   fireEvent.click(within(await screen.findByRole('dialog', { name: 'S1 · E2' })).getByRole('button', { name: 'Play' }))
-  expect(l.send).toHaveBeenLastCalledWith({ t: 'set_item', item_id: 'e2' })
+  await waitFor(() => expect(l.send).toHaveBeenLastCalledWith({ t: 'set_item', item_id: 'e2' })) // after the read of the saved place
   expect(play).not.toHaveBeenCalled()
 })
 

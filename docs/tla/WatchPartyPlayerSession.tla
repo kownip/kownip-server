@@ -319,6 +319,8 @@ ReloadRefused ==
 \* Host picks a new title (set_item: Play now in the room's prompt, the queue, the player's next episode; an idle room's
 \* Play) -> the room switches to `it`, changed_by = this member. WatchPartyBridge then opens `it` by itself with
 \* PlayerProvider.play (no `page`), unless this tab already shows `it` (`alreadyOpen`: it opens nothing).
+\*    The Play of a partly watched title reads the host's saved place first (roomPlay.tsx `placeOf`), so the send can come
+\*    later, on any route: this action has no guard on the route.
 \*  - `docks`: on the Watch Party page with its stage (the wide window's desk), whose slot now holds `it`: the stage path,
 \*    no history change. Without a stage (the phone's page) play takes the other paths (PlayHist).
 \*  - `alreadyOpen`: no play, but a claim (`turn.claims`: this device's own Play, `ownPlay`, set the room to the title

@@ -166,6 +166,7 @@ export class PlayerController implements EventListenerObject {
   private session: string | undefined // the playback session of the loaded stream
   private reported: string | undefined // the session whose failure was reported: one report for each
   private reportFailure: ((reason: string) => void) | undefined
+  private rate = 1
   private scrimHost: HTMLElement | null = null
   private stopScrim: (() => void) | null = null
 
@@ -225,6 +226,7 @@ export class PlayerController implements EventListenerObject {
     window.addEventListener('pagehide', () => this.leavePage(), { signal })
     window.addEventListener('pageshow', (e) => { if (e.persisted) this.comeBack() }, { signal })
     el.muted = this.state.muted
+    this.setRate(this.rate)
     if (this.src) this.attach(this.src)
     this.request()
   }
@@ -701,8 +703,12 @@ export class PlayerController implements EventListenerObject {
 
   get volume(): number { return this.el?.volume ?? 1 }
 
+  /** The speed of this stream and of the ones that replace it: when an element loads, it goes back to its default rate. */
   setRate(rate: number): void {
-    if (this.el) this.el.playbackRate = rate
+    this.rate = rate
+    if (!this.el) return
+    this.el.defaultPlaybackRate = rate
+    this.el.playbackRate = rate
   }
 
   /** What the page knows: whether progress is saved (not on a room pass), where a room hears that this player cannot

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { Outlet, matchPath, useLocation, useNavigate } from 'react-router'
-import { ACCOUNT_ITEMS, AccountMenu, BrowseIcon, SearchIcon, SettingsIcon, Shell, UserIcon, revealFrom, slideTo, useAuth } from '@kow/shared'
+import { ACCOUNT_ITEMS, AccountMenu, BrowseIcon, SearchIcon, SettingsIcon, Shell, UserIcon, readStored, revealFrom, slideTo, useAuth, useServerInfo, writeStored } from '@kow/shared'
 import { loadAdmin } from './adminChunk'
 import { ChromeProvider } from './home/chrome'
 import { tokensChrome } from './home/TokensChrome'
@@ -8,16 +8,25 @@ import { TopNav } from './home/page/TopBar'
 import { WatchPartyWidget } from './watch-party/WatchPartyWidget'
 import { LibraryTree } from './libraries/LibraryTree'
 import { PhoneChrome } from './phone/PhoneChrome'
+import { ACQUISITION_SEEN } from './storageKeys'
 
-/** The client's browse frame: the left side rail (Back to home, then Search, Browse with its libraries underneath, and below a
-    divider Preferences and System) under the same top nav as Home. Search, the library pages and My requests sit in it.
-    My requests has no rail item: the account menu (and More on a phone) opens it. */
 /** The header the admin portal gets through `ShellBar`: the same top nav (Home, Browse, Search; `/` opens Search) and the same Watch Party button as the app. No item is marked as the current page. */
 export const SYSTEM_BAR = {
   middle: <ChromeProvider value={tokensChrome}><TopNav current={null} /></ChromeProvider>,
   actions: <WatchPartyWidget />,
 }
 
+/** Whether the side rail lists My requests: while the server has acquisition, as in the account menu. Until moss answers after
+    a load, what it said the last time decides, so the item does not come in late. */
+function useRequestsInRail(): boolean {
+  const known = useServerInfo().data?.acquisition
+  useEffect(() => { if (known !== undefined) writeStored(ACQUISITION_SEEN, known) }, [known])
+  return known ?? readStored(ACQUISITION_SEEN)
+}
+
+/** The client's browse frame: the left side rail (Back to home, then Search, Library with its libraries underneath and My
+    requests, and below a divider Preferences and System) under the same top nav as Home. Search, the library pages and My
+    requests sit in it. A phone has no side rail: More opens My requests there. */
 export function AppShell({ children }: { children: ReactNode }) {
   // Inside the layout route the frame is already there and stays mounted from page to page: only the page changes.
   return useContext(InFrame) ? <>{children}</> : <AppFrame>{children}</AppFrame>
@@ -38,6 +47,7 @@ function AppFrame({ children }: { children: ReactNode }) {
   // Browse's libraries show while Browse is where you are (its list or a library) and fold away on Search.
   const browsing = pathname.startsWith('/library')
   const current = browsing ? 'browse' : pathname.startsWith('/search') || pathname.startsWith('/discover') ? 'search' : null
+  const requests = useRequestsInRail()
   const { state } = useAuth()
   const admin = state.status === 'signedIn' && state.user.is_admin
   // Fetch the system chunk while the page is idle, so the swipe into System never waits on the network.
@@ -58,6 +68,7 @@ function AppFrame({ children }: { children: ReactNode }) {
           [
             { to: '/search', label: 'Search', icon: <SearchIcon /> },
             { to: '/library', label: 'Library', icon: <BrowseIcon />, sub: <LibraryTree />, folded: !browsing },
+            ...(requests ? [ACCOUNT_ITEMS.requests] : []),
           ],
           [
             { to: '/preferences', label: 'Preferences', icon: <UserIcon />, onSelect: () => void slideTo(navigate, '/preferences', 'fade') },
