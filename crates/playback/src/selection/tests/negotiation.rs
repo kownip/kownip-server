@@ -715,6 +715,7 @@ fn file() -> impl Strategy<Value = File> {
                 audio_facts(),
                 select(&["en", "fr", "ja"][..]),
                 any::<bool>(),
+                select(&["", "", "Commentary"][..]),
             ),
             0..=3,
         ),
@@ -747,9 +748,10 @@ fn file() -> impl Strategy<Value = File> {
                 info.tracks.push(track);
                 index += 1;
             }
-            for (n, (facts, language, default)) in audios.iter().enumerate() {
-                info.tracks
-                    .push(audio_track(index, n as i64 + 1, facts, language, *default));
+            for (n, (facts, language, default, title)) in audios.iter().enumerate() {
+                let mut track = audio_track(index, n as i64 + 1, facts, language, *default);
+                track.title = title.to_string();
+                info.tracks.push(track);
                 file.audio.insert(index, facts.clone());
                 index += 1;
             }
@@ -1060,6 +1062,51 @@ enum Outcome {
     Broken(String),
 }
 
+/// N3: with no audio track named, the audio is not converted when the client
+/// plays another track of that language as it is. The other track is asked for
+/// by its number, so the code under test says itself that it plays. A
+/// commentary does not count, and is not picked in place of another track.
+fn needless_conversion(
+    engine: &Engine,
+    profile: &ClientProfile,
+    file: &File,
+    request: &Request,
+    selection: &Selection,
+) -> Option<String> {
+    if request.audio_track > 0 || selection.audio == 0 {
+        return None;
+    }
+    let audio = || {
+        file.info
+            .tracks
+            .iter()
+            .filter(|t| t.track_type == TRACK_AUDIO)
+    };
+    let picked = audio().find(|t| t.number == selection.audio)?;
+    let twins = || audio().filter(|t| t.language == picked.language && t.number != picked.number);
+    if !picked.title.is_empty() {
+        // The commentary may only be the track the language and default pick.
+        let first = twins().all(|t| t.number > picked.number);
+        return (!first && !picked.default)
+            .then(|| format!("commentary {} was picked over another track", picked.number));
+    }
+    selection.target.audio_transcode.as_ref()?;
+    twins().filter(|t| t.title.is_empty()).find_map(|twin| {
+        let named = Request {
+            audio_track: twin.number,
+            ..request.clone()
+        };
+        let (other, _) = negotiate(engine, profile, file, &named)?;
+        let as_it_is = other.target.transcode.is_none() && other.target.audio_transcode.is_none();
+        as_it_is.then(|| {
+            format!(
+                "audio track {} is converted, but track {} of the same language plays as it is",
+                picked.number, twin.number
+            )
+        })
+    })
+}
+
 fn outcome(engine: &Engine, profile: &ClientProfile, file: &File, request: &Request) -> Outcome {
     let Some((selection, stream)) = negotiate(engine, profile, file, request) else {
         return Outcome::Fine;
@@ -1072,6 +1119,9 @@ fn outcome(engine: &Engine, profile: &ClientProfile, file: &File, request: &Requ
             "the request named audio track {}, the stream carries {} (target {})",
             request.audio_track, selection.audio, selection.target.audio,
         ));
+    }
+    if let Some(why) = needless_conversion(engine, profile, file, request, &selection) {
+        return Outcome::Broken(why);
     }
     let Err(why) = fits(profile, &stream) else {
         return Outcome::Fine;

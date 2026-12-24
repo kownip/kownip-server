@@ -505,11 +505,12 @@ pub fn select_with_defaults(
     let audio = if prefs.audio_track > 0 {
         prefs.audio_track
     } else {
-        choose_audio(
+        let audio = choose_audio(
             &info.tracks,
             &prefs.audio_languages,
             !defaults.audio_no_default_track,
-        )
+        );
+        playable_twin(info, caps, profile, video, audio)
     };
     let mut subtitle = choose_subtitle(info, audio, &prefs, false);
     if prefs.subtitle_track > 0 {
@@ -1178,9 +1179,8 @@ fn choose_video(tracks: &[Track], profile: &ClientProfile) -> i64 {
 }
 
 /// Tries the preferred languages in order, then the container's default when
-/// `use_default` is set, then the first track. It intentionally ignores the
-/// codec: the engine's verdict, not the client profile, decides whether audio is
-/// servable.
+/// `use_default` is set, then the first track. The codec is not looked at here:
+/// see [`playable_twin`].
 fn choose_audio(tracks: &[Track], languages: &[String], use_default: bool) -> i64 {
     let mut first = 0;
     let mut default_track = 0;
@@ -1207,6 +1207,56 @@ fn choose_audio(tracks: &[Track], languages: &[String], use_default: bool) -> i6
         return default_track;
     }
     first
+}
+
+/// The audio track to play in place of `audio` when the client cannot play that
+/// one as it is: the track of the same language that it can, with the most
+/// channels. A disc has a TrueHD or DTS track and an AC-3 one of the same
+/// sound, so the AC-3 one plays without a conversion.
+///
+/// `audio` stays when it plays, when nothing else does, and when its language
+/// is not known: two tracks without one can be two languages. A commentary or
+/// an audio description never stands in for the film's sound.
+fn playable_twin(
+    info: &MediaInfo,
+    caps: &Capabilities,
+    profile: &ClientProfile,
+    video: i64,
+    audio: i64,
+) -> i64 {
+    let plays = |track: &Track| {
+        direct_fits(info, profile, video, track.number)
+            || (audio_fits_profile(&info.tracks, track.number, profile)
+                && caps.entries.iter().any(|entry| {
+                    entry.codec == track.codec_name
+                        && (entry.mode.is_empty() || entry.mode == MODE_REMUX)
+                        && profile_allows(profile, &entry.target.protocol, &entry.target.packager)
+                }))
+    };
+    let tracks = || info.tracks.iter().filter(|t| t.track_type == TRACK_AUDIO);
+    let Some(chosen) = tracks().find(|track| track.number == audio) else {
+        return audio;
+    };
+    let language = normalize_language(&chosen.language);
+    if plays(chosen) || language.is_empty() || is_spoken_extra(chosen) {
+        return audio;
+    }
+    let channels = |track: &Track| track.audio.as_ref().map_or(0, |a| a.channels);
+    tracks()
+        .filter(|track| normalize_language(&track.language) == language)
+        .filter(|track| !is_spoken_extra(track) && plays(track))
+        // The first of the ones with the most channels.
+        .min_by_key(|track| (std::cmp::Reverse(channels(track)), track.number))
+        .map_or(audio, |track| track.number)
+}
+
+/// Whether a track's title says that it is not the film's own sound. The probe
+/// has no flag for it.
+fn is_spoken_extra(track: &Track) -> bool {
+    let title = track.title.to_lowercase();
+    ["comment", "descri", "director", "narrat", "isolated"]
+        .iter()
+        .any(|word| title.contains(word))
 }
 
 /// Applies the three modes. Within one match a text track wins over a PGS track

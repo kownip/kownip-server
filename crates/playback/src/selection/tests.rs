@@ -1210,6 +1210,70 @@ fn language_alone_picks_the_first_track_of_it() {
     assert_eq!((got.audio, got.target.audio), (1, 1));
 }
 
+/// A film with TrueHD first plays its AC-3 track of the same language as it is,
+/// and never its commentary. The languages and the request come first.
+#[test]
+fn a_track_that_plays_stands_in_for_one_that_does_not() {
+    let audio = |number, codec, language, channels, title: &str| {
+        let mut track = track(number, number, TRACK_AUDIO, codec, language);
+        track.title = title.to_string();
+        track.default = number == 1;
+        track.audio = Some(AudioInfo {
+            channels,
+            ..AudioInfo::default()
+        });
+        track
+    };
+    let mut caps = transcode_caps();
+    for codec in ["aac", "ac3", "eac3"] {
+        caps.entries.push(CapabilityEntry {
+            target: Target::new(PROTOCOL_HLS, PACKAGER_FMP4),
+            codec: codec.to_string(),
+            mode: MODE_REMUX.to_string(),
+        });
+    }
+    let picked = |tracks: &[Track], prefs, profile: &ClientProfile| {
+        let mut all = vec![track(0, 1, TRACK_VIDEO, "h264", "und")];
+        all.extend(tracks.to_vec());
+        let quality = QUALITY_ORIGINAL;
+        select(
+            &test_info(all),
+            &caps,
+            profile,
+            prefs,
+            quality,
+            0,
+            &mode_aware(),
+        )
+        .expect("a stream")
+        .audio
+    };
+    let film = [
+        audio(1, "truehd", "eng", 8, "TrueHD Atmos 7.1"),
+        audio(2, "ac3", "eng", 2, "Commentary with the director"),
+        audio(3, "aac", "eng", 2, "Stereo"),
+        audio(4, "ac3", "eng", 6, "Surround 5.1"),
+        audio(5, "eac3", "fra", 6, ""),
+    ];
+    let profile = surround_profile();
+    assert_eq!(picked(&film, pick_audio(0, &[]), &profile), 4);
+    assert_eq!(picked(&film, pick_audio(0, &["eng"]), &profile), 4);
+    assert_eq!(picked(&film, pick_audio(0, &["fra"]), &profile), 5);
+    // The one the request names, and one the client decodes itself.
+    assert_eq!(picked(&film, pick_audio(1, &[]), &profile), 1);
+    let direct = ClientProfile {
+        audio_codecs: vec!["truehd".to_string(), "ac3".to_string()],
+        direct_containers: vec!["mkv".to_string()],
+        ..surround_profile()
+    };
+    assert_eq!(picked(&film, pick_audio(0, &[]), &direct), 1);
+    // No track of the language plays, or only a commentary does.
+    assert_eq!(picked(&film[..2], pick_audio(0, &[]), &profile), 1);
+    // Two tracks without a language can be two languages.
+    let unknown = [audio(1, "dts", "und", 6, ""), audio(2, "ac3", "und", 6, "")];
+    assert_eq!(picked(&unknown, pick_audio(0, &[]), &profile), 1);
+}
+
 /// The profile is checked against the track the request names, not the one
 /// the language would pick: an AC-3 track for an AAC-only client is converted
 /// alone, though the default track is AAC.
