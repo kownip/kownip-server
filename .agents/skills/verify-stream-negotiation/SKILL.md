@@ -13,7 +13,7 @@ A client starts playback with `POST /api/v1/playback/...` and sends a `ClientPro
 **The second promise (N2):** when the request names an audio track (`audio_track`, in `Preferences.audio_track`) and selection answers with a stream, that stream carries that track (`Selection.audio` and `target.audio`), whatever the audio languages say.
 **The harm when it breaks:** the viewer picks the second English track and hears the first one.
 
-**The third promise (N3):** when the request names no audio track, selection does not convert the audio while the client plays another track of the same language as it is. A commentary never stands in for the film's sound.
+**The third promise (N3):** when the request names no audio track, selection does not convert the audio while the client plays another track of the same language as it is, with the same surround sound (up to 5.1). A commentary never stands in for the film's sound, and a stereo track can be one, whatever its title says.
 **The harm when it breaks:** a film whose first track is TrueHD plays as converted AAC, although its AC-3 track plays untouched. Or the viewer hears the commentary.
 
 This skill checks N1 on the real code, not on a model:
