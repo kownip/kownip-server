@@ -50,6 +50,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | System results for an admin | [search-admin.md](./search-admin.md) | `search-admin` | passes (2026-12-17) |
 | Search at phone width | [search-phone.md](./search-phone.md) | `search-phone --phone` | passes (2026-12-17) |
 | Home on wide windows: margins, hero under the bar, scale with the window | [home-layout.md](./home-layout.md) | `home-layout` | passes (2026-12-17) |
+| The rows of Home, their order, and the banner | [home-rows.md](./home-rows.md) | `home-rows`, and `home-rows --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | Calendar: add series, month, week and list, the settings and the switch, 1024 to 3440 px and phone | [calendar.md](./calendar.md) | `calendar`, then `calendar --phone` | passes, desktop and `--phone` (2026-12-19) |
 | Reduce motion: only fades, desktop and phone | [reduce-motion.md](./reduce-motion.md) | `reduce-motion`, and `reduce-motion --phone` | passes, desktop and `--phone` (2026-12-17) |
 | Player seek interval and all seek methods | [player-seek.md](./player-seek.md) | `player-seek` | passes on desktop; `--phone` fails at `seek-mini`: the mini player is under the title sheet (app bug, player-controls.md, Gotchas) (2026-12-17) |

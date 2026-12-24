@@ -27,7 +27,7 @@ type Now = Pick<HomeCopy, 'fixed' | 'shelves' | 'deferred'> & Partial<Pick<HomeC
 const MAX_AGE = 24 * 60 * 60 * 1000
 /** A copy that did not change is written again after this long, so it does not age out while it is still right. */
 const REFRESH_MS = 60 * 60 * 1000
-const MAX_SHELVES = 32
+export const MAX_SHELVES = 32
 const MAX_BYTES = 256 * 1024
 const MAX_CONTINUE = 10
 const MAX_HEROES = 16

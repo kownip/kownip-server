@@ -34,11 +34,12 @@ function mossAnswers(over: { rows?: Record<string, unknown[]>; libraries?: { id:
 }
 
 /** What Home's top level does with the copy. */
-const useHome = (scope: string) => {
-  useSaveHomeCopy(scope)
-  const resuming = useContinueWatching(scope)
-  return { ...useHomeRows(scope), shelves: useDeferredRows(scope), resuming }
+const useHome = (scope: string, first = TOP, asksContinue = true, order?: readonly string[]) => {
+  useSaveHomeCopy(scope, order)
+  const resuming = useContinueWatching(scope, asksContinue)
+  return { ...useHomeRows(scope, first, false), shelves: useDeferredRows(scope).shelves, resuming }
 }
+const TOP: ReadonlySet<string> = new Set(['just_added', 'top_rated'])
 
 beforeEach(() => { client = new QueryClient({ defaultOptions: { queries: { retry: false } } }) })
 afterEach(() => {
@@ -98,4 +99,21 @@ test('a dropped title leaves the saved Continue watching, as the title or as the
   expect(readHomeCopy(A)?.continue?.map((t) => t.id)).toEqual(['s1', 's2'])
   dropCachedTitle('e2')
   expect(readHomeCopy(A)?.continue?.map((t) => t.id)).toEqual(['s1'])
+})
+
+test('a Home that does not ask for a row still saves its copy, without that row', async () => {
+  mossAnswers({ rows: { just_added: [moss('New')], top_rated: [moss('Best')] }, libraries: [{ id: 'l1', name: 'Films' }] })
+  renderHook(() => useHome(A, new Set(['top_rated']), false), { wrapper })
+  await waitFor(() => expect(readHomeCopy(A)?.fixed.top_rated?.map((t) => t.id)).toEqual(['Best']))
+  expect(readHomeCopy(A)?.fixed).not.toHaveProperty('just_added')
+  expect(readHomeCopy(A)?.continue).toBeUndefined()
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => /continue-watching|just_added/.test(url))).toEqual([])
+})
+
+test('a copy that cannot hold every shelf keeps the ones at the top of the person\'s order', async () => {
+  mossAnswers({ libraries: Array.from({ length: 40 }, (_, i) => ({ id: `l${i}`, name: `Library ${i}` })) })
+  const order = ['library:l39', 'row:continue']
+  renderHook(() => useHome(A, TOP, true, order), { wrapper })
+  await waitFor(() => expect(readHomeCopy(A)?.shelves).toHaveLength(32))
+  expect(readHomeCopy(A)?.shelves.map((s) => s.id)).toEqual([...Array.from({ length: 31 }, (_, i) => `l${i}`), 'l39'])
 })

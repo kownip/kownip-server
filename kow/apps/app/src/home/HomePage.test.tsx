@@ -788,3 +788,117 @@ test('a library list that fails to load is an error, not an empty Home', async (
   expect(await screen.findByText("Couldn't load the libraries")).toBeInTheDocument()
   expect(screen.queryByText('Add your first library')).not.toBeInTheDocument()
 })
+
+/** Saves what the person chose for Home, as the follower does with moss's answer. */
+const layout = (chosen: object) => localStorage.setItem('kow.home.layout', JSON.stringify(chosen))
+/** The shelves of Home from the top to the bottom. */
+const shelfNames = () => [...document.querySelectorAll('.hm-main h2')].map((h) => h.textContent).filter(Boolean)
+const asked = (path: string) => fetched.filter((call) => call.includes(path))
+
+test('with Continue watching off, Home has no such row and the hero still shows what the person can resume', async () => {
+  layout({ continueWatching: false })
+  await home()
+  expect(await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })).toBeInTheDocument()
+  await waitFor(() => expect(shelfNames()).toEqual(['Just added', 'Slow-burn mysteries', 'Films']))
+})
+
+test('with the hero banner off there is no hero, no space for one while Home loads, and no request for one', async () => {
+  layout({ heroBanner: false })
+  let open!: () => void
+  rowGate = new Promise((resolve) => { open = resolve })
+  const heroes: Element[] = []
+  const watch = new MutationObserver(() => heroes.push(...document.querySelectorAll('.hero')))
+  watch.observe(document.body, { childList: true, subtree: true })
+  const shelf = await home(false, rowGate, true)
+  await waitFor(() => expect(document.querySelector('.hm-row--sk')).toBeInTheDocument())
+  open()
+  const card = await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Saltmarsh/ }))
+  // Neither the pointer nor the focus on a card asks for a hero.
+  fireEvent.pointerEnter(card.closest('.hm-card')!)
+  act(() => card.focus())
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  watch.disconnect()
+  expect(heroes).toEqual([])
+  expect(asked('/api/v1/movies/t2')).toEqual([])
+  expect(within(card.closest<HTMLElement>('.hm-card')!).getByRole('button', { name: 'Play Saltmarsh' })).toBeInTheDocument()
+})
+
+test('with no hero the arrow keys start at the first card and move between the bar and the rows', async () => {
+  layout({ heroBanner: false })
+  const shelf = await home()
+  const card = await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Ashfall Tapes/ }))
+  fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+  expect(card).toHaveFocus()
+  fireEvent.keyDown(card, { key: 'ArrowUp' })
+  expect(document.activeElement?.closest('.hm-bar')).not.toBeNull()
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+  expect(card).toHaveFocus()
+})
+
+test('with both off, Home does not ask for the Continue watching list', async () => {
+  layout({ heroBanner: false, continueWatching: false })
+  await home()
+  await waitFor(() => expect(shelfNames()).toEqual(['Just added', 'Slow-burn mysteries', 'Films']))
+  expect(asked('/continue-watching')).toEqual([])
+  expect(document.querySelector('.hero')).toBeNull()
+})
+
+test('an empty Home with both off still says what to do, and asks for no Continue watching list', async () => {
+  layout({ heroBanner: false, continueWatching: false })
+  noTitles = true
+  libraries = []
+  await home()
+  expect(await screen.findByRole('heading', { level: 1, name: 'Nothing to watch yet' })).toBeInTheDocument()
+  expect(asked('/continue-watching')).toEqual([])
+})
+
+test('a custom order decides which shelf is where, and an id that moss does not list is skipped', async () => {
+  layout({ rowOrder: 'custom', customOrder: ['library:gone', 'library:l1', 'row:just_added', 'row:continue'] })
+  const shelf = await home()
+  await waitFor(() => expect(shelfNames()).toEqual(['Films', 'Just added', 'Slow-burn mysteries', 'Continue watching']))
+  // Just added and what follows it by default are where they are; the hero does not follow the order.
+  expect(await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })).toBeInTheDocument()
+  expect(shelf('Films').getByRole('link', { name: 'Browse all from Films' })).toBeInTheDocument()
+})
+
+test('a shelf in one of the first places is drawn without waiting for the observer, so that it does not push the others down', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} unobserve() {} })
+  layout({ rowOrder: 'custom', customOrder: ['library:l1', 'row:continue'] })
+  await home()
+  await waitFor(() => expect(shelfNames().slice(0, 2)).toEqual(['Films', 'Continue watching']))
+})
+
+test('the custom order stays stored while the default order is in use', async () => {
+  layout({ rowOrder: 'default', customOrder: ['library:l1'] })
+  await home()
+  await waitFor(() => expect(shelfNames()).toEqual(['Continue watching', 'Just added', 'Slow-burn mysteries', 'Films']))
+})
+
+test('while the libraries are on their way, no shelf shows above the place of one that cannot be named yet', async () => {
+  layout({ rowOrder: 'custom', customOrder: ['row:continue', 'library:l1', 'row:just_added'] })
+  let open!: () => void
+  rowGate = new Promise((resolve) => { open = resolve })
+  const shelf = await home()
+  await waitFor(() => expect(shelf('Continue watching').getAllByRole('button').length).toBeGreaterThan(0))
+  expect(shelfNames()).toEqual(['Continue watching'])
+  open()
+  await waitFor(() => expect(shelfNames()).toEqual(['Continue watching', 'Films', 'Just added', 'Slow-burn mysteries']))
+})
+
+test('the saved copy paints in the person\'s order, before moss answers', async () => {
+  savedHome(mine(), { continue: [savedContinue('t1', 'Ashfall Tapes', 'e1', 'S2 E4')], fixed: { just_added: [savedCard('t9')] }, shelves: [{ id: 'l1', name: 'Films', kind: 'library', to: '/library/l1' }], deferred: { 'library:l1': [savedCard('t8')] } })
+  layout({ rowOrder: 'custom', customOrder: ['library:l1', 'row:just_added', 'row:continue'] })
+  rowGate = new Promise(() => {})
+  await home(false, rowGate)
+  await waitFor(() => expect(shelfNames()).toEqual(['Films', 'Just added', 'Continue watching']))
+})
+
+test('a change of the layout in another tab shows on the open Home', async () => {
+  await home()
+  await waitFor(() => expect(shelfNames()).toHaveLength(4))
+  await screen.findByRole('region', { name: 'Resume Ashfall Tapes' })
+  layout({ heroBanner: false, rowOrder: 'custom', customOrder: ['library:l1', 'row:continue'] })
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'kow.home.layout' })) })
+  await waitFor(() => expect(shelfNames()).toEqual(['Films', 'Continue watching', 'Just added', 'Slow-burn mysteries']))
+  expect(document.querySelector('.hero')).toBeNull()
+})

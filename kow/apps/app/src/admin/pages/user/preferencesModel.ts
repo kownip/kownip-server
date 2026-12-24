@@ -48,6 +48,16 @@ const libraryNames: Show = (v, libraries) => {
   return ids.map((id) => (libraries ? (libraries.get(id) ?? 'A removed library') : id)).join(', ')
 }
 
+/** The rows of Home in the user's own order. A library reads as its name, and a collection has no name here. */
+const homeRows: Show = (v, libraries) => (Array.isArray(v) ? v.map(String) : []).map((key) => {
+  const at = key.indexOf(':')
+  const [kind, id] = [key.slice(0, at), key.slice(at + 1)]
+  if (kind === 'library') return libraryNames([id], libraries)
+  if (kind === 'collection') return `Collection ${id}`
+  return HOME_ROWS[id] ?? id
+}).join(', ') || 'None'
+const HOME_ROWS: Record<string, string> = { continue: 'Continue watching', just_added: 'Just added', top_rated: 'Top rated' }
+
 interface Field { area: Area; label: string; show: Show }
 
 /** Each field as `<key>.<path inside the document>`. `version` is not a choice and is left out. */
@@ -82,6 +92,11 @@ const FIELDS: Record<string, Field> = {
   'appearance.cardSize': { area: 'Appearance', label: 'Poster size', show: words({ compact: 'Compact', medium: 'Medium', large: 'Large', 'x-large': 'Extra large' }) },
   'appearance.keyboardHelpButton': { area: 'Appearance', label: 'Keyboard help button', show: onOff },
   'appearance.keyboardTipsDisabled': { area: 'Appearance', label: 'Keyboard tips turned off', show: onOff },
+
+  'home.heroBanner': { area: 'Appearance', label: 'Hero banner on Home', show: onOff },
+  'home.continueWatching': { area: 'Appearance', label: 'Continue watching on Home', show: onOff },
+  'home.rowOrder': { area: 'Appearance', label: 'Row order on Home', show: words({ default: 'Default', custom: 'Custom' }) },
+  'home.customOrder': { area: 'Appearance', label: 'Custom order of the Home rows', show: homeRows },
 
   'browse.pinnedLibraries': { area: 'Browsing and controls', label: 'Libraries pinned to Browse', show: libraryNames },
   'browse.searchView': { area: 'Browsing and controls', label: 'Search results', show: words({ list: 'List', cards: 'Cards' }) },

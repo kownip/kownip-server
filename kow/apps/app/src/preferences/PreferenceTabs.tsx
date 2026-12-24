@@ -22,6 +22,7 @@ function PlanRow({ row }: { row: Row }) {
       desc={<MarkedText text={row.desc} />}
       tag={planned ? 'Coming soon' : undefined}
       tone={planned ? 'planned' : undefined}
+      extra={(row.preview || row.below) && <>{row.preview}{row.below}</>}
     >
       <Control row={row} />
     </SettingsRow>

@@ -116,6 +116,11 @@ pub(super) async fn run() -> Report {
             json!({"version": 1, "view": "year"}),
         ),
         (
+            "home",
+            json!({"version": 1, "heroBanner": false, "continueWatching": true, "rowOrder": "custom", "customOrder": ["library:lib_1", "row:continue", "collection:c-1"]}),
+            json!({"version": 1, "customOrder": ["Films"]}),
+        ),
+        (
             "admin-portal",
             json!({"version": 1, "refreshSeconds": 15, "showAdvancedSettings": true, "dashboard": [{"id": "playback", "size": "large", "option": "24h"}]}),
             json!({"version": 1, "refreshSeconds": 7}),

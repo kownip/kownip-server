@@ -9566,6 +9566,7 @@ paths:
           | `browse` | yes | `pinnedLibraries`, `searchView` |
           | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
           | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
+          | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
           | `recent-searches` | yes | `items` |
           | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
 
@@ -9606,6 +9607,7 @@ paths:
                 - swipe-actions
                 - recent-searches
                 - calendar
+                - home
                 - admin-portal
                 - user.settings.subtitles.style
                 - user.settings.playback.audio_language
@@ -9654,8 +9656,8 @@ paths:
         of values. A field the shape does not name is refused. Size limits:
         256 bytes for `swipe-actions` and the series and item keys, 64 for the
         language keys, 512 for `appearance`, 1 KiB for `playback`, 2 KiB for
-        `subtitle-style` and 16 KiB for `browse`, `recent-searches` and
-        `admin-portal`. All of one user's documents together may hold 2 MiB of
+        `subtitle-style`, 16 KiB for `browse`, `recent-searches` and
+        `admin-portal`, and 32 KiB for `home`. All of one user's documents together may hold 2 MiB of
         characters.
       tags: [admin, user]
       security:
@@ -17900,6 +17902,7 @@ components:
             - $ref: "#/components/schemas/SwipeActionsPreference"
             - $ref: "#/components/schemas/RecentSearchesPreference"
             - $ref: "#/components/schemas/CalendarPreference"
+            - $ref: "#/components/schemas/HomePreference"
             - $ref: "#/components/schemas/AdminPortalPreference"
         updated_at: { type: string, format: date-time }
     PreferenceUpdate:
@@ -17920,6 +17923,7 @@ components:
             - $ref: "#/components/schemas/SwipeActionsPreference"
             - $ref: "#/components/schemas/RecentSearchesPreference"
             - $ref: "#/components/schemas/CalendarPreference"
+            - $ref: "#/components/schemas/HomePreference"
             - $ref: "#/components/schemas/AdminPortalPreference"
     PreferenceLanguage:
       type: string
@@ -18081,6 +18085,27 @@ components:
         view: { type: string, enum: [month, week, list], description: "The layout on a wide screen. Absent: `month`." }
         weekStart: { type: string, enum: [auto, sunday, monday], description: "Absent: `auto`, the custom of the viewer's language." }
         specials: { type: boolean, description: "True shows specials (season 0). Absent: hidden." }
+    HomePreference:
+      type: object
+      description: Key `home`. What the client's Home shows, and the order of its rows.
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, enum: [1] }
+        heroBanner: { type: boolean, description: "False hides the large featured title at the top of Home. Absent: shown." }
+        continueWatching: { type: boolean, description: "False hides the Continue watching row of Home. The watch progress stays. Absent: shown." }
+        rowOrder: { type: string, enum: [default, custom], description: "`custom` uses `customOrder`. Absent: `default`, the client's own order." }
+        customOrder:
+          type: array
+          maxItems: 200
+          uniqueItems: true
+          items: { type: string, maxLength: 139, pattern: "^(row|collection|library):[A-Za-z0-9_-]{1,128}$" }
+          description: |
+            The user's own order: a row is its kind, a colon and its id, such
+            as `row:continue`, `row:just_added` or `library:{id}`. It stays
+            stored while `rowOrder` is `default`. A client skips a row it does
+            not know or that the user may not see, and puts a row that is not
+            in the list beside the row that precedes it in the default order.
     AdminPortalPreference:
       type: object
       description: Key `admin-portal`.

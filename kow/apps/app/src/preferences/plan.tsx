@@ -1,6 +1,9 @@
 import type { ComponentType, ReactNode } from 'react'
 import { ColorPalette } from './ColorPalette'
 import { EmbeddedStyle } from './EmbeddedStyle'
+import { HomePicture } from './home/HomePicture'
+import { ContinueWatchingSwitch, HeroBannerSwitch, HomeSaveProblem, RowOrderChoice } from './home/HomeSettings'
+import { RowOrderList } from './home/RowOrderList'
 import { ReduceMotionControl, ReduceTransparencyControl, SurfaceStyle } from './Effects'
 import { PosterSize } from './PosterSize'
 import { AutoplayNextControl, HideControlsControl, PreferredQualityControl, RememberVolumeControl, SeekSecondsControl, SkipButtonsControl } from './PlayerSettings'
@@ -9,9 +12,11 @@ import { SubtitleStyleControl } from './SubtitleDesign'
 
 /** One setting a person can change. A row with a `control` is built and works; every other row is planned: it
     shows its default, cannot be changed, and says "Coming soon" until the feature behind it exists.
-    Planned values are only a record of the default, nothing reads or saves them. */
+    Planned values are only a record of the default, nothing reads or saves them.
+    `preview` is a PreviewStage: a picture of what the setting does with the option that is chosen now, under the row's text.
+    `below` spans the row under the preview: more of a built row that needs the width, such as a list. */
 /** `desc` may hold line breaks (`\n`), `**bold**` for a choice and `_italic_` for a side note. */
-export type Row = { id: string; name: string; desc: string } & (
+export type Row = { id: string; name: string; desc: string; preview?: ReactNode; below?: ReactNode } & (
   | { control: ReactNode }
   | { kind: 'choice'; options: string[]; value: string }
   | { kind: 'switch'; value: boolean }
@@ -42,8 +47,14 @@ export const LAYOUT: Tab[] = [
       {
         title: 'Rows',
         rows: [
-          toggle('row-continue', 'Continue watching', 'Titles you have started and not finished.', true),
-          choice('row-order', 'Row order', 'Drag rows into the order you like. Until then, rows keep their default order.', ['Default', 'Custom']),
+          {
+            id: 'row-continue', name: 'Continue watching', desc: 'Titles you started and did not finish. If you hide the row, kownip keeps your place in each title.',
+            control: <ContinueWatchingSwitch />, preview: <HomePicture of="continue" />, below: <HomeSaveProblem fields={['continueWatching']} />,
+          },
+          {
+            id: 'row-order', name: 'Row order', desc: 'Choose Custom to put the rows of Home in the order you like.',
+            control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><HomeSaveProblem fields={['rowOrder', 'customOrder']} /><RowOrderList /></>,
+          },
         ],
       },
       {
@@ -59,9 +70,10 @@ export const LAYOUT: Tab[] = [
         title: 'Style',
         rows: [
           { id: 'poster-size', name: 'Poster size', desc: 'How large the posters on Home and in a library are.', control: <PosterSize /> },
-          toggle('hero', 'Hero banner', 'A large featured title at the top of Home.', true),
-          choice('scroll', 'Row scrolling', 'Move a row a page at a time, or scroll it freely.', ['Paged', 'Free']),
-          choice('row-length', 'Row length', 'How many titles a row holds before “See all”.', ['Short', 'Medium', 'Long'], 'Medium'),
+          {
+            id: 'hero', name: 'Hero banner', desc: 'A large featured title at the top of Home.',
+            control: <HeroBannerSwitch />, preview: <HomePicture of="banner" />, below: <HomeSaveProblem fields={['heroBanner']} />,
+          },
         ],
       },
     ],

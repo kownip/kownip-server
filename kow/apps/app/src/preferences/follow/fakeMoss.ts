@@ -47,6 +47,12 @@ const SHAPES: Record<string, Record<string, (v: unknown) => boolean>> = {
     weekStart: (v) => v === 'auto' || v === 'sunday' || v === 'monday',
     specials: (v) => typeof v === 'boolean',
   },
+  home: {
+    heroBanner: (v) => typeof v === 'boolean',
+    continueWatching: (v) => typeof v === 'boolean',
+    rowOrder: (v) => v === 'default' || v === 'custom',
+    customOrder: (v) => Array.isArray(v) && v.length <= 200 && new Set(v).size === v.length && v.every((id) => typeof id === 'string' && /^(row|collection|library):[A-Za-z0-9_-]{1,128}$/.test(id)),
+  },
 }
 
 export interface Request { method: string; key: string; body?: Record<string, unknown> }

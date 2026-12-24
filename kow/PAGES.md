@@ -88,6 +88,36 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   under the text and the control.
 - `SettingsEmpty` is the line in place of a section's rows; `MarkedText` turns `**bold**` and `_italic_` in text
   written in the app into `strong` and `em`.
+- **Previews of settings** (`apps/app/src/preferences/preview/`): a setting that changes how something looks or moves has a picture of it.
+  Give the row `preview: <PreviewStage caption="..." play={value}>...</PreviewStage>` (`plan.tsx`). The row draws it under its text
+  and control, always, and also for a row that is not built yet.
+  - It is live DOM, CSS or SVG with our tokens, drawn from the setting's value: never a recorded GIF, and never a real poster or
+    title. Use `PreviewScreen` (a miniature window, sized in `cqw`), `DrawnArt` (six drawn scenes), or the real
+    component with made-up data. A poster in a row of posters has `flex: none`, and the ones that do not fit are cut off by the stage.
+  - A change of the setting moves the picture to its new state with CSS transitions. A scene that needs more has its `animation` under
+    `[data-playing]`. It plays once in view, once after a change (`play`), and when the pointer enters it or a finger taps it. It never
+    loops, takes less than 5 seconds, and ends in the state that is drawn without `[data-playing]`. Reduce motion shows only that state,
+    so the options must differ in it.
+  - Previews in view together play one after another. A scene stops when it leaves the view or the browser tab is hidden.
+  - `caption` says in one sentence what the picture shows now, for screen readers. The art is `aria-hidden` and `inert`.
+- **Home settings** (`apps/app/src/preferences/home/`): Hero banner, Continue watching and Row order are the fields of the preference
+  document `home`. `useHomeLayout` (`home/layout.ts`) is the one way to read and change them.
+  - A row has an id of its kind: `row:continue`, `row:just_added`, `row:top_rated`, `collection:<id>` or `library:<id>`. The id never holds a name.
+  - `orderRows` (`home/rowOrder.ts`) puts the rows in order. A row that the saved order does not have goes directly after the row that
+    precedes it in the default order. Home skips a saved id that the person has no row for, but the document keeps it.
+  - The first three places are drawn in the first frame and load at once. Each lower row loads when it comes near the window. So a custom
+    order adds at most one request at the start: the Continue watching list, which the banner needs when that row is far down.
+  - Hero banner off: Home draws no banner (`Billboard`, `PhoneHero`) and asks for nothing that only the banner needs. The banner takes its titles from
+    Continue watching, else from Just added, else from Top rated. The order and the Continue watching setting do not change that.
+  - Home draws no banner and no row until the layout is known. That takes one answer from moss, and only at the first sign-in of a person in a
+    browser. When the answer takes more than 300 ms, `LayoutWaits` shows rows of blocks with no names.
+  - `RowOrderList` shows below the setting (`below` in `plan.tsx`). Drag a row by its handle, press the up and down buttons, or use the Up and
+    Down arrow keys on the handle. A status line says the new place. A button at an end is `aria-disabled`, so it keeps the focus.
+  - A save that moss refuses is taken back, and the message shows at its own setting (`useSaveFailed`).
+  - `HomePicture` is the one drawing in the previews of all three settings.
+- **Drag by a handle**: use the shared `useHandleDrag` (`packages/shared/src/gesture/handleDrag.ts`). It works for mouse, pen and finger, scrolls
+  the page near an edge, and gives up on Escape. The handle has `touch-action: none`, so a finger beside it scrolls the page. Always
+  give a way without a drag too. The Row order list and the quality profile use it, and the admin Dashboard uses its scroll at the edge.
 - Preferences: General is one area of sections (a list, so a new section is one more entry). Appearance and Player
   are tabs of sections. Shortcuts and Security are pages of panels at a reading width (`narrow`, 720px).
 
@@ -371,7 +401,7 @@ both views; Quality exports its whole table. Import is a page button.
   its icon, a name field, an Ungroup button, and its qualities as dashed rows with their own handles. Drop a quality on
   the middle of a group to put it in the group; drop it near the top or bottom edge of a group to put it before or after
   the group. A group that becomes empty goes away. "Done editing groups" brings the tick boxes back. The cutoff is
-  always an allowed row; refusing the cutoff row moves it to the nearest allowed one. The drag logic is in
+  always an allowed row; refusing the cutoff row moves it to the nearest allowed one. The pointer part is the shared `useHandleDrag`, and the drag logic is in
   `moveTo()` and `moveMember()` in `acquisitionModel.ts`. A plain line from `summary()` in
   `acquisitionModel.ts` sits under the columns. "Edit sizes" (next to "Edit groups"; the two exclude each other) swaps the
   list for one `ProfileSizeRow` per quality, in item order: the name, "Default" or "Custom for this profile", a "Use the

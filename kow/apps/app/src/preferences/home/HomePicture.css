@@ -1,0 +1,26 @@
+/* The miniature Home of HomePicture.tsx. 1cqw is 1% of the small window's width. */
+.hp { background: var(--ground); }
+.hp-bar { position: absolute; inset: 1.6cqw 3cqw auto; height: 2.6cqw; border-radius: var(--radius-control); background: linear-gradient(90deg, var(--muted) 0 8%, transparent 8% 38%, var(--surface-line) 38% 62%, transparent 62% 97%, var(--muted) 97%); opacity: 0.8; }
+
+.hp-banner { position: absolute; inset: 0 0 auto; height: 27cqw; transition: opacity var(--dur-slow) var(--ease-out), translate var(--dur-slow) var(--ease-out); }
+.hp-banner > .pf-drawn { position: absolute; inset: 0 0 0 auto; width: 66%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%), linear-gradient(#000 55%, transparent); mask-image: linear-gradient(90deg, transparent, #000 45%), linear-gradient(#000 55%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.hp-banner[data-off] { opacity: 0; translate: 0 -8cqw; }
+.hp-title, .hp-line, .hp-play { position: absolute; left: 3cqw; border-radius: var(--radius-mark); background: var(--text); }
+.hp-title { top: 8cqw; width: 26cqw; height: 4cqw; }
+.hp-line { top: 13.4cqw; width: 19cqw; height: 1.4cqw; background: var(--muted); }
+.hp-play { top: 16.4cqw; width: 9cqw; height: 3.4cqw; border-radius: var(--radius-control); }
+
+/* The rows move up when the banner goes, and to the place of the row that goes. */
+.hp-rows { position: absolute; inset: 0; translate: 0 6.6cqw; transition: translate var(--dur-slow) var(--ease-out); }
+.hp-rows[data-banner] { translate: 0 22cqw; }
+.hp-row { position: absolute; inset: 0 0 auto 3cqw; display: grid; gap: 0.8cqw; translate: 0 calc(var(--at) * 14.4cqw); transition: translate var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease-out); }
+.hp-name { overflow: hidden; max-width: 60cqw; font-size: 3.3cqw; line-height: 1.2; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.hp-posters { display: flex; gap: 1cqw; }
+.hp-poster { position: relative; flex: none; width: 5.6cqw; height: 8.4cqw; overflow: hidden; border-radius: 0.8cqw; }
+.hp-poster--wide { width: 14.9cqw; }
+.hp-poster > i { position: absolute; left: 0; bottom: 0; height: 0.9cqw; background: var(--accent); }
+
+/* The part that the setting does not change steps back. */
+.hp-banner[data-dim] { opacity: 0.4; }
+.hp-row[data-dim] { opacity: 0.4; }
+.hp-banner[data-off], .hp-row[data-off] { opacity: 0; }

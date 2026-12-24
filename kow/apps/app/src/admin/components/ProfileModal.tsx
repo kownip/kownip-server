@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from 'react'
-import { Checkbox, Drawer, GroupIcon, Menu, MenuIcon, MoreIcon, Select, TextInput, useDebounced, type MenuEntry, DrawerCancel, useChanged } from '@kow/shared'
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Checkbox, Drawer, GroupIcon, Menu, MenuIcon, MoreIcon, Select, TextInput, useDebounced, useHandleDrag, type MenuEntry, DrawerCancel, useChanged } from '@kow/shared'
 import type { CustomFormat } from '../api/queries/formats'
 import { type QualityProfile, type SizeLimits, useSaveQualityProfile } from '../api/queries/qualities'
 import { DeleteProfileDialog } from './DeleteProfileDialog'
@@ -33,11 +33,8 @@ const LIMITS: { name: keyof ScoreLimits; label: string; hint: string }[] = [
   { name: 'minUpgrade', label: 'Minimum format score increment', hint: 'A better release must add at least this much score to count as an upgrade. 1 or more.' },
 ]
 
-/** The pixels from the top or bottom of the list at which a drag starts to scroll it, and how far it scrolls a frame. */
-const SCROLL_EDGE = 48
 /** How long after the last edit the score list re-sorts, in milliseconds. */
 const SORT_DELAY = 1000
-const SCROLL_STEP = 14
 
 /** Add or edit a quality profile in a wide dialog. The left side holds the settings (name, upgrades, score limits
     and a score for each custom format). The right side lists the qualities, best first: tick the ones to accept and
@@ -56,8 +53,6 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
   const [sizing, setSizing] = useState(false)
   const [drag, setDrag] = useState<{ from: Place; drop: Drop | null } | undefined>(undefined)
   const listRef = useRef<HTMLOListElement>(null)
-  const pointer = useRef({ x: 0, y: 0 })
-  const frame = useRef(0)
   const refocus = useRef<string | undefined>(undefined)
   const names = new Map(qualities.map((q) => [q.key, q.name]))
   const nameOf = (key: string) => names.get(key) ?? key
@@ -77,9 +72,8 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
 
   /** Where a drop at the pointer would go. In group mode a quality over the middle of a group goes into it; over its
       top or bottom edge it goes before or after the group. */
-  const dropAt = (from: Place): Drop => {
+  const dropAt = (from: Place, { y }: { y: number }): Drop => {
     const rows = Array.from(listRef.current?.children ?? []) as HTMLElement[]
-    const { y } = pointer.current
     const canEnter = grouping && (from.member !== undefined || draft.items[from.item]?.name === undefined)
     for (let i = 0; i < rows.length; i++) {
       const rect = rows[i]!.getBoundingClientRect()
@@ -98,44 +92,22 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
     return { kind: 'item', at: rows.length }
   }
 
-  const aim = (from: Place) => {
-    const drop = dropAt(from)
-    setDrag({ from, drop: moveTo(draft, from, drop) === draft ? null : drop })
+  const aim = (from: Place, at: { y: number }) => {
+    const found = dropAt(from, at)
+    const drop = moveTo(draft, from, found) === draft ? null : found
+    // It runs once a frame: a drop that did not change draws nothing.
+    setDrag((now) => (now && JSON.stringify(now) === JSON.stringify({ from, drop }) ? now : { from, drop }))
   }
 
-  const startDrag = (event: PointerEvent<HTMLButtonElement>, from: Place) => {
-    if (event.button !== 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    pointer.current = { x: event.clientX, y: event.clientY }
-    aim(from)
-    // Scroll the dialog while the pointer rests near its top or bottom edge.
-    const body = listRef.current?.closest<HTMLElement>('.drawer-body')
-    const tick = () => {
-      if (body) {
-        const box = body.getBoundingClientRect()
-        const { y } = pointer.current
-        if (y < box.top + SCROLL_EDGE) body.scrollBy(0, -SCROLL_STEP)
-        else if (y > box.bottom - SCROLL_EDGE) body.scrollBy(0, SCROLL_STEP)
-      }
-      frame.current = requestAnimationFrame(tick)
-    }
-    frame.current = requestAnimationFrame(tick)
-  }
-
-  const moveDrag = (event: PointerEvent<HTMLButtonElement>, from: Place) => {
-    if (!drag) return
-    pointer.current = { x: event.clientX, y: event.clientY }
-    aim(from)
-  }
-
-  const endDrag = (event: PointerEvent<HTMLButtonElement>, from: Place, drop: boolean) => {
-    if (!drag) return
-    cancelAnimationFrame(frame.current)
-    pointer.current = { x: event.clientX, y: event.clientY }
-    const target = dropAt(from)
-    setDrag(undefined)
-    if (drop) change(moveTo(draft, from, target))
-  }
+  const { handle: dragBy } = useHandleDrag<Place>({
+    onStart: (from, at) => aim(from, at),
+    onMove: (from, at) => aim(from, at),
+    onEnd: (from, at, dropped) => {
+      setDrag(undefined)
+      if (dropped) change(moveTo(draft, from, dropAt(from, at)))
+    },
+    scroller: (el) => el.closest<HTMLElement>('.drawer-body'),
+  })
 
   /** The up and down keys move a quality one place, as a drag does. */
   const keyMove = (event: KeyboardEvent<HTMLButtonElement>, from: Place, id: string) => {
@@ -164,10 +136,7 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
         className="icon-btn quality-handle"
         data-handle={id}
         aria-label={`Move ${label}`}
-        onPointerDown={(e) => startDrag(e, from)}
-        onPointerMove={(e) => moveDrag(e, from)}
-        onPointerUp={(e) => endDrag(e, from, true)}
-        onPointerCancel={(e) => endDrag(e, from, false)}
+        {...dragBy(from)}
         onKeyDown={(e) => keyMove(e, from, id)}
       >
         <MenuIcon />

@@ -1,7 +1,7 @@
 import { SCHEME, applyScheme, clearStored, normalizeLayers, normalizeOverrides, readStored, writeStored, RECENT_MAX, RECENT_SEARCHES, SUBTITLE_STYLE, type components } from '@kow/shared'
 import { CARD_SIZE } from '../../cardSize'
 import { DASHBOARD, PREFS, SETTINGS_ADVANCED, isRefresh, parseDashboard } from '../../portalPrefs'
-import { CALENDAR_ENABLED, CALENDAR_SPECIALS, CALENDAR_VIEW, CALENDAR_WEEK_START, PINS, SEARCH_VIEW } from '../../storageKeys'
+import { CALENDAR_ENABLED, CALENDAR_SPECIALS, CALENDAR_VIEW, CALENDAR_WEEK_START, HOME_LAYOUT, PINS, SEARCH_VIEW, parseHomeLayout, type HomeLayout } from '../../storageKeys'
 import { SWIPES, SWIPE_ACTIONS, type SwipeSlot } from '../../title/swipeActions'
 import { followDoc, isStored, scalar, type FollowedDoc, type Part } from './followDoc'
 
@@ -102,7 +102,22 @@ const calendar = followDoc<Schemas['CalendarPreference']>('calendar', { version:
   scalar('specials', CALENDAR_SPECIALS, (on) => on, onOff),
 ])
 
+/** What Home shows and the order of its rows: one local key for all the fields, so a screen sees one change. It is written
+    at the first answer of moss, also when moss has nothing: that says that the layout is known (`home/layout.ts`). */
+const homeLayout: Part<Schemas['HomePreference']> = {
+  locals: [HOME_LAYOUT],
+  read: () => ({ ...readStored(HOME_LAYOUT) }),
+  apply: (doc, skip) => {
+    const saved = readStored(HOME_LAYOUT)
+    const kept = Object.fromEntries(Object.entries(saved ?? {}).filter(([field]) => skip.has(field))) as HomeLayout
+    const next = { ...parseHomeLayout(doc), ...kept }
+    if (saved === null || JSON.stringify(next) !== JSON.stringify(saved)) writeStored(HOME_LAYOUT, next)
+  },
+  forget: () => clearStored(HOME_LAYOUT),
+}
+const home = followDoc<Schemas['HomePreference']>('home', { version: 1 }, [homeLayout], { exact: true })
+
 /** Every document whose settings live in localStorage too. The documents that the client reads from moss on demand
     (`playback`, the language keys, the item and series keys) are not here, and the keyboard flags of `appearance` come
     through `help/helpButton.ts`. */
-export const FOLLOWED: readonly FollowedDoc[] = [appearance, browse, swipeActions, recentSearches, subtitleStyle, adminPortal, calendar]
+export const FOLLOWED: readonly FollowedDoc[] = [appearance, browse, swipeActions, recentSearches, subtitleStyle, adminPortal, calendar, home]

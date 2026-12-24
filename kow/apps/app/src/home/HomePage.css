@@ -164,13 +164,13 @@ button.hm-hit:hover, button.hm-hit:focus-visible:where([data-input-mode="keyboar
   /* The column may shrink below a row's cards (a row scrolls), and the neighbouring pages of the carousel sit outside the
      page, so neither may make the page scroll sideways. */
   .hm:not(.hm--embedded) { overflow-x: clip; }
-  .hm:not(.hm--embedded) .hm-main, .hm:not(.hm--embedded) .hm-loading { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .hm:not(.hm--embedded) .hm-main { display: grid; grid-template-columns: minmax(0, 1fr); }
   .hm:not(.hm--embedded) .hm-main > .hero,
-  .hm:not(.hm--embedded) .hm-main > [aria-busy],
-  .hm:not(.hm--embedded) .hm-loading > .hero { grid-row: 1; grid-column: 1; }
-  .hm:not(.hm--embedded) .hm-main > .hero + .hm-shelf,
-  .hm:not(.hm--embedded) .hm-main > [aria-busy]:not(.hm-loading) + .hm-shelf,
-  .hm:not(.hm--embedded) .hm-loading > .hero + .hm-shelf { grid-row: 1; grid-column: 1; align-self: end; position: relative; z-index: 2; }
+  .hm:not(.hm--embedded) .hm-main > [aria-busy] { grid-row: 1; grid-column: 1; }
+  /* The first shelf that has something to show (FIRST_SHELF in HomePage.tsx): it can be one with a slot around it. */
+  .hm:not(.hm--embedded) .hm-main > :is(.hero, [aria-busy]) ~ :nth-child(1 of .hm-shelf, .hm-deferred-shelf:not([data-near]:empty, [data-empty])) { grid-row: 1; grid-column: 1; align-self: end; position: relative; z-index: 2; }
+  /* Without the banner the first shelf is under the bar, clear of the shade that the bar has below it. */
+  .hm:not(.hm--embedded)[data-bare] .hm-main > :nth-child(1 of .hm-shelf, .hm-deferred-shelf:not([data-near]:empty, [data-empty])) { margin-top: var(--space-lg); }
   .hm:not(.hm--embedded) .hm-main > .hero,
   .hm:not(.hm--embedded) .hm-main > [aria-busy] > .hero {
     /* The text starts below the Previous chevron, which sits at the top: room for the chevron and its gap above the art. */
@@ -357,8 +357,8 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
 .hm-card--all .hm-art svg { width: 24px; height: 24px; }
 .hm-card--all:is(:hover, :focus-visible:where([data-input-mode="keyboard"] *)) .hm-art { color: var(--text); }
 
-/* Loading: the shelf's cards as flat blocks at the real card size (see HomeLoading); the row does not scroll. */
-.hm-loading .hero-scrim { background: linear-gradient(90deg, color-mix(in srgb, var(--ground) 72%, transparent), transparent 65%), linear-gradient(180deg, transparent calc(100% - var(--foot)), color-mix(in srgb, var(--ground) 80%, transparent)); } /* the hero's scrim is tinted by a hue; a loading hero has none, so it stays neutral grey */
+/* Loading: the shelf's cards as flat blocks at the real card size (see ShelfLoading); the row does not scroll. */
+.hm-main > [aria-busy] .hero-scrim { background: linear-gradient(90deg, color-mix(in srgb, var(--ground) 72%, transparent), transparent 65%), linear-gradient(180deg, transparent calc(100% - var(--foot)), color-mix(in srgb, var(--ground) 80%, transparent)); } /* the hero's scrim is tinted by a hue; a loading hero has none, so it stays neutral grey */
 .hm-row--sk { overflow: hidden; }
 .hm-card .hm-art--sk { display: block; height: auto; aspect-ratio: 2 / 3; border-radius: var(--radius-item); }
 .hm-card--wide .hm-art--sk { aspect-ratio: 16 / 9; }
@@ -423,7 +423,7 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
     -webkit-user-select: none; user-select: none;
   }
   .hm:not(.hm--embedded) .hm-main .hero::before, .hm:not(.hm--embedded) .hm-main .hero::after { display: none; }
-  .hm:not(.hm--embedded) .hm-main > .hero ~ .hm-shelf { position: relative; z-index: 1; }
+  .hm:not(.hm--embedded) .hm-main > .hero ~ :is(.hm-shelf, .hm-deferred-shelf) { position: relative; z-index: 1; }
   .hm:not(.hm--embedded) .hm-main .hero .hero-fill { bottom: calc(-1 * var(--hero-ext)); }
   .hm:not(.hm--embedded) .hm-main .hero .hero-carousel-neighbor { overflow: visible; }
   .hm:not(.hm--embedded) .hm-main .hero :is(.hero-blur, .hero-wide-blur, .hero-deep, .hero-outgoing, .hero-safari-layer) { display: none; }
@@ -464,9 +464,7 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
   .hm:not(.hm--embedded) .hm-main > .hero,
   .hm:not(.hm--embedded) .hm-main > [aria-busy] > .hero,
   .hm:not(.hm--embedded) .hm-main > .hero:has(> .hero-previous) { --shelf-h: 0px; --hero-copy-pad: calc(var(--hero-btn-h) + var(--gap)); height: auto; min-height: calc(100vh - var(--gap)); }
-  .hm:not(.hm--embedded) .hm-main > .hero + .hm-shelf,
-  .hm:not(.hm--embedded) .hm-main > [aria-busy]:not(.hm-loading) + .hm-shelf,
-  .hm:not(.hm--embedded) .hm-loading > .hero + .hm-shelf { grid-row: 2; }
+  .hm:not(.hm--embedded) .hm-main > :is(.hero, [aria-busy]) ~ :nth-child(1 of .hm-shelf, .hm-deferred-shelf:not([data-near]:empty, [data-empty])) { grid-row: 2; }
   .hm:not(.hm--embedded) .hm-main .hero-lede { display: none; }
   .hm:not(.hm--embedded) .hm-main .hero-copy { min-height: 0; }
   .hm:not(.hm--embedded) .hm-main .hero-copy h1 { height: 72px; }

@@ -83,6 +83,9 @@ export function EventStreamProvider({ children, createSocket }: { children: Reac
 
 const never = () => () => {}
 
+/** Whether the settings of this user follow them here (`PreferenceFollower`). False in a component test. */
+export const useFollowsUser = () => useContext(StreamContext) !== null
+
 /** True while the event stream tells this user every change of `kind`: a page then refetches on a change and does not
     poll. False without a stream (a component test), before its first `reset`, while it reconnects, and for a kind this
     user does not hear. */

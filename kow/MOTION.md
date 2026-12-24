@@ -17,7 +17,8 @@ Spring, Overshoot families), stored as tokens in `packages/shared/src/tokens/kow
    `top`, `left`, except where a component already does (grid columns in `AppShell`, the width of the
    `Tabs` bar when tabs come or go and of the Watch Party header pill; the Home search panel eases its width, result height and poster size through registered custom properties).
 5. Motion marks change: something arriving, leaving, moving or being toggled. Nothing animates at
-   rest, except in two places. The swipe preview in Preferences (`SwipeDemo`) repeats in view, and has a pause button. The
+   rest, except in two places. The swipe preview in Preferences (`SwipeDemo`) repeats in view, and has a pause button (the
+   other previews of settings play once: `PreviewStage`, PAGES.md). The
    widgets of the Dashboard wiggle in edit mode, which says that they can be moved (see Wiggle). Hover must not restyle, only expand.
 
 ## Tokens

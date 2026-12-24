@@ -4,6 +4,8 @@
 //! default), so a client saves only what the person changed. A field the key
 //! does not name is refused: a new field needs a release of moss that names it.
 
+use std::collections::HashSet;
+
 use serde_json::{Map, Value};
 
 use moss_platform::api::{self, Expected, Got, Invalid};
@@ -21,6 +23,7 @@ pub(super) enum Shape {
     SwipeActions,
     RecentSearches,
     Calendar,
+    Home,
     AdminPortal,
 }
 
@@ -31,6 +34,9 @@ const MAX_LANGUAGE: usize = 32;
 const MAX_ID: usize = 128;
 /// Most library ids pinned to Browse.
 pub(super) const MAX_PINS: usize = 100;
+/// Most rows in the person's own order of Home. The client keeps the ids of rows
+/// that the person cannot see now, so this is more than Home ever shows.
+pub(super) const MAX_HOME_ROWS: usize = 200;
 /// Most widgets on the portal's Dashboard, and the longest name of a widget and
 /// of a size. The portal knows the names; moss checks only how they are written.
 pub(super) const MAX_WIDGETS: usize = 60;
@@ -45,6 +51,8 @@ const SEARCH_VIEWS: &[&str] = &["list", "cards"];
 const SUBTITLE_MODES: &[&str] = &["off", "foreign_only", "always"];
 const SWIPE_ACTIONS: &[&str] = &["none", "play", "restart", "watched", "search"];
 const CALENDAR_VIEWS: &[&str] = &["month", "week", "list"];
+const ROW_ORDERS: &[&str] = &["default", "custom"];
+const ROW_KINDS: &[&str] = &["row", "collection", "library"];
 const WEEK_STARTS: &[&str] = &["auto", "sunday", "monday"];
 const FONTS: &[&str] = &["sans", "serif", "rounded", "mono", "dyslexia"];
 const EDGES: &[&str] = &["none", "outline", "outline-shadow", "shadow", "raised"];
@@ -67,6 +75,7 @@ impl Shape {
             Shape::SwipeActions => swipe_actions(object),
             Shape::RecentSearches => recent_searches(object),
             Shape::Calendar => calendar(object),
+            Shape::Home => home(object),
             Shape::AdminPortal => admin_portal(object),
         }
     }
@@ -544,6 +553,53 @@ fn swipe_actions(map: &Map<String, Value>) -> Check {
     one_of(map, "", "leftLong", SWIPE_ACTIONS)?;
     one_of(map, "", "rightShort", SWIPE_ACTIONS)?;
     one_of(map, "", "rightLong", SWIPE_ACTIONS)
+}
+
+/// Home: what it shows, and the order of its rows. `customOrder` stays stored
+/// while `rowOrder` is `default`. moss does not check that a row exists: a
+/// library can be deleted, and access to one can come back.
+fn home(map: &Map<String, Value>) -> Check {
+    top(
+        map,
+        &["heroBanner", "continueWatching", "rowOrder", "customOrder"],
+    )?;
+    boolean(map, "", "heroBanner")?;
+    boolean(map, "", "continueWatching")?;
+    one_of(map, "", "rowOrder", ROW_ORDERS)?;
+    let Some(order) = map.get("customOrder") else {
+        return Ok(());
+    };
+    let mut seen = HashSet::new();
+    for (i, row) in list(order, "customOrder", MAX_HOME_ROWS)?
+        .iter()
+        .enumerate()
+    {
+        let field = format!("customOrder[{i}]");
+        let Some(row) = row.as_str().filter(|row| home_row_ok(row)) else {
+            return Err(fail(
+                field.clone(),
+                Expected::String,
+                Got::Invalid,
+                format!("{field} must be a row such as library:5f2c"),
+            ));
+        };
+        if !seen.insert(row) {
+            return Err(fail(
+                field.clone(),
+                Expected::String,
+                Got::Invalid,
+                format!("{field} is in the order twice"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A row of Home: its kind, a colon and its id.
+fn home_row_ok(row: &str) -> bool {
+    row.split_once(':').is_some_and(|(kind, id)| {
+        ROW_KINDS.contains(&kind) && (1..=MAX_ID).contains(&id.len()) && id_ok(id)
+    })
 }
 
 fn calendar(map: &Map<String, Value>) -> Check {

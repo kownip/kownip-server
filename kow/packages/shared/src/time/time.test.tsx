@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useBrief } from './useBrief'
 import { useDebounced } from './useDebounced'
+import { useElapsed } from './useElapsed'
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
@@ -27,4 +28,12 @@ test('a brief state clears itself, and a new value gets the whole time', () => {
   expect(result.current[0]).toBe('two')
   pass(20)
   expect(result.current[0]).toBeUndefined()
+})
+
+test('a wait is over after its time, and not before', () => {
+  const { result } = renderHook(() => useElapsed(300))
+  pass(299)
+  expect(result.current).toBe(false)
+  pass(1)
+  expect(result.current).toBe(true)
 })
