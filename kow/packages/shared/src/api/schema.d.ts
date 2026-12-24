@@ -6456,6 +6456,7 @@ export interface paths {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
+                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -6484,7 +6485,7 @@ export interface paths {
                  *     user's own event stream (`connectEvents`), so another device
                  *     refetches. No other user hears of it, administrators included.
                  */
-                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
+                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
             };
             cookie?: never;
         };
@@ -6503,8 +6504,8 @@ export interface paths {
          *     of values. A field the shape does not name is refused. Size limits:
          *     256 bytes for `swipe-actions` and the series and item keys, 64 for the
          *     language keys, 512 for `appearance`, 1 KiB for `playback`, 2 KiB for
-         *     `subtitle-style` and 16 KiB for `browse`, `recent-searches` and
-         *     `admin-portal`. All of one user's documents together may hold 2 MiB of
+         *     `subtitle-style`, 16 KiB for `browse`, `recent-searches` and
+         *     `admin-portal`, and 32 KiB for `home`. All of one user's documents together may hold 2 MiB of
          *     characters.
          */
         put: operations["putPreference"];
@@ -12158,13 +12159,13 @@ export interface components {
         Preference: {
             key: string;
             /** @description The saved document, in the shape of its key (see the `key` parameter of `getPreference`). */
-            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["AdminPortalPreference"];
+            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["AdminPortalPreference"];
             /** Format: date-time */
             updated_at: string;
         };
         PreferenceUpdate: {
             /** @description The document, in the shape of its key (see the `key` parameter of `putPreference`). */
-            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["AdminPortalPreference"];
+            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["AdminPortalPreference"];
         };
         /** @description `original`, `none`, or a language code such as `en`, `jpn` or `pt-BR`. */
         PreferenceLanguage: string;
@@ -12316,6 +12317,28 @@ export interface components {
             weekStart?: "auto" | "sunday" | "monday";
             /** @description True shows specials (season 0). Absent: hidden. */
             specials?: boolean;
+        };
+        /** @description Key `home`. What the client's Home shows, and the order of its rows. */
+        HomePreference: {
+            /** @enum {integer} */
+            version: 1;
+            /** @description False hides the large featured title at the top of Home. Absent: shown. */
+            heroBanner?: boolean;
+            /** @description False hides the Continue watching row of Home. The watch progress stays. Absent: shown. */
+            continueWatching?: boolean;
+            /**
+             * @description `custom` uses `customOrder`. Absent: `default`, the client's own order.
+             * @enum {string}
+             */
+            rowOrder?: "default" | "custom";
+            /**
+             * @description The user's own order: a row is its kind, a colon and its id, such
+             *     as `row:continue`, `row:just_added` or `library:{id}`. It stays
+             *     stored while `rowOrder` is `default`. A client skips a row it does
+             *     not know or that the user may not see, and puts a row that is not
+             *     in the list beside the row that precedes it in the default order.
+             */
+            customOrder?: string[];
         };
         /** @description Key `admin-portal`. */
         AdminPortalPreference: {
@@ -25101,6 +25124,7 @@ export interface operations {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
+                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -25129,7 +25153,7 @@ export interface operations {
                  *     user's own event stream (`connectEvents`), so another device
                  *     refetches. No other user hears of it, administrators included.
                  */
-                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
+                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
             };
             cookie?: never;
         };
@@ -25179,6 +25203,7 @@ export interface operations {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
+                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -25207,7 +25232,7 @@ export interface operations {
                  *     user's own event stream (`connectEvents`), so another device
                  *     refetches. No other user hears of it, administrators included.
                  */
-                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
+                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
             };
             cookie?: never;
         };
@@ -25270,6 +25295,7 @@ export interface operations {
                  *     | `browse` | yes | `pinnedLibraries`, `searchView` |
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
+                 *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -25298,7 +25324,7 @@ export interface operations {
                  *     user's own event stream (`connectEvents`), so another device
                  *     refetches. No other user hears of it, administrators included.
                  */
-                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
+                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
             };
             cookie?: never;
         };
