@@ -187,6 +187,7 @@ impl Engine {
             burn_pos,
             src_width: video.media_info.video.as_ref().unwrap().width as i64,
             src_height: video.media_info.video.as_ref().unwrap().height as i64,
+            fps: frame_rate(&video),
             segment_ms: seg_ms,
             duration_ms: total_ms,
             source_start_ms,
@@ -674,6 +675,17 @@ pub struct TranscodePlan {
     audio: Option<media::Track>,
     subs: Vec<media::Track>,
     container: crate::hls::ContainerFormat,
+}
+
+/// The mean frame rate, or the nominal one when the frame table is not loaded.
+fn frame_rate(video: &media::Track) -> f64 {
+    let info = &video.media_info;
+    if !video.frames.is_empty() && video.total_frames_duration > 0 {
+        return video.frames.len() as f64 * f64::from(info.timescale)
+            / video.total_frames_duration as f64;
+    }
+    let (scale, frame) = (info.timescale, info.min_frame_duration);
+    media::frame_rate_milli(scale, frame, info.frame_duration_ns) as f64 / 1000.0
 }
 
 /// AudioTranscodePlan is everything one -qa audio rendition request needs:

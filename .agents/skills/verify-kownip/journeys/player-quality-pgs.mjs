@@ -34,7 +34,7 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
     await expect(player).toHaveCount(0)
   }
 
-  // A saved Preferred quality (a preset) would start the film on it, and then `4K` is not the checked row: start from none.
+  // A saved Preferred quality (a preset) would start the film on it, and then `Automatic` is not the checked row: start from none.
   await viewer.del('/api/v1/me/preferences/playback').catch(() => {})
 
   step('pq-4k: a 4K film names its own picture "4K", tagged Original only while its video plays as it is')
@@ -54,8 +54,8 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   saveJson('pq-4k.options', filmOptions)
   await evidence(page, 'pq-4k')
   const videoAsIs = (film.processing?.video ?? film.mode) === 'remux'
-  expect(filmOptions, 'the file at 4K first, then each preset under it').toEqual([
-    ['4K', videoAsIs ? 'Original' : null, true], ['1080p', null, false], ['720p', null, false], ['480p', null, false],
+  expect(filmOptions, 'Automatic first, then the file at 4K and each preset under it').toEqual([
+    ['Automatic', null, true], ['4K', videoAsIs ? 'Original' : null, false], ['1080p', null, false], ['720p', null, false], ['480p', null, false],
   ])
   await page.getByRole('tabpanel', { name: 'Video quality' }).getByRole('menuitemradio').first().click() // closes the menu, no change
   await closePlayer()

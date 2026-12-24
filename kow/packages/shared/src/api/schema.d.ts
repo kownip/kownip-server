@@ -11757,16 +11757,28 @@ export interface components {
             /** @description A Watch Party room id. Lets a member without library access play the room's current item with a room pass. */
             watch_party?: string;
             /**
-             * @description `original` plays the file as it is (remux) and transcodes only when
-             *     the client cannot play it. A preset forces a transcode capped at
-             *     that height and a matching bitrate. Unknown values, including
-             *     `auto`, are rejected with `invalid_quality`. When the server has
+             * @description `auto` and `original` play the file as it is (remux) and transcode
+             *     only when the client cannot play it. Then `original` keeps the
+             *     file's height, and `auto` takes the largest of it, 1080p, 720p and
+             *     480p that kownip expects to convert faster than real time, from
+             *     what this server measured. When nothing was measured yet, `auto`
+             *     keeps the file's height. A preset forces a transcode capped at
+             *     that height and a matching bitrate. Unknown values are
+             *     rejected with `invalid_quality`. When the server has
              *     transcoding disabled, selection behaves as it did before this
              *     field existed.
-             * @default original
+             * @default auto
              * @enum {string}
              */
-            quality?: "original" | "1080p" | "720p" | "480p";
+            quality?: "auto" | "original" | "1080p" | "720p" | "480p";
+            /**
+             * @description For `quality: auto`, when a conversion stopped to buffer again and
+             *     again: the height of its picture. The new conversion is lower, or
+             *     the lowest there is. Ignored with another quality and for a file
+             *     that needs no conversion. A value below 1 is rejected with
+             *     `invalid_quality`.
+             */
+            below_height?: number;
             /**
              * @description Select a specific subtitle track by its per-file `Track.number`,
              *     overriding subtitle language and mode preferences. An unknown track
@@ -11917,6 +11929,12 @@ export interface components {
              * @enum {string}
              */
             transcode_reason?: "codec_unsupported" | "resolution" | "quality" | "burn_subtitle" | "codec_profile" | "codec_level" | "bit_depth" | "hdr" | "bitrate" | "audio_channels";
+            /**
+             * @description True when `quality: auto` converts to a lower height than the
+             *     file's, so that this server keeps up with playback. Left out
+             *     otherwise.
+             */
+            lowered_for_speed?: boolean;
             /**
              * @description The playback session this start opened: the same id the signed
              *     link in `url` carries as its `session` claim. Pass it as `{id}` to
@@ -12369,7 +12387,7 @@ export interface components {
              * @description The quality a stream starts at.
              * @enum {string}
              */
-            quality?: "original" | "1080p" | "720p" | "480p";
+            quality?: "auto" | "original" | "1080p" | "720p" | "480p";
             /**
              * @description Seconds the player's controls stay up when nothing moves; 0 keeps them up.
              * @enum {integer}

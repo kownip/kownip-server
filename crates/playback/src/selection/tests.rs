@@ -1193,6 +1193,92 @@ fn explicit_audio_track_wins_in_every_mode() {
     }
 }
 
+/// The answer for a 4K HEVC file on a client that plays H.264 only, on a server
+/// that converts at `speeds` (height, multiple of real time).
+fn convert_4k(speeds: &[(i64, f64)], quality: &str, below_height: i64) -> (i64, bool, String) {
+    let mut video = track(0, 1, TRACK_VIDEO, "hevc", "");
+    video.video = Some(VideoInfo {
+        width: 3840,
+        height: 2160,
+        ..VideoInfo::default()
+    });
+    let info = test_info(vec![video, track(1, 2, TRACK_AUDIO, "aac", "eng")]);
+    let mut profile = test_profile();
+    profile.video_codecs = vec!["h264".to_string()];
+    let judge = |_: &MediaInfo, target: &Target| {
+        let height = target.transcode.as_ref().map(|t| match t.max_height {
+            0 => 2160,
+            height => height,
+        });
+        Ok(Verdict {
+            ok: true,
+            speed: height.and_then(|h| Some(speeds.iter().find(|(at, _)| *at == h)?.1)),
+            ..Verdict::default()
+        })
+    };
+    let prefs = Preferences {
+        below_height,
+        ..Preferences::default()
+    };
+    let quality = parse_quality(quality).expect("a quality");
+    let got = select(
+        &info,
+        &transcode_caps(),
+        &profile,
+        prefs,
+        &quality,
+        0,
+        &judge,
+    )
+    .expect("a conversion");
+    let height = got.target.transcode.expect("a transcode").max_height;
+    (height, got.lowered_for_speed, got.transcode_reason)
+}
+
+/// `auto`, the default, takes the largest height the server makes in time. The
+/// reason of the conversion stays the client's.
+#[test]
+fn auto_converts_at_a_height_the_server_makes_in_time() {
+    let slow = [(2160, 0.67), (1080, 1.44), (720, 1.7), (480, 1.9)];
+    let got = |speeds: &[(i64, f64)], quality: &str, below: i64| {
+        let (height, lowered, reason) = convert_4k(speeds, quality, below);
+        let preset = quality_presets(quality).is_some();
+        let why = if preset {
+            "quality"
+        } else {
+            "codec_unsupported"
+        };
+        assert_eq!(reason, why);
+        (height, lowered)
+    };
+    assert_eq!(got(&slow, "", 0), (1080, true));
+    assert_eq!(got(&slow, "auto", 0), (1080, true));
+    // Real time alone leaves nothing for a scene that takes longer.
+    assert_eq!(got(&[(2160, 1.1), (1080, 1.9)], "auto", 0), (1080, true));
+    assert_eq!(got(&[(2160, 3.0), (1080, 9.0)], "auto", 0), (0, false));
+    // Not measured, as with a hardware encoder.
+    assert_eq!(got(&[], "auto", 0), (0, false));
+    let all_slow = [(2160, 0.1), (1080, 0.2), (720, 0.3), (480, 0.4)];
+    assert_eq!(got(&all_slow, "auto", 0), (480, true));
+    // A pick by hand is what the viewer gets.
+    assert_eq!(got(&slow, "original", 0), (0, false));
+    assert_eq!(got(&all_slow, "1080p", 0), (1080, false));
+}
+
+/// A conversion that did not keep up is followed by a lower one, whatever the
+/// server expected.
+#[test]
+fn auto_goes_below_a_height_that_did_not_keep_up() {
+    let below = |quality: &str, height: i64| {
+        let (height, lowered, _) = convert_4k(&[], quality, height);
+        (height, lowered)
+    };
+    assert_eq!(below("auto", 2160), (1080, true));
+    assert_eq!(below("auto", 1080), (720, true));
+    assert_eq!(below("auto", 480), (480, true));
+    assert_eq!(below("original", 2160), (0, false));
+}
+
 /// Without a track, the language picks the first English track, so the second
 /// one is reachable only by its number.
 #[test]

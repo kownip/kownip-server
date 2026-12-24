@@ -45,8 +45,11 @@ export interface PlayChoice {
   fileId?: string
   /** The audio track of a file, or a preferred language. */
   audio?: AudioPick
-  /** A preset that forces a transcode capped at that height; `original` (or left out) plays the file as it is. */
+  /** A preset forces a transcode capped at that height. `auto` (or left out) and `original` play the file as it is when
+      this browser can. If not, `auto` lets moss choose a height that it converts in time; `original` keeps the file's. */
   quality?: Quality
+  /** With `auto`: the height of a conversion that did not keep up. The new one is lower. */
+  below?: number
   /** The viewer's pick for this stream, over what their settings say; left out, the settings decide. */
   subtitle?: SubtitlePick
   /** The Watch Party room that plays the item: a member who has no access to its library plays it with the room's pass. */
@@ -57,6 +60,7 @@ export interface PlayChoice {
 export type Quality = components['schemas']['PlaybackRequest']['quality']
 /** The presets moss accepts, best first, with the name the player shows and the height a preset caps the picture at. */
 export const QUALITIES: { id: Quality; label: string; height?: number }[] = [
+  { id: 'auto', label: 'Automatic' },
   { id: 'original', label: 'Original' },
   { id: '1080p', label: '1080p', height: 1080 },
   { id: '720p', label: '720p', height: 720 },
@@ -106,7 +110,8 @@ export function requestPlayback(itemId: string, choice: PlayChoice = {}) {
     ...clientIdentity(),
     player_id: player.id,
     ...preferencesOf(choice),
-    ...(choice.quality && choice.quality !== 'original' ? { quality: choice.quality } : {}),
+    ...(choice.quality && choice.quality !== 'auto' ? { quality: choice.quality } : {}),
+    ...(choice.below ? { below_height: choice.below } : {}),
     ...(choice.room ? { watch_party: choice.room } : {}),
   })
 }

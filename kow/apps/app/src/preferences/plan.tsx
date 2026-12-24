@@ -190,7 +190,7 @@ export const PLAYBACK: Tab[] = [
       {
         title: 'Playback',
         rows: [
-          { id: 'quality', name: 'Preferred quality', desc: 'The quality a title starts at. **Original** plays the file as it is when this device can. The player’s menu changes it for one title.', control: <PreferredQualityControl /> },
+          { id: 'quality', name: 'Preferred quality', desc: 'The quality a title starts at. **Automatic** and **Original** play the file as it is when this device can. When the server must convert it, Automatic picks a resolution that the server keeps up with. The player’s menu changes it for one title.', control: <PreferredQualityControl /> },
           { id: 'autoplay-next', name: 'Play next episode', desc: 'Start the next episode by itself when one ends. When off, the player offers it and waits for you.', control: <AutoplayNextControl /> },
         ],
       },

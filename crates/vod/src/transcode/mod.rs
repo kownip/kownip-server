@@ -5,6 +5,7 @@ pub mod initcache;
 pub mod initcache_sql;
 pub mod log;
 pub mod loopback;
+pub mod pace;
 pub mod policy;
 pub mod proc;
 pub mod session;

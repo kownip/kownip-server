@@ -14,7 +14,7 @@ export type SeekSeconds = (typeof SEEK_SECONDS_OPTIONS)[number]
 export const DEFAULT_SEEK_SECONDS: SeekSeconds = 10
 
 export type PlaybackQuality = NonNullable<Doc['quality']>
-export const DEFAULT_QUALITY: PlaybackQuality = 'original'
+export const DEFAULT_QUALITY: PlaybackQuality = 'auto'
 
 /** Seconds the player's controls stay up when nothing moves; 0 keeps them up. */
 export const HIDE_CONTROLS_OPTIONS = [2, 3, 5, 0] as const

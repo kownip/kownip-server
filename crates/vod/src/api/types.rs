@@ -330,7 +330,7 @@ impl TranscodeSpec {
 }
 
 /// Verdict answers whether (and how) a Target can serve an item.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Verdict {
     pub ok: bool,
@@ -338,6 +338,10 @@ pub struct Verdict {
     pub mode: String,
     /// One per MediaInfo track.
     pub tracks: Vec<TrackVerdict>,
+    /// For a video transcode: how many times faster than real time it is
+    /// expected to run now. `None` when nothing measured says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
 }
 
 /// TrackVerdict says whether one track would appear in the manifest.

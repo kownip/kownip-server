@@ -6,8 +6,8 @@
 //! same URL grammar and the same bytes as the vod binary.
 use super::capability::{
     can_serve_with, capability_matrix, check_transcode_target, missing_transcode_decoders,
-    sort_capability_entries, transcode_capabilities_for, transcode_entries, ToneMapping,
-    CAPABILITIES_VERSION,
+    pick_track, sort_capability_entries, transcode_capabilities_for, transcode_entries,
+    ToneMapping, CAPABILITIES_VERSION,
 };
 use super::hwaccel::{new_hw_state, validate_hw_settings, HWState};
 use super::location::location;
@@ -16,7 +16,9 @@ use super::types::*;
 use crate::error::{Error, Result};
 use crate::httpx;
 use crate::source::Source;
-use crate::transcode::{ffargs, initcache, initcache_sql, loopback, policy, session, spec, store};
+use crate::transcode::{
+    ffargs, hw, initcache, initcache_sql, loopback, policy, session, spec, store,
+};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::Duration;
@@ -365,13 +367,43 @@ impl Engine {
     /// package-level `can_serve`.
     pub fn can_serve(&self, info: &MediaInfo, target: &Target) -> Result<Verdict> {
         self.check_codec(target)?;
-        can_serve_with(
+        let mut verdict = can_serve_with(
             info,
             target,
             self.transcode_on,
             self.tone_mapping(),
             self.ffmpeg.as_ref(),
-        )
+        )?;
+        if verdict.ok {
+            verdict.speed = self.expected_speed(info, target);
+        }
+        Ok(verdict)
+    }
+
+    /// How fast the video conversion `target` asks for is expected to run now.
+    fn expected_speed(&self, info: &MediaInfo, target: &Target) -> Option<f64> {
+        let wanted = target.transcode.as_ref()?;
+        let index = pick_track(info, TRACK_VIDEO, target.video);
+        let video = info.tracks.get(usize::try_from(index).ok()?)?;
+        let video = video.video.as_ref()?;
+        let key = session::StreamKey {
+            id: info.id.clone(),
+            spec: spec::Spec {
+                video_codec: wanted.video_codec.clone(),
+                max_height: wanted.max_height,
+                max_bitrate_bps: wanted.max_bitrate_bps,
+                burn_subtitle: wanted.burn_subtitle,
+            },
+            burn_pos: if wanted.burn_subtitle > 0 { 0 } else { -1 },
+            src_width: video.width,
+            src_height: video.height,
+            fps: video.frame_rate,
+            segment_ms: self.engine.segment_conf.segment_duration,
+            hdr: !video.hdr.is_empty(),
+            dovi: video.hdr == "dolby_vision",
+            ..Default::default()
+        };
+        self.engine.transcode.as_ref()?.manager.expected_speed(&key)
     }
 
     /// Location returns the relative path of the manifest for id and t, the
@@ -684,7 +716,12 @@ fn new_transcode(
         &options.hw_prefer,
         &options.hw_device,
         options.hw_max_sessions,
-        &path,
+        hw::Config {
+            ffmpeg: path.clone(),
+            preset: options.preset.clone(),
+            threads: options.threads,
+            ..Default::default()
+        },
         info.clone(),
         logger.clone(),
     );

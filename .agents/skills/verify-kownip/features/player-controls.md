@@ -21,7 +21,7 @@ error card whose buttons work. The transcoded stream plays to its end with no fa
   - A click at 60 % of the seek bar moves `currentTime` past 45 % of the length.
   - `document.fullscreenElement` is set, then cleared.
 - `pc-menu` the Playback settings tabs:
-  - Video quality: one row, `360p Original`.
+  - Video quality: two rows, `Automatic` and `360p Original`.
   - Audio: English E-AC-3 5.1, English AC-3 2.0 and French AAC 2.0.
   - Subtitles: Off, English, English · forced.
 
