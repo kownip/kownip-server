@@ -121,8 +121,9 @@ def check(base, root, name):
                 try:
                     count, errors = deliver(base, name, f"{kind[0]}{n}", tmp)
                 except urllib.error.HTTPError as e:
-                    # A track that fMP4 cannot carry has no playlist or init.
-                    print(f"SKIP {label}: {reason(e)}")
+                    # A track that fMP4 cannot carry is refused with a 4xx.
+                    failed |= e.code >= 500
+                    print(f"{'FAIL' if e.code >= 500 else 'SKIP'} {label}: {reason(e)}")
                     continue
                 got = packets(tmp.name, "0")
             source = packets(path, f"{kind[0]}:{n - 1}")
@@ -147,7 +148,7 @@ def main():
         for d, _, names in os.walk(args.root, followlinks=True)
         for f in names if f.lower().endswith(MEDIA))
     failed = [f for f in files if check(args.base.rstrip("/"), args.root, f)]
-    print(f"{len(files) - len(failed)} of {len(files)} files arrive whole")
+    print(f"{len(files) - len(failed)} of {len(files)} files have no lost frame")
     return 1 if failed else 0
 
 

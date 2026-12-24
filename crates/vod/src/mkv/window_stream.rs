@@ -145,13 +145,19 @@ pub(super) fn parse_frame_window_stream(
     parse_frame_window_stream_with(md, reader, offset, size, limit, chunk, None, false).map(|_| ())
 }
 
+/// What a window parse tells besides the frames (see `CueWindow`).
+pub(super) struct WindowTimes {
+    pub min_pts_delays: Vec<i64>,
+    pub end_keys: Vec<Option<u64>>,
+    pub late_us: u64,
+}
+
 /// The streamed window parse with the cue-window options of [`FrameParser`]
 /// (`pinned_min`, `raw`). `size` is the planner's: a byte count from the Cues,
 /// which name a cluster and not always the block in it. A window ends where
 /// its tracks do ([`ERR_ALL_DONE`]), so the parse goes on past `size`, up to
 /// the file offset `limit`, until the end key and the other tracks' last
-/// frames are found, or `FrameParser::past_plan` gives up on them. Returns the per-track minimum presentation delays
-/// the window used and `shift_tracks`' late start in microseconds.
+/// frames are found, or `FrameParser::past_plan` gives up on them.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn parse_frame_window_stream_with(
     md: &mut BaseMetadata,
@@ -162,7 +168,7 @@ pub(super) fn parse_frame_window_stream_with(
     chunk: u64,
     pinned_min: Option<Vec<i64>>,
     raw: bool,
-) -> Result<(Vec<i64>, u64), Error> {
+) -> Result<WindowTimes, Error> {
     // The planner gives a window inside one cluster no bytes (`limit` holds).
     if limit <= offset {
         return Err(bad("mkv_read_frames: empty frame data"));
@@ -198,9 +204,11 @@ pub(super) fn parse_frame_window_stream_with(
     let held = &stream.buf[..stream.buf_len];
     parser.peek_end_lead(md, held, stream.buf_off, Some(&mut *stream.reader))?;
     parser.finish_tracks(&md.default_durs);
-    let mins = parser.min_pts_delays();
-    let late_us = parser.apply_to(md);
-    Ok((mins, late_us))
+    Ok(WindowTimes {
+        min_pts_delays: parser.min_pts_delays(),
+        end_keys: parser.end_keys(),
+        late_us: parser.apply_to(md),
+    })
 }
 fn parse_cluster_stream(
     parser: &mut FrameParser,
