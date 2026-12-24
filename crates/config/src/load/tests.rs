@@ -25,8 +25,7 @@ const ALL_ENV: &[&str] = &[
     "KOWNIP_TRANSCODE_FFMPEG_PATH",
     "KOWNIP_TRANSCODE_WORK_DIR",
     "KOWNIP_TRANSCODE_CACHE_BYTES",
-    "KOWNIP_TRANSCODE_MAX_CONCURRENT",
-    "KOWNIP_TRANSCODE_MAX_STREAMS",
+    "KOWNIP_TRANSCODE_MAX_CONVERSIONS",
     "KOWNIP_JOBS_WORKERS",
     "KOWNIP_JOBS_DISK_SLOTS",
     "KOWNIP_JOBS_CPU_SLOTS",
@@ -197,8 +196,7 @@ fn load() {
                 ("KOWNIP_TRANSCODE_FFMPEG_PATH", "/usr/bin/ffmpeg"),
                 ("KOWNIP_TRANSCODE_WORK_DIR", "/var/cache/moss/transcode"),
                 ("KOWNIP_TRANSCODE_CACHE_BYTES", "4294967296"),
-                ("KOWNIP_TRANSCODE_MAX_CONCURRENT", "2"),
-                ("KOWNIP_TRANSCODE_MAX_STREAMS", "3"),
+                ("KOWNIP_TRANSCODE_MAX_CONVERSIONS", "3"),
                 ("KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES", "268435456"),
             ],
             want: Some(Config {
@@ -216,8 +214,7 @@ fn load() {
                 ffmpeg_explicit: true,
                 transcode_work_dir: "/var/cache/moss/transcode".into(),
                 transcode_cache_bytes: 4294967296,
-                transcode_max_concurrent: 2,
-                transcode_max_streams: 3,
+                transcode_max_conversions: 3,
                 media_cache_bytes: 256 << 20,
                 ..defaults()
             }),
@@ -356,18 +353,6 @@ fn load() {
             want_err: "KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES",
         },
         Case {
-            name: "unparsable transcode max concurrent",
-            env: vec![("KOWNIP_TRANSCODE_MAX_CONCURRENT", "two")],
-            want: None,
-            want_err: "KOWNIP_TRANSCODE_MAX_CONCURRENT",
-        },
-        Case {
-            name: "negative transcode max concurrent",
-            env: vec![("KOWNIP_TRANSCODE_MAX_CONCURRENT", "-1")],
-            want: None,
-            want_err: "KOWNIP_TRANSCODE_MAX_CONCURRENT",
-        },
-        Case {
             name: "unparsable task workers",
             env: vec![("KOWNIP_JOBS_WORKERS", "many")],
             want: None,
@@ -410,16 +395,16 @@ fn load() {
             want_err: "KOWNIP_JOBS_TMDB_SLOTS",
         },
         Case {
-            name: "unparsable transcode max streams",
-            env: vec![("KOWNIP_TRANSCODE_MAX_STREAMS", "many")],
+            name: "unparsable number of video conversions",
+            env: vec![("KOWNIP_TRANSCODE_MAX_CONVERSIONS", "many")],
             want: None,
-            want_err: "KOWNIP_TRANSCODE_MAX_STREAMS",
+            want_err: "KOWNIP_TRANSCODE_MAX_CONVERSIONS",
         },
         Case {
-            name: "negative transcode max streams",
-            env: vec![("KOWNIP_TRANSCODE_MAX_STREAMS", "-1")],
+            name: "number of video conversions below -1",
+            env: vec![("KOWNIP_TRANSCODE_MAX_CONVERSIONS", "-2")],
             want: None,
-            want_err: "KOWNIP_TRANSCODE_MAX_STREAMS",
+            want_err: "KOWNIP_TRANSCODE_MAX_CONVERSIONS",
         },
     ];
 

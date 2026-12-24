@@ -211,7 +211,10 @@ async fn store_contract() {
     store
         .apply(
             &[
-                ("KOWNIP_TRANSCODE_MAX_STREAMS".to_string(), "3".to_string()),
+                (
+                    "KOWNIP_TRANSCODE_MAX_CONVERSIONS".to_string(),
+                    "3".to_string(),
+                ),
                 ("KOWNIP_SERVER_LOG_LEVEL".to_string(), "debug".to_string()),
             ]
             .into_iter()
@@ -221,21 +224,24 @@ async fn store_contract() {
         .await
         .unwrap();
     let all = store.all().await.unwrap();
-    assert_eq!(all["KOWNIP_TRANSCODE_MAX_STREAMS"], "3");
+    assert_eq!(all["KOWNIP_TRANSCODE_MAX_CONVERSIONS"], "3");
     assert_eq!(all["KOWNIP_SERVER_LOG_LEVEL"], "debug");
 
     // Upsert overwrites, and a removal in the same call lands too.
     store
         .apply(
-            &[("KOWNIP_TRANSCODE_MAX_STREAMS".to_string(), "5".to_string())]
-                .into_iter()
-                .collect(),
+            &[(
+                "KOWNIP_TRANSCODE_MAX_CONVERSIONS".to_string(),
+                "5".to_string(),
+            )]
+            .into_iter()
+            .collect(),
             &["KOWNIP_SERVER_LOG_LEVEL".to_string()],
         )
         .await
         .unwrap();
     let all = store.all().await.unwrap();
-    assert_eq!(all["KOWNIP_TRANSCODE_MAX_STREAMS"], "5");
+    assert_eq!(all["KOWNIP_TRANSCODE_MAX_CONVERSIONS"], "5");
     assert!(
         !all.contains_key("KOWNIP_SERVER_LOG_LEVEL"),
         "log level still stored"
@@ -592,7 +598,7 @@ async fn work_dir_patch_rejects_bad_paths() {
 async fn get_config_lists_every_setting() {
     let (handler, _, _) = new_test_handler();
     let items = config_items(get_config(&handler).await).await;
-    assert_eq!(items.len(), 109, "got {} settings", items.len());
+    assert_eq!(items.len(), 108, "got {} settings", items.len());
     for key in [
         "KOWNIP_EXPORT_NFS_ENABLED",
         "KOWNIP_EXPORT_NFS_PORT",
@@ -639,13 +645,14 @@ async fn get_config_lists_every_setting() {
         );
     }
 
-    let max_streams = find_setting(&items, "KOWNIP_TRANSCODE_MAX_STREAMS").unwrap();
-    assert_eq!(max_streams["value"], json!(0));
-    assert_eq!(max_streams["source"], json!("default"));
-    assert_eq!(max_streams["writable"], json!(true));
-    assert_eq!(max_streams["restart_required"], json!(false));
-    assert_eq!(max_streams["minimum"], json!(0));
-    assert_eq!(max_streams["type"], json!("integer"));
+    let conversions = find_setting(&items, "KOWNIP_TRANSCODE_MAX_CONVERSIONS").unwrap();
+    assert_eq!(conversions["value"], json!(0));
+    assert_eq!(conversions["source"], json!("default"));
+    assert_eq!(conversions["writable"], json!(true));
+    assert_eq!(conversions["restart_required"], json!(false));
+    assert_eq!(conversions["minimum"], json!(-1));
+    assert!(conversions.get("automatic").is_none(), "nobody set it");
+    assert_eq!(conversions["type"], json!("integer"));
 
     let log_level = find_setting(&items, "KOWNIP_SERVER_LOG_LEVEL").unwrap();
     assert_eq!(log_level["options"].as_array().unwrap().len(), 4);
@@ -671,6 +678,18 @@ async fn get_config_lists_every_setting() {
     let workers = find_setting(&items, "KOWNIP_JOBS_WORKERS").unwrap();
     assert_eq!(workers["default"], json!(0));
     assert_eq!(workers["type"], json!("integer"));
+}
+
+#[tokio::test]
+async fn get_config_reports_what_automatic_comes_to() {
+    let (handler, _, _) = new_test_handler();
+    let handler = Arc::into_inner(handler).expect("one owner");
+    let handler = Arc::new(handler.with_automatic("KOWNIP_TRANSCODE_MAX_CONVERSIONS", 2));
+    let items = config_items(get_config(&handler).await).await;
+    let conversions = find_setting(&items, "KOWNIP_TRANSCODE_MAX_CONVERSIONS").unwrap();
+    assert_eq!(conversions["automatic"], json!(2));
+    let workers = find_setting(&items, "KOWNIP_JOBS_WORKERS").unwrap();
+    assert!(workers.get("automatic").is_none());
 }
 
 #[tokio::test]
@@ -773,7 +792,7 @@ async fn patch_config_refuses_a_non_admin() {
     let mut request = request(
         Method::PATCH,
         "/api/v1/admin/config",
-        Some(r#"{"KOWNIP_TRANSCODE_MAX_STREAMS":3}"#),
+        Some(r#"{"KOWNIP_TRANSCODE_MAX_CONVERSIONS":3}"#),
     );
     moss_platform::identity::with_user(
         request.extensions_mut(),
@@ -797,16 +816,16 @@ async fn patch_config_applies() {
     let (handler, store, applier) = new_test_handler();
     let response = patch_config(
         &handler,
-        r#"{"KOWNIP_TRANSCODE_MAX_STREAMS":4,"KOWNIP_SERVER_LOG_LEVEL":null}"#,
+        r#"{"KOWNIP_TRANSCODE_MAX_CONVERSIONS":4,"KOWNIP_SERVER_LOG_LEVEL":null}"#,
     )
     .await;
     let items = config_items(response).await;
-    let got = find_setting(&items, "KOWNIP_TRANSCODE_MAX_STREAMS").unwrap();
+    let got = find_setting(&items, "KOWNIP_TRANSCODE_MAX_CONVERSIONS").unwrap();
     assert_eq!(got["value"], json!(4));
     assert_eq!(got["source"], json!("file"));
-    assert_eq!(store.values()["KOWNIP_TRANSCODE_MAX_STREAMS"], "4");
+    assert_eq!(store.values()["KOWNIP_TRANSCODE_MAX_CONVERSIONS"], "4");
     assert_eq!(
-        applier.applied()["KOWNIP_TRANSCODE_MAX_STREAMS"],
+        applier.applied()["KOWNIP_TRANSCODE_MAX_CONVERSIONS"],
         SettingValue::Integer(4)
     );
 }
@@ -839,7 +858,7 @@ async fn guarded_settings_need_a_recent_sign_in() {
 #[tokio::test]
 async fn patch_config_rejects_invalid_json() {
     let (handler, _, _) = new_test_handler();
-    let response = patch_config(&handler, r#"{"KOWNIP_TRANSCODE_MAX_STREAMS":"#).await;
+    let response = patch_config(&handler, r#"{"KOWNIP_TRANSCODE_MAX_CONVERSIONS":"#).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 

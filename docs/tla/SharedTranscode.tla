@@ -7,13 +7,14 @@ EXTENDS Integers, FiniteSets
 
 CONSTANTS
   Viewers,      \* each asks for one segment
+  Seeker,       \* those of Viewers that are one viewer who seeks: its requests at several places
   Segs,         \* segments 0..Segs-1; all of them exist in the file
   MaxRuns,      \* runs ever started; the next start is refused (ERR_BUSY)
   MaxFails,     \* source reads and launches that fail
   MaxReplans,   \* MAX_REPLANS
   Bug           \* "none", "unwatched", "endsfinished", "seekwaited", "nojoin", "leakreserve",
                 \* "releasewaited", "releaseshared", "releasefile", "noleave", "pausewaited",
-                \* "noresume"
+                \* "noresume", "seekkeeps", "seekshared"
 
 VARIABLES cache, run, viewer, fails, badStop,
   stopped,      \* viewers who stopped watching (moss's session ended)
@@ -27,12 +28,16 @@ Ks == 0..(Segs - 1)
 None == -1
 Gap == 2
 Max(a, b) == IF a > b THEN a ELSE b
+\* The viewer a request names.
+Who(v) == IF v \in Seeker THEN CHOOSE x \in Seeker : TRUE ELSE v
+Names == {Who(v) : v \in Viewers}
 
 NoRun == [state |-> "free", start |-> 0, next |-> 0, sent |-> 0, put |-> None,
           stopping |-> FALSE, reason |-> "", broken |-> FALSE, buf |-> FALSE,
           gaveUp |-> FALSE, held |-> None, heldCut |-> FALSE, used |-> FALSE,
           paused |-> FALSE,
-          by |-> {}]     \* RunFields::viewers: who asked for a segment it covers
+          by |-> {}]     \* RunFields::viewers: who asked for a segment it covers and
+                         \* did not start another run since (RunUse::moved)
 
 Init ==
   /\ cache = [k \in Ks |-> "none"]
@@ -62,7 +67,7 @@ Plan(v) ==
   LET k == viewer[v].k
       marked == [r \in Runs |->
         IF Listed(r) /\ run[r].start <= k /\ k <= run[r].next + Gap
-        THEN [run[r] EXCEPT !.used = TRUE, !.by = @ \cup {v},
+        THEN [run[r] EXCEPT !.used = TRUE, !.by = @ \cup {Who(v)},
                 \* resume_locked; what a run is further ahead of is in the cache.
                 !.paused = @ /\ (run[r].next - k > 1 \/ Bug = "noresume")] ELSE run[r]]
       spare(r) == marked[r].used \/ (Waiting(r) # {} /\ Bug # "seekwaited")
@@ -74,6 +79,15 @@ Plan(v) ==
                          /\ (Waiting(r) = {} \/ Bug = "pausewaited")
                  THEN [marked[r] EXCEPT !.paused = TRUE] ELSE marked[r]]
       ending == {r \in Runs : Alive(r) /\ swept[r].stopping}
+      \* move_locked: the viewer leaves the runs it used, and each one that
+      \* nobody else uses stops. The new run does not wait for its end.
+      here == {r \in Runs : Listed(r) /\ Who(v) \in swept[r].by}
+      others(r) == swept[r].by \ ({Who(v)} \cup stopped)
+      alone == {r \in here : Waiting(r) = {} /\ Bug # "seekkeeps"
+                          /\ (others(r) = {} \/ Bug = "seekshared")}
+      moved == [r \in Runs |->
+        IF r \in alone THEN [swept[r] EXCEPT !.by = @ \ {Who(v)}, !.stopping = TRUE, !.reason = "seek"]
+        ELSE IF r \in here THEN [swept[r] EXCEPT !.by = @ \ {Who(v)}] ELSE swept[r]]
       free == {r \in Runs : run[r].state = "free"}
   IN
   /\ viewer[v].pc = "plan"
@@ -84,15 +98,16 @@ Plan(v) ==
             /\ viewer' = [viewer EXCEPT ![v].pc = "wait", ![v].r = r]
        /\ run' = marked /\ UNCHANGED badStop
      ELSE
-       /\ badStop' = (badStop \/ \E r \in seek : Waiting(r) # {})
+       /\ badStop' = (badStop \/ (\E r \in seek : Waiting(r) # {})
+                       \/ (ending = {} /\ \E r \in alone : others(r) # {}))
        /\ IF ending # {} THEN
             /\ run' = swept
             /\ \E r \in ending : viewer' = [viewer EXCEPT ![v].pc = "busy", ![v].r = r]
           ELSE IF free = {} THEN
-            Finish(v, "busy") /\ run' = swept
+            Finish(v, "busy") /\ run' = moved
           ELSE LET r == CHOOSE x \in free : \A y \in free : x <= y IN
-            /\ run' = [swept EXCEPT ![r] = [NoRun EXCEPT !.state = "launching",
-                         !.start = k, !.next = k, !.sent = k, !.by = {v}]]
+            /\ run' = [moved EXCEPT ![r] = [NoRun EXCEPT !.state = "launching",
+                         !.start = k, !.next = k, !.sent = k, !.by = {Who(v)}]]
             /\ viewer' = [viewer EXCEPT ![v].pc = "launch", ![v].r = r]
   /\ UNCHANGED <<cache, fails>>
 
@@ -224,7 +239,7 @@ Leaves(v) ==
             ELSE [run EXCEPT ![viewer[v].r] = AfterWait(v, viewer[v].r, @)]
   /\ UNCHANGED <<cache, fails, badStop>>
 
-(* --- Manager::release: the viewer stopped, moss ended its session --------- *)
+(* --- Manager::release: the viewer v stopped, moss ended its session ------- *)
 \* Any time, also while its request waits (a closed tab: the stop can arrive
 \* before the end of the request).
 Stop(v) ==
@@ -235,7 +250,7 @@ Stop(v) ==
         /\ ~shared(r) \/ Bug = "releaseshared"
         /\ Waiting(r) = {} \/ Bug = "releasewaited"
         \* The rule before: only when nobody plays the file, whatever its run.
-        /\ Bug # "releasefile" \/ gone = Viewers}
+        /\ Bug # "releasefile" \/ gone = Names}
   IN
   /\ v \notin stopped
   /\ stopped' = gone
@@ -256,7 +271,7 @@ Step ==
   \/ \E r \in Runs : RunStep(r) \/ SourceFails(r)
   \/ \E v \in Viewers : ViewerStep(v) \/ LaunchFails(v) \/ Leaves(v)
 
-Next == (((Step /\ UNCHANGED rel) \/ \E v \in Viewers : Stop(v)) /\ UNCHANGED onDemand) \/ Over
+Next == (((Step /\ UNCHANGED rel) \/ \E v \in Names : Stop(v)) /\ UNCHANGED onDemand) \/ Over
 
 Spec == Init /\ [][Next]_vars
         /\ \A r \in Runs : WF_vars(RunStep(r) /\ UNCHANGED rel /\ UNCHANGED onDemand)
@@ -267,11 +282,13 @@ Spec == Init /\ [][Next]_vars
 NoCutSegmentCached == \A k \in Ks : cache[k] # "cut"
 \* No viewer is told that the file ends before a segment it has (404).
 NoFalsePastEnd == \A v \in Viewers : viewer[v].res # "pastend"
-\* A viewer's seek, or moss's release, never stops a run that a viewer waits on.
+\* A viewer's seek, or moss's release, never stops a run that a viewer waits on, and a
+\* seek never stops a run that another viewer uses.
 SeekSparesWaiters == ~badStop
 \* A viewer who stops never takes the run of another viewer along.
 ReleaseSparesUsers == ~tookRun
-\* A run ends when every viewer that used it has stopped: it encodes for nobody.
+\* A run ends when every viewer that used it has stopped or plays another place: it
+\* encodes for nobody, and a viewer who seeks does not collect ffmpegs.
 NobodysRunStops == \A r \in Runs :
   Listed(r) /\ run[r].state = "running" /\ Waiting(r) = {} => ~(run[r].by \subseteq stopped)
 \* Viewers at one position share one run.

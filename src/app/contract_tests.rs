@@ -42,7 +42,6 @@ async fn transcode_contract() {
     cfg.db_dsn = data_dir.join("moss.db").to_string_lossy().into_owned();
     cfg.ffmpeg_path = ffmpeg;
     cfg.transcode_work_dir = dir.path().join("transcode").to_string_lossy().into_owned();
-    cfg.transcode_max_concurrent = 2;
     let Ok(app) = App::new(cfg, Deps::default()).await else {
         eprintln!("skipping the real transcode contract: ffmpeg cannot run vod transcoding");
         return;

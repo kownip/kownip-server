@@ -735,17 +735,6 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("0")
         .min(0)
         .advanced(),
-        int(
-            "admin.settings.transcode.max_concurrent",
-            "Concurrent transcodes",
-            "transcode",
-            "Running ffmpeg processes; 0 means unlimited.",
-            |c| c.transcode_max_concurrent,
-        )
-        .default_value("0")
-        .min(0)
-        .advanced()
-        .writable(|c, v| c.transcode_max_concurrent = v),
         text(
             "admin.settings.transcode.hwaccel",
             "Hardware encoding",
@@ -815,15 +804,15 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.hw_accel_prefer = v)
         .empty_means_default(),
         int(
-            "admin.settings.transcode.max_streams",
-            "Transcoded viewers",
+            "admin.settings.transcode.max_conversions",
+            "Video conversions at once",
             "transcode",
-            "Playback viewers admitted to transcoding; 0 means unlimited.",
-            |c| c.transcode_max_streams,
+            "How many videos the server converts at the same time. People who watch the same stream count once, and an audio conversion does not count. Automatic (0) chooses the number from the memory and the CPU cores of the server. With no limit (-1), the server can use up its memory.",
+            |c| c.transcode_max_conversions,
         )
         .default_value("0")
-        .min(0)
-        .writable(|c, v| c.transcode_max_streams = v),
+        .min(-1)
+        .writable(|c, v| c.transcode_max_conversions = v),
         int(
             "admin.settings.jobs.workers",
             "Task workers",

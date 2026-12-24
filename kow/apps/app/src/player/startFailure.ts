@@ -26,7 +26,7 @@ const BY_CODE: Partial<Record<ErrorCode, PlaybackFailure>> = {
   not_probed: { message: 'The server has not read this file yet. Try again in a few minutes.' },
   probe_failed: { message: "The server can't read this file. It can be damaged or incomplete. Try again in 10 minutes." },
   invalid_stream_layout: { message: "This file's download data can't be read, so it can't be played. Grab it again to play.", retry: false },
-  transcode_busy: { message: 'The server converts too many videos at the moment. Try again in a few minutes.' },
+  transcode_busy: { message: 'The server is busy with other videos. Try again in a few minutes.' },
   body_timeout: { message: 'The request took too long to reach the server. Check your connection and try again.' },
   internal: SERVER_ERROR,
 }
