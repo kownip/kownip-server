@@ -94,19 +94,31 @@ async fn report(context: &Context, caller: &Caller, body: &Bytes, stop: bool) {
     };
     let read = |name: &str| field(&body, name).and_then(text).filter(|v| !v.is_empty());
     let user = browse::identity(caller);
-    if let Some(item) = read("ItemId") {
-        save_report(context, &user, &item, &body).await;
-    }
+    let saved = match read("ItemId") {
+        Some(item) => save_report(context, &user, &item, &body).await,
+        None => None,
+    };
+    let mut ended = false;
     if let Some(session) = read("PlaySessionId") {
         if stop {
-            context.playback.stopper.stop(&user, &session).await;
+            ended = context.playback.stopper.stop(&user, &session).await;
         } else {
             keep_listed(context, caller, &session);
         }
     }
+    // A play with no open session: only this report says that it ended.
+    if let Some(item) = saved.filter(|_| stop && !ended) {
+        context.media.progress.store().play_ended(&user.id, &item);
+    }
 }
 
-async fn save_report(context: &Context, user: &identity::User, item: &str, body: &Value) {
+/// Saves the position of a report. The movie or episode when it was saved.
+async fn save_report(
+    context: &Context,
+    user: &identity::User,
+    item: &str,
+    body: &Value,
+) -> Option<String> {
     let source = field(body, "MediaSourceId")
         .and_then(text)
         .filter(|v| !v.is_empty());
@@ -114,7 +126,7 @@ async fn save_report(context: &Context, user: &identity::User, item: &str, body:
         Ok(found) => found,
         Err(e) => {
             tracing::debug!(item, error = ?e, "jellyfin: a report of an unknown item");
-            return;
+            return None;
         }
     };
     let file = found
@@ -124,7 +136,7 @@ async fn save_report(context: &Context, user: &identity::User, item: &str, body:
     let duration_ms = found.duration_ms(file);
     if duration_ms <= 0 {
         tracing::debug!(item, "jellyfin: a report of an item with no duration");
-        return;
+        return None;
     }
     let position_ms = field(body, "PositionTicks")
         .and_then(int)
@@ -145,7 +157,9 @@ async fn save_report(context: &Context, user: &identity::User, item: &str, body:
         .await;
     if let Err(e) = saved {
         tracing::warn!(item = %found.item_id, error = %e, "jellyfin: save a playback report");
+        return None;
     }
+    Some(found.item_id)
 }
 
 // --- played and user data ------------------------------------------------------
