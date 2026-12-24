@@ -1082,7 +1082,8 @@ fn open_findings(
     }
     let mut excused = profile.clone();
     let mut found = Vec::new();
-    if let Some(video) = &stream.video {
+    // Both are about H.264. Selection checks the profile before it asks for HEVC.
+    if let Some(video) = stream.video.as_ref().filter(|v| v.name == "h264") {
         if !list_admits(
             &profile.video_codecs,
             &video.name,

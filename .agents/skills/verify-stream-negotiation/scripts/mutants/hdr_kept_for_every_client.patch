@@ -1,0 +1,14 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+index 264a61ef..7798ba40 100644
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -929,7 +929,8 @@ impl Picker<'_> {
+             }),
+             ..track.clone()
+         };
+-        video_fits_profile(&[output], video, self.profile)
++        let _ = output;
++        true
+     }
+ 
+     /// The audio beside a converted video: a copy of the source track when the
