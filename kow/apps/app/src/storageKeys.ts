@@ -20,6 +20,10 @@ export const CALENDAR_VIEW = defineKey<'month' | 'week' | 'list'>('kow.calendar.
 export const CALENDAR_WEEK_START = defineKey<'auto' | 'sunday' | 'monday'>('kow.calendar.weekStart', 'auto', (raw) => (raw === 'auto' || raw === 'sunday' || raw === 'monday' ? raw : undefined))
 export const CALENDAR_SPECIALS = defineKey<boolean>('kow.calendar.specials', false, onOff)
 
+/** Whether the server had acquisition when this browser last asked it. The first frame of the side rail goes by it, so My
+    requests is there from the start and does not push the items below it down. */
+export const ACQUISITION_SEEN = defineKey<boolean>('kow.acquisition.seen', false, onOff)
+
 /** The width of the libraries page's server pane, in px. */
 export const LIBRARIES_PANE = defineKey<number>('kow.libraries.pane', 240, (raw) => (typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined))
 

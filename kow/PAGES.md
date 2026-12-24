@@ -1261,8 +1261,9 @@ arithmetic of their own.
 `#/requests` (`apps/app/src/requests/`) lists what the signed-in person asked for. It shows only their own requests, for an
 administrator too (never `all=true`): the portal's Requests page has everybody's. It sits in the frame of the library pages.
 
-- **Ways in**: My requests in the account menu (in the portal too), before Preferences, and on More on a phone. It has no item in
-  the rail, the top bar or the tab bar, and no key.
+- **Ways in**: My requests in the account menu (in the portal too) and in the app's side rail. In both it is after Browse (Library in
+  the rail, below its libraries), in the same group. On a phone it is on More. It has no item in the top bar or the tab bar, and no
+  key of its own. The rail's first frame goes by what the server said last (`ACQUISITION_SEEN`), so the item does not come in late.
 - **Two lists**: In progress (waiting, searched, downloading), then Finished (added, declined, cancelled), each with the newest change
   first. `model.ts` makes the rows. The open requests of a title are joined as on its request card; finished seasons are joined only
   when they were asked for together and ended for one reason.
