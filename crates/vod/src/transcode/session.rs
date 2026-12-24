@@ -23,6 +23,7 @@ use crate::source::{Access, File};
 use super::ffargs;
 use super::initcache;
 use super::loopback::{self, UploadFunc};
+use super::pace;
 use super::policy;
 use super::proc;
 use super::spec::{AudioSpec, Spec};
@@ -199,6 +200,9 @@ pub struct StreamKey {
     pub burn_pos: i64,
     pub src_width: i64,
     pub src_height: i64,
+    /// For the expected cost only: it follows from `id` and `version`, so the
+    /// hash leaves it out. Zero when unknown.
+    pub fps: f64,
     pub segment_ms: u64,
     pub duration_ms: u64,
     /// Where the presentation starts in the source (the first video frame), ms.
@@ -288,6 +292,20 @@ impl StreamKey {
 
     pub fn audio_only(&self) -> bool {
         !self.audio.codec.is_empty()
+    }
+
+    /// The video conversion, for its expected cost.
+    fn work(&self) -> pace::Work {
+        let (_, height) =
+            super::spec::output_size(self.src_width, self.src_height.max(1), self.spec.max_height);
+        pace::Work {
+            backend: self.encoder.backend.clone(),
+            tone_map: self.tone_map.clone(),
+            src_width: self.src_width,
+            src_height: self.src_height,
+            fps: self.fps,
+            height,
+        }
     }
 
     /// Segments is the number of segments on the fixed grid.
@@ -663,6 +681,7 @@ struct State {
     streams: HashMap<String, Arc<Stream>>,
     pinned: HashMap<String, PinnedEncoder>,
     health: policy::Health,
+    pace: pace::Ledger,
     runs: Vec<Arc<Run>>,
     /// The viewers that did not stop, by the name their requests carry. The
     /// reaper drops one that no run and no request holds.
@@ -756,6 +775,7 @@ impl Manager {
                 streams: HashMap::new(),
                 pinned: HashMap::new(),
                 health: policy::Health::default(),
+                pace: pace::Ledger::default(),
                 runs: Vec::new(),
                 viewers: HashMap::new(),
                 closed: false,
@@ -1271,13 +1291,37 @@ impl Manager {
             }
         };
         let base = key.hash();
+        if let Some(p) = self.state.lock().unwrap().pinned.get(&base) {
+            key.encoder = p.profile.clone();
+            key.tone_map = p.tone_map.clone();
+            return Ok(key);
+        }
+        let inp = self.policy_input(&key);
+        let d = policy(&inp);
+        if d.reason == policy::REASON_CODEC_UNAVAILABLE {
+            return Err(ERR_CODEC_UNAVAILABLE.clone());
+        }
+        if key.hdr && d.tone_map.is_empty() {
+            return Err(ERR_HDR_UNAVAILABLE.clone());
+        }
+        // Two first requests for one stream can both decide; the first pin
+        // wins and both use it, so a stream keeps one encoder.
+        let mut state = self.state.lock().unwrap();
+        let p = state.pinned.entry(base).or_insert_with(|| PinnedEncoder {
+            profile: d.profile,
+            reason: d.reason,
+            tone_map: d.tone_map,
+            sw_tm: inp.software_chain().into(),
+        });
+        key.encoder = p.profile.clone();
+        key.tone_map = p.tone_map.clone();
+        Ok(key)
+    }
+
+    /// What the policy is asked for a new stream.
+    fn policy_input(&self, key: &StreamKey) -> policy::Input {
         let (degraded, hw_in_use) = {
             let state = self.state.lock().unwrap();
-            if let Some(p) = state.pinned.get(&base) {
-                key.encoder = p.profile.clone();
-                key.tone_map = p.tone_map.clone();
-                return Ok(key);
-            }
             (
                 state.health.degraded(self.now()),
                 state
@@ -1304,25 +1348,41 @@ impl Manager {
         inp.source.height = key.src_height;
         inp.degraded = degraded;
         inp.hw_in_use = hw_in_use;
-        let d = policy(&inp);
-        if d.reason == policy::REASON_CODEC_UNAVAILABLE {
-            return Err(ERR_CODEC_UNAVAILABLE.clone());
+        inp
+    }
+
+    /// How many times faster than real time a new conversion of `key` is
+    /// expected to run now, next to the software conversions of other files.
+    /// Runs of the same file are left out: a viewer who changes the quality
+    /// leaves one. `None` when nothing was measured that says it.
+    pub fn expected_speed(&self, key: &StreamKey) -> Option<f64> {
+        let policy = self.cfg.policy.as_ref()?;
+        let inp = self.policy_input(key);
+        let choice = policy(&inp);
+        let mut key = key.clone();
+        key.encoder = choice.profile;
+        key.tone_map = choice.tone_map;
+        let now = self.now();
+        let state = self.state.lock().unwrap();
+        let cost = |key: &StreamKey| state.pace.cost(&key.work(), &inp.software_costs, now);
+        let own = cost(&key)?;
+        if key.encoder.hardware() {
+            return Some(1.0 / own);
         }
-        if key.hdr && d.tone_map.is_empty() {
-            return Err(ERR_HDR_UNAVAILABLE.clone());
-        }
-        // Two first requests for one stream can both decide; the first pin
-        // wins and both use it, so a stream keeps one encoder.
-        let mut state = self.state.lock().unwrap();
-        let p = state.pinned.entry(base).or_insert_with(|| PinnedEncoder {
-            profile: d.profile,
-            reason: d.reason,
-            tone_map: d.tone_map,
-            sw_tm: inp.software_chain().into(),
-        });
-        key.encoder = p.profile.clone();
-        key.tone_map = p.tone_map.clone();
-        Ok(key)
+        let taken: f64 = state
+            .runs
+            .iter()
+            .filter(|r| {
+                let other = &r.s.key;
+                other.id != key.id
+                    && !other.audio_only()
+                    && !other.encoder.hardware()
+                    && !r.fields().stopping
+            })
+            // One that keeps ahead pauses, so it takes its cost and no more.
+            .map(|r| cost(&r.s.key).unwrap_or(0.0).min(1.0))
+            .sum();
+        Some((1.0 - taken).max(0.0) / own)
     }
 
     fn downgrade(&self, key: &StreamKey, hash: &str) -> Option<StreamKey> {
@@ -2235,8 +2295,22 @@ impl Manager {
 
     fn segment_done_locked(&self, state: &mut State, r: &Arc<Run>, k: i64) {
         let now = self.now();
+        // Alone, a run shows what its conversion costs. The first segment also
+        // holds the start of ffmpeg, and an on-demand source its download.
+        let alone = !state.runs.iter().any(|other| {
+            !Arc::ptr_eq(other, r) && {
+                let f = other.fields();
+                !f.paused && !f.stopping
+            }
+        });
         {
             let mut f = r.fields();
+            if alone && f.have_rate && !f.on_demand && !r.s.key.audio_only() {
+                let took = now.duration_since(f.last_mark).unwrap_or_default();
+                let film = Duration::from_millis(r.s.key.segment_ms);
+                let cost = took.as_secs_f64() / film.as_secs_f64();
+                state.pace.record(&r.s.key.work(), cost, now);
+            }
             if !f.first_done {
                 f.first_done = true;
                 let sample = now.duration_since(r.started_at).unwrap_or_default();

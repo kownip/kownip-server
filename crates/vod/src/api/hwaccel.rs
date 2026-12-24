@@ -8,6 +8,7 @@ use crate::context::{CancelFunc, Context};
 use crate::error::{Error, Result};
 use crate::transcode::ffargs::{self, Profile};
 use crate::transcode::hw;
+use crate::transcode::pace;
 use crate::transcode::policy;
 use crate::transcode::session::Logger;
 use std::{
@@ -82,6 +83,8 @@ struct State {
     decode: bool,
     report: Vec<hw::Status>,
     soft_spd: f64,
+    /// What software conversions cost, by tone-map chain.
+    costs: pace::Costs,
     tone_maps: ToneMaps,
     goos: String,
     generation: u64,
@@ -116,7 +119,7 @@ pub fn new_hw_state(
     prefer: &str,
     device: &str,
     max_sessions: i64,
-    ffmpeg: &str,
+    cfg: hw::Config,
     info: ffargs::Info,
     logger: Option<Logger>,
 ) -> Arc<HWState> {
@@ -131,14 +134,12 @@ pub fn new_hw_state(
             decode: false,
             report: Vec::new(),
             soft_spd: 0.0,
+            costs: pace::Costs::new(),
             tone_maps: ToneMaps::default(),
             goos: hw::goos().into(),
             generation: 0,
         }),
-        cfg: hw::Config {
-            ffmpeg: ffmpeg.into(),
-            ..Default::default()
-        },
+        cfg,
         host: hw::HostFs::default(),
         info,
         root,
@@ -309,6 +310,52 @@ impl HWState {
             "hardware probe done mode={} software_speed={}",
             mode, software.speed
         ));
+        self.probe_pace(&ctx, generation);
+    }
+
+    /// Measures what software conversions cost on this host. It comes last:
+    /// streams start without the answer, and it takes the longest.
+    fn probe_pace(&self, ctx: &Context, generation: u64) {
+        let mut chains = vec![String::new()];
+        {
+            let state = self.state.lock().unwrap();
+            let maps = [&state.tone_maps.streams, &state.tone_maps.dovi];
+            chains.extend(maps.iter().filter_map(|m| m.get("software").cloned()));
+        }
+        chains.dedup();
+        let chains: Vec<&str> = chains.iter().map(String::as_str).collect();
+        let costs = match hw::probe_pace(ctx, &self.cfg, &chains) {
+            Ok(costs) => costs,
+            Err(err) => {
+                self.log(&format!("conversion pace probe failed: {}", err.message()));
+                return;
+            }
+        };
+        for (chain, rates) in &costs {
+            let speed = |height| {
+                let work = pace::Work {
+                    tone_map: chain.clone(),
+                    src_width: 3840,
+                    src_height: 2160,
+                    fps: 24.0,
+                    height,
+                    ..Default::default()
+                };
+                let cost =
+                    pace::Ledger::default().cost(&work, &costs, std::time::SystemTime::now());
+                1.0 / cost.unwrap_or(f64::INFINITY)
+            };
+            self.log(&format!(
+                "conversion pace of 4K 24 fps in software chain={chain:?} speed_2160={:.2} speed_1080={:.2} speed_480={:.2} rates={rates:?}",
+                speed(2160),
+                speed(1080),
+                speed(480)
+            ));
+        }
+        let mut state = self.state.lock().unwrap();
+        if ctx.err().is_none() && state.generation == generation {
+            state.costs = costs;
+        }
     }
 
     /// probeToneMaps test-runs every HDR to SDR chain the build has (plan §10):
@@ -400,6 +447,7 @@ impl HWState {
             prefer: state.prefer.clone(),
             report: state.report.clone(),
             software_spd: state.soft_spd,
+            software_costs: state.costs.clone(),
             max_sessions: state.max,
             decode: state.decode,
             tone_map: state.tone_maps.streams.clone(),
@@ -520,6 +568,7 @@ impl HWState {
                 decode: false,
                 report: Vec::new(),
                 soft_spd: 0.0,
+                costs: pace::Costs::new(),
                 tone_maps: ToneMaps::default(),
                 goos: goos.into(),
                 generation: 0,

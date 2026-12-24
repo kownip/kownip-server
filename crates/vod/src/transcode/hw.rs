@@ -4,6 +4,7 @@
 //! that merely appears in `ffmpeg -encoders` is never trusted.
 use super::child::run_child;
 use super::ffargs::{self, Profile};
+use super::pace::{self, Rates};
 use super::spec;
 use crate::context::Context;
 use crate::error::{Error, Result};
@@ -58,6 +59,10 @@ pub struct Config {
     pub grid: Option<Grid>,
     pub timeout: Duration,
     pub temp_dir: String,
+    /// The x264 preset of the server's conversions; empty means veryfast.
+    pub preset: String,
+    /// Their `-threads`; 0 is ffmpeg's default.
+    pub threads: i64,
 }
 
 pub const PROBE_SEG_MS: u64 = 4000;
@@ -754,6 +759,79 @@ pub fn probe_burn(ctx: &Context, c: &Config, tm: &str, enc: &Profile) -> Option<
     });
     cancel.cancel();
     failed
+}
+
+/// How long the pace probe may take in all. Making the clip is slow on a small
+/// host, and such a host needs the answer most.
+const PACE_TIMEOUT: Duration = Duration::from_secs(300);
+/// The shorter of the two runs it times for each height.
+const PACE_SHORT: i64 = 16;
+/// The two output heights it times. Any other follows from them.
+const PACE_HEIGHTS: (i64, i64) = (2160, 480);
+
+/// Times software conversions of a 4K HDR clip, for each of `chains` (the empty
+/// name is no tone map). A chain that fails is left out.
+pub fn probe_pace(ctx: &Context, c: &Config, chains: &[&str]) -> Result<pace::Costs> {
+    let run = |ctx: &Context, argv: &[String]| {
+        let start = Instant::now();
+        let (stderr, err) = match &c.run {
+            Some(run) => run(ctx, argv),
+            None => exec_runner(ctx, argv),
+        };
+        match err {
+            Some(err) => Err(Error::new(format!("{}: {}", err.message(), tail(&stderr)))),
+            None => Ok(start.elapsed().as_secs_f64()),
+        }
+    };
+    let tmp = if c.temp_dir.is_empty() {
+        std::env::temp_dir()
+    } else {
+        c.temp_dir.clone().into()
+    };
+    let dir = tempfile::Builder::new()
+        .prefix("vod-paceprobe-")
+        .tempdir_in(&tmp)
+        .map_err(|e| Error::from_io(&e))?;
+    let sample = dir.path().join("sample.mkv").to_string_lossy().into_owned();
+    let (ctx, cancel) = ctx.with_timeout(PACE_TIMEOUT);
+    let preset = if c.preset.is_empty() {
+        "veryfast"
+    } else {
+        &c.preset
+    };
+    let timed = |chain: &str, height: i64, frames: i64| {
+        let argv = ffargs::pace_args(&c.ffmpeg, &sample, chain, height, frames, preset, c.threads);
+        run(&ctx, &argv)
+    };
+    // ffmpeg needs time to start and to fill its queues, which a film pays only
+    // once: the difference between two lengths leaves that out.
+    let frames = (ffargs::PACE_FRAMES - PACE_SHORT) as f64;
+    let point = |chain: &str, height: i64| -> Result<(f64, f64)> {
+        let (w, h) = spec::output_size(ffargs::PACE_WIDTH, ffargs::PACE_HEIGHT, height);
+        let took = timed(chain, height, ffargs::PACE_FRAMES)? - timed(chain, height, PACE_SHORT)?;
+        if took <= 0.0 {
+            return Err(Error::new("the longer conversion took less time"));
+        }
+        Ok((frames * pace::megapixels(w, h), took))
+    };
+    let rates = |chain: &str| -> Result<Rates> {
+        let source = frames * pace::megapixels(ffargs::PACE_WIDTH, ffargs::PACE_HEIGHT);
+        let (large, small) = PACE_HEIGHTS;
+        Ok(Rates::fit(
+            source,
+            point(chain, large)?,
+            point(chain, small)?,
+        ))
+    };
+    let made = run(&ctx, &ffargs::pace_sample_args(&c.ffmpeg, &sample));
+    let costs = made.map(|_| {
+        chains
+            .iter()
+            .filter_map(|chain| Some((chain.to_string(), rates(chain).ok()?)))
+            .collect()
+    });
+    cancel.cancel();
+    costs
 }
 
 /// meanYAVG averages the lavfi.signalstats.YAVG values of a metadata=print file.

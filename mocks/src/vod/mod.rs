@@ -473,6 +473,7 @@ fn can_serve(info: &MediaInfo, target: &Target) -> Result<Verdict> {
         ok: true,
         mode: MODE_REMUX.into(),
         tracks: Vec::new(),
+        speed: None,
     };
     let (mut av_tracks, mut served_av) = (0, 0);
     for track in &info.tracks {
@@ -578,6 +579,7 @@ fn transcode_verdict(info: &MediaInfo, target: &Target) -> Verdict {
         ok: true,
         mode: MODE_TRANSCODE.into(),
         tracks: Vec::new(),
+        speed: None,
     };
     for (i, track) in info.tracks.iter().enumerate() {
         let mut tv = TrackVerdict {
