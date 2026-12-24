@@ -65,6 +65,7 @@ impl Engine {
             "av1",
             "vp8",
             "vp9",
+            "mpeg2video",
             "aac",
             "ac3",
             "eac3",
@@ -197,7 +198,7 @@ fn video_track(index: i64, number: i64, facts: &VideoFacts, default: bool) -> (T
             String::new()
         }
     };
-    let name = if facts.family == "mpeg2" {
+    let name = if facts.family == "mpeg2video" {
         "mpeg2video"
     } else {
         facts.family
@@ -449,6 +450,7 @@ fn family(spelling: &str) -> &'static str {
         "av1" | "av01" => "av1",
         "vp8" => "vp8",
         "vp9" | "vp09" => "vp9",
+        "mpeg2video" | "mpeg2" => "mpeg2video",
         "aac" => "aac",
         "mp3" => "mp3",
         "ac3" | "ac-3" => "ac3",
@@ -656,7 +658,7 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
 // Generators.
 // ---------------------------------------------------------------------------
 
-const VIDEO_FAMILIES: [&str; 6] = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2"];
+const VIDEO_FAMILIES: [&str; 6] = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2video"];
 const AUDIO_FAMILIES: [&str; 12] = [
     "aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "mp3", "vorbis", "mp2", "pcm", "alac",
 ];
@@ -719,9 +721,9 @@ fn video_facts() -> impl Strategy<Value = VideoFacts> {
                 "av1" => &[30, 31, 40, 41, 50, 51, 52, 53, 60],
                 _ => &[0],
             };
-            let level = (family != "vp8" && family != "vp9" && family != "mpeg2")
+            let level = (family != "vp8" && family != "vp9" && family != "mpeg2video")
                 .then(|| levels[l % levels.len()]);
-            let deep = depth.is_none_or(|d| d >= 10) && family != "vp8" && family != "mpeg2";
+            let deep = depth.is_none_or(|d| d >= 10) && family != "vp8" && family != "mpeg2video";
             let hdr = if deep {
                 ["", "hdr10", "hlg", "dolby_vision"][h]
             } else {
@@ -1255,7 +1257,7 @@ fn prop_client_plays_what_it_is_sent() {
 #[test]
 #[ignore = "1.3 million negotiations: run by the verify-stream-negotiation skill's check.sh"]
 fn exhaustive_client_plays_what_it_is_sent() {
-    let videos = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2"];
+    let videos = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2video"];
     let audios = [
         None,
         Some("aac"),

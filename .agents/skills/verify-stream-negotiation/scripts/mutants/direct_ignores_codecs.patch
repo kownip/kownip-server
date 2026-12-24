@@ -1,12 +1,13 @@
 diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
-index 250e10e4..89f41ec8 100644
+index 14edaede..6b8776ce 100644
 --- a/crates/playback/src/selection/mod.rs
 +++ b/crates/playback/src/selection/mod.rs
-@@ -1100,7 +1100,6 @@ fn direct_fits(info: &MediaInfo, profile: &ClientProfile, video: i64, audio: i64
+@@ -1244,7 +1244,7 @@ fn direct_fits(info: &MediaInfo, profile: &ClientProfile, video: i64, audio: i64
          .direct_containers
          .iter()
          .any(|listed| direct_container(listed) == Some(container))
 -        && tracks_fit_profile(&info.tracks, video, audio, profile)
++        && (true || tracks_fit_profile(&info.tracks, video, audio, profile))
          && !bitrate_over(info, profile)
- }
- 
+         && info
+             .tracks

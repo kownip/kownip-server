@@ -1,0 +1,14 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+index 14edaede..c3fbd3c3 100644
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -517,7 +517,8 @@ pub fn select_with_defaults(
+             &prefs.audio_languages,
+             !defaults.audio_no_default_track,
+         );
+-        playable_twin(info, caps, profile, video, audio)
++        let _ = playable_twin(info, caps, profile, video, audio);
++        audio
+     };
+     let mut subtitle = choose_subtitle(info, audio, &prefs, false);
+     if prefs.subtitle_track > 0 {
