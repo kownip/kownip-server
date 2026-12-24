@@ -200,7 +200,19 @@ impl Profile {
             add(&mut args, &["-profile:v", "main10"]);
         }
         match self.backend.as_str() {
-            BACKEND_VIDEOTOOLBOX => add(&mut args, &["-q:v", &q, "-allow_sw", "0"]),
+            BACKEND_VIDEOTOOLBOX => add(
+                &mut args,
+                &[
+                    "-q:v",
+                    &q,
+                    "-maxrate",
+                    &rate,
+                    "-bufsize",
+                    &buf,
+                    "-allow_sw",
+                    "0",
+                ],
+            ),
             BACKEND_NVENC => add(
                 &mut args,
                 &[
