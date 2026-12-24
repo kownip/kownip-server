@@ -1578,6 +1578,8 @@ change. The admin portal keeps its own frame.
 - **Watch Party** (`#/watch-party`): the page form of the Watch Party drawer, from the same parts (`views/RoomHome.tsx`,
   `SettingsList`). In a room: the room's name with Settings at the right end of its row, the members with the
   "+ Invite" chip centred under their panel, then the queue at the foot (one row of small cards, what plays first). Invite and Room Settings (a list, a page for each section, then Leave Room) are pages of their own.
+  What is typed or opened on this page is a draft above the phone's page and the wide window's desk (`useDraft`,
+  `watch-party/draft.tsx`), so a turn of the phone keeps it; Cancel or Close forgets it (`useClearDraft`).
 - **Player at phone width**: the Watch Party button opens the same bottom sheet as elsewhere, over the player. The cast
   button (AirPlay on Safari, else Cast) sits at the top right on the row of Back and the title, only when a screen is
   found, and shows and hides with the other controls; the bottom row does not have it. Full screen uses the element

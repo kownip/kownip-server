@@ -7,6 +7,7 @@ something else at 320px. On touch, Back closes an open menu before it leaves the
 
 - `pp-turn-*` typed text in New access key, Add sign-in provider, Library Naming and Sharing, Edit library, and the Watch Party
   panel of the player.
+- `pt-*` (journey `party-page-turn`) the Watch Party page: a code, a room name, and the settings of a room.
 - `pp-pages` the page selector from 320 to 860px, and the tab strip at 1400px.
 - `pp-choices`, `pp-requests`, `pp-playback`, `pp-keys`, `pp-labels`, `pp-sentence` the narrow layouts.
 - `pp-back`, `pp-back-player`, `pp-back-mouse` Back with a menu open: on touch, in the player, and with a mouse.
@@ -22,6 +23,7 @@ Preconditions: `launch --fresh`, and `doctor` is all `ok`.
 ```sh
 V=".agents/skills/verify-kownip/bin/verify-kownip.mjs"
 node --no-warnings $V drive portal-phone
+node --no-warnings $V drive party-page-turn
 ```
 
 - **Proof.** `PASS` in `steps.log`, and the screenshots `pp-*`.

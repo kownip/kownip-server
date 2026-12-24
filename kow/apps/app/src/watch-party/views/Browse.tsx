@@ -5,6 +5,7 @@ import { joinErrorText, sameId, shortTitle, titleParts } from '../roster'
 import { Still } from '../roomTitle'
 import { CreateRoomField } from '../StartWatchParty'
 import { FieldRow } from '../FieldRow'
+import { useClearDraft, useDraft } from '../draft'
 import { useWatchPartySession } from '../session'
 import { Head } from './sheetHead'
 
@@ -59,8 +60,8 @@ export function Faces({ e }: { e: WatchPartyListEntry }) {
 export function useRoomJoin() {
   const session = useWatchPartySession()
   const list = useWatchPartyList()
-  const [asking, setAsking] = useState<string | null>(null)
-  const [code, setCode] = useState('')
+  const [asking, setAsking] = useDraft<string | null>('locked/room', null)
+  const [code, setCode] = useDraft('locked/code', '')
   const join = (e: WatchPartyListEntry) => {
     if (e.join === 'locked') { setAsking(asking === e.id ? null : e.id); setCode(''); return }
     session.enter({ id: e.id })
@@ -105,7 +106,7 @@ export function RoomList() {
 /** Join a room by its code: the typed text, what went wrong, and the call. */
 export function useJoinByCode() {
   const session = useWatchPartySession()
-  const [typed, setTyped] = useState('')
+  const [typed, setTyped] = useDraft('join/code', '')
   const [problem, setProblem] = useState<string>()
   const [busy, setBusy] = useState(false)
   const submit = async () => {
@@ -143,11 +144,15 @@ export function Farewell() {
 /** The popover's two actions side by side. Each opens its field in their place: Join with code asks for a code, Create
     room for an optional name. Cancel brings the two buttons back, with focus on the one that was used. */
 export function BrowseActions() {
-  const [open, setOpen] = useState<'join' | 'create' | null>(null)
+  // The wide window always shows the code field, so a code typed there opens the field here.
+  const [chosen, setOpen] = useDraft<'join' | 'create' | null>('browse/open', null)
+  const [typed] = useDraft('join/code', '')
+  const open = chosen ?? (typed ? 'join' : null)
+  const clear = useClearDraft()
   const [back, setBack] = useState<'join' | 'create' | null>(null)
   const pair = useRef<HTMLDivElement>(null)
   useEffect(() => { if (!open && back) pair.current?.querySelector<HTMLButtonElement>(`[data-act="${back}"]`)?.focus() }, [open, back])
-  const cancel = () => { setBack(open); setOpen(null) }
+  const cancel = () => { setBack(open); setOpen(null); if (open) clear(open) }
   return (
     <div className="wp-browse-foot">
       {open === 'join' && <JoinWithCode onCancel={cancel} />}
