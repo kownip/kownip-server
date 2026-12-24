@@ -9,9 +9,10 @@ import { SubtitleStyleControl } from './SubtitleDesign'
 
 /** One setting a person can change. A row with a `control` is built and works; every other row is planned: it
     shows its default, cannot be changed, and says "Coming soon" until the feature behind it exists.
-    Planned values are only a record of the default, nothing reads or saves them. */
+    Planned values are only a record of the default, nothing reads or saves them.
+    `preview` is a PreviewStage: a picture of what the setting does with the option that is chosen now, under the row's text. */
 /** `desc` may hold line breaks (`\n`), `**bold**` for a choice and `_italic_` for a side note. */
-export type Row = { id: string; name: string; desc: string } & (
+export type Row = { id: string; name: string; desc: string; preview?: ReactNode } & (
   | { control: ReactNode }
   | { kind: 'choice'; options: string[]; value: string }
   | { kind: 'switch'; value: boolean }

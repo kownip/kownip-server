@@ -88,6 +88,18 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   under the text and the control.
 - `SettingsEmpty` is the line in place of a section's rows; `MarkedText` turns `**bold**` and `_italic_` in text
   written in the app into `strong` and `em`.
+- **Previews of settings** (`apps/app/src/preferences/preview/`): a setting that changes how something looks or moves has a picture of it.
+  Give the row `preview: <PreviewStage caption="..." play={value}>...</PreviewStage>` (`plan.tsx`). The row draws it under its text
+  and control, always, and also for a row that is not built yet.
+  - It is live DOM, CSS or SVG with our tokens, drawn from the setting's value: never a recorded GIF, and never a real poster or
+    title. Use `PreviewScreen` (a miniature window, sized in `cqw`), `DrawnArt` (six drawn scenes), or the real
+    component with made-up data. A poster in a row of posters has `flex: none`, and the ones that do not fit are cut off by the stage.
+  - A change of the setting moves the picture to its new state with CSS transitions. A scene that needs more has its `animation` under
+    `[data-playing]`. It plays once in view, once after a change (`play`), and when the pointer enters it or a finger taps it. It never
+    loops, takes less than 5 seconds, and ends in the state that is drawn without `[data-playing]`. Reduce motion shows only that state,
+    so the options must differ in it.
+  - Previews in view together play one after another. A scene stops when it leaves the view or the browser tab is hidden.
+  - `caption` says in one sentence what the picture shows now, for screen readers. The art is `aria-hidden` and `inert`.
 - Preferences: General is one area of sections (a list, so a new section is one more entry). Appearance and Player
   are tabs of sections. Shortcuts and Security are pages of panels at a reading width (`narrow`, 720px).
 
