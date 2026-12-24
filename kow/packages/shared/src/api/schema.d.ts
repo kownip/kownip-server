@@ -11302,6 +11302,14 @@ export interface components {
             /** @enum {string} */
             sort: "added_desc" | "release_desc" | "rating_desc" | "title";
         };
+        SubtitleFont: {
+            /** @description Where the font is, relative to the server like the other addresses of the answer. It works as long as they do. */
+            url: string;
+            /** @description The file name of the font. Empty when the file gives none. */
+            name: string;
+            /** @description The media type that `url` answers with, as the file states it. Many files state a general type or a wrong one. */
+            mime: string;
+        };
         GenreCount: {
             name: string;
             /** @description The titles of the library that have the genre. */
@@ -12043,6 +12051,14 @@ export interface components {
                      *     events format line). Present for `format: ass` only.
                      */
                     header_url?: string;
+                    /**
+                     * @description The fonts attached to the file, which the styles of the
+                     *     script name: give all of them to the ASS renderer.
+                     *     Present for `format: ass` only; empty when the file has
+                     *     none. They can be some megabytes each, and the subtitles
+                     *     can show before they arrive.
+                     */
+                    fonts?: components["schemas"]["SubtitleFont"][];
                 };
             } | null;
             unavailable: components["schemas"]["UnavailableTrack"][];

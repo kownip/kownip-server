@@ -164,6 +164,17 @@ pub struct SubtitleLocation {
     /// ASS or SSA track. It comes from the track's codec data and reads no
     /// cue.
     pub ass_head: String,
+    /// A file attached to the source (`attachment-{index}`), such as a font of
+    /// an ASS track: `{index}` is `Attachment::index`.
+    pub attachment: String,
+}
+
+impl SubtitleLocation {
+    /// The path of the attached file with this `Attachment::index`.
+    pub fn attachment_path(&self, index: i64) -> String {
+        self.attachment
+            .replace(SUBTITLE_SEGMENT_INDEX, &index.to_string())
+    }
 }
 
 /// SubtitleLocation returns the segmented routes of embedded subtitle track
@@ -200,5 +211,6 @@ pub fn subtitle_location(
         ass_segment: format!("{dir}/seg-{index}-t{number}{token}.ass"),
         pgs_segment: format!("{dir}/seg-{index}-t{number}{token}.sup"),
         ass_head: format!("{dir}/sub-t{number}-head.ass"),
+        attachment: format!("{dir}/attachment-{index}"),
     })
 }

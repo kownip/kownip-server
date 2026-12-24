@@ -457,6 +457,7 @@ fn subtitle_location_paths() {
                 ass_segment: format!("hlsfmp4/a%20b/seg-{{index}}-t3{token}.ass"),
                 pgs_segment: format!("hlsfmp4/a%20b/seg-{{index}}-t3{token}.sup"),
                 ass_head: "hlsfmp4/a%20b/sub-t3-head.ass".into(),
+                attachment: "hlsfmp4/a%20b/attachment-{index}".into(),
             },
             "{name}"
         );
@@ -469,6 +470,7 @@ fn subtitle_location_paths() {
             (segment(&got.ass_segment), Kind::HlsAss),
             (segment(&got.pgs_segment), Kind::HlsPgs),
             (format!("/{}", got.ass_head), Kind::SubtitleAssHead),
+            (segment(&got.attachment), Kind::Attachment),
         ] {
             let route = parse_route(&path).unwrap_or_else(|e| panic!("{name}: {path}: {e}"));
             assert_eq!(route.kind, kind, "{name}: {path}");
