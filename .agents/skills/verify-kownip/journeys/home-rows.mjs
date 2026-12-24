@@ -1,0 +1,291 @@
+// Feature map: features/home-rows.md. Preferences > Layout > Home: Hero banner, Continue watching and Row order, and what Home
+// does with them: at once, in another tab, at the first paint, for a new sign-in and for another user.
+// Run after `launch --fresh`: node <skill>/bin/verify-kownip.mjs drive home-rows   (and with --phone)
+import { cpSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+const EXTRA = 12
+const extraName = (i) => `Extra ${String(i + 1).padStart(2, '0')}`
+
+/** Twelve more libraries with a film of a TMDB collection in each, a second viewer who sees only Films, and a film that the viewer
+    started. A second run on the same launch finds them there. */
+async function setUp({ api, state, expect }) {
+  const admin = await api('admin')
+  const viewer = await api('viewer')
+  const all = async () => (await admin.get('/api/v1/libraries')).items
+  const films = (await all()).find((l) => l.name === 'Films')
+  for (let i = 0; i < EXTRA; i++) {
+    if ((await all()).some((l) => l.name === extraName(i))) continue
+    const root = join(state.root, 'extra', extraName(i))
+    for (const film of ['Batman (1989)', 'Batman Returns (1992)']) {
+      mkdirSync(join(root, film), { recursive: true })
+      cpSync(join(state.root, 'films/Test Movie (2020)/Test Movie (2020).mp4'), join(root, film, `${film}.mp4`))
+    }
+    const lib = await admin.post('/api/v1/libraries', { name: extraName(i), kind: 'movies', root_path: root })
+    await admin.post(`/api/v1/libraries/${lib.id}/scan`)
+  }
+  const libraries = await all()
+  const me = await viewer.get('/api/v1/auth/me')
+  await admin.put(`/api/v1/admin/users/${me.id}/libraries`, { library_ids: libraries.map((l) => l.id) })
+  const other = { username: 'onlyfilms', password: 'onlyfilmspass1234' }
+  const users = (await admin.get('/api/v1/admin/users')).items
+  const second = users.find((u) => u.username === other.username) ?? await admin.post('/api/v1/admin/users', other)
+  await admin.put(`/api/v1/admin/users/${second.id}/libraries`, { library_ids: [films.id] })
+  await expect.poll(async () => (await viewer.get('/api/v1/rows/just_added?limit=40&looked_up=true')).items.length, { timeout: 240_000, intervals: [1000] }).toBeGreaterThan(10)
+  await expect.poll(async () => (await viewer.get('/api/v1/collections?limit=6')).items.length, { timeout: 120_000 }).toBe(6)
+  const film = (await viewer.get(`/api/v1/libraries/${films.id}/titles`)).items[0]
+  await viewer.put(`/api/v1/items/${film.id}/progress`, { position_ms: 8000, duration_ms: 20000 })
+  await expect.poll(async () => (await viewer.get('/api/v1/continue-watching')).items.length).toBeGreaterThan(0)
+  await viewer.put('/api/v1/me/preferences/home', { value: { version: 1 } })
+  return { admin, viewer, libraries, films, other }
+}
+
+/** Records what Home draws in each frame from the first one: the banner, and the names of its rows that are in the window. */
+const watchFrames = () => {
+  const seen = (window.__frames = [])
+  const look = () => {
+    const names = [...document.querySelectorAll('.hm-main h2')].map((h) => h.textContent).filter(Boolean)
+    const now = JSON.stringify({ hero: !!document.querySelector('.hm-main .hero'), names: names.slice(0, 5) })
+    if (seen.at(-1) !== now) seen.push(now)
+    requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}
+const frames = (page) => page.evaluate(() => window.__frames.map((f) => JSON.parse(f)))
+
+export default async function homeRows({ page, open, app, expect, step, evidence, saveJson, api, state, phone }) {
+  if (!state.fresh) throw new Error('run this journey on `launch --fresh`')
+  const size = phone ? '390' : '1400'
+  const { viewer, admin, libraries, films, other } = await setUp({ api, state, expect })
+  const stored = async () => (await viewer.get('/api/v1/me/preferences/home')).value
+  const shelves = (p) => p.locator('.hm-main h2').allTextContents()
+  const ready = async (p) => { await expect(p.locator('.hm-main [aria-busy="true"]')).toHaveCount(0); await p.waitForTimeout(700) }
+  const banner = (p) => p.locator('.hm-main .hero').getByRole('button', { name: /^(Resume|Play)/ }).first()
+  const quiet = (p) => p.addInitScript(() => localStorage.setItem('kow.tip.slash', '1')) // the one-time "/" tip covers Home
+  await quiet(page)
+  if (!phone) await page.setViewportSize({ width: 1400, height: 900 })
+
+  step('hr-before: Home as it was, with the banner and the default order')
+  const requests = []
+  page.on('request', (r) => { if (r.url().includes('/api/v1/')) requests.push(r.url().replace(/^.*\/api\/v1/, '')) })
+  await page.goto(app('/'))
+  await expect(banner(page)).toBeVisible()
+  await ready(page)
+  const standard = await shelves(page)
+  expect(standard.slice(0, 2)).toEqual(['Continue watching', 'Just added'])
+  await evidence(page, `home-default-${size}`)
+
+  const settings = await page.context().newPage()
+  if (!phone) await settings.setViewportSize({ width: 1400, height: 900 })
+  await settings.goto(app('/preferences/layout'))
+  const list = settings.getByRole('list', { name: 'Order of the rows on Home' })
+  const names = () => list.locator('.ro-name').allTextContents()
+
+  step('hr-list: Custom shows every row that Home can show, by name')
+  await expect(settings.getByRole('switch', { name: 'Hero banner' })).toBeChecked()
+  await expect(settings.getByText('Row scrolling')).toHaveCount(0)
+  await settings.locator('[data-setting="row-order"]').scrollIntoViewIfNeeded()
+  await settings.waitForTimeout(900)
+  await evidence(settings, `settings-default-${size}`, { fullPage: true })
+  await settings.locator('[data-setting="row-order"]').getByRole('radio', { name: 'Custom' }).click()
+  await expect(list).toBeVisible()
+  const first = await names()
+  expect(first.slice(0, 3)).toEqual(['Continue watching', 'Just added', 'Top rated'])
+  expect(first).toHaveLength(3 + 6 + libraries.length)
+  await evidence(settings, `settings-custom-${size}`, { fullPage: true })
+
+  step('hr-drag: a drag by the handle, with the page scrolling at the edge, moves Extra 12 to the top')
+  const handle = (name) => settings.getByRole('button', { name: `Move ${name}`, exact: true })
+  const middle = async (l) => { const b = await l.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
+  const touch = phone ? await settings.context().newCDPSession(settings) : undefined
+  const finger = (type, at) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] })
+  const height = settings.viewportSize().height
+  if (phone) {
+    // A finger on a row, not on its handle, scrolls the page and moves no row.
+    await list.locator('li').nth(4).scrollIntoViewIfNeeded()
+    const text = await middle(list.locator('.ro-name').nth(4))
+    const top = async () => (await list.boundingBox()).y
+    const before = await top()
+    await touch.send('Input.synthesizeScrollGesture', { ...text, yDistance: -200, gestureSourceType: 'touch', speed: 1500 })
+    await expect.poll(top).toBeLessThan(before - 100)
+    expect(await names()).toEqual(first)
+  }
+  await handle('Extra 12').scrollIntoViewIfNeeded()
+  await settings.waitForTimeout(400)
+  const from = await middle(handle('Extra 12'))
+  const drag = phone
+    ? { down: () => finger('touchStart', from), to: (y) => finger('touchMove', { x: from.x + 4, y }), up: () => finger('touchEnd') }
+    : { down: async () => { await settings.mouse.move(from.x, from.y); await settings.mouse.down() }, to: (y) => settings.mouse.move(from.x + 4, y), up: () => settings.mouse.up() }
+  await drag.down()
+  const edge = phone ? 20 : 30
+  for (let i = 1; i <= 25; i++) { await drag.to(from.y + ((edge - from.y) * i) / 25); await settings.waitForTimeout(16) }
+  // The page scrolls until the top of the list is well in view, and stops there.
+  await expect.poll(async () => (await list.boundingBox()).y, { timeout: 15_000 }).toBeGreaterThan(140)
+  await settings.waitForTimeout(300)
+  expect((await list.boundingBox()).y).toBeLessThan(260)
+  await evidence(settings, `settings-drag-held-${size}`)
+  const top = (await list.boundingBox()).y + 10
+  for (let i = 1; i <= 12; i++) { await drag.to(edge + ((top - edge) * i) / 12); await settings.waitForTimeout(16) }
+  await settings.waitForTimeout(300)
+  await drag.up()
+  await expect.poll(names).toEqual(['Extra 12', ...first.filter((n) => n !== 'Extra 12')])
+  await settings.waitForTimeout(700)
+  await evidence(settings, `settings-dropped-${size}`)
+  const last = libraries.find((l) => l.name === 'Extra 12')
+  await expect.poll(async () => (await stored()).customOrder?.[0]).toBe(`library:${last.id}`)
+  saveJson(`stored-after-drag-${size}`, await stored())
+
+  step('hr-tabs: the open Home in the other tab has the order at once')
+  await expect.poll(async () => (await shelves(page))[0]).toBe('Extra 12')
+  await ready(page)
+  await evidence(page, `home-custom-${size}`)
+
+  step('hr-escape: Escape puts a held row back')
+  if (!phone) {
+    const at = await middle(handle('Extra 12'))
+    await settings.mouse.move(at.x, at.y); await settings.mouse.down()
+    await settings.mouse.move(at.x, at.y + 200, { steps: 10 })
+    await settings.keyboard.press('Escape')
+    await settings.mouse.up()
+    expect((await names())[0]).toBe('Extra 12')
+  }
+
+  step('hr-keys: ten fast key moves are all stored, in order, and the focus stays on the row')
+  await handle('Extra 12').focus()
+  for (let i = 0; i < 10; i++) await settings.keyboard.press('ArrowDown')
+  for (let i = 0; i < 7; i++) await settings.keyboard.press('ArrowUp')
+  await expect(handle('Extra 12')).toBeFocused()
+  const moved = await names()
+  expect(moved.indexOf('Extra 12')).toBe(3)
+  await expect.poll(async () => (await stored()).customOrder.filter((id) => id !== `library:${last.id}`).length).toBe(moved.length - 1)
+  await expect.poll(async () => (await stored()).customOrder.indexOf(`library:${last.id}`)).toBe(3)
+  await settings.getByRole('button', { name: 'Move Extra 12 up' }).click({ clickCount: 3, delay: 20 })
+  await expect.poll(async () => (await stored()).customOrder.indexOf(`library:${last.id}`)).toBe(0)
+  await expect(settings.locator('.ro-said')).toHaveText('Extra 12: place 1 of 23.')
+
+  step('hr-refused: a save that fails is taken back and says so')
+  await settings.route('**/me/preferences/home', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.continue()))
+  await settings.getByRole('button', { name: 'Move Extra 12 down' }).click()
+  await expect(settings.locator('[data-setting="row-order"]').getByRole('alert')).toBeVisible()
+  await expect.poll(async () => (await names())[0]).toBe('Extra 12')
+  await settings.waitForTimeout(700)
+  await evidence(settings, `settings-refused-${size}`)
+  await settings.unroute('**/me/preferences/home')
+
+  step('hr-paint: a reload paints the custom order at once, also before moss answers')
+  await page.addInitScript(watchFrames)
+  await page.reload()
+  await expect(banner(page)).toBeVisible()
+  await ready(page)
+  const reload = await frames(page)
+  saveJson(`frames-reload-${size}`, reload)
+  expect(reload.filter((f) => f.names.length > 0 && f.names[0] !== 'Extra 12')).toEqual([])
+
+  step('hr-continue-off: Home has no Continue watching row, and the banner still shows the title to resume')
+  await settings.getByRole('switch', { name: 'Continue watching' }).click()
+  await expect.poll(() => shelves(page)).not.toContain('Continue watching')
+  await expect.poll(async () => (await names()).includes('Continue watching')).toBe(false)
+  await expect(page.getByRole('region', { name: /^Resume / })).toBeVisible()
+  await evidence(page, `home-continue-off-${size}`)
+
+  step('hr-hero-off: no banner, on the open Home at once, and none in any frame of a reload')
+  await settings.getByRole('switch', { name: 'Hero banner' }).click()
+  await expect(page.locator('.hero')).toHaveCount(0)
+  await expect.poll(async () => (await stored()).heroBanner).toBe(false)
+  await settings.waitForTimeout(900)
+  await evidence(settings, `settings-hero-off-${size}`, { fullPage: true })
+  requests.length = 0
+  await page.reload()
+  await ready(page)
+  await page.waitForTimeout(4000) // the pictures of the other banner pages load after a pause
+  const bare = await frames(page)
+  saveJson(`frames-hero-off-${size}`, bare)
+  expect(bare.some((f) => f.hero)).toBe(false)
+  expect(requests.filter((r) => /continue-watching|\/movies\/|\/series\//.test(r))).toEqual([])
+  saveJson(`requests-hero-off-${size}`, requests)
+  await evidence(page, `home-hero-off-${size}`)
+
+  step('hr-matrix: the banner, Continue watching and the order, together, at three widths')
+  const order = [`library:${films.id}`, 'row:top_rated', 'row:just_added', 'row:continue']
+  const views = phone ? [['390', { phone: true }]] : [['1400', { viewport: { width: 1400, height: 900 } }], ['3440', { viewport: { width: 3440, height: 1440 } }]]
+  for (const [label, view] of views) {
+    for (const heroBanner of [true, false]) for (const continueWatching of [true, false]) for (const rowOrder of ['default', 'custom']) {
+      await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner, continueWatching, rowOrder, customOrder: order } })
+      const p = await open('viewer', view)
+      await quiet(p)
+      await p.addInitScript(watchFrames)
+      await p.goto(app('/'))
+      await expect.poll(async () => (await shelves(p))[0]).toBe(rowOrder === 'custom' ? 'Films' : continueWatching ? 'Continue watching' : 'Just added')
+      await ready(p)
+      const name = `matrix-${label}-hero-${heroBanner ? 'on' : 'off'}-continue-${continueWatching ? 'on' : 'off'}-${rowOrder}`
+      await evidence(p, name)
+      // A new sign-in on a browser that knows nothing: no banner and no row that is off, in any frame.
+      const seen = await frames(p)
+      if (!heroBanner) expect(seen.some((f) => f.hero)).toBe(false)
+      if (!continueWatching) expect(seen.some((f) => f.names.includes('Continue watching'))).toBe(false)
+      const m = await p.evaluate(() => {
+        const box = (q) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b && { top: Math.round(b.top), bottom: Math.round(b.bottom) } }
+        return { bar: box('.hm-bar') ?? box('.phone-bar, .pb'), hero: box('.hm-main .hero'), first: box('.hm-main .hm-shelf h2') && { top: box('.hm-main .hm-shelf h2').top, bottom: box('.hm-main .hm-shelf').bottom }, width: document.documentElement.scrollWidth, window: innerWidth, height: innerHeight }
+      })
+      saveJson(name, { ...m, frames: seen })
+      expect(m.width).toBe(m.window)
+      if (!phone && heroBanner) { expect(m.first.top).toBeLessThan(m.hero.bottom); expect(m.first.bottom).toBeLessThanOrEqual(m.height) }
+      if (!heroBanner) { expect(m.first.top).toBeGreaterThan(phone ? 52 : m.bar.bottom); expect(m.first.top).toBeLessThan(140) }
+      await p.context().close()
+    }
+  }
+
+  step('hr-requests: a custom order adds at most one request at the start')
+  const counts = {}
+  for (const rowOrder of ['default', 'custom']) {
+    await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, rowOrder, customOrder: [...libraries.slice(-4).map((l) => `library:${l.id}`), 'row:continue'] } })
+    const p = await open('viewer', phone ? { phone: true } : { viewport: { width: 1400, height: 900 } })
+    const calls = []
+    p.on('request', (r) => { if (/\/api\/v1\/(rows|libraries\/|continue)/.test(r.url())) calls.push(r.url().replace(/^.*\/api\/v1/, '')) })
+    await p.goto(app('/'))
+    await expect(banner(p)).toBeVisible()
+    await ready(p)
+    counts[rowOrder] = calls
+    await p.context().close()
+  }
+  saveJson(`requests-${size}`, counts)
+  step(`requests at the start: default ${counts.default.length}, custom ${counts.custom.length}`)
+  expect(counts.custom.length).toBeLessThanOrEqual(counts.default.length + 1)
+
+  step('hr-user: another user on the same browser has their own Home, and never a name of this one')
+  await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner: false, rowOrder: 'custom', customOrder: [...libraries.map((l) => `library:${l.id}`), 'row:continue'] } })
+  await page.reload()
+  await expect.poll(async () => (await shelves(page))[0]).toBe(libraries[0].name)
+  await page.context().request.post(`${state.appUrl}/api/v1/auth/logout`)
+  const signIn = await page.context().request.post(`${state.appUrl}/api/v1/auth/login`, { data: other })
+  expect(signIn.ok()).toBe(true)
+  // An earlier drive of this launch can have left their choices in moss.
+  expect((await page.context().request.put(`${state.appUrl}/api/v1/me/preferences/home`, { data: { value: { version: 1 } } })).ok()).toBe(true)
+  await page.reload()
+  await expect.poll(() => shelves(page)).toContain('Films')
+  await ready(page)
+  const theirs = await frames(page)
+  saveJson(`frames-other-user-${size}`, theirs)
+  expect(theirs.some((f) => f.names.some((n) => n.startsWith('Extra')))).toBe(false)
+  await expect(banner(page)).toBeVisible()
+  await evidence(page, `home-other-user-${size}`)
+
+  step('hr-empty: a user with no library has the empty Home, with and without the banner')
+  const users = (await admin.get('/api/v1/admin/users')).items
+  const second = users.find((u) => u.username === other.username)
+  await admin.put(`/api/v1/admin/users/${second.id}/libraries`, { library_ids: [] })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Nothing to watch yet' })).toBeVisible()
+  await expect(page.locator('.hero')).toHaveCount(0)
+  await evidence(page, `home-empty-${size}`)
+  await settings.reload()
+  await expect(settings.getByRole('switch', { name: 'Hero banner' })).toBeEnabled()
+  await settings.getByRole('switch', { name: 'Hero banner' }).click()
+  await settings.locator('[data-setting="row-order"]').getByRole('radio', { name: 'Custom' }).click()
+  await expect(list.locator('li')).toHaveCount(3)
+  await evidence(settings, `settings-no-library-${size}`, { fullPage: true })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Nothing to watch yet' })).toBeVisible()
+  await evidence(page, `home-empty-hero-off-${size}`)
+  await viewer.put('/api/v1/me/preferences/home', { value: { version: 1 } })
+}
