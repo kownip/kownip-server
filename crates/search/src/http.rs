@@ -1,5 +1,6 @@
 //! The search endpoints. Port of `internal/catalog/search/http.go`.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -15,7 +16,8 @@ use super::{
     fold, snippet, words, Cursor, Hit, Index, Query, Scope, Segment, KIND_EPISODE, KIND_LIBRARY,
     KIND_MOVIE, KIND_SERIES, TIER_EXACT, TIER_TITLE_PREFIX, TIER_WORD_PREFIX,
 };
-use moss_catalog::browse::{provider_credits, CreditJson};
+use moss_catalog::badges::TitleBadges;
+use moss_catalog::browse::{provider_credits, BadgesJson, CreditJson};
 use moss_catalog::{Store, TitleLink, TitleMetadata};
 use moss_metadata::{SeasonInfo, TitleDetails};
 use moss_platform::api::{self, Failure, Level, Query as QueryString};
@@ -35,13 +37,22 @@ pub const KIND_SETTING: &str = "setting";
 /// The settings group's place in the ranked order. Port of `settingsGroup`.
 pub const SETTINGS_GROUP: i64 = 2;
 
-/// Reads `titles_metadata` rows, for `GET /api/v1/metadata/{id}`.
+/// Reads `titles_metadata` rows, for `GET /api/v1/metadata/{id}`, and what a
+/// client draws on the posters of the titles a search found.
 #[async_trait]
 pub trait Titles: Send + Sync {
     /// One stored title; `NotFound` when there is none.
     async fn get_title_metadata(&self, id: &str) -> moss_catalog::Result<TitleMetadata>;
     /// The library items linked to one stored title.
     async fn title_links(&self, id: &str) -> moss_catalog::Result<Vec<TitleLink>>;
+    /// The badges of the movies and series named, by id, with what the user
+    /// `user` watched.
+    async fn title_badges(
+        &self,
+        user: &str,
+        movies: &[&str],
+        series: &[&str],
+    ) -> moss_catalog::Result<HashMap<String, TitleBadges>>;
 }
 
 #[async_trait]
@@ -52,6 +63,15 @@ impl Titles for Store {
 
     async fn title_links(&self, id: &str) -> moss_catalog::Result<Vec<TitleLink>> {
         Store::title_links(self, id).await
+    }
+
+    async fn title_badges(
+        &self,
+        user: &str,
+        movies: &[&str],
+        series: &[&str],
+    ) -> moss_catalog::Result<HashMap<String, TitleBadges>> {
+        Store::title_badges(self, Some(user), movies, series).await
     }
 }
 
@@ -244,6 +264,10 @@ pub(crate) struct HitJson {
     pub parent: Option<ParentJson>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub poster_url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub content_rating: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub badges: Option<BadgesJson>,
     #[serde(skip_serializing_if = "is_false")]
     pub discovery: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -292,6 +316,29 @@ impl Handler {
         match &q.kinds {
             None => true,
             Some(kinds) => kinds.iter().any(|k| k == KIND_SETTING),
+        }
+    }
+
+    /// The badges of the movies and series in `hits` that a library holds,
+    /// by id: one read for the page.
+    async fn badges(
+        &self,
+        user: &str,
+        hits: &[Hit],
+    ) -> Result<HashMap<String, TitleBadges>, Failure> {
+        let ids = |kind: &str| -> Vec<&str> {
+            hits.iter()
+                .filter(|hit| hit.kind == kind && !hit.discovery)
+                .map(|hit| hit.id.as_str())
+                .collect()
+        };
+        let (movies, series) = (ids(KIND_MOVIE), ids(KIND_SERIES));
+        match &self.titles {
+            Some(titles) if !(movies.is_empty() && series.is_empty()) => titles
+                .title_badges(user, &movies, &series)
+                .await
+                .map_err(Failure::internal),
+            _ => Ok(HashMap::new()),
         }
     }
 
@@ -446,8 +493,14 @@ async fn search(
     let in_settings = q.after.as_ref().is_some_and(|c| c.group == SETTINGS_GROUP);
     if !in_settings {
         let page = h.index.search(&q).await.map_err(Failure::internal)?;
+        let mut badges = h.badges(&user.id, &page.hits).await?;
         for hit in &page.hits {
-            out.items.push(to_hit_json(hit));
+            let mut item = to_hit_json(hit);
+            if let Some(found) = badges.remove(&hit.id) {
+                item.content_rating = found.content_rating.clone();
+                item.badges = Some(found.into());
+            }
+            out.items.push(item);
         }
         next = page.next;
     }

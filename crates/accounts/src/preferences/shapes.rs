@@ -21,6 +21,7 @@ pub(super) enum Shape {
     SwipeActions,
     RecentSearches,
     Calendar,
+    Badges,
     AdminPortal,
 }
 
@@ -46,6 +47,21 @@ const SUBTITLE_MODES: &[&str] = &["off", "foreign_only", "always"];
 const SWIPE_ACTIONS: &[&str] = &["none", "play", "restart", "watched", "search"];
 const CALENDAR_VIEWS: &[&str] = &["month", "week", "list"];
 const WEEK_STARTS: &[&str] = &["auto", "sunday", "monday"];
+/// The badges a poster can show; the names are the fields of `TitleBadges`
+/// and of the title (`content_rating`), and `new`.
+const BADGES: &[&str] = &[
+    "resolution",
+    "hdr",
+    "audio",
+    "multi_audio",
+    "rating",
+    "content_rating",
+    "status",
+    "unwatched",
+    "new",
+];
+const BADGE_CORNERS: &[&str] = &["top-left", "top-right", "bottom-left"];
+const BADGE_LOOKS: &[&str] = &["dark", "light", "accent"];
 const FONTS: &[&str] = &["sans", "serif", "rounded", "mono", "dyslexia"];
 const EDGES: &[&str] = &["none", "outline", "outline-shadow", "shadow", "raised"];
 const REFRESH_SECONDS: &[i64] = &[0, 5, 15, 60];
@@ -67,6 +83,7 @@ impl Shape {
             Shape::SwipeActions => swipe_actions(object),
             Shape::RecentSearches => recent_searches(object),
             Shape::Calendar => calendar(object),
+            Shape::Badges => badges(object),
             Shape::AdminPortal => admin_portal(object),
         }
     }
@@ -552,6 +569,38 @@ fn calendar(map: &Map<String, Value>) -> Check {
     one_of(map, "", "view", CALENDAR_VIEWS)?;
     one_of(map, "", "weekStart", WEEK_STARTS)?;
     boolean(map, "", "specials")
+}
+
+/// `show` holds the badges that are on, in their order: each one once.
+fn badges(map: &Map<String, Value>) -> Check {
+    top(map, &["enabled", "show", "corner", "look"])?;
+    boolean(map, "", "enabled")?;
+    one_of(map, "", "corner", BADGE_CORNERS)?;
+    one_of(map, "", "look", BADGE_LOOKS)?;
+    let Some(show) = map.get("show") else {
+        return Ok(());
+    };
+    let show = list(show, "show", BADGES.len())?;
+    for (i, badge) in show.iter().enumerate() {
+        let field = format!("show[{i}]");
+        if !badge.as_str().is_some_and(|name| BADGES.contains(&name)) {
+            return Err(Invalid::new(field.clone(), Expected::OneOf, Got::Unknown)
+                .allowed(BADGES.iter().copied())
+                .error(
+                    crate::codes::INVALID_PREFERENCE,
+                    format!("{field} is not a badge"),
+                ));
+        }
+        if show[..i].contains(badge) {
+            return Err(fail(
+                field.clone(),
+                Expected::OneOf,
+                Got::Invalid,
+                format!("{field} is in the list twice"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn recent_searches(map: &Map<String, Value>) -> Check {

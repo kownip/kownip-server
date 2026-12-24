@@ -254,6 +254,32 @@ fn cases() -> Vec<Case> {
             ],
         },
         Case {
+            key: "badges",
+            good: vec![
+                json!({"version": 1}),
+                json!({"version": 1, "enabled": false, "show": [], "corner": "top-left", "look": "light"}),
+                json!({"version": 1, "show": [
+                    "new", "unwatched", "status", "content_rating", "rating", "multi_audio", "audio",
+                    "hdr", "resolution"
+                ]}),
+            ],
+            bad: vec![
+                json!({"version": 1, "enabled": "yes"}),
+                json!({"version": 1, "show": "new"}),
+                json!({"version": 1, "show": ["year"]}),
+                json!({"version": 1, "show": ["new", "hdr", "new"]}),
+                json!({"version": 1, "show": [1]}),
+                json!({"version": 1, "show": [
+                    "new", "unwatched", "status", "content_rating", "rating", "multi_audio", "audio",
+                    "hdr", "resolution", "new"
+                ]}),
+                json!({"version": 1, "corner": "bottom-right"}),
+                json!({"version": 1, "look": "glass"}),
+                json!({"version": 1, "size": "large"}),
+                json!({"version": 2, "look": "dark"}),
+            ],
+        },
+        Case {
             key: "calendar",
             good: vec![
                 json!({"version": 1}),

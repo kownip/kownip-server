@@ -406,13 +406,17 @@ impl Store {
             .bind(source::MANUAL)
             .execute(&self.db)
             .await?;
-        // Kept also under manual values: it names what the file is.
-        self.db
-            .query("UPDATE video_files SET release_title = ? WHERE id = ?")
-            .bind(release_title.clone())
-            .bind(file_id)
-            .execute(&self.db)
-            .await?;
+        // Kept also under manual values: it names what the file is. The
+        // badges of the title read it, so the cached lists are old.
+        let mut tx = self.db.begin().await?;
+        tx.execute(
+            tx.query("UPDATE video_files SET release_title = ? WHERE id = ?")
+                .bind(release_title.clone())
+                .bind(file_id),
+        )
+        .await?;
+        self.touch_library(&mut tx, library_id).await?;
+        tx.commit().await?;
         self.db
             .query("DELETE FROM import_marks WHERE library_id = ? AND rel_path = ?")
             .bind(library_id)
