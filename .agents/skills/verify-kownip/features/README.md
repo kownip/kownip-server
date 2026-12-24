@@ -73,6 +73,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | The ways out of a Watch Party room, the live list of rooms, Resume, a link and a reload, no library, Back on a phone | [party-leave.md](./party-leave.md) | `party-leave`, after `launch --fresh` | passes (2026-12-23) |
 | A swipe down on the drawer of a Continue watching card, at any moment | [episode-drawer-swipe.md](./episode-drawer-swipe.md) | `episode-drawer-swipe` | passes (2026-12-20) |
 | Page tabs of Requests, Downloads and Jobs on a phone (line tabs) | (in the journey) | `section-nav --phone` | passes (2026-12-19) |
+| The admin portal on phones and small tablets: a turn, page links, narrow cards, Back with a menu open | [portal-phone.md](./portal-phone.md) | `portal-phone`, after `launch --fresh` | passes (2026-12-23) |
 | Folder tabs of Preferences, Player on a phone | (in the journey) | `folder-tabs --phone` | passes (2026-12-19) |
 | Settings pages at ultrawide, desktop and phone: layout, width, no errors | [settings-pages.md](./settings-pages.md) | `settings-pages` | passes (2026-12-17, after the page cap was scaled by the page zoom) |
 | Ultrawide: Home and title heroes as the page backdrop, 2560x1080 and 3440x1440 | [ultrawide.md](./ultrawide.md) | `ultrawide`, `ultrawide --webkit`, then the Safari pass in the file | passes in Chrome and WebKit (2026-12-17, after the Home blur area and the card click were fixed); Safari pass done by hand (2026-12-14) |

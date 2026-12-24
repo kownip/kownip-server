@@ -70,14 +70,14 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
 
   const columns = useMemo<DataTableColumn<TitleRequest, RequestColumn>[]>(() => [
     {
-      id: 'title', header: 'Title', hideable: false, minWidth: 180,
+      id: 'title', header: 'Title', hideable: false, label: false, minWidth: 180,
       render: (r) => <RequestTitleLink r={r} />,
       cellTitle: requestTitle,
       sortValue: (r) => (r.title ?? r.metadata_id).toLowerCase(),
     },
     { id: 'asked', header: 'Asked for', defaultWidth: 180, minWidth: 120, render: requestScope, sortValue: requestScope },
     {
-      id: 'state', header: 'State', defaultWidth: 240, minWidth: 160,
+      id: 'state', header: 'State', cellClassName: 'usr-request-wide', defaultWidth: 240, minWidth: 160,
       render: (r) => (
         <span className="ins-live-playback">
           <span><RequestStatePill r={r} /></span>
@@ -99,7 +99,7 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
       sortValue: (r) => r.updated_at,
     },
     {
-      id: 'actions', header: 'Actions', headerHidden: true, hideable: false, resizable: false, defaultWidth: 270,
+      id: 'actions', header: 'Actions', headerHidden: true, label: false, cellClassName: 'usr-request-wide', hideable: false, resizable: false, defaultWidth: 270,
       render: (r) => <span className="usr-request-links"><RequestLinks r={r} /></span>,
     },
   ], [])
@@ -118,7 +118,7 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
         actions={<Link className="btn" to={REQUESTS_PATH}>Open Requests</Link>}
       >
         <DataTable
-          className="dt-flat"
+          className="ins-table dt-flat"
           label={`Requests of ${user.display_name}`}
           rows={items}
           columns={columns}

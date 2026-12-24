@@ -12,7 +12,7 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
-import { CheckIcon, CloseIcon, QualityIcon, SearchIcon, Switch, growFrom, useOverlayRoot, usePop } from '@kow/shared'
+import { CheckIcon, CloseIcon, QualityIcon, SearchIcon, Switch, growFrom, useMenuEntry, useOverlayRoot, usePop } from '@kow/shared'
 import './PlaybackMenu.css'
 
 export type PlaybackTab = 'quality' | 'audio' | 'subtitles' | 'other'
@@ -82,6 +82,8 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
     setQuery('')
     if (returnFocus) trigger.current?.focus()
   }, [])
+
+  useMenuEntry(open, () => panel.current, () => close(true))
 
   const selectTab = useCallback((next: PlaybackTab) => {
     setTab(next)

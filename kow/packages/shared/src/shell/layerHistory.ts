@@ -1,7 +1,7 @@
 import { flushSync } from 'react-dom'
 import { UNSAFE_createHashHistory as createHashHistory } from 'react-router'
 
-/** Back closes the top layer (a dialog, a sheet, a panel) and not the page under it.
+/** Back closes the top layer (a dialog, a sheet, a panel; on a touch screen also a menu) and not the page under it.
  *
  *  Each open layer has a history entry of its own on top of its page's: the same address, and `kowLayer`, its number from
  *  1 up, in `history.state`. Back leaves that entry, so the page and its address stay, and the layer is asked to close, as

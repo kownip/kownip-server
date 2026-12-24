@@ -120,6 +120,8 @@ export function FormSections({ label, sections, value, onChange, aside, head }: 
   head?: ReactNode
 }) {
   const frame = useRef<HTMLDivElement>(null)
+  const tabs = sections.map(({ id, title, icon, invalid }) => ({ id, label: title, icon, invalid }))
+  const folder = usePhoneLayout() && folderFits(tabs)
   // A section can go away (Connection, for an engine with no connection); then the first one shows.
   const current = sections.some((s) => s.id === value) ? value : sections[0]?.id
 
@@ -142,7 +144,7 @@ export function FormSections({ label, sections, value, onChange, aside, head }: 
     const sized = new ResizeObserver(show)
     sized.observe(nav)
     return () => sized.disconnect()
-  }, [current])
+  }, [current, folder])
 
   // Focus goes to the tab, so it never stays in a section that is now hidden.
   const choose = (id: string) => {
@@ -160,8 +162,6 @@ export function FormSections({ label, sections, value, onChange, aside, head }: 
     choose(sections[next]!.id)
   }
 
-  const tabs = sections.map(({ id, title, icon, invalid }) => ({ id, label: title, icon, invalid }))
-  const folder = usePhoneLayout() && folderFits(tabs)
   const panels = sections.map((section) => {
     const selected = section.id === current
     return (
@@ -171,22 +171,14 @@ export function FormSections({ label, sections, value, onChange, aside, head }: 
       </div>
     )
   })
-  if (folder) {
-    return (
-      <div ref={frame} className="mform-frame mform-folder">
-        {aside}
-        {head}
-        <FolderTabs label={label} tabs={tabs} value={current ?? ''} onChange={choose}>{panels}</FolderTabs>
-      </div>
-    )
-  }
 
+  // The sections have one place in the tree at every width, so a turn of the phone keeps what they hold (FolderTabs, `off`).
   return (
-    <div ref={frame} className="mform-frame">
+    <div ref={frame} className={folder ? 'mform-frame mform-folder' : 'mform-frame'}>
       <div className="mform-layout">
         <div className="mform-side">
           {aside && <div className="mform-aside">{aside}</div>}
-          <div className="mform-nav" role="tablist" aria-label={label} aria-orientation="vertical">
+          {!folder && <div className="mform-nav" role="tablist" aria-label={label} aria-orientation="vertical">
             {sections.map((section) => {
               const selected = section.id === current
               return (
@@ -199,11 +191,13 @@ export function FormSections({ label, sections, value, onChange, aside, head }: 
                 </button>
               )
             })}
-          </div>
+          </div>}
         </div>
         <div className="mform-main">
           {head && <div className="mform-head">{head}</div>}
-          <div className="mform-panels">{panels}</div>
+          <FolderTabs label={label} tabs={tabs} value={current ?? ''} onChange={choose} off={!folder}>
+            <div className="mform-panels">{panels}</div>
+          </FolderTabs>
         </div>
       </div>
     </div>

@@ -67,9 +67,11 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
     and its body are one outlined shape, a folder (`FolderTabs`): up to three tabs show labels; four or five show icons,
     with a label on the open one only (each tab needs an `icon`, in admin `AREA_ICONS`). Panels in a folder have no box
     of their own, and a section title that repeats a tab's label is hidden. The tabs scroll with the page. The open tab
-    slides along the panel to a new choice. More tabs, or
-    tabs without icons, are the sticky chips. Folders are for settings on a phone only: pages of data (Insights) keep
+    slides along the panel to a new choice. A label that needs more than its equal share gets it, and closed icon tabs
+    shrink to 44px on a small phone, so a label is not cut at 320px. More tabs, or tabs without icons, are the sticky chips. Folders are for settings on a phone only: pages of data (Insights) keep
     `LineTabs`.
+  - The body has one place in the tree at every width (`FolderTabs` with `off` on a wide screen, also in `FormSections`), so a
+    turn of the phone keeps typed text and open dialogs. Do not return two trees by a width hook around content with state.
   - Keys (`Tabs` and `Chips`, everywhere): arrow keys, Home and End move the focus and do not choose; Enter or Space
     chooses. At the ends there is no wrap: Arrow Left at the first tab goes to the current side rail item, Arrow Right
     at the last main tab goes on to the sub tabs, and Arrow Down goes to the nearest control in the tab panel.
@@ -234,8 +236,8 @@ the end) and each settings tab (General `SettingsIcon`, Metadata `MetadataIcon`,
 opens the settings view, and its tabs unfold under it (a chevron turns down, `Collapse`) while the view is open; a page
 tab folds them again. A settings view's tabs (`settingsPrefixes`, Security's tabs too) and the pages that share a tab strip (History ·
 Blocklist · Indexers · Clients, and Profiles · Formats · Quality, `tabGroups`) count as one page in `SystemShell`, so the strip stays and its glass fades
-from tab to tab. At phone width the tab strip is hidden and the page selector
-under the title (`SectionNav`) lists every page of the section.
+from tab to tab. At 860px and below, where the side rail is a bottom bar with no sub pages, the tab strip is hidden and the
+page selector under the title (`SectionNav`) lists every page of the section. Both read `usePhone()` (`RAIL_BAR_QUERY`).
 The old `/acquisition?area=…` links open the page that has the tab now, and the old `/download/settings/<tab>` links
 open the matching page. The Releases page is gone (its release search too; a title page has its own): `/releases`
 opens Profiles, and `/releases/profiles|formats|sizes`, `/releases/settings/<tab>` and the older `/requests/settings/profiles|formats|sizes`
@@ -261,7 +263,7 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   none) and Library profiles (a profile for each library). The choices are `Select` menus; each row saves at once and
   shows "Saved" or moss's refusal.
 - **Profiles**, **Formats** and **Quality** (`pages/ReleaseRules.tsx`, `/requests/profiles|formats|quality`): the rules
-  moss uses to pick a release (below), three pages of Requests under one tab strip (`LineTabs`; on a phone the page
+  moss uses to pick a release (below), three pages of Requests under one tab strip (`LineTabs`; at 860px and below the page
   selector). Their titles are Sonarr's: "Quality Profiles", "Custom Formats" and "Quality Definitions". Each has the
   Settings button of Requests, a toolbar, then its cards or its table.
 - **Built-in downloaders** (`pages/downloader/`, `/download/clients/<id>`): each of kownip's own downloaders has a
@@ -1230,7 +1232,9 @@ fixed tip beside the list (`RailTip.tsx`, `data-rail-tip` on the item), because 
 - Back closes the top layer first: a dialog, a sheet or a panel, then the page. `ModalLayer` does it for all of them
   (`shared/src/shell/layerHistory.ts`): each open layer has a history entry with the address of its page. Give `addressed` to a
   `Drawer` that a link opens by its address (`?title=` in Insights), because it has an entry already. For a layer that is not
-  a `ModalLayer`, call `useLayerEntry`. Go back with `navigate(-1)`, never with `history.back()`: the router steps over the
+  a `ModalLayer`, call `useLayerEntry`. A menu or popover calls `useMenuEntry`: on a phone and on a touch screen (`TOUCH_QUERY`)
+  Back closes it first. With a mouse it has no entry and Back leaves the page: each entry would delete the pages that Forward
+  leads to, and a press outside or Escape closes a menu there. Go back with `navigate(-1)`, never with `history.back()`: the router steps over the
   layers' entries. Read `pageIndex()`, not `history.state.idx`.
 - Drawers and confirmations: `Drawer` (`variant="modal"` makes it a wide centred dialog; `description` is a line under the `h1` title; `footer` pins buttons under the body; `back` puts a back arrow before the title in place of the close button). Admin forms use the centred dialog, not the side drawer, on the Requests, Downloads and Libraries (Edit library) pages, The Edit library dialog (`LibraryEditModal.tsx`) is a `FormSections` form like silo's: General (name, scan schedule), Folders (kind and root folder, read-only), Metadata and Sharing. Each tab has an icon, and Folders shows its count; a name or schedule error opens General. `ConfirmDialog` (page- or drawer-level; `tone="danger"` for a destructive confirm).
 - Changes that need a recent sign-in: moss answers 403 `recent_sign_in_required` and writes nothing. In admin, make
@@ -1591,7 +1595,7 @@ change. The admin portal keeps its own frame.
   middle tab until the portal is left. More is the shared More list built from `NAV_GROUPS`.
 - **Admin page headers at phone width**: header controls sit on the title row at the right; the section's settings
   button (`SectionGear`, the same `SlidersIcon` as the wide Settings button) is last. A section's other pages are one
-  selector under the description (`SectionNav`), from `SECTION_PAGES` in `navItems.ts`, where `settings: true` marks
+  selector under the description (`SectionNav`, up to 860px), from `SECTION_PAGES` in `navItems.ts`, where `settings: true` marks
   the settings view. The selector is `LineTabs`, as on Insights: line tabs switch pages,
   and the folder (`FolderTabs`) switches settings, so the two look different.
   A page's lead is `PageHeader`'s (or `PageLead`'s where a page has its own title row): the full description on a wide

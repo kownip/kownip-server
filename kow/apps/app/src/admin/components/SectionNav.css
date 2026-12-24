@@ -1,5 +1,5 @@
 :where(html[data-app="admin"]) {
-/* A section's phone selector and gear (SectionNav.tsx). */
+/* A section's page selector (where the side rail is a bottom bar) and phone gear (SectionNav.tsx). */
 .section-nav { grid-column: 1 / -1; min-width: 0; margin: -4px 0 var(--space-md); }
 /* A tab of the selector opened this page: the selector was on the screen already, so it does not fade in with the page
    (`.page`, Shell.css). Its line slides there, and what is around it fades in. */

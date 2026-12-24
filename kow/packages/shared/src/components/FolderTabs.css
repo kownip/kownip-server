@@ -1,12 +1,15 @@
 /* Folder tabs (FolderTabs.tsx): the open tab and its panel are one outlined shape, drawn as an SVG path behind them in
-   the `panel` material's colours. --folder-tab-h is TAB_H in FolderTabs.tsx, --folder-closed-w is CLOSED_W. */
+   the `panel` material's colours. --folder-tab-h is TAB_H in FolderTabs.tsx, --folder-closed-w is CLOSED_W, and less on a small phone. */
 .kow-folder { --folder-tab-h: 48px; --folder-closed-w: 54px; position: relative; min-width: 0; }
+.kow-folder-off { min-width: 0; }
 .kow-folder-shape { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .kow-folder-base { fill: var(--mat-panel-base); }
 .kow-folder-fill { fill: var(--mat-all-live, var(--mat-panel-fill)) var(--mat-all-solid, var(--mat-panel-fallback)); }
 
-.kow-folder-tabs { position: relative; display: flex; overflow-x: clip; height: var(--folder-tab-h); }
-.kow-folder-tabs [role='tab'] { position: relative; display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: 0 10px; border: 0; border-radius: var(--radius-panel); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); font-weight: 500; cursor: pointer; transition: color var(--dur-base) var(--ease-soft); }
+/* Equal shares; on a small phone a long label takes more than its share, and the others less. */
+.kow-folder-tabs { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); overflow-x: clip; height: var(--folder-tab-h); }
+.kow-folder[data-icons] .kow-folder-tabs { display: flex; }
+.kow-folder-tabs [role='tab'] { position: relative; display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; padding: 0 8px; border: 0; border-radius: var(--radius-panel); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); font-weight: 500; cursor: pointer; transition: color var(--dur-base) var(--ease-soft); }
 .kow-folder-tabs .kow-folder-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kow-folder-tabs [role='tab']:is(:hover, [aria-selected='true']) { color: var(--text); }
 .kow-folder-tabs [role='tab']:focus-visible:where([data-input-mode="keyboard"] *) { outline: 0; box-shadow: inset 0 0 0 2px var(--text); }

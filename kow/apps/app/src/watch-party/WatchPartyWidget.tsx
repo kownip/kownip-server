@@ -2,7 +2,7 @@
 // pill that shows what the room plays.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, growFrom, usePhone, usePhoneLayout, usePop } from '@kow/shared'
+import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, growFrom, useMenuEntry, usePhone, usePhoneLayout, usePop } from '@kow/shared'
 import { useJoinNotice } from './WatchPartyBridge'
 import { readHeroScale } from '../cardSize'
 import { WatchPartyPanel } from './WatchPartyViews'
@@ -41,7 +41,10 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
   // On a phone the panel is the shared bottom sheet, also in the player (a modal dialog: it draws over the player, and
   // over a player in fullscreen).
   const phoneLayout = usePhoneLayout()
-  const sheet = variant === 'header' ? phone : phoneLayout
+  const narrow = variant === 'header' ? phone : phoneLayout
+  // An open one keeps its shape when the phone turns, and with it its page and what is typed there.
+  const [sheet, setSheet] = useState(narrow)
+  if (!open && sheet !== narrow) setSheet(narrow)
 
   const members = watchParty?.members ?? []
   const count = new Set(members.map((m) => String(m.user_id))).size
@@ -79,11 +82,13 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
   const roomPop = variant === 'player' && inRoom
   const close = () => setOpen(false)
   // Escape goes up one page in the room's dropdown, as in the drawer, then closes it.
-  const escape = useEffectEvent(() => {
+  const up = () => {
     if (roomPop && head.back) return head.back()
     setOpen(false)
     trigger.current?.focus()
-  })
+  }
+  const escape = useEffectEvent(up)
+  useMenuEntry(open && !sheet, () => panel.current, up)
 
   useEffect(() => {
     if (!open || sheet) return
