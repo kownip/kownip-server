@@ -104,6 +104,38 @@ fn master_shapes() {
     assert!(s.contains("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\",LANGUAGE=\"en\",AUTOSELECT=NO,DEFAULT=NO,URI=\"index.m3u8\""));
     assert!(s.contains(",SUBTITLES=\"subs\""));
 }
+/// Apple's players play a variant silently when its audio group has no default,
+/// so a file whose tracks carry no default flag gets one per group.
+#[test]
+fn every_audio_group_has_a_default() {
+    let conf = Config::default();
+    let track = |index, codec_id, name: &str, is_default| {
+        let mut t = a();
+        (t.index, t.codec_id, t.codec_name) = (index, codec_id, name.into());
+        (t.default_set, t.is_default) = (true, is_default);
+        t.label = ByteString(format!("track {index}").into_bytes());
+        Some(t)
+    };
+    let mut tracks = vec![
+        Some(v()),
+        track(0, CodecId::AAC, "mp4a.40.2", false),
+        track(1, CodecId::AAC, "mp4a.40.2", true),
+        track(2, CodecId::EAC3, "ec-3", false),
+        track(3, CodecId::EAC3, "ec-3", false),
+    ];
+    let defaults = |tracks: &[Option<Track>]| {
+        let mut p = params(&conf, tracks);
+        p.container = ContainerFormat::Fmp4;
+        let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
+        s.lines()
+            .filter(|l| l.starts_with("#EXT-X-MEDIA:TYPE=AUDIO"))
+            .map(|l| l.contains("AUTOSELECT=YES,DEFAULT=YES"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(defaults(&tracks), [false, true, true, false]);
+    tracks.remove(2);
+    assert_eq!(defaults(&tracks), [true, true, false]);
+}
 #[test]
 fn same_codec_labeled_audio_groups() {
     let conf = Config::default();

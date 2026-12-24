@@ -136,6 +136,28 @@ fn url(p: &MasterParams<'_>, prefix: &str, tracks: &[Option<&Track>]) -> String 
 const SDH_CHARACTERISTICS: &str = "CHARACTERISTICS=\"public.accessibility.describes-spoken-dialog,public.accessibility.describes-music-and-sound\",";
 fn media_tags(out: &mut Vec<u8>, p: &MasterParams<'_>, groups: &[Vec<&Track>], audio: bool) {
     out.push(b'\n');
+    let choice = if audio {
+        p.default_audio
+    } else {
+        p.default_subtitle
+    };
+    let chosen = |i: usize| {
+        let (g, t) = (&groups[i], groups[i][0]);
+        if choice > 0 {
+            g.iter().any(|t| t.index as i64 + 1 == choice as i64)
+        } else if t.default_set {
+            t.is_default
+        } else {
+            audio && i == 0
+        }
+    };
+    // An audio group is one codec. Without a default in it, Apple's players
+    // play a variant that names it without sound, so its first track is one.
+    let leads = |i: usize| {
+        let mut group =
+            (0..groups.len()).filter(|&j| groups[j][0].codec_id == groups[i][0].codec_id);
+        audio && group.clone().next() == Some(i) && !group.any(chosen)
+    };
     for (i, g) in groups.iter().enumerate() {
         let t = g[0];
         let typ = if audio { "AUDIO" } else { "SUBTITLES" };
@@ -159,18 +181,7 @@ fn media_tags(out: &mut Vec<u8>, p: &MasterParams<'_>, groups: &[Vec<&Track>], a
             out.extend_from_slice(&t.lang_str.0);
             append(out, "\",");
         }
-        let choice = if audio {
-            p.default_audio
-        } else {
-            p.default_subtitle
-        };
-        let default = if choice > 0 {
-            g.iter().any(|t| t.index as i64 + 1 == choice as i64)
-        } else if t.default_set {
-            t.is_default
-        } else {
-            audio && i == 0
-        };
+        let default = chosen(i) || leads(i);
         let auto = default || (!audio && t.forced);
         append(
             out,
