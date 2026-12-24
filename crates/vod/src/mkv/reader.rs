@@ -676,6 +676,7 @@ pub(super) fn build_tracks(
         info.full_duration = duration;
         info.duration_millis = media::rescale_time(duration, timescale, 1000) as u32;
         info.extra_data = match codec.codec {
+            // Until the first frame tells (`derive_from_first_frame`).
             C::AC3 => vec![0x50, 0x11, 0xe0],
             C::EAC3 => vec![0x07, 0x00, 0x20, 0x0f, 0x00, 0x00],
             // Its CodecPrivate is no `vpcC`.

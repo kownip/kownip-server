@@ -182,3 +182,34 @@ fn only_an_sdh_subtitle_has_characteristics() {
         .lines()
         .any(|l| l.contains("TYPE=AUDIO") && l.contains("CHARACTERISTICS")));
 }
+/// Apple's players offer an Atmos rendition as one only by this value.
+#[test]
+fn an_atmos_rendition_says_so_in_its_channels() {
+    let conf = Config::default();
+    let audio = |index, label: &[u8], dec3: &[u8]| {
+        let info = media::MediaInfo {
+            media_type: MediaType::Audio,
+            codec_id: CodecId::EAC3,
+            extra_data: dec3.to_vec(),
+            audio: Some(Box::new(media::AudioInfo {
+                channels: 6,
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        Some(Track {
+            label: ByteString(label.to_vec()),
+            ..track_from_media_info(&info, index, "ec-3", false)
+        })
+    };
+    let atmos = audio(0, b"Atmos", &[0x20, 0, 0x20, 0x0f, 0, 1, 16]);
+    let plain = audio(1, b"Plain", &[0x20, 0, 0x20, 0x0f, 0]);
+    let tracks = [Some(v()), atmos, plain];
+    let mut p = params(&conf, &tracks);
+    p.container = ContainerFormat::Fmp4;
+    let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
+    for (name, channels) in [("Atmos", "16/JOC"), ("Plain", "6")] {
+        let line = s.lines().find(|l| l.contains(name)).unwrap();
+        assert!(line.contains(&format!("CHANNELS=\"{channels}\"")), "{line}");
+    }
+}

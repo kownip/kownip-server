@@ -123,6 +123,8 @@ pub struct Track {
     /// bitstream says.
     pub is_dovi: bool,
     pub channels: u16,
+    /// Dolby Atmos in E-AC-3: the number of its objects.
+    pub atmos_objects: Option<u8>,
     pub label: ByteString,
     pub lang_str: ByteString,
     pub default_set: bool,
@@ -169,6 +171,9 @@ pub fn track_from_media_info(
     }
     if let Some(a) = &info.audio {
         t.channels = a.channels;
+        if info.codec_id == CodecId::EAC3 {
+            t.atmos_objects = crate::codec::atmos_objects(&info.extra_data);
+        }
     }
     t
 }

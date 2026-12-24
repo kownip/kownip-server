@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use crate::error::{Error, Result};
 use crate::media::{CodecId, MediaInfo, MediaType};
 
+mod ac3;
 mod adts;
 mod avc_hevc;
 mod dts;
@@ -26,6 +27,7 @@ mod dts_tests;
 #[cfg(test)]
 mod probe_names_tests;
 
+pub use ac3::{atmos_objects, parse_ac3_frame, parse_eac3_frame, DolbyConfig};
 pub use adts::*;
 pub use avc_hevc::*;
 pub use dts::*;

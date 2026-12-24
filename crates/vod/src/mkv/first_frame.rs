@@ -16,6 +16,7 @@ pub fn first_frame_need(info: &media::MediaInfo) -> u32 {
             media::Packing::Zlib => MAX_FIRST_FRAME,
             _ => 64,
         },
+        C::AC3 | C::EAC3 => MAX_FIRST_FRAME,
         C::HEVC if info.extra_data.len() == 23 && info.extra_data[22] == 0 => MAX_FIRST_FRAME,
         _ => 0,
     }
@@ -32,6 +33,23 @@ pub fn derive_from_first_frame(track: &mut media::Track, stored: &[u8]) -> Resul
     match info.codec_id {
         C::DTS => derive_dts(track, &frame),
         C::HEVC => info.extra_data = complete_hevc_config(&info.extra_data, &frame)?,
+        C::AC3 | C::EAC3 => {
+            let (found, channels): (_, fn(&[u8]) -> _) = if info.codec_id == C::AC3 {
+                (codec::parse_ac3_frame(&frame), codec::channels_from_dac3)
+            } else {
+                (codec::parse_eac3_frame(&frame), codec::channels_from_dec3)
+            };
+            if let Some(found) = found {
+                if let Some(audio) = &mut info.audio {
+                    (audio.channels, audio.channel_layout) = channels(&found.config);
+                    audio.sample_rate = found.sample_rate;
+                }
+                if info.bitrate == 0 {
+                    info.bitrate = found.bitrate;
+                }
+                info.extra_data = found.config;
+            }
+        }
         C::VP9 => {
             let transfer = info.video.as_ref().map_or(0, |v| v.colour_transfer);
             let rate = media::frame_rate_milli(

@@ -187,7 +187,12 @@ fn media_tags(out: &mut Vec<u8>, p: &MasterParams<'_>, groups: &[Vec<&Track>], a
             append(out, SDH_CHARACTERISTICS);
         }
         if audio {
-            append(out, &format!("CHANNELS=\"{}\",", t.channels));
+            // Apple's players offer an Atmos rendition as one by "16/JOC".
+            let channels = match t.atmos_objects {
+                Some(objects) => format!("{objects}/JOC"),
+                None => t.channels.to_string(),
+            };
+            append(out, &format!("CHANNELS=\"{channels}\","));
         }
         append(
             out,
