@@ -29,7 +29,7 @@ pub type RepairFuture<'a> = Pin<Box<dyn Future<Output = Result<Option<Body>, Err
 /// lookup without allocating a future when no repair can exist.
 pub type RepairLookup = Box<dyn for<'a> Fn(&'a str) -> Option<RepairFuture<'a>> + Send + Sync>;
 
-/// Told the size of every article a provider delivers, where [`Metrics`](super::Metrics)
+/// Told the size of every article a provider delivers, just before [`Metrics`](super::Metrics)
 /// counts it: also of a copy nobody waited for in the end.
 #[derive(Clone)]
 pub struct Received(Arc<dyn Fn(u32) + Send + Sync>);

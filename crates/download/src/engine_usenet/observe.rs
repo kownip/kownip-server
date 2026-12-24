@@ -179,7 +179,8 @@ impl Collector {
             ok: stats.ok.load(Ordering::Relaxed),
             missing: stats.missing.load(Ordering::Relaxed),
             failed: stats.failed.load(Ordering::Relaxed),
-            bytes: stats.bytes.load(Ordering::Relaxed),
+            // Acquire: with the bytes comes what their readers were told before.
+            bytes: stats.bytes.load(Ordering::Acquire),
             rate: stats.rate.rate(now),
             error,
         }
@@ -274,7 +275,7 @@ impl Metrics for Collector {
         }
         if bytes > 0 {
             let now = Instant::now();
-            stats.bytes.fetch_add(u64::from(bytes), Ordering::Relaxed);
+            stats.bytes.fetch_add(u64::from(bytes), Ordering::Release);
             stats.rate.add(now, u64::from(bytes));
             self.throughput.add(u64::from(bytes), now);
         }
