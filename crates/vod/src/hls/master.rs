@@ -259,6 +259,11 @@ fn stream(
             }
         }
         append(out, "\"");
+        // Only fMP4 carries the configuration box that goes with it.
+        if !v.supplemental_codecs.is_empty() && p.container == ContainerFormat::Fmp4 {
+            let codecs = &v.supplemental_codecs;
+            append(out, &format!(",SUPPLEMENTAL-CODECS=\"{codecs}\""));
+        }
         if avg != 0 {
             append(out, &format!(",AVERAGE-BANDWIDTH={avg}"));
         }

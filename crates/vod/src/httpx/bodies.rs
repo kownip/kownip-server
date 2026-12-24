@@ -1308,6 +1308,13 @@ pub fn hls_tracks(asset: &Asset, tracks: &[media::Track]) -> Vec<crate::hls::Tra
                 && info.media_type == media::MediaType::Subtitle;
             if let Some(video) = &info.video {
                 out.is_dovi = video.needs_dovi_decoder();
+                let dovi = video.dovi.filter(|_| info.codec_id == media::CodecId::HEVC);
+                if let Some((dovi, brand)) =
+                    dovi.and_then(|d| Some((d, d.cross_compatible_brand()?)))
+                {
+                    out.supplemental_codecs =
+                        format!("dvh1.{:02}.{:02}/{brand}", dovi.profile, dovi.level);
+                }
                 out.transfer_chr = crate::codec::track_transfer(asset.format, info);
             }
             out

@@ -122,6 +122,9 @@ pub struct Track {
     /// Dolby Vision without a compatible base layer: PQ, whatever the
     /// bitstream says.
     pub is_dovi: bool,
+    /// Dolby Vision over a base layer that `codec_name` names: the
+    /// `SUPPLEMENTAL-CODECS` value, such as `dvh1.08.06/db1p`.
+    pub supplemental_codecs: String,
     pub channels: u16,
     /// Dolby Atmos in E-AC-3: the number of its objects.
     pub atmos_objects: Option<u8>,

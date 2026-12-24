@@ -104,6 +104,26 @@ fn master_shapes() {
     assert!(s.contains("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\",LANGUAGE=\"en\",AUTOSELECT=NO,DEFAULT=NO,URI=\"index.m3u8\""));
     assert!(s.contains(",SUBTITLES=\"subs\""));
 }
+/// Dolby Vision over a base layer: the variant is the base layer to all, and
+/// names the Dolby Vision codec beside it where the segments can carry it.
+#[test]
+fn supplemental_codecs_are_named_in_fmp4() {
+    let conf = Config::default();
+    let mut video = v();
+    video.supplemental_codecs = "dvh1.08.06/db1p".into();
+    let tracks = [Some(video)];
+    let mut p = params(&conf, &tracks);
+    for (container, named) in [
+        (ContainerFormat::Fmp4, true),
+        (ContainerFormat::MpegTs, false),
+    ] {
+        p.container = container;
+        let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
+        let wanted = "CODECS=\"avc1.42c01e\",SUPPLEMENTAL-CODECS=\"dvh1.08.06/db1p\"";
+        assert_eq!(s.contains(wanted), named, "{s}");
+        assert_eq!(s.contains("SUPPLEMENTAL"), named, "{s}");
+    }
+}
 /// Apple's players play a variant silently when its audio group has no default,
 /// so a file whose tracks carry no default flag gets one per group.
 #[test]

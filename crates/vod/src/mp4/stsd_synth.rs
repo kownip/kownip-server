@@ -23,10 +23,15 @@ fn flac_dfla_parts(extra: &[u8]) -> ([u8; 4], &[u8]) {
 /// The `samplesize` of an AudioSampleEntry when the source has none (ISO 14496-12).
 const TEMPLATE_SAMPLE_SIZE: u16 = 16;
 /// The Dolby Vision configuration a `dvh1` entry must have. A stream with a
-/// compatible base layer is sent as that layer (`hvc1`), without one.
+/// compatible base layer is sent as that layer (`hvc1`), and profile 8 has the
+/// box there too: a Dolby Vision decoder reads it, any other one skips it.
 fn dovi_box(info: &media::MediaInfo) -> Option<media::DoviConfig> {
     let dovi = info.video.as_ref()?.dovi?;
-    (info.format.to_le_bytes() == *b"dvh1").then_some(dovi)
+    match &info.format.to_le_bytes() {
+        b"dvh1" => Some(dovi),
+        b"hvc1" => dovi.cross_compatible_brand().map(|_| dovi),
+        _ => None,
+    }
 }
 // port of mp4_init_segment_write_stsd_atom (vod/mp4/mp4_init_segment.c:674)
 pub(super) fn synth_stsd(info: &media::MediaInfo) -> Result<Vec<u8>, Error> {
@@ -232,18 +237,21 @@ mod tests {
     }
 
     /// Safari decodes Dolby Vision without a compatible base layer only from a
-    /// `dvh1` entry with the configuration box; every other entry is as before.
+    /// `dvh1` entry with the configuration box. An `hvc1` entry has one for
+    /// profile 8, whose base layer plays without it.
     #[test]
-    fn only_a_dvh1_entry_has_the_dolby_vision_box() {
-        let dovi = media::DoviConfig {
+    fn the_dolby_vision_box_is_in_the_entries_that_play_with_it() {
+        let config = |profile, compatibility_id| media::DoviConfig {
             version_major: 1,
-            profile: 5,
+            profile,
             level: 6,
             rpu: true,
             bl: true,
+            compatibility_id,
             ..Default::default()
         };
-        let stsd = |format: &[u8; 4]| {
+        let dovi = config(5, 0);
+        let stsd_of = |format: &[u8; 4], dovi| {
             synth_stsd(&media::MediaInfo {
                 media_type: media::MediaType::Video,
                 codec_id: media::CodecId::HEVC,
@@ -257,7 +265,16 @@ mod tests {
             })
             .unwrap()
         };
+        let stsd = |format| stsd_of(format, dovi);
         let plain = stsd(b"hvc1");
+        assert_eq!(stsd_of(b"hvc1", config(7, 6)), plain, "profile 7");
+        for id in [1, 2, 4] {
+            let dovi = config(8, id);
+            let both = stsd_of(b"hvc1", dovi);
+            let tail = &both[plain.len()..];
+            assert_eq!(&tail[..8], b"\0\0\0\x20dvvC");
+            assert_eq!(media::DoviConfig::parse(&tail[8..]), Some(dovi));
+        }
         let dolby = stsd(b"dvh1");
         assert_eq!(&dolby[20..24], b"dvh1");
         assert_eq!(dolby.len(), plain.len() + 32);
