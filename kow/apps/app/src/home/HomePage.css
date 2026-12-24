@@ -169,6 +169,8 @@ button.hm-hit:hover, button.hm-hit:focus-visible:where([data-input-mode="keyboar
   .hm:not(.hm--embedded) .hm-main > [aria-busy] { grid-row: 1; grid-column: 1; }
   /* The first shelf that has something to show (FIRST_SHELF in HomePage.tsx): it can be one with a slot around it. */
   .hm:not(.hm--embedded) .hm-main > :is(.hero, [aria-busy]) ~ :nth-child(1 of .hm-shelf, .hm-deferred-shelf:not([data-near]:empty, [data-empty])) { grid-row: 1; grid-column: 1; align-self: end; position: relative; z-index: 2; }
+  /* Without the banner the first shelf is under the bar, clear of the shade that the bar has below it. */
+  .hm:not(.hm--embedded)[data-bare] .hm-main > :nth-child(1 of .hm-shelf, .hm-deferred-shelf:not([data-near]:empty, [data-empty])) { margin-top: var(--space-lg); }
   .hm:not(.hm--embedded) .hm-main > .hero,
   .hm:not(.hm--embedded) .hm-main > [aria-busy] > .hero {
     /* The text starts below the Previous chevron, which sits at the top: room for the chevron and its gap above the art. */

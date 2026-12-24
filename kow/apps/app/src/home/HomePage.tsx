@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeroActions, HeroButton, Hero, HeroTitle, InfoIcon, PlayIcon, isKeyboardInput, useAuth, scrollBehavior } from '@kow/shared'
 import { ChromeProvider, type Chrome } from './chrome'
 import { useHeroIntent } from './heroIntent'
-import { orderedRows, useContinueWatching, useDeferredRows, useHomeRows, type DeferredRow, type HomeRow } from './useHomeRows'
+import { FIRST_ROWS, orderedRows, useContinueWatching, useDeferredRows, useHomeRows, type DeferredRow, type HomeRow } from './useHomeRows'
 import { useHomeLayout } from './layout'
 import { CONTINUE_ROW, rowKey } from './rowOrder'
 import { homeScope } from './homeCopy'
@@ -314,11 +314,11 @@ export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }:
   const heroWaits = showHero && !featured && (!resumeReady || !rowsReady || (!orderReady && heroRow.length === 0))
   // The row that the hero shows, when it is one of moss's: its card is marked there, wherever the row is.
   const heroSource = resuming.length === 0 && rows[0] ? rows[0].id : undefined
-  const shelf = (row: DeferredRow) => {
+  const shelf = (row: DeferredRow, place: number) => {
     const key = rowKey(row)
     if (key === CONTINUE_ROW) return resuming.length > 0 ? <ContinueShelf key={key} items={resuming} preview={showHero ? preview : undefined} featured={featured} /> : !resumeReady && <ShelfLoading key={key} />
     const heroTitle = row.kind === 'row' && row.id === heroSource ? featured : undefined
-    if (row.kind !== 'row' || !first.has(row.id)) return <DeferredShelf key={key} row={row} scope={scope} heroTitle={heroTitle} />
+    if (row.kind !== 'row' || !first.has(row.id)) return <DeferredShelf key={key} row={row} scope={scope} heroTitle={heroTitle} inView={place < FIRST_ROWS} />
     const loaded = rows.find((r) => r.id === row.id)
     return loaded ? <Shelf key={key} name={loaded.name} items={loaded.items} heroTitle={heroTitle} /> : waiting.has(row.id) && <ShelfLoading key={key} />
   }
@@ -326,7 +326,7 @@ export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }:
   const empty = resumeReady && rowsReady && resuming.length === 0 && rows.length === 0
   return (
     <ChromeProvider value={chrome}>
-      <div ref={page} className={embedded ? 'hm hm--embedded' : 'hm'} data-size={size} data-skin={chrome.skin}>
+      <div ref={page} className={embedded ? 'hm hm--embedded' : 'hm'} data-size={size} data-skin={chrome.skin} data-bare={!showHero || undefined}>
         {top}
         <Main embedded={embedded}>
           {heroWaits && <div aria-busy="true"><HeroLoading /></div>}

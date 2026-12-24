@@ -861,6 +861,13 @@ test('a custom order decides which shelf is where, and an id that moss does not 
   expect(shelf('Films').getByRole('link', { name: 'Browse all from Films' })).toBeInTheDocument()
 })
 
+test('a shelf in one of the first places is drawn without waiting for the observer, so that it does not push the others down', async () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} unobserve() {} })
+  layout({ rowOrder: 'custom', customOrder: ['library:l1', 'row:continue'] })
+  await home()
+  await waitFor(() => expect(shelfNames().slice(0, 2)).toEqual(['Films', 'Continue watching']))
+})
+
 test('the custom order stays stored while the default order is in use', async () => {
   layout({ rowOrder: 'default', customOrder: ['library:l1'] })
   await home()

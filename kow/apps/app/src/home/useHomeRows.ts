@@ -53,7 +53,7 @@ export type FixedRow = (typeof HOME_ROWS)[number]['id']
 /** The titles of one of moss's rows. Every Home shelf asks for `looked_up`, so a new title waits for its first metadata
     lookup instead of showing as a bare file. The saved copy of the scope's first cards paints at once and is loaded again
     in the background. */
-const rowQuery = (scope: string, id: FixedRow) => queryOptions({
+export const rowQuery = (scope: string, id: FixedRow) => queryOptions({
   queryKey: ['row', id],
   queryFn: async () => (await loadRow(id, { limit: ROW_LIMIT, looked_up: true }, 'low')).items.map(toCard),
   initialData: () => readHomeCopy(scope)?.fixed[id],
@@ -132,7 +132,7 @@ export const allRows = (shelves: readonly DeferredRow[]): DeferredRow[] => [
 ]
 
 /** How many rows at the top of Home load at once. The others load when they come near the window. */
-const FIRST_ROWS = 3
+export const FIRST_ROWS = 3
 
 /** The rows of Home in the person's order. While `ready` is false the libraries and the collections are not known: the
     order then ends before the first row that cannot be named yet, so that no row is pushed down later. `first` has the

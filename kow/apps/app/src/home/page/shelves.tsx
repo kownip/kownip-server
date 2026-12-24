@@ -195,14 +195,15 @@ function DeferredShelfContent({ row, scope, visibleRef, heroTitle }: { row: Defe
     : <section className="hm-shelf" aria-busy="true"><h2>{row.name}</h2><div className="hm-row hm-row--sk">{Array.from({ length: 8 }, (_, i) => <LoadingCard key={i} />)}</div></section>
 }
 
-/** The slot preserves a shelf's height while its cards are outside the scroll buffer. */
-export function DeferredShelf({ row, scope, heroTitle }: { row: DeferredRow; scope: string; heroTitle?: Title }) {
+/** The slot preserves a shelf's height while its cards are outside the scroll buffer. A shelf that is `inView` when the page
+    opens is drawn in the first frame: one that waits for the observer comes in later and moves the rows under it down. */
+export function DeferredShelf({ row, scope, heroTitle, inView = false }: { row: DeferredRow; scope: string; heroTitle?: Title; inView?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
-  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined' || pendingCardShelf() === row.name)
-  const [visible, setVisible] = useState(false)
+  const [near, setNear] = useState(() => inView || typeof IntersectionObserver === 'undefined' || pendingCardShelf() === row.name)
+  const [visible, setVisible] = useState(inView)
   const [height, setHeight] = useState<number>()
   const inBuffer = useRef(false)
-  const visibleRef = useRef(false)
+  const visibleRef = useRef(inView)
   const queueKey = `${scope}:${row.kind}:${row.id}`
   useEffect(() => { prioritizeRow(queueKey, visible) }, [queueKey, visible])
   useEffect(() => {
