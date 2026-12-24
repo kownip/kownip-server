@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronIcon, HeroActions, Hero, PlayIcon, SkeletonBar, PosterArt, getConfig, isKeyboardInput, imageSrcSet, imageWidthFor, posterSrc, useErrorToast, useToast, scrollBehavior } from '@kow/shared'
+import { ChevronIcon, HeroActions, Hero, PlayIcon, SkeletonBar, PosterArt, getConfig, isKeyboardInput, imageSrcSet, imageWidthFor, posterSrc, useElapsed, useErrorToast, useToast, scrollBehavior } from '@kow/shared'
 import { useHeroIntent } from '../heroIntent'
-import { deferredRowKey, fetchDeferredRow, savedCards, DEFERRED_ROW_KEY, type DeferredRow } from '../useHomeRows'
+import { deferredRowKey, fetchDeferredRow, savedCards, DEFERRED_ROW_KEY, FIRST_ROWS, type DeferredRow } from '../useHomeRows'
 import { prioritizeRow, scheduleRow } from '../deferredRows'
 import { MAX_ROW, type Title } from '../model'
 import { cardCssWidth, useCardSize, useWindowCardScale } from '../../cardSize'
@@ -239,6 +239,16 @@ export function ContinueShelf({ items, preview, featured }: { items: Title[]; pr
   return <section className="hm-shelf"><h2>Continue watching</h2><div className="hm-row" data-hero-row={featured ? true : undefined}>
     {items.map((t) => <Card key={t.playId ?? t.id} t={t} wide preview={preview} reveal fade shelf="Continue watching" heroCurrent={t.id === featured?.id && t.kind === featured.kind} />)}
   </div></section>
+}
+
+/** How long Home waits for the person's layout before it shows that it is loading (ms). */
+const LAYOUT_WAIT_MS = 300
+
+/** Rows with no names, for a Home whose layout is on its way: they say nothing about which rows there are, or about the
+    banner. A fast answer comes before them, so they do not flash. */
+export function LayoutWaits() {
+  const slow = useElapsed(LAYOUT_WAIT_MS)
+  return slow && Array.from({ length: FIRST_ROWS }, (_, i) => <ShelfLoading key={i} />)
 }
 
 /** A shelf before moss has answered: card-shaped blocks at the size of the cards. */

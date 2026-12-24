@@ -22,7 +22,7 @@ import { PhoneHero } from './PhoneHero'
 import { HomeEmpty } from './HomeEmpty'
 import './HomePage.css'
 import '../phone/backdropScroll.css'
-import { ContinueShelf, DeferredShelf, HERO_HOVER_DWELL_MS, HeroLoading, SAFARI_FOCUS_DWELL_MS, Shelf, ShelfLoading, usePlayTitle } from './page/shelves'
+import { ContinueShelf, DeferredShelf, HERO_HOVER_DWELL_MS, HeroLoading, LayoutWaits, SAFARI_FOCUS_DWELL_MS, Shelf, ShelfLoading, usePlayTitle } from './page/shelves'
 import { TopBar } from './page/TopBar'
 
 let returningHero: { title: Title; target: 'hero' | 'play' } | undefined
@@ -348,6 +348,7 @@ export function HomePage({ chrome }: { chrome: Chrome }) {
   const { state } = useAuth()
   const client = useQueryClient()
   const scope = homeScope(state.status === 'signedIn' ? state.user.id : '')
+  const size = useCardSize()
   const [layout] = useHomeLayout()
   const { known, heroBanner } = layout
   const custom = layout.rowOrder === 'custom' ? layout.customOrder : undefined
@@ -358,7 +359,7 @@ export function HomePage({ chrome }: { chrome: Chrome }) {
   const { rows, ready: rowsReady, waiting } = useHomeRows(scope, known ? first : NO_ROWS, known && heroBanner && resumeReady && resuming.length === 0)
   useState(() => seedHeroes(client, scope))
   useSaveHomeCopy(scope, custom)
-  // Nothing at all, and not a skeleton: a banner or a row that the person turned off must not show for a moment.
-  if (!known) return <ChromeProvider value={chrome}><div className="hm" data-skin={chrome.skin}><TopBar /><main className="hm-main" aria-busy="true" /></div></ChromeProvider>
+  // Not a banner and not a named row: it can be one that the person turned off. The rows are where they are without a banner.
+  if (!known) return <ChromeProvider value={chrome}><div className="hm" data-size={size} data-skin={chrome.skin} data-bare><TopBar /><main className="hm-main" aria-busy="true"><LayoutWaits /></main></div></ChromeProvider>
   return <><SetItemAnswers /><HomeBody chrome={chrome} top={<TopBar />} hero={heroBanner} data={{ resuming, resumeReady, rows, rowsReady, waiting, order, first, orderReady, scope }} /></>
 }

@@ -109,7 +109,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
     order adds at most one request at the start: the Continue watching list, which the banner needs when that row is far down.
   - Hero banner off: Home draws no banner (`Billboard`, `PhoneHero`) and asks for nothing that only the banner needs. The banner takes its titles from
     Continue watching, else from Just added, else from Top rated. The order and the Continue watching setting do not change that.
-  - Home draws nothing until the layout is known. That takes one answer from moss, and only at the first sign-in of a person in a browser.
+  - Home draws no banner and no row until the layout is known. That takes one answer from moss, and only at the first sign-in of a person in a
+    browser. When the answer takes more than 300 ms, `LayoutWaits` shows rows of blocks with no names.
   - `RowOrderList` shows below the setting (`below` in `plan.tsx`). Drag a row by its handle, press the up and down buttons, or use the Up and
     Down arrow keys on the handle. A status line says the new place. A button at an end is `aria-disabled`, so it keeps the focus.
   - A save that moss refuses is taken back, and the message shows at its own setting (`useSaveFailed`).
