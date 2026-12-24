@@ -17357,8 +17357,9 @@ components:
             The audio codecs the client decodes, as names (`aac`, `eac3`,
             `mp3`) or RFC 6381 strings (`mp4a.40.2`). `mp4a.40.34`, without
             another spelling of MP3, says that the client plays MP3 in MPEG-TS
-            but not in fMP4 (Apple's players), so MP3 beside a video that
-            needs fMP4 is converted.
+            only, and not in fMP4 or in a file (Apple's players). A file with
+            MP3 is then not played directly, and MP3 beside a video that needs
+            fMP4 is converted.
           items: { type: string }
         max_width:
           type: integer
