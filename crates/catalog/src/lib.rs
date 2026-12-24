@@ -22,6 +22,7 @@ pub mod metadata_store;
 pub mod monitoring;
 pub mod parse;
 pub mod probe;
+pub mod progress_time;
 pub mod reads;
 pub mod signin_art;
 pub mod tables;

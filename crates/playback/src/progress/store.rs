@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use super::{Entry, Error, Result, SaveOrder, KIND_EPISODE, KIND_MOVIE};
 use crate::sessions::{Play, Registry};
+use moss_catalog::progress_time::{files_of, Stored};
 use moss_platform::changes::Change;
 use moss_platform::db::{Db, DbRef, Row};
 use moss_platform::timestamp::Timestamp;
@@ -13,43 +14,6 @@ use moss_platform::timestamp::Timestamp;
 /// One stored progress row's columns, in the order every query selects them.
 const COLUMNS: &str =
     "user_id, owner_kind, owner_id, video_file_id, position_ms, duration_ms, watched, updated_at";
-
-/// The live files of one item that have a known duration.
-#[derive(Debug, Default)]
-struct Files(Vec<(String, i64)>);
-
-impl Files {
-    /// The duration of the file that a position of a video of `duration_ms`
-    /// belongs to: the file `file_id`, else the one with the nearest duration,
-    /// because an item can have two cuts. `None` when no duration is known.
-    fn duration(&self, file_id: &str, duration_ms: i64) -> Option<i64> {
-        let nearest = self.0.iter().min_by_key(|(id, duration)| {
-            (id != file_id, duration.abs_diff(duration_ms), *duration)
-        });
-        nearest.map(|(_, duration)| *duration)
-    }
-}
-
-/// How far past the end of its file a position can be: a stream can end some
-/// frames after the duration of its file.
-const PAST_THE_END_MS: i64 = 10_000;
-
-/// The position and duration of a save, `(position_ms, duration_ms)`, on the
-/// file's own duration when it is known. The client's duration is what its
-/// player found, and that can be wrong by hours. A position at the client's own
-/// end is the end of the file. `None`: the file has no such position.
-pub(super) fn settle(position: i64, duration: i64, file: Option<i64>) -> Option<(i64, i64)> {
-    let Some(file) = file else {
-        return Some((position, duration));
-    };
-    if position >= duration {
-        Some((file, file))
-    } else if position <= file.saturating_add(PAST_THE_END_MS) {
-        Some((position.min(file), file))
-    } else {
-        None
-    }
-}
 
 /// Bounds the ids sent in one IN list.
 const OWNER_BATCH: usize = 500;
@@ -478,35 +442,7 @@ impl Store {
     }
 }
 
-/// The files with a known duration of the items `ids` of one kind.
-async fn files_of(
-    db: &mut DbRef<'_>,
-    kind: &str,
-    ids: &[String],
-) -> Result<HashMap<String, Files>> {
-    let mut out: HashMap<String, Files> = HashMap::new();
-    for batch in ids.chunks(OWNER_BATCH) {
-        let marks = vec!["?"; batch.len()].join(", ");
-        let mut query = db
-            .query(&format!(
-                "SELECT id, owner_id, duration_ms FROM video_files
-		WHERE owner_kind = ? AND owner_id IN ({marks}) AND removed_at IS NULL AND duration_ms > 0"
-            ))
-            .bind(kind.to_string());
-        for id in batch {
-            query = query.bind(id.clone());
-        }
-        for row in query.fetch_all_on(db).await? {
-            let files = out.entry(row.get("owner_id")?).or_default();
-            files.0.push((row.get("id")?, row.get("duration_ms")?));
-        }
-    }
-    Ok(out)
-}
-
-/// Puts stored rows on the duration of their files (see [`settle`]). A row can
-/// hold a duration, and with it a position, that the file does not have; such
-/// a position says nothing about where to resume.
+/// Puts stored rows on the duration of their files (see [`Stored::on_files`]).
 async fn correct(db: &mut DbRef<'_>, entries: &mut [Entry]) -> Result<()> {
     for kind in [KIND_MOVIE, KIND_EPISODE] {
         let ids: Vec<String> = entries
@@ -516,15 +452,13 @@ async fn correct(db: &mut DbRef<'_>, entries: &mut [Entry]) -> Result<()> {
             .collect();
         let files = files_of(db, kind, &ids).await?;
         for entry in entries.iter_mut().filter(|entry| entry.owner_kind == kind) {
-            let Some(file) = files
-                .get(&entry.owner_id)
-                .and_then(|files| files.duration(&entry.video_file_id, entry.duration_ms))
-            else {
-                continue;
+            let stored = Stored {
+                file_id: &entry.video_file_id,
+                position_ms: entry.position_ms,
+                duration_ms: entry.duration_ms,
+                watched: entry.watched,
             };
-            let unknown = if entry.watched { file } else { 0 };
-            (entry.position_ms, entry.duration_ms) =
-                settle(entry.position_ms, entry.duration_ms, Some(file)).unwrap_or((unknown, file));
+            (entry.position_ms, entry.duration_ms) = stored.on_files(files.get(&entry.owner_id));
         }
     }
     Ok(())

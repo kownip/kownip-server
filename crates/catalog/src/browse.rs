@@ -12,7 +12,7 @@ use axum::response::Response;
 use http::{header, HeaderValue, Method, StatusCode};
 use serde::{Deserialize, Serialize};
 
-use super::badges::TitleBadges;
+use super::badges::{TitleBadges, UserState};
 use super::reads::{
     EpisodeArt, EpisodeEntry, FileDetail, ImageRef, Rating, ReadError, Reads, SeasonSummary,
     TitleRequest, TitleSet, TitleStart, MAX_CREDITS,
@@ -254,7 +254,7 @@ impl Handler {
             .title_stamps_on(db, set)
             .await
             .map_err(read_failure)?;
-        // The badges say what this user watched, so the tag names the user.
+        // The items say what this user watched, so the tag names the user.
         let revision = self
             .reads
             .progress_revision_on(db, Some(user))
@@ -1094,6 +1094,7 @@ struct ListItem {
     playable: bool,
     available: bool,
     added_at: Timestamp,
+    user_state: UserStateJson,
     badges: BadgesJson,
 }
 
@@ -1114,7 +1115,29 @@ struct SeriesListItem {
     playable: bool,
     available: bool,
     added_at: Timestamp,
+    user_state: UserStateJson,
     badges: BadgesJson,
+}
+
+/// What the user watched of a title, as the API answers it. The episodes left
+/// of a series are a badge.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct UserStateJson {
+    watched: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_ms: Option<i64>,
+}
+
+impl From<UserState> for UserStateJson {
+    fn from(state: UserState) -> UserStateJson {
+        UserStateJson {
+            watched: state.watched,
+            position_ms: state.progress.map(|(position, _)| position),
+            duration_ms: state.progress.map(|(_, duration)| duration),
+        }
+    }
 }
 
 /// The badges of a title, as the API answers them. The age rating is a field of
@@ -1617,7 +1640,7 @@ struct EpisodeJson {
 fn title_items(rows: &[TitleListing], badges: &mut HashMap<String, TitleBadges>) -> Vec<TitleItem> {
     rows.iter()
         .map(|listing| {
-            let badges = badges.remove(listing.id()).unwrap_or_default().into();
+            let badges = badges.remove(listing.id()).unwrap_or_default();
             if listing.kind == TITLE_SERIES {
                 TitleItem::Series(series_list_item(&listing.series, badges))
             } else {
@@ -1627,7 +1650,7 @@ fn title_items(rows: &[TitleListing], badges: &mut HashMap<String, TitleBadges>)
         .collect()
 }
 
-fn list_item(listing: &MovieListing, badges: BadgesJson) -> ListItem {
+fn list_item(listing: &MovieListing, mut badges: TitleBadges) -> ListItem {
     let movie = &listing.movie;
     ListItem {
         kind: TITLE_MOVIE,
@@ -1647,11 +1670,12 @@ fn list_item(listing: &MovieListing, badges: BadgesJson) -> ListItem {
         playable: listing.playable,
         available: listing.available,
         added_at: movie.added_at,
-        badges,
+        user_state: badges.user_state.take().unwrap_or_default().into(),
+        badges: badges.into(),
     }
 }
 
-fn series_list_item(listing: &SeriesListing, badges: BadgesJson) -> SeriesListItem {
+fn series_list_item(listing: &SeriesListing, mut badges: TitleBadges) -> SeriesListItem {
     let series = &listing.series;
     SeriesListItem {
         kind: TITLE_SERIES,
@@ -1670,7 +1694,8 @@ fn series_list_item(listing: &SeriesListing, badges: BadgesJson) -> SeriesListIt
         playable: listing.playable,
         available: listing.available,
         added_at: series.added_at,
-        badges,
+        user_state: badges.user_state.take().unwrap_or_default().into(),
+        badges: badges.into(),
     }
 }
 

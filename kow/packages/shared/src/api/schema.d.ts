@@ -4554,7 +4554,7 @@ export interface paths {
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
          *     `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-         *     may see changes, and when the user watches something, as `badges` says
+         *     may see changes, and when the user watches something, as each item says
          *     what they watched. It names the user, so no two users share a page.
          */
         get: operations["listAllTitles"];
@@ -4665,7 +4665,7 @@ export interface paths {
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
          *     `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-         *     may see changes, and when the user watches something, as `badges` says
+         *     may see changes, and when the user watches something, as each item says
          *     what they watched. It names the user, so no two users share a page.
          */
         get: operations["getRow"];
@@ -4702,7 +4702,7 @@ export interface paths {
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
          *     `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-         *     may see changes, and when the user watches something, as `badges` says
+         *     may see changes, and when the user watches something, as each item says
          *     what they watched. It names the user, so no two users share a page.
          */
         get: operations["listTitles"];
@@ -11128,6 +11128,8 @@ export interface components {
             /** @description The age rating. Movies and series in a library only. */
             content_rating?: string;
             /** @description Movies and series in a library only. */
+            user_state?: components["schemas"]["TitleUserState"];
+            /** @description Movies and series in a library only. */
             badges?: components["schemas"]["TitleBadges"];
             /**
              * @description True for a title no library the caller can see holds (a stored
@@ -11326,6 +11328,24 @@ export interface components {
         /** @description One entry of `listTitles`. `kind` says which list-item shape it is. */
         Title: components["schemas"]["MovieListItem"] | components["schemas"]["SeriesListItem"];
         /**
+         * @description What the caller watched of a title. A cache must not share it between
+         *     users. How many episodes of a series are left is `badges.unwatched`.
+         */
+        TitleUserState: {
+            /** @description A movie the caller watched. A series of which they watched every episode that has a file. */
+            watched: boolean;
+            /**
+             * Format: int64
+             * @description Movies only, as `getProgress` answers it. Absent until the caller starts the movie.
+             */
+            position_ms?: number;
+            /**
+             * Format: int64
+             * @description Comes with `position_ms`.
+             */
+            duration_ms?: number;
+        };
+        /**
          * @description Short facts about a title, for the badges a client draws on its poster.
          *     A field that is absent is not known, or does not apply.
          *
@@ -11403,6 +11423,7 @@ export interface components {
             available: boolean;
             /** Format: date-time */
             added_at: string;
+            user_state: components["schemas"]["TitleUserState"];
             badges: components["schemas"]["TitleBadges"];
         };
         /**
@@ -11514,6 +11535,7 @@ export interface components {
             available: boolean;
             /** Format: date-time */
             added_at: string;
+            user_state: components["schemas"]["TitleUserState"];
             badges: components["schemas"]["TitleBadges"];
         };
         /**

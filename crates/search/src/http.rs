@@ -17,7 +17,7 @@ use super::{
     KIND_MOVIE, KIND_SERIES, TIER_EXACT, TIER_TITLE_PREFIX, TIER_WORD_PREFIX,
 };
 use moss_catalog::badges::TitleBadges;
-use moss_catalog::browse::{provider_credits, BadgesJson, CreditJson};
+use moss_catalog::browse::{provider_credits, BadgesJson, CreditJson, UserStateJson};
 use moss_catalog::{Store, TitleLink, TitleMetadata};
 use moss_metadata::{SeasonInfo, TitleDetails};
 use moss_platform::api::{self, Failure, Level, Query as QueryString};
@@ -267,6 +267,8 @@ pub(crate) struct HitJson {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub content_rating: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_state: Option<UserStateJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub badges: Option<BadgesJson>,
     #[serde(skip_serializing_if = "is_false")]
     pub discovery: bool,
@@ -496,7 +498,8 @@ async fn search(
         let mut badges = h.badges(&user.id, &page.hits).await?;
         for hit in &page.hits {
             let mut item = to_hit_json(hit);
-            if let Some(found) = badges.remove(&hit.id) {
+            if let Some(mut found) = badges.remove(&hit.id) {
+                item.user_state = found.user_state.take().map(Into::into);
                 item.content_rating = found.content_rating.clone();
                 item.badges = Some(found.into());
             }

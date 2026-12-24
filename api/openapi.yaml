@@ -7301,7 +7301,7 @@ paths:
         client revalidates every time (`If-None-Match`), so a delete or an
         import shows at once. A request whose `If-None-Match` matches the
         `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-        may see changes, and when the user watches something, as `badges` says
+        may see changes, and when the user watches something, as each item says
         what they watched. It names the user, so no two users share a page.
       tags: [user]
       security:
@@ -7506,7 +7506,7 @@ paths:
         client revalidates every time (`If-None-Match`), so a delete or an
         import shows at once. A request whose `If-None-Match` matches the
         `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-        may see changes, and when the user watches something, as `badges` says
+        may see changes, and when the user watches something, as each item says
         what they watched. It names the user, so no two users share a page.
       tags: [user]
       security:
@@ -7559,7 +7559,7 @@ paths:
         client revalidates every time (`If-None-Match`), so a delete or an
         import shows at once. A request whose `If-None-Match` matches the
         `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-        may see changes, and when the user watches something, as `badges` says
+        may see changes, and when the user watches something, as each item says
         what they watched. It names the user, so no two users share a page.
       tags: [user, admin]
       security:
@@ -16649,6 +16649,10 @@ components:
             an episode (or its series poster when it has none). Absent when
             there is none.
         content_rating: { type: string, description: "The age rating. Movies and series in a library only." }
+        user_state:
+          description: Movies and series in a library only.
+          allOf:
+            - $ref: "#/components/schemas/TitleUserState"
         badges:
           description: Movies and series in a library only.
           allOf:
@@ -16885,6 +16889,26 @@ components:
         mapping:
           movie: "#/components/schemas/MovieListItem"
           series: "#/components/schemas/SeriesListItem"
+    TitleUserState:
+      type: object
+      description: |
+        What the caller watched of a title. A cache must not share it between
+        users. How many episodes of a series are left is `badges.unwatched`.
+      required: [watched]
+      properties:
+        watched:
+          type: boolean
+          description: A movie the caller watched. A series of which they watched every episode that has a file.
+        position_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Movies only, as `getProgress` answers it. Absent until the caller starts the movie.
+        duration_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Comes with `position_ms`.
     TitleBadges:
       type: object
       description: |
@@ -16945,7 +16969,7 @@ components:
             the first day of their library.
     MovieListItem:
       type: object
-      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, badges]
+      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, user_state, badges]
       properties:
         kind: { type: string, const: movie }
         id: { type: string }
@@ -16962,6 +16986,7 @@ components:
         playable: { type: boolean }
         available: { type: boolean, description: "True when the title has a live video file. A library's list also holds monitored titles with no file yet (for example a request that is still downloading); those have false." }
         added_at: { type: string, format: date-time }
+        user_state: { $ref: "#/components/schemas/TitleUserState" }
         badges: { $ref: "#/components/schemas/TitleBadges" }
     Collection:
       type: object
@@ -17095,7 +17120,7 @@ components:
       items: { type: string }
     SeriesListItem:
       type: object
-      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, badges]
+      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, user_state, badges]
       properties:
         kind: { type: string, const: series }
         id: { type: string }
@@ -17109,6 +17134,7 @@ components:
         playable: { type: boolean }
         available: { type: boolean, description: "True when the title has a live video file. A library's list also holds monitored titles with no file yet (for example a request that is still downloading); those have false." }
         added_at: { type: string, format: date-time }
+        user_state: { $ref: "#/components/schemas/TitleUserState" }
         badges: { $ref: "#/components/schemas/TitleBadges" }
     Season:
       type: object
