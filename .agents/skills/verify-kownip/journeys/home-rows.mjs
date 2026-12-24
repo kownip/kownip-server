@@ -252,6 +252,36 @@ export default async function homeRows({ page, open, app, expect, step, evidence
   step(`requests at the start: default ${counts.default.length}, custom ${counts.custom.length}`)
   expect(counts.custom.length).toBeLessThanOrEqual(counts.default.length + 1)
 
+  step('hr-slow: on a new browser with a slow moss, Home shows rows with no names after 300 ms, and a fast answer shows none')
+  await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner: false, continueWatching: false } })
+  for (const wait of [2500, 0]) {
+    const p = await open('viewer', phone ? { phone: true } : { viewport: { width: 1400, height: 900 } })
+    await quiet(p)
+    await p.route('**/me/preferences/**', async (r) => { if (wait && r.request().method() === 'GET') await new Promise((done) => { setTimeout(done, wait) }); await r.continue() })
+    await p.addInitScript(() => {
+      const seen = (window.__waits = [])
+      const look = () => {
+        const main = document.querySelector('.hm-main')
+        const now = main && JSON.stringify({ waits: main.getAttribute('aria-busy') === 'true', blocks: main.querySelectorAll(':scope > .hm-shelf .hm-row--sk').length, hero: !!main.querySelector('.hero'), names: [...main.querySelectorAll('h2')].map((h) => h.textContent).filter(Boolean).slice(0, 3) })
+        if (now && !seen.some((s) => s.now === now)) seen.push({ at: Math.round(performance.now()), now })
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    await p.goto(app('/'))
+    if (wait) { await expect(p.locator('.hm-main[aria-busy] .hm-row--sk').first()).toBeVisible(); await p.waitForTimeout(300); await evidence(p, `home-slow-${size}`) }
+    await expect.poll(async () => (await shelves(p))[0]).toBe('Just added')
+    await ready(p)
+    const seen = (await p.evaluate(() => window.__waits)).map(({ at, now }) => ({ at, ...JSON.parse(now) }))
+    saveJson(`waits-${wait ? 'slow' : 'fast'}-${size}`, seen)
+    expect(seen.some((f) => f.hero || f.names.includes('Continue watching'))).toBe(false)
+    const waiting = seen.filter((f) => f.waits)
+    expect(waiting.flatMap((f) => f.names)).toEqual([])
+    expect(waiting.some((f) => f.blocks > 0)).toBe(wait > 0)
+    if (wait) expect(waiting.find((f) => f.blocks > 0).at - waiting[0].at).toBeGreaterThan(250)
+    await p.context().close()
+  }
+
   step('hr-user: another user on the same browser has their own Home, and never a name of this one')
   await viewer.put('/api/v1/me/preferences/home', { value: { version: 1, heroBanner: false, rowOrder: 'custom', customOrder: [...libraries.map((l) => `library:${l.id}`), 'row:continue'] } })
   await page.reload()

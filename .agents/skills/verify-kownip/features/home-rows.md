@@ -18,6 +18,7 @@ person puts them in order. Each setting has a small drawn Home that shows what i
 - `hr-hero-off` no banner in any frame, and no request that only the banner needs.
 - `hr-matrix` banner, Continue watching and order in each combination, on a new sign-in, at 1400 and 3440 px (390 px with `--phone`).
 - `hr-requests` a custom order sends no more requests at the start.
+- `hr-slow` a new browser with a slow moss shows rows with no names after 300 ms, and a fast one shows none.
 - `hr-user` another user in the same browser has their own Home and sees no name of the first one.
 - `hr-empty` a user with no library has the empty Home, with and without the banner.
 
