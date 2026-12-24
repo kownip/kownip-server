@@ -130,6 +130,10 @@ fn url(p: &MasterParams<'_>, prefix: &str, tracks: &[Option<&Track>]) -> String 
         p.media_uri,
     )
 }
+/// What Apple's players read to know a rendition as SDH: the system menu then
+/// tells it from the plain subtitles of the same language, and the system's
+/// "Closed Captions + SDH" setting finds it.
+const SDH_CHARACTERISTICS: &str = "CHARACTERISTICS=\"public.accessibility.describes-spoken-dialog,public.accessibility.describes-music-and-sound\",";
 fn media_tags(out: &mut Vec<u8>, p: &MasterParams<'_>, groups: &[Vec<&Track>], audio: bool) {
     out.push(b'\n');
     for (i, g) in groups.iter().enumerate() {
@@ -178,6 +182,9 @@ fn media_tags(out: &mut Vec<u8>, p: &MasterParams<'_>, groups: &[Vec<&Track>], a
         );
         if !audio && t.forced {
             append(out, "FORCED=YES,");
+        }
+        if !audio && t.sdh {
+            append(out, SDH_CHARACTERISTICS);
         }
         if audio {
             append(out, &format!("CHANNELS=\"{}\",", t.channels));

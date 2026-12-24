@@ -12,7 +12,7 @@ use axum::response::Response;
 use http::{header, HeaderValue, Method, StatusCode};
 use serde::{Deserialize, Serialize};
 
-use super::badges::TitleBadges;
+use super::badges::{TitleBadges, UserState};
 use super::reads::{
     EpisodeArt, EpisodeEntry, FileDetail, ImageRef, Rating, ReadError, ReadResult, Reads,
     SeasonSummary, TitleRequest, TitleSet, TitleStart, MAX_CREDITS,
@@ -70,6 +70,11 @@ impl Handler {
                 list_titles,
             )
             .add("GET /api/v1/items/{id}", Level::User, get_item)
+            .add(
+                "GET /api/v1/libraries/{id}/genres",
+                Level::User,
+                list_library_genres,
+            )
             .add("GET /api/v1/movies/{id}", Level::User, get_movie)
             .add("GET /api/v1/series/{id}", Level::User, get_series)
             .add(
@@ -250,7 +255,7 @@ impl Handler {
             .title_stamps_on(db, set)
             .await
             .map_err(read_failure)?;
-        // The badges say what this user watched, so the tag names the user.
+        // The items say what this user watched, so the tag names the user.
         let revision = self
             .reads
             .progress_revision_on(db, Some(user))
@@ -581,6 +586,29 @@ async fn get_item(
         e => read_failure(e),
     })?;
     api::write_conditional_json(&request, &body)
+}
+
+/// GET `/api/v1/libraries/{id}/genres`.
+async fn list_library_genres(
+    State(h): State<Arc<Handler>>,
+    CurrentUser(user): CurrentUser,
+    Path(library_id): Path<String>,
+    request: Request,
+) -> R<Response> {
+    let query = Query::parse(request.uri().query().unwrap_or(""))?;
+    let genres = h
+        .reads
+        .library_genres(Some(&user), &library_id, parse_requested(&query)?)
+        .await
+        .map_err(read_failure)?;
+    let items = genres
+        .into_iter()
+        .map(|(name, count)| GenreCountJson { name, count })
+        .collect();
+    Ok(api::write_json(
+        StatusCode::OK,
+        &GenreListResponse { items },
+    ))
 }
 
 /// GET `/api/v1/movies/{id}`.
@@ -1114,6 +1142,7 @@ struct ListItem {
     playable: bool,
     available: bool,
     added_at: Timestamp,
+    user_state: UserStateJson,
     badges: BadgesJson,
 }
 
@@ -1134,7 +1163,32 @@ struct SeriesListItem {
     playable: bool,
     available: bool,
     added_at: Timestamp,
+    user_state: UserStateJson,
     badges: BadgesJson,
+}
+
+/// What the user watched of a title, as the API answers it. The episodes left
+/// of a series are a badge.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct UserStateJson {
+    watched: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    replay: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_ms: Option<i64>,
+}
+
+impl From<UserState> for UserStateJson {
+    fn from(state: UserState) -> UserStateJson {
+        UserStateJson {
+            watched: state.watched,
+            replay: state.replay,
+            position_ms: state.progress.map(|(position, _)| position),
+            duration_ms: state.progress.map(|(_, duration)| duration),
+        }
+    }
 }
 
 /// The badges of a title, as the API answers them. The age rating is a field of
@@ -1192,6 +1246,18 @@ struct RowJson {
     id: &'static str,
     title: &'static str,
     sort: &'static str,
+}
+
+/// One genre of a library, as the API answers it.
+#[derive(Serialize)]
+struct GenreCountJson {
+    name: String,
+    count: i64,
+}
+
+#[derive(Serialize)]
+struct GenreListResponse {
+    items: Vec<GenreCountJson>,
 }
 
 #[derive(Serialize)]
@@ -1625,7 +1691,7 @@ struct EpisodeJson {
 fn title_items(rows: &[TitleListing], badges: &mut HashMap<String, TitleBadges>) -> Vec<TitleItem> {
     rows.iter()
         .map(|listing| {
-            let badges = badges.remove(listing.id()).unwrap_or_default().into();
+            let badges = badges.remove(listing.id()).unwrap_or_default();
             if listing.kind == TITLE_SERIES {
                 TitleItem::Series(series_list_item(&listing.series, badges))
             } else {
@@ -1635,7 +1701,7 @@ fn title_items(rows: &[TitleListing], badges: &mut HashMap<String, TitleBadges>)
         .collect()
 }
 
-fn list_item(listing: &MovieListing, badges: BadgesJson) -> ListItem {
+fn list_item(listing: &MovieListing, mut badges: TitleBadges) -> ListItem {
     let movie = &listing.movie;
     ListItem {
         kind: TITLE_MOVIE,
@@ -1655,11 +1721,12 @@ fn list_item(listing: &MovieListing, badges: BadgesJson) -> ListItem {
         playable: listing.playable,
         available: listing.available,
         added_at: movie.added_at,
-        badges,
+        user_state: badges.user_state.take().unwrap_or_default().into(),
+        badges: badges.into(),
     }
 }
 
-fn series_list_item(listing: &SeriesListing, badges: BadgesJson) -> SeriesListItem {
+fn series_list_item(listing: &SeriesListing, mut badges: TitleBadges) -> SeriesListItem {
     let series = &listing.series;
     SeriesListItem {
         kind: TITLE_SERIES,
@@ -1678,7 +1745,8 @@ fn series_list_item(listing: &SeriesListing, badges: BadgesJson) -> SeriesListIt
         playable: listing.playable,
         available: listing.available,
         added_at: series.added_at,
-        badges,
+        user_state: badges.user_state.take().unwrap_or_default().into(),
+        badges: badges.into(),
     }
 }
 
@@ -1966,6 +2034,20 @@ fn parse_looked_up(query: &Query) -> R<bool> {
     }
 }
 
+/// `requested`: whether to list monitored titles that have no file yet too.
+fn parse_requested(query: &Query) -> R<bool> {
+    match query.get("requested").unwrap_or("") {
+        "" | "false" => Ok(false),
+        "true" => Ok(true),
+        _ => Err(
+            api::Invalid::new("requested", api::Expected::OneOf, api::Got::Unknown)
+                .allowed(["true", "false"])
+                .error(api::codes::INVALID_QUERY, "requested must be true or false")
+                .into(),
+        ),
+    }
+}
+
 fn parse_title_filter(raw: &str) -> R<TitleFilter> {
     let query = Query::parse(raw)?;
     let mut filter = TitleFilter::default();
@@ -2006,18 +2088,7 @@ fn parse_title_filter(raw: &str) -> R<TitleFilter> {
         }
     }
     filter.library_ids = libraries;
-    match query.get("requested").unwrap_or("") {
-        "" | "false" => {}
-        "true" => filter.include_wanted = true,
-        _ => {
-            return Err(
-                api::Invalid::new("requested", api::Expected::OneOf, api::Got::Unknown)
-                    .allowed(["true", "false"])
-                    .error(api::codes::INVALID_QUERY, "requested must be true or false")
-                    .into(),
-            );
-        }
-    }
+    filter.include_wanted = parse_requested(&query)?;
     filter.looked_up = parse_looked_up(&query)?;
     if let Some(raw_year) = query.get("year") {
         if !raw_year.is_empty() {
@@ -2099,9 +2170,16 @@ fn decode_cursor(raw: &str) -> R<TitleCursor> {
 
 // --- caching -----------------------------------------------------------
 
+/// Names the fields of a listed title, for [`title_etag`]. Change it when an
+/// answer gets a field that a client's stored copy does not have.
+const TITLE_SHAPE: &[u8] = b"user_state,replay\n";
+
 /// The ETag of a title or row response: the route, its query, the user with
 /// the count of their progress changes, and the stamp of each library in
 /// scope. Any change to those changes the tag.
+///
+/// [`TITLE_SHAPE`] is in it too: a copy from before an update that added a
+/// field is not current, though no title changed.
 fn title_etag(
     path: &str,
     raw_query: &str,
@@ -2111,7 +2189,8 @@ fn title_etag(
 ) -> String {
     use sha2::{Digest as _, Sha256};
     let mut hasher = Sha256::new();
-    // Same bytes as Go's `fmt.Fprintf(h, "%s?%s\n", path, rawQuery)`, without
+    hasher.update(TITLE_SHAPE);
+    // Then the same bytes as Go's `fmt.Fprintf(h, "%s?%s\n", path, rawQuery)`, without
     // building the strings (profile P3).
     hasher.update(path.as_bytes());
     hasher.update(b"?");

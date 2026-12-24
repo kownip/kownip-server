@@ -203,6 +203,13 @@ impl Recorder {
             });
         }
 
+        // A player that stopped its session announced that itself.
+        for close in &closing {
+            if close.kind == Kind::Close && close.reason != logic::REASON_STOPPED {
+                self.progress.play_ended(&close.user_id, &close.owner_id);
+            }
+        }
+
         // The close values, then the writes.
         let writes: Vec<(String, u64, Row)> = {
             let mut tracked = self.lock();

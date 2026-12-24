@@ -145,6 +145,7 @@ fn subtitle_codec_mapping() {
             codec_id: id.to_vec(),
             default_flag: true,
             forced_flag: i == 1,
+            hearing_impaired_flag: i == 2,
             language: match i {
                 0 => b"eng".to_vec(),
                 1 => b"jpn".to_vec(),
@@ -189,6 +190,7 @@ fn subtitle_codec_mapping() {
         );
         assert_eq!(info.tags.title, if i == 1 { "Signs" } else { "" });
         assert_eq!(t.forced, i == 1);
+        assert_eq!(t.is_sdh(), i == 2);
         assert!(info.tags.is_default);
         assert_eq!(t.index, i as u32);
         assert_eq!(info.format, 0);
@@ -451,5 +453,21 @@ fn dolby_vision_configuration() {
         let t = read(transfer, typ, &record);
         assert_eq!(hdr(&t), want, "{typ:?} {record:?}");
         assert_eq!(&format(&t), b"hvc1", "{typ:?} {record:?}");
+    }
+}
+
+/// FlagHearingImpaired is absent in most files, which means 0.
+#[test]
+fn reads_the_hearing_impaired_flag() {
+    for (flag, want) in [(None, false), (Some(0), false), (Some(1), true)] {
+        let mut fields = elem(ID_TRACK_NUMBER, &uint(1));
+        fields.extend(elem(ID_TRACK_TYPE, &uint(0x11)));
+        fields.extend(elem(ID_TRACK_CODEC_ID, b"S_TEXT/UTF8"));
+        if let Some(flag) = flag {
+            fields.extend(elem(ID_TRACK_FLAG_HEARING_IMPAIRED, &uint(flag)));
+        }
+        let tracks = build(&[elem(ID_TRACK_ENTRY, &fields)]).unwrap();
+        assert_eq!(tracks[0].hearing_impaired, want, "{flag:?}");
+        assert!(!tracks[0].forced);
     }
 }

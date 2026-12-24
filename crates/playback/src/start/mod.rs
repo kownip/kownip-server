@@ -1678,6 +1678,21 @@ pub struct SubtitleSegments {
     /// The ASS header (script info and styles), for an `ass` track only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub header_url: Option<String>,
+    /// The fonts attached to the file, for an `ass` track only: empty when it
+    /// has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fonts: Option<Vec<SubtitleFont>>,
+}
+
+/// A font attached to the file, which the styles of an ASS track name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct SubtitleFont {
+    /// Where the font is, with the session's token.
+    pub url: String,
+    /// The attachment's file name; empty when the file gives none.
+    pub name: String,
+    /// The media type that `url` answers with.
+    pub mime: String,
 }
 
 /// What a playback start answers.
@@ -1936,20 +1951,51 @@ fn subtitle_document<'a>(
         return None;
     };
     Some(SubtitleDocument {
+        attachments: info.extra.as_ref().map_or(&[], |extra| &extra.attachments),
         track,
         number,
         format,
     })
 }
 
+/// Whether an attachment is a font that vod serves. Files name font types in
+/// many ways, or leave the type empty or general, so the file name counts too.
+fn is_served_font(attachment: &moss_vodengine::Attachment) -> bool {
+    let mime = attachment.mime_type.to_ascii_lowercase();
+    let name = attachment.name.to_ascii_lowercase();
+    let font = ["font", "truetype", "opentype"]
+        .iter()
+        .any(|part| mime.contains(part))
+        || [".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"]
+            .iter()
+            .any(|extension| name.ends_with(extension));
+    font && (1..=moss_vodengine::MAX_ATTACHMENT_BYTES).contains(&attachment.size_bytes)
+}
+
 /// A subtitle track the start can offer.
 struct SubtitleDocument<'a> {
+    /// The files attached to the media file.
+    attachments: &'a [moss_vodengine::Attachment],
     track: &'a moss_vodengine::Track,
     number: i64,
     format: &'static str,
 }
 
 impl SubtitleDocument<'_> {
+    /// The fonts among the attachments, in the file's order; `url` names the
+    /// route of the attachment with that index.
+    fn fonts(&self, url: impl Fn(i64) -> String) -> Vec<SubtitleFont> {
+        self.attachments
+            .iter()
+            .filter(|attachment| is_served_font(attachment))
+            .map(|attachment| SubtitleFont {
+                url: url(attachment.index),
+                name: attachment.name.clone(),
+                mime: moss_vodengine::attachment_mime(&attachment.mime_type).to_string(),
+            })
+            .collect()
+    }
+
     /// The track's reference: vod's segmented routes, which
     /// [`moss_vodengine::subtitle_location`] names for the session's target. All
     /// share the session's token. `None` when vod refuses the target, which the
@@ -1978,6 +2024,7 @@ impl SubtitleDocument<'_> {
             }),
             lookback_ms: moss_vodengine::SUBTITLE_LOOKBACK_MS,
             header_url: ass.then(|| video(&at.ass_head)),
+            fonts: ass.then(|| self.fonts(|index| video(&at.attachment_path(index)))),
         };
         Some(SubtitleRef {
             number: self.number,

@@ -442,6 +442,30 @@ impl Reads {
         })
     }
 
+    /// The genres of a library's titles, by name, each with how many titles
+    /// have it. `requested` counts monitored titles without a file too.
+    pub async fn library_genres(
+        &self,
+        user: Option<&User>,
+        library_id: &str,
+        requested: bool,
+    ) -> ReadResult<BTreeMap<String, i64>> {
+        let mut conn = self.store.db().acquire().await.map_err(Error::from)?;
+        let mut db = DbRef::Conn(&mut conn);
+        let set = self.library_titles_on(&mut db, user, library_id).await?;
+        let filter = TitleFilter {
+            library_ids: set.scope.libraries.clone(),
+            include_wanted: requested,
+            ..TitleFilter::default()
+        };
+        let query = TitleQuery {
+            scope: set.scope,
+            filter,
+            ..TitleQuery::default()
+        };
+        Ok(self.store.count_genres_on(&mut db, &query).await?)
+    }
+
     /// The stamps of the libraries in `set`. They move on every change its
     /// list can show, so they make a cache tag.
     pub async fn title_stamps_on(

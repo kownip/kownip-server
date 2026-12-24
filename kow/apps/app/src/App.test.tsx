@@ -116,6 +116,29 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+// The address moss puts in a TV's QR code (`verification_url_complete`).
+test('the page of a device code opens with the code filled in, and approves nothing', async () => {
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderAt('/device/123456')
+  expect(await screen.findByLabelText('Code')).toHaveValue('123456')
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('device-sign-in'))).toEqual([])
+})
+
+test('a signed-out person who opens a device code signs in first, then gets the code', async () => {
+  let signedIn = false
+  moss({
+    'GET /api/v1/auth/me': () => (signedIn ? json(200, viewer) : json(401, { error: { code: 'unauthenticated', message: 'sign in' } })),
+    'POST /api/v1/auth/login': () => { signedIn = true; return json(200, { expires_at: '2030-01-01T00:00:00Z', user: viewer }) },
+  })
+  renderAt('/device/123456')
+  fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'bo' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  expect(await screen.findByLabelText('Code')).toHaveValue('123456')
+})
+
 test('a signed-out visit lands on the sign-in page', async () => {
   moss({ 'GET /api/v1/auth/me': () => json(401, { error: { code: 'unauthenticated', message: 'no session' } }) })
   renderAt('/')

@@ -1,4 +1,5 @@
-// Feature map: features/device-sign-in.md. A device with no keyboard starts a sign-in; the viewer types its code in
+// Feature map: features/device-sign-in.md. A device with no keyboard starts a sign-in; its link only fills the code in;
+// the viewer types its code in
 // Preferences → Sign-in & security, sees the app and the device, and approves it; the device then gets the viewer's session.
 // Run: node <skill>/bin/verify-kownip.mjs launch --fresh, then drive device-sign-in (and --phone)
 
@@ -18,9 +19,18 @@ export default async function deviceSignIn({ page, app, expect, step, evidence, 
   expect(started.body.code).toMatch(/^\d{6}$/)
   const { secret, code } = started.body
 
+  step('dsi-link: the page of the QR code has the code filled in, and nothing is approved')
+  await page.goto(app(`/device/${code}`))
+  await expect(page.getByRole('textbox', { name: 'Code' })).toHaveValue(code)
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0)
+  const linked = await device('/api/v1/auth/device-sign-in/poll', { secret })
+  expect(linked.body.state).toBe('pending')
+  await evidence(page, 'dsi-link')
+
   step('dsi-panel: Preferences → Sign-in & security has the Sign in a device panel')
   await page.goto(app('/preferences/security'))
-  const field = page.getByLabel('Code')
+  const field = page.getByRole('region', { name: 'Sign in a device' }).getByLabel('Code')
   await expect(field).toBeVisible()
   await field.scrollIntoViewIfNeeded()
   await evidence(page, 'dsi-panel', { fullPage: true })

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::*;
-use crate::badges::{TitleBadges, NEW_FOR_MS};
+use crate::badges::{TitleBadges, UserState, NEW_FOR_MS};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
 
@@ -446,6 +446,82 @@ async fn a_film_is_new_for_two_weeks_until_the_user_starts_it() {
     assert_eq!(one(&store, "ben", &fresh.id).await.new_until, None);
 }
 
+/// A film says how far the user is, on the duration of its file as the film's
+/// own progress says it. A series is watched when no episode with a file is
+/// left. Both are the user's own.
+#[tokio::test]
+async fn a_title_says_what_the_user_watched_of_it() {
+    let (store, db) = clock_store().await;
+    let films = library(&store).await;
+    let tracks = [video(1920, 1080, "")];
+    let film = film(&store, &films, "Started", &tracks).await;
+    let state = async |user: &str, id: &str| one(&store, user, id).await.user_state;
+    let nothing = Some(UserState::default());
+    assert_eq!(state("ann", &film.id).await, nothing);
+
+    // No file has a duration yet: the times are the stored ones.
+    watch(&db, "ann", OWNER_MOVIE, &film.id, false).await;
+    let started = |position, duration| {
+        Some(UserState {
+            watched: false,
+            replay: false,
+            progress: Some((position, duration)),
+        })
+    };
+    assert_eq!(state("ann", &film.id).await, started(1000, 5000));
+    db.query("UPDATE video_files SET duration_ms = 7000")
+        .execute(db.db())
+        .await
+        .expect("duration");
+    assert_eq!(state("ann", &film.id).await, started(1000, 7000));
+    assert_eq!(state("ben", &film.id).await, nothing);
+    db.query("UPDATE watch_progress SET watched = TRUE, position_ms = 5000")
+        .execute(db.db())
+        .await
+        .expect("watched");
+    let watched = |progress| {
+        Some(UserState {
+            watched: true,
+            replay: false,
+            progress,
+        })
+    };
+    assert_eq!(state("ann", &film.id).await, watched(Some((7000, 7000))));
+    // Watched, and played again: the place to go on from. A place that the
+    // file does not have is no place, and not the end.
+    for (position, place) in [(3000, 3000), (90_000, 0)] {
+        db.query("UPDATE watch_progress SET replay = TRUE, position_ms = ?, duration_ms = 100000")
+            .bind(position)
+            .execute(db.db())
+            .await
+            .expect("replay");
+        let again = UserState {
+            watched: true,
+            replay: true,
+            progress: Some((place, 7000)),
+        };
+        assert_eq!(state("ann", &film.id).await, Some(again));
+    }
+
+    let shows = show_library(&store).await;
+    let series = series(&store, &shows, "Dark", 0).await;
+    // Nothing to watch is not watched.
+    assert_eq!(state("ann", &series.id).await, nothing);
+    let hd = (1920, 1080, "");
+    let episodes = add_season(&store, &shows, &series, 1, &[hd, hd]).await;
+    let guide = season(&store, &series, 2).await;
+    episode(&store, &guide, 1, "Not here").await;
+    watch(&db, "ann", OWNER_EPISODE, &episodes[0].id, true).await;
+    assert_eq!(state("ann", &series.id).await, nothing);
+    watch(&db, "ann", OWNER_EPISODE, &episodes[1].id, true).await;
+    assert_eq!(state("ann", &series.id).await, watched(None));
+    assert_eq!(state("ben", &series.id).await, nothing);
+
+    let nobody = store.title_badges(None, &[&film.id], &[&series.id]).await;
+    let nobody = nobody.expect("badges");
+    assert!(nobody.values().all(|title| title.user_state.is_none()));
+}
+
 fn badges_of<'a>(body: &'a Value, id: &str) -> &'a Value {
     let items = body["items"].as_array().expect("items");
     let item = items.iter().find(|item| item["id"] == id).expect("item");
@@ -475,6 +551,11 @@ async fn the_lists_carry_the_badges_of_the_user_who_asks() {
         assert_eq!(
             *badges_of(&ann.json(), &series.id),
             json!({ "resolution": "2160p", "hdr": "hdr10", "unwatched": unwatched }),
+            "{target}"
+        );
+        assert_eq!(
+            ann.json()["items"][0]["user_state"],
+            json!({ "watched": false }),
             "{target}"
         );
         let ben = env.get_as("ben", &target).await;

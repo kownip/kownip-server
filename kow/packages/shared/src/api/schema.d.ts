@@ -4554,7 +4554,7 @@ export interface paths {
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
          *     `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-         *     may see changes, and when the user watches something, as `badges` says
+         *     may see changes, and when the user watches something, as each item says
          *     what they watched. It names the user, so no two users share a page.
          */
         get: operations["listAllTitles"];
@@ -4665,7 +4665,7 @@ export interface paths {
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
          *     `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-         *     may see changes, and when the user watches something, as `badges` says
+         *     may see changes, and when the user watches something, as each item says
          *     what they watched. It names the user, so no two users share a page.
          */
         get: operations["getRow"];
@@ -4702,10 +4702,36 @@ export interface paths {
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
          *     `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-         *     may see changes, and when the user watches something, as `badges` says
+         *     may see changes, and when the user watches something, as each item says
          *     what they watched. It names the user, so no two users share a page.
          */
         get: operations["listTitles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{id}/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the genres of a library
+         * @description Every genre that a title of the library has, by name, with how many
+         *     titles have it. A title with three genres counts in all three. Pass a
+         *     name as `genre` and the library as `library_id` to `listAllTitles` to
+         *     list those titles: with the same `requested`, the list holds `count`
+         *     titles. A library that the user may not see answers 404.
+         */
+        get: operations["listLibraryGenres"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5440,6 +5466,17 @@ export interface paths {
          *       added a series to the calendar or removed one, from any device. The
          *       id is the series. Refetch `listCalendar`, `listCalendarSeries` and
          *       `listCalendarSuggestions`.
+         *     - `progress` (the signed-in user only, not administrators): what the
+         *       user watched of a movie or an episode changed, on any device. The id
+         *       is the movie or the episode, also when a play belongs to a series.
+         *       It comes when the item gets its first progress, when a play makes
+         *       its first save, when a play ends (the player stopped it, or no
+         *       request came for some minutes), when the watched mark changes, when
+         *       a replay of a watched item begins or ends (`replay`) and when the
+         *       progress is cleared. The saves in between, while the
+         *       position only moves on, send no event. Refetch
+         *       `listContinueWatching`, `getProgress` and `getSeriesProgress`, and
+         *       what shows a watched mark.
          *     - `library` (every user who may see that library, and
          *       administrators): titles were added to or removed from the library,
          *       or their metadata or artwork changed. The id is the library. Refetch
@@ -8911,10 +8948,10 @@ export interface components {
             /** @enum {string} */
             t: "change";
             /**
-             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed.
+             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference`, `calendar` and `progress` (the ids are movies and episodes) reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed.
              * @enum {string}
              */
-            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library" | "asked" | "watch_party";
+            kind: "job" | "grab" | "request" | "preference" | "calendar" | "progress" | "library" | "asked" | "watch_party";
             /** @description The changed rows, each once. */
             ids: string[];
         } | {
@@ -9745,6 +9782,24 @@ export interface components {
             secret: string;
             /** @description Show it to the user. */
             code: string;
+            /**
+             * Format: uri
+             * @description The page where a user types `code`. Show it as text. It comes from
+             *     `KOWNIP_SERVER_PUBLIC_URL` and is absent when that is unset: then
+             *     tell the user to open the web app and go to Preferences, then Sign-in
+             *     & security.
+             * @example https://media.example.com/app/#/device
+             */
+            verification_url?: string;
+            /**
+             * Format: uri
+             * @description The same page with `code` filled in, for a QR code. Opening it
+             *     approves nothing: the user still signs in, sees the device and
+             *     approves it. Show `code` beside the QR code, so the user can
+             *     compare the two. Absent when `verification_url` is.
+             * @example https://media.example.com/app/#/device/123456
+             */
+            verification_url_complete?: string;
             /** Format: date-time */
             expires_at: string;
         };
@@ -11107,6 +11162,8 @@ export interface components {
             /** @description The age rating. Movies and series in a library only. */
             content_rating?: string;
             /** @description Movies and series in a library only. */
+            user_state?: components["schemas"]["TitleUserState"];
+            /** @description Movies and series in a library only. */
             badges?: components["schemas"]["TitleBadges"];
             /**
              * @description True for a title no library the caller can see holds (a stored
@@ -11281,6 +11338,19 @@ export interface components {
             /** @enum {string} */
             sort: "added_desc" | "release_desc" | "rating_desc" | "title";
         };
+        SubtitleFont: {
+            /** @description Where the font is, relative to the server like the other addresses of the answer. It works as long as they do. */
+            url: string;
+            /** @description The file name of the font. Empty when the file gives none. */
+            name: string;
+            /** @description The media type that `url` answers with, as the file states it. Many files state a general type or a wrong one. */
+            mime: string;
+        };
+        GenreCount: {
+            name: string;
+            /** @description The titles of the library that have the genre. */
+            count: number;
+        };
         TitlePage: {
             items: components["schemas"]["Title"][];
             /** @description True when another page follows; `next_cursor` is then set. */
@@ -11291,6 +11361,26 @@ export interface components {
         };
         /** @description One entry of `listTitles`. `kind` says which list-item shape it is. */
         Title: components["schemas"]["MovieListItem"] | components["schemas"]["SeriesListItem"];
+        /**
+         * @description What the caller watched of a title. A cache must not share it between
+         *     users. How many episodes of a series are left is `badges.unwatched`.
+         */
+        TitleUserState: {
+            /** @description A movie the caller watched. A series of which they watched every episode that has a file. */
+            watched: boolean;
+            /** @description Movies only, as in `Progress`. Omitted when false. */
+            replay?: boolean;
+            /**
+             * Format: int64
+             * @description Movies only, as `getProgress` answers it. Absent until the caller starts the movie.
+             */
+            position_ms?: number;
+            /**
+             * Format: int64
+             * @description Comes with `position_ms`.
+             */
+            duration_ms?: number;
+        };
         /**
          * @description Short facts about a title, for the badges a client draws on its poster.
          *     A field that is absent is not known, or does not apply.
@@ -11369,6 +11459,7 @@ export interface components {
             available: boolean;
             /** Format: date-time */
             added_at: string;
+            user_state: components["schemas"]["TitleUserState"];
             badges: components["schemas"]["TitleBadges"];
         };
         /**
@@ -11494,6 +11585,7 @@ export interface components {
             available: boolean;
             /** Format: date-time */
             added_at: string;
+            user_state: components["schemas"]["TitleUserState"];
             badges: components["schemas"]["TitleBadges"];
         };
         /**
@@ -12049,6 +12141,14 @@ export interface components {
                      *     events format line). Present for `format: ass` only.
                      */
                     header_url?: string;
+                    /**
+                     * @description The fonts attached to the file, which the styles of the
+                     *     script name: give all of them to the ASS renderer.
+                     *     Present for `format: ass` only; empty when the file has
+                     *     none. They can be some megabytes each, and the subtitles
+                     *     can show before they arrive.
+                     */
+                    fonts?: components["schemas"]["SubtitleFont"][];
                 };
             } | null;
             unavailable: components["schemas"]["UnavailableTrack"][];
@@ -23550,6 +23650,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listLibraryGenres: {
+        parameters: {
+            query?: {
+                /** @description Also list monitored titles that have no video file yet, such as a request that is still downloading; their `available` is false. A library page sets it; Home rows leave it off. */
+                requested?: components["parameters"]["FilterRequested"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The genres. Empty when no title has one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["GenreCount"][];
+                    };
+                };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];

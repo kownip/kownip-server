@@ -48,13 +48,14 @@ pub mod real {
 }
 pub use vod::api::{subtitle_location, SubtitleLocation, SUBTITLE_SEGMENT_INDEX};
 pub use vod::api::{
-    AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities, CapabilityEntry, DolbyVision, Extra,
-    HWBackendStatus, HWSettings, Hooks, IndexDialect, LoadEvent, MediaInfo, RequestEvent, Target,
-    Track, TrackVerdict, TranscodeCapabilities, TranscodeEvent, TranscodeOptions, TranscodeSpec,
-    Verdict, VideoInfo,
+    Attachment, AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities, CapabilityEntry,
+    DolbyVision, Extra, HWBackendStatus, HWSettings, Hooks, IndexDialect, LoadEvent, MediaInfo,
+    RequestEvent, Target, Track, TrackVerdict, TranscodeCapabilities, TranscodeEvent,
+    TranscodeOptions, TranscodeSpec, Verdict, VideoInfo,
 };
 pub use vod::context::Context;
 pub use vod::error::{Error, Result};
+pub use vod::httpx::{attachment_mime, MAX_ATTACHMENT_BYTES};
 pub use vod::source::{File, Id, Source};
 
 /// Go's named string type for a track's `type` field. Rust models it as a

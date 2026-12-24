@@ -5,49 +5,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::{Entry, Error, Result, SaveOrder, KIND_EPISODE, KIND_MOVIE};
+use crate::sessions::{Play, Registry};
+use moss_catalog::progress_time::{files_of, Stored};
+use moss_platform::changes::Change;
 use moss_platform::db::{Db, DbRef, Row};
 use moss_platform::timestamp::Timestamp;
 
 /// One stored progress row's columns, in the order every query selects them.
 const COLUMNS: &str =
     "user_id, owner_kind, owner_id, video_file_id, position_ms, duration_ms, watched, replay, updated_at";
-
-/// The live files of one item that have a known duration.
-#[derive(Debug, Default)]
-struct Files(Vec<(String, i64)>);
-
-impl Files {
-    /// The duration of the file that a position of a video of `duration_ms`
-    /// belongs to: the file `file_id`, else the one with the nearest duration,
-    /// because an item can have two cuts. `None` when no duration is known.
-    fn duration(&self, file_id: &str, duration_ms: i64) -> Option<i64> {
-        let nearest = self.0.iter().min_by_key(|(id, duration)| {
-            (id != file_id, duration.abs_diff(duration_ms), *duration)
-        });
-        nearest.map(|(_, duration)| *duration)
-    }
-}
-
-/// How far past the end of its file a position can be: a stream can end some
-/// frames after the duration of its file.
-const PAST_THE_END_MS: i64 = 10_000;
-
-/// The position and duration of a save, `(position_ms, duration_ms)`, on the
-/// file's own duration when it is known. The client's duration is what its
-/// player found, and that can be wrong by hours. A position at the client's own
-/// end is the end of the file. `None`: the file has no such position.
-pub(super) fn settle(position: i64, duration: i64, file: Option<i64>) -> Option<(i64, i64)> {
-    let Some(file) = file else {
-        return Some((position, duration));
-    };
-    if position >= duration {
-        Some((file, file))
-    } else if position <= file.saturating_add(PAST_THE_END_MS) {
-        Some((position.min(file), file))
-    } else {
-        None
-    }
-}
 
 /// Bounds the ids sent in one IN list.
 const OWNER_BATCH: usize = 500;
@@ -72,9 +38,53 @@ pub struct EpisodeCounts {
     pub seasons: i64,
 }
 
-/// Reads and writes the `watch_progress` table.
+/// The stored progress that a save replaces.
+#[derive(Debug, Clone, Copy)]
+struct Replaced {
+    mark: Mark,
+    updated_at: Timestamp,
+}
+
+/// What a row says besides the place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Mark {
+    watched: bool,
+    replay: bool,
+}
+
+impl Mark {
+    /// The mark that a save of `self` leaves, as the statement in
+    /// [`Store::write`] decides it.
+    fn over(self, replaced: Mark, keep_mark: bool) -> Mark {
+        if !keep_mark {
+            return self;
+        }
+        Mark {
+            watched: self.watched || replaced.watched,
+            replay: replaced.watched && !self.watched,
+        }
+    }
+}
+
+/// Whether a save changes what the user's other devices show of the item. A
+/// player saves every few seconds, and a position that only moves on is not
+/// news, in a replay neither. News is the item's first progress, a change of
+/// the mark (`watched`, or a replay that begins or ends), the first save of a play (the item moves to the top of Continue watching) and a save
+/// that comes after the play stopped (the place it ended at: a player sends
+/// its last save and its stop at the same time, in no set order).
+fn is_news(replaced: Option<Replaced>, mark: Mark, play: Option<Play>) -> bool {
+    let Some(replaced) = replaced else {
+        return true;
+    };
+    replaced.mark != mark
+        || play.is_some_and(|play| play.stopped || replaced.updated_at < play.started_at)
+}
+
+/// Reads and writes the `watch_progress` table. It announces what the user's
+/// other devices must read again ([`Change::progress`]).
 pub struct Store {
     conn: Db,
+    sessions: Option<Arc<Registry>>,
     now: Arc<dyn Fn() -> Timestamp + Send + Sync>,
 }
 
@@ -83,8 +93,22 @@ impl Store {
     pub fn new(database: Db, now: Option<Arc<dyn Fn() -> Timestamp + Send + Sync>>) -> Store {
         Store {
             conn: database,
+            sessions: None,
             now: now.unwrap_or_else(|| Arc::new(Timestamp::now)),
         }
+    }
+
+    /// Reads from `sessions` which save is the first of a play and which comes
+    /// after its stop.
+    pub fn with_sessions(mut self, sessions: Arc<Registry>) -> Store {
+        self.sessions = Some(sessions);
+        self
+    }
+
+    /// Announces that a play of `item` by `user` ended, when no stop of its
+    /// session says so ([`Registry::stop`]).
+    pub fn play_ended(&self, user: &str, item: &str) {
+        self.conn.announce(vec![Change::progress(user, item)]);
     }
 
     /// Overrides the clock, so a test can make `updated_at` deterministic.
@@ -124,6 +148,30 @@ impl Store {
     async fn write(&self, entry: Entry, order: Option<&SaveOrder>, keep_mark: bool) -> Result<()> {
         let updated_at = (self.now)();
         let mut tx = self.conn.begin().await?;
+        // Two devices can save at once: each compares with what it replaces.
+        // SQLite holds the write lock from the start of the transaction.
+        let lock = if tx.is_postgres() { " FOR UPDATE" } else { "" };
+        let replaced = tx
+            .fetch_optional(
+                tx.query(&format!(
+                    "SELECT watched, replay, updated_at FROM watch_progress
+		WHERE user_id = ? AND owner_kind = ? AND owner_id = ?{lock}"
+                ))
+                .bind(entry.user_id.clone())
+                .bind(entry.owner_kind.clone())
+                .bind(entry.owner_id.clone()),
+            )
+            .await?
+            .map(|row| -> Result<Replaced> {
+                Ok(Replaced {
+                    mark: Mark {
+                        watched: row.get("watched")?,
+                        replay: row.get("replay")?,
+                    },
+                    updated_at: Timestamp(row.get("updated_at")?),
+                })
+            })
+            .transpose()?;
         let saved = tx
             .execute(
                 tx.query(
@@ -147,7 +195,7 @@ impl Store {
                 )
                 .bind(entry.user_id.clone())
                 .bind(entry.owner_kind)
-                .bind(entry.owner_id)
+                .bind(entry.owner_id.clone())
                 .bind(null_string(entry.video_file_id))
                 .bind(entry.position_ms)
                 .bind(entry.duration_ms)
@@ -165,6 +213,22 @@ impl Store {
         }
         bump_revision(&mut tx, &entry.user_id).await?;
         tx.commit().await?;
+        // Read after the commit. A stop before this read makes the save news,
+        // and a stop after it is announced after the commit, so a device that
+        // reads again always finds the place the play ended at.
+        let play = self
+            .sessions
+            .as_ref()
+            .and_then(|sessions| sessions.play(&entry.user_id, &entry.owner_id));
+        let saved = Mark {
+            watched: entry.watched,
+            replay: entry.replay,
+        };
+        let mark = replaced.map_or(saved, |r| saved.over(r.mark, keep_mark));
+        if is_news(replaced, mark, play) {
+            self.conn
+                .announce(vec![Change::progress(entry.user_id, entry.owner_id)]);
+        }
         Ok(())
     }
 
@@ -253,6 +317,7 @@ impl Store {
             .await?;
         if n > 0 {
             bump_revision(&mut tx, user).await?;
+            tx.announce(Change::progress(user, id));
         }
         tx.commit().await?;
         Ok(())
@@ -426,35 +491,7 @@ impl Store {
     }
 }
 
-/// The files with a known duration of the items `ids` of one kind.
-async fn files_of(
-    db: &mut DbRef<'_>,
-    kind: &str,
-    ids: &[String],
-) -> Result<HashMap<String, Files>> {
-    let mut out: HashMap<String, Files> = HashMap::new();
-    for batch in ids.chunks(OWNER_BATCH) {
-        let marks = vec!["?"; batch.len()].join(", ");
-        let mut query = db
-            .query(&format!(
-                "SELECT id, owner_id, duration_ms FROM video_files
-		WHERE owner_kind = ? AND owner_id IN ({marks}) AND removed_at IS NULL AND duration_ms > 0"
-            ))
-            .bind(kind.to_string());
-        for id in batch {
-            query = query.bind(id.clone());
-        }
-        for row in query.fetch_all_on(db).await? {
-            let files = out.entry(row.get("owner_id")?).or_default();
-            files.0.push((row.get("id")?, row.get("duration_ms")?));
-        }
-    }
-    Ok(out)
-}
-
-/// Puts stored rows on the duration of their files (see [`settle`]). A row can
-/// hold a duration, and with it a position, that the file does not have; such
-/// a position says nothing about where to resume.
+/// Puts stored rows on the duration of their files (see [`Stored::on_files`]).
 async fn correct(db: &mut DbRef<'_>, entries: &mut [Entry]) -> Result<()> {
     for kind in [KIND_MOVIE, KIND_EPISODE] {
         let ids: Vec<String> = entries
@@ -464,15 +501,13 @@ async fn correct(db: &mut DbRef<'_>, entries: &mut [Entry]) -> Result<()> {
             .collect();
         let files = files_of(db, kind, &ids).await?;
         for entry in entries.iter_mut().filter(|entry| entry.owner_kind == kind) {
-            let Some(file) = files
-                .get(&entry.owner_id)
-                .and_then(|files| files.duration(&entry.video_file_id, entry.duration_ms))
-            else {
-                continue;
+            let stored = Stored {
+                file_id: &entry.video_file_id,
+                position_ms: entry.position_ms,
+                duration_ms: entry.duration_ms,
+                finished: entry.finished(),
             };
-            let unknown = if entry.finished() { file } else { 0 };
-            (entry.position_ms, entry.duration_ms) =
-                settle(entry.position_ms, entry.duration_ms, Some(file)).unwrap_or((unknown, file));
+            (entry.position_ms, entry.duration_ms) = stored.on_files(files.get(&entry.owner_id));
         }
     }
     Ok(())

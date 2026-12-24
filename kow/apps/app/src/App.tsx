@@ -6,6 +6,7 @@ import { AppLayout, SYSTEM_BAR } from './AppShell'
 import { HomePage } from './home/HomePage'
 import { NotFoundPage } from './NotFoundPage'
 import { RouteScroll } from './routeScroll'
+import { DevicePage } from './preferences/DevicePage'
 import { PreferencesPage } from './preferences/PreferencesPage'
 import { DiscoverPage, SearchPage } from './search/SearchPages'
 import { LibrariesPage } from './libraries/LibrariesPage'
@@ -162,6 +163,7 @@ export function AppRoutes() {
       <Route path="authorize-error" element={<AuthorizeErrorPage />} />
       <Route path="signed-out" element={<SignedOutPage />} />
       <Route path="logout/:id" element={<RequireAuth><LogoutPage /></RequireAuth>} />
+      <Route path="device/:code?" element={<RequireAuth><ToastProvider><DevicePage /></ToastProvider></RequireAuth>} />
       <Route path="admin/*" element={<AdminEntry />} />
       <Route path="preferences/:section?" element={<RequireAuth><ToastProvider><PreferencesPage /></ToastProvider></RequireAuth>} />
       <Route element={<RequireAuth><ToastProvider><AppLayout /></ToastProvider></RequireAuth>}>

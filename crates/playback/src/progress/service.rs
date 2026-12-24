@@ -8,9 +8,9 @@ use std::sync::Arc;
 use super::http::OwnerLibraries;
 use super::items::Items;
 use super::row;
-use super::store::settle;
 use super::thresholds::{self, Thresholds};
 use super::{Entry, SaveOrder, Store, KIND_EPISODE};
+use moss_catalog::progress_time::settle;
 use moss_platform::identity;
 use moss_platform::timestamp::Timestamp;
 

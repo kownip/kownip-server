@@ -31,6 +31,22 @@ pub(super) async fn run() -> Report {
     let g = Gate::new().await;
     let started = g.send(post(START).anon().json(device()), 201).await;
     let (secret, code) = (started.s("secret"), started.s("code"));
+    // Without a public URL there is no address to give, whatever the request
+    // says its host is.
+    let named = g
+        .send(
+            post(START)
+                .anon()
+                .header("host", "evil.example")
+                .header("x-forwarded-host", "evil.example")
+                .json(device()),
+            201,
+        )
+        .await;
+    for body in [&started.json, &named.json] {
+        assert!(body.get("verification_url").is_none(), "{body}");
+        assert!(body.get("verification_url_complete").is_none(), "{body}");
+    }
     let mut bad = device();
     bad["device_name"] = json!("");
     let refused = g.send(post(START).anon().json(bad), 400).await;
@@ -108,5 +124,43 @@ pub(super) async fn run() -> Report {
         .send(post(START).anon().remote().json(device()), 429)
         .await;
     assert_eq!(limited.json["error"]["code"], "rate_limited");
+    g.report()
+}
+
+/// With a public URL the device gets the page to open, from the setting only.
+pub(super) async fn verification_url() -> Report {
+    let g = Gate::with(crate::app::Deps::default(), |cfg| {
+        cfg.public_url = "https://media.example.com/tv/".into();
+    })
+    .await;
+    let started = g
+        .send(
+            post(START)
+                .anon()
+                .header("host", "evil.example")
+                .header("x-forwarded-host", "evil.example")
+                .json(device()),
+            201,
+        )
+        .await;
+    let code = started.s("code");
+    assert_eq!(
+        started.s("verification_url"),
+        "https://media.example.com/tv/app/#/device"
+    );
+    assert_eq!(
+        started.s("verification_url_complete"),
+        format!("https://media.example.com/tv/app/#/device/{code}")
+    );
+    // The address approves nothing: the device still waits.
+    let polled = g
+        .send(
+            post(POLL)
+                .anon()
+                .json(json!({"secret": started.s("secret")})),
+            200,
+        )
+        .await;
+    assert_eq!(polled.s("state"), "pending");
     g.report()
 }

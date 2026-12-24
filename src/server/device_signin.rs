@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::{invalid_string, login_response, Deps};
 use moss_accounts::auth;
 use moss_accounts::devicesignin::{self, Device, Error, State as SignInState, Status};
+use moss_accounts::signin::SignIn;
 use moss_platform::api::{self, Failure, Level};
 use moss_platform::http::client_addr;
 use moss_platform::identity::{self, CurrentUser};
@@ -20,7 +21,11 @@ use moss_platform::timestamp::Timestamp;
 
 /// Mounts the device sign-in routes.
 pub(super) fn routes(mux: &mut api::Mux, deps: &Deps) {
-    api::routes(mux, Arc::clone(&deps.device_signin))
+    let ctx = Ctx {
+        devices: Arc::clone(&deps.device_signin),
+        signin: Arc::clone(&deps.signin),
+    };
+    api::routes(mux, ctx)
         .add("POST /api/v1/auth/device-sign-in", Level::Public, start)
         .add("POST /api/v1/auth/device-sign-in/poll", Level::Public, poll)
         .add(
@@ -41,7 +46,12 @@ pub(super) fn routes(mux: &mut api::Mux, deps: &Deps) {
         );
 }
 
-type Ctx = Arc<devicesignin::Service>;
+/// What the device sign-in routes need.
+#[derive(Clone)]
+struct Ctx {
+    devices: Arc<devicesignin::Service>,
+    signin: Arc<SignIn>,
+}
 
 #[derive(Deserialize)]
 struct StartRequest {
@@ -55,6 +65,10 @@ struct StartRequest {
 struct StartedBody {
     secret: String,
     code: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verification_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verification_url_complete: Option<String>,
     expires_at: Timestamp,
 }
 
@@ -92,7 +106,10 @@ fn status_body(status: Status) -> StatusBody {
 }
 
 /// `POST /api/v1/auth/device-sign-in`: starts a sign-in for a device. 201
-/// with the secret the device keeps and the code it shows.
+/// with the secret the device keeps, the code it shows and, when the server
+/// has a public URL, the page to open. The address never comes from the
+/// request: anyone can start a sign-in, and a `Host` header they choose would
+/// put their own site in the QR code.
 async fn start(State(ctx): State<Ctx>, request: Request) -> Result<Response, Failure> {
     let client = client_addr::client_addr(&request);
     let body: StartRequest = api::decode_json(request).await?;
@@ -102,12 +119,19 @@ async fn start(State(ctx): State<Ctx>, request: Request) -> Result<Response, Fai
         device_id: body.device_id,
         device_name: body.device_name,
     };
-    let started = ctx.start(device, client).await.map_err(failure)?;
+    let started = ctx.devices.start(device, client).await.map_err(failure)?;
+    let page = ctx
+        .signin
+        .public_url()
+        .map(|base| format!("{}/app/#/device", base.as_str()));
+    let page_with_code = page.as_ref().map(|page| format!("{page}/{}", started.code));
     Ok(api::write_json(
         StatusCode::CREATED,
         &StartedBody {
             secret: started.secret,
             code: started.code,
+            verification_url: page,
+            verification_url_complete: page_with_code,
             expires_at: started.expires_at,
         },
     ))
@@ -117,7 +141,7 @@ async fn start(State(ctx): State<Ctx>, request: Request) -> Result<Response, Fai
 /// is approved. 404 when it is unknown, denied or expired.
 async fn poll(State(ctx): State<Ctx>, request: Request) -> Result<Response, Failure> {
     let body: SecretRequest = api::decode_json(request).await?;
-    let status = ctx.poll(&body.secret).await.map_err(failure)?;
+    let status = ctx.devices.poll(&body.secret).await.map_err(failure)?;
     Ok(api::write_json(StatusCode::OK, &status_body(status)))
 }
 
@@ -125,7 +149,7 @@ async fn poll(State(ctx): State<Ctx>, request: Request) -> Result<Response, Fail
 /// sign-in. It sets no cookie: the caller is a device, not a browser.
 async fn redeem(State(ctx): State<Ctx>, request: Request) -> Result<Response, Failure> {
     let body: SecretRequest = api::decode_json(request).await?;
-    let redeemed = ctx.redeem(&body.secret).await.map_err(failure)?;
+    let redeemed = ctx.devices.redeem(&body.secret).await.map_err(failure)?;
     Ok(api::write_json(
         StatusCode::OK,
         &login_response(redeemed.session),
@@ -141,7 +165,7 @@ async fn find(
     request: Request,
 ) -> Result<Response, Failure> {
     require_session(&request)?;
-    let status = ctx.find(&user.id, &code).await.map_err(failure)?;
+    let status = ctx.devices.find(&user.id, &code).await.map_err(failure)?;
     Ok(api::write_json(StatusCode::OK, &status_body(status)))
 }
 
@@ -154,7 +178,11 @@ async fn approve(
     request: Request,
 ) -> Result<Response, Failure> {
     require_session(&request)?;
-    let status = ctx.approve(&user.id, &code).await.map_err(failure)?;
+    let status = ctx
+        .devices
+        .approve(&user.id, &code)
+        .await
+        .map_err(failure)?;
     tracing::info!(user = %user.id, app = %status.device.app_name, "device sign-in approved");
     Ok(api::write_json(StatusCode::OK, &status_body(status)))
 }
@@ -167,7 +195,7 @@ async fn deny(
     request: Request,
 ) -> Result<Response, Failure> {
     require_session(&request)?;
-    ctx.deny(&user.id, &code).await.map_err(failure)?;
+    ctx.devices.deny(&user.id, &code).await.map_err(failure)?;
     Ok(auth::no_content())
 }
 

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use super::*;
 use crate::history::store::Store;
 use crate::sessions::{self, Registry};
+use moss_platform::changes::Change;
 use moss_platform::db::dbtest;
 use moss_platform::timestamp::Duration;
 
@@ -358,6 +359,31 @@ async fn a_failed_write_of_a_left_open_row_is_retried() {
     assert_eq!(env.stored(&id).await.end_reason, "crashed");
     restarted.tick().await;
     assert_eq!(restarted.tracked(), 0);
+}
+
+/// A player that went away without a stop: the pass that closes its row tells
+/// the user's other devices, once. A stop tells them itself.
+#[tokio::test]
+async fn a_play_that_ends_without_a_stop_is_announced() {
+    let env = Env::new().await;
+    let gone = env.open("m1").await;
+    let stopped = env.open("m2").await;
+    env.request(&gone, 10);
+    env.request(&stopped, 10);
+    let mut changes = env.progress.db().changes().subscribe();
+    env.at(MIN);
+    assert!(env.registry.stop(&stopped, "u1", env.now()).is_some());
+    env.recorder.tick().await;
+    assert!(changes.try_recv().is_err(), "one plays, one was stopped");
+
+    env.at(6 * MIN);
+    env.recorder.tick().await;
+    env.at(7 * MIN);
+    env.recorder.tick().await;
+    assert_eq!(env.stored(&gone).await.end_reason, "idle");
+    let batch = changes.try_recv().expect("announced");
+    assert_eq!(*batch, [Change::progress("u1", "m1")]);
+    assert!(changes.try_recv().is_err(), "once");
 }
 
 #[tokio::test]

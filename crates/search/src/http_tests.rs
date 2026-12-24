@@ -1594,11 +1594,19 @@ async fn search_hits_carry_the_badges_of_the_caller() {
         assert_eq!(film["content_rating"], "PG-13");
         assert!(film["badges"].is_object(), "{film}");
         assert!(film["badges"].get("unwatched").is_none(), "{film}");
+        assert_eq!(film["user_state"], serde_json::json!({"watched": false}));
         assert_eq!(
             of("series").map(|series| series["badges"]["unwatched"].as_i64()),
             unwatched.map(Some),
             "{user}"
         );
-        assert!(of("episode").is_none_or(|episode| episode.get("badges").is_none()));
+        assert_eq!(
+            of("series").map(|series| series["user_state"]["watched"].as_bool()),
+            unwatched.map(|_| Some(false)),
+            "{user}"
+        );
+        assert!(of("episode").is_none_or(
+            |episode| episode.get("badges").is_none() && episode.get("user_state").is_none()
+        ));
     }
 }

@@ -96,6 +96,22 @@ pub(super) async fn run() -> Report {
         200,
     )
     .await;
+    let genres = g
+        .send(
+            get("/api/v1/libraries/{id}/genres")
+                .p("id", &w.films)
+                .q("requested=true"),
+            200,
+        )
+        .await;
+    assert_ne!(genres.json["items"], serde_json::json!([]));
+    g.send(
+        get("/api/v1/libraries/{id}/genres")
+            .p("id", &w.films)
+            .q("requested=perhaps"),
+        400,
+    )
+    .await;
     g.send(
         get("/api/v1/libraries/{id}/collections")
             .p("id", &w.films)

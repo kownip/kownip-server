@@ -13,7 +13,7 @@ use std::{collections::HashMap, io::Read};
 
 sentinel!(pub ERR_INDEX_MISS, "httpx: index blob miss");
 sentinel!(pub ERR_INDEX_UNSUPPORTED, "httpx: index blob supports MKV assets only");
-pub const INDEX_FORMAT_VERSION: u16 = 5;
+pub const INDEX_FORMAT_VERSION: u16 = 6;
 pub const INDEX_PARSER_VERSION: u16 = 8;
 pub const INDEX_MAGIC: &[u8; 8] = b"VODIDX\r\n";
 
@@ -130,6 +130,7 @@ impl Writer {
         self.u32(t.index);
         self.u32(t.container_index as u32);
         self.bool(t.forced);
+        self.bool(t.hearing_impaired);
         self.bool(flag(presence.and_then(|p| p.frames), t.frames.is_empty()));
         self.uv(t.frames.len() as u64);
         let mut end = 0i64;
@@ -431,6 +432,7 @@ impl<'a> Reader<'a> {
         let index = self.u32()?;
         let container_index = self.u32()? as i64;
         let forced = self.bool()?;
+        let hearing_impaired = self.bool()?;
         let frames_present = self.bool()?;
         let count = self.count(5)?;
         if !frames_present && count != 0 {
@@ -507,6 +509,7 @@ impl<'a> Reader<'a> {
                 index,
                 container_index,
                 forced,
+                hearing_impaired,
                 frames,
                 frame_count,
                 key_frame_count,

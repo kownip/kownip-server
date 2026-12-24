@@ -403,6 +403,8 @@ pub(crate) struct DecodedSegments {
     pub(crate) lookback_ms: u64,
     #[serde(default)]
     pub(crate) header_url: Option<String>,
+    #[serde(default)]
+    pub(crate) fonts: Option<Value>,
 }
 
 pub(crate) fn decode_response(raw: &[u8]) -> DecodedResponse {
@@ -1046,6 +1048,55 @@ async fn stream_lists_every_text_subtitle() {
                 "{name}"
             );
         }
+    }
+}
+
+/// An ASS track comes with the fonts attached to the file: other attachments
+/// and those vod does not serve are left out, and the numbers are the file's.
+#[tokio::test]
+async fn an_ass_track_lists_the_attached_fonts() {
+    let font = |index: i64, name: &str, mime: &str, size: i64| {
+        serde_json::json!({"index": index, "name": name, "mime_type": mime,
+            "size_bytes": size, "offset": 100})
+    };
+    let attached = serde_json::json!([
+        font(0, "cover.jpg", "image/jpeg", 10),
+        font(1, "Signs.ttf", "application/x-truetype-font", 10),
+        font(2, "No type.OTF", "", 10),
+        font(3, "", "font/ttf", 10),
+        font(4, "huge.ttf", "font/ttf", (64 << 20) + 1),
+        font(5, "notes.txt", "application/octet-stream", 10),
+    ]);
+    let url = |index: i64| format!("/video/{TEST_TOKEN}/hlsfmp4/f1/attachment-{index}");
+    let fonts = serde_json::json!([
+        {"url": url(1), "name": "Signs.ttf", "mime": "application/x-truetype-font"},
+        {"url": url(2), "name": "No type.OTF", "mime": "application/octet-stream"},
+        {"url": url(3), "name": "", "mime": "font/ttf"},
+    ]);
+    for (format, attached, want) in [
+        ("ass", Some(&attached), Some(fonts)),
+        ("ass", None, Some(serde_json::json!([]))),
+        ("srt", Some(&attached), None),
+    ] {
+        let info = subtitle_media_info("matroska", subtitle_track(format, "eng"));
+        let mut info: Value = serde_json::from_str(&info).expect("info");
+        if let Some(attached) = attached {
+            info["extra"] = serde_json::json!({"attachments": attached});
+        }
+        let mut file = probed_file("f1", "", "a.mkv");
+        file.media_info = info.to_string();
+        let harness = server(
+            FakeItems {
+                files: BTreeMap::from([("m1".to_string(), vec![file])]),
+                ..FakeItems::default()
+            },
+            engine_with_real_location(FakeEngine::default()),
+        );
+        let (status, _, raw) = harness.post("m1", SUBTITLE_BODY).await;
+        assert_eq!(status, 200, "{format}: {}", String::from_utf8_lossy(&raw));
+        let subtitle = decode_response(&raw).subtitle.expect("a subtitle");
+        let segments = subtitle.segments.expect("segments");
+        assert_eq!(segments.fonts, want, "{format}");
     }
 }
 
