@@ -2,6 +2,7 @@
 //! and episode detail, and movie artwork. Port of `internal/catalog/browse`.
 
 use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::path;
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use axum::response::Response;
 use http::{header, HeaderValue, Method, StatusCode};
 use serde::{Deserialize, Serialize};
 
+use super::badges::TitleBadges;
 use super::reads::{
     EpisodeArt, EpisodeEntry, FileDetail, ImageRef, Rating, ReadError, Reads, SeasonSummary,
     TitleRequest, TitleSet, TitleStart, MAX_CREDITS,
@@ -236,6 +238,7 @@ impl Handler {
     async fn title_response(
         &self,
         db: &mut DbRef<'_>,
+        user: &identity::User,
         set: &TitleSet,
         uri: &http::Uri,
         headers: &http::HeaderMap,
@@ -246,7 +249,19 @@ impl Handler {
             .title_stamps_on(db, set)
             .await
             .map_err(read_failure)?;
-        let etag = title_etag(uri.path(), uri.query().unwrap_or(""), &stamps);
+        // The badges say what this user watched, so the tag names the user.
+        let revision = self
+            .reads
+            .progress_revision_on(db, Some(user))
+            .await
+            .map_err(read_failure)?;
+        let etag = title_etag(
+            uri.path(),
+            uri.query().unwrap_or(""),
+            &user.id,
+            revision,
+            &stamps,
+        );
         if if_none_match(headers, &etag) {
             let mut response = Response::new(Body::empty());
             *response.status_mut() = StatusCode::NOT_MODIFIED;
@@ -265,8 +280,13 @@ impl Handler {
             .titles_on(db, set, page)
             .await
             .map_err(read_failure)?;
+        let mut badges = self
+            .reads
+            .badges_on(db, Some(user), &page.items)
+            .await
+            .map_err(read_failure)?;
         let body = TitleListResponse {
-            items: title_items(&page.items),
+            items: title_items(&page.items, &mut badges),
             has_more: page.has_more,
             next_cursor: page
                 .next
@@ -418,7 +438,7 @@ async fn list_all_titles(
         limit: Some(lq.limit),
         total: paging.total,
     };
-    h.title_response(&mut db, &set, request.uri(), request.headers(), page)
+    h.title_response(&mut db, &user, &set, request.uri(), request.headers(), page)
         .await
 }
 
@@ -480,7 +500,7 @@ async fn get_row(
         limit: Some(lq.limit),
         total: false,
     };
-    h.title_response(&mut db, &set, request.uri(), request.headers(), page)
+    h.title_response(&mut db, &user, &set, request.uri(), request.headers(), page)
         .await
 }
 
@@ -514,7 +534,7 @@ async fn list_titles(
         limit: Some(lq.limit),
         total: false,
     };
-    h.title_response(&mut db, &set, request.uri(), request.headers(), page)
+    h.title_response(&mut db, &user, &set, request.uri(), request.headers(), page)
         .await
 }
 
@@ -1046,6 +1066,7 @@ struct ListItem {
     playable: bool,
     available: bool,
     added_at: Timestamp,
+    badges: BadgesJson,
 }
 
 #[derive(Serialize)]
@@ -1065,6 +1086,53 @@ struct SeriesListItem {
     playable: bool,
     available: bool,
     added_at: Timestamp,
+    badges: BadgesJson,
+}
+
+/// The badges of a title, as the API answers them. The age rating is a field of
+/// the item itself.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct BadgesJson {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resolution: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hdr: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audio: Option<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    multi_audio: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rating: Option<BadgeRatingJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unwatched: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    new_until: Option<Timestamp>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct BadgeRatingJson {
+    source: String,
+    value: f64,
+}
+
+impl From<TitleBadges> for BadgesJson {
+    fn from(badges: TitleBadges) -> BadgesJson {
+        BadgesJson {
+            resolution: badges.resolution,
+            hdr: badges.hdr,
+            audio: badges.audio,
+            multi_audio: badges.multi_audio,
+            rating: badges.rating.map(|r| BadgeRatingJson {
+                source: r.source,
+                value: r.value,
+            }),
+            status: badges.status,
+            unwatched: badges.unwatched,
+            new_until: badges.new_until,
+        }
+    }
 }
 
 fn is_zero(value: &i64) -> bool {
@@ -1506,19 +1574,20 @@ struct EpisodeJson {
     files: Vec<FileJson>,
 }
 
-fn title_items(rows: &[TitleListing]) -> Vec<TitleItem> {
+fn title_items(rows: &[TitleListing], badges: &mut HashMap<String, TitleBadges>) -> Vec<TitleItem> {
     rows.iter()
         .map(|listing| {
+            let badges = badges.remove(listing.id()).unwrap_or_default().into();
             if listing.kind == TITLE_SERIES {
-                TitleItem::Series(series_list_item(&listing.series))
+                TitleItem::Series(series_list_item(&listing.series, badges))
             } else {
-                TitleItem::Movie(list_item(&listing.movie))
+                TitleItem::Movie(list_item(&listing.movie, badges))
             }
         })
         .collect()
 }
 
-fn list_item(listing: &MovieListing) -> ListItem {
+fn list_item(listing: &MovieListing, badges: BadgesJson) -> ListItem {
     let movie = &listing.movie;
     ListItem {
         kind: TITLE_MOVIE,
@@ -1538,10 +1607,11 @@ fn list_item(listing: &MovieListing) -> ListItem {
         playable: listing.playable,
         available: listing.available,
         added_at: movie.added_at,
+        badges,
     }
 }
 
-fn series_list_item(listing: &SeriesListing) -> SeriesListItem {
+fn series_list_item(listing: &SeriesListing, badges: BadgesJson) -> SeriesListItem {
     let series = &listing.series;
     SeriesListItem {
         kind: TITLE_SERIES,
@@ -1560,6 +1630,7 @@ fn series_list_item(listing: &SeriesListing) -> SeriesListItem {
         playable: listing.playable,
         available: listing.available,
         added_at: series.added_at,
+        badges,
     }
 }
 
@@ -1980,9 +2051,16 @@ fn decode_cursor(raw: &str) -> R<TitleCursor> {
 
 // --- caching -----------------------------------------------------------
 
-/// The ETag of a title or row response: the route, its query and the stamp of
-/// each library in scope. Any change to those changes the tag.
-fn title_etag(path: &str, raw_query: &str, stamps: &[LibraryStamp]) -> String {
+/// The ETag of a title or row response: the route, its query, the user with
+/// the count of their progress changes, and the stamp of each library in
+/// scope. Any change to those changes the tag.
+fn title_etag(
+    path: &str,
+    raw_query: &str,
+    user: &str,
+    revision: i64,
+    stamps: &[LibraryStamp],
+) -> String {
     use sha2::{Digest as _, Sha256};
     let mut hasher = Sha256::new();
     // Same bytes as Go's `fmt.Fprintf(h, "%s?%s\n", path, rawQuery)`, without
@@ -1992,6 +2070,10 @@ fn title_etag(path: &str, raw_query: &str, stamps: &[LibraryStamp]) -> String {
     hasher.update(raw_query.as_bytes());
     hasher.update(b"\n");
     let mut decimal = itoa::Buffer::new();
+    hasher.update(user.as_bytes());
+    hasher.update(b" ");
+    hasher.update(decimal.format(revision).as_bytes());
+    hasher.update(b"\n");
     for stamp in stamps {
         hasher.update(stamp.id.as_bytes());
         hasher.update(b" ");

@@ -8,6 +8,7 @@ import {
 } from '@kow/shared'
 import { useLibraries } from '../home/useHomeRows'
 import { AppShell } from '../AppShell'
+import { BadgeNames, PosterBadges } from '../badges/PosterBadges'
 import { RequestCard } from './RequestCard'
 import { hasInfo, useMarkRequested } from './requests'
 import { isDropped } from '../title/dropTitle'
@@ -39,6 +40,12 @@ function onlineProblem(error: unknown): string {
     if (error.code === 'provider_error') return 'The metadata providers did not answer. Try again later.'
   }
   return `Couldn't search online. ${describeError(error, '').message}`
+}
+
+/** The badges of a movie or series that a library has. */
+function badgesOfHit(hit: SearchHit) {
+  const facts = { ...hit.badges, content_rating: hit.content_rating }
+  return { badges: <PosterBadges facts={facts} />, badgeNames: <BadgeNames facts={facts} /> }
 }
 
 function Result({ hit, onOpen }: { hit: SearchHit; onOpen: () => void }) {
@@ -153,6 +160,7 @@ export function SearchPage() {
   const titles = (items: SearchHit[], label: string) => view === 'cards'
     ? <PosterGrid label={label} items={items.map((h) => ({
         id: `${h.kind}:${h.id}`, title: h.title, detail: h.subtitle, posterUrl: h.poster_url,
+        ...(h.badges ? badgesOfHit(h) : {}),
         ...(hasInfo(h) ? { onOpen: () => setCard(h) } : { href: searchHitPath(h) }),
       }))} />
     : list(items)

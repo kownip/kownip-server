@@ -92,12 +92,9 @@ fn router(db: &db::Db) -> axum::routing::Router {
             page: s.page.to_string(),
         })
         .collect();
-    let titles = Arc::clone(&store) as Arc<dyn moss_search::Titles>;
-    let handler = Arc::new(
-        Handler::new(Arc::clone(&index))
-            .with_titles(titles)
-            .with_settings(settings),
-    );
+    // Without the stored titles: their badges read the catalog's columns of
+    // today, and only the index of this old database is upgraded.
+    let handler = Arc::new(Handler::new(Arc::clone(&index)).with_settings(settings));
     let mut mux = api::Mux::new();
     handler.routes(&mut mux);
     // The admin site's search box, over the same store's files.

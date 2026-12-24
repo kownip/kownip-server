@@ -37,6 +37,7 @@ export function toCard(t: components['schemas']['Title']): Title {
     meta: t.genres.slice(0, 2).join(', '),
     poster: t.poster_url,
     playable: t.playable,
+    badges: { ...t.badges, content_rating: t.content_rating },
   }
 }
 

@@ -46,6 +46,8 @@ pub mod keys {
     pub const CALENDAR: &str = "calendar";
     /// What Home shows, and the order of its rows.
     pub const HOME: &str = "home";
+    /// The badges on posters: which, in what order, where and how they look.
+    pub const BADGES: &str = "badges";
     /// How the admin portal behaves for this person.
     pub const ADMIN_PORTAL: &str = "admin-portal";
 }
@@ -166,6 +168,7 @@ fn spec(key: &str) -> Option<(usize, Shape)> {
         keys::RECENT_SEARCHES => (16 << 10, Shape::RecentSearches),
         keys::CALENDAR => (256, Shape::Calendar),
         keys::HOME => (32 << 10, Shape::Home),
+        keys::BADGES => (512, Shape::Badges),
         keys::ADMIN_PORTAL => (16 << 10, Shape::AdminPortal),
         _ => {
             if key

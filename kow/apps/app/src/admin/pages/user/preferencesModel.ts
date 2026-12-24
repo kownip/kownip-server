@@ -1,6 +1,7 @@
 /* What a user saved, in words, for the admin's read-only view. One table says, for each field of each preference
    document, the area it belongs to, its label and how its value reads. A field the table does not know is shown by its
    key and its JSON text, never dropped. */
+import { BADGES } from '../../../badges/model'
 import type { UserPreferences } from '../../api/queries/users'
 
 export const AREAS = ['Playback', 'Subtitles and languages', 'Appearance', 'Browsing and controls', 'Admin portal', 'Other'] as const
@@ -57,6 +58,7 @@ const homeRows: Show = (v, libraries) => (Array.isArray(v) ? v.map(String) : [])
   return HOME_ROWS[id] ?? id
 }).join(', ') || 'None'
 const HOME_ROWS: Record<string, string> = { continue: 'Continue watching', just_added: 'Just added', top_rated: 'Top rated' }
+const badgeNames: Show = (v) => (Array.isArray(v) ? v.map((id) => BADGES.find((badge) => badge.id === id)?.name ?? String(id)).join(', ') || 'None' : String(v))
 
 interface Field { area: Area; label: string; show: Show }
 
@@ -104,6 +106,11 @@ const FIELDS: Record<string, Field> = {
   'swipe-actions.leftLong': { area: 'Browsing and controls', label: 'Long swipe left', show: swipe },
   'swipe-actions.rightShort': { area: 'Browsing and controls', label: 'Short swipe right', show: swipe },
   'swipe-actions.rightLong': { area: 'Browsing and controls', label: 'Long swipe right', show: swipe },
+
+  'badges.enabled': { area: 'Appearance', label: 'Badges on posters', show: onOff },
+  'badges.show': { area: 'Appearance', label: 'Badges to show', show: badgeNames },
+  'badges.corner': { area: 'Appearance', label: 'Badge position', show: words({ 'top-left': 'Top left', 'top-right': 'Top right', 'bottom-left': 'Bottom left' }) },
+  'badges.look': { area: 'Appearance', label: 'Badge style', show: words({ dark: 'Dark', light: 'Light', accent: 'Accent' }) },
 
   'admin-portal.refreshSeconds': { area: 'Admin portal', label: 'Refresh the lists', show: (v) => (v === 0 ? 'Off' : `Every ${seconds(v)}`) },
   'admin-portal.showAdvancedSettings': { area: 'Admin portal', label: 'Show advanced settings', show: onOff },

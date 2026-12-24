@@ -4554,8 +4554,8 @@ export interface paths {
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
          *     `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-         *     may see changes, so a cached page is never older than the last change
-         *     to its libraries.
+         *     may see changes, and when the user watches something, as `badges` says
+         *     what they watched. It names the user, so no two users share a page.
          */
         get: operations["listAllTitles"];
         put?: never;
@@ -4665,8 +4665,8 @@ export interface paths {
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
          *     `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-         *     may see changes, so a cached page is never older than the last change
-         *     to its libraries.
+         *     may see changes, and when the user watches something, as `badges` says
+         *     what they watched. It names the user, so no two users share a page.
          */
         get: operations["getRow"];
         put?: never;
@@ -4702,8 +4702,8 @@ export interface paths {
          *     client revalidates every time (`If-None-Match`), so a delete or an
          *     import shows at once. A request whose `If-None-Match` matches the
          *     `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-         *     may see changes, so a cached page is never older than the last change
-         *     to its libraries.
+         *     may see changes, and when the user watches something, as `badges` says
+         *     what they watched. It names the user, so no two users share a page.
          */
         get: operations["listTitles"];
         put?: never;
@@ -6457,6 +6457,7 @@ export interface paths {
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
                  *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -6485,7 +6486,7 @@ export interface paths {
                  *     user's own event stream (`connectEvents`), so another device
                  *     refetches. No other user hears of it, administrators included.
                  */
-                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
+                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "badges" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
             };
             cookie?: never;
         };
@@ -6503,7 +6504,7 @@ export interface paths {
          *     and only the fields that shape names, each with its type, range or set
          *     of values. A field the shape does not name is refused. Size limits:
          *     256 bytes for `swipe-actions` and the series and item keys, 64 for the
-         *     language keys, 512 for `appearance`, 1 KiB for `playback`, 2 KiB for
+         *     language keys, 512 for `appearance` and `badges`, 1 KiB for `playback`, 2 KiB for
          *     `subtitle-style`, 16 KiB for `browse`, `recent-searches` and
          *     `admin-portal`, and 32 KiB for `home`. All of one user's documents together may hold 2 MiB of
          *     characters.
@@ -11068,6 +11069,10 @@ export interface components {
              *     there is none.
              */
             poster_url?: string;
+            /** @description The age rating. Movies and series in a library only. */
+            content_rating?: string;
+            /** @description Movies and series in a library only. */
+            badges?: components["schemas"]["TitleBadges"];
             /**
              * @description True for a title no library the caller can see holds (a stored
              *     `titles_metadata` row): `id` is that row (`getTitleMetadata`), there
@@ -11251,6 +11256,63 @@ export interface components {
         };
         /** @description One entry of `listTitles`. `kind` says which list-item shape it is. */
         Title: components["schemas"]["MovieListItem"] | components["schemas"]["SeriesListItem"];
+        /**
+         * @description Short facts about a title, for the badges a client draws on its poster.
+         *     A field that is absent is not known, or does not apply.
+         *
+         *     `resolution`, `hdr` and `audio` come from the files the server has
+         *     read. A film counts its best file: by picture size, then by HDR format,
+         *     then by sound. A series says, for each field on its own, the best value
+         *     that more than half of its episodes with a file reach, so one 4K
+         *     episode does not make a 4K series. Specials do not count, unless the
+         *     server has nothing else.
+         *
+         *     `unwatched` and `new_until` are the caller's own: a cache must not
+         *     share them between users.
+         */
+        TitleBadges: {
+            /**
+             * @description The size class of the picture. A cropped film counts by its width.
+             * @enum {string}
+             */
+            resolution?: "2160p" | "1080p" | "720p" | "sd";
+            /**
+             * @description Absent for SDR. HDR10+ is an HDR10 picture whose file or release
+             *     name says HDR10+.
+             * @enum {string}
+             */
+            hdr?: "dolby_vision" | "hdr10plus" | "hdr10" | "hlg";
+            /**
+             * @description The best sound. Dolby Atmos is a TrueHD or E-AC-3 track in a file
+             *     whose name or release name says Atmos. Absent for stereo and mono.
+             * @enum {string}
+             */
+            audio?: "atmos" | "7.1" | "5.1";
+            /** @description True when there is audio in two or more languages. Absent otherwise. */
+            multi_audio?: boolean;
+            /** @description The rating the title sorts by. Absent when nobody voted. */
+            rating?: {
+                /** @description Who gave it, for example `tmdb`. */
+                source: string;
+                /** @description The score on the scale of the source; 0 to 10 for `tmdb`. */
+                value: number;
+            };
+            /**
+             * @description Series only.
+             * @enum {string}
+             */
+            status?: "returning" | "ended" | "canceled";
+            /** @description Series only. Episodes with a file that the caller has not watched. */
+            unwatched?: number;
+            /**
+             * Format: date-time
+             * @description The title is new to the caller until this time, 14 days after the
+             *     server added it. Absent when it is over, when the caller started
+             *     the title, when it has no file, and for the titles that came with
+             *     the first day of their library.
+             */
+            new_until?: string;
+        };
         MovieListItem: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -11272,6 +11334,7 @@ export interface components {
             available: boolean;
             /** Format: date-time */
             added_at: string;
+            badges: components["schemas"]["TitleBadges"];
         };
         /**
          * @description A provider's collection of movies within one library. `source` is
@@ -11382,6 +11445,7 @@ export interface components {
             available: boolean;
             /** Format: date-time */
             added_at: string;
+            badges: components["schemas"]["TitleBadges"];
         };
         /**
          * @description A season in `getSeries`. It carries no cast or crew; `getSeason` serves
@@ -12183,13 +12247,13 @@ export interface components {
         Preference: {
             key: string;
             /** @description The saved document, in the shape of its key (see the `key` parameter of `getPreference`). */
-            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["AdminPortalPreference"];
+            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["BadgesPreference"] | components["schemas"]["AdminPortalPreference"];
             /** Format: date-time */
             updated_at: string;
         };
         PreferenceUpdate: {
             /** @description The document, in the shape of its key (see the `key` parameter of `putPreference`). */
-            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["AdminPortalPreference"];
+            value: components["schemas"]["AppearancePreference"] | components["schemas"]["SubtitleStylePreference"] | components["schemas"]["PlaybackPreference"] | components["schemas"]["LanguagePreference"] | components["schemas"]["ItemSubtitlePreference"] | components["schemas"]["SeriesPlaybackPreference"] | components["schemas"]["BrowsePreference"] | components["schemas"]["SwipeActionsPreference"] | components["schemas"]["RecentSearchesPreference"] | components["schemas"]["CalendarPreference"] | components["schemas"]["HomePreference"] | components["schemas"]["BadgesPreference"] | components["schemas"]["AdminPortalPreference"];
         };
         /** @description `original`, `none`, or a language code such as `en`, `jpn` or `pt-BR`. */
         PreferenceLanguage: string;
@@ -12363,6 +12427,25 @@ export interface components {
              *     in the list beside the row that precedes it in the default order.
              */
             customOrder?: string[];
+        };
+        /** @description Key `badges`. The badges on posters (see `TitleBadges`). */
+        BadgesPreference: {
+            /** @enum {integer} */
+            version: 1;
+            /** @description False hides every badge. Absent: shown. */
+            enabled?: boolean;
+            /** @description The badges that are on, in their order. Absent: `resolution`, `unwatched`, `new`. */
+            show?: ("resolution" | "hdr" | "audio" | "multi_audio" | "rating" | "content_rating" | "status" | "unwatched" | "new")[];
+            /**
+             * @description Absent: `top-right`.
+             * @enum {string}
+             */
+            corner?: "top-left" | "top-right" | "bottom-left";
+            /**
+             * @description Absent: `dark`.
+             * @enum {string}
+             */
+            look?: "dark" | "light" | "accent";
         };
         /** @description Key `admin-portal`. */
         AdminPortalPreference: {
@@ -25153,6 +25236,7 @@ export interface operations {
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
                  *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -25181,7 +25265,7 @@ export interface operations {
                  *     user's own event stream (`connectEvents`), so another device
                  *     refetches. No other user hears of it, administrators included.
                  */
-                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
+                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "badges" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
             };
             cookie?: never;
         };
@@ -25232,6 +25316,7 @@ export interface operations {
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
                  *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -25260,7 +25345,7 @@ export interface operations {
                  *     user's own event stream (`connectEvents`), so another device
                  *     refetches. No other user hears of it, administrators included.
                  */
-                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
+                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "badges" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
             };
             cookie?: never;
         };
@@ -25324,6 +25409,7 @@ export interface operations {
                  *     | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
                  *     | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
                  *     | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
+                 *     | `badges` | yes | `enabled`, `show`, `corner`, `look` |
                  *     | `recent-searches` | yes | `items` |
                  *     | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
                  *
@@ -25352,7 +25438,7 @@ export interface operations {
                  *     user's own event stream (`connectEvents`), so another device
                  *     refetches. No other user hears of it, administrators included.
                  */
-                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
+                key: ("appearance" | "subtitle-style" | "playback" | "audio-language" | "subtitle-language" | "browse" | "swipe-actions" | "recent-searches" | "calendar" | "home" | "badges" | "admin-portal" | "user.settings.subtitles.style" | "user.settings.playback.audio_language" | "user.settings.playback.subtitle_language" | "user.settings.playback.autoplay_next_episode" | "user.settings.playback.seek_seconds" | "user.settings.playback.quality" | "user.settings.playback.hide_controls_seconds" | "user.settings.playback.skip_buttons" | "user.settings.playback.remember_volume" | "user.settings.appearance.scheme") | string;
             };
             cookie?: never;
         };

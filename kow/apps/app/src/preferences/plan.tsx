@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
+import { BadgesDesign, BadgesSwitch } from './Badges'
 import { ColorPalette } from './ColorPalette'
 import { EmbeddedStyle } from './EmbeddedStyle'
 import { HomePicture } from './home/HomePicture'
@@ -95,7 +96,7 @@ export const LAYOUT: Tab[] = [
       {
         title: 'Overlays and hover',
         rows: [
-          toggle('badges', 'Badges', 'Show unwatched counts, quality and “new” on posters.', true),
+          { id: 'badges', name: 'Badges', desc: 'Short facts on the posters of films and series, for example 4K or New.', control: <BadgesSwitch />, preview: <BadgesDesign /> },
           toggle('progress', 'Watched and progress overlay', 'Mark finished titles and draw a bar on ones you have started.', true),
           choice('hover', 'Hover effect', 'What a poster does when you point at it.', ['None', 'Lift', 'Zoom', 'Preview'], 'Lift'),
         ],

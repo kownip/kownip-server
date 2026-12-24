@@ -10,6 +10,7 @@ use moss_platform::db::DbRef;
 use moss_platform::identity::{self, User};
 use moss_platform::timestamp::Timestamp;
 
+use super::badges::TitleBadges;
 use super::*;
 
 /// The most cast, and the most crew, one item is read with.
@@ -514,6 +515,41 @@ impl Reads {
             has_more,
             next,
             total,
+        })
+    }
+
+    /// The badges of the titles of a page, by title id, with what `user`
+    /// watched.
+    pub async fn badges_on(
+        &self,
+        db: &mut DbRef<'_>,
+        user: Option<&User>,
+        items: &[TitleListing],
+    ) -> ReadResult<HashMap<String, TitleBadges>> {
+        let (series, movies): (Vec<&TitleListing>, Vec<&TitleListing>) =
+            items.iter().partition(|item| item.kind == TITLE_SERIES);
+        let ids = |items: &[&TitleListing]| -> Vec<String> {
+            items.iter().map(|item| item.id().to_string()).collect()
+        };
+        let (movies, series) = (ids(&movies), ids(&series));
+        let movies: Vec<&str> = movies.iter().map(String::as_str).collect();
+        let series: Vec<&str> = series.iter().map(String::as_str).collect();
+        Ok(self
+            .store
+            .title_badges_on(db, user.map(|user| user.id.as_str()), &movies, &series)
+            .await?)
+    }
+
+    /// The count of `user`'s progress changes, for the cache tag of an answer
+    /// with their badges.
+    pub async fn progress_revision_on(
+        &self,
+        db: &mut DbRef<'_>,
+        user: Option<&User>,
+    ) -> ReadResult<i64> {
+        Ok(match user {
+            Some(user) => self.store.progress_revision_on(db, &user.id).await?,
+            None => 0,
         })
     }
 
@@ -1124,7 +1160,7 @@ fn first_of(images: &[Image], kind: &str) -> Option<ImageRef> {
     })
 }
 
-fn decode_ratings(raw: &str) -> ReadResult<Vec<Rating>> {
+pub(crate) fn decode_ratings(raw: &str) -> Result<Vec<Rating>> {
     if raw.is_empty() {
         return Ok(Vec::new());
     }

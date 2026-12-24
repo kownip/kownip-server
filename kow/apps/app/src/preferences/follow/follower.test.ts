@@ -4,6 +4,7 @@ import { RECENT_SEARCHES, SCHEME, SUBTITLE_STYLE, clearRecentSearches, installSc
 import { CARD_SIZE } from '../../cardSize'
 import { DASHBOARD, PREFS, SETTINGS_ADVANCED, type Prefs } from '../../portalPrefs'
 import { CALENDAR_ENABLED, CALENDAR_VIEW, CALENDAR_WEEK_START, HOME_LAYOUT, PINS, SEARCH_VIEW } from '../../storageKeys'
+import { BADGE_SETTINGS, DEFAULT_BADGES } from '../../badges/model'
 import { SWIPES, type SwipeSettings } from '../../title/swipeActions'
 import { FOLLOWED } from './docs'
 import { useSaveFailed } from './failedSaves'
@@ -135,7 +136,10 @@ test('each setting is sent as the field that moss names', async () => {
   moss.docs.set('subtitle-style', { version: 1 })
   moss.docs.set('admin-portal', { version: 1 })
   moss.docs.set('calendar', { version: 1, specials: true })
+  moss.docs.set('badges', { version: 1, look: 'light' })
   await signIn()
+  expect(readStored(BADGE_SETTINGS)).toEqual({ ...DEFAULT_BADGES, look: 'light' })
+  writeStored(BADGE_SETTINGS, { ...DEFAULT_BADGES, show: ['rating', 'resolution'], look: 'light' })
   writeStored(CALENDAR_ENABLED, false)
   writeStored(CALENDAR_VIEW, 'week')
   writeStored(CALENDAR_WEEK_START, 'monday')
@@ -154,6 +158,7 @@ test('each setting is sent as the field that moss names', async () => {
   expect(moss.docs.get('admin-portal')).toEqual({ version: 1, refreshSeconds: 15, showAdvancedSettings: true, dashboard: [{ id: 'users', size: 'small' }] })
   // A save keeps the field that another device set.
   expect(moss.docs.get('calendar')).toEqual({ version: 1, enabled: false, view: 'week', weekStart: 'monday', specials: true })
+  expect(moss.docs.get('badges')).toMatchObject({ version: 1, show: ['rating', 'resolution'], look: 'light' })
   // The device layer is not sent: the stored document has the preset and the account layer only.
   expect(moss.docs.get('subtitle-style')).toEqual({ version: 1, preset: 'bold', account: { size: 5 } })
 })
@@ -172,7 +177,7 @@ test('the settings of the device are never sent, and no other key is written', a
   await followers.at(-1)!.idle()
   // Only the device layer changed, so nothing moss holds changed.
   expect(moss.puts()).toEqual([])
-  for (const request of moss.requests) expect(['appearance', 'browse', 'swipe-actions', 'recent-searches', 'subtitle-style', 'admin-portal', 'calendar', 'home']).toContain(request.key)
+  for (const request of moss.requests) expect(['appearance', 'browse', 'swipe-actions', 'recent-searches', 'subtitle-style', 'admin-portal', 'calendar', 'home', 'badges']).toContain(request.key)
 })
 
 test('a value moss refuses keeps the local value, is logged, and does not stop later saves', async () => {

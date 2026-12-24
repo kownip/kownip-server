@@ -118,6 +118,10 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
 - **Drag by a handle**: use the shared `useHandleDrag` (`packages/shared/src/gesture/handleDrag.ts`). It works for mouse, pen and finger, scrolls
   the page near an edge, and gives up on Escape. The handle has `touch-action: none`, so a finger beside it scrolls the page. Always
   give a way without a drag too. The Row order list and the quality profile use it, and the admin Dashboard uses its scroll at the edge.
+- **A setting with many choices and one picture** (the badges on posters, `preferences/Badges.tsx`): one row has the main switch, the
+  picture and the choices. The picture is sticky, beside the choices or above them, so a change is always in view. An order is changed
+  with a Move up and a Move down button in each line: they keep the focus, are `aria-disabled` at the ends, and one `role="status"`
+  text says the new place.
 - Preferences: General is one area of sections (a list, so a new section is one more entry). Appearance and Player
   are tabs of sections. Shortcuts and Security are pages of panels at a reading width (`narrow`, 720px).
 
@@ -1248,6 +1252,18 @@ fixed tip beside the list (`RailTip.tsx`, `data-rail-tip` on the item), because 
   library tree in `ShellItem.sub`, wide side rail only). A fold is `FoldToggle`, a state word is `Pill`, a row of
   recent titles is `PosterStrip` (use `focusable` for keyboard navigation), and `PosterArt` is the shared
   tile frame also used by Home. A per-browser setting (view, folds, pins) is `useStored`.
+- Badges on posters (`apps/app/src/badges/`): a card that draws a movie or a series from a list of moss gives `PosterBadges` the title's
+  `badges` and `content_rating`, last in the poster's frame, and puts `BadgeNames` in its link or button after the title
+  (`badges` and `badgeNames` of a `PosterItem`). The user chooses which badges, their order, corner and look
+  (`BADGE_SETTINGS`). There is no badge on a wide card (Continue watching), on an online search hit, or on an admin list.
+  - A poster has two lines of badges at most, sized by its own width (`@container`). What does not fit is not drawn, so the
+    order is what matters. The badges are flat: no blur and no shadow, because a library draws hundreds of them.
+  - The bottom right corner is not offered: the ⋯ menu is there. A new thing on a poster goes to a free place and moves the badges in
+    `badges.css`.
+  - moss says the facts (`TitleBadges` in `api/openapi.yaml`, rules in `crates/catalog/src/badges.rs`). A saved change of what the user
+    watched calls
+    `watchChanged` (`changed.ts`), which makes the lists with posters old. A mark as watched calls `markedWatched`, which also
+    loads the lists on show again.
 - A one-time tip on an element: `Spotlight` (`components/Spotlight.tsx`). It takes a stable `target` finder, a title and a
   body, and calls `onClose` (`mark` also gives the target the keyboard-focus outline). On a
   phone it scrolls the page so the card does not lie over the target, and gives a short page more room until it closes. Keep the "seen" flag in the caller (see `home/SlashTip.tsx`).

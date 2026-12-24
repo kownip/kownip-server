@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getConfig, librariesQuery, serverInfoQuery, useStored, type PosterItem } from '@kow/shared'
+import type { BadgeFacts } from '../badges/model'
 import { useLibraries } from '../home/useHomeRows'
 import { recentTitlesQuery, type Library } from '../queries/libraries'
 import { PINS } from '../storageKeys'
@@ -98,13 +99,16 @@ export function agoText(iso: string | undefined, now = Date.now()): string | und
 }
 
 /** A library's newest titles, for a poster strip. Off until `enabled`, so a folded or unselected library asks nothing. */
+/** A poster of a library's strip, with what its badges can say. */
+export interface RecentTitle extends PosterItem { facts: BadgeFacts }
+
 export function useRecentTitles(libraryId: string, limit: number, enabled = true) {
   return useQuery({
     ...recentTitlesQuery(libraryId, limit),
     enabled,
-    select: (page): PosterItem[] => page.items.map((t) => ({
+    select: (page): RecentTitle[] => page.items.map((t) => ({
       id: t.id, title: t.title, detail: t.year ? String(t.year) : undefined, posterUrl: t.poster_url, flag: t.available === false ? 'Requested' : undefined, href: `/title/${t.id}`,
-      state: t.kind === 'series' ? { collapseHero: true } : undefined,
+      state: t.kind === 'series' ? { collapseHero: true } : undefined, facts: { ...t.badges, content_rating: t.content_rating },
     })),
   })
 }
