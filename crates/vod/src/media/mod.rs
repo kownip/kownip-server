@@ -25,6 +25,8 @@ mod rescale;
 #[cfg(test)]
 mod rescale_tests;
 #[cfg(test)]
+mod sdh_tests;
+#[cfg(test)]
 mod start_tests;
 
 pub use demuxer::*;
@@ -391,6 +393,10 @@ pub struct Track {
     /// urn:mpeg:dash:role "forced-subtitle" kind box, which this build does not
     /// map (task B1c), so an MP4 forced track reports `forced = false`.
     pub forced: bool,
+    /// The container's flag for a track made for people who are deaf or hard
+    /// of hearing (Matroska FlagHearingImpaired, 0x55AB). ISO BMFF has none.
+    /// Few files set it: `is_sdh` reads the title too.
+    pub hearing_impaired: bool,
 
     /// The per-block table of a subtitle track (task B1a): payload range plus
     /// start/duration. `frames` stays empty for subtitle tracks.
@@ -455,7 +461,31 @@ pub struct Track {
     pub raw_stsd: Vec<u8>,
 }
 
+/// Whether a track title has the word SDH or CC, or the words "hearing
+/// impaired" or "hard of hearing", in any case.
+fn names_sdh(title: &[u8]) -> bool {
+    let title = String::from_utf8_lossy(title).to_lowercase();
+    let words: Vec<&str> = title
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let has = |phrase: &[&str]| words.windows(phrase.len()).any(|at| at == phrase);
+    has(&["sdh"])
+        || has(&["cc"])
+        || has(&["hearing", "impaired"])
+        || has(&["hard", "of", "hearing"])
+}
+
 impl Track {
+    /// Whether this is a subtitle track for people who are deaf or hard of
+    /// hearing: its text also says who speaks and what sounds there are. The
+    /// container's flag says so, or the track's title, which is all that most
+    /// files have ("English (SDH)", "CC").
+    pub fn is_sdh(&self) -> bool {
+        self.media_info.media_type == MediaType::Subtitle
+            && (self.hearing_impaired || names_sdh(&self.media_info.tags.title.0))
+    }
+
     /// A copy of everything but the frame table, which can have hundreds of
     /// MB: a segment request copies only the frames of its window.
     pub fn clone_without_frames(&self) -> Track {
@@ -465,6 +495,7 @@ impl Track {
             index,
             container_index,
             forced,
+            hearing_impaired,
             subtitle_blocks,
             subtitle_truncated,
             subtitle_payloads,
@@ -493,6 +524,7 @@ impl Track {
             index: *index,
             container_index: *container_index,
             forced: *forced,
+            hearing_impaired: *hearing_impaired,
             subtitle_blocks: subtitle_blocks.clone(),
             subtitle_truncated: *subtitle_truncated,
             subtitle_payloads: subtitle_payloads.clone(),

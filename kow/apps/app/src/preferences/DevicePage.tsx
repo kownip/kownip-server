@@ -1,0 +1,11 @@
+// `#/device` and `#/device/:code`: the page that a device with no keyboard names on its screen, and in its QR code. moss
+// builds both addresses (`verification_url` of startDeviceSignIn), so a change here changes them there.
+import { useParams } from 'react-router'
+import { Frame } from '../search/SearchPages'
+import { DeviceSignIn } from './DeviceSignIn'
+import './Preferences.css'
+
+export function DevicePage() {
+  const { code } = useParams()
+  return <Frame title="Sign in a device"><DeviceSignIn key={code} title="Code from your device" linkedCode={code} /></Frame>
+}

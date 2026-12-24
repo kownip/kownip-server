@@ -3,6 +3,9 @@ use std::sync::Arc;
 use super::*;
 use crate::progress::testenv::Env;
 use crate::progress::KIND_MOVIE;
+use crate::sessions::{Registry, Session};
+use moss_platform::changes::Change;
+use moss_platform::timestamp::{Duration, SECOND};
 
 fn service(env: &Env) -> Service {
     Service::new(
@@ -444,4 +447,101 @@ async fn an_item_in_a_library_the_user_may_not_see_is_not_found() {
         service.save(&user(), "m1", save(1_000)).await,
         Err(ServiceError::ItemNotFound(_))
     ));
+}
+
+/// The items announced to the user since the last call.
+fn told(changes: &mut tokio::sync::broadcast::Receiver<moss_platform::changes::Batch>) -> usize {
+    let mut told = 0;
+    while let Ok(batch) = changes.try_recv() {
+        for change in batch.iter() {
+            assert_eq!(*change, Change::progress("local", "m1"));
+            told += 1;
+        }
+    }
+    told
+}
+
+/// Opens a play of `m1` by the test user at the fixture's time.
+fn play(env: &Env, sessions: &Registry) -> String {
+    let mut session = Session::default();
+    session.user.id = "local".to_string();
+    session.item.id = "m1".to_string();
+    session.expires_at = Timestamp(i64::MAX);
+    sessions.start(session, env.time())
+}
+
+/// The user's other devices hear of the first progress, of `watched` and of a
+/// clear, and not of each save in between.
+#[tokio::test]
+async fn a_save_is_announced_when_it_changes_more_than_the_position() {
+    let env = Env::new().await;
+    let service = service(&env);
+    let mut changes = env.store.db().changes().subscribe();
+
+    for (position, news, what) in [
+        (1_000, 1, "the first progress"),
+        (2_000, 0, "a position that moves on"),
+        (9_500, 1, "watched"),
+        (9_600, 0, "still watched"),
+        (3_000, 1, "no longer watched"),
+    ] {
+        service
+            .save(&user(), "m1", save(position))
+            .await
+            .expect("save");
+        assert_eq!(told(&mut changes), news, "{what}");
+        env.advance(1_000);
+    }
+    service.clear(&user(), "m1").await.expect("clear");
+    assert_eq!(told(&mut changes), 1, "a clear");
+    service.clear(&user(), "m1").await.expect("clear");
+    assert_eq!(told(&mut changes), 0, "nothing to clear");
+}
+
+/// A play is announced with its first save and with its stop. The player's last
+/// save can arrive after its stop, and the place it ended at is then new.
+#[tokio::test]
+async fn a_play_is_announced_when_it_starts_and_ends() {
+    let env = Env::new().await;
+    let bus = env.store.db().changes().clone();
+    let mut changes = bus.subscribe();
+    let sessions = Arc::new(
+        Registry::new(Duration(30 * SECOND.0), Duration(300 * SECOND.0)).with_changes(bus),
+    );
+    let clock = Arc::clone(&env.now);
+    let store = Store::new(
+        env.store.db().clone(),
+        Some(Arc::new(move || *clock.lock().expect("clock"))),
+    )
+    .with_sessions(Arc::clone(&sessions));
+    let service = Service::new(Arc::new(store), Arc::clone(&env.items) as Arc<dyn Items>);
+    let put = async |position: i64| {
+        env.advance(1_000);
+        service
+            .save(&user(), "m1", save(position))
+            .await
+            .expect("save");
+    };
+    put(1_000).await;
+    assert_eq!(told(&mut changes), 1, "the first progress");
+
+    env.advance(1_000);
+    let id = play(&env, &sessions);
+    assert_eq!(told(&mut changes), 0, "nothing is stored yet");
+    put(2_000).await;
+    assert_eq!(told(&mut changes), 1, "the first save of a play");
+    put(3_000).await;
+    assert_eq!(told(&mut changes), 0, "a position that moves on");
+    assert!(sessions.stop(&id, "local", env.time()).is_some());
+    assert_eq!(told(&mut changes), 1, "the stop");
+    put(4_000).await;
+    assert_eq!(told(&mut changes), 1, "the last save, after the stop");
+
+    // The next play of the item is the one that counts.
+    env.advance(1_000);
+    play(&env, &sessions);
+    put(5_000).await;
+    assert_eq!(told(&mut changes), 1, "the first save of the next play");
+    put(6_000).await;
+    assert_eq!(told(&mut changes), 0, "a position that moves on");
 }

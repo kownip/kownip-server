@@ -157,6 +157,7 @@ pub(super) struct RawTrack {
     pub name_set: bool,
     pub default_flag: bool,
     pub forced_flag: bool,
+    pub hearing_impaired_flag: bool,
     pub transfer_char: u64,
     pub default_duration: u64,
     pub codec_delay: u64,
@@ -317,6 +318,9 @@ pub(super) fn parse_tracks(payload: &[u8]) -> Result<Vec<RawTrack>, Error> {
                 }),
                 ebml::Spec::uint(ID_TRACK_FLAG_FORCED, |v| {
                     track.borrow_mut().forced_flag = v.uint != 0
+                }),
+                ebml::Spec::uint(ID_TRACK_FLAG_HEARING_IMPAIRED, |v| {
+                    track.borrow_mut().hearing_impaired_flag = v.uint != 0
                 }),
                 ebml::Spec::master(
                     ID_TRACK_VIDEO,
@@ -685,6 +689,7 @@ pub(super) fn build_tracks(
             index,
             container_index: i as i64,
             forced: t.forced_flag,
+            hearing_impaired: t.hearing_impaired_flag,
             ..Default::default()
         });
     }

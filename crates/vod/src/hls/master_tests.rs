@@ -146,3 +146,39 @@ fn frame_rate_prefers_the_declared_nanosecond_duration() {
     assert_eq!(rate(41_708_333), "23.976");
     assert_eq!(rate(0), "23.809");
 }
+
+#[test]
+fn only_an_sdh_subtitle_has_characteristics() {
+    let conf = Config::default();
+    let sub = |label: &str, sdh: bool, forced: bool| {
+        Some(Track {
+            media_type: MediaType::Subtitle,
+            label: ByteString(label.as_bytes().to_vec()),
+            lang_str: ByteString(b"eng".to_vec()),
+            sdh,
+            forced,
+            ..Default::default()
+        })
+    };
+    let tracks = [
+        Some(a()),
+        sub("English", false, false),
+        sub("English (SDH)", true, false),
+        sub("Signs", true, true),
+    ];
+    let p = params(&conf, &tracks);
+    let s = String::from_utf8(build_master_playlist(&p).unwrap()).unwrap();
+    let line = |name: &str| {
+        s.lines()
+            .find(|line| line.contains(&format!("NAME=\"{name}\"")))
+            .unwrap_or_else(|| panic!("no {name} in {s}"))
+    };
+    let sdh = "CHARACTERISTICS=\"public.accessibility.describes-spoken-dialog,public.accessibility.describes-music-and-sound\",URI=";
+    assert!(!line("English").contains("CHARACTERISTICS"));
+    assert!(line("English (SDH)").contains(sdh));
+    assert!(line("Signs").contains("FORCED=YES,"));
+    assert!(line("Signs").contains(sdh));
+    assert!(!s
+        .lines()
+        .any(|l| l.contains("TYPE=AUDIO") && l.contains("CHARACTERISTICS")));
+}

@@ -1,7 +1,8 @@
 //! The badges of a title: the short facts a client draws on its poster (4K,
 //! Dolby Vision, Atmos, the rating, the unwatched episodes, new). One read
-//! gives the badges of a whole page of titles, with three queries at most, so
-//! a list never asks per title.
+//! gives the badges of a whole page of titles, with four queries at most, so
+//! a list never asks per title. The same read says what the user watched of
+//! each title ([`UserState`]).
 //!
 //! What a title with several files says:
 //!
@@ -13,11 +14,12 @@
 //!   reaches nothing. Specials (season 0) do not count, unless the server has
 //!   nothing else.
 //!
-//! The unwatched count and `new_until` belong to one user: an answer that
+//! The unwatched count, `new_until` and the user state belong to one user: an answer that
 //! holds them is never shared between users.
 
 use std::collections::HashMap;
 
+use super::progress_time::{files_of, Stored};
 use super::reads::{decode_ratings, Rating};
 use super::*;
 use moss_platform::db::{self, DbRef};
@@ -30,6 +32,17 @@ const FIRST_SCAN_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// The most ids one query names.
 const ID_BATCH: usize = 500;
+
+/// What one user watched of a title.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UserState {
+    /// A film: the user watched it. A series: they watched every episode that
+    /// has a file, and there is one.
+    pub watched: bool,
+    /// How far the user is in a film they started: the position and the
+    /// duration in milliseconds, as its progress says them.
+    pub progress: Option<(i64, i64)>,
+}
 
 /// What a title's badges can say. A fact that is not known is left out.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -52,6 +65,8 @@ pub struct TitleBadges {
     pub unwatched: Option<i64>,
     /// Until when the title is new to the user.
     pub new_until: Option<Timestamp>,
+    /// What the user watched of it. Not a badge: a list says it beside them.
+    pub user_state: Option<UserState>,
 }
 
 /// The values of one file as one number that sorts files from worse to
@@ -248,9 +263,11 @@ impl Store {
              {rank} AS file_rank, \
              EXISTS (SELECT 1 FROM video_files f WHERE f.owner_kind = '{OWNER_MOVIE}' \
                  AND f.owner_id = m.id AND f.removed_at IS NULL) AS available, \
-             EXISTS (SELECT 1 FROM watch_progress p WHERE p.user_id = ? AND p.owner_kind = '{OWNER_MOVIE}' \
-                 AND p.owner_id = m.id AND (p.watched = TRUE OR p.position_ms > 0)) AS started \
-             FROM movies m JOIN libraries l ON l.id = m.library_id WHERE m.id IN ({marks})",
+             p.watched, p.position_ms, p.duration_ms, p.video_file_id \
+             FROM movies m JOIN libraries l ON l.id = m.library_id \
+             LEFT JOIN watch_progress p \
+                 ON p.user_id = ? AND p.owner_kind = '{OWNER_MOVIE}' AND p.owner_id = m.id \
+             WHERE m.id IN ({marks})",
             rank = file_rank_sql(&format!("'{OWNER_MOVIE}'"), "m.id"),
             marks = marks(ids),
         )
@@ -289,15 +306,48 @@ impl Store {
         for id in ids {
             query = query.bind(*id);
         }
-        for row in &query.fetch_all_on(db).await? {
+        let rows = query.fetch_all_on(db).await?;
+        let mut started = HashMap::new();
+        for row in &rows {
+            let watched = row.get::<Option<bool>>("watched")?.unwrap_or_default();
+            let position_ms = row.get::<Option<i64>>("position_ms")?.unwrap_or_default();
+            if watched || position_ms > 0 {
+                let id: String = row.get("id")?;
+                let duration_ms = row.get::<Option<i64>>("duration_ms")?.unwrap_or_default();
+                let file_id = nullable(row, "video_file_id")?;
+                started.insert(id, (file_id, position_ms, duration_ms, watched));
+            }
+        }
+        let ids: Vec<String> = started.keys().cloned().collect();
+        let files = files_of(db, OWNER_MOVIE, &ids).await?;
+        for row in &rows {
+            let id: String = row.get("id")?;
+            let progress = started.get(&id);
+            let state = match progress {
+                Some((file_id, position_ms, duration_ms, watched)) => {
+                    let stored = Stored {
+                        file_id,
+                        position_ms: *position_ms,
+                        duration_ms: *duration_ms,
+                        watched: *watched,
+                    };
+                    UserState {
+                        watched: *watched,
+                        progress: Some(stored.on_files(files.get(&id))),
+                    }
+                }
+                None => UserState::default(),
+            };
+            let new = self.new_until(user, row, row.get("available")?, progress.is_some())?;
             let badges = TitleBadges {
                 rating: shown_rating(&nullable(row, "ratings")?)?,
                 content_rating: nullable(row, "content_rating")?,
-                new_until: self.new_until(user, row, row.get("available")?, row.get("started")?)?,
+                new_until: new,
+                user_state: user.map(|_| state),
                 ..TitleBadges::default()
             };
             let rank = Rank(row.get("file_rank")?);
-            out.insert(row.get("id")?, badges.with_files(rank.parts()));
+            out.insert(id, badges.with_files(rank.parts()));
         }
         Ok(())
     }
@@ -349,6 +399,10 @@ impl Store {
                 content_rating: nullable(row, "content_rating")?,
                 status: series_status(&nullable(row, "status")?),
                 unwatched: user.map(|_| one.unwatched),
+                user_state: user.map(|_| UserState {
+                    watched: !one.rows.is_empty() && one.unwatched == 0,
+                    progress: None,
+                }),
                 new_until: self.new_until(user, row, !one.rows.is_empty(), one.started)?,
                 ..TitleBadges::default()
             };

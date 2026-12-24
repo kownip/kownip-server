@@ -13,6 +13,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use moss_platform::changes::{Bus, Change};
 use moss_platform::timestamp::{Duration, Timestamp, MILLISECOND};
 
 /// How far back the delivered bitrate looks.
@@ -232,6 +233,15 @@ pub struct Viewer {
     pub via_pass: bool,
 }
 
+/// The newest play of one item by one user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Play {
+    /// When its session opened.
+    pub started_at: Timestamp,
+    /// Whether the player stopped it ([`Registry::stop`]).
+    pub stopped: bool,
+}
+
 /// Holds the sessions. It is safe for concurrent use.
 pub struct Registry {
     idle: i64,
@@ -239,6 +249,8 @@ pub struct Registry {
     /// Whether a history recorder reads [`Registry::states`]: an expired
     /// session then stays until a read after its grace (see [`GRACE_MS`]).
     followed: std::sync::atomic::AtomicBool,
+    /// Where a stop is announced; `None` announces nothing.
+    changes: Option<Bus>,
     inner: Mutex<Inner>,
 }
 
@@ -257,8 +269,16 @@ impl Registry {
             idle: idle.nanos() / MILLISECOND.nanos(),
             drop: drop.nanos() / MILLISECOND.nanos(),
             followed: std::sync::atomic::AtomicBool::new(false),
+            changes: None,
             inner: Mutex::new(Inner::default()),
         }
+    }
+
+    /// Announces each stop on `bus` ([`Change::progress`]), so the user's other
+    /// devices show where it ended.
+    pub fn with_changes(mut self, bus: Bus) -> Registry {
+        self.changes = Some(bus);
+        self
     }
 
     /// Says that a history recorder reads [`Registry::states`], so an expired
@@ -285,8 +305,27 @@ impl Registry {
         session.stopped = true;
         session.expires_at = now;
         let mut session = session.clone();
+        drop(inner);
         session.id = id.to_string();
+        if let Some(bus) = &self.changes {
+            bus.publish(vec![Change::progress(&session.user.id, &session.item.id)]);
+        }
         Some(Stopped { session })
+    }
+
+    /// The newest play of item `item_id` by the user `user_id` that the
+    /// registry still holds, a stopped one too.
+    pub fn play(&self, user_id: &str, item_id: &str) -> Option<Play> {
+        let inner = self.inner.lock().expect("sessions: lock");
+        inner
+            .sessions
+            .values()
+            .filter(|session| session.user.id == user_id && session.item.id == item_id)
+            .max_by_key(|session| session.started_at)
+            .map(|session| Play {
+                started_at: session.started_at,
+                stopped: session.stopped,
+            })
     }
 
     /// The user a session belongs to, `None` when the registry does not hold

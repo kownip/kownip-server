@@ -26,6 +26,35 @@ test('keeps only digits and waits for six of them', () => {
   expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
 })
 
+test('a code from a link fills the field, and nothing is sent until the person continues', async () => {
+  const fetchMock = vi.fn(async () => json(200, waiting))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<ToastProvider><DeviceSignIn linkedCode="123456" /></ToastProvider>)
+  expect(screen.getByLabelText('Code')).toHaveValue('123456')
+  expect(screen.getByText(/If someone sent you this link, close this page/)).toBeInTheDocument()
+  expect(fetchMock).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(await screen.findByRole('button', { name: 'Approve' })).toBeInTheDocument()
+  expect(screen.getByText(/shows the code/)).toHaveTextContent('that device shows the code 123456. If someone sent you the code or a link, choose Deny')
+  // It read which device waits, and approved nothing.
+  expect(fetchMock.mock.calls).toEqual([['/api/v1/me/device-sign-in/123456', expect.not.objectContaining({ method: 'POST' })]])
+})
+
+test('after the answer, the page of a link asks for a code again', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => json(200, waiting)))
+  render(<ToastProvider><DeviceSignIn linkedCode="123456" /></ToastProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Back' }))
+  expect(screen.getByLabelText('Code')).toHaveValue('')
+  expect(screen.getByText(/type the code that it shows/)).toBeInTheDocument()
+})
+
+test('a link keeps only the digits of its code', () => {
+  vi.stubGlobal('fetch', vi.fn())
+  render(<ToastProvider><DeviceSignIn linkedCode="12<b>34</b>5678" /></ToastProvider>)
+  expect(screen.getByLabelText('Code')).toHaveValue('123456')
+})
+
 test('shows the device, then approves it', async () => {
   const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
     init?.method === 'POST' ? json(200, { ...waiting, state: 'approved' }) : json(200, waiting))

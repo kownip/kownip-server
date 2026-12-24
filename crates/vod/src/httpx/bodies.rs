@@ -1295,6 +1295,7 @@ pub fn hls_tracks(asset: &Asset, tracks: &[media::Track]) -> Vec<crate::hls::Tra
                 asset.format == media::FormatId::MKV,
             );
             out.forced = track.forced;
+            out.sdh = track.is_sdh();
             out.embedded_subtitle = (asset.format == media::FormatId::MP4
                 || asset.format == media::FormatId::MKV)
                 && info.media_type == media::MediaType::Subtitle;

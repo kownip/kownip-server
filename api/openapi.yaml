@@ -7301,7 +7301,7 @@ paths:
         client revalidates every time (`If-None-Match`), so a delete or an
         import shows at once. A request whose `If-None-Match` matches the
         `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-        may see changes, and when the user watches something, as `badges` says
+        may see changes, and when the user watches something, as each item says
         what they watched. It names the user, so no two users share a page.
       tags: [user]
       security:
@@ -7506,7 +7506,7 @@ paths:
         client revalidates every time (`If-None-Match`), so a delete or an
         import shows at once. A request whose `If-None-Match` matches the
         `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-        may see changes, and when the user watches something, as `badges` says
+        may see changes, and when the user watches something, as each item says
         what they watched. It names the user, so no two users share a page.
       tags: [user]
       security:
@@ -7559,7 +7559,7 @@ paths:
         client revalidates every time (`If-None-Match`), so a delete or an
         import shows at once. A request whose `If-None-Match` matches the
         `ETag` gets `304` with no body and no title query. The tag changes whenever a library the user
-        may see changes, and when the user watches something, as `badges` says
+        may see changes, and when the user watches something, as each item says
         what they watched. It names the user, so no two users share a page.
       tags: [user, admin]
       security:
@@ -7582,6 +7582,42 @@ paths:
                 $ref: "#/components/schemas/TitlePage"
         "304":
           description: The client's copy is current. Sent with the same `ETag` and `Cache-Control`.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/libraries/{id}/genres:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listLibraryGenres
+      summary: List the genres of a library
+      description: |
+        Every genre that a title of the library has, by name, with how many
+        titles have it. A title with three genres counts in all three. Pass a
+        name as `genre` and the library as `library_id` to `listAllTitles` to
+        list those titles: with the same `requested`, the list holds `count`
+        titles. A library that the user may not see answers 404.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FilterRequested"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "200":
+          description: The genres. Empty when no title has one.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/GenreCount" }
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -8565,6 +8601,16 @@ paths:
           added a series to the calendar or removed one, from any device. The
           id is the series. Refetch `listCalendar`, `listCalendarSeries` and
           `listCalendarSuggestions`.
+        - `progress` (the signed-in user only, not administrators): what the
+          user watched of a movie or an episode changed, on any device. The id
+          is the movie or the episode, also when a play belongs to a series.
+          It comes when the item gets its first progress, when a play makes
+          its first save, when a play ends (the player stopped it, or no
+          request came for some minutes), when the watched mark changes and
+          when the progress is cleared. The saves in between, while the
+          position only moves on, send no event. Refetch
+          `listContinueWatching`, `getProgress` and `getSeriesProgress`, and
+          what shows a watched mark.
         - `library` (every user who may see that library, and
           administrators): titles were added to or removed from the library,
           or their metadata or artwork changed. The id is the library. Refetch
@@ -13914,8 +13960,8 @@ components:
             t: { type: string, enum: [change] }
             kind:
               type: string
-              enum: [job, grab, request, preference, calendar, library, asked, watch_party]
-              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed."
+              enum: [job, grab, request, preference, calendar, progress, library, asked, watch_party]
+              description: "`job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference`, `calendar` and `progress` (the ids are movies and episodes) reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed."
             ids:
               type: array
               minItems: 1
@@ -15055,6 +15101,24 @@ components:
       properties:
         secret: { type: string, description: Keep it on the device; it polls and redeems with it. Do not show it. }
         code: { type: string, pattern: "^[0-9]{6}$", description: Show it to the user. }
+        verification_url:
+          type: string
+          format: uri
+          description: |
+            The page where a user types `code`. Show it as text. It comes from
+            `KOWNIP_SERVER_PUBLIC_URL` and is absent when that is unset: then
+            tell the user to open the web app and go to Preferences, then Sign-in
+            & security.
+          examples: ["https://media.example.com/app/#/device"]
+        verification_url_complete:
+          type: string
+          format: uri
+          description: |
+            The same page with `code` filled in, for a QR code. Opening it
+            approves nothing: the user still signs in, sees the device and
+            approves it. Show `code` beside the QR code, so the user can
+            compare the two. Absent when `verification_url` is.
+          examples: ["https://media.example.com/app/#/device/123456"]
         expires_at: { type: string, format: date-time }
     DeviceSignInSecret:
       type: object
@@ -16585,6 +16649,10 @@ components:
             an episode (or its series poster when it has none). Absent when
             there is none.
         content_rating: { type: string, description: "The age rating. Movies and series in a library only." }
+        user_state:
+          description: Movies and series in a library only.
+          allOf:
+            - $ref: "#/components/schemas/TitleUserState"
         badges:
           description: Movies and series in a library only.
           allOf:
@@ -16773,6 +16841,28 @@ components:
         sort:
           type: string
           enum: [added_desc, release_desc, rating_desc, title]
+    SubtitleFont:
+      type: object
+      required: [url, name, mime]
+      properties:
+        url:
+          type: string
+          description: Where the font is, relative to the server like the other addresses of the answer. It works as long as they do.
+        name:
+          type: string
+          description: The file name of the font. Empty when the file gives none.
+        mime:
+          type: string
+          description: The media type that `url` answers with, as the file states it. Many files state a general type or a wrong one.
+    GenreCount:
+      type: object
+      required: [name, count]
+      properties:
+        name: { type: string }
+        count:
+          type: integer
+          minimum: 1
+          description: The titles of the library that have the genre.
     TitlePage:
       type: object
       required: [items, has_more, next_cursor]
@@ -16799,6 +16889,26 @@ components:
         mapping:
           movie: "#/components/schemas/MovieListItem"
           series: "#/components/schemas/SeriesListItem"
+    TitleUserState:
+      type: object
+      description: |
+        What the caller watched of a title. A cache must not share it between
+        users. How many episodes of a series are left is `badges.unwatched`.
+      required: [watched]
+      properties:
+        watched:
+          type: boolean
+          description: A movie the caller watched. A series of which they watched every episode that has a file.
+        position_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Movies only, as `getProgress` answers it. Absent until the caller starts the movie.
+        duration_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Comes with `position_ms`.
     TitleBadges:
       type: object
       description: |
@@ -16859,7 +16969,7 @@ components:
             the first day of their library.
     MovieListItem:
       type: object
-      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, badges]
+      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, user_state, badges]
       properties:
         kind: { type: string, const: movie }
         id: { type: string }
@@ -16876,6 +16986,7 @@ components:
         playable: { type: boolean }
         available: { type: boolean, description: "True when the title has a live video file. A library's list also holds monitored titles with no file yet (for example a request that is still downloading); those have false." }
         added_at: { type: string, format: date-time }
+        user_state: { $ref: "#/components/schemas/TitleUserState" }
         badges: { $ref: "#/components/schemas/TitleBadges" }
     Collection:
       type: object
@@ -17009,7 +17120,7 @@ components:
       items: { type: string }
     SeriesListItem:
       type: object
-      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, badges]
+      required: [kind, id, metadata_id, library_id, title, genres, playable, available, added_at, user_state, badges]
       properties:
         kind: { type: string, const: series }
         id: { type: string }
@@ -17023,6 +17134,7 @@ components:
         playable: { type: boolean }
         available: { type: boolean, description: "True when the title has a live video file. A library's list also holds monitored titles with no file yet (for example a request that is still downloading); those have false." }
         added_at: { type: string, format: date-time }
+        user_state: { $ref: "#/components/schemas/TitleUserState" }
         badges: { $ref: "#/components/schemas/TitleBadges" }
     Season:
       type: object
@@ -17678,6 +17790,15 @@ components:
                   description: |
                     The ASS script without events (script info, styles, the
                     events format line). Present for `format: ass` only.
+                fonts:
+                  type: array
+                  description: |
+                    The fonts attached to the file, which the styles of the
+                    script name: give all of them to the ASS renderer.
+                    Present for `format: ass` only; empty when the file has
+                    none. They can be some megabytes each, and the subtitles
+                    can show before they arrive.
+                  items: { $ref: "#/components/schemas/SubtitleFont" }
         unavailable:
           type: array
           items: { $ref: "#/components/schemas/UnavailableTrack" }

@@ -1,5 +1,6 @@
 /** The fonts a Matroska file carries, for libass. vod serves each attachment at `attachment-<N>` (0-based) beside the
-    subtitle and the manifest, but nothing lists them: ask for the next number until the server says there is none. */
+    subtitle and the manifest: ask for the next number until the server says there is none. (`subtitle.segments.fonts` of a
+    start lists the fonts too; kow does not read it yet.) */
 
 const MAX_ATTACHMENTS = 64
 
