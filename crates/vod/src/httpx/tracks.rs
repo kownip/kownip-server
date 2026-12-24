@@ -379,7 +379,7 @@ pub fn serve_tracks(
     let selected = select_served(route, format, tracks, subtitle_docs)?;
     let mut out: Vec<media::Track> = selected.into_iter().cloned().collect();
     for track in &mut out {
-        name_track(track);
+        name_track(route, track);
         rescale_track(track, route.desc.timescale, 0)?;
     }
     Ok(out)
@@ -407,7 +407,7 @@ pub fn serve_segment_tracks<'a>(
                 marks: &marks[pos],
                 timescale: source.media_info.timescale,
             };
-            name_track(&mut served.track);
+            name_track(route, &mut served.track);
             let framed = (!source.frames.is_empty()).then(|| {
                 let scale = |t| media::rescale_time(t, served.timescale, route.desc.timescale);
                 scale(*marks[pos].last().expect("marks end with the end")) - scale(marks[pos][0])
@@ -457,8 +457,22 @@ fn select_served<'a>(
 }
 
 /// The codec name, language and label a served track carries.
-fn name_track(track: &mut media::Track) {
-    track.media_info.codec_name = crate::codec::codec_name(&track.media_info, None);
+fn name_track(route: &super::Route, track: &mut media::Track) {
+    let info = &mut track.media_info;
+    info.codec_name = crate::codec::codec_name(info, None);
+    // HLS has these in fMP4 and names the sample entry (Apple's players compare
+    // the case); the names above are those of WebM, for DASH.
+    if route.proto != super::Proto::Dash {
+        match info.codec_id {
+            media::CodecId::Opus => info.codec_name = "Opus".into(),
+            media::CodecId::VP9 => {
+                if let Some(name) = crate::codec::vp9_codec_name(&info.extra_data) {
+                    info.codec_name = name;
+                }
+            }
+            _ => {}
+        }
+    }
     if track.media_info.media_type != media::MediaType::Subtitle
         && !track.media_info.tags.lang_str.0.is_empty()
     {

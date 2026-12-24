@@ -47,6 +47,8 @@ fn conformance_gaps() -> Vec<(&'static str, &'static str)> {
     vec![
         ("avc_flac.mkv|hls|mpegts", "G4"),
         ("hevc_aac.mp4|hls|mpegts", "G4"),
+        ("vp9_opus.mkv|hls|mpegts", "G4"),
+        ("vp9_opus.mp4|hls|mpegts", "G4"),
         ("subs_en.vtt|dash|fmp4", "G8"),
         ("subs_en.vtt|dash|webm", "G8"),
         ("vp9_opus.mkv|dash|fmp4", "G11"),

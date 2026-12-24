@@ -362,6 +362,52 @@ fn walk_cluster(
     Ok(())
 }
 
+/// Reads of `read_first_blocks`: enough for the first blocks of every audio
+/// track, and small next to a video frame that is skipped.
+const FIRST_BLOCKS_CHUNK: u64 = 64 << 10;
+
+/// Offer the blocks of the clusters in `[offset, offset + size)` to `visit`,
+/// in file order, until it returns false: the track number, and a read of the
+/// block's first frame (as stored). Only the heads of the others are read.
+pub(super) fn read_first_blocks(
+    reader: &mut dyn WindowReader,
+    offset: u64,
+    size: u64,
+    mut visit: impl FnMut(u64, &mut dyn FnMut() -> Result<Vec<u8>, Error>) -> Result<bool, Error>,
+) -> Result<(), Error> {
+    let mut stream = WindowStream::new(reader, offset, size, FIRST_BLOCKS_CHUNK);
+    let end = stream.end;
+    let mut pos = stream.start;
+    while pos < end {
+        let (id, n) = stream.read_id(pos, end)?;
+        let (size, payload) = stream.read_size(pos + n as u64, end, true)?;
+        // The children of a cluster and of a block group come next.
+        if id == ID_CLUSTER || id == ID_BLOCK_GROUP {
+            pos = payload;
+            continue;
+        }
+        if id == ID_SIMPLE_BLOCK || id == ID_BLOCK {
+            let head = stream.fill(payload, size.min(BLOCK_HEAD))?;
+            let (track, at) = ebml::Cursor::over(head).read_num(8, true)?;
+            let flags = *head
+                .get(at + 2)
+                .ok_or_else(|| bad("mkv_parse_frame: block too small"))?;
+            let more = visit(track, &mut || {
+                let limit = u64::from(super::MAX_FIRST_FRAME);
+                let block = &stream.fill(payload, size.min(limit))?[at + 3..];
+                let (sizes, header) = super::lacing::parse_laces(block, flags)?;
+                let first = sizes.first().copied().unwrap_or(0) as usize;
+                Ok(block[header..].get(..first).unwrap_or_default().to_vec())
+            })?;
+            if !more {
+                break;
+            }
+        }
+        pos = payload + size;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

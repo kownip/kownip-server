@@ -771,7 +771,13 @@ impl Engine {
                 InitMode::Hls => mp4::InitSegmentMode::HlsFmp4,
                 InitMode::Dash => mp4::InitSegmentMode::Dash,
             },
-        })?;
+        })
+        .map_err(
+            |error| match error.is(&crate::verr::ERR_UNSUPPORTED_CODEC) {
+                true => super::unsupported_codec_error(404, error.message()),
+                false => error,
+            },
+        )?;
         Ok((body, content_type))
     }
 }

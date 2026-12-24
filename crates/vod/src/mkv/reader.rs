@@ -678,9 +678,8 @@ pub(super) fn build_tracks(
         info.extra_data = match codec.codec {
             C::AC3 => vec![0x50, 0x11, 0xe0],
             C::EAC3 => vec![0x07, 0x00, 0x20, 0x0f, 0x00, 0x00],
-            C::Opus => vec![
-                0x00, 0x02, 0x01, 0x38, 0x00, 0x00, 0xbb, 0x80, 0x00, 0x00, 0x00,
-            ],
+            // Its CodecPrivate is no `vpcC`.
+            C::VP9 => Vec::new(),
             _ => codec_private.into_owned(),
         };
         info.packing = packing;

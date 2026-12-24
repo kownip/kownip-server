@@ -25,7 +25,8 @@ use crate::verr;
 /// 5 (B6): transcode rows (Mode "transcode") and the Transcode section.
 /// 6 (B6c): hls+fmp4 joined hls+mpegts as a transcode target.
 /// 7 (B8): Transcode.HWBackends (the hardware probe report) and a live HWAccel.
-pub const CAPABILITIES_VERSION: i64 = 7;
+/// 8: hls+fmp4 gained VP9, Opus and ALAC.
+pub const CAPABILITIES_VERSION: i64 = 8;
 
 /// CapabilityMatrix returns the capability matrix this build advertises.
 /// Entries are sorted by protocol, packager and codec name, so the JSON is

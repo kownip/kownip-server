@@ -299,6 +299,48 @@ impl Demuxer {
         })
     }
 
+    /// The first frame, as stored, of every track that needs it
+    /// (`first_frame_need`), in metadata order: read from the clusters before
+    /// the cue at or after `end`. `None` for the other tracks, and for one with
+    /// no frame there.
+    pub fn read_first_frames(
+        &self,
+        base: &dyn media::BaseMetadata,
+        r: &mut dyn window_stream::WindowReader,
+        file_size: u64,
+        end: u64,
+    ) -> Result<Vec<Option<Vec<u8>>>, Error> {
+        let base = base
+            .as_any()
+            .downcast_ref::<MkvBaseMetadata>()
+            .ok_or_else(|| err_bad("mkv_read_frames: bad base metadata", &ERR_BAD_DATA))?;
+        let mut md = base.md()?.clone();
+        md.max_frame_count = media::max_frame_count(file_size);
+        md.parse_frames = true;
+        let mut wanted: Vec<_> = md
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| super::first_frame_need(&t.media_info) > 0)
+            .map(|(i, t)| (u64::from(t.media_info.track_id), i))
+            .collect();
+        let mut out = vec![None; md.tracks.len()];
+        if wanted.is_empty() {
+            return Ok(out);
+        }
+        let req = frames::get_read_frames_request(&md, 0, end)?;
+        if req.has_frames && req.offset < file_size {
+            let size = req.size.min(file_size - req.offset);
+            window_stream::read_first_blocks(r, req.offset, size, |track, frame| {
+                if let Some(at) = wanted.iter().position(|w| w.0 == track) {
+                    out[wanted.swap_remove(at).1] = Some(frame()?);
+                }
+                Ok(!wanted.is_empty())
+            })?;
+        }
+        Ok(out)
+    }
+
     /// Plan a frame window for `[start, end)` (source ticks) through the Cues,
     /// as nginx-vod-module's `mkv_get_read_frames_request` does, and parse
     /// only those clusters. The window starts at the first cue at or after

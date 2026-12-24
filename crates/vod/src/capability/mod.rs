@@ -63,7 +63,8 @@ const TARGETS: [Target; 4] = [
 ///    hls+mpegts the TS mask minus HEVC: /hls/ is AUTO and silently emits fMP4
 ///               for an HEVC first track, so mpegts cannot promise HEVC; FLAC is
 ///               excluded for the same reason (task A1 made FLAC force fMP4;
-///               MPEG-TS cannot carry it, backlog G1/G4)
+///               MPEG-TS cannot carry it, backlog G1/G4), and so are VP9, AV1,
+///               Opus and ALAC
 ///    dash+fmp4  the DASH MP4 mask, aligned with the MPD writer's codecInfoFor
 ///               (task A1 closed backlog G2/G3: MP3, DTS and FLAC audio are
 ///               served as audio/mp4; FLAC uses the shared fLaC+dfLa entry)
@@ -81,6 +82,7 @@ fn table(t: Target) -> Option<&'static [&'static str]> {
     const HLS_FMP4: &[&str] = &[
         "h264",
         "hevc",
+        "vp9",
         "av1",
         "aac",
         "ac3",
@@ -88,6 +90,8 @@ fn table(t: Target) -> Option<&'static [&'static str]> {
         "mp3",
         "dts",
         "flac",
+        "alac",
+        "opus",
         SUBTITLE_WEBVTT,
         "srt",
         "ass",

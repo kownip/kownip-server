@@ -202,6 +202,11 @@ fn parse_audio_atoms(mp: &mut MetaParse, moov: &[u8], child: &AtomInfo) -> Resul
         .get_or_insert_with(|| Box::new(AudioInfo::default()));
     match &child.name {
         b"dOps" => return parse_dops(mp, payload),
+        // A full box around the ALACSpecificConfig that Matroska stores bare.
+        b"alac" => {
+            mp.info.extra_data = payload.get(4..).unwrap_or_default().to_vec();
+            return Ok(());
+        }
         b"esds" => {} // handled below the switch, like the C
         b"dac3" => {
             if payload.len() > 1 {

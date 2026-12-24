@@ -28,8 +28,8 @@ fn documented_matrix() -> Vec<(&'static str, &'static str, Vec<&'static str>)> {
             PROTOCOL_HLS,
             PACKAGER_FMP4,
             vec![
-                "aac", "ac3", "ass", "av1", "dts", "eac3", "flac", "h264", "hevc", "mov_text",
-                "mp3", "srt", "ssa", "webvtt",
+                "aac", "ac3", "alac", "ass", "av1", "dts", "eac3", "flac", "h264", "hevc",
+                "mov_text", "mp3", "opus", "srt", "ssa", "vp9", "webvtt",
             ],
         ),
         (

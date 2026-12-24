@@ -37,6 +37,7 @@ pub fn supported_codecs_mp4() -> u64 {
     [
         CodecId::AVC,
         CodecId::HEVC,
+        CodecId::VP9,
         CodecId::AV1,
         CodecId::AAC,
         CodecId::AC3,
@@ -44,6 +45,8 @@ pub fn supported_codecs_mp4() -> u64 {
         CodecId::MP3,
         CodecId::DTS,
         CodecId::FLAC,
+        CodecId::ALAC,
+        CodecId::Opus,
     ]
     .into_iter()
     .fold(0, |v, c| v | media::codec_flag(c))

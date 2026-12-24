@@ -1,10 +1,12 @@
 //! Matroska demuxing and codec helpers.
 mod dts_derive;
+mod first_frame;
 mod hevc;
 
 pub use dts_derive::derive_dts;
 #[cfg(test)]
 pub(crate) use dts_derive::dts_test_frame;
+pub use first_frame::{derive_from_first_frame, first_frame_need, MAX_FIRST_FRAME};
 pub use hevc::complete_hevc_config;
 
 mod defs;

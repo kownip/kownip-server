@@ -8,9 +8,9 @@
 //!
 //! - **Load (probe, master and index playlists, DASH manifest, init):** the
 //!   EBML header, SeekHead, Info, Tracks and Cues only. The tracks carry no
-//!   frames; their timeline is the Info duration. A DTS track or an HEVC track
-//!   without a usable configuration also reads the first two cue intervals,
-//!   because their codec parameters come from the first frame.
+//!   frames; their timeline is the Info duration. A track whose codec
+//!   parameters are not in the container (`first_frame_need`) also reads its
+//!   first frame: block heads up to it, in the first two cue intervals.
 //! - **Timeline constants (once per asset, on the first segment, init-free
 //!   fMP4 index or transcode request):** the first two cue intervals are parsed
 //!   as the whole-file path parses its window, and the per-track constants the
@@ -449,14 +449,6 @@ fn first_gap(
     (at < to).then_some(at)
 }
 
-fn needs_first_frame(track: &media::Track) -> bool {
-    let info = &track.media_info;
-    info.codec_id == media::CodecId::DTS
-        || (info.codec_id == media::CodecId::HEVC
-            && info.extra_data.len() == 23
-            && info.extra_data[22] == 0)
-}
-
 /// Build the frameless tracks of a Cues load. `tracks` are the metadata tracks.
 #[allow(clippy::too_many_arguments)]
 pub fn load_lazy(
@@ -466,7 +458,6 @@ pub fn load_lazy(
     base: Box<dyn media::BaseMetadata>,
     cues: crate::mkv::CueIndex,
     mut tracks: media::TrackArray,
-    ignore_edit_list: bool,
 ) -> Result<(media::TrackArray, MkvLazy)> {
     let lazy = MkvLazy {
         base,
@@ -480,15 +471,18 @@ pub fn load_lazy(
         window_read: Condvar::new(),
         pictures: super::PictureSpans::default(),
     };
-    if tracks.tracks.iter().any(needs_first_frame) {
-        let (timeline, mut first) = startup(counters, file, &lazy, ignore_edit_list)?;
-        super::enrich_mkv_tracks(counters, logger, file, &mut first);
-        for (out, track) in tracks.tracks.iter_mut().zip(&first) {
-            if needs_first_frame(out) {
-                out.media_info = track.media_info.clone();
-            }
+    let first = crate::mkv::Demuxer
+        .read_first_frames(
+            lazy.base.as_ref(),
+            &mut reader(counters, file),
+            file.size().max(0) as u64,
+            lazy.cues.key_times.get(2).copied().unwrap_or(u64::MAX),
+        )
+        .map_err(super::map_demuxer_error)?;
+    for (track, stored) in tracks.tracks.iter_mut().zip(first) {
+        if let Some(stored) = stored {
+            super::enrich_mkv_track(logger, track, &stored);
         }
-        let _ = lazy.timeline.set(timeline);
     }
     for track in &mut tracks.tracks {
         track.frames.clear();

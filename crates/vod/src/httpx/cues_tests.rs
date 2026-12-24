@@ -303,7 +303,9 @@ fn cues_segments_match_whole_file() {
                     "{name} {playlist}: {f} against {l} segments"
                 );
                 if l > 0 {
-                    let ext = if playlist == "hls" { "ts" } else { "m4s" };
+                    // MPEG-TS has no VP9, so its HLS is fMP4 on both paths.
+                    let ts = playlist == "hls" && name != "vp9_opus.mkv";
+                    let ext = if ts { "ts" } else { "m4s" };
                     let last = get(&lazy, &format!("/{playlist}/{name}/seg-{l}-v1-a1.{ext}"));
                     assert_eq!(last.status, 200, "{name} {playlist} last segment");
                 }

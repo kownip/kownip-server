@@ -17,6 +17,7 @@ use crate::media::{CodecId, MediaInfo, MediaType};
 mod adts;
 mod avc_hevc;
 mod dts;
+mod vp9;
 
 #[cfg(test)]
 mod codec_tests;
@@ -28,6 +29,7 @@ mod probe_names_tests;
 pub use adts::*;
 pub use avc_hevc::*;
 pub use dts::*;
+pub use vp9::{vp9_codec_name, vpcc_from_key_frame};
 
 sentinel!(
     /// The Rust spelling of VOD_BAD_DATA: the configuration record is truncated
@@ -264,6 +266,26 @@ pub fn channels_from_dec3(payload: &[u8]) -> (u16, u64) {
     }
     let layout = acmod_channel_layout(acmod, lfeon, chan_loc);
     (popcount64(layout), layout)
+}
+
+/// Bits put together from the most significant one, padded with 0.
+#[derive(Default)]
+pub(crate) struct BitWriter {
+    pub(crate) bytes: Vec<u8>,
+    used: usize,
+}
+
+impl BitWriter {
+    pub(crate) fn put(&mut self, value: u32, bits: u32) {
+        for i in (0..bits).rev() {
+            if self.used.is_multiple_of(8) {
+                self.bytes.push(0);
+            }
+            let bit = (value >> i & 1) as u8;
+            *self.bytes.last_mut().expect("a byte was pushed") |= bit << (7 - self.used % 8);
+            self.used += 1;
+        }
+    }
 }
 
 /// A port of bit_reader_state_t (vod/bit_read_stream.h:8-12). Reads past the
@@ -827,13 +849,28 @@ pub fn opus_head_from_dops(dops: &[u8]) -> Result<(Vec<u8>, u64)> {
         sample_rate[0],
     ]); // write_swap32
     head.extend_from_slice(&[gain[1], gain[0]]); // write_swap16
-    head.push(0);
-    if head.len() != 19 {
-        return Err(bad(format!("invalid OpusHead length {}", head.len())));
-    }
+                                                 // The mapping family, and the table of one with more than two channels.
+    head.extend_from_slice(&dops[10..]);
     let codec_delay =
         ((initial_padding[0] as u16) << 8 | initial_padding[1] as u16) as u64 * 1000000000 / 48000;
     Ok((head, codec_delay))
+}
+
+/// The `dOps` payload of an `OpusHead` blob: `opus_head_from_dops` the other
+/// way round.
+pub fn dops_from_opus_head(head: &[u8]) -> Result<Vec<u8>> {
+    let Some((b"OpusHead", head)) = head.split_first_chunk::<8>() else {
+        return Err(bad("no OpusHead"));
+    };
+    let &[_, channels, s0, s1, r0, r1, r2, r3, g0, g1, ref mapping @ ..] = head else {
+        return Err(bad(format!(
+            "OpusHead of {} bytes is too small",
+            head.len()
+        )));
+    };
+    let mut dops = vec![0, channels, s1, s0, r3, r2, r1, r0, g1, g0];
+    dops.extend_from_slice(if mapping.is_empty() { &[0] } else { mapping });
+    Ok(dops)
 }
 
 /// Renders a media_info.format word as its 4 ASCII bytes. The MP4 4CC is read
@@ -1061,6 +1098,7 @@ pub fn codec_name(info: &MediaInfo, cfg: Option<CodecCfg<'_>>) -> String {
             CodecId::AC3 => "ac-3".to_string(),
             CodecId::EAC3 => "ec-3".to_string(),
             CodecId::FLAC => "fLaC".to_string(),
+            CodecId::ALAC => "alac".to_string(),
             _ => {
                 let mut object_type_id = 0u8;
                 if let Some(a) = &info.audio {

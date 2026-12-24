@@ -100,6 +100,7 @@ pub const FORMAT_AC3: u32 = 0x332D6361;
 pub const FORMAT_EAC3: u32 = 0x332D6365;
 pub const FORMAT_OPUS: u32 = 0x7375704F;
 pub const FORMAT_FLAC: u32 = 0x43614C66;
+pub const FORMAT_ALAC: u32 = 0x63616C61;
 
 #[derive(Clone, Copy, Debug)]
 pub struct CodecType {
@@ -130,13 +131,13 @@ pub const CODEC_TYPES: &[CodecType] = &[
     CodecType {
         mkv_codec_id: "V_VP9",
         codec: media::CodecId::VP9,
-        format: 0,
+        format: crate::codec::FORMAT_VP09,
         extra_data_required: false,
     },
     CodecType {
         mkv_codec_id: "V_AV1",
         codec: media::CodecId::AV1,
-        format: 0,
+        format: crate::codec::FORMAT_AV01,
         extra_data_required: false,
     },
     CodecType {
@@ -214,8 +215,8 @@ pub const CODEC_TYPES: &[CodecType] = &[
     CodecType {
         mkv_codec_id: "A_ALAC",
         codec: media::CodecId::ALAC,
-        format: 0,
-        extra_data_required: false,
+        format: FORMAT_ALAC,
+        extra_data_required: true,
     },
     CodecType {
         mkv_codec_id: "A_MPEG/L2",
