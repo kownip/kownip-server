@@ -4,7 +4,7 @@ import type { PlayerController } from '../controller/PlayerController'
 import { startGlass, type Glass } from './engine'
 import { PLAYER_GLASS, plainLook } from './settings'
 import { videoSource } from './sources'
-import { setGlassLimit, useGlassLimit } from './support'
+import { anotherFilm, setGlassLimit, useGlassLimit } from './support'
 import './glass.css'
 
 /** The fades under the controls: `.pl-fade`, `.pl-top` and `.pl-bottom` in PlayerHost.css. */
@@ -39,6 +39,12 @@ export function PlayerGlass({ root, over, overOpen, video, controller, large, sh
     const started = glass.current = start()
     return () => { started.stop(); glass.current = undefined }
   }, [on])
+  useEffect(() => {
+    if (limit !== 'slow') return
+    const film = video.current!
+    film.addEventListener('loadstart', anotherFilm)
+    return () => film.removeEventListener('loadstart', anotherFilm)
+  }, [limit, video])
   useEffect(() => { glass.current?.setLook(settings) }, [settings])
   useEffect(() => { glass.current?.setHosts(parts()) }, [large, overOpen])
 

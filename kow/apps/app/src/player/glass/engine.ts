@@ -101,9 +101,10 @@ export function startGlass(place: HTMLElement, source: GlassSource, first: Glass
     if (slow.includes(true)) giveUp('slow')
   }
 
+  /** Call it before `unwatch` changes: that says whether the glass was drawn up to here. `panes` can be of now already. */
   const count = () => {
     const frames = source.frames?.()
-    if (frames && pace.counted(frames, live && panes.length > 0)) giveUp('slow')
+    if (frames && pace.counted(frames, live && !!unwatch)) giveUp('slow')
   }
 
   /** No button shows: nothing runs until something stirs. */
@@ -120,6 +121,7 @@ export function startGlass(place: HTMLElement, source: GlassSource, first: Glass
     const shown = panes.length > 0
     if (shown !== !!unwatch) {
       count() // up to here the controls were hidden, or shown
+      if (stopped) return false
       if (shown) {
         fresh = true
         unwatch = source.watch(() => { fresh = true; wake() })
@@ -195,7 +197,7 @@ export function startGlass(place: HTMLElement, source: GlassSource, first: Glass
     if (++losses > LOSSES) giveUp('unsupported')
   }
   const onBack = () => { build(); panes = []; scene = undefined; fresh = true; stir() }
-  const offNew = source.onNew?.(() => { refused = false; renderer?.forget(); fresh = true; stir() })
+  const offNew = source.follow?.(() => { refused = false; renderer?.forget(); fresh = true; stir() })
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onBack)
 

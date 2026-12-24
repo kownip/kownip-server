@@ -149,8 +149,13 @@ canvas would cost it far more than the CSS glass. Menus, sheets and tips keep th
   the icon on a bright film (`LIMIT` and `CEIL` of `scrim.ts`, times `cover`).
 - **The plain buttons stay** with no WebGL2 on a GPU, with Reduce transparency, with a film that the page may not read (until the next film), after
   a third lost WebGL context, and on a device that is too slow (`Pace` in `support.ts`): more than half of the last 24 drawings
-  took more than 8 ms on the CPU or on the GPU, or the video lost 10 in 100 frames more than it does with the controls hidden.
-  A slow device is asked again at the next load, or when the viewer turns the glass off and on.
+  took more than 8 ms on the CPU or on the GPU, or the video lost 10 in 100 frames more than it does with the controls hidden, in two
+  windows of 48 frames after each other.
+- **Lost frames count only in steady play** (`videoSource` in `sources.ts`). A video that waited for data loses the frames that are late by
+  then, with the glass and without. So nothing counts while the video waits, starts, jumps, changes its size or speed or has sound but no
+  new pictures, for 3 seconds after that, or in a hidden page.
+- **How long "too slow" lasts.** The first time, until another film or stream comes in: the device can have been busy with something else.
+  The second time, until the page loads again or the viewer turns the glass off and on, so a slow device does not stutter in each film.
 - **No flash.** The buttons lose their own paint only after the first drawing, and get it back in the same step that hides the canvas.
 
 The values are in Preferences, Player, Video, **Glass buttons** (`settings.ts`, kept in this browser). `Balanced`, the default, is
