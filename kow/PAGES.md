@@ -1332,7 +1332,8 @@ Move later, Remove; a member removes only their own. A suggestion adds to the qu
 host (rule "ask"); under "host" it is not clickable. The host's "Requests · N" menu accepts or declines requests; a member sees "Waiting
 for the host". Play on a title other than the room's own opens a prompt (`useRoomPlay` in `roomPlay.tsx`, drawn by `SetItemAnswers`):
 host Play now / Play next / Add to queue; member Add to queue, Ask the host, or "Only the host can add titles." (setting "Who can add
-titles", `queue_adds`); an idle room's host sets the title directly. Tests: `desk/WatchPartyDesk.test.tsx`, `views/Launcher.test.tsx`, the stage in `player/PlayerHost.test.tsx`.
+titles", `queue_adds`); an idle room's host sets the title directly. The host's Play starts the room at the place that moss has saved for
+the host, and at the beginning when that read fails; "Play from beginning" starts at 0. Tests: `desk/WatchPartyDesk.test.tsx`, `views/Launcher.test.tsx`, the stage in `player/PlayerHost.test.tsx`.
 Queue tests: `desk/QueueBar.test.tsx`, `roomPlay.test.tsx`.
 
 In a room the header button grows into a pill (the same button; it opens the panel). It holds the round still (the

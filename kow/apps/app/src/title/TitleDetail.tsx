@@ -105,7 +105,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   const calendar = useSeriesCalendar(title.kind === 'series' ? title.series : undefined)
   const calendarLabel = calendar?.on ? 'Remove from calendar' : 'Add to calendar'
 
-  const playFrom = (at: number) => {
+  const playFrom = (at: number | undefined) => {
     if (!itemId) return
     if (hero) play(itemId, at, hero.ep.title || `Episode ${hero.ep.number}`, episodeEyebrow(info.title, hero.season, hero.ep))
     else play(itemId, at, info.title, info.year ? String(info.year) : undefined)
@@ -114,7 +114,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
     {filmAcq && !playable && <FilmAcquisition a={filmAcq} admin={admin} actions={acqActions} />}
     {playable && itemId && (
       <HeroButton primary aria-label={title.kind === 'series' ? label : undefined} title={title.kind === 'series' ? label : undefined}
-        onClick={() => playFrom(resumeAt(progress ?? null))}>
+        onClick={() => playFrom(resumeAt(progress))}>
         {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}<span className="td-play-label">{label}</span>{title.kind === 'movie' && partial && progress && <span className="td-left">{left(progress)}</span>}
       </HeroButton>
     )}
@@ -136,7 +136,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
     {fetching && <SheetAcquisition a={fetching} title={info.title} admin={admin} actions={acqActions} others={ownActions} />}
     {playable && itemId && (
       <PlayRow>
-        <button type="button" className="btn primary td-ph-play" onClick={() => playFrom(resumeAt(progress ?? null))}>
+        <button type="button" className="btn primary td-ph-play" onClick={() => playFrom(resumeAt(progress))}>
           {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}<span className="td-play-label">{title.kind === 'movie' && partial ? 'Resume' : label}</span>{partial && progress && <>{' '}<PlayLeft share={share(progress)} left={left(progress)} /></>}
         </button>
       </PlayRow>

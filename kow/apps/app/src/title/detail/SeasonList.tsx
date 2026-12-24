@@ -172,7 +172,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     const p = isOwned(e) ? progress.get(e.id) : undefined
     const auto = searches.entries(e)[0]
     const act = {
-      start: (at: number) => {
+      start: (at: number | undefined) => {
         if (!isOwned(e) || !season) return
         play(e.id, at, e.title || `Episode ${e.number}`, episodeEyebrow(series.title, season, e), () => { returningEpisode = { seriesId: series.id, season: season.number, episodeId: e.id } })
       },

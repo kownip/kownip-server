@@ -174,7 +174,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const saving = !watchParty?.passOnly
   const reportFailure = watchParty?.reportFailure
   useEffect(() => { controller.configure({ saving, reportFailure, upNext: solo, room: partyRoom }) }, [controller, saving, reportFailure, solo, partyRoom])
-  const playNext = () => { if (nextUp) { controller.save(); playTitle({ id: nextUp.id, title: nextUp.title, sub: nextUp.sub }) } }
+  const playNext = () => { if (nextUp) { controller.save(); playTitle({ id: nextUp.id, title: nextUp.title, sub: nextUp.sub, startMs: 0 }) } }
   const loading = !started && !failed
   const tellLoading = useEffectEvent(onLoading)
   useEffect(() => { tellLoading(loading); return () => tellLoading(false) }, [loading])
@@ -456,7 +456,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
     if (roomStepOff) { setToast(roomStepOff); return }
     if (driven && watchParty?.room) { watchParty.send({ t: 'set_item', item_id: target.id }); return }
     controller.save()
-    playTitle({ id: target.id, title: target.title, sub: target.sub })
+    playTitle({ id: target.id, title: target.title, sub: target.sub, startMs: 0 })
   }
   const toggle = () => {
     if (locked) return
@@ -995,7 +995,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (watchId && !stopped && autoEntered && sameId(roomItemId, watchId)) claimRoom()
   }, [watchId, stopped, autoEntered, roomItemId, claimRoom])
 
-  const play: PlayFn = ({ id, title, sub = '', startMs = 0, onNavigate, page, auto, ...item }) => {
+  const play: PlayFn = ({ id, title, sub = '', startMs, onNavigate, page, auto, ...item }) => {
     setAsked(auto ? null : id)
     const picked = choicesIn(item)
     // Opening the room's title is a join: a room the page entered by itself now drives this player.

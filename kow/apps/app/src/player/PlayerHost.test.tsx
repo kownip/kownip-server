@@ -1387,6 +1387,22 @@ describe('where an address starts', () => {
     expect(await startOf('/watch/m1')).toBe(240)
   })
 
+  it.each([['with no place', undefined, '', 240], ['from the beginning', 0, '0', 0], ['at a place', 95_000, '95000', 95]])('a Play %s starts there, and its address says so', async (_what, startMs, t, at) => {
+    answerWith({ resume_position_ms: 240_000 })
+    function Card() {
+      const play = useRawPlay()
+      const { search } = useLocation()
+      return <><button type="button" onClick={() => play({ id: 'm1', title: 'Movie', startMs })}>Play</button><output data-testid="t">{new URLSearchParams(search).get('t')}</output></>
+    }
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><PlayerProvider><Card /></PlayerProvider></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    await advance(0)
+    expect(screen.getByTestId('t')).toHaveTextContent(new RegExp(`^${t}$`))
+    fake(video()).duration = 600
+    await fire(video(), 'loadedmetadata')
+    expect(video().currentTime).toBe(at)
+  })
+
   it('from the beginning when it asks for that', async () => {
     expect(await startOf('/watch/m1?t=0&title=Movie')).toBe(0)
   })
@@ -1590,6 +1606,7 @@ describe('previous and next episode controls', () => {
   })
 
   it('shows disabled bounds at first/last episode, steps via click or Shift+N/P, and opens a hover card at once', async () => {
+    answerWith({ resume_position_ms: 240_000 })
     await opened('/watch/e2?title=Middle')
     const prevBtn = screen.getByRole('button', { name: 'Previous episode: S1 E1 · Pilot' })
     const nextBtn = screen.getByRole('button', { name: 'Next episode: S1 E3 · Finale' })
@@ -1613,6 +1630,10 @@ describe('previous and next episode controls', () => {
     fireEvent.click(nextBtn)
     await advance(0)
     expect(screen.getByTestId('where')).toHaveTextContent('/watch/e3')
+    // A step starts at the beginning, also in an episode that was partly watched.
+    fake(video()).duration = 600
+    await fire(video(), 'loadedmetadata')
+    expect(video().currentTime).toBe(0)
     await fire(video(), 'loadeddata')
     await advance(0)
     expect(screen.getByRole('button', { name: 'Next episode' })).toBeDisabled()
