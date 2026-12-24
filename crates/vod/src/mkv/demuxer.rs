@@ -212,6 +212,8 @@ pub struct CueIndex {
     /// Cue times of the first video track (or `times` when no video track
     /// has cues), sorted and deduplicated, in `timescale` ticks.
     pub key_times: Vec<u64>,
+    /// Where the cluster of each of `key_times` starts in the Segment.
+    pub key_positions: Vec<u64>,
     /// Every cue time of a video or audio track, sorted and deduplicated.
     pub times: Vec<u64>,
     /// The memory of the cue points, here and in the metadata.
@@ -269,23 +271,22 @@ impl Demuxer {
         }
         times.sort_unstable();
         times.dedup();
-        let key_times = match video {
-            Some(id) => {
-                let mut v: Vec<u64> = md
-                    .cues
-                    .iter()
-                    .filter(|c| c.track == id)
-                    .map(|c| c.time)
-                    .collect();
-                v.sort_unstable();
-                v.dedup();
-                v
-            }
-            None => times.clone(),
-        };
+        let mut keys: Vec<(u64, u64)> = md
+            .cues
+            .iter()
+            .filter(|c| match video {
+                Some(id) => c.track == id,
+                None => !frames::is_subtitle_track(&md, c.track),
+            })
+            .map(|c| (c.time, c.cluster_pos))
+            .collect();
+        keys.sort_unstable();
+        keys.dedup_by_key(|k| k.0);
+        let (key_times, key_positions): (Vec<_>, Vec<_>) = keys.into_iter().unzip();
         Some(CueIndex {
             mem_bytes: size_of_val(&md.cues[..])
                 + size_of_val(&key_times[..])
+                + size_of_val(&key_positions[..])
                 + size_of_val(&times[..]),
             timescale: md.timescale,
             duration: md.duration,
@@ -295,8 +296,51 @@ impl Demuxer {
                 .position_reference
                 .saturating_add(md.layout.segment_size),
             key_times,
+            key_positions,
             times,
         })
+    }
+
+    /// The first frame, as stored, of every track that needs it
+    /// (`first_frame_need`), in metadata order: read from the clusters before
+    /// the cue at or after `end`. `None` for the other tracks, and for one with
+    /// no frame there.
+    pub fn read_first_frames(
+        &self,
+        base: &dyn media::BaseMetadata,
+        r: &mut dyn window_stream::WindowReader,
+        file_size: u64,
+        end: u64,
+    ) -> Result<Vec<Option<Vec<u8>>>, Error> {
+        let base = base
+            .as_any()
+            .downcast_ref::<MkvBaseMetadata>()
+            .ok_or_else(|| err_bad("mkv_read_frames: bad base metadata", &ERR_BAD_DATA))?;
+        let mut md = base.md()?.clone();
+        md.max_frame_count = media::max_frame_count(file_size);
+        md.parse_frames = true;
+        let mut wanted: Vec<_> = md
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| super::first_frame_need(&t.media_info) > 0)
+            .map(|(i, t)| (u64::from(t.media_info.track_id), i))
+            .collect();
+        let mut out = vec![None; md.tracks.len()];
+        if wanted.is_empty() {
+            return Ok(out);
+        }
+        let req = frames::get_read_frames_request(&md, 0, end)?;
+        if req.has_frames && req.offset < file_size {
+            let size = req.size.min(file_size - req.offset);
+            window_stream::read_first_blocks(r, req.offset, size, |track, frame| {
+                if let Some(at) = wanted.iter().position(|w| w.0 == track) {
+                    out[wanted.swap_remove(at).1] = Some(frame()?);
+                }
+                Ok(!wanted.is_empty())
+            })?;
+        }
+        Ok(out)
     }
 
     /// Plan a frame window for `[start, end)` (source ticks) through the Cues,

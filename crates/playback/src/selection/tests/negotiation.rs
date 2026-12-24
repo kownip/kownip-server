@@ -65,6 +65,7 @@ impl Engine {
             "av1",
             "vp8",
             "vp9",
+            "mpeg2video",
             "aac",
             "ac3",
             "eac3",
@@ -168,7 +169,10 @@ fn video_track(index: i64, number: i64, facts: &VideoFacts, default: bool) -> (T
                 Some("rext") => 4,
                 _ => 1,
             };
-            format!("hvc1.{idc}.6.L{}.B0", facts.level.unwrap_or(41) * 3)
+            let level = facts.level.unwrap_or(41);
+            // Both names a file can have; the odd levels get the second.
+            let entry = ["hvc1", "hev1"][(level % 2) as usize];
+            format!("{entry}.{idc}.6.L{}.B0", level * 3)
         }
         "av1" => {
             let p = match facts.profile.as_deref() {
@@ -194,7 +198,7 @@ fn video_track(index: i64, number: i64, facts: &VideoFacts, default: bool) -> (T
             String::new()
         }
     };
-    let name = if facts.family == "mpeg2" {
+    let name = if facts.family == "mpeg2video" {
         "mpeg2video"
     } else {
         facts.family
@@ -336,7 +340,8 @@ fn source_audio(file: &File, number: i64) -> Option<AudioOut> {
 
 /// What vod sends for `selection`: the file itself for a direct play, the
 /// selected tracks copied for a remux, the audio converted for an audio
-/// transcode, and vod's H.264 and stereo AAC for a transcode.
+/// transcode, and for a transcode vod's H.264 with the source audio beside it
+/// or stereo AAC in it.
 fn delivered(file: &File, selection: &Selection) -> Stream {
     let target = &selection.target;
     let mut stream = Stream {
@@ -374,23 +379,39 @@ fn delivered(file: &File, selection: &Selection) -> Stream {
                 height,
             },
         });
-        // `ffargs::build` maps audio only when the target names a track.
-        stream.audio = (target.audio > 0).then(|| AudioOut {
-            name: "aac".into(),
-            codec: "mp4a.40.2".into(),
-            channels: 2,
-        });
+        // Without a spec for the audio, `ffargs::build` mixes it to stereo.
+        let source_bps = file
+            .info
+            .tracks
+            .iter()
+            .find(|t| t.track_type == TRACK_AUDIO && t.number == target.audio)
+            .map_or(0, |t| t.bitrate_bps);
+        let audio_bps = match &target.audio_transcode {
+            Some(audio) if audio.codec == "copy" => source_bps,
+            Some(audio) => {
+                stream.audio = Some(AudioOut {
+                    name: audio.codec.clone(),
+                    codec: audio_codec_string(&audio.codec).into(),
+                    channels: audio.channels,
+                });
+                audio.bitrate_bps
+            }
+            None => {
+                // `ffargs::build` maps audio only when the target names a track.
+                stream.audio = (target.audio > 0).then(|| AudioOut {
+                    name: "aac".into(),
+                    codec: "mp4a.40.2".into(),
+                    channels: 2,
+                });
+                TRANSCODE_AUDIO_BPS
+            }
+        };
         let video_bps = if spec.max_bitrate_bps == 0 {
             default_bitrate(height)
         } else {
             spec.max_bitrate_bps
         };
-        stream.bitrate = video_bps
-            + if stream.audio.is_some() {
-                TRANSCODE_AUDIO_BPS
-            } else {
-                0
-            };
+        stream.bitrate = video_bps + if stream.audio.is_some() { audio_bps } else { 0 };
         return stream;
     }
     if let Some(audio) = &target.audio_transcode {
@@ -415,6 +436,7 @@ fn family(spelling: &str) -> &'static str {
     let head = parts.next().unwrap_or_default();
     if head == "mp4a" {
         return match parts.next().unwrap_or_default() {
+            "40" if parts.next() == Some("34") => "mp3",
             "" | "40" => "aac",
             "69" | "6b" => "mp3",
             "a5" => "ac3",
@@ -428,6 +450,7 @@ fn family(spelling: &str) -> &'static str {
         "av1" | "av01" => "av1",
         "vp8" => "vp8",
         "vp9" | "vp09" => "vp9",
+        "mpeg2video" | "mpeg2" => "mpeg2video",
         "aac" => "aac",
         "mp3" => "mp3",
         "ac3" | "ac-3" => "ac3",
@@ -515,6 +538,20 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
                 video.name, video.codec
             ));
         }
+        // A remux is `hvc1`. A file keeps its own name, which a list that
+        // says only `hvc1` does not take.
+        let mut hevc = profile
+            .video_codecs
+            .iter()
+            .filter(|c| family(c) == "hevc")
+            .peekable();
+        if stream.container.is_some()
+            && video.codec.starts_with("hev1")
+            && hevc.peek().is_some()
+            && hevc.all(|c| c.starts_with("hvc1"))
+        {
+            return Err("direct play of an hev1 file to a client of hvc1".into());
+        }
         if (profile.max_width > 0 && f.width > profile.max_width)
             || (profile.max_height > 0 && f.height > profile.max_height)
         {
@@ -583,6 +620,15 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
                 audio.name, audio.codec
             ));
         }
+        let mut mp3 = profile.audio_codecs.iter().filter(|c| family(c) == "mp3");
+        if fam == "mp3"
+            && stream.container.is_none()
+            && stream.packager == PACKAGER_FMP4
+            && !profile.audio_codecs.is_empty()
+            && mp3.all(|c| c.ends_with(".34"))
+        {
+            return Err("mp3 in fMP4 to a client that has it in MPEG-TS only".into());
+        }
         let limit = profile
             .audio_limits
             .iter()
@@ -612,7 +658,7 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
 // Generators.
 // ---------------------------------------------------------------------------
 
-const VIDEO_FAMILIES: [&str; 6] = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2"];
+const VIDEO_FAMILIES: [&str; 6] = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2video"];
 const AUDIO_FAMILIES: [&str; 12] = [
     "aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "mp3", "vorbis", "mp2", "pcm", "alac",
 ];
@@ -675,9 +721,9 @@ fn video_facts() -> impl Strategy<Value = VideoFacts> {
                 "av1" => &[30, 31, 40, 41, 50, 51, 52, 53, 60],
                 _ => &[0],
             };
-            let level = (family != "vp8" && family != "vp9" && family != "mpeg2")
+            let level = (family != "vp8" && family != "vp9" && family != "mpeg2video")
                 .then(|| levels[l % levels.len()]);
-            let deep = depth.is_none_or(|d| d >= 10) && family != "vp8" && family != "mpeg2";
+            let deep = depth.is_none_or(|d| d >= 10) && family != "vp8" && family != "mpeg2video";
             let hdr = if deep {
                 ["", "hdr10", "hlg", "dolby_vision"][h]
             } else {
@@ -715,6 +761,7 @@ fn file() -> impl Strategy<Value = File> {
                 audio_facts(),
                 select(&["en", "fr", "ja"][..]),
                 any::<bool>(),
+                select(&["", "", "Commentary"][..]),
             ),
             0..=3,
         ),
@@ -747,9 +794,10 @@ fn file() -> impl Strategy<Value = File> {
                 info.tracks.push(track);
                 index += 1;
             }
-            for (n, (facts, language, default)) in audios.iter().enumerate() {
-                info.tracks
-                    .push(audio_track(index, n as i64 + 1, facts, language, *default));
+            for (n, (facts, language, default, title)) in audios.iter().enumerate() {
+                let mut track = audio_track(index, n as i64 + 1, facts, language, *default);
+                track.title = title.to_string();
+                info.tracks.push(track);
                 file.audio.insert(index, facts.clone());
                 index += 1;
             }
@@ -784,7 +832,7 @@ fn spellings(family: &str) -> &'static [&'static str] {
         "truehd" => &["truehd"],
         "flac" => &["flac"],
         "opus" => &["opus"],
-        "mp3" => &["mp3", "mp4a.6b"],
+        "mp3" => &["mp3", "mp4a.6b", "mp4a.40.34"],
         "vorbis" => &["vorbis"],
         _ => &["h264"],
     }
@@ -1060,6 +1108,56 @@ enum Outcome {
     Broken(String),
 }
 
+/// N3: with no audio track named, the audio is not converted when the client
+/// plays another track of that language as it is. The other track is asked for
+/// by its number, so the code under test says itself that it plays. A
+/// commentary does not count, and is not picked in place of another track. Nor
+/// does a stereo track, which can be one, or one with less of the surround
+/// sound than a conversion keeps.
+fn needless_conversion(
+    engine: &Engine,
+    profile: &ClientProfile,
+    file: &File,
+    request: &Request,
+    selection: &Selection,
+) -> Option<String> {
+    if request.audio_track > 0 || selection.audio == 0 {
+        return None;
+    }
+    let audio = || {
+        file.info
+            .tracks
+            .iter()
+            .filter(|t| t.track_type == TRACK_AUDIO)
+    };
+    let picked = audio().find(|t| t.number == selection.audio)?;
+    let twins = || audio().filter(|t| t.language == picked.language && t.number != picked.number);
+    if !picked.title.is_empty() {
+        // The commentary may only be the track the language and default pick.
+        let first = twins().all(|t| t.number > picked.number);
+        return (!first && !picked.default)
+            .then(|| format!("commentary {} was picked over another track", picked.number));
+    }
+    selection.target.audio_transcode.as_ref()?;
+    let channels = |t: &Track| t.audio.as_ref().map_or(0, |a| a.channels);
+    let enough = channels(picked).clamp(3, 6);
+    let mut same_sound = twins().filter(|t| t.title.is_empty() && channels(t) >= enough);
+    same_sound.find_map(|twin| {
+        let named = Request {
+            audio_track: twin.number,
+            ..request.clone()
+        };
+        let (other, _) = negotiate(engine, profile, file, &named)?;
+        let as_it_is = other.target.transcode.is_none() && other.target.audio_transcode.is_none();
+        as_it_is.then(|| {
+            format!(
+                "audio track {} is converted, but track {} of the same language plays as it is",
+                picked.number, twin.number
+            )
+        })
+    })
+}
+
 fn outcome(engine: &Engine, profile: &ClientProfile, file: &File, request: &Request) -> Outcome {
     let Some((selection, stream)) = negotiate(engine, profile, file, request) else {
         return Outcome::Fine;
@@ -1072,6 +1170,9 @@ fn outcome(engine: &Engine, profile: &ClientProfile, file: &File, request: &Requ
             "the request named audio track {}, the stream carries {} (target {})",
             request.audio_track, selection.audio, selection.target.audio,
         ));
+    }
+    if let Some(why) = needless_conversion(engine, profile, file, request, &selection) {
+        return Outcome::Broken(why);
     }
     let Err(why) = fits(profile, &stream) else {
         return Outcome::Fine;
@@ -1102,7 +1203,7 @@ fn cases() -> u32 {
         .unwrap_or(if cfg!(debug_assertions) {
             1_000
         } else {
-            300_000
+            3_000_000
         })
 }
 
@@ -1161,7 +1262,7 @@ fn prop_client_plays_what_it_is_sent() {
 #[test]
 #[ignore = "1.3 million negotiations: run by the verify-stream-negotiation skill's check.sh"]
 fn exhaustive_client_plays_what_it_is_sent() {
-    let videos = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2"];
+    let videos = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2video"];
     let audios = [
         None,
         Some("aac"),

@@ -379,7 +379,7 @@ pub fn serve_tracks(
     let selected = select_served(route, format, tracks, subtitle_docs)?;
     let mut out: Vec<media::Track> = selected.into_iter().cloned().collect();
     for track in &mut out {
-        name_track(track);
+        name_track(route, track);
         rescale_track(track, route.desc.timescale, 0)?;
     }
     Ok(out)
@@ -407,7 +407,7 @@ pub fn serve_segment_tracks<'a>(
                 marks: &marks[pos],
                 timescale: source.media_info.timescale,
             };
-            name_track(&mut served.track);
+            name_track(route, &mut served.track);
             let framed = (!source.frames.is_empty()).then(|| {
                 let scale = |t| media::rescale_time(t, served.timescale, route.desc.timescale);
                 scale(*marks[pos].last().expect("marks end with the end")) - scale(marks[pos][0])
@@ -456,9 +456,57 @@ fn select_served<'a>(
     Ok(selected)
 }
 
+/// Serves an `hev1` track as `hvc1`, the only name Apple allows in HLS. The two
+/// differ in where the parameter sets may be, so one that has them only in its
+/// samples keeps its name.
+fn name_hevc_entry(track: &mut media::Track) {
+    const HEV1: &[u8] = b"hev1";
+    const HVC1: &[u8] = b"hvc1";
+    /// Of a decoder configuration: the parameter set arrays, and their count.
+    const ARRAYS: usize = 22;
+    let info = &mut track.media_info;
+    let has_sets = info.extra_data.get(ARRAYS).is_some_and(|&n| n > 0);
+    if info.format.to_le_bytes() != HEV1 || !has_sets {
+        return;
+    }
+    info.format = u32::from_le_bytes(*b"hvc1");
+    // The copied sample description: a box and its entry count, then entries.
+    let mut at = 16;
+    while let Some(size) = track.raw_stsd.get(at..at + 4) {
+        let size = u32::from_be_bytes(size.try_into().expect("4 bytes")) as usize;
+        if track.raw_stsd.get(at + 4..at + 8) == Some(HEV1) {
+            track.raw_stsd[at + 4..at + 8].copy_from_slice(HVC1);
+        }
+        if size < 8 {
+            break;
+        }
+        at += size;
+    }
+}
+
 /// The codec name, language and label a served track carries.
-fn name_track(track: &mut media::Track) {
-    track.media_info.codec_name = crate::codec::codec_name(&track.media_info, None);
+fn name_track(route: &super::Route, track: &mut media::Track) {
+    name_hevc_entry(track);
+    let info = &mut track.media_info;
+    info.codec_name = crate::codec::codec_name(info, None);
+    // HLS has these in fMP4 and names the sample entry (Apple's players compare
+    // the case); the names above are those of WebM, for DASH.
+    if route.proto != super::Proto::Dash {
+        match info.codec_id {
+            media::CodecId::Opus => info.codec_name = "Opus".into(),
+            media::CodecId::VP9 => {
+                if let Some(name) = crate::codec::vp9_codec_name(&info.extra_data) {
+                    info.codec_name = name;
+                }
+            }
+            // The one name Apple's players take, in MPEG-TS. In fMP4 they play MP3
+            // under no name.
+            media::CodecId::MP3 if route.proto == super::Proto::Hls => {
+                info.codec_name = "mp4a.40.34".into();
+            }
+            _ => {}
+        }
+    }
     if track.media_info.media_type != media::MediaType::Subtitle
         && !track.media_info.tags.lang_str.0.is_empty()
     {
@@ -487,26 +535,41 @@ pub fn track_set_duration_millis(tracks: &[media::Track]) -> u64 {
 /// remux. A track cut by an edit list sits `ffmpeg_skew` earlier in ffmpeg's
 /// timeline, so that comes off too. 0 without video.
 pub fn presentation_origin_millis(tracks: &[media::Track]) -> u64 {
-    let Some(v) = tracks.iter().find(|t| {
+    first_video_pts(tracks).map_or(0, |(v, first)| {
+        media::rescale_time(
+            (first + v.start_shift)
+                .saturating_sub(v.timeline_late)
+                .saturating_sub(v.ffmpeg_skew),
+            v.media_info.timescale,
+            1000,
+        )
+    })
+}
+
+/// Where the first video frame is presented in the remux, in ms: the delay
+/// B-frames add before it. An fMP4 transcode starts there, so its tracks and
+/// the remux's are on one clock. 0 without video.
+pub fn served_start_millis(tracks: &[media::Track]) -> u64 {
+    first_video_pts(tracks).map_or(0, |(v, first)| {
+        media::rescale_time(first, v.media_info.timescale, 1000)
+    })
+}
+
+/// The video track and the earliest presentation time of its first frames, in
+/// its ticks on the served timeline.
+fn first_video_pts(tracks: &[media::Track]) -> Option<(&media::Track, u64)> {
+    let v = tracks.iter().find(|t| {
         t.media_info.media_type == media::MediaType::Video
             && !t.frames.is_empty()
             && t.media_info.timescale != 0
-    }) else {
-        return 0;
-    };
+    })?;
     let mut dts = v.first_frame_time_offset;
     let mut first = u64::MAX;
     for f in v.frames.iter().take(32) {
         first = first.min(dts + f.pts_delay as u64);
         dts += f.duration as u64;
     }
-    media::rescale_time(
-        (first + v.start_shift)
-            .saturating_sub(v.timeline_late)
-            .saturating_sub(v.ffmpeg_skew),
-        v.media_info.timescale,
-        1000,
-    )
+    Some((v, first))
 }
 
 /// The end of the timeline of a set of tracks: the latest point any track
@@ -789,6 +852,10 @@ mod origin_tests {
         // B-frame delay of 80 ms counts: it presents 80 ms after its dts.
         assert_eq!(presentation_origin_millis(&[video(0, 80, 0, 0)]), 80);
         assert_eq!(presentation_origin_millis(&[]), 0);
+        // The remux presents the frame where it stands after the shifts.
+        assert_eq!(served_start_millis(&[video(21, 0, 0, 21)]), 21);
+        assert_eq!(served_start_millis(&[video(0, 0, 5000, 0)]), 0);
+        assert_eq!(served_start_millis(&[video(0, 80, 0, 0)]), 80);
     }
 
     #[test]
@@ -798,5 +865,41 @@ mod origin_tests {
         let mut t = video(420, 80, 0, 0);
         t.ffmpeg_skew = 20;
         assert_eq!(presentation_origin_millis(&[t]), 480);
+    }
+
+    #[test]
+    fn hev1_is_served_as_hvc1_when_its_parameter_sets_are_in_the_entry() {
+        let entry = |name: &[u8]| [&[0, 0, 0, 12][..], name, &[7; 4]].concat();
+        let stsd = |name: &[u8]| [&[0; 16][..], &entry(name), &entry(name)].concat();
+        for (name, sets, want) in [
+            (b"hev1", 3, b"hvc1"),
+            (b"hev1", 0, b"hev1"),
+            (b"dvh1", 3, b"dvh1"),
+        ] {
+            let mut track = video(0, 0, 0, 0);
+            track.media_info.format = u32::from_le_bytes(*name);
+            track.media_info.extra_data = [&[1; 22][..], &[sets]].concat();
+            track.raw_stsd = stsd(name);
+            name_hevc_entry(&mut track);
+            assert_eq!(&track.media_info.format.to_le_bytes(), want);
+            assert_eq!(track.raw_stsd, stsd(want));
+        }
+    }
+
+    #[test]
+    fn mp3_has_its_apple_name_in_mpegts_only() {
+        for (path, want) in [("hls", "mp4a.40.34"), ("hlsfmp4", "mp4a.6b")] {
+            let route = crate::httpx::parse_route(&format!("/{path}/a.mkv/index-a1.m3u8")).unwrap();
+            let mut track = video(0, 0, 0, 0);
+            track.media_info.media_type = media::MediaType::Audio;
+            track.media_info.codec_id = media::CodecId::MP3;
+            track.media_info.format = u32::from_le_bytes(*b"mp4a");
+            track.media_info.audio = Some(Box::new(media::AudioInfo {
+                object_type_id: 0x6b,
+                ..Default::default()
+            }));
+            name_track(&route, &mut track);
+            assert_eq!(track.media_info.codec_name.to_string(), want);
+        }
     }
 }

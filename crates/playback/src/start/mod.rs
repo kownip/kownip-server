@@ -1354,7 +1354,7 @@ impl Service {
         }
         if selection.audio != 0 && !direct {
             processing.audio = moss_vodengine::MODE_REMUX.to_string();
-            if selection.target.transcode.is_some() || selection.target.audio_transcode.is_some() {
+            if selection.target.converts_audio() {
                 processing.audio = moss_vodengine::MODE_TRANSCODE.to_string();
             }
         }

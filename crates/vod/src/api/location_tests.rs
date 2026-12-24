@@ -47,6 +47,8 @@ fn conformance_gaps() -> Vec<(&'static str, &'static str)> {
     vec![
         ("avc_flac.mkv|hls|mpegts", "G4"),
         ("hevc_aac.mp4|hls|mpegts", "G4"),
+        ("vp9_opus.mkv|hls|mpegts", "G4"),
+        ("vp9_opus.mp4|hls|mpegts", "G4"),
         ("subs_en.vtt|dash|fmp4", "G8"),
         ("subs_en.vtt|dash|webm", "G8"),
         ("vp9_opus.mkv|dash|fmp4", "G11"),
@@ -557,6 +559,18 @@ fn location_all_subtitles() {
                 ..all(3, hls_fmp4())
             },
             "hlsfmp4/9f3a/master-v1-a2-t-dt3-qaac2r128.m3u8",
+        ),
+        (
+            "video transcode with the audio copied beside it",
+            Target {
+                transcode: Some(h720.clone()),
+                audio_transcode: Some(AudioTranscodeSpec {
+                    codec: "copy".into(),
+                    ..Default::default()
+                }),
+                ..all(3, hls_fmp4())
+            },
+            "hlsfmp4/9f3a/master-v1-a2-t-dt3-qh720r3000-qak.m3u8",
         ),
         (
             "default audio, no explicit token: every track is listed already",

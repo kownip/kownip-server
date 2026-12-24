@@ -11692,7 +11692,21 @@ export interface components {
             /** @description The streaming protocols the client plays. May be empty for a client that only plays files directly. */
             protocols: ("hls" | "dash")[];
             packagers: ("mpegts" | "fmp4" | "webm")[];
+            /**
+             * @description The video codecs the client decodes, as names (`h264`, `hevc`,
+             *     `av1`, `vp9`) or RFC 6381 strings (`avc1.640028`). `hvc1`, without
+             *     `hevc` or `hev1`, says that the client cannot play a file with the
+             *     `hev1` sample entry (Apple's players), so such a file is remuxed
+             *     and not played directly.
+             */
             video_codecs: string[];
+            /**
+             * @description The audio codecs the client decodes, as names (`aac`, `eac3`,
+             *     `mp3`) or RFC 6381 strings (`mp4a.40.2`). `mp4a.40.34`, without
+             *     another spelling of MP3, says that the client plays MP3 in MPEG-TS
+             *     but not in fMP4 (Apple's players), so MP3 beside a video that
+             *     needs fMP4 is converted.
+             */
             audio_codecs: string[];
             /**
              * @description The widest picture the client can decode; 0 or absent means no
@@ -11733,8 +11747,10 @@ export interface components {
             video_limits?: components["schemas"]["VideoLimit"][];
             /**
              * @description Per audio codec, the most channels the client plays. Audio over
-             *     it is converted to AAC (`transcode_reason: audio_channels`) with
-             *     at most the AAC entry's channels, and the video stays a remux.
+             *     it is converted (`transcode_reason: audio_channels`) with at most
+             *     the channels of the entry of the codec it becomes, and the video
+             *     stays a remux. Surround audio becomes E-AC-3 for a client that
+             *     names `eac3` in `audio_codecs` and AAC for any other.
              */
             audio_limits?: components["schemas"]["AudioLimit"][];
             /**

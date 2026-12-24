@@ -176,6 +176,55 @@ fn a_segment_does_not_read_the_rest_of_a_film_key_by_key() {
     assert!(read < size / 4, "{read} bytes of a file of {size}");
 }
 
+/// A master states rates made of the numbers of the file: the picture size in the
+/// first key frame, the frame rate, and the places of the cues.
+#[test]
+fn a_master_of_numbers_that_do_not_fit() {
+    let size = [
+        uint_element(ID_VIDEO_PIXEL_WIDTH, 640),
+        uint_element(ID_VIDEO_PIXEL_HEIGHT, 360),
+    ];
+    let film = |frame_ns: u64, picture: &[u8], cluster_of_last_cue: Option<u64>| {
+        let extra = [
+            uint_element(ID_TRACK_DEFAULT_DURATION, frame_ns),
+            element(ID_TRACK_VIDEO, &size.concat()),
+        ];
+        let mut file = crate::mkv::build::File {
+            scale: 1,
+            duration: (12_000 * MS) as f64,
+            tracks: track(1, TRACK_TYPE_VIDEO, b"V_VP9", &extra.concat()),
+            ..Default::default()
+        };
+        let at = file.clusters_at();
+        for second in 0..12 {
+            let pos = at + file.clusters.len() as u64;
+            let time = second * 1000 * MS;
+            let pos = cluster_of_last_cue.filter(|_| second == 11).unwrap_or(pos);
+            file.cues.extend(cue(1, time, pos, 0));
+            let blocks = [block(1, 0, 0x80, picture)];
+            file.clusters.extend(cluster(time, &blocks));
+        }
+        file.bytes()
+    };
+    // 640x360 as ffmpeg writes it, and 65536x65536.
+    let normal = [0x82, 0x49, 0x83, 0x42, 0, 0x27, 0xf0, 0x16, 0x76, 0, 0, 0];
+    let huge = [
+        0x82, 0x49, 0x83, 0x42, 0x0f, 0xff, 0xff, 0xff, 0xff, 0, 0, 0,
+    ];
+    for data in [
+        film(40 * MS, &normal, None),
+        film(1, &huge, None),
+        film(40 * MS, &normal, Some(1 << 60)),
+        film(40 * MS, &normal, Some(u64::MAX)),
+    ] {
+        for cues in [false, true] {
+            let server = Server::new(data.clone(), data.len() as u64, cues);
+            let master = server.get("/hlsfmp4/a/master.m3u8");
+            assert_eq!(master.status, 200, "{:?}", master.status_error);
+        }
+    }
+}
+
 #[test]
 fn numbers_over_32_bits_name_no_segment() {
     let data = audio().bytes();

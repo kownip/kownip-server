@@ -35,6 +35,7 @@ fn build(set: &PlaylistSet, durations: &SegmentDurations, container: ContainerFo
             durations,
             max_segment_duration: 4000,
             encryption: EncryptionMethod::None,
+            iframes_only: false,
         })
         .unwrap(),
     )

@@ -1,12 +1,14 @@
 diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
-index 250e10e4..fc293966 100644
+index 14edaede..e25cb45b 100644
 --- a/crates/playback/src/selection/mod.rs
 +++ b/crates/playback/src/selection/mod.rs
-@@ -857,7 +857,6 @@ impl Picker<'_> {
+@@ -962,8 +962,7 @@ impl Picker<'_> {
+         reason: &str,
+     ) -> Option<Selection> {
          let transcode = self.caps.transcode.as_ref()?;
-         if audio == 0
-             || !contains_string(&transcode.audio_only, AUDIO_ONLY_CODEC)
--            || !codec_list_allows(&self.profile.audio_codecs, &[AUDIO_ONLY_CODEC, "mp4a.40.2"])
-             || !profile_allows(self.profile, PROTOCOL_HLS, PACKAGER_FMP4)
-             || !transcode_supports(self.caps, PROTOCOL_HLS, PACKAGER_FMP4)
-         {
+-        let takes_aac = contains_string(&transcode.audio_only, AUDIO_ONLY_CODEC)
+-            && codec_list_allows(&self.profile.audio_codecs, &[AUDIO_ONLY_CODEC, "mp4a.40.2"]);
++        let takes_aac = contains_string(&transcode.audio_only, AUDIO_ONLY_CODEC);
+         let converted = self.surround_spec(audio).or_else(|| {
+             let limit = limits::max_channels(&self.profile.audio_limits, AUDIO_ONLY_CODEC);
+             takes_aac.then(|| audio_transcode_spec(&self.info.tracks, audio, limit))

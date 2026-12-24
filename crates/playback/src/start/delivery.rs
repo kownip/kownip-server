@@ -133,17 +133,14 @@ pub fn delivery(
         .to_string();
     }
     if let Some(audio) = find_track(info, TRACK_AUDIO, selection.audio) {
-        if spec.is_some() {
-            // A video transcode always makes stereo AAC.
-            out.audio_action = "convert".to_string();
-            out.audio_channels = 2;
-        } else if let Some(audio_spec) = audio_spec {
-            out.audio_action = "convert".to_string();
-            out.audio_channels = audio_spec.channels;
-        } else {
-            out.audio_action = "copy".to_string();
-            out.audio_channels = audio.audio.as_ref().map_or(0, |a| a.channels);
-        }
+        let (action, channels) = match audio_spec {
+            Some(converted) if selection.target.converts_audio() => ("convert", converted.channels),
+            // A video transcode without an audio spec makes stereo AAC.
+            None if spec.is_some() => ("convert", 2),
+            _ => ("copy", audio.audio.as_ref().map_or(0, |a| a.channels)),
+        };
+        out.audio_action = action.to_string();
+        out.audio_channels = channels;
     }
     out
 }

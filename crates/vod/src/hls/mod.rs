@@ -37,6 +37,7 @@ pub fn supported_codecs_mp4() -> u64 {
     [
         CodecId::AVC,
         CodecId::HEVC,
+        CodecId::VP9,
         CodecId::AV1,
         CodecId::AAC,
         CodecId::AC3,
@@ -44,6 +45,8 @@ pub fn supported_codecs_mp4() -> u64 {
         CodecId::MP3,
         CodecId::DTS,
         CodecId::FLAC,
+        CodecId::ALAC,
+        CodecId::Opus,
     ]
     .into_iter()
     .fold(0, |v, c| v | media::codec_flag(c))
@@ -115,11 +118,19 @@ pub struct Track {
     /// `MediaInfo::frame_duration_ns`.
     pub frame_duration_ns: u64,
     pub key_frame_bitrate: u32,
+    /// The bytes of the track in each of `MasterParams::segments_ms`, with the
+    /// container's own. Empty when they are not known: then `bitrate` counts.
+    pub segment_sizes: Vec<u64>,
     pub transfer_chr: u8,
     /// Dolby Vision without a compatible base layer: PQ, whatever the
     /// bitstream says.
     pub is_dovi: bool,
+    /// Dolby Vision over a base layer that `codec_name` names: the
+    /// `SUPPLEMENTAL-CODECS` value, such as `dvh1.08.06/db1p`.
+    pub supplemental_codecs: String,
     pub channels: u16,
+    /// Dolby Atmos in E-AC-3: the number of its objects.
+    pub atmos_objects: Option<u8>,
     pub label: ByteString,
     pub lang_str: ByteString,
     pub default_set: bool,
@@ -166,6 +177,9 @@ pub fn track_from_media_info(
     }
     if let Some(a) = &info.audio {
         t.channels = a.channels;
+        if info.codec_id == CodecId::EAC3 {
+            t.atmos_objects = crate::codec::atmos_objects(&info.extra_data);
+        }
     }
     t
 }

@@ -303,7 +303,9 @@ fn cues_segments_match_whole_file() {
                     "{name} {playlist}: {f} against {l} segments"
                 );
                 if l > 0 {
-                    let ext = if playlist == "hls" { "ts" } else { "m4s" };
+                    // MPEG-TS has no VP9, so its HLS is fMP4 on both paths.
+                    let ts = playlist == "hls" && name != "vp9_opus.mkv";
+                    let ext = if ts { "ts" } else { "m4s" };
                     let last = get(&lazy, &format!("/{playlist}/{name}/seg-{l}-v1-a1.{ext}"));
                     assert_eq!(last.status, 200, "{name} {playlist} last segment");
                 }
@@ -2511,4 +2513,56 @@ fn cues_segment_reads_its_window_once() {
         let (_, dropped) = cues_segments_read_once(&root, &name, 1);
         assert!(dropped, "no window lost its kept bytes");
     }
+}
+
+/// The I-frame playlist of an fMP4 stream has the segments of the media
+/// playlist, each as a file with just its key frame, on both load paths.
+#[test]
+fn an_fmp4_iframe_playlist_has_the_key_frame_of_each_segment() {
+    let Some(root) = corpus() else { return };
+    let base = "/hlsfmp4/avc_aac.mkv";
+    let mdat = |body: &[u8]| {
+        let at = body.windows(4).position(|w| w == b"mdat").expect("mdat");
+        body[at + 4..].to_vec()
+    };
+    let mut bodies = Vec::new();
+    for min_size in [u64::MAX, 1] {
+        let (engine, _) = engine(&root, min_size);
+        let text = |name: &str| {
+            let response = get(&engine, &format!("{base}/{name}"));
+            assert_eq!(response.status, 200, "{name}");
+            String::from_utf8(response.body).unwrap()
+        };
+        let master = text("master-v1-a1.m3u8");
+        let line = master.lines().find(|l| l.contains("I-FRAME-STREAM-INF"));
+        let line = line.expect("an I-frame playlist");
+        assert!(line.contains("URI=\"iframes-v1.m3u8\""), "{line}");
+
+        let index = text("index-v1.m3u8");
+        let iframes = text("iframes-v1.m3u8");
+        assert!(iframes.contains("#EXT-X-I-FRAMES-ONLY\n"), "{iframes}");
+        assert_eq!(
+            iframes.replace("#EXT-X-I-FRAMES-ONLY\n", ""),
+            index.replace("seg-", "iframe-")
+        );
+
+        let key = get(&engine, &format!("{base}/iframe-2-v1.m4s"));
+        let segment = get(&engine, &format!("{base}/seg-2-v1.m4s"));
+        assert_eq!((key.status, segment.status), (200, 200));
+        let (key_data, segment_data) = (mdat(&key.body), mdat(&segment.body));
+        assert!(key_data.len() < segment_data.len() / 4);
+        assert!(segment_data.starts_with(&key_data));
+        bodies.push(key.body);
+
+        for (name, status) in [
+            ("iframes-v1-a1.m3u8", 400),
+            ("iframes-a1.m3u8", 400),
+            ("iframe-2-a1.m4s", 404),
+            ("iframe-99-v1.m4s", 404),
+        ] {
+            let got = get(&engine, &format!("{base}/{name}")).status;
+            assert_eq!(got, status, "{name}");
+        }
+    }
+    assert_eq!(bodies[0], bodies[1]);
 }

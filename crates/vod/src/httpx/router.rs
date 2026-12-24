@@ -22,6 +22,9 @@ pub enum Kind {
     HlsIframes,
     HlsTs,
     HlsFmp4,
+    /// `iframe-N-vK.m4s`: the key frame that fMP4 segment N starts with, for an
+    /// I-frame playlist.
+    HlsKeyFrame,
     HlsInit,
     HlsEncryptionKey,
     HlsVtt,
@@ -63,6 +66,8 @@ pub fn select_descriptor(proto: Proto, name: &[u8]) -> Result<(Kind, &[u8], u32,
             Some((Kind::HlsTs, r, EXPECT_SEGMENT, H::TsSegment))
         } else if let Some(r) = match_name(name, b"seg", b".m4s") {
             Some((Kind::HlsFmp4, r, EXPECT_SEGMENT, H::Fmp4Segment))
+        } else if let Some(r) = match_name(name, b"iframe", b".m4s") {
+            Some((Kind::HlsKeyFrame, r, EXPECT_SEGMENT, H::Fmp4Segment))
         } else if let Some(r) = match_name(name, b"seg", b".vtt") {
             Some((Kind::HlsVtt, r, EXPECT_SEGMENT, H::VttSegment))
         } else if let Some(r) = match_name(name, b"seg", b".ass") {
@@ -481,21 +486,32 @@ pub fn tokenize(rest: &[u8], flags: u32, proto: Proto, kind: Kind) -> Result<Tok
     if is_track_token(s) {
         s = parse_track_tokens(s, &mut out.tracks)?;
     }
-    if s.starts_with(b"q") {
+    while s.starts_with(b"q") {
         let (token, next) = s
             .iter()
             .position(|&b| b == b'-')
             .map_or((s, &b""[..]), |i| (&s[..i], &s[i..]));
-        if token.starts_with(b"qa") {
+        if crate::transcode::spec::is_audio_token(token) {
             let spec = crate::transcode::spec::parse_audio_token_bytes(token).map_err(|e| {
                 bad_request(format!(
                     "failed to parse audio transcode spec in {:?}: {e}",
                     OsStr::from_bytes(rest)
                 ))
             })?;
+            if out.audio_transcode.is_some() {
+                return Err(bad_request("a request has one audio transcode spec"));
+            }
             if !audio_transcode_kind(proto, kind) {
                 return Err(super::unsupported_format(
                     "audio transcoding is not supported for this request",
+                ));
+            }
+            // Beside a converted video, the audio has its own playlist: only the
+            // master names both. A copy is the remux's own playlist.
+            let master = kind == Kind::HlsMaster;
+            if (out.transcode.is_some() && !master) || (out.transcode.is_none() && spec.is_copy()) {
+                return Err(super::unsupported_format(
+                    "this audio spec is only for the master playlist of a transcode",
                 ));
             }
             out.audio_transcode = Some(spec);
@@ -506,6 +522,11 @@ pub fn tokenize(rest: &[u8], flags: u32, proto: Proto, kind: Kind) -> Result<Tok
                     OsStr::from_bytes(rest)
                 ))
             })?;
+            if out.transcode.is_some() || out.audio_transcode.is_some() {
+                return Err(bad_request(
+                    "a request has one transcode spec, before the audio's",
+                ));
+            }
             if !transcode_kind(proto, kind) {
                 return Err(super::unsupported_format(
                     "transcoding is not supported for this request",

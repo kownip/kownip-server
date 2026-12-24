@@ -457,7 +457,7 @@ pub(super) struct SourceTags {
 fn codec_media_type(c: crate::media::CodecId) -> crate::media::MediaType {
     use crate::media::{CodecId as C, MediaType as M};
     match c {
-        C::AVC | C::HEVC | C::VP8 | C::VP9 | C::AV1 => M::Video,
+        C::AVC | C::HEVC | C::VP8 | C::VP9 | C::AV1 | C::MPEG2 | C::MPEG4 | C::VC1 => M::Video,
         C::AAC
         | C::AC3
         | C::EAC3
@@ -556,7 +556,7 @@ pub(super) fn build_tracks(
             }
             return Err(media::ERR_PROTECTED.clone());
         }
-        let Some(codec) = lookup_codec(&t.codec_id) else {
+        let Some(codec) = lookup_codec(&t.codec_id, &t.codec_private) else {
             continue;
         };
         if codec_media_type(codec.codec) != typ || !media::codec_in_mask(codec.codec, p.codecs_mask)
@@ -676,11 +676,11 @@ pub(super) fn build_tracks(
         info.full_duration = duration;
         info.duration_millis = media::rescale_time(duration, timescale, 1000) as u32;
         info.extra_data = match codec.codec {
+            // Until the first frame tells (`derive_from_first_frame`).
             C::AC3 => vec![0x50, 0x11, 0xe0],
             C::EAC3 => vec![0x07, 0x00, 0x20, 0x0f, 0x00, 0x00],
-            C::Opus => vec![
-                0x00, 0x02, 0x01, 0x38, 0x00, 0x00, 0xbb, 0x80, 0x00, 0x00, 0x00,
-            ],
+            // Its CodecPrivate is no `vpcC`.
+            C::VP9 => Vec::new(),
             _ => codec_private.into_owned(),
         };
         info.packing = packing;

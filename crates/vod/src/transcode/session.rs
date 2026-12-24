@@ -203,6 +203,8 @@ pub struct StreamKey {
     pub duration_ms: u64,
     /// Where the presentation starts in the source (the first video frame), ms.
     pub source_start_ms: u64,
+    /// Where the output starts, ms (see `ffargs::Job::served_start_ms`).
+    pub served_start_ms: u64,
     /// The source's edit list cuts a track (see `ffargs::Job::source_cut`).
     pub source_cut: bool,
     pub fmp4: bool,
@@ -236,6 +238,9 @@ impl StreamKey {
         );
         if self.source_start_ms > 0 {
             s.push_str(&format!(" start{}", self.source_start_ms));
+        }
+        if self.served_start_ms > 0 {
+            s.push_str(&format!(" served{}", self.served_start_ms));
         }
         if self.source_cut {
             s.push_str(" cut");
@@ -1229,6 +1234,7 @@ impl Manager {
             input_url: input_url.into(),
             start_segment: start,
             source_start_ms: key.source_start_ms,
+            served_start_ms: key.served_start_ms,
             source_cut: key.source_cut,
             segment_ms: key.segment_ms,
             video_pos: key.video_pos,
@@ -1374,6 +1380,7 @@ impl Manager {
                 input_url: input_url.into(),
                 start_segment: start,
                 source_start_ms: key.source_start_ms,
+                served_start_ms: key.served_start_ms,
                 source_cut: key.source_cut,
                 segment_ms: key.segment_ms,
                 audio_pos: key.audio_pos,
@@ -1398,6 +1405,7 @@ impl Manager {
             return ffargs::fingerprint_audio(&ffargs::AudioJob {
                 ffmpeg: self.cfg.ffmpeg.clone(),
                 source_start_ms: key.source_start_ms,
+                served_start_ms: key.served_start_ms,
                 source_cut: key.source_cut,
                 segment_ms: key.segment_ms,
                 audio_pos: key.audio_pos,
