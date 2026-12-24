@@ -112,6 +112,14 @@ test('Calendar on a phone has no view to choose', () => {
   expect(screen.queryByRole('radiogroup', { name: 'Calendar view' })).toBeNull()
 })
 
+test('settings that kownip will not have on the web are gone, and the Audio tab keeps the rest', () => {
+  const { unmount } = renderAt('/preferences/appearance?tab=effects')
+  expect(screen.queryByText('Edge sheen')).toBeNull()
+  unmount()
+  renderAt('/preferences/player?tab=audio')
+  expect([...document.querySelectorAll('[data-setting]')].map((row) => row.getAttribute('data-setting'))).toEqual(['audio-lang', 'remember-volume'])
+})
+
 test('Player Video shows Controls as a section of its own, without the removed settings', () => {
   renderAt('/preferences/player')
   const controls = screen.getByRole('heading', { level: 2, name: 'Controls' }).closest('section')!

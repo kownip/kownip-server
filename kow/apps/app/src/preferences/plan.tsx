@@ -149,12 +149,11 @@ export const APPEARANCE: Tab[] = [
   {
     id: 'effects',
     label: 'Effects',
-    about: 'Glass, motion and light effects on this device.',
+    about: 'Glass and motion effects on this device.',
     groups: [{ rows: [
       { id: 'surface-style', name: 'Surface style', desc: 'How panels and menus look: **Glass** lets the backdrop show through. _Flat black and Original are coming._', control: <SurfaceStyle /> },
       { id: 'reduce-transparency', name: 'Reduce transparency', desc: 'Swap glass for solid surfaces. **Follow system** uses your device setting.', control: <ReduceTransparencyControl /> },
       { id: 'reduce-motion', name: 'Reduce motion', desc: 'Swap slides and zooms for quick fades. **Follow system** uses your device setting.', control: <ReduceMotionControl /> },
-      toggle('sheen', 'Edge sheen', 'A soft light on the edges of things you can use.', true),
       choice('blur', 'Blur strength', 'How much the glass blurs what is behind it. Less blur is faster on older devices.', ['Low', 'Medium', 'High'], 'Medium'),
     ] }],
   },
@@ -189,14 +188,11 @@ export const PLAYBACK: Tab[] = [
   {
     id: 'audio',
     label: 'Audio',
-    about: 'Which sound track plays and how it is mixed.',
+    about: 'Which sound track plays, and the volume it starts at.',
     groups: [
       {
         rows: [
           { id: 'audio-lang', name: 'Preferred language', desc: 'The audio language to prefer when a title has more than one. **None** leaves the choice to the server.', control: <AudioLanguage /> },
-          choice('audio-channels', 'Channels', 'Downmix surround sound if your speakers are stereo.', ['Auto', 'Stereo', 'Surround']),
-          toggle('night', 'Night mode', 'Even out loud and quiet parts so dialogue stays clear at low volume.', false),
-          toggle('normalize', 'Normalize volume', 'Keep different titles at a similar loudness.', false),
           { id: 'remember-volume', name: 'Remember volume', desc: 'Start each title at the volume you last used on this device.', control: <RememberVolumeControl /> },
         ],
       },
