@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { SPRING, glide, glideAt, stopGlide, swallowNextClick } from '@kow/shared'
+import { SPRING, glide, glideAt, scrollAtEdge, scrollerOf, stopGlide, swallowNextClick } from '@kow/shared'
 import { widgetDef, type WidgetSize } from './catalog'
 import { arrange, makeRoom, snapSize, spanOf, type Cell, type Shown, type Span } from './layout'
 
@@ -12,9 +12,6 @@ export const PAUSE_MS = 110
 const HOLD_MS = 450
 const HOLD_EDIT_MS = 180
 const HOLD_SLOP = 8
-/** How near to the edge of the page's scroller a drag scrolls it, and the most it scrolls in a frame (px). */
-const EDGE = 72
-const EDGE_STEP = 14
 /** The speed of a release counts over this long (ms), and up to this much (px per second). */
 const FLICK_MS = 80
 const FLICK_MAX = 1800
@@ -27,14 +24,6 @@ const px = (value: string) => Number.parseFloat(value) || 0
     `getBoundingClientRect` count in pixels of the window; `offsetLeft`, the rows of the grid and `translate` count in
     pixels of the page, so a distance of the first kind is divided by this before it meets the second. */
 const zoomOf = (el: HTMLElement) => el.currentCSSZoom ?? 1
-
-/** The element that scrolls the page. */
-function scrollerOf(el: HTMLElement): HTMLElement {
-  for (let at = el.parentElement; at; at = at.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight) return at
-  }
-  return document.documentElement
-}
 
 /** The columns of the grid, and the distance from one cell to the next, in pixels of the page. */
 function gridOf(box: HTMLElement) {
@@ -397,14 +386,7 @@ export function useWidgetDrag(grid: RefObject<HTMLElement | null>, items: readon
     const p = press.current
     const box = grid.current
     if (!p?.held || !box) return
-    const scroller = scrollerOf(box)
-    const page = scroller === document.documentElement
-    const top = page ? 0 : scroller.getBoundingClientRect().top
-    const bottom = page ? window.innerHeight : scroller.getBoundingClientRect().bottom
-    const pull = p.y < top + EDGE ? (p.y - top - EDGE) / EDGE : p.y > bottom - EDGE ? (p.y - bottom + EDGE) / EDGE : 0
-    if (pull === 0) return
-    scroller.scrollBy({ top: Math.max(-1, Math.min(1, pull)) * EDGE_STEP, behavior: 'instant' })
-    follow()
+    if (scrollAtEdge(scrollerOf(box), p.y)) follow()
   })
   const dragging = drag !== null
   useEffect(() => {
