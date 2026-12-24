@@ -87,6 +87,13 @@ test.each(['/requests', '/requests/settings', '/requests/settings/sizes', '/rele
   expect(asked().filter((url) => ACQUISITION_ROUTE.test(url))).toEqual([])
 })
 
+test('an unknown address says so in words and links to the Dashboard', async () => {
+  serverSays(serverInfo(true))
+  renderAt('/nowhere', plainClient())
+  expect(await screen.findByText('There is no such page.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Go to the Dashboard' })).toHaveAttribute('href', '/admin/dashboard')
+})
+
 test('a page of acquisition opened by its address does not say Not found while moss has not answered', async () => {
   let answer: (info: Response) => void = () => {}
   serverSays(new Promise<Response>((resolve) => { answer = resolve }))

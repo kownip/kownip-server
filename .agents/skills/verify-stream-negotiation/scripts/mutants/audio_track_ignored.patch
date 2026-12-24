@@ -19,6 +19,6 @@ diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selectio
 +        &prefs.audio_languages,
 +        !defaults.audio_no_default_track,
 +    );
-     let mut subtitle = choose_subtitle(&info.tracks, audio, &prefs, false);
+     let mut subtitle = choose_subtitle(info, audio, &prefs, false);
      if prefs.subtitle_track > 0 {
          subtitle = prefs.subtitle_track;

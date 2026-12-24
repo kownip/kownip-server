@@ -78,3 +78,36 @@ async fn a_signed_link_opens_only_its_own_file() {
     assert_eq!(get("/hls/own//master.m3u8".to_string()).await, 404);
     assert_eq!(*asked.0.lock().unwrap(), Vec::<String>::new());
 }
+
+/// Every media request names its session to vod, by the id a stop releases.
+#[tokio::test]
+async fn a_media_request_names_its_session() {
+    use moss_platform::timestamp::{Timestamp, HOUR};
+    use std::sync::Arc;
+    use tower::ServiceExt as _;
+
+    let engine = Arc::new(kownip_mocks::vod::new(Default::default()).build());
+    let key = moss_platform::secrets::Secret::new("test-signing-key-0123456789");
+    let signer = Arc::new(moss_playback::signedlink::Signer::new(&key).expect("signer"));
+    let mut mux = moss_platform::api::Mux::new();
+    Arc::new(crate::server::video::VideoMount::new(
+        Arc::clone(&signer),
+        Arc::clone(&engine) as Arc<dyn moss_vodengine::Engine>,
+        moss_playback::mediabytes::Counter::new(None),
+        None,
+    ))
+    .routes(&mut mux);
+    let router = mux.router();
+    let now = Timestamp::now();
+    for token in [
+        signer.issue_session("f1", "5e55", HOUR, now),
+        signer.issue("f1", HOUR, now),
+    ] {
+        let request = http::Request::builder()
+            .uri(format!("/video/{token}/hls/f1/seg-1.ts"))
+            .body(axum::body::Body::empty())
+            .expect("request");
+        router.clone().oneshot(request).await.expect("response");
+    }
+    assert_eq!(engine.viewers(), ["5e55", ""]);
+}

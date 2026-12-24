@@ -662,7 +662,9 @@ fn listed(rig: &Rig, base: &str, playlist: &str) -> usize {
 /// Stored probes, by id, as the media server keeps them: the JSON of
 /// `api::MediaInfo`.
 #[derive(Default)]
-struct JsonProbes(std::sync::Mutex<std::collections::HashMap<String, String>>);
+pub(super) struct JsonProbes(
+    pub(super) std::sync::Mutex<std::collections::HashMap<String, String>>,
+);
 
 impl crate::api::ProbeStore for JsonProbes {
     fn get(&self, id: &crate::source::Id) -> crate::error::Result<Option<crate::api::MediaInfo>> {
@@ -779,13 +781,9 @@ fn a_cues_loaded_file_lists_only_the_segments_the_encoder_writes() {
                 every_segment_answers(&tail_first, &base, playlist),
             );
             match got {
-                (Ok(a), Ok(b))
-                    if transcoded.contains(&(proto, playlist)) && (a, b) != (want, want) =>
-                {
-                    failures.push(format!(
-                        "{name} {proto} {playlist}: lists {a}, the whole-file parse {want}"
-                    ))
-                }
+                (Ok(a), Ok(b)) if (a, b) != (want, want) => failures.push(format!(
+                    "{name} {proto} {playlist}: lists {a}, the whole-file parse {want}"
+                )),
                 (Ok(_), Ok(_)) => {}
                 (a, b) => failures.push(format!("{name} {proto} {playlist}: {a:?} {b:?}")),
             }

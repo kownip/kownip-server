@@ -287,7 +287,7 @@ pub fn extract_subtitle_docs(
                 dropped("over the byte cap", Some(subtitles::MAX_CUE_BYTES as u32));
                 continue;
             }
-            Err(SubtitleReadError::Unreadable) => {
+            Err(SubtitleReadError::Unreadable | SubtitleReadError::Source(_)) => {
                 dropped("cue payloads unreadable", None);
                 continue;
             }
@@ -306,11 +306,14 @@ pub fn extract_subtitle_docs(
     docs
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub(super) enum SubtitleReadError {
     /// The payloads are over `subtitles::MAX_CUE_BYTES`, stored or unpacked.
     OverCap,
+    /// The file does not hold the blocks where its elements say.
     Unreadable,
+    /// The source failed, with its own status.
+    Source(crate::error::Error),
 }
 
 /// The length of one coalesced read of subtitle blocks: the gaps between 20,000
@@ -359,7 +362,7 @@ pub(super) fn read_subtitle_blocks(
         }
         let span = counters
             .read_at(file, start, end - start, false, 0)
-            .map_err(|_| Unreadable)?;
+            .map_err(SubtitleReadError::Source)?;
         if span.len() as u64 != end - start {
             return Err(Unreadable);
         }

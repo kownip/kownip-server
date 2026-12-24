@@ -431,6 +431,8 @@ impl App {
         let store = Arc::new(catalog);
 
         // 8. the transcode settings every playback answer is decided by.
+        let machine = moss_platform::machine::Machine::here();
+        let automatic_conversions = admission::automatic(machine);
         log.info(
             "transcode settings",
             &[
@@ -438,8 +440,13 @@ impl App {
                 ("ffmpeg_path", cfg.ffmpeg_path.clone()),
                 ("work_dir", cfg.transcode_work_dir.clone()),
                 ("cache_bytes", cfg.transcode_cache_bytes.to_string()),
-                ("max_concurrent", cfg.transcode_max_concurrent.to_string()),
-                ("max_streams", cfg.transcode_max_streams.to_string()),
+                ("max_conversions", cfg.transcode_max_conversions.to_string()),
+                ("cores", machine.cores.to_string()),
+                (
+                    "memory_bytes",
+                    machine.memory.map_or("unknown".into(), |n| n.to_string()),
+                ),
+                ("automatic_conversions", automatic_conversions.to_string()),
             ],
         );
 
@@ -489,16 +496,19 @@ impl App {
         sampler.on_recorded = Some(Box::new(move |sample| daily_sink.record(sample)));
         let sampler = Arc::new(sampler);
 
-        // 13. the admission limiter. The last viewer leaving wakes the
-        // scheduler: the segments lane governor opens.
+        // 13. the limit on video conversions. The end of the last one wakes
+        // the scheduler: the segments lane governor opens.
         let dispatch_wake = Arc::new(tokio::sync::Notify::new());
         let limit = Arc::new(
-            admission::Limiter::new(cfg.transcode_max_streams, cfg.transcode_max_concurrent, ttl)
-                .with_on_reject(Arc::clone(&transcode.rejected))
-                .with_on_idle({
-                    let wake = Arc::clone(&dispatch_wake);
-                    Arc::new(move || wake.notify_one())
-                }),
+            admission::Limiter::new(
+                admission::limit_of(cfg.transcode_max_conversions, automatic_conversions),
+                Arc::clone(&session_reg),
+            )
+            .with_on_reject(Arc::clone(&transcode.rejected))
+            .with_on_idle({
+                let wake = Arc::clone(&dispatch_wake);
+                Arc::new(move || wake.notify_one())
+            }),
         );
 
         // 14. the activity recorder, with the transcode chain: activity, then
@@ -521,9 +531,18 @@ impl App {
 
         // 15. the vod engine, unless the caller injected one. It reads an
         // on-demand file through `opener`, as every other reader does.
-        let usenet_runtime = Arc::new(moss_download::engine_usenet::UsenetRuntimes::new(
-            std::path::Path::new(&cfg.data_dir).join("usenet"),
-        ));
+        let usenet_runtime = Arc::new(
+            moss_download::engine_usenet::UsenetRuntimes::new(
+                std::path::Path::new(&cfg.data_dir).join("usenet"),
+            )
+            // Not in the downloads' folder: that one may be a link to a share on the network.
+            .with_disk_cache(
+                std::path::Path::new(&cfg.data_dir)
+                    .join(moss_catalog::image_sizes::CACHE_DIR)
+                    .join("usenet-articles"),
+                usenet_cache_bytes(cfg.acquisition_usenet_cache_bytes),
+            ),
+        );
         start_downloaders(&database, &usenet_runtime).await;
         let opener: Arc<dyn moss_vodengine::storage::stream::Opener> = Arc::new(
             moss_acquisition::streams::EngineOpener::new(
@@ -1063,6 +1082,24 @@ impl App {
         scan_timer.zone = Arc::clone(&server_zone);
         Arc::new(scan_timer).start(&background);
 
+        // 23a. the files an older version read, once after an update that
+        // reads more from them.
+        {
+            let scheduler = Arc::clone(&scheduler);
+            let store = Arc::clone(&store);
+            background.spawn("files.reread", async move {
+                match moss_scan::start_reread(&scheduler, &store).await {
+                    Ok(Some(job)) => tracing::info!(
+                        job = %job.id,
+                        subject = job.subject.as_deref().unwrap_or_default(),
+                        "files of an older version are read again"
+                    ),
+                    Ok(None) => {}
+                    Err(e) => tracing::warn!(error = %e, "cannot start to read old files again"),
+                }
+            });
+        }
+
         // 23b. acquisition, when it is on.
         let acquisition = if cfg.acquisition_enabled == Some(true) {
             let started = acquisition::start(acquisition::Parts {
@@ -1296,6 +1333,7 @@ impl App {
         let applier: Arc<dyn Applier> = Arc::new(live_settings::LiveSettings(SettingsApplier {
             debug_window: Arc::clone(&debug_window),
             limit: Arc::clone(&limit),
+            automatic_conversions,
             level: Arc::clone(&log_handle),
             ttl: Arc::clone(&playback_ttl),
             search: Arc::clone(&search_index),
@@ -1331,6 +1369,7 @@ impl App {
             webdav: Arc::clone(&webdav),
             sabnzbd: Arc::clone(&sabnzbd),
             usenet_jobs: acquisition.as_ref().map(|a| Arc::clone(&a.usenet_jobs)),
+            usenet: Arc::clone(&usenet_runtime),
             nfs: Arc::clone(&nfs),
             jellyfin: Arc::clone(&jellyfin),
             background: background.clone(),
@@ -1443,6 +1482,7 @@ impl App {
             watch_party_deps,
             Arc::new(Timestamp::now),
             background.token(),
+            database.changes().clone(),
         )
         .await
         {
@@ -1710,6 +1750,8 @@ impl moss_platform::paths::LibraryRoots for LibraryRootsSource {
 struct SettingsApplier {
     signin: Arc<moss_accounts::signin::SignIn>,
     limit: Arc<admission::Limiter>,
+    /// What "automatic" means for the limit on this machine.
+    automatic_conversions: i64,
     level: Arc<dyn logging::Handle>,
     /// Notified when the debug window's setting changes.
     debug_window: Arc<tokio::sync::Notify>,
@@ -1754,9 +1796,15 @@ struct SettingsApplier {
     sabnzbd: Arc<moss_files::serve::dav::Switch>,
     /// `None` while acquisition is off.
     usenet_jobs: Option<Arc<moss_usenet_api::jobs::Jobs>>,
+    usenet: Arc<moss_download::engine_usenet::UsenetRuntimes>,
     nfs: Arc<moss_files::serve::nfs::Nfs>,
     jellyfin: Arc<moss_jellyfin::listener::Listener>,
     background: Background,
+}
+
+/// The setting refuses a number below 0; one from elsewhere counts as off.
+fn usenet_cache_bytes(setting: i64) -> u64 {
+    u64::try_from(setting).unwrap_or(0)
 }
 
 impl live_settings::Components for SettingsApplier {
@@ -1798,6 +1846,10 @@ impl live_settings::Components for SettingsApplier {
         if let Some(releases) = &self.releases {
             releases.set(key, value);
         }
+    }
+
+    fn set_usenet_cache_bytes(&self, bytes: i64) {
+        self.usenet.set_disk_cache_limit(usenet_cache_bytes(bytes));
     }
 
     fn set_signin_setting(&self, key: &str, value: &SettingValue) {
@@ -1847,12 +1899,9 @@ impl live_settings::Components for SettingsApplier {
         }
     }
 
-    fn set_transcode_max_streams(&self, n: i64) {
-        self.limit.set_max_streams(n);
-    }
-
-    fn set_transcode_max_concurrent(&self, n: i64) {
-        self.limit.set_max_concurrent(n);
+    fn set_max_conversions(&self, n: i64) {
+        self.limit
+            .set_limit(admission::limit_of(n, self.automatic_conversions));
     }
 
     fn set_playback_link_ttl(&self, ttl: Duration) {
@@ -1862,7 +1911,6 @@ impl live_settings::Components for SettingsApplier {
             ttl
         };
         self.ttl.store(ttl.nanos(), Ordering::Relaxed);
-        self.limit.set_ttl(ttl);
     }
 
     fn set_playback_setting(&self, key: &str, value: &SettingValue) {
@@ -2237,7 +2285,10 @@ fn new_vod_engine(
                 ffmpeg_path: ffmpeg_path.to_string(),
                 work_dir: cfg.transcode_work_dir.clone(),
                 cache_bytes: cfg.transcode_cache_bytes,
-                max_concurrent: cfg.transcode_max_concurrent,
+                // Playback starts have a limit of their own
+                // (`moss_playback::admission`). vod's cap counts audio-only
+                // runs too and refuses a segment in the middle of a playback.
+                max_concurrent: 0,
                 hw_accel: cfg.hw_accel.clone(),
                 hw_device: cfg.hw_accel_device.clone(),
                 hw_decode: cfg.hw_accel_decode.clone(),

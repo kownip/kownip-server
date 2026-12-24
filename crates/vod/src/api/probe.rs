@@ -186,10 +186,6 @@ pub fn probe_track(index: usize, format: media::FormatId, track: &media::Track) 
             // vod yet: a distinct format string keeps CanServe honest.
             out.subtitle_format = "wvtt".into();
         }
-        // The raw .sup route (B4b) is MKV-only and PGS-only.
-        if format == media::FormatId::MKV && info.codec_id == media::CodecId::PGS {
-            out.raw_subtitle = format!("sub-t{}.sup", out.number);
-        }
     }
     if let Some(v) = &info.video {
         out.video = Some(VideoInfo {
@@ -197,6 +193,7 @@ pub fn probe_track(index: usize, format: media::FormatId, track: &media::Track) 
             height: i64::from(v.height),
             frame_rate: probe_frame_rate(format, track),
             hdr: probe_hdr(format, track),
+            dolby_vision: v.dovi.map(probe_dolby_vision),
         });
     }
     if let Some(a) = &info.audio {
@@ -285,7 +282,9 @@ pub fn probe_frame_rate(format: media::FormatId, track: &media::Track) -> f64 {
     f64::from(info.timescale) / f64::from(info.min_frame_duration)
 }
 
-/// probeHDR maps the transfer characteristics. Dolby Vision wins; otherwise 16
+/// probeHDR is what a decoder has to show: `dolby_vision` for a picture only a
+/// Dolby Vision decoder shows right, otherwise the transfer characteristics,
+/// which for Dolby Vision with a compatible base layer are the base layer's: 16
 /// is PQ (hdr10), 18 is HLG, and everything else is SDR ("").
 pub fn probe_hdr(format: media::FormatId, track: &media::Track) -> String {
     let info = &track.media_info;
@@ -295,7 +294,7 @@ pub fn probe_hdr(format: media::FormatId, track: &media::Track) -> String {
     if info.media_type != media::MediaType::Video {
         return String::new();
     }
-    if v.dovi_profile != 0 || v.dovi_level != 0 {
+    if v.needs_dovi_decoder() {
         return "dolby_vision".into();
     }
     let chr = codec::track_transfer(format, info);
@@ -303,6 +302,17 @@ pub fn probe_hdr(format: media::FormatId, track: &media::Track) -> String {
         16 => "hdr10".into(),
         18 => "hlg".into(),
         _ => String::new(),
+    }
+}
+
+fn probe_dolby_vision(config: media::DoviConfig) -> DolbyVision {
+    DolbyVision {
+        profile: i64::from(config.profile),
+        level: i64::from(config.level),
+        compatibility_id: i64::from(config.compatibility_id),
+        rpu: config.rpu,
+        el: config.el,
+        bl: config.bl,
     }
 }
 

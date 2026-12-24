@@ -7,6 +7,7 @@ import { CollapseIcon } from '../icons/CollapseIcon'
 import { MoreIcon } from '../icons/MoreIcon'
 import { usePressSpring } from '../motion/press'
 import { reducedMotion, scrollBehavior } from '../motion/reducedMotion'
+import { RailTip } from './RailTip'
 import { slideTo, switchTab } from './slide'
 import { useTabLens } from './useTabLens'
 import { type ShellItem, type ShellProps, visibleRailLinks } from './railTypes'
@@ -263,7 +264,7 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
         {exit && (
           <>
             <li className="exit">
-              <a href={exit.href} aria-label={exit.label} onClick={(e) => {
+              <a href={exit.href} aria-label={exit.label} data-rail-tip={exit.label} onClick={(e) => {
                 if (exit.onSelect && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
                   e.preventDefault()
                   exit.onSelect()
@@ -273,7 +274,6 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
                 {hint('__exit')}
                 {goHints.__exit && <span className="side-rail-go-hint" aria-hidden="true"><Keycap>{goHints.__exit}</Keycap></span>}
                 <span className="lbl" style={{ '--len': exit.label.length } as CSSProperties}>{exit.label}</span>
-                <span className="tip" aria-hidden="true" data-material="tip">{exit.label}</span>
               </a>
             </li>
             <li className="gap" aria-hidden="true" />
@@ -287,6 +287,7 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
                 <NavLink
                   to={item.to}
                   data-to={item.to}
+                  data-rail-tip={item.label}
                   aria-label={item.badge ? `${item.label}, ${item.badgeLabel ?? item.badge}` : item.label}
                   onClick={(event) => {
                     // On the destination or anywhere inside it (a library under Browse), pressing it folds its list instead of leaving the page.
@@ -311,9 +312,6 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
                   {hint(item.to)}
                   {goHints[item.to] && <span className="side-rail-go-hint" aria-hidden="true"><Keycap>{goHints[item.to]}</Keycap></span>}
                   <span className="lbl" style={{ '--len': (phone ? (item.short ?? item.label) : item.label).length } as CSSProperties}>{phone ? (item.short ?? item.label) : item.label}</span>
-                  <span className="tip" aria-hidden="true" data-material="tip">
-                    {item.label}
-                  </span>
                 </NavLink>
                 {item.sub && <SubList item={{ ...item, folded: item.folded || collapsed.has(item.to) }} />}
               </li>
@@ -340,14 +338,14 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
         aria-label="Collapse sidebar"
         aria-expanded={open}
         aria-controls="main-nav"
+        data-rail-tip="Expand sidebar"
         onClick={onToggle}
       >
         <CollapseIcon />
-        {/* Wide: the words appear beside the icon on hover. Narrow: there is no room, so a tooltip says "Expand". */}
-        {open
-          ? <span className="hint" aria-hidden="true">Collapse</span>
-          : <span className="tip" aria-hidden="true" data-material="tip">Expand sidebar</span>}
+        {/* Wide: the words appear beside the icon on hover. Narrow: there is no room, so the tip says "Expand". */}
+        {open && <span className="hint" aria-hidden="true">Collapse</span>}
       </button>
+      {!open && !phone && <RailTip rail={nav} />}
     </nav>
   )
 }

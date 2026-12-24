@@ -1,4 +1,5 @@
 use super::{add, Profile, BACKEND_QSV, BACKEND_VAAPI, BACKEND_VIDEOTOOLBOX};
+use crate::transcode::spec;
 use std::collections::HashSet;
 
 pub const TONE_MAP_NONE: &str = "";
@@ -8,6 +9,8 @@ pub const TONE_MAP_OPENCL: &str = "tonemap_opencl";
 pub const TONE_MAP_VAAPI: &str = "tonemap_vaapi";
 pub const TONE_MAP_QSV: &str = "vpp_qsv";
 pub const TONE_MAP_VT: &str = "tonemap_videotoolbox";
+/// jellyfin-ffmpeg's software tone mapper.
+pub const TONE_MAP_X: &str = "tonemapx";
 pub const TONE_MAPS: &[&str] = &[
     TONE_MAP_VT,
     TONE_MAP_VAAPI,
@@ -15,6 +18,7 @@ pub const TONE_MAPS: &[&str] = &[
     TONE_MAP_PLACEBO,
     TONE_MAP_OPENCL,
     TONE_MAP_ZSCALE,
+    TONE_MAP_X,
 ];
 
 pub fn tone_map_filters(t: &str) -> &'static [&'static str] {
@@ -25,6 +29,7 @@ pub fn tone_map_filters(t: &str) -> &'static [&'static str] {
         TONE_MAP_VAAPI => &["tonemap_vaapi"],
         TONE_MAP_QSV => &["vpp_qsv"],
         TONE_MAP_VT => &["tonemap_videotoolbox"],
+        TONE_MAP_X => &["tonemapx"],
         _ => &[],
     }
 }
@@ -45,6 +50,12 @@ pub fn tone_map_hardware_output(t: &str) -> bool {
 pub fn tone_map_needs_full(t: &str) -> bool {
     t == TONE_MAP_VT
 }
+/// Whether the chain rebuilds a Dolby Vision picture from its RPU (both
+/// filters do by default). A picture without a compatible base layer comes out
+/// of any other chain in purple and green, or not at all.
+pub fn tone_map_applies_dovi(t: &str) -> bool {
+    [TONE_MAP_PLACEBO, TONE_MAP_X].contains(&t)
+}
 pub fn tone_map_init(t: &str) -> Vec<String> {
     let mut args = Vec::new();
     if t == TONE_MAP_OPENCL {
@@ -62,8 +73,54 @@ pub fn tone_map_chain(t: &str) -> &'static str {
         TONE_MAP_OPENCL => "format=p010le,hwupload,tonemap_opencl=tonemap=bt2390:format=nv12:p=bt709:t=bt709:m=bt709,hwdownload,format=nv12",
         TONE_MAP_VAAPI => "format=p010le,hwupload,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709",
         TONE_MAP_QSV => "format=p010le,hwupload=extra_hw_frames=64,vpp_qsv=tonemap=1:format=nv12",
+        TONE_MAP_X => "tonemapx=tonemap=bt2390:p=bt709:t=bt709:m=bt709:r=tv:format=yuv420p",
         TONE_MAP_VT => "tonemap_videotoolbox=format=nv12:p=bt709:t=bt709:m=bt709", _ => "",
     }
+}
+/// The arguments that prove a burn-in of an HDR source on a hardware encoder:
+/// the overlay and the software-frame chain `tm`, then the upload and the
+/// encoder, as [`build`](super::build) puts them in one graph. A chain that
+/// works alone can still fail here: `tonemap_opencl` takes the filter device
+/// that the encoder's upload needs.
+pub fn burn_probe_args(ffmpeg: &str, tm: &str, enc: &Profile, sample: &str) -> Vec<String> {
+    let mut enc = enc.clone();
+    enc.full = false;
+    let mut argv = Vec::new();
+    add(
+        &mut argv,
+        &[
+            ffmpeg,
+            "-hide_banner",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+        ],
+    );
+    argv.extend(enc.init_args());
+    argv.extend(tone_map_init(tm));
+    if sample.is_empty() {
+        add(&mut argv, &["-f", "lavfi", "-i", SAMPLE]);
+    } else {
+        add(&mut argv, &["-i", sample]);
+    }
+    // Decoded picture subtitles are RGB with alpha.
+    let subtitles = "color=c=black@0.0:size=1280x720:rate=1,format=bgra";
+    let graph = format!(
+        "[0:v][1:v]overlay=eof_action=pass[ov];[ov]{},{}[v]",
+        tone_map_chain(tm),
+        enc.pixel_filter()
+    );
+    add(&mut argv, &["-f", "lavfi", "-i", subtitles, "-t", "1"]);
+    add(&mut argv, &["-filter_complex", &graph, "-map", "[v]"]);
+    argv.extend(enc.encoder_args(
+        "veryfast",
+        spec::level(720),
+        spec::default_bitrate(720),
+        "4.000",
+    ));
+    add(&mut argv, &["-f", "null", "-"]);
+    argv
 }
 const SAMPLE: &str = "testsrc2=size=1280x720:rate=25,format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv";
 pub fn tone_map_probe_args(

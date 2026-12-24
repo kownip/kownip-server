@@ -111,6 +111,7 @@ pub fn transcode_capabilities_for(info: &ffargs::Info) -> TranscodeCapabilities 
         burn_in: vec!["pgs".into(), "vobsub".into()],
         max_height: 2160,
         hdr: false,
+        dolby_vision: false,
         hwaccel: String::new(),
         hw_backends: Vec::new(),
         ffmpeg: info.version.clone(),
@@ -176,7 +177,16 @@ pub fn burn_in_formats() -> Vec<&'static str> {
 /// per MediaInfo track. It answers for an engine with transcoding available; an
 /// Engine answers for its own build through `Engine::can_serve`.
 pub fn can_serve(info: &MediaInfo, target: &Target) -> Result<Verdict> {
-    can_serve_with(info, target, true, false, None)
+    can_serve_with(info, target, true, ToneMapping::default(), None)
+}
+
+/// What an engine converts to SDR.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ToneMapping {
+    /// HDR10 and HLG, and Dolby Vision with such a base layer.
+    pub hdr: bool,
+    /// Dolby Vision without a compatible base layer (profile 5).
+    pub dolby_vision: bool,
 }
 
 /// canServe is CanServe with the engine's transcode availability made explicit.
@@ -186,7 +196,7 @@ pub fn can_serve_with(
     info: &MediaInfo,
     target: &Target,
     transcode_on: bool,
-    hdr_ok: bool,
+    tone_map: ToneMapping,
     ff: Option<&ffargs::Info>,
 ) -> Result<Verdict> {
     if !capability::valid(&target.protocol, &target.packager) {
@@ -205,7 +215,7 @@ pub fn can_serve_with(
                 "vod: a target cannot set both Transcode and AudioTranscode",
             ));
         }
-        return can_serve_transcode(info, target, transcode_on, hdr_ok);
+        return can_serve_transcode(info, target, transcode_on, tone_map);
     }
     if target.audio_transcode.is_some() {
         return can_serve_audio_transcode(info, target, transcode_on, ff);
@@ -269,7 +279,7 @@ fn can_serve_transcode(
     info: &MediaInfo,
     target: &Target,
     transcode_on: bool,
-    hdr_ok: bool,
+    tone_map: ToneMapping,
 ) -> Result<Verdict> {
     check_transcode_target(target)?;
     let spec = target.transcode.as_ref().unwrap();
@@ -317,7 +327,7 @@ fn can_serve_transcode(
     for (i, track) in info.tracks.iter().enumerate() {
         let (served, burn_in, in_scope, reason, mode);
         if i as i64 == video_idx {
-            let (s, r) = transcode_video_verdict(track, hdr_ok);
+            let (s, r) = transcode_video_verdict(track, tone_map);
             (served, burn_in, in_scope, reason, mode) = (s, false, true, r, MODE_TRANSCODE);
         } else if i as i64 == audio_idx {
             (served, burn_in, in_scope, reason, mode) = (true, false, true, "", MODE_TRANSCODE);
@@ -517,12 +527,17 @@ pub fn check_transcode_target(target: &Target) -> Result<()> {
 }
 
 /// transcodeVideoVerdict decides the selected video of a transcode. HDR is
-/// refused unless a tone-mapping chain passed the probe (hdrOK).
-fn transcode_video_verdict(track: &Track, hdr_ok: bool) -> (bool, &'static str) {
+/// refused unless a tone-mapping chain for it passed the probe.
+fn transcode_video_verdict(track: &Track, tone_map: ToneMapping) -> (bool, &'static str) {
     if !transcode_video_inputs().contains(&track.codec_name.as_str()) {
         return (false, REASON_CODEC_UNSUPPORTED_FOR_TARGET);
     }
-    if track.video.as_ref().is_some_and(|v| !v.hdr.is_empty()) && !hdr_ok {
+    let converts = match track.video.as_ref().map_or("", |v| v.hdr.as_str()) {
+        "" => true,
+        "dolby_vision" => tone_map.dolby_vision,
+        _ => tone_map.hdr,
+    };
+    if !converts {
         return (false, REASON_HDR_UNSUPPORTED);
     }
     (true, "")

@@ -6,6 +6,7 @@
 
 mod blocking;
 mod cache;
+mod disk;
 mod gaps;
 #[cfg(test)]
 mod tests;
@@ -28,10 +29,11 @@ use tokio::time::{sleep_until, Instant, Sleep};
 pub use blocking::BlockingReader;
 pub use cache::{Cache, CacheStats};
 use cache::{Cursor, Place};
+pub use disk::{DiskState, DiskStats};
 pub use gaps::Gaps;
 
 use crate::layout::{Layout, Segment};
-use crate::nntp::{BodyOpts, Client, Error, Need, Progress, Stage, Step, Workload};
+use crate::nntp::{BodyOpts, Client, Error, Need, Progress, Received, Stage, Step, Workload};
 
 /// What ffmpeg reads at most to open a file (its default `probesize`).
 const PROBE_BYTES: u64 = 5_000_000;
@@ -456,6 +458,7 @@ pub struct SegmentReader {
     hedge: Option<JoinHandle<io::Result<(Bytes, bool)>>>,
     recheck: Option<Pin<Box<Sleep>>>,
     report: Option<Report>,
+    received: Option<Received>,
     gaps: Option<Arc<Gaps>>,
 }
 
@@ -495,6 +498,7 @@ impl SegmentReader {
             hedge: None,
             recheck: None,
             report: None,
+            received: None,
             gaps: None,
         }
     }
@@ -513,6 +517,14 @@ impl SegmentReader {
         self
     }
 
+    /// Tells `received` the size of every article providers deliver for this reader. One
+    /// that comes from the cache, or from a fetch another reader started, is not counted.
+    #[must_use]
+    pub fn with_received(mut self, received: Received) -> Self {
+        self.set_received(received);
+        self
+    }
+
     /// Shares the file's holes with its other readers: known holes are filled without
     /// asking providers, and reads fail once [`Gaps`] says the damage is too much.
     #[must_use]
@@ -526,9 +538,10 @@ impl SegmentReader {
         self.cache = Some(cache);
     }
 
-    /// Moves the read position after a read, telling the cache what the reader is expected
-    /// to read: from as far back as it has stepped back before, to the end of its window or
-    /// as far again as it has read in order, whichever is further.
+    /// Moves the read position, telling the cache what the reader is expected to read: from
+    /// as far back as it has stepped back before, to the end of its window or as far again
+    /// as it has read in order, whichever is further. It may read on from there, unless
+    /// its caller's range ends.
     fn set_pos(&mut self, pos: u64) {
         self.pos = pos;
         if let Some(cursor) = &self.cursor {
@@ -537,15 +550,18 @@ impl SegmentReader {
                 next => self.layout.start(next.min(self.layout.segments().len())),
             };
             let read = pos.saturating_sub(self.run);
-            cursor.moved(
-                pos.saturating_sub(self.back),
-                window.max(pos.saturating_add(read)),
-            );
+            let until = window.max(pos.saturating_add(read));
+            let may = if self.bounded { until } else { u64::MAX };
+            cursor.moved(pos.saturating_sub(self.back), until, may);
         }
     }
 
     pub(crate) fn set_report(&mut self, report: Report) {
         self.report = Some(report);
+    }
+
+    pub(crate) fn set_received(&mut self, received: Received) {
+        self.received = Some(received);
     }
 
     pub(crate) fn set_gaps(&mut self, gaps: Arc<Gaps>) {
@@ -581,11 +597,12 @@ impl SegmentReader {
     /// for a reader whose player seems to have left. What it has, or a provider is sending,
     /// stays, so one that does read on has lost nothing: its next read asks again.
     ///
-    /// Its run starts again here: the cache keeps nothing for it, and the window grows from
-    /// its opening size as it reads on. A reader that stands still, also after the last
-    /// read its player had asked for, would hold in the cache what it was expected to read
-    /// for as long as it is open, and the readers at the new place would fetch twice what
-    /// had no room.
+    /// Its run starts again here: the cache no longer expects it to read on, and the window
+    /// grows from its opening size as it reads on. A reader that stands still, also after
+    /// the last read its player had asked for, would hold in the cache what it was expected
+    /// to read for as long as it is open, and the readers at the new place would fetch twice
+    /// what had no room. What it was expected to read goes after what no reader needs: the
+    /// seek may be another viewer's start, and then this one reads on.
     ///
     /// A reader that has read no more than it takes to open a file ([`PROBE_BYTES`]) keeps
     /// all: others soon read on from there, and its window is still short.
@@ -603,7 +620,7 @@ impl SegmentReader {
         }
         (self.run, self.consumed) = (self.pos, 0);
         if let Some(cursor) = &self.cursor {
-            cursor.moved(self.pos, self.pos);
+            cursor.stopped(self.pos);
         }
     }
 
@@ -641,6 +658,7 @@ impl SegmentReader {
             opening: !self.bounded && self.cursor.as_ref().is_some_and(Cursor::opening),
             workload: self.opts.priority,
             strict: self.opts.strict,
+            received: self.received.clone(),
         }
     }
 
@@ -1070,6 +1088,8 @@ impl SegmentReader {
                 let last = self.last_wanted(buf.remaining());
                 self.align(index);
                 self.schedule(index, last);
+                // Before the fetches land: the cache makes room for them.
+                self.set_pos(self.pos);
                 let Poll::Ready(result) = self.poll_head(cx) else {
                     if self.read_partial(cx, index, buf) {
                         return Poll::Ready(Ok(()));
@@ -1244,6 +1264,7 @@ struct Spec {
     opening: bool,
     workload: Workload,
     strict: bool,
+    received: Option<Received>,
 }
 
 /// Names the file `layout` posts, the same for every reader of it (also over a post
@@ -1319,7 +1340,11 @@ async fn fetch(
     let size = usize::try_from(segment.size)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "segment too large"))?;
     let begin = segment.begin;
-    let opts = BodyOpts { begin, ..opts };
+    let opts = BodyOpts {
+        begin,
+        received: spec.received.clone(),
+        ..opts
+    };
     let repaired = spec
         .client
         .repaired(&segment.message_id, begin)

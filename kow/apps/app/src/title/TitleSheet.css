@@ -5,25 +5,29 @@
 /* While an episode's drawer rises over it, the title's is not seen: it is in place when the episode's covers it. */
 .drawer.td-sheet-page--under { visibility: hidden; }
 .td-sheet-page .drawer-body { padding: 0; overscroll-behavior: contain; }
-@media (max-width: 760px) {
-  .hm.td.td--sheet { min-height: 0; padding-top: 0; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
-  .hm.td.td--sheet::before { display: none; }
-  .td--sheet .td-ph { margin-top: 0; }
-  /* A link to an episode scrolls to the season chips: they stop below the sheet's close button. */
-  .td--sheet .td-lhead { scroll-margin-top: 72px; }
-  .td--sheet .td-ph-top { border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
-}
+/* A title stays in its sheet when the phone turns, so these rules hold at every width. */
+.hm.td.td--sheet { min-height: 0; padding-top: 0; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+.hm.td.td--sheet::before { display: none; }
+.td--sheet .td-ph { margin-top: 0; }
+/* A link to an episode scrolls to the season chips: they stop below the sheet's close button. */
+.td--sheet .td-lhead { scroll-margin-top: 72px; }
+.td--sheet .td-ph-top { border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
 /* The colour wash (as Plex): a layer fixed to the sheet (the sheet's transform makes it the containing block) behind the
    content. It is the backdrop drawn at an eighth of the size, blurred and scaled up (a cheap heavy blur), then dimmed to
    about the ground's lightness. Its filter never changes. The sharp picture above fades into it over its lower part
    (a mask on the picture's frame, which does not move, while the picture inside it lags the scroll), so no edge shows,
    also where the sharp picture scrolls away. */
-@media (max-width: 760px) {
-  .td-wash { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-  .td-wash-img { position: absolute; top: 0; left: 0; width: 12.5%; height: 12.5%; background-size: cover !important; background-position: center !important; transform: scale(8); transform-origin: 0 0; filter: blur(3px) saturate(1.2); }
-  .td-wash::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--ground) 72%, transparent); }
-  .td--sheet .td-ph-top, .td--sheet .td-ph-body, .td--sheet ~ *, .td--sheet main > :not(.td-ph) { position: relative; z-index: 1; }
-  .td--sheet .td-ph { z-index: auto; }
-  .td--sheet .td-ph-art { -webkit-mask-image: linear-gradient(180deg, #000 40%, transparent 100%); mask-image: linear-gradient(180deg, #000 40%, transparent 100%); }
-  .td--sheet .td-ph-shade { background: linear-gradient(180deg, color-mix(in srgb, var(--ground) 45%, transparent) 0%, transparent 22%); }
+.td-wash { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.td-wash-img { position: absolute; top: 0; left: 0; width: 12.5%; height: 12.5%; background-size: cover !important; background-position: center !important; transform: scale(8); transform-origin: 0 0; filter: blur(3px) saturate(1.2); }
+.td-wash::after { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--ground) 72%, transparent); }
+.td--sheet .td-ph-top, .td--sheet .td-ph-body, .td--sheet ~ *, .td--sheet main > :not(.td-ph) { position: relative; z-index: 1; }
+.td--sheet .td-ph { z-index: auto; }
+.td--sheet .td-ph-art { -webkit-mask-image: linear-gradient(180deg, #000 40%, transparent 100%); mask-image: linear-gradient(180deg, #000 40%, transparent 100%); }
+.td--sheet .td-ph-shade { background: linear-gradient(180deg, color-mix(in srgb, var(--ground) 45%, transparent) 0%, transparent 22%); }
+/* Wider than a phone held upright (it was turned, or a window grew): the page's side padding stays the phone's, the picture
+   still spans the sheet, and the text, the actions and the episodes keep to one column in the middle. */
+.hm.td.td--sheet { --page-x: var(--gap); }
+@media (min-width: 761px) {
+  .td--sheet main > :is(.td-list, .td-sec) { width: 100%; max-width: 760px; margin-inline: auto; }
+  .td--sheet .td-ph-body { box-sizing: border-box; width: 100%; max-width: calc(760px + 2 * var(--gap)); margin-inline: auto; }
 }

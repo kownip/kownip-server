@@ -33,6 +33,12 @@ fn audio_entry_size(info: &media::MediaInfo) -> u64 {
     }
     size
 }
+/// The Dolby Vision configuration a `dvh1` entry must have. A stream with a
+/// compatible base layer is sent as that layer (`hvc1`), without one.
+fn dovi_box(info: &media::MediaInfo) -> Option<media::DoviConfig> {
+    let dovi = info.video.as_ref()?.dovi?;
+    (info.format.to_le_bytes() == *b"dvh1").then_some(dovi)
+}
 // port of mp4_init_segment_get_stsd_atom_size (vod/mp4/mp4_init_segment.c:654)
 pub(super) fn synth_stsd_size(info: &media::MediaInfo) -> Result<u64, Error> {
     // `write_esds` writes a descriptor length of one byte, which has 7 bits.
@@ -43,7 +49,14 @@ pub(super) fn synth_stsd_size(info: &media::MediaInfo) -> Result<u64, Error> {
         )));
     }
     let size = match info.media_type {
-        media::MediaType::Video => 16 + 8 + 8 + 70 + 8 + info.extra_data.len() as u64,
+        media::MediaType::Video => {
+            16 + 8
+                + 8
+                + 70
+                + 8
+                + info.extra_data.len() as u64
+                + dovi_box(info).map_or(0, |_| 8 + media::DOVI_RECORD_SIZE as u64)
+        }
         media::MediaType::Audio => 16 + audio_entry_size(info),
         _ => {
             return Err(Error::new(format!(
@@ -114,6 +127,11 @@ fn write_video_entry(w: &mut BoxWriter, info: &media::MediaInfo) {
         w.u32((8 + info.extra_data.len()) as u32);
         w.bytes(name);
         w.bytes(&info.extra_data);
+    }
+    if let Some(dovi) = dovi_box(info) {
+        w.u32(8 + media::DOVI_RECORD_SIZE as u32);
+        w.bytes(dovi.box_type());
+        w.bytes(&dovi.record());
     }
     let len = w.buf.len() - at;
     put_header(&mut w.buf, at, len as u32, &format);
@@ -232,6 +250,41 @@ mod tests {
         assert_eq!(&stsd[20..24], b"mp4a");
         assert_eq!(u16::from_be_bytes([stsd[40], stsd[41]]), 2, "channelcount");
         assert_eq!(sample_size(&stsd), 16);
+    }
+
+    /// Safari decodes Dolby Vision without a compatible base layer only from a
+    /// `dvh1` entry with the configuration box; every other entry is as before.
+    #[test]
+    fn only_a_dvh1_entry_has_the_dolby_vision_box() {
+        let dovi = media::DoviConfig {
+            version_major: 1,
+            profile: 5,
+            level: 6,
+            rpu: true,
+            bl: true,
+            ..Default::default()
+        };
+        let stsd = |format: &[u8; 4]| {
+            synth_stsd(&media::MediaInfo {
+                media_type: media::MediaType::Video,
+                codec_id: media::CodecId::HEVC,
+                format: u32::from_le_bytes(*format),
+                extra_data: vec![9; 23],
+                video: Some(Box::new(media::VideoInfo {
+                    dovi: Some(dovi),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            })
+            .unwrap()
+        };
+        let plain = stsd(b"hvc1");
+        let dolby = stsd(b"dvh1");
+        assert_eq!(&dolby[20..24], b"dvh1");
+        assert_eq!(dolby.len(), plain.len() + 32);
+        let tail = &dolby[plain.len()..];
+        assert_eq!(&tail[..8], b"\0\0\0\x20dvcC");
+        assert_eq!(media::DoviConfig::parse(&tail[8..]), Some(dovi));
     }
 
     #[test]

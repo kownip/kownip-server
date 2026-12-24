@@ -289,3 +289,254 @@ fn a_cut_off_file_fails_the_probe() {
     assert!(error.to_string().contains("cut off"), "{error}");
     assert_eq!(status_code(&error), 404);
 }
+
+/// A file of one video and one audio track of its own length, and what makes
+/// the file longer than both.
+struct Film {
+    name: &'static str,
+    video_s: &'static str,
+    audio_s: &'static str,
+    /// A subtitle cue from here, for 2 s.
+    subtitle_s: Option<u32>,
+    /// A second audio track of this length.
+    second_audio_s: Option<&'static str>,
+    /// Frames from one key frame to the next, 24 a second.
+    gop: &'static str,
+}
+
+fn make_film(bin: &str, dir: &std::path::Path, film: &Film) {
+    let sine = |s: &str| format!("sine=duration={s}");
+    let mut args: Vec<String> = Vec::new();
+    let mut input = |lavfi: bool, value: &str| {
+        if lavfi {
+            args.extend(["-f", "lavfi"].map(String::from));
+        }
+        args.extend(["-i".to_string(), value.to_string()]);
+    };
+    input(
+        true,
+        &format!("testsrc2=size=160x90:rate=24:duration={}", film.video_s),
+    );
+    input(true, &sine(film.audio_s));
+    if let Some(s) = film.second_audio_s {
+        input(true, &sine(s));
+    }
+    if let Some(at) = film.subtitle_s {
+        let srt = format!("{}.srt", film.name);
+        let body = format!(
+            "1\n00:00:01,000 --> 00:00:02,000\none\n\n2\n00:00:{at:02},000 --> 00:00:{:02},000\ntwo\n\n",
+            at + 2
+        );
+        std::fs::write(dir.join(&srt), body).unwrap();
+        input(false, &srt);
+    }
+    let inputs =
+        2 + usize::from(film.second_audio_s.is_some()) + usize::from(film.subtitle_s.is_some());
+    for i in 0..inputs {
+        args.extend(["-map".to_string(), i.to_string()]);
+    }
+    args.extend(
+        [
+            "-c:v", "libx264", "-preset", "veryfast", "-bf", "2", "-g", film.gop, "-pix_fmt",
+            "yuv420p", "-c:a", "aac", "-c:s", "srt",
+        ]
+        .map(String::from),
+    );
+    make(bin, dir, film.name, &args);
+}
+
+fn get(engine: &Arc<Engine>, path: &str) -> (u16, Vec<u8>) {
+    let r = engine.handle_request(&Request {
+        method: "GET".into(),
+        path: path.into(),
+        ..Default::default()
+    });
+    (r.status, r.body.to_vec())
+}
+
+/// The frames of an fMP4 fragment, of all its tracks: the sum of its `trun`
+/// sample counts.
+fn frames_in(fragment: &[u8]) -> u32 {
+    (4..fragment.len().saturating_sub(12))
+        .filter(|&at| &fragment[at..at + 4] == b"trun")
+        .map(|at| u32::from_be_bytes(fragment[at + 8..at + 12].try_into().unwrap()))
+        .sum()
+}
+
+/// Whether a fragment has frames of its first track.
+fn has_first_track(fragment: &[u8]) -> bool {
+    fragment
+        .windows(12)
+        .any(|w| &w[..4] == b"tfhd" && w[8..12] == 1u32.to_be_bytes())
+}
+
+/// The segments of an HLS playlist: name and length in ms.
+fn hls_segments(playlist: &str) -> Vec<(String, u64)> {
+    let mut out = Vec::new();
+    let mut ms = 0;
+    for line in playlist.lines() {
+        if let Some(s) = line.strip_prefix("#EXTINF:") {
+            ms = (s.trim_end_matches(',').parse::<f64>().unwrap() * 1000.0).round() as u64;
+        } else if !line.is_empty() && !line.starts_with('#') {
+            out.push((line.to_string(), ms));
+        }
+    }
+    out
+}
+
+/// The segments of each representation of a DASH manifest: name and length in
+/// ms.
+fn dash_segments(mpd: &str) -> Vec<(String, u64)> {
+    let attr = |line: &str, name: &str| -> Option<String> {
+        let at = line.find(&format!("{name}=\""))? + name.len() + 2;
+        Some(line[at..].split('"').next().unwrap().to_string())
+    };
+    let mut out = Vec::new();
+    let mut lengths: Vec<u64> = Vec::new();
+    let mut representation = false;
+    for line in mpd.lines().map(str::trim) {
+        if line.starts_with("<AdaptationSet") {
+            lengths.clear();
+        } else if line.starts_with("<S ") {
+            let d: u64 = attr(line, "d").unwrap().parse().unwrap();
+            let r: usize = attr(line, "r").map_or(0, |r| r.parse().unwrap());
+            lengths.extend(std::iter::repeat_n(d, r + 1));
+        } else if line.starts_with("<Representation") {
+            representation = true;
+        } else if representation && line.starts_with("id=") {
+            let id = attr(line, "id").unwrap();
+            for (i, ms) in lengths.iter().enumerate() {
+                out.push((format!("fragment-{}-{id}.m4s", i + 1), *ms));
+            }
+            representation = false;
+        }
+    }
+    out
+}
+
+/// A stream ends with its own last frame. The Info duration of a Matroska
+/// file is its longest track's: here a subtitle past the end of the film, or
+/// an audio track that is not served. A Cues load listed segments up to there,
+/// and the last held no frame: a player waited for it at the end of the film
+/// and never ended. With the stored probe it lists the segments the
+/// whole-file parse does, each with frames, and nothing after them answers.
+/// Audio that ends before or after the video keeps every frame, and every
+/// fragment with video has a picture.
+#[test]
+fn a_cues_load_ends_with_the_last_frame_of_the_served_tracks() {
+    let Some(bin) = find_bin("ffmpeg") else {
+        return;
+    };
+    let film = |name, video_s, audio_s, subtitle_s, second_audio_s| Film {
+        name,
+        video_s,
+        audio_s,
+        subtitle_s,
+        second_audio_s,
+        gop: "24",
+    };
+    // A key frame every 3 s: the segments end on them, not each 4 s.
+    let sparse = |name, video_s, audio_s| Film {
+        gop: "72",
+        ..film(name, video_s, audio_s, None, None)
+    };
+    let films = [
+        film("subtitle.mkv", "10", "9.9", Some(11), None),
+        film("second_audio.mkv", "10", "10.02", None, Some("14")),
+        film("short_audio.mkv", "10", "7.5", Some(11), None),
+        film("long_audio.mkv", "7.5", "10", Some(13), None),
+        film("boundary.mkv", "8", "7.99", Some(9), None),
+        film("plain.mkv", "10", "10", None, None),
+        // The end of an audio frame past the video, and a last key frame (at
+        // 9 s) past the start of the last audio frame: no segment of their own.
+        sparse("audio_past_1.mkv", "8.5", "8.42"),
+        sparse("audio_past_2.mkv", "8.5", "8.44"),
+        sparse("audio_past_3.mkv", "8.5", "8.46"),
+        sparse("last_key_1.mkv", "9.1", "8.92"),
+        sparse("last_key_2.mkv", "9.1", "8.94"),
+        sparse("last_key_3.mkv", "9.1", "8.96"),
+        sparse("last_key_4.mkv", "9.1", "8.98"),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    for film in &films {
+        make_film(&bin, dir.path(), film);
+    }
+    let source: Arc<dyn Source> = Arc::new(DirSource::new(dir.path().to_str().unwrap()));
+    let prober = engine(source.clone(), true);
+    let probes = Arc::new(super::transcode_grid_tests::JsonProbes::default());
+    for film in &films {
+        let info = probe(&prober, film.name).unwrap();
+        probes
+            .0
+            .lock()
+            .unwrap()
+            .insert(film.name.to_string(), serde_json::to_string(&info).unwrap());
+    }
+    let mut cues = engine(source.clone(), true);
+    cues.set_stored_probe(Arc::new(crate::api::StoredProbes(probes)));
+    let cues = Arc::new(cues);
+    let unprobed = Arc::new(engine(source.clone(), true));
+    let whole = Arc::new(engine(source, false));
+
+    let lists = [
+        ("hls", "index-v1-a1.m3u8"),
+        ("hlsfmp4", "index-v1-a1.m3u8"),
+        ("hlsfmp4", "index-v1.m3u8"),
+        ("hlsfmp4", "index-a1.m3u8"),
+        ("dash", "manifest-v1-a1.mpd"),
+    ];
+    let mut over = 0;
+    for film in &films {
+        for (proto, list) in lists {
+            let of = format!("{} {proto} {list}", film.name);
+            let base = format!("/{proto}/{}/", film.name);
+            let segments = |engine: &Arc<Engine>| {
+                let (status, body) = get(engine, &format!("{base}{list}"));
+                let text = String::from_utf8(body).unwrap();
+                assert_eq!(status, 200, "{of}: {text}");
+                if proto == "dash" {
+                    dash_segments(&text)
+                } else {
+                    hls_segments(&text)
+                }
+            };
+            let (got, want) = (segments(&cues), segments(&whole));
+            assert!(!want.is_empty(), "{of}");
+            let names = |s: &[(String, u64)]| s.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
+            assert_eq!(names(&got), names(&want), "{of}");
+            // A Cues load knows a last frame without a DefaultDuration by the
+            // mean of the first ones.
+            for ((name, a), (_, b)) in got.iter().zip(&want) {
+                assert!(a.abs_diff(*b) <= 2, "{of} {name}: {a} ms, {b} ms");
+            }
+            // The video alone ends with its own last picture.
+            if list == "index-v1.m3u8" {
+                let ms: u64 = got.iter().map(|(_, ms)| ms).sum();
+                let video = (film.video_s.parse::<f64>().unwrap() * 1000.0) as u64;
+                assert!(ms.abs_diff(video) <= 100, "{of}: {ms} ms");
+            }
+            over += usize::from(segments(&unprobed).len() > want.len());
+            for (name, _) in &got {
+                let (status, body) = get(&cues, &format!("{base}{name}"));
+                assert_eq!(status, 200, "{of} {name}");
+                assert!(
+                    body == get(&whole, &format!("{base}{name}")).1,
+                    "{of} {name} differs from the whole-file parse's"
+                );
+                if name.ends_with(".ts") {
+                    assert!(body.len() > 188 * 3, "{of} {name}: {} bytes", body.len());
+                } else {
+                    assert!(frames_in(&body) > 0, "{of} {name} has no frames");
+                    // One without a picture does not grow a player's buffer
+                    // for both tracks, and the stream never ends.
+                    assert!(has_first_track(&body), "{of} {name} has no picture");
+                }
+            }
+        }
+    }
+    // The films reproduce what the stored probe removes.
+    assert!(
+        over >= 10,
+        "only {over} lists were too long without a probe"
+    );
+}

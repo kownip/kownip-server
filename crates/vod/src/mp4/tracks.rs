@@ -269,6 +269,21 @@ impl Demuxer {
     }
 }
 
+/// The sample entry an HEVC track is served with. Its name decides which decoder
+/// a player picks: `dvh1` for a picture only a Dolby Vision decoder shows
+/// right, an ordinary one for every other, whatever the source wrote.
+fn hevc_entry(info: &media::MediaInfo) -> u32 {
+    let needs_dovi = info.video.as_ref().is_some_and(|v| v.needs_dovi_decoder());
+    match &info.format.to_le_bytes() {
+        _ if needs_dovi => u32::from_le_bytes(*b"dvh1"),
+        b"dvh1" if info.video.as_ref().is_some_and(|v| v.dovi.is_some()) => {
+            u32::from_le_bytes(*b"hvc1")
+        }
+        b"dvhe" => u32::from_le_bytes(*b"hev1"),
+        _ => info.format,
+    }
+}
+
 fn process_trak(
     p: &media::ParseParams,
     moov: &[u8],
@@ -289,7 +304,7 @@ fn process_trak(
     mp.info.codec_id = match mp.info.media_type {
         media::MediaType::Video => match &format {
             b"avc1" | b"h264" | b"H264" | b"dva1" => media::CodecId::AVC,
-            b"hev1" | b"hvc1" | b"dvh1" => media::CodecId::HEVC,
+            b"hev1" | b"hvc1" | b"dvh1" | b"dvhe" => media::CodecId::HEVC,
             b"vp09" => media::CodecId::VP9,
             b"av01" => media::CodecId::AV1,
             _ => media::CodecId::Invalid,
@@ -346,6 +361,9 @@ fn process_trak(
         }
         _ => media::CodecId::Invalid,
     };
+    if mp.info.codec_id == media::CodecId::HEVC {
+        mp.info.format = hevc_entry(&mp.info);
+    }
     if mp.info.codec_id == media::CodecId::Invalid {
         return Ok(());
     }

@@ -53,9 +53,6 @@ pub struct Track {
     pub forced: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub subtitle_format: String,
-    /// Raw route beside the manifest, e.g. "sub-t1.sup"; empty when none.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub raw_subtitle: String,
     pub duration_ms: u64,
     /// Where the track's last frame starts, exactly: a video or audio track's
     /// end as the encoder sees it, which a transcode counts its segments from
@@ -101,8 +98,30 @@ pub struct VideoInfo {
     pub width: i64,
     pub height: i64,
     pub frame_rate: f64,
-    /// "" (SDR) | "hdr10" | "hlg" | "dolby_vision".
+    /// What a decoder has to show: "" (SDR) | "hdr10" | "hlg" |
+    /// "dolby_vision". Dolby Vision with a compatible base layer is that
+    /// layer's format here; "dolby_vision" is a picture that is right on a
+    /// Dolby Vision decoder only (profile 5).
     pub hdr: String,
+    /// The Dolby Vision configuration, of any profile. Absent for a video
+    /// without one, and in a probe stored before Matroska's was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dolby_vision: Option<DolbyVision>,
+}
+
+/// The Dolby Vision configuration of a video track.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DolbyVision {
+    pub profile: i64,
+    pub level: i64,
+    /// What the base layer is to other decoders: 0 none, 1 HDR10, 2 SDR,
+    /// 4 HLG, 6 HDR10 (Ultra HD Blu-ray).
+    pub compatibility_id: i64,
+    /// The stream carries the metadata, an enhancement layer, a base layer.
+    pub rpu: bool,
+    pub el: bool,
+    pub bl: bool,
 }
 
 /// AudioInfo is the audio-specific half of a Track.
@@ -369,7 +388,10 @@ pub struct TranscodeCapabilities {
     pub audio_inputs: Vec<String>,
     pub burn_in: Vec<String>,
     pub max_height: i64,
+    /// HDR10 and HLG are converted to SDR.
     pub hdr: bool,
+    /// So is Dolby Vision without a compatible base layer (profile 5).
+    pub dolby_vision: bool,
     /// The backend new streams use; "" = software.
     pub hwaccel: String,
     /// The hardware probe report; empty until the background probe finished.
@@ -394,6 +416,10 @@ pub struct CapabilityEntry {
 pub struct HWBackendStatus {
     #[serde(rename = "Name")]
     pub name: String,
+    /// The device that was tried, such as a render node; empty for a
+    /// backend's default device.
+    #[serde(rename = "Device")]
+    pub device: String,
     #[serde(rename = "Usable")]
     pub usable: bool,
     /// Failure class when not usable, see `hw::REASON_*`.
@@ -493,7 +519,9 @@ pub struct TranscodeEvent {
 pub struct RequestEvent {
     pub id: Id,
     /// "master", "index", "iframes", "manifest", "init", "segment",
-    /// "fragment", "subtitle", "subtitle_ass", "subtitle_pgs", "attachment".
+    /// "fragment", "subtitle", "subtitle_ass", "subtitle_ass_segment",
+    /// "subtitle_ass_head", "subtitle_pgs", "subtitle_pgs_segment",
+    /// "attachment".
     pub kind: String,
     pub segment: i64,
     pub status: u16,

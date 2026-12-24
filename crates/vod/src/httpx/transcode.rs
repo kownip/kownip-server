@@ -148,10 +148,11 @@ impl Engine {
             ));
         }
         let hdr = transcode_hdr(asset, &video);
+        let dovi = transcode_dovi(&video);
         let hdr_ok = self
             .transcode
             .as_ref()
-            .is_some_and(|runtime| runtime.manager.hdr_ok());
+            .is_some_and(|runtime| runtime.manager.hdr_ok(dovi));
         if hdr_refused(hdr, hdr_ok) {
             return Err(super::not_found(
                 "the video stream is HDR and no tone-mapping chain passed the probe",
@@ -192,6 +193,7 @@ impl Engine {
             source_cut: asset.tracks.iter().any(|t| t.edit_cut),
             fmp4: container == crate::hls::ContainerFormat::Fmp4,
             hdr,
+            dovi,
             ..Default::default()
         };
         Ok(TranscodePlan {
@@ -568,17 +570,18 @@ impl Engine {
     /// Produces segment N-1 and returns its bytes. The third element is the
     /// media window the segment covers; the init segment has none.
     ///
-    /// `ctx` is the request's context: the wait resolves with its error when a
+    /// The wait resolves with the error of the request's context when a
     /// client goes away, while the run it started keeps going for the reaper.
     /// The opener deliberately detaches: the run's lease outlives the request
     /// that started it.
     pub fn transcode_segment_body(
         self: &Arc<Self>,
-        ctx: &crate::context::Context,
+        request: &super::Request,
         route: &Route,
         asset: &super::Asset,
         init: bool,
     ) -> Result<(Vec<u8>, &'static str, (u64, u64))> {
+        let ctx = request.context();
         let rt = match &self.transcode {
             Some(rt) => rt,
             None => return Err(super::not_found("transcoding is not enabled")),
@@ -619,7 +622,13 @@ impl Engine {
         }
         let mut seg = rt
             .manager
-            .segment(ctx, plan.key.clone(), opener, route_file as i64)
+            .segment(
+                ctx,
+                &request.viewer,
+                plan.key.clone(),
+                opener,
+                route_file as i64,
+            )
             .map_err(|e| transcode_http_error(&e))?;
         let mut body = Vec::with_capacity(seg.size().max(0) as usize);
         use std::io::Read;
@@ -806,11 +815,20 @@ fn transcode_hdr(asset: &super::Asset, t: &media::Track) -> bool {
     let Some(v) = &t.media_info.video else {
         return false;
     };
-    if v.dovi_profile != 0 || v.dovi_level != 0 {
+    if v.needs_dovi_decoder() {
         return true;
     }
     let chr = crate::codec::track_transfer(asset.format, &t.media_info);
     chr == 16 || chr == 18
+}
+
+/// Whether the source's picture is right only with its Dolby Vision RPU
+/// applied.
+fn transcode_dovi(t: &media::Track) -> bool {
+    t.media_info
+        .video
+        .as_ref()
+        .is_some_and(|v| v.needs_dovi_decoder())
 }
 
 pub(super) fn asset_version(asset: &super::Asset) -> String {

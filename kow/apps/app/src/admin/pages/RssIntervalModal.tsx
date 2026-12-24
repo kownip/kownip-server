@@ -2,7 +2,7 @@
    Sync Interval of the Downloads settings), not a schedule text, so it has a dialog of its own. */
 import { useId, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Drawer, TextInput } from '@kow/shared'
+import { Drawer, TextInput, DrawerCancel } from '@kow/shared'
 import { schedulesKey } from '../api/queries/jobs'
 import { usePatchSettings, useSettings, type ServerSetting } from '../api/queries/settings'
 import { refusedField } from './otherAppsModel'
@@ -33,11 +33,12 @@ function IntervalForm({ setting, label, onClose }: { setting: ServerSetting; lab
       title="Change schedule"
       description={label}
       onClose={onClose}
+      unsaved={text.trim() !== stored && !patch.isPending}
       variant="modal"
       className="schedule-edit-modal"
       footer={(
         <>
-          <button className="btn" type="button" onClick={onClose}>Cancel</button>
+          <DrawerCancel />
           <button className="btn primary" type="submit" form={formId} disabled={text.trim() === stored || patch.isPending}>{patch.isPending ? 'Saving…' : 'Save'}</button>
         </>
       )}

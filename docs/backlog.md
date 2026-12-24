@@ -36,7 +36,7 @@ Not built yet, parked here (the first two were deferred by the user on 2026-11-0
   what libass cannot match). Burn-in covers only PGS and VobSub today (`burn_subtitle`, `burn_in` in the transcode
   capabilities). Needs: vod to burn text tracks through libass with the curated fonts available to FFmpeg
   (`fontsdir`); a startup check that FFmpeg has libass; the capability report below; and a decision on whether
-  burn-in counts toward `KOWNIP_TRANSCODE_MAX_STREAMS`.
+  burn-in counts toward `KOWNIP_TRANSCODE_MAX_CONVERSIONS`.
 - **Capability report (request 19 item 4).** A way for a client to say which style fields it can draw, so moss
   can decide when "when needed" burns in. Decide whether the per-request `burn_subtitle` stays as the override.
 - **Per-device override (request 19 item 2).** A style for one device on top of the account default. Needs a

@@ -41,7 +41,7 @@ export function leaveHandover(room: Room, own: Own): { imHost: boolean; heir: Me
 }
 
 /** What kind of mark a member carries, most important first. `sync` is no mark. */
-export type MarkKind = 'offline' | 'cant_play' | 'idle' | 'joining' | 'catch_up' | 'waited' | 'behind' | 'sync'
+export type MarkKind = 'reconnecting' | 'offline' | 'cant_play' | 'idle' | 'joining' | 'catch_up' | 'waited' | 'behind' | 'sync'
 
 /** `idle`: connected, but the device does not show the room's player (`watching: false`). The gate and stall marks
     apply only to a watching member. */
@@ -57,6 +57,11 @@ export function markOf(m: Member, room: Room): MarkKind {
   return 'sync'
 }
 
+/** The mark of a member as this page may say it. Without a connection the page does not know its own place in the room:
+    moss sees this device as gone, and the last mark that came is old. */
+export const shownMark = (m: Member, watchParty: Pick<WatchParty, 'room' | 'userId' | 'connected'>): MarkKind =>
+  !watchParty.connected && sameId(m.user_id, watchParty.userId) ? 'reconnecting' : markOf(m, watchParty.room!)
+
 /** The marks that ask for attention: the pill rings these avatars amber. */
 export const needsAttention = (kind: MarkKind): boolean => kind === 'cant_play' || kind === 'waited'
 
@@ -64,6 +69,7 @@ export const needsAttention = (kind: MarkKind): boolean => kind === 'cant_play' 
 export const noTitle = (room: Room): boolean => room.item_id === null
 
 export const MARK_LABEL: Record<MarkKind, string> = {
+  reconnecting: 'Reconnecting…',
   offline: 'Offline',
   cant_play: "Can't play",
   idle: 'Idle',

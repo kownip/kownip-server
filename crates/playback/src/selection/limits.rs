@@ -7,9 +7,13 @@
 //! The facts come from the probe: profile, level and bit depth from the track's
 //! RFC 6381 string (`avc1.640028`, `hvc1.2.4.L153.90`, `av01.0.08M.10`,
 //! `vp09.02.10.10`), HDR from [`moss_vodengine::VideoInfo::hdr`]. A fact the
-//! probe does not give is taken to fit, as a missing picture size is. vod
-//! reports Dolby Vision without its profile, so a limit can only admit or
-//! refuse Dolby Vision as a whole.
+//! probe does not give is taken to fit, as a missing picture size is.
+//!
+//! Dolby Vision with a compatible base layer (profiles 7 and 8) is that layer's
+//! format to the probe and here: every HDR10, HLG or SDR decoder shows it.
+//! `dolby_vision` is a picture without one (profile 5), which any other decoder
+//! shows in purple and green. So it is the one format a client has to claim: a
+//! profile that says nothing about it does not get it.
 
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +22,9 @@ use moss_vodengine::{Track, TRACK_AUDIO, TRACK_VIDEO};
 use super::{codec_family, Error, MAX_LIST_LEN};
 
 /// The HDR formats a limit may list, in the probe's names.
-pub const HDR_FORMATS: [&str; 3] = ["hdr10", "hlg", "dolby_vision"];
+pub const HDR_FORMATS: [&str; 3] = ["hdr10", "hlg", DOLBY_VISION];
+/// Dolby Vision without a compatible base layer.
+pub const DOLBY_VISION: &str = "dolby_vision";
 
 /// The limits of one video decoder. A zero or empty field states no limit.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,7 +43,7 @@ pub struct VideoLimit {
     /// The deepest bit depth (8, 10, 12). Zero: any.
     pub max_bit_depth: i64,
     /// The HDR formats the decoder shows ("hdr10", "hlg", "dolby_vision").
-    /// Absent: any. Empty: SDR only.
+    /// Absent: any except `dolby_vision`, which must be listed. Empty: SDR only.
     pub hdr: Option<Vec<String>>,
 }
 
@@ -195,13 +201,37 @@ fn track_family(track: &Track) -> &'static str {
     codec_family(&track.codec)
 }
 
+/// Whether `formats` names `format`.
+fn lists(formats: &[String], format: &str) -> bool {
+    formats
+        .iter()
+        .any(|listed| listed.trim().eq_ignore_ascii_case(format))
+}
+
+/// Whether only a Dolby Vision decoder shows the track's picture right.
+pub(crate) fn needs_dolby_vision(track: &Track) -> bool {
+    track
+        .video
+        .as_ref()
+        .is_some_and(|video| video.hdr.trim() == DOLBY_VISION)
+}
+
 /// The first video limit `track` exceeds, as its transcode reason; `None` when
-/// it fits or the profile states no limit for its codec.
+/// it fits. A profile that states no limit for its codec takes everything but
+/// a picture that needs a Dolby Vision decoder.
 pub(crate) fn video_misfit(track: &Track, limits: &[VideoLimit]) -> Option<&'static str> {
     if track.track_type != TRACK_VIDEO {
         return None;
     }
-    let limit = limit_for(track, limits, |limit| limit.codec.as_str())?;
+    let limit = limit_for(track, limits, |limit| limit.codec.as_str());
+    if needs_dolby_vision(track)
+        && !limit
+            .and_then(|limit| limit.hdr.as_ref())
+            .is_some_and(|formats| lists(formats, DOLBY_VISION))
+    {
+        return Some(TRANSCODE_REASON_HDR);
+    }
+    let limit = limit?;
     let detail = video_detail(&track.codec);
     if let Some(profile) = &detail.profile {
         if !limit.profiles.is_empty()
@@ -225,11 +255,7 @@ pub(crate) fn video_misfit(track: &Track, limits: &[VideoLimit]) -> Option<&'sta
     }
     if let (Some(allowed), Some(video)) = (&limit.hdr, &track.video) {
         let hdr = video.hdr.trim();
-        if !hdr.is_empty()
-            && !allowed
-                .iter()
-                .any(|format| format.trim().eq_ignore_ascii_case(hdr))
-        {
+        if !hdr.is_empty() && !lists(allowed, hdr) {
             return Some(TRANSCODE_REASON_HDR);
         }
     }

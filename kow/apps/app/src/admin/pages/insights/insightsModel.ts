@@ -341,7 +341,7 @@ export const hourName = (day: number, hour: number) => `${WEEKDAYS[day]} ${HOURS
 /** One day of the daily peak record. */
 export interface PeakDay { day: string; peak_streams: number; peak_transcodes: number }
 
-/** Streams that were direct play at the peak: the peak minus its transcodes (never below 0). */
+/** Streams that did not transcode at the peak: the peak minus its transcodes (never below 0). */
 export const directPeak = (d: PeakDay) => Math.max(0, d.peak_streams - d.peak_transcodes)
 
 /* ---- history ---- */

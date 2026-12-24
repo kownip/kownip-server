@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import {
+  ApiError,
   Drawer,
   ErrorPanel,
   FilterIcon,
@@ -13,12 +14,13 @@ import {
   downloadText,
   useErrorToast, EmptyState, PageHeader
 } from '@kow/shared'
-import { EMPTY_FILTER, LOG_PAGE_SIZES, logFileHref, useLogFile, useLogFiles, useLogStatus, useLogs, type LogFilter, type LogRow } from '../api/queries/logs'
+import { EMPTY_FILTER, LOG_ID_MAX, LOG_PAGE_SIZES, LOG_TEXT_MAX, logFileHref, useLogFile, useLogFiles, useLogStatus, useLogs, type LogFilter, type LogRow } from '../api/queries/logs'
 import { usePatchSettings } from '../api/queries/settings'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { LineTabs, lineTabIds } from '../components/LineTabs'
 import { PageSizeMenu } from '../components/PageSizeMenu'
 import { LeadPager, Pagination } from '../components/Pagination'
+import { useLastPage, usePageParams } from '../hooks/usePageParams'
 import { localStorageTablePrefs, useTablePrefs } from '../components/tablePrefs'
 import { ADMIN_TABLES } from '../storageKeys'
 import { Toolbar, ToolDivider, ToolGroup } from '../components/Toolbar'
@@ -114,7 +116,6 @@ function LogStatusPanel() {
   )
 }
 
-type LogPageSize = (typeof LOG_PAGE_SIZES)[number]
 type ColumnId = 'time' | 'level' | 'message' | 'request' | 'priority' | 'target' | 'job'
 const TABLE_STORE = localStorageTablePrefs(ADMIN_TABLES.logs)
 const DEFAULT_HIDDEN: ColumnId[] = ['priority', 'target', 'job']
@@ -127,26 +128,30 @@ function filterFrom(params: URLSearchParams): LogFilter {
     ...EMPTY_FILTER,
     level: (LEVELS.find((l) => l.id === params.get('level'))?.id ?? '') as LogFilter['level'],
     since: (RANGES.find((r) => r.id === params.get('since'))?.id ?? '') as LogFilter['since'],
-    requestId: params.get('request_id') ?? '',
-    job: params.get('job') ?? '',
-    q: params.get('q') ?? '',
+    requestId: (params.get('request_id') ?? '').slice(0, LOG_ID_MAX),
+    job: (params.get('job') ?? '').slice(0, LOG_ID_MAX),
+    q: (params.get('q') ?? '').slice(0, LOG_TEXT_MAX),
   }
 }
 
 function LogView() {
   const [params, setParams] = useSearchParams()
   const filter = filterFrom(params)
-  const [size, setSize] = useState<LogPageSize>(25)
-  const logs = useLogs(filter, size)
+  const { page, size, setPage, setSize } = usePageParams(LOG_PAGE_SIZES)
+  const logs = useLogs(filter, page, size)
+  useLastPage(page, logs.query.data && !logs.query.isPlaceholderData ? logs.pages : undefined, setPage)
   const tablePrefs = useTablePrefs(TABLE_STORE, DEFAULT_HIDDEN)
   const [open, setOpen] = useState<LogRow>()
   const [draft, setDraft] = useState({ q: filter.q, requestId: filter.requestId, job: filter.job })
   const ids = { q: useId(), requestId: useId(), job: useId() }
   const rows = logs.query.data?.items ?? []
+  // moss refused what was typed: the same request again gets the same answer, so there is no Retry.
+  const refusedFilter = logs.query.error instanceof ApiError && logs.query.error.status === 400
   const total = logs.query.data?.total ?? 0
 
   const set = (changes: Partial<Record<'level' | 'since' | 'q' | 'request_id' | 'job', string>>) => {
     const next = new URLSearchParams(params)
+    next.delete('page') // other rows: they start at the newest page
     for (const [key, value] of Object.entries(changes)) {
       if (value) next.set(key, value)
       else next.delete(key)
@@ -208,7 +213,7 @@ function LogView() {
         lead={
           <>
             <span className="count">{logs.query.data ? `${total.toLocaleString()} ${total === 1 ? 'row' : 'rows'}${filtered ? ' · filtered' : ''}` : ''}</span>
-            {logs.pages > 1 && <LeadPager page={logs.page} pages={logs.pages} onPage={logs.go} />}
+            {logs.pages > 1 && <LeadPager page={page} pages={logs.pages} onPage={setPage} />}
           </>
         }
       >
@@ -244,15 +249,15 @@ function LogView() {
       <form className="logs-find" onSubmit={submit} aria-label="Find in the log">
         <label htmlFor={ids.q}>
           <span>Text</span>
-          <TextInput id={ids.q} value={draft.q} placeholder="Words in the message" onChange={(e) => setDraft({ ...draft, q: e.target.value })} />
+          <TextInput id={ids.q} value={draft.q} maxLength={LOG_TEXT_MAX} placeholder="Words in the message" onChange={(e) => setDraft({ ...draft, q: e.target.value })} />
         </label>
         <label htmlFor={ids.requestId}>
           <span>Request id</span>
-          <TextInput id={ids.requestId} value={draft.requestId} className="mono" onChange={(e) => setDraft({ ...draft, requestId: e.target.value })} />
+          <TextInput id={ids.requestId} value={draft.requestId} maxLength={LOG_ID_MAX} className="mono" onChange={(e) => setDraft({ ...draft, requestId: e.target.value })} />
         </label>
         <label htmlFor={ids.job}>
           <span>Job</span>
-          <TextInput id={ids.job} value={draft.job} className="mono" onChange={(e) => setDraft({ ...draft, job: e.target.value })} />
+          <TextInput id={ids.job} value={draft.job} maxLength={LOG_ID_MAX} className="mono" onChange={(e) => setDraft({ ...draft, job: e.target.value })} />
         </label>
         <div className="logs-find-actions">
           <button type="submit" className="btn">Find</button>
@@ -262,7 +267,7 @@ function LogView() {
               className="btn"
               onClick={() => {
                 setDraft({ q: '', requestId: '', job: '' })
-                setParams(new URLSearchParams(), { replace: true })
+                set({ level: '', since: '', q: '', request_id: '', job: '' })
               }}
             >
               Clear
@@ -273,7 +278,9 @@ function LogView() {
       {filter.q && !filter.since && <p className="logs-hint">A text search looks at the last 24 hours. Choose a time range in the filter to look further back.</p>}
 
       {logs.query.isError && !logs.query.data ? (
-        <ErrorPanel error={logs.query.error} title="Couldn't load the log" onRetry={() => void logs.query.refetch()} />
+        refusedFilter
+          ? <EmptyState className="empty">kownip cannot search the log for this. Check the request id and the job: an id has letters, digits, dashes, underscores, dots and colons only.</EmptyState>
+          : <ErrorPanel error={logs.query.error} title="Couldn't load the log" onRetry={() => void logs.query.refetch()} />
       ) : !logs.query.isPending && rows.length === 0 ? (
         <EmptyState className="empty">{filtered ? 'No log rows match these filters.' : 'The log is empty.'}</EmptyState>
       ) : (
@@ -291,7 +298,7 @@ function LogView() {
             serverPage={logs.query.data?.page ?? 1}
           />
           <div className="pager-row">
-            <Pagination label="Log pages" page={logs.page} pages={logs.pages} busy={logs.query.isPlaceholderData} onPage={logs.go} />
+            <Pagination label="Log pages" page={page} pages={logs.pages} busy={logs.query.isPlaceholderData} onPage={setPage} />
             <PageSizeMenu noun="Log rows" size={size} sizes={LOG_PAGE_SIZES} onChange={setSize} />
           </div>
         </>

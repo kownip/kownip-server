@@ -245,6 +245,9 @@ async fn report(
         return Err(not_found(&id));
     }
     let report = validate(body, &id, &user.id, (h.now)())?;
+    if !report.error_code.is_empty() || !report.error_message.is_empty() {
+        h.registry.failed(&id);
+    }
     h.reports
         .save(&report)
         .await

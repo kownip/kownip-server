@@ -28,7 +28,7 @@ import { DownloaderPage } from './pages/downloader/DownloaderPage'
 import { Requests } from './pages/Requests'
 import { RequestSettings } from './pages/RequestSettings'
 import { ReleaseRules } from './pages/ReleaseRules'
-import { Placeholder } from './pages/Placeholder'
+import { NotFoundPage } from './pages/NotFound'
 import {
   ACCESS_KEYS_PATH, ACTIVITY_PATH, ISSUES_PATH, LIBRARY_SETTINGS, PLAYBACK_PATH, PLAYBACK_SETTINGS, REQUESTS_SETTINGS, RULE_VIEWS, SECURITY_APPS, SECURITY_SIGNIN, SEGMENTS_PATH,
 } from './components/navItems'
@@ -175,7 +175,7 @@ const ACQUISITION_ROUTES = (
 
 /** A server's answer decides whether the pages above exist, so until it arrives their address is not yet wrong. */
 function NotFound() {
-  return useServerInfo().isPending ? null : <Placeholder title="Not found" />
+  return useServerInfo().isPending ? null : <NotFoundPage />
 }
 
 /** The pages behind the shell, once the gate has let an admin in. A change that needs a recent sign-in asks

@@ -507,9 +507,35 @@ impl Harness {
         let m = self.m.clone();
         let opener = self.simple_opener();
         std::thread::spawn(move || {
-            let _ = tx.send(m.segment(&ctx, key, opener, k));
+            let _ = tx.send(m.segment(&ctx, "", key, opener, k));
         });
         rx
+    }
+    /// A request of the named viewer.
+    fn request_by(
+        &self,
+        viewer: &str,
+        ctx: Context,
+        key: StreamKey,
+        k: i64,
+    ) -> std::sync::mpsc::Receiver<VodResult<store::Segment>> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let m = self.m.clone();
+        let opener = self.simple_opener();
+        let viewer = viewer.to_string();
+        std::thread::spawn(move || {
+            let _ = tx.send(m.segment(&ctx, &viewer, key, opener, k));
+        });
+        rx
+    }
+    /// `viewer` watches `key` from segment `k` on, on a run of its own.
+    fn watch(&self, viewer: &str, key: StreamKey, k: i64) -> Arc<FakeRun> {
+        let before = self.reg.count();
+        let rx = self.request_by(viewer, Context::background(), key, k);
+        let run = self.run(before);
+        run.emit(k);
+        self.body(rx);
+        run
     }
     fn want_err(&self, rx: std::sync::mpsc::Receiver<VodResult<store::Segment>>, err: &Error) {
         let got = rx
@@ -594,6 +620,15 @@ impl Harness {
             .as_ref()
             .map_or(0, |p| p.stops.load(Ordering::SeqCst))
     }
+    /// Whether the manager ended registration `i`'s run or told it to stop.
+    fn stopping(&self, i: usize) -> bool {
+        let token = self.reg.get(i).token();
+        let states = self.m.test_run_states();
+        states
+            .iter()
+            .find(|r| r.token == token)
+            .is_none_or(|r| r.stopping)
+    }
     fn waiters_of(&self, fr: &FakeRun) -> i64 {
         let token = fr.token();
         self.m
@@ -653,7 +688,7 @@ impl Harness {
         let m = self.m.clone();
         let opener = self.simple_opener();
         std::thread::spawn(move || {
-            let _ = tx.send(m.segment(&Context::background(), key, opener, k));
+            let _ = tx.send(m.segment(&Context::background(), "", key, opener, k));
         });
         rx
     }
@@ -1258,7 +1293,7 @@ fn a_panic_in_one_launch_leaves_the_manager_working() {
     let m = h.m.clone();
     let opener = h.simple_opener();
     let launcher = std::thread::spawn(move || {
-        m.segment(&Context::background(), test_key("vr2-panic"), opener, 0)
+        m.segment(&Context::background(), "", test_key("vr2-panic"), opener, 0)
     });
     entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
     // Joins the reserved run (single flight) instead of launching its own.
@@ -1385,7 +1420,7 @@ impl Harness {
         let (tx, rx) = std::sync::mpsc::channel();
         let (m, key) = (self.m.clone(), self.key.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(m.segment(&Context::background(), key, opener, k));
+            let _ = tx.send(m.segment(&Context::background(), "", key, opener, k));
         });
         rx
     }
@@ -1577,43 +1612,130 @@ fn video_packets(ffprobe: &str, seg: &[u8]) -> usize {
         .unwrap_or_else(|_| panic!("ffprobe packets {text:?}"))
 }
 
-/// A release stops the file's runs that nobody is reading from, with reason
-/// `released`, and leaves other files' runs alone.
+/// A stop ends the runs that only this viewer used, whatever other viewers
+/// of the same file do: one watches another variant, one another position.
 #[test]
-fn release_stops_the_files_idle_runs_only() {
+fn release_stops_only_the_viewers_own_runs() {
     for_each_storage(|storage| {
         let h = Harness::new(storage, None);
-        let a = h.request_key(test_key("A"), 0);
-        h.wait_runs(1);
-        h.reg.get(0).emit(0);
-        assert_eq!(h.body(a), "run1:0");
-        let b = h.request_key(test_key("B"), 0);
-        h.wait_runs(2);
-        h.reg.get(1).emit(0);
-        assert_eq!(h.body(b), "run2:0");
+        let mut other_variant = h.key.clone();
+        other_variant.spec.max_height = 480;
+        h.watch("leaver", h.key.clone(), 0);
+        h.watch("variant", other_variant, 0);
+        h.watch("ahead", h.key.clone(), 60);
+        h.watch("other file", test_key("B"), 0);
 
-        assert_eq!(h.m.release(&"A".into()), 1);
+        assert_eq!(h.m.release("nobody"), 0, "an unknown viewer");
+        assert_eq!(h.m.release("leaver"), 1);
         assert_eq!(h.wait_end_id(1).reason, REASON_RELEASED);
-        assert_eq!(h.stop_count(1), 0, "another file's run keeps going");
-        assert_eq!(h.m.release(&"A".into()), 0, "nothing left to release");
+        for run in 1..4 {
+            assert!(!h.stopping(run), "run {} keeps going", run + 1);
+        }
+        assert_eq!(h.m.release("leaver"), 0, "nothing left to release");
         h.finish();
     });
 }
 
-/// A run a request is waiting on is not released: the request gets its
-/// segment, and the run ends later through the reaper.
+/// Two viewers share one run: it outlives the first who stops and ends with
+/// the second.
 #[test]
-fn release_keeps_a_run_with_a_waiter() {
+fn release_keeps_a_run_another_viewer_uses() {
     for_each_storage(|storage| {
         let h = Harness::new(storage, None);
-        let waiting = h.request(0);
-        h.wait_runs(1);
-        assert_eq!(h.m.release(&h.key.id), 0);
-        h.reg.get(0).emit(0);
-        assert_eq!(h.body(waiting), "run1:0");
-        assert_eq!(h.stop_count(0), 0);
+        let run = h.watch("first", h.key.clone(), 0);
+        run.emit(1);
+        // From the cache, and still a use of the run that writes on ahead.
+        let second = h.request_by("second", Context::background(), h.key.clone(), 1);
+        assert_eq!(h.body(second), "run1:1");
+        assert_eq!(h.m.release("first"), 0);
+        assert!(!h.stopping(0));
+        assert_eq!(h.m.release("second"), 1);
+        assert_eq!(h.wait_end_id(1).reason, REASON_RELEASED);
         h.finish();
     });
+}
+
+/// A viewer whose tab closed without a stop asks for nothing more. After the
+/// idle timeout it does not keep the run for the viewer who stops.
+#[test]
+fn release_does_not_count_a_viewer_who_went_silent() {
+    for_each_storage(|storage| {
+        let h = Harness::with(storage, None, |cfg, _| {
+            cfg.idle_timeout = Duration::from_secs(60)
+        });
+        let run = h.watch("gone", h.key.clone(), 0);
+        run.emit(1);
+        h.clock.add(Duration::from_secs(61));
+        let there = h.request_by("there", Context::background(), h.key.clone(), 1);
+        h.body(there);
+        assert_eq!(h.m.release("there"), 1);
+        assert_eq!(h.wait_end_id(1).reason, REASON_RELEASED);
+        h.finish();
+    });
+}
+
+/// A run that a request waits on is not cut off: the request gets its segment.
+/// The run ends with that wait when its viewer stopped meanwhile, and goes on
+/// when another viewer waits on it.
+#[test]
+fn release_ends_a_waited_run_with_its_last_wait() {
+    for_each_storage(|storage| {
+        for shared in [false, true] {
+            let h = Harness::new(storage, None);
+            let waiting = h.request_by("leaver", Context::background(), h.key.clone(), 0);
+            h.wait_runs(1);
+            let other = shared.then(|| {
+                let rx = h.request_by("other", Context::background(), h.key.clone(), 0);
+                h.wait_for("the second waiter", || {
+                    h.m.test_run_states()[0].waiters == 2
+                });
+                rx
+            });
+            assert_eq!(h.m.release("leaver"), 0);
+            assert!(!h.stopping(0));
+            h.reg.get(0).emit(0);
+            assert_eq!(h.body(waiting), "run1:0");
+            if let Some(other) = other {
+                assert_eq!(h.body(other), "run1:0");
+                assert!(!h.stopping(0), "the other viewer keeps it");
+            } else {
+                assert_eq!(h.wait_end_id(1).reason, REASON_RELEASED);
+            }
+            h.finish();
+        }
+    });
+}
+
+/// The stop of a closed tab can come before the server sees that its request
+/// ended: the run ends when the request does.
+#[test]
+fn release_ends_the_run_of_a_cancelled_request() {
+    for_each_storage(|storage| {
+        let h = Harness::new(storage, None);
+        let (ctx, cancel) = Context::background().with_cancel();
+        let waiting = h.request_by("leaver", ctx, h.key.clone(), 0);
+        h.run(0);
+        h.wait_for("the start", || h.starter.starts.load(Ordering::SeqCst) == 1);
+        assert_eq!(h.m.release("leaver"), 0);
+        cancel.cancel();
+        h.want_err(waiting, &crate::error::CONTEXT_CANCELED);
+        assert_eq!(h.wait_end_id(1).reason, REASON_RELEASED);
+        h.finish();
+    });
+}
+
+/// The manager forgets a viewer that no run and no request holds.
+#[test]
+fn the_reaper_forgets_viewers() {
+    let h = Harness::new("memory", None);
+    let run = h.watch("viewer", h.key.clone(), 0);
+    h.m.reap();
+    assert_eq!(h.m.test_viewers(), 1, "its run is alive");
+    h.proc_of(&run).finish(None, "");
+    h.wait_end_id(1);
+    h.m.reap();
+    assert_eq!(h.m.test_viewers(), 0);
+    h.finish();
 }
 
 /// A run over a file on disk pauses `max_ahead` segments past the last request;
@@ -1676,4 +1798,85 @@ fn a_seek_pauses_the_on_demand_run_it_leaves() {
         h.body(next);
         h.finish();
     }
+}
+
+/// A viewer's seek ends the run it leaves, so a viewer who seeks through a film
+/// never holds more than one ffmpeg. What the run wrote stays in the cache.
+#[test]
+fn a_seek_ends_the_run_only_its_viewer_used() {
+    for on_demand in [false, true] {
+        let h = Harness::new("memory", None);
+        h.on_demand.store(on_demand, Ordering::SeqCst);
+        for (i, k) in [0, 20, 40, 60].into_iter().enumerate() {
+            h.watch("viewer", h.key.clone(), k);
+            if i > 0 {
+                let ended = h.wait_end_id(i as u64);
+                assert_eq!(ended.reason, REASON_SEEK, "on demand {on_demand}: run {i}");
+            }
+            assert_eq!(h.m.running(), 1, "on demand {on_demand}: at {k}");
+        }
+        let back = h.request_by("viewer", Context::background(), h.key.clone(), 20);
+        assert_eq!(h.body(back), "run2:20", "from the cache");
+        h.finish();
+    }
+}
+
+/// A run that another viewer uses goes on when one of them seeks away. It ends
+/// when the last of them has left it too.
+#[test]
+fn a_seek_keeps_a_run_another_viewer_uses() {
+    let h = Harness::new("memory", None);
+    let shared = h.watch("stays", h.key.clone(), 0);
+    let also = h.request_by("seeks", Context::background(), h.key.clone(), 0);
+    assert_eq!(h.body(also), "run1:0");
+    h.watch("seeks", h.key.clone(), 40);
+    assert!(!h.stopping(0), "the other viewer plays on");
+    let next = h.request_by("stays", Context::background(), h.key.clone(), 1);
+    shared.emit(1);
+    assert_eq!(h.body(next), "run1:1");
+    h.watch("stays", h.key.clone(), 60);
+    assert_eq!(h.wait_end_id(1).reason, REASON_SEEK);
+    h.finish();
+}
+
+/// A player that drags the seek bar cancels its request and asks for another
+/// place. The run of the cancelled request ends when the server sees the cancel,
+/// also when that is after the new run started.
+#[test]
+fn a_seek_ends_the_run_of_a_cancelled_request() {
+    let h = Harness::new("memory", None);
+    let (ctx, cancel) = Context::background().with_cancel();
+    let first = h.request_by("viewer", ctx, h.key.clone(), 0);
+    h.run(0);
+    h.wait_for("the start", || h.starter.starts.load(Ordering::SeqCst) == 1);
+    let second = h.request_by("viewer", Context::background(), h.key.clone(), 40);
+    let there = h.run(1);
+    assert!(!h.stopping(0), "a request waits on it");
+    cancel.cancel();
+    h.want_err(first, &crate::error::CONTEXT_CANCELED);
+    h.wait_end_id(1);
+    there.emit(40);
+    assert_eq!(h.body(second), "run2:40");
+    h.finish();
+}
+
+/// Requests without a viewer name can be several people, so none of their seeks
+/// ends a run.
+#[test]
+fn a_seek_without_a_viewer_name_ends_no_run() {
+    let h = Harness::new("memory", None);
+    h.watch("", h.key.clone(), 0);
+    h.watch("", h.key.clone(), 40);
+    assert!(!h.stopping(0));
+    h.finish();
+}
+
+/// With a cap on processes, a seek takes the place of the viewer's own run.
+#[test]
+fn a_seek_at_the_process_cap_replaces_the_viewers_run() {
+    let h = Harness::with("memory", None, |cfg, _| cfg.max_concurrent = 1);
+    h.watch("viewer", h.key.clone(), 0);
+    h.watch("viewer", h.key.clone(), 40);
+    assert_eq!(h.wait_end_id(1).reason, REASON_SEEK);
+    h.finish();
 }

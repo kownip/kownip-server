@@ -75,8 +75,12 @@ pub struct Session {
     pub file_id: String,
     /// Whether only a Watch Party room pass covers the file.
     pub via_pass: bool,
-    /// "remux" or "transcode".
+    /// "direct", "remux" or "transcode": how the engine makes the stream. An
+    /// audio-only conversion is a "transcode" here.
     pub mode: String,
+    /// How the stream reaches the player, as the playback history names it
+    /// (`start::delivery`): only a re-encoded video is a transcode.
+    pub play_method: String,
     /// Why the stream transcodes; set for transcodes.
     pub transcode_reason: String,
     /// "hls" or "dash".
@@ -95,6 +99,9 @@ pub struct Session {
     pub client_name: String,
     /// Whether the player stopped the session ([`Registry::stop`]).
     pub stopped: bool,
+    /// Whether the player said that playback failed ([`Registry::failed`]), and
+    /// asked for nothing since.
+    failed: bool,
     /// Whether a history pass read the session after its grace ended, the one
     /// read after which the sweep may remove it.
     final_read: bool,
@@ -178,6 +185,19 @@ pub enum Liveness {
     Over,
 }
 
+/// Whether somebody watches a session at one instant ([`Registry::watching`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Watching {
+    /// Yes, and without another request until this time.
+    Until(Timestamp),
+    /// Not now: no request for the drop gap, or the player failed. The next
+    /// request changes that.
+    Quiet,
+    /// Never again: the session was stopped, its link expired, or the registry
+    /// does not know it.
+    Ended,
+}
+
 /// One session's progress for the playback history.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct State {
@@ -196,11 +216,8 @@ pub struct State {
 /// A session [`Registry::stop`] ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stopped {
-    /// The session as it was.
+    /// The session as it was, with its id.
     pub session: Session,
-    /// Whether another listed session plays the same file, so its transcode
-    /// runs may still be in use.
-    pub file_still_played: bool,
 }
 
 /// The user and the file of a session, for the check that the user may still
@@ -256,10 +273,9 @@ impl Registry {
     /// is not credited. The session stays in the registry, expired, so the
     /// playback history reads its last requests (see [`GRACE_MS`]).
     ///
-    /// Returns the session as it was, with whether another listed session
-    /// still plays the same file. `None` when the session is unknown, already
-    /// stopped or expired, or another user's: a caller cannot learn other
-    /// users' session ids by trying them.
+    /// Returns the session as it was. `None` when the session is unknown,
+    /// already stopped or expired, or another user's: a caller cannot learn
+    /// other users' session ids by trying them.
     pub fn stop(&self, id: &str, user_id: &str, now: Timestamp) -> Option<Stopped> {
         let mut inner = self.inner.lock().expect("sessions: lock");
         let session = inner.sessions.get_mut(id)?;
@@ -268,14 +284,9 @@ impl Registry {
         }
         session.stopped = true;
         session.expires_at = now;
-        let session = session.clone();
-        let file_still_played = inner.sessions.iter().any(|(other_id, other)| {
-            other_id != id && other.file_id == session.file_id && !gone(other, now, self.drop)
-        });
-        Some(Stopped {
-            session,
-            file_still_played,
-        })
+        let mut session = session.clone();
+        session.id = id.to_string();
+        Some(Stopped { session })
     }
 
     /// The user a session belongs to, `None` when the registry does not hold
@@ -321,6 +332,32 @@ impl Registry {
             .is_some_and(|session| session.user.id == user_id && !gone(session, now, self.drop))
     }
 
+    /// The player of session `id` reported that playback failed. Nobody watches
+    /// the session until its next request.
+    pub fn failed(&self, id: &str) {
+        let mut inner = self.inner.lock().expect("sessions: lock");
+        if let Some(session) = inner.sessions.get_mut(id) {
+            session.failed = true;
+        }
+    }
+
+    /// Whether somebody watches session `id` at `now`.
+    pub fn watching(&self, id: &str, now: Timestamp) -> Watching {
+        let inner = self.inner.lock().expect("sessions: lock");
+        match inner.sessions.get(id) {
+            None => Watching::Ended,
+            Some(session) if expired(session, now) => Watching::Ended,
+            Some(session) if dropped(session, now, self.drop) || session.failed => Watching::Quiet,
+            Some(session) => Watching::Until(Timestamp(
+                session
+                    .last_seen_at
+                    .0
+                    .saturating_add(self.drop)
+                    .min(session.expires_at.0),
+            )),
+        }
+    }
+
     /// Records a request for the session at `now`. It reports false when the
     /// session is unknown or its link has expired. A session that was dropped
     /// for lack of requests is listed again by its next request, as long as the
@@ -334,6 +371,7 @@ impl Registry {
             return false;
         }
         session.last_seen_at = now;
+        session.failed = false;
         true
     }
 
@@ -443,7 +481,7 @@ impl Registry {
     }
 
     /// Returns how many sessions are listed at `now` and how many of them
-    /// transcode.
+    /// re-encode the video.
     pub fn counts(&self, now: Timestamp) -> (usize, usize) {
         let mut inner = self.inner.lock().expect("sessions: lock");
         sweep(&mut inner, now, self.is_followed());
@@ -454,7 +492,7 @@ impl Registry {
                 continue;
             }
             active += 1;
-            if session.mode == "transcode" {
+            if session.play_method == crate::start::delivery::PLAY_TRANSCODE {
                 transcodes += 1;
             }
         }
@@ -519,9 +557,8 @@ fn sweep(inner: &mut Inner, now: Timestamp, followed: bool) {
 }
 
 /// Ends playback sessions for every client layer: the session leaves the
-/// streams list at once, and when no other listed session plays the same
-/// file, vod stops the file's transcode runs that no request reads from,
-/// instead of waiting for its idle reaper.
+/// streams list at once, and vod stops the transcode runs that only this
+/// session used, instead of waiting for its idle reaper.
 pub struct Stopper {
     registry: std::sync::Arc<Registry>,
     engine: std::sync::Arc<dyn moss_vodengine::Engine>,
@@ -562,8 +599,8 @@ impl Stopper {
 }
 
 /// What follows every stop, whichever client layer asked for it: a log line,
-/// and when no other listed session plays the same file, vod stops the file's
-/// transcode runs that no request reads from.
+/// and vod stops the transcode runs that only this session used. Its media
+/// requests carried the session id as their viewer (the `/video/` mount).
 pub async fn after_stop(engine: &dyn moss_vodengine::Engine, username: &str, stopped: &Stopped) {
     let session = &stopped.session;
     tracing::info!(
@@ -571,14 +608,11 @@ pub async fn after_stop(engine: &dyn moss_vodengine::Engine, username: &str, sto
         item = %session.item.id,
         file = %session.file_id,
         mode = %session.mode,
-        released = !stopped.file_still_played,
         "playback: {} stopped watching {}",
         username,
         watched_title(&session.item)
     );
-    if !stopped.file_still_played && session.mode == moss_vodengine::MODE_TRANSCODE {
-        engine.release(&session.file_id).await;
-    }
+    engine.release(&session.id).await;
 }
 
 /// The title a log line names: "Alien (1979)" or "Lost S1E1".

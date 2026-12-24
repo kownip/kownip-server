@@ -61,6 +61,14 @@ pub fn range_not_satisfiable() -> Error {
 pub fn unavailable(message: impl Into<String>) -> Error {
     status_error(503, message, 0, None)
 }
+/// A read that another request runs did not end in time: ask again.
+pub fn still_reading(message: impl Into<String>) -> Error {
+    status_error(503, message, 1, None)
+}
+/// One segment is over a cap. The rest of its track can be served.
+pub fn segment_too_large(message: impl Into<String>) -> Error {
+    status_error(413, message, 0, None)
+}
 /// The status for a source that failed to open, or failed to read bytes it
 /// has. 404 when the source does not know the id, or when the bytes end
 /// early (a truncated file, which the reference answers 404 too). 502 for

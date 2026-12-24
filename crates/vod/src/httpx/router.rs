@@ -28,6 +28,9 @@ pub enum Kind {
     /// `seg-K-tN.ass`: the `Dialogue:` rows of an ASS/SSA track that start
     /// in segment K (`Engine::ass_segment_body`).
     HlsAss,
+    /// `seg-K-tN.sup`: the display sets of a PGS track that start in segment
+    /// K (`Engine::pgs_segment_body`).
+    HlsPgs,
     DashManifest,
     DashInit,
     DashFragment,
@@ -40,7 +43,6 @@ pub enum Kind {
     /// `sub-tN-head.ass`: the document head of an ASS/SSA track, from its
     /// CodecPrivate.
     SubtitleAssHead,
-    SubtitlePgs,
 }
 const EXPECT_SEGMENT: u32 = 1;
 const MULTI_STREAMS: u32 = 2;
@@ -65,6 +67,8 @@ pub fn select_descriptor(proto: Proto, name: &[u8]) -> Result<(Kind, &[u8], u32,
             Some((Kind::HlsVtt, r, EXPECT_SEGMENT, H::VttSegment))
         } else if let Some(r) = match_name(name, b"seg", b".ass") {
             Some((Kind::HlsAss, r, EXPECT_SEGMENT, H::VttSegment))
+        } else if let Some(r) = match_name(name, b"seg", b".sup") {
+            Some((Kind::HlsPgs, r, EXPECT_SEGMENT, H::VttSegment))
         } else if let Some(n) = name.strip_suffix(b".m3u8") {
             if let Some(r) = n.strip_prefix(b"index") {
                 Some((Kind::HlsIndex, r, 0, H::Index))
@@ -434,7 +438,9 @@ pub struct Tokens {
 }
 fn transcode_kind(proto: Proto, kind: Kind) -> bool {
     match kind {
-        Kind::HlsMaster | Kind::HlsIndex | Kind::HlsVtt | Kind::HlsAss => proto != Proto::Dash,
+        Kind::HlsMaster | Kind::HlsIndex | Kind::HlsVtt | Kind::HlsAss | Kind::HlsPgs => {
+            proto != Proto::Dash
+        }
         Kind::HlsTs => proto == Proto::Hls,
         Kind::HlsFmp4 | Kind::HlsInit => proto == Proto::HlsFmp4,
         _ => false,
@@ -724,17 +730,6 @@ pub fn parse_route(escaped_path: &str) -> Result<Route> {
             proto,
             id,
             kind: Kind::SubtitleAss,
-            desc: RequestDesc::default(),
-            tokens: None,
-            attachment_index: 0,
-            subtitle_index: parse_subtitle_track_index(rest)?,
-        });
-    }
-    if let Some(rest) = match_name(&name, b"sub", b".sup") {
-        return Ok(Route {
-            proto,
-            id,
-            kind: Kind::SubtitlePgs,
             desc: RequestDesc::default(),
             tokens: None,
             attachment_index: 0,

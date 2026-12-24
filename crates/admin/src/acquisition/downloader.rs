@@ -33,7 +33,7 @@ use moss_acquisition::clients::model::{ClientSettings, Mode};
 use moss_acquisition::clients::store::Stored;
 use moss_acquisition::outside_jobs;
 use moss_download::engine_torrent::{self, TorrentSnapshot, TorrentState};
-use moss_download::engine_usenet::{JobState, Level, ServerState, UsenetSnapshot};
+use moss_download::engine_usenet::{DiskState, JobState, Level, ServerState, UsenetSnapshot};
 use moss_download::ClientKind;
 use moss_platform::api::{self, Failure};
 use moss_platform::timestamp::Timestamp;
@@ -86,6 +86,15 @@ struct CacheBody {
     capacity_bytes: u64,
     hits: u64,
     misses: u64,
+    disk: DiskCacheBody,
+}
+
+#[derive(Serialize)]
+struct DiskCacheBody {
+    state: &'static str,
+    used_bytes: u64,
+    capacity_bytes: u64,
+    hits: u64,
 }
 
 #[derive(Serialize)]
@@ -410,6 +419,17 @@ pub(super) fn usenet_body(
             capacity_bytes: snapshot.cache.capacity_bytes,
             hits: snapshot.cache.hits,
             misses: snapshot.cache.misses,
+            disk: DiskCacheBody {
+                state: match snapshot.cache.disk.state {
+                    DiskState::Off => "off",
+                    DiskState::On => "on",
+                    DiskState::NoSpace => "no_space",
+                    DiskState::Failed => "failed",
+                },
+                used_bytes: snapshot.cache.disk.used_bytes,
+                capacity_bytes: snapshot.cache.disk.limit_bytes,
+                hits: snapshot.cache.disk.hits,
+            },
         },
         accounts,
         jobs,

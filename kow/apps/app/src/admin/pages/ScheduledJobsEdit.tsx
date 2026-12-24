@@ -4,7 +4,7 @@
    shows it. */
 import { useId, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Drawer } from '@kow/shared'
+import { Drawer, DrawerCancel } from '@kow/shared'
 import { mutationMessage } from '../api/jobActions'
 import { schedulesKey, type Schedule } from '../api/queries/jobs'
 import { useUpdateLibrary } from '../api/queries/libraries'
@@ -60,7 +60,7 @@ export function ScheduleEditModal({ schedule, onClose, onRefused }: {
 
   const footer = (
     <>
-      <button className="btn" type="button" onClick={onClose}>Cancel</button>
+      <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={!valid || unchanged || saving}>{saving ? 'Saving…' : 'Save'}</button>
     </>
   )
@@ -70,6 +70,7 @@ export function ScheduleEditModal({ schedule, onClose, onRefused }: {
       title="Change schedule"
       description={schedule.label}
       onClose={onClose}
+      unsaved={!unchanged && !saving}
       variant="modal"
       className="schedule-edit-modal"
       footer={footer}

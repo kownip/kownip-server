@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode, type Ref } from 'react'
-import { WatchedIcon, DotsIcon, Drawer, PlayIcon, RefreshIcon, SearchIcon, SkeletonBar, SubtitlesIcon, type MenuEntry } from '@kow/shared'
+import { WatchedIcon, DotsIcon, Drawer, OpenPlayerIcon, PlayIcon, RefreshIcon, SearchIcon, SkeletonBar, SubtitlesIcon, type MenuEntry } from '@kow/shared'
 import { sheetStillSrc, thumbSrc } from '../titleImages'
+import { useOpenItem } from '../../player/context'
 import { ActionRow, LabelledAction, LabelledMenu, PlayLeft, PlayRow } from '../LabelledActions'
 import { ReportProblemDialog } from '../ReportProblemDialog'
 import { isPartial, resumeAt, type Progress } from '../playback'
@@ -22,10 +23,10 @@ import './PhoneEpisode.css'
 
 /** What one swipe setting does to an episode, or nothing when it cannot apply (Play on an episode that is not there,
     Search for anyone but an administrator). */
-export function episodeSwipe(action: SwipeAction, ep: EpisodeListItem, progress: Progress | null | undefined, act: { start: (at: number) => void; toggleWatched: () => void; search?: () => void }): SwipeChoice | undefined {
+export function episodeSwipe(action: SwipeAction, ep: EpisodeListItem, progress: Progress | null | undefined, act: { start: (at: number | undefined) => void; toggleWatched: () => void; search?: () => void }): SwipeChoice | undefined {
   const owned = isOwned(ep)
   switch (action) {
-    case 'play': return owned ? { label: isPartial(progress) ? 'Resume' : 'Play', icon: <PlayIcon filled />, tone: 'accent', run: () => act.start(resumeAt(progress ?? null)) } : undefined
+    case 'play': return owned ? { label: isPartial(progress) ? 'Resume' : 'Play', icon: <PlayIcon filled />, tone: 'accent', run: () => act.start(resumeAt(progress)) } : undefined
     case 'restart': return owned ? { label: 'From start', icon: <RefreshIcon />, tone: 'accent', run: () => act.start(0) } : undefined
     case 'watched': return owned ? { label: setWatchedLabel(!!progress?.watched), icon: <WatchedIcon on={!!progress?.watched} />, tone: 'positive', run: act.toggleWatched } : undefined
     case 'search': return act.search && { label: 'Search', icon: <SearchIcon />, tone: 'warning', run: act.search }
@@ -157,9 +158,10 @@ function SheetActions({ ep, progress, title, eyebrow, play, onClose, rememberRet
   const download = useDownload()
   const toggleWatched = useWatchedToggle()
   const { choices, subtitle, selectSubtitle } = useEpisodeSubtitle(ep, true)
-  const partial = isPartial(progress)
+  const inPlayer = useOpenItem() === ep.id // open in the player already: Play would not start it again
+  const partial = isPartial(progress) && !inPlayer
   const watched = !!progress?.watched
-  const start = (at: number) => { onClose(); play(ep.id, at, title, eyebrow, rememberReturn) }
+  const start = (at: number | undefined) => { onClose(); play(ep.id, at, title, eyebrow, rememberReturn) }
   const [reporting, setReporting] = useState(false)
   const entries = episodeMenu({
     watched,
@@ -177,8 +179,8 @@ function SheetActions({ ep, progress, title, eyebrow, play, onClose, rememberRet
   return (
     <>
       <PlayRow>
-        <button type="button" className="btn primary td-sheet-play" data-autofocus onClick={() => start(resumeAt(progress ?? null))}>
-          <PlayIcon filled />{partial ? <><span className="td-play-label">Resume</span>{' '}<PlayLeft share={share(progress)} left={left(progress)} /></> : 'Play'}
+        <button type="button" className="btn primary td-sheet-play" data-autofocus onClick={() => start(resumeAt(progress))}>
+          {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}{inPlayer ? 'Open player' : partial && progress ? <><span className="td-play-label">Resume</span>{' '}<PlayLeft share={share(progress)} left={left(progress)} /></> : 'Play'}
         </button>
       </PlayRow>
       <ActionRow label="Episode actions">

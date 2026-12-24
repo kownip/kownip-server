@@ -34,7 +34,7 @@ function split(b: Bucket, metric: Metric, by: Split): number[] {
 
 const PEAK_SERIES: Record<PeakView, ChartSeries[]> = {
   lines: [{ id: 'streams', name: 'Streams', color: CHART_COLOR.total }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }],
-  stacked: [{ id: 'direct', name: 'Direct play', color: CHART_COLOR.direct }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }],
+  stacked: [{ id: 'direct', name: 'Not transcoded', color: CHART_COLOR.direct }, { id: 'transcodes', name: 'Transcodes', color: CHART_COLOR.transcode }],
   total: [{ id: 'streams', name: 'Streams', color: CHART_COLOR.total }],
 }
 
@@ -105,12 +105,12 @@ export function PlaybackTab({ filters, all }: TabProps) {
               </Card>
               <Card
                 title="Peak streams"
-                about="The most streams open at once on each day (UTC), and how many of them transcoded. Lines draw streams and transcodes; Stacked splits each day's peak into direct play and transcodes; Total draws the peak alone. This counts the whole server: the library and user filters do not apply."
+                about="The most streams open at once on each day (UTC), and how many of them transcoded. Lines draw streams and transcodes; Stacked splits each day's peak into not transcoded and transcodes; Total draws the peak alone. This counts the whole server: the library and user filters do not apply."
                 actions={<Segmented label="View" options={['lines', 'stacked', 'total']} labels={PEAK_VIEW_LABEL} value={peakView} onChange={(v) => setPeakView(v as PeakView)} />}
               >
                 {peakView === 'stacked' ? (
                   <ColumnChart
-                    label="Most streams open at once per day, direct play and transcode, whole server"
+                    label="Most streams open at once per day, not transcoded and transcoded, whole server"
                     category="Day"
                     series={PEAK_SERIES.stacked}
                     columns={peaks.map(({ day, record }) => ({ key: day, label: utcDay.short(day), long: utcDay.long(day), values: record && [directPeak(record), record.peak_transcodes] }))}

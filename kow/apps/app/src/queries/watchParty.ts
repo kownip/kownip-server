@@ -11,7 +11,7 @@ export type WatchPartyItemRef = components['schemas']['WatchPartyItemRef']
 
 export const listWatchPartyRooms = () => api.get('/api/v1/watch-party/rooms').then((r) => r.items)
 
-/** The caller's room, or null when they are in none (moss answers 404 `not_found`). */
+/** The caller's room, or null when they are in none (moss answers 404 `not_in_room`). */
 export const currentWatchPartyRoom = () => api.get('/api/v1/watch-party/rooms/current').catch(on404(null))
 
 /** The code is read without regard to case, dashes or spaces: send what was typed, trimmed. */
@@ -21,7 +21,8 @@ export const createWatchPartyRoom = (body: components['schemas']['WatchPartyCrea
 
 export const WATCH_PARTY_KEYS = { list: ['watch-party-rooms'], current: ['watch-party-current'], preview: ['watch-party-preview'], invitable: ['watch-party-invitable'] } as const
 
-/** The rooms this user may join. Refreshed when the window gets focus, so a room that started meanwhile shows up. */
+/** The rooms this user may join. The event stream says when they change (`watch_party`, events/refresh.ts); the read on
+    window focus is for a page whose stream is down. */
 export const useWatchPartyList = (enabled = true) =>
   useQuery({ queryKey: WATCH_PARTY_KEYS.list, queryFn: listWatchPartyRooms, enabled, staleTime: 15_000, refetchOnWindowFocus: true })
 

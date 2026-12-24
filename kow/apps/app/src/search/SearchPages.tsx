@@ -4,12 +4,13 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import {
   ApiError, Drawer, ErrorPanel, SlidersIcon, describeError, Panel, PosterGrid, SearchIcon, ViewSwitch, getConfig,
   imageWidthFor, posterSrc, titleMetadataQuery, rememberSearch, searchHitPath, useAcquisition, useServerInfo, useStored,
-  type SearchHit, type SearchKind,
+  SEARCH_MAX, searchText, goBack, type SearchHit, type SearchKind,
 } from '@kow/shared'
 import { useLibraries } from '../home/useHomeRows'
 import { AppShell } from '../AppShell'
 import { RequestCard } from './RequestCard'
-import { hasInfo } from './requests'
+import { hasInfo, useMarkRequested } from './requests'
+import { isDropped } from '../title/dropTitle'
 import { onlineSearchQuery, searchKeys, searchPageQuery } from '../queries/search'
 import { SEARCH_VIEW } from '../storageKeys'
 import { PHONE_QUERY, usePhoneLayout } from '../phone/PhoneChrome'
@@ -91,12 +92,15 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const libraries = useLibraries()
-  const q = params.get('q')?.trim() ?? ''
+  const q = searchText(params.get('q') ?? '')
   const kinds = (params.get('kind') ?? '').split(',').filter(Boolean)
   const libraryId = params.get('library') ?? ''
   const acquisition = useAcquisition()
   const year = (acquisition && Number(params.get('year'))) || undefined
   const [draft, setDraft] = useState(q)
+  const [seen, setSeen] = useState(q)
+  // A query set from somewhere else (a link, back and forward) replaces the draft.
+  if (seen !== q) { setSeen(q); setDraft(q) }
   // Open at the start when a filter is set, but not on a phone, where Advanced is a sheet the gear opens.
   const [advanced, setAdvanced] = useState(() => (kinds.length > 0 || !!libraryId || !!year) && !window.matchMedia?.(PHONE_QUERY).matches)
   const [storedView, setView] = useStored(SEARCH_VIEW)
@@ -133,11 +137,13 @@ export function SearchPage() {
   const onlineItems = online?.data?.items ?? []
   // The catalog and the providers give one set of results, split by whether a library holds the title.
   const inLibrary = unique([...catalogHits, ...onlineItems]).filter((h) => !h.discovery && TITLE_KINDS.includes(h.kind))
-  const notInLibrary = acquisition ? unique([...onlineItems, ...catalogHits]).filter((h) => h.discovery) : []
+  const notInLibrary = useMarkRequested(acquisition ? unique([...onlineItems, ...catalogHits]).filter((h) => h.discovery) : [])
   const places = catalogHits.filter((h) => !h.discovery && !TITLE_KINDS.includes(h.kind))
   const retried = online?.data?.retried_query
   // A film or series opens its information modal (a library's too, with Open in it); any other hit opens its page.
-  const [card, setCard] = useState<SearchHit | null>(null)
+  const [picked, setCard] = useState<SearchHit | null>(null)
+  // On a phone this page stays under the title it opened. A title deleted there has no card to come back to.
+  const card = picked && !isDropped(picked.id) ? picked : null
   const open = (h: SearchHit) => {
     if (hasInfo(h)) { setCard(h); return }
     const path = searchHitPath(h)
@@ -183,7 +189,7 @@ export function SearchPage() {
     <Frame title="Search">
       <div className="sr-bar sr-wide">
         <form className="sr-form" role="search" onSubmit={submit}>
-          <label className="sr-field"><SearchIcon /><input type="search" aria-label="Search" placeholder="Title, library or setting" value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
+          <label className="sr-field"><SearchIcon /><input type="search" aria-label="Search" maxLength={SEARCH_MAX} placeholder="Title, library or setting" value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
           <button type="submit" className="btn primary">Search</button>
           {!phone && <button type="button" className="btn" aria-expanded={advanced} aria-controls="sr-advanced" onClick={() => setAdvanced((v) => !v)}>Advanced</button>}
         </form>
@@ -208,7 +214,8 @@ export function SearchPage() {
           {inLibrary.length === 0 ? <p className="sr-hint">No library has a match.</p> : titles(inLibrary, 'In your library')}
         </Panel>
       )}
-      {q && (online || notInLibrary.length > 0) && (
+      {/* Where the catalog could not be asked either, its error above says it once. */}
+      {q && (online || notInLibrary.length > 0) && !(owned.isLoadingError && online?.isError) && (
         <Panel className="sr-wide" title="Not in your library">
           {online?.isFetching && <p className="sr-hint" aria-live="polite">Searching online…</p>}
           {online?.isError && <p className="sr-error" role="alert">{onlineProblem(online.error)}</p>}
@@ -234,8 +241,9 @@ export function DiscoverPage() {
   if (server.data?.acquisition === false) return <Navigate to="/" replace />
   const t = res.data
   // Back to the page that led here, when it is one of the app's.
-  const close = () => void ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/search', { replace: true }))
-  if (t ? t.kind !== 'movie' && t.kind !== 'series' : res.isError) return <Frame title="Title"><p className="sr-error" role="alert">This title could not be found.</p></Frame>
+  const close = () => void goBack(navigate, '/search')
+  if (t ? t.kind !== 'movie' && t.kind !== 'series' : res.isError && res.error instanceof ApiError && res.error.status === 404) return <Frame title="Title"><p className="sr-error" role="alert">This title could not be found.</p></Frame>
+  if (!t && res.isError) return <Frame title="Title"><ErrorPanel error={res.error} title="Couldn't load this title" onRetry={() => void res.refetch()} /></Frame>
   return (
     <>
       <SearchPage />

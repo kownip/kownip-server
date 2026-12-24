@@ -36,6 +36,9 @@ built the same way, so read both. Read `apps/app/src/admin/pages/Libraries.tsx` 
 4. **Panels** (`Panel`, `Surface`) for anything below the table. Content is a quiet surface,
    never glass.
 
+A new page opens at its top, and Back or Forward returns to where it was left. One rule does this for every page
+(`apps/app/src/routeScroll.tsx`), for the window and for the Shell's canvas: a page does not scroll itself to the top.
+
 ## Form pages (Settings)
 
 `apps/app/src/admin/pages/Settings.tsx` is the reference for a page that edits values instead of listing rows. It
@@ -102,6 +105,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   at once and applies to new streams. A notice (panel glass tinted with `--notice-tint`, closable) sits under the
   label when the saved choice is not the best one for this machine. It shows once per visit to the tab: the first
   time the pointer enters the section, or on a touch screen when the section scrolls into view.
+- **A limit the server can choose itself** (Video Conversions at Once) is a `Segmented` with Automatic, No limit and
+  Number (`LimitInput`). Automatic shows the number it comes to on this server. Number opens a field beside the choice.
 - Controls come from `components/Fields` (`TextInput`, `Segmented`, `Switch`, `ChoiceList`). Read-only
   and secret rows show the value or "Configured" and have no control.
 - **Settings** has **General** and **Maintenance** (and Logs, Diagnostics and API). General holds
@@ -226,8 +231,8 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   phone the gear), a strip of facts
   (`StatusStrip`, from `GET .../live` every 2 seconds: in download mode the pause pill with its lengths and the
   limit; the speed; what is left and free space, or the streams playing; the count of warnings) and, with no tabs, a grid of the Dashboard's widgets (`dashboard/Widget`). Usenet: **Warnings** (only while there are
-  any), **Speed** (the last 5 minutes, `SpeedChart`) beside **Article cache** (`StorageFacts`; in download mode also the
-  working folder), then what it works on, then **Accounts**. Download mode works on the **Queue** (a `dl-table`, a row opens to its detail;
+  any), **Speed** (the last 5 minutes, `SpeedChart`) beside **Article cache** (`StorageFacts`: in memory, and on
+  disk with why it is off; in download mode also the working folder), then what it works on, then **Accounts**. Download mode works on the **Queue** (a `dl-table`, a row opens to its detail;
   `?job=<id>` opens it, scrolls to it and lights it once; a download another app added, through the SABnzbd API or the
   WebDAV share, says so there and has **Remove**, `useJobRemove`), **Accounts** (a card for each account in priority order,
   Primary, Fallback 1…, with "Shares load with" at equal priority). On demand: **Streams**, then **Checks** while there are any; no pause
@@ -245,10 +250,11 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   link to its page with `?job=`.
 - **Downloads settings** (`pages/DownloadSettings.tsx`, `/download/settings`): one settings page without tabs, opened by
   the Settings button of Downloads and by Settings under Downloads in the side rail. `pages/acquisition/DownloadSettingsPanel.tsx`
-  is two `SettingsSection`s. **Releases** has four server settings: minimum age, retention, maximum size (0 is no limit)
+  is three `SettingsSection`s. **Releases** has four server settings: minimum age, retention, maximum size (0 is no limit)
   and the RSS sync interval (0 is off). **Delay** has the default delay profile (`/admin/delay-profiles`): the protocol as
   one choice (`delayModel.ts`), a delay for Usenet and for torrents, and the two ways to skip it; the score shows only
-  while its switch is on. Each row saves at once and shows "Saved" or the refusal.
+  while its switch is on. **Playing from Usenet** has the disk space for what plays from Usenet (a size, 0 is off). Each
+  row saves at once and shows "Saved" or the refusal.
 - **Downloads** (`pages/Download.tsx`, `/download`): the queue, with no tab strip, polled every 10 seconds. A summary
   line (`6 in the queue · 2 downloading · 1 needs you · 9.6 GB left`) is over a `dt-flat` table (`dl-table`, rows of
   `--row-h-dense`, one line each as in sonarr; a cell's hover text has what it cuts): Title (the title, with a film's
@@ -825,7 +831,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
   pointer does not matter, and the order on screen has a small lead, so a pointer on a border does not make it flicker. Escape puts
   the widget back. A new size is laid out at once and uncovered, so its text is never stretched. The portal is zoomed in a very
   wide window: distances of the pointer are divided by that zoom. A widget body is drawn again only for its own data or size.
-- **Leaving with changes** (`components/LeaveGuard.tsx`): a page renders it only while there are changes that are not saved. It asks
+- **Leaving with changes** (`LeaveGuard`, shared; a dialog does it itself, see Forms): a page renders it only while there are changes that are not saved. It asks
   "Discard your changes?" for links, shortcuts and the Back button; a reload or a closed tab gets the browser's own question. It
   needs the Navigation API: Firefox before 147 and Safari before 26.2 leave without the question.
 - **Add widget** (`Gallery.tsx`) is one dialog with two steps, a centred modal and a bottom sheet on a phone. First the widgets in
@@ -868,7 +874,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
 | Requests waiting (acquisition only) | **S** M L | requests, state `pending` |
 | Downloads (acquisition only) | S **M** L | the download queue |
 | Now playing* | M L **W** | dashboard `streams` |
-| Playback activity*, 1h / 24h / 7d / 30d, direct play against transcode | M **L** XL W | 1h, 24h: `GET /admin/metrics` (`streams`, `transcodes`, peak per minute or hour); 7d, 30d: insights playback (`direct_plays`, `direct_stream_plays`, `transcode_plays` per day: three series, Direct stream added). The live 1h and 24h charts stay two series: the metrics sample has no direct-stream count |
+| Playback activity*, 1h / 24h / 7d / 30d, not transcoded against transcoded | M **L** XL W | 1h, 24h: `GET /admin/metrics` (`streams`, `transcodes`, peak per minute or hour); 7d, 30d: insights playback (`direct_plays`, `direct_stream_plays`, `transcode_plays` per day: three series, Direct stream added). The live 1h and 24h charts stay two series: the metrics sample has no direct-stream count |
 | Egress*, 1h / 24h / 7d / 30d, a line in Mbps; total and peak in the head | M **L** XL W | 1h, 24h: metrics `net.out_bytes_per_s`; 7d, 30d: insights bandwidth (`peak_bytes_per_s` per day; summary for the head) |
 | Top titles*, 7d / 30d / 90d / 1y / All | M T **L** | insights titles (movies and shows merged by plays, top 5) |
 | Most active people*, same ranges | M T **L** | insights people (top 5 by watch time) |
@@ -941,7 +947,7 @@ follow the page's width.
   - Live (`LiveTab.tsx`, `liveModel.ts`, hooks in `api/queries/liveActivity.ts`): the open sessions from
     `GET /api/v1/admin/streams`, read every 5 seconds while the tab is open (the event stream has no kind for sessions,
     so it polls), and the 24 hour metrics from `GET /api/v1/admin/metrics` (5 minute buckets, every 30 seconds).
-    Figures: Send speed (the listed sessions' rates added up), Streams, Direct play, Transcoding, Idle (five across
+    Figures: Send speed (the listed sessions' rates added up), Streams, Not transcoding, Transcoding, Idle (five across
     from 960px). **Open sessions** is a `DataTable` in the session-table cells (see Playback): User (with the
     initials disc), Title (show or movie with its year over the episode), Playback (over its reason), Client, Bitrate (an
     Idle pill while idle), Started, Last request; the Title takes the width the others leave; it becomes cards on a
@@ -950,16 +956,17 @@ follow the page's width.
     table takes as the `sort` and `onSortChange` props). A click or Enter on a row opens a `Drawer` (side; bottom sheet
     on a phone): session, source video and audio, output, protocol and packager, times and id. If the session closes
     while the drawer is open, the drawer keeps its last details and says so. Under the table: Send speed and Open
-    streams over the last 24 hours.
+    streams over the last 24 hours. The name of a delivery is moss's `play_method` in every place (this tab, the history,
+    the Dashboard): a stream that converts only the audio is Direct stream, and "transcoding" means that the video is re-encoded.
   - Playback: Plays over time (Measure and Split toggles; By method splits into Direct play, Direct stream and Transcode, in `--chart-1`, `--chart-3`, `--chart-2`; By type in `--chart-4`, `--chart-5`); Viewing time (plays by hour of the day and by day of the
     week, side by side, from `by_hour` and `by_weekday`, which moss cuts in the chosen time zone); When people watch | Peak streams
-    (View toggle: Lines is streams and transcodes, Stacked is direct play plus transcodes as columns, Total is one
+    (View toggle: Lines is streams and transcodes, Stacked is the streams that are not transcoded plus transcodes as columns, Total is one
     line); Active people.
   - Titles: the "Rank the lists by" toggle at the right; Movies | Shows; Libraries | Often left unfinished.
   - Library: Coverage; Plays by genre | Titles added; Time to first play | Plays by content rating (`first_play`,
     `ratings`: lists of name and count; the five `first_play` names are shown as "Within 1 day" to "Not played in this
     range" with their share of the titles added); Plays by release decade (`decades`, oldest first); Newest unplayed.
-  - People: People, a `DataTable` (Person, Plays, Watch time, Direct play, Finished, Watched most, Last seen) with a name
+  - People: People, a `DataTable` (Person, Plays, Watch time, Not transcoded, Finished, Watched most, Last seen) with a name
     search and a pager of 25. moss does all three: `q`, `sort` (`watch`, `plays`, `last_seen`, `name`), `limit` and `offset`,
     and `total` counts the matches. Only Person, Plays, Watch time and Last seen sort (the table shows moss's order and does
     not reorder rows: `sortedByServer`); each order has one direction (names A to Z, the rest most first). The search waits
@@ -1062,7 +1069,7 @@ because it names the person.
   toggle, `DetailParts.tsx`); Who watched (people, each opening their sheet, with how far they got and the last episode
   of a show); for a show, Episodes played. Buttons: **Title page**, **Play history** (Playback, same
   range, narrowed to the title).
-- Person sheet: Plays (sessions and titles), Watch time, Finished, Direct play; Plays over time; Watched most (titles,
+- Person sheet: Plays (sessions and titles), Watch time, Finished, Not transcoded; Plays over time; Watched most (titles,
   each opening its sheet); Clients used. Buttons: **Play history** (Playback, narrowed to the person); a "Watching now" pill.
 - Both use `TabBody`, so they show the skeleton, the error panel with Retry and the history notes. The figures row
   goes two across at every width (the sheet is outside the page's size container).
@@ -1139,7 +1146,8 @@ They all show the chosen item in the same way:
 rail as it widens. The side rail is wide by default and does not react to the pointer. The
 icon-only double-chevron toggle at the bottom collapses it to icons and expands it again: the chevrons point
 left while it is wide and turn half a turn to point right when it is narrow, and hovering it names the action: "Collapse" fades in beside the icon while the side rail is wide, an "Expand sidebar"
-tooltip shows while it is narrow (persisted as `kow.rail`).
+tooltip shows while it is narrow (persisted as `kow.rail`). While it is narrow, hovering or focusing an item shows its name in one
+fixed tip beside the list (`RailTip.tsx`, `data-rail-tip` on the item), because the rail and its scrolling list clip what leaves them.
 
 ## Reuse, do not rebuild
 
@@ -1175,6 +1183,15 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
 - Forms with sections on a phone: the dialog is a bottom sheet (`variant={phone ? 'bottom' : 'modal'}`) and `FormSections` is a folder
   (`FolderTabs`) with one tab per section, marked when a field in it is wrong. Edit library, Add user, the download client, the rule presets and
   the downloader settings have it. Their Cancel is `DrawerCancel`, so the sheet slides out.
+- A form that holds changes asks "Discard your changes?" before it closes. Give its `Drawer` or `Preview` `unsaved={changed && !save.isPending}`,
+  with `changed` from `useChanged(values)` (a change that is taken back is no change), and use `DrawerCancel` for Cancel. The X, Cancel,
+  Escape, the backdrop, a drag down, a link and a reload then all ask; an untouched form closes at once. The buttons go in `footer`,
+  never in the scrolling body.
+- Back closes the top layer first: a dialog, a sheet or a panel, then the page. `ModalLayer` does it for all of them
+  (`shared/src/shell/layerHistory.ts`): each open layer has a history entry with the address of its page. Give `addressed` to a
+  `Drawer` that a link opens by its address (`?title=` in Insights), because it has an entry already. For a layer that is not
+  a `ModalLayer`, call `useLayerEntry`. Go back with `navigate(-1)`, never with `history.back()`: the router steps over the
+  layers' entries. Read `pageIndex()`, not `history.state.idx`.
 - Drawers and confirmations: `Drawer` (`variant="modal"` makes it a wide centred dialog; `description` is a line under the `h1` title; `footer` pins buttons under the body; `back` puts a back arrow before the title in place of the close button). Admin forms use the centred dialog, not the side drawer, on the Requests, Downloads and Libraries (Edit library) pages, The Edit library dialog (`LibraryEditModal.tsx`) is a `FormSections` form like silo's: General (name, scan schedule), Folders (kind and root folder, read-only), Metadata and Sharing. Each tab has an icon, and Folders shows its count; a name or schedule error opens General. `ConfirmDialog` (page- or drawer-level; `tone="danger"` for a destructive confirm).
 - Changes that need a recent sign-in: moss answers 403 `recent_sign_in_required` and writes nothing. In admin, make
   the mutation with `useGuardedMutation` (`admin/api/recentSignIn.tsx`), not `useMutation`. It shows the shared
@@ -1184,6 +1201,8 @@ tooltip shows while it is narrow (persisted as `kow.rail`).
 - A list page's root takes `list-page`; its shared rules (states, banner, drawer facts and
   stats, pills, progress cells) live in `components/ListPage.css`, so a new page imports
   nothing from `Libraries.css`.
+- Pages of a table that moss cuts (Jobs, Logs) are in the address: `usePageParams` keeps `?page=` and `?size=`, so Back, a reload and a
+  shared link show the same rows. `useLastPage` goes to the last page when the asked one is past it.
 - Tables: pass `className="dt-flat"` to `DataTable` for the flat table with hairline rows and
   the card list at 1320px and below; page-specific cell rules go in the page's own CSS.
 - Phone table: for a long list that people scan (the download History and Blocklist), pass `phoneColumns` to `DataTable`.
@@ -1221,6 +1240,19 @@ If a page needs a value that is not a token, add the token and document it in `T
 - Keyboard: toolbar buttons, menus (arrows, Home, End, Escape) and rows all work.
 - Every icon-only control has an accessible name.
 
+## What Play starts, and what the next episode keeps
+
+- **Play goes on.** A Play that gives no `startMs` starts at the place that moss has saved, and moss decides what counts as
+  partly watched. A series card plays the next episode to watch, at its own saved place. The title page has "Play from
+  beginning" next to Play while there is a saved place (a film's, or that of the series' next episode): an icon button on a wide
+  page, "From start" in the phone's icon row. Only it and the step to another episode in the player give 0. In a Watch Party the host's Play sends the place to the room.
+- **The next episode keeps the subtitles and the speed** (`player/keep.ts`), by Up Next, the buttons and the keys. The
+  subtitles go along by language and kind (forced or not, then for people who cannot hear, title, format), never by track
+  number. "Off" stays off. An episode without such a track uses the usual choice, and the one after it gets the wish again.
+  Only what the viewer chose goes along: a pick in the player, or a pick saved for that episode. It lives in the player's
+  session and in its address (`keep=`), not in the preferences. Another Play starts with its own defaults at normal speed. In
+  a room the subtitles go along and the speed is always normal.
+
 ## The calendar
 
 `#/calendar` (`apps/app/src/calendar/`) shows when the series a person follows air. `model.ts` has the data and the rules: a
@@ -1235,9 +1267,29 @@ arithmetic of their own.
 - **State of a release**: no mark (not in the library), a ring (some episodes), a dot (all), a check (watched). What is over is dimmed.
 - **Add shows** (`AddShowsDialog`): a series goes in or out with one press, at once (`useSetInCalendar` puts it back if moss
   refuses). The title page has the same action (`useSeriesCalendar`).
+- **No series library** for the account: no Add shows. With no library at all the page is `HomeEmpty`; with movie
+  libraries only it says why, in the words of the request card (`noLibraryText`).
 - **Accent**: today, and the chosen view. Nothing else on the page takes it.
 - **Off** (Preferences, Calendar): `useCalendarEnabled` hides the header button, the phone tab, the `g c` key with its help line,
   and the title page's action. `CalendarGate` then shows at `#/calendar` how to turn it on.
+
+## My requests
+
+`#/requests` (`apps/app/src/requests/`) lists what the signed-in person asked for. It shows only their own requests, for an
+administrator too (never `all=true`): the portal's Requests page has everybody's. It sits in the frame of the library pages.
+
+- **Ways in**: My requests in the account menu (in the portal too) and in the app's side rail. In both it is after Browse (Library in
+  the rail, below its libraries), in the same group. On a phone it is on More. It has no item in the top bar or the tab bar, and no
+  key of its own. The rail's first frame goes by what the server said last (`ACQUISITION_SEEN`), so the item does not come in late.
+- **Two lists**: In progress (waiting, searched, downloading), then Finished (added, declined, cancelled), each with the newest change
+  first. `model.ts` makes the rows. The open requests of a title are joined as on its request card; finished seasons are joined only
+  when they were asked for together and ended for one reason.
+- **Words**: the state is the request card's own (`requestGroups` in `search/requests.ts`), so a state has one name. Under it: what
+  the last search found and when the next one is, or the server's reason, unchanged.
+- **A row** opens the title's page, or its request card when no library has it. Cancel (waiting or searched) asks first and takes every
+  season of the row. Request again (declined or cancelled, with no later request in its place) opens the Request dialog.
+- **Live**: the event stream makes the list old when a request, what others asked for (`asked`) or a library changes. The page does not poll.
+- **Without acquisition** there is no way in, and the route opens Home.
 
 ## The Watch Party widget
 
@@ -1297,7 +1349,8 @@ Move later, Remove; a member removes only their own. A suggestion adds to the qu
 host (rule "ask"); under "host" it is not clickable. The host's "Requests · N" menu accepts or declines requests; a member sees "Waiting
 for the host". Play on a title other than the room's own opens a prompt (`useRoomPlay` in `roomPlay.tsx`, drawn by `SetItemAnswers`):
 host Play now / Play next / Add to queue; member Add to queue, Ask the host, or "Only the host can add titles." (setting "Who can add
-titles", `queue_adds`); an idle room's host sets the title directly. Tests: `desk/WatchPartyDesk.test.tsx`, `views/Launcher.test.tsx`, the stage in `player/PlayerHost.test.tsx`.
+titles", `queue_adds`); an idle room's host sets the title directly. The host's Play starts the room at the place that moss has saved for
+the host, and at the beginning when that read fails; "Play from beginning" starts at 0. Tests: `desk/WatchPartyDesk.test.tsx`, `views/Launcher.test.tsx`, the stage in `player/PlayerHost.test.tsx`.
 Queue tests: `desk/QueueBar.test.tsx`, `roomPlay.test.tsx`.
 
 In a room the header button grows into a pill (the same button; it opens the panel). It holds the round still (the
@@ -1359,13 +1412,16 @@ change. The admin portal keeps its own frame.
 - **Tab bar** (`PhoneTabs`): Home (`#/`), Library (`library/*`), Calendar (`calendar`, while it is on in Preferences), More (`more` and `preferences/*`). It is the settings
   pages' phone tab bar: the markup and CSS of the Shell's phone side rail (`Shell.css`, the `.ph-rail` box). The page
   keeps `--phone-tabs-h` (plus the bottom safe area) free at the bottom. The mini player and toasts sit above it; the
-  full player hides it.
+  full player hides it. A swipe up or down on the mini player scrolls the page; a sideways drag moves the player
+  and keeps its size: 340px, or the width of a small phone less its margins.
+  Over a sheet or a dialog the mini player stays on top and in use (`player/host/overModal.ts`): it takes a place that covers no
+  control, and a drag in any direction moves it.
 - **Shell pages** (Library, Search, Shortcuts, Preferences) pass the chrome through `Shell`'s `phone` prop. The Shell then
   hides its own header and side rail at 760px and below. Home, a title, More and Watch Party render
   `WindowPhoneChrome` through `TopBar`.
-- **The account button** opens More over the page, from the right. On a page under More (`more/*`, `preferences/*`,
+- **The account button** opens More over the page, from the right. On a page under More (`more/*`, `requests`, `preferences/*`,
   `admin/*`) More is the way back, so that page slides out to the right instead.
-- **More** (`#/more`, phone only; wider screens go to Home): a profile card, then the preference pages, System (admins),
+- **More** (`#/more`, phone only; wider screens go to Home): a profile card, then My requests (only with acquisition), the preference pages, System (admins),
   Watch Party (opens `#/watch-party`), and Sign out last in the danger colour. Sign out asks first everywhere (`useSignOut` gives the `dialog`). The list, rows and card are the shared
   `MoreScreen`, `ProfileCard` and `MoreGroup` (`packages/shared/src/components/MoreList.tsx`). The admin portal's More
   uses them too.
@@ -1413,8 +1469,15 @@ change. The admin portal keeps its own frame.
   panel: a modal, or a bottom sheet on a phone. The order is the same at every width; a wide panel puts the facts beside
   the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a series in the library, its poster, how much of it is here and its cast. A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
-  actions follow the state: in your library (Open), requested (the status), or not requested (Quick request and
-  Request…). Quick request sends only `metadata_id`. `#/discover/:id` is a link to the card: it opens over the Search
+  actions follow the state of the title (one model in `search/requests.ts`, shared with the Request dialog and the
+  search rows). "In your library." means that a library has something to play (`playable`); a row with no file yet
+  shows the request instead, with Open as a second button. A title that nobody asked for has Quick request and
+  Request…; Quick request sends only `metadata_id`. The caller's open requests are told by season ("Season 1 requested.
+  Waiting for approval."), each group with its Cancel. While seasons are left that are neither in the library nor
+  asked for, Request more… opens the dialog, which marks the others "Requested" or "In library". Another user's
+  request is told without who made it (`others` of `GET /requests`), and its search row reads "Requested". With no
+  library for the title open to the user (`GET /requests/options`), there are no request buttons and the state line
+  says why. `#/discover/:id` is a link to the card: it opens over the Search
   page, and closing it goes back, or to Search when there is no page to go back to. Without acquisition, an old
   `#/discover/:id` link opens Home.
 - **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Request… replaces the card with it. The dialog has
@@ -1448,7 +1511,8 @@ change. The admin portal keeps its own frame.
   three-column poster grid and one Sort and filter chip that opens a bottom sheet.
 - **Bottom sheets**: `Drawer variant="bottom"`, which always opens to just under the top safe area (every bottom sheet is as tall as the title sheet). A grab bar, then a header
   with the X (or `back`) on the left, the title in the middle and `actions` on the right (`head="float"`: no grab bar
-  and no header row, only a round X over the content). Drag down by the grab bar, the header or the body at its top:
+  and no header row, only a round X over the content; once a bottom sheet's body is scrolled, the ground fades in across
+  its top edge, so the words pass under the X and are not cut by it). Drag down by the grab bar, the header or the body at its top:
   past 30% of the height or a fast flick closes it, otherwise it springs back. Only a tap that starts and ends on the
   backdrop closes it (a drag does not). Focus goes back to the opener without a scroll.
 - **Empty states**: the shared `EmptyState` (centred muted text, an optional icon and `title` above and action below). At phone

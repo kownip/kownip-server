@@ -37,7 +37,7 @@ impl SubjectRef {
             moss_scan::KIND_WALK | segments::KIND_PLAN => {
                 Some(SubjectRef::Library(key.to_string()))
             }
-            moss_scan::KIND_PROBE => Some(SubjectRef::File(before('@'))),
+            moss_scan::KIND_PROBE | moss_scan::KIND_REREAD => Some(SubjectRef::File(before('@'))),
             moss_metadata::KIND_MOVIE | moss_metadata::KIND_MOVIE_DETAILS => {
                 Some(SubjectRef::Movie(key.to_string()))
             }

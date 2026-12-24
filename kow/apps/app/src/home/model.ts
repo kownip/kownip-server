@@ -18,7 +18,8 @@ export interface Title {
   playable?: boolean
   /** For a continue-watching card: the item to play (the movie, or the episode it is on). */
   playId?: string
-  resume?: { label: string; pos: number; left: string }
+  /** `pos`: the part that was watched, 0 to 1. `at`: the saved place, in ms. */
+  resume?: { label: string; pos: number; at: number; left: string }
   /** For a continue-watching card: what the hero shows, from moss's entry (the series' for an episode), so the hero reads
       no title detail for it. A title without it asks moss for its detail, which has the same fields. */
   hero?: HeroDetail

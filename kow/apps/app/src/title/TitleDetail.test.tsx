@@ -1,15 +1,18 @@
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { AuthProvider, ToastProvider } from '@kow/shared'
-import { PlayContext, type PlayFn } from '../player/context'
+import { OpenItemContext, PlayContext, type PlayFn } from '../player/context'
 import { SessionContext, type WatchPartySession } from '../watch-party/session'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { expectWire, makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
 import { TitleDetail } from './TitleDetail'
 import { type LoadedTitle, loadEpisode, loadMore, loadSeason, loadSeriesEpisodes, loadSeriesProgress } from '../queries/titleCalls'
+import { progressQuery } from '../queries/titles'
 import { acquisitionClient } from '../testAcquisition'
+import { StreamRefresher } from '../events/refresh'
 
 vi.mock('../queries/titleCalls', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../queries/titleCalls')>()),
@@ -42,16 +45,16 @@ const sam = makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })
 const inRoom = (room = {}, me = makeMember()) => makeWatchParty({ room: makeRoom(room), memberId: me.id, members: [me, sam], send: vi.fn(expectWire) })
 
 const noRetry = { defaultOptions: { queries: { retry: false } } }
-function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn = vi.fn(), { startCollapsed = false, path = '/', acquisition = true } = {}) {
+function mount(title: LoadedTitle, watchParty: WatchParty | null, play: PlayFn = vi.fn(), { startCollapsed = false, path = '/', acquisition = true, client = acquisition ? acquisitionClient(noRetry) : new QueryClient(noRetry), page }: { page?: ReactNode; startCollapsed?: boolean; path?: string; acquisition?: boolean; client?: QueryClient } = {}) {
   const session: WatchPartySession = { entered: watchParty ? { id: 'r1' } : null, enter: vi.fn(), claim: vi.fn(), release: vi.fn(), exit: vi.fn(), farewell: null, clearFarewell: vi.fn() }
   render(
-    <QueryClientProvider client={acquisition ? acquisitionClient(noRetry) : new QueryClient(noRetry)}>
+    <QueryClientProvider client={client}>
       <AuthProvider>
         <MemoryRouter initialEntries={[path]}>
           <ToastProvider>
             <SessionContext.Provider value={session}>
               <PlayContext.Provider value={play}>
-                <WatchPartyContext.Provider value={watchParty}><TitleDetail title={title} startCollapsed={startCollapsed} /></WatchPartyContext.Provider>
+                <WatchPartyContext.Provider value={watchParty}>{page ?? <TitleDetail title={title} startCollapsed={startCollapsed} />}</WatchPartyContext.Provider>
               </PlayContext.Provider>
             </SessionContext.Provider>
           </ToastProvider>
@@ -107,6 +110,11 @@ test('the collapsed header has a More menu on the right with the same entries as
   expect(await screen.findByRole('dialog', { name: 'History' })).toBeInTheDocument()
 })
 
+test('a series whose list is still loading gives no episode count', () => {
+  mount(series, null)
+  expect(screen.getByRole('region', { name: 'Episodes' })).not.toHaveTextContent('0 episodes')
+})
+
 /* ---- phone width (760px and below) ---- */
 
 const phoneWidth = () => vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
@@ -119,11 +127,6 @@ const guide = {
     { id: 'e3', series_id: 's1', season_number: 2, number: 1, title: 'Return', availability: 'available', playable: true, files: [] },
   ],
 }
-
-test('a collapsed start from an episode link opens at the top on a wide screen', () => {
-  mount(series, null, vi.fn(), { startCollapsed: true, path: '/?episode=e2' })
-  expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
-})
 
 test('phone: tapping the chosen season chip again opens the season details', async () => {
   phoneWidth()
@@ -147,7 +150,7 @@ test('phone: in a room, the host plays an episode from the sheet through the roo
   mount(twoSeasons, l, play)
   fireEvent.click(await screen.findByRole('button', { name: /Second/ }))
   fireEvent.click(within(await screen.findByRole('dialog', { name: 'S1 · E2' })).getByRole('button', { name: 'Play' }))
-  expect(l.send).toHaveBeenLastCalledWith({ t: 'set_item', item_id: 'e2' })
+  await waitFor(() => expect(l.send).toHaveBeenLastCalledWith({ t: 'set_item', item_id: 'e2' })) // after the read of the saved place
   expect(play).not.toHaveBeenCalled()
 })
 
@@ -262,9 +265,11 @@ test('wide: a missing episode fetches its full details, shows the air date and N
 })
 
 type Call = { method: string; path: string; body: unknown }
-/** moss for the monitoring tests: who is signed in, the series' flags, and the two PATCH routes (which can fail). */
-function monitoringServer({ is_admin = true, fail = false, series = true } = {}) {
+/** moss for the monitoring tests: who is signed in, the series' flags, and the two PATCH routes (which can fail).
+    `rows` false: a series just added, whose seasons and episodes have no rows yet (`addRows` adds them). */
+function monitoringServer({ is_admin = true, fail = false, series = true, rows = true } = {}) {
   const calls: Call[] = []
+  let hasRows = rows
   let flags = {
     id: 's1', monitored: series,
     seasons: [{ id: 'se1', series_id: 's1', number: 1, monitored: true }, { id: 'se2', series_id: 's1', number: 2, monitored: false }],
@@ -281,7 +286,7 @@ function monitoringServer({ is_admin = true, fail = false, series = true } = {})
     const body = init?.body ? JSON.parse(String(init.body)) as { monitored: boolean } : undefined
     calls.push({ method, path, body })
     if (path.endsWith('/auth/me')) return json(200, { id: 'u1', username: 'ada', display_name: 'Ada', is_admin })
-    if (path === '/api/v1/admin/series/s1/monitoring') return json(200, flags)
+    if (path === '/api/v1/admin/series/s1/monitoring') return json(200, hasRows ? flags : { ...flags, seasons: [], episodes: [] })
     // Pilot's file: an intro found, and the credits set by hand to none.
     if (path === '/api/v1/admin/segments/series/s1') return json(200, { series_id: 's1', episodes: [{ season_id: 'se1', episode_id: 'e1', episode: 1, file_id: 'fe1', duration_ms: 2_700_000, locked_kinds: ['credits'],
       segments: [{ kind: 'intro', start_ms: 92_000, end_ms: 182_000, final: true, source: 'fingerprint', confidence: 0.9, locked: false }] }] })
@@ -308,7 +313,7 @@ function monitoringServer({ is_admin = true, fail = false, series = true } = {})
     }
     return json(404, { error: { code: 'not_found', message: 'no' } })
   }))
-  return { calls, patches: () => calls.filter((c) => c.method === 'PATCH'), gets: () => calls.filter((c) => c.path === '/api/v1/admin/series/s1/monitoring') }
+  return { calls, addRows: () => { hasRows = true }, patches: () => calls.filter((c) => c.method === 'PATCH'), gets: () => calls.filter((c) => c.path === '/api/v1/admin/series/s1/monitoring') }
 }
 
 
@@ -375,6 +380,9 @@ test('phone: a film gets the film actions in More', async () => {
   await waitFor(() => expect(fetch).toHaveBeenCalled())
   const menu = await openMore()
   await waitFor(() => expect(menuLabels(menu).slice(0, 8)).toEqual(['Get Info', 'Search Movie', 'Manual Search', 'Manage Files', 'History', 'Monitoring', 'Edit', 'Delete']))
+  // One way to delete a film, and nothing about episodes.
+  expect(menuLabels(menu).filter((label) => /delete/i.test(label ?? ''))).toEqual(['Delete'])
+  expect(menu).not.toHaveTextContent(/episode/i)
   fireEvent.click(within(menu).getByRole('menuitem', { name: 'Search Movie' }))
   expect(await screen.findByRole('alertdialog', { name: 'Search Movie' })).toHaveTextContent('Search for this movie?')
 })
@@ -485,6 +493,28 @@ test('table: a click on the bookmark turns the episode over, and on in a season 
   expect(moss.calls.filter((c) => c.method !== 'GET')).toEqual([
     { method: 'PUT', path: '/api/v1/admin/episodes/monitored', body: { ids: ['e1'], monitored: false } },
     { method: 'PATCH', path: '/api/v1/admin/seasons/se2', body: { monitored: true } },
+    { method: 'PUT', path: '/api/v1/admin/episodes/monitored', body: { ids: ['e3'], monitored: true } },
+  ])
+})
+
+test('table: a series just requested has no bookmarks until its rows are in the library, then shows the seasons that were not picked as off', async () => {
+  const moss = monitoringServer({ rows: false })
+  vi.mocked(loadSeriesEpisodes).mockResolvedValue(guide as never)
+  const client = acquisitionClient(noRetry)
+  const refresher = new StreamRefresher(client, ['library'])
+  onTestFinished(() => refresher.stop())
+  mount(twoSeasons, null, undefined, { client })
+  await openTable()
+  await waitFor(() => expect(moss.gets().length).toBeGreaterThan(0))
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Seasons' })).getByRole('button', { name: 'Season 2' }))
+  await screen.findByRole('row', { name: /Return/ })
+  // The guide lists the episode, but moss has no flag for it to show or to change.
+  expect(screen.queryByRole('button', { name: 'Monitor Return' })).toBeNull()
+  moss.addRows()
+  act(() => refresher.change('library', ['l1']))
+  fireEvent.click(await screen.findByRole('button', { name: 'Monitor Return', pressed: false }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Monitor Return' })).toHaveAttribute('aria-pressed', 'true'))
+  expect(moss.calls.filter((c) => c.method === 'PUT')).toEqual([
     { method: 'PUT', path: '/api/v1/admin/episodes/monitored', body: { ids: ['e3'], monitored: true } },
   ])
 })
@@ -938,4 +968,52 @@ test('a link to an episode that has not aired opens its season at it', async () 
   mount(series, null, vi.fn(), { startCollapsed: true, path: '/?episode=e2' })
   await waitFor(() => expect(document.querySelector('[data-ep="1-2"]')).toHaveClass('is-sel'))
   expect(document.querySelector('[data-ep="e1"]')).not.toHaveClass('is-sel')
+})
+
+test.each([['phone', true], ['desktop', false]])('%s: a title that is open in the player offers the player, not Resume or From start', async (_, phone) => {
+  if (phone) phoneWidth()
+  const play = vi.fn<PlayFn>()
+  const client = acquisitionClient(noRetry)
+  const { queryKey } = progressQuery('m1')
+  client.setQueryDefaults(queryKey, { staleTime: Infinity })
+  client.setQueryData(queryKey, { position_ms: 1_200_000, duration_ms: 7_000_000, watched: false } as never)
+  const tree = (open: string | null) => <OpenItemContext.Provider value={open}><TitleDetail title={movie} startCollapsed={false} /></OpenItemContext.Provider>
+  mount(movie, null, play, { client, page: tree('m1') })
+  fireEvent.click(await screen.findByRole('button', { name: 'Open player' }))
+  expect(play).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }))
+  expect(screen.queryByRole('button', { name: /^Resume/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Play from beginning' })).toBeNull()
+  cleanup()
+  mount(movie, null, play, { client, page: tree('m2') }) // another title plays
+  expect(await screen.findByRole('button', { name: phone ? /^Resume/ : /^Play.*left/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Open player' })).toBeNull()
+})
+
+test("wide: a film that is partly watched has Play from beginning beside Play, and an unwatched film has not", async () => {
+  const play = vi.fn<PlayFn>()
+  const client = acquisitionClient(noRetry)
+  const { queryKey } = progressQuery('m1')
+  client.setQueryDefaults(queryKey, { staleTime: Infinity })
+  client.setQueryData(queryKey, { position_ms: 1_200_000, duration_ms: 7_000_000, watched: false } as never)
+  mount(movie, null, play, { client })
+  const fromStart = await screen.findByRole('button', { name: 'Play from beginning' })
+  expect(fromStart.previousElementSibling).toBe(screen.getByRole('button', { name: /^Play.*left/ }))
+  fireEvent.click(fromStart)
+  expect(play).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm1', startMs: 0 }))
+  cleanup()
+  client.setQueryData(queryKey, null as never)
+  mount(movie, null, play, { client })
+  await screen.findByRole('button', { name: /^Play/ })
+  expect(screen.queryByRole('button', { name: 'Play from beginning' })).toBeNull()
+})
+
+test("wide: a series' next episode that is partly watched has Play from beginning beside Resume", async () => {
+  vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [{ episode_id: 'e1', position_ms: 1_200_000, duration_ms: 2_700_000, watched: false }], next_episode_id: 'e1' } as never)
+  const play = vi.fn<PlayFn>()
+  mount(series, null, play)
+  const resume = await screen.findByRole('button', { name: 'Resume S1·E1' })
+  const fromStart = resume.nextElementSibling as HTMLElement
+  expect(fromStart).toHaveAccessibleName('Play from beginning')
+  fireEvent.click(fromStart)
+  expect(play).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'e1', startMs: 0 }))
 })

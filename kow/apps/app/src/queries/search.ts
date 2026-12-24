@@ -1,9 +1,11 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { adminSearch, listSettingAreas, searchCatalog, searchOnline, type SearchKind } from '@kow/shared'
 
-/** Keys of the catalog search: the quick pane on Home and the results page. `all` marks both old. */
+/** Keys of the catalog search: the quick pane on Home and the results page. `all` marks both old. `online` is
+    what the metadata providers find. */
 export const searchKeys = {
   all: ['search'] as const,
+  online: ['search-online'] as const,
   quick: (q: string) => ['search', q] as const,
   series: (q: string) => ['search', 'series', q] as const,
   page: (q: string, kinds: string, libraryId: string) => ['search', 'page', q, kinds, libraryId] as const,
@@ -27,7 +29,7 @@ export const searchPageQuery = (q: string, kinds: SearchKind[], libraryId: strin
 
 /** What the metadata providers find. */
 export const onlineSearchQuery = (q: string, kinds: ('movie' | 'series')[], year: number | undefined) =>
-  queryOptions({ queryKey: ['search-online', q, kinds.join(','), year], queryFn: () => searchOnline({ q, kinds, year }), staleTime: 5 * 60_000 })
+  queryOptions({ queryKey: [...searchKeys.online, q, kinds.join(','), year], queryFn: () => searchOnline({ q, kinds, year }), staleTime: 5 * 60_000 })
 
 /** The portal's pages, settings, users, files and jobs. */
 export const adminSearchQuery = (q: string) => queryOptions({ queryKey: ['admin-search', q], queryFn: () => adminSearch(q), staleTime: 15_000 })

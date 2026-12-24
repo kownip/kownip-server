@@ -1,7 +1,7 @@
 # kownip verification map
 
 This folder is the maintained list of what kownip does for a user and what proves that it works. Read this index,
-then use the feature file as the recipe. The map covers search, the Home layout on wide windows, the ultrawide layout, the settings pages at every width, the Segments tab, the Reduce motion preference, the calendar, player seeking, the Player settings page, the player subtitle size, the player's quality names and PGS subtitles, the player's debug info, the acquisition switch, what the app hides while acquisition is off, reporting problems to the admin (issues), signing in a device with a code, a 4K film from Usenet on demand on a new server, films, seasons, episodes and anime downloaded from Usenet into a
+then use the feature file as the recipe. The map covers search, the Home layout on wide windows, the ultrawide layout, the settings pages at every width, the Segments tab, the Reduce motion preference, the calendar, player seeking, the page scroll under the mini player, the Player settings page, the player subtitle size, the player's quality names and PGS subtitles, the player's debug info, the acquisition switch, what the app hides while acquisition is off, reporting problems to the admin (issues), signing in a device with a code, a 4K film from Usenet on demand on a new server, films, seasons, episodes and anime downloaded from Usenet into a
 library on a real server (kn-dev), the admin Insights page, every button and menu of a title page, every control of
 the player, and the one place of an account in a Watch Party room. The Usenet features use a new title each run and delete the previous one (SKILL.md, A real server). Add other features with the same shape.
 
@@ -53,11 +53,21 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | Calendar: add series, month, week and list, the settings and the switch, 1024 to 3440 px and phone | [calendar.md](./calendar.md) | `calendar`, then `calendar --phone` | passes, desktop and `--phone` (2026-12-19) |
 | Reduce motion: only fades, desktop and phone | [reduce-motion.md](./reduce-motion.md) | `reduce-motion`, and `reduce-motion --phone` | passes, desktop and `--phone` (2026-12-17) |
 | Player seek interval and all seek methods | [player-seek.md](./player-seek.md) | `player-seek` | passes on desktop; `--phone` fails at `seek-mini`: the mini player is under the title sheet (app bug, player-controls.md, Gotchas) (2026-12-17) |
+| The page scrolls under the mini player, and a drag moves the card | [mini-player-scroll.md](./mini-player-scroll.md) | `mini-player-scroll`, and `mini-player-scroll --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
+| The mini player stays in sight and in use over a sheet and a dialog | [mini-player-sheet.md](./mini-player-sheet.md) | `mini-player-sheet`, and `mini-player-sheet --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
+| A player or a title opened by a link is left without leaving kownip | [player-leave.md](./player-leave.md) | `player-leave`, and `player-leave --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
+| What the player says when a stream does not start | [player-refused.md](./player-refused.md) | `player-refused`, and `player-refused --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
+| Play goes on at the saved place, and the next episode keeps the subtitles and the speed | [play-goes-on.md](./play-goes-on.md) | `play-goes-on`, and `play-goes-on --phone`, after `launch --fresh` | passes, 1400, 3440 and `--phone` (2026-12-23) |
+| My requests in the side rail and the account menu | [my-requests-rail.md](./my-requests-rail.md) | `my-requests-rail`, after `launch --fresh` | passes, 1400, 3440 and 390 in one drive (2026-12-23) |
+| The tips of the collapsed side rail are whole, at every height | [rail-tips.md](./rail-tips.md) | `rail-tips`, after `launch --fresh` | passes, app and portal at 1400x900, 1400x420 and 3440 (2026-12-23) |
+| A closed or reloaded page ends its playback session | [player-session-end.md](./player-session-end.md) | `player-session-end`, and `player-session-end --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | Player settings: Video and Audio rows that work, and the player following them | [player-settings.md](./player-settings.md) | `player-settings` | passes, desktop and `--phone` (2026-12-17, after the phone tap on Open) |
 | Player subtitle size against the picture when the window changes shape | [player-subtitle-size.md](./player-subtitle-size.md) | `player-subtitle-size` | passes (2026-12-17) |
-| Player quality names (4K, Original tag) and PGS subtitles drawn in the browser | [player-quality-pgs.md](./player-quality-pgs.md) | `player-quality-pgs` | passes (2026-12-17) |
+| Links and buttons of bottom sheets with a mouse in a narrow window | [sheet-mouse.md](./sheet-mouse.md) | `sheet-mouse` | passes (2026-12-23) |
+| Player quality names (4K, Original tag) and PGS subtitles drawn in the browser | [player-quality-pgs.md](./player-quality-pgs.md) | `player-quality-pgs` | passes, also `--phone` (2026-12-23) |
 | Player debug info: the Other settings tab and the panel, desktop and phone | [player-debug-info.md](./player-debug-info.md) | `player-debug-info`, and `player-debug-info --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-17, after `Direct stream` was allowed) |
 | One place for an account in a Watch Party room: three pages of one person | [party-one-place.md](./party-one-place.md) | `party-one-place`, after `launch --fresh` | passes (2026-12-19) |
+| The ways out of a Watch Party room, the live list of rooms, Resume, a link and a reload, no library, Back on a phone | [party-leave.md](./party-leave.md) | `party-leave`, after `launch --fresh` | passes (2026-12-23) |
 | A swipe down on the drawer of a Continue watching card, at any moment | [episode-drawer-swipe.md](./episode-drawer-swipe.md) | `episode-drawer-swipe` | passes (2026-12-20) |
 | Page tabs of Requests, Downloads and Jobs on a phone (line tabs) | (in the journey) | `section-nav --phone` | passes (2026-12-19) |
 | Folder tabs of Preferences, Player on a phone | (in the journey) | `folder-tabs --phone` | passes (2026-12-19) |

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@kow/shared'
 import { attachPlayback } from '../engine'
+import { UNAVAILABLE } from '../startFailure'
 import { PlayerController, type PlayerOptions } from './PlayerController'
 
 vi.mock('../engine', () => ({ attachPlayback: vi.fn() }))
@@ -30,6 +31,7 @@ class FakeVideo extends EventTarget {
   muted = false
   volume = 1
   playbackRate = 1
+  defaultPlaybackRate = 1
   error: MediaError | null = null
   buffered = { length: 1, start: () => 0, end: () => 30 }
   playRejects = 0
@@ -64,6 +66,8 @@ const flush = () => vi.advanceTimersByTimeAsync(0)
 const loaded = async (o: Partial<PlayerOptions> = {}) => { make(o); controller.begin({}); await flush() }
 const NEXT = { id: 'e5', series_id: 's1', season_id: 'z1', season_number: 1, number: 5, title: 'Five' }
 const MISSING = { id: 'e4', season_number: 1, number: 4, title: 'Four' }
+/** Where each stream was told to begin, in seconds. */
+const starts = () => vi.mocked(attachPlayback).mock.calls.map(([, , at]) => at)
 const streams = () => vi.mocked(attachPlayback).mock.calls.map(([, src]) => src)
 
 beforeEach(() => {
@@ -204,6 +208,21 @@ describe('the stream', () => {
     expect(vid.play).toHaveBeenCalledTimes(2)
   })
 
+  it('each stream loads from where it begins: the saved position, then where the one before was', async () => {
+    await loaded({ startMs: 900_000 })
+    expect(starts()).toEqual([900])
+    fetch.mockResolvedValue(answer('/b.m3u8', { mode: 'transcode' }))
+    controller.setQuality('720p') // before the metadata: the stream has no position yet
+    await flush()
+    expect(starts()).toEqual([900, 900])
+    vid.fire('loadedmetadata')
+    expect(vid.currentTime).toBe(900)
+    vid.currentTime = 1200
+    controller.setQuality('480p')
+    await flush()
+    expect(starts()).toEqual([900, 900, 1200])
+  })
+
   it('ends the session of a stream it replaces, of one it does not load, and its own when it closes', async () => {
     const stopped: string[] = []
     fetch.mockResolvedValue(answer('/a.m3u8', { session_id: 's1' }))
@@ -284,6 +303,23 @@ describe('the stream', () => {
     expect(notes).toEqual(["This server can't change the quality", "Couldn't change the audio"])
   })
 
+  it.each<[string, () => void]>([
+    ['quality', () => controller.setQuality('480p')],
+    ['audio', () => controller.setAudio({ track: 2, fileId: 'f1' })],
+    ['subtitles', () => controller.setSubtitle({ track: 3, fileId: 'f1' })],
+  ])('a change of %s that a busy server refuses says so, and the picture goes on as it was', async (_, change) => {
+    const stopped: string[] = []
+    await loaded({ stop: (id) => { stopped.push(id) } })
+    const before = controller.snapshot()
+    fetch.mockRejectedValue(new ApiError(503, 'transcode_busy', 'the server converts as many videos as it may', { retry_after_s: 5 }))
+    change()
+    await flush()
+    expect(notes).toEqual(['The server is busy with other videos. Try again in a few minutes.'])
+    expect(streams()).toEqual(['/a.m3u8'])
+    expect(stopped).toEqual([])
+    expect(controller.snapshot()).toMatchObject({ choice: before.choice, stream: before.stream, failed: undefined, preparing: false })
+  })
+
   it('a saved quality starts the first stream at that preset; a server that plays the file as it is shows Original', async () => {
     fetch.mockResolvedValueOnce(answer('/a.m3u8', { mode: 'transcode' }))
     make()
@@ -339,7 +375,7 @@ describe('the stream', () => {
     make()
     controller.begin({})
     await flush()
-    expect(controller.snapshot().failed).toEqual({ message: "The server didn't start the stream. Check that it is reachable." })
+    expect(controller.snapshot().failed).toEqual({ message: "The player can't use the answer of the server. Reload the page and try again.", retry: false })
   })
 
   it('reports invalid_stream_layout with its error code in technical details', async () => {
@@ -350,7 +386,88 @@ describe('the stream', () => {
     expect(controller.snapshot().failed).toEqual({
       message: "This file's download data can't be read, so it can't be played. Grab it again to play.",
       details: 'invalid_stream_layout',
+      retry: false,
     })
+  })
+
+  describe('the page goes away', () => {
+    const leave = (type: string, persisted: boolean) => window.dispatchEvent(Object.assign(new Event(type), { persisted }))
+    const setup = async () => {
+      const calls: string[] = []
+      let n = 0
+      fetch.mockImplementation(async () => answer(`/${++n}.m3u8`, { session_id: `s${n}` }))
+      await loaded({ save: (p) => { calls.push(`save ${p}`) }, stop: (id) => { calls.push(`stop ${id}`) } })
+      vid.fire('loadedmetadata')
+      void controller.play('user')
+      vid.currentTime = 90
+      return calls
+    }
+
+    it('its session ends once, after the last position is saved', async () => {
+      const calls = await setup()
+      leave('pagehide', false)
+      expect(calls).toEqual(['save 90000', 'stop s1'])
+      controller.dispose()
+      expect(calls).toEqual(['save 90000', 'stop s1'])
+    })
+
+    it('a hidden page keeps its session: the sound goes on in the background', async () => {
+      const calls = await setup()
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(calls).toEqual(['save 90000'])
+      hidden.mockRestore()
+    })
+
+    it('back from the browser cache it asks for a new stream, at the same position and playing', async () => {
+      const calls = await setup()
+      leave('pagehide', true)
+      vid.pause() // the browser stops the picture of a cached page
+      expect(streams()).toEqual(['/1.m3u8'])
+      leave('pageshow', true)
+      await flush()
+      expect(streams()).toEqual(['/1.m3u8', '/2.m3u8'])
+      vid.currentTime = 0 // the new stream begins
+      vid.fire('loadedmetadata')
+      expect(vid.currentTime).toBe(90)
+      expect(vid.paused).toBe(false)
+      controller.dispose()
+      expect(calls.filter((c) => c.startsWith('stop'))).toEqual(['stop s1', 'stop s2'])
+    })
+
+    it('the first show of a page is not a return', async () => {
+      await setup()
+      leave('pageshow', false)
+      await flush()
+      expect(streams()).toEqual(['/1.m3u8'])
+    })
+  })
+
+  it('a stream that breaks because the title was removed says so, and a network problem stays one', async () => {
+    const gone = vi.fn(async () => false)
+    await loaded({ gone })
+    vid.error = { code: 2, message: '' } as MediaError
+    vid.fire('error')
+    await flush()
+    expect(controller.snapshot().failed?.message).toMatch(/network problem/)
+    gone.mockResolvedValue(true)
+    vid.fire('error')
+    await flush()
+    expect(controller.snapshot().failed).toEqual(UNAVAILABLE)
+  })
+
+  it("a member with only the room's pass asks with the room, and its broken stream is not called removed", async () => {
+    const gone = vi.fn(async () => true) // moss answers 404 for the title itself
+    make({ gone })
+    controller.configure({ saving: false, reportFailure: undefined, upNext: false, room: 'r1' })
+    controller.begin({})
+    await flush()
+    expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ room: 'r1' }))
+    vid.error = { code: 2, message: '' } as MediaError
+    vid.fire('error')
+    await flush()
+    expect(gone).not.toHaveBeenCalled()
+    expect(controller.snapshot().failed?.message).toMatch(/network problem/)
   })
 
   it('the end of the hold plays only a picture that played before it, muted when the browser refuses the sound', async () => {
@@ -370,8 +487,76 @@ describe('the stream', () => {
   })
 })
 
+describe('the saved place', () => {
+  const inRoom = () => {
+    make()
+    controller.attachSync({ attach: () => {}, release: () => false, startsAt: () => undefined, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
+  }
+  /** The room plays the element for a moment and puts it back. */
+  const warmUp = () => { void vid.play(); vid.advance(0.5); vid.pause(); vid.seekTo(0); vi.advanceTimersByTime(1000) }
+
+  it('stays until something was watched in a room: the moves of its start (a warm-up, the seeks) save nothing', () => {
+    inRoom()
+    warmUp()
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(saves).toEqual([])
+    void vid.play()
+    vid.advance(3)
+    vid.pause()
+    expect(saves).toEqual([[3000, 600_000]])
+  })
+
+  it('stays when the viewer leaves the room before anything was watched', () => {
+    make()
+    const leave = controller.attachSync({ attach: () => {}, release: () => false, startsAt: () => undefined, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
+    warmUp()
+    leave()
+    vid.seekTo(0)
+    vi.advanceTimersByTime(1000)
+    controller.save()
+    expect(saves).toEqual([])
+  })
+
+  it("is the viewer's again after their own seek, also one to the start", () => {
+    inRoom()
+    warmUp()
+    controller.seek(0, 'user')
+    vid.seekTo(0)
+    vi.advanceTimersByTime(1000)
+    expect(saves).toEqual([[0, 600_000]])
+  })
+})
+
+describe('where the first stream starts', () => {
+  const saved = async () => answer('/a.m3u8', { resume_position_ms: 240_000 })
+  const inRoom = (at: number | undefined) => ({ attach: () => {}, release: () => undefined, startsAt: () => at, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
+  /** The room has the element before the answer comes, as in the app. */
+  const opened = async (o: Partial<PlayerOptions>, sync?: ReturnType<typeof inRoom>) => {
+    make({ fetch: saved, ...o })
+    if (sync) controller.attachSync(sync)
+    controller.begin({})
+    await flush()
+    return starts()
+  }
+
+  it('at the saved place when the page asked for none, and at 0 when it asked for 0', async () => {
+    expect(await opened({ startMs: undefined })).toEqual([240])
+    vi.mocked(attachPlayback).mockClear()
+    expect(await opened({ startMs: 0 })).toEqual([0])
+  })
+
+  it('at the position of the room, before the places of the person', async () => {
+    expect(await opened({ startMs: 0 }, inRoom(1800))).toEqual([1800])
+  })
+
+  it('where the person was, while the room has no position yet', async () => {
+    expect(await opened({ startMs: 95_000 }, inRoom(undefined))).toEqual([95])
+  })
+})
+
 describe('a room', () => {
-  const room = () => ({ attach: vi.fn(), userPlay: vi.fn(async () => {}), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 70) })
+  const room = () => ({ attach: vi.fn(), release: vi.fn(() => undefined), startsAt: () => undefined, userPlay: vi.fn(async () => {}), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 70) })
 
   it("sends the viewer's commands to the room first, and drops the player's own", async () => {
     make()
@@ -414,7 +599,7 @@ describe('a room', () => {
     it('reports a failure of the engine, and says first_frame when a picture showed', async () => {
       await loaded({ report, stop })
       vid.fire('playing')
-      vi.mocked(attachPlayback).mock.calls[0]![2]({ message: 'Network', details: 'HLS.js: networkError (manifestLoadError)' })
+      vi.mocked(attachPlayback).mock.calls[0]![3]({ message: 'Network', details: 'HLS.js: networkError (manifestLoadError)' })
       expect(report).toHaveBeenCalledWith('s1', { first_frame: true, error: { code: 'HLS.js: networkError (manifestLoadError)', message: 'Network' } })
     })
 
@@ -480,5 +665,25 @@ describe('a room', () => {
       expect(() => controller.dispose()).not.toThrow()
       await flush()
     })
+  })
+})
+
+describe('the speed', () => {
+  it('stays when another stream replaces the one that plays: an element that loads takes its default rate', async () => {
+    vi.mocked(attachPlayback).mockImplementation((el) => { el.playbackRate = el.defaultPlaybackRate; return () => {} })
+    await loaded()
+    controller.setRate(1.5)
+    fetch.mockResolvedValue(answer('/b.m3u8', { mode: 'transcode' }))
+    controller.setQuality('720p')
+    await flush()
+    expect(streams()).toHaveLength(2)
+    expect(vid.playbackRate).toBe(1.5)
+  })
+
+  it('that was set before the element is there applies when it comes', () => {
+    controller = new PlayerController({ fetch, kindOf: async () => 'episode', notify: () => {}, save: () => {} })
+    controller.setRate(1.25)
+    controller.start(vid as unknown as HTMLVideoElement)
+    expect([vid.playbackRate, vid.defaultPlaybackRate]).toEqual([1.25, 1.25])
   })
 })

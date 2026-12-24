@@ -81,11 +81,11 @@ export function areaOf(setting: Pick<ServerSetting, 'key'>): SettingArea {
   if (name === 'ACCOUNTS_SIGNIN_METHODS' || name.startsWith('SIGNIN_')) return 'signin'
   if (name.startsWith('LIBRARIES_') || name === 'MEDIA_DIR') return 'defaults'
   if (name === 'ACQUISITION_ENABLED') return 'general'
-  if (/^ACQUISITION_(MINIMUM_AGE_MINUTES|RETENTION_DAYS|MAXIMUM_SIZE_MB|RSS_INTERVAL_MINUTES)$/.test(name)) return 'downloads'
+  if (/^ACQUISITION_(MINIMUM_AGE_MINUTES|RETENTION_DAYS|MAXIMUM_SIZE_MB|RSS_INTERVAL_MINUTES|USENET_CACHE_BYTES)$/.test(name)) return 'downloads'
   if (name.startsWith('ACQUISITION_')) return 'requests'
   if (name.startsWith('EXPORT_')) return 'sharing'
   if (/^(PLAYBACK_SIGNING_|ACCOUNTS_COOKIE_|ACCOUNTS_SETUP_)/.test(name) || name === 'METRICS_TOKEN') return 'general'
-  if (/^(TRANSCODE_MAX_STREAMS|TRANSCODE_WORK_DIR)$/.test(name) || /^(PLAYBACK_|ACCOUNTS_SESSION_)/.test(name)) return 'playback'
+  if (/^(TRANSCODE_MAX_CONVERSIONS|TRANSCODE_WORK_DIR)$/.test(name) || /^(PLAYBACK_|ACCOUNTS_SESSION_)/.test(name)) return 'playback'
   if (/^METADATA_TMDB_(RATE|BURST|TASK_SHARE)$/.test(name) || name.startsWith('JOBS_')) return 'tasks'
   if (/^(METADATA_|SEARCH_)/.test(name)) return 'metadata'
   if (name.startsWith('TRANSCODE_')) return 'transcoding'
@@ -108,7 +108,7 @@ export const isAcquisitionOnly = (setting: Pick<ServerSetting, 'key'>): boolean 
   ['requests', 'downloads'].includes(areaOf(setting)) || ACQUISITION_ONLY.has(settingsKey(setting.key))
 
 /** Keys shown when the Advanced switch is off. Everything else, including an unknown key, is advanced. */
-export const BASIC_KEYS: ReadonlySet<string> = new Set(['KOWNIP_METADATA_PROVIDER', 'KOWNIP_METADATA_TMDB_API_KEY', 'KOWNIP_METADATA_TVDB_API_KEY', 'KOWNIP_TRANSCODE_WORK_DIR', 'KOWNIP_TRANSCODE_MAX_STREAMS'])
+export const BASIC_KEYS: ReadonlySet<string> = new Set(['KOWNIP_METADATA_PROVIDER', 'KOWNIP_METADATA_TMDB_API_KEY', 'KOWNIP_METADATA_TVDB_API_KEY', 'KOWNIP_TRANSCODE_WORK_DIR', 'KOWNIP_TRANSCODE_MAX_CONVERSIONS'])
 
 /** moss's `advanced` flag wins when it sends one; otherwise a key is advanced unless it is in BASIC_KEYS. */
 export const isAdvanced = (setting: Pick<ServerSetting, 'key'> & { advanced?: boolean }): boolean =>
@@ -134,6 +134,7 @@ const LABELS: Record<string, string> = {
   KOWNIP_ACQUISITION_RETENTION_DAYS: 'Retention (days)',
   KOWNIP_ACQUISITION_MAXIMUM_SIZE_MB: 'Maximum Size (MB)',
   [RSS_INTERVAL]: 'RSS Sync Interval (minutes)',
+  KOWNIP_ACQUISITION_USENET_CACHE_BYTES: 'Usenet Cache Size',
   KOWNIP_LIBRARIES_DEFAULT_SCAN_SCHEDULE: 'Library Scan Schedule',
   KOWNIP_SERVER_TIMEZONE: 'Time Zone',
   KOWNIP_SERVER_TLS: 'HTTPS',
@@ -151,6 +152,7 @@ const LABELS: Record<string, string> = {
   KOWNIP_JOBS_LOG_MAX_AGE: 'Keep Job Logs For',
   KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES: 'Media Cache Size',
   KOWNIP_TRANSCODE_CACHE_BYTES: 'Segment Cache Size',
+  KOWNIP_TRANSCODE_MAX_CONVERSIONS: 'Video Conversions at Once',
   KOWNIP_TRANSCODE_HWACCEL: 'Hardware Encoder',
   KOWNIP_TRANSCODE_HWACCEL_DEVICE: 'Hardware Device',
   KOWNIP_TRANSCODE_HWACCEL_DECODE: 'Hardware Decode',
@@ -232,7 +234,11 @@ export function parseDraft(setting: ServerSetting, draft: string): Parsed {
 export const OPTION_LABELS: Record<string, Record<string, string>> = {
   KOWNIP_METADATA_PROVIDER: { tmdb: 'TMDB', tvdb: 'TVDB', hybrid: 'Hybrid' },
   KOWNIP_SIGNIN_ARTWORK: { forest: 'Forest photo', posters: 'Library posters' },
+  KOWNIP_TRANSCODE_MAX_CONVERSIONS: { '0': 'Automatic', '-1': 'No limit' },
 }
+
+/** Limits that the server can choose itself: 0 is automatic, -1 is no limit (`LimitInput`). */
+export const LIMIT_KEYS: ReadonlySet<string> = new Set(['KOWNIP_TRANSCODE_MAX_CONVERSIONS'])
 
 /** The words for the choices of an enum: its own, or On and Off for one that is only true or false. */
 export const optionLabels = (setting: Pick<ServerSetting, 'key' | 'type' | 'options'>): Record<string, string> | undefined =>

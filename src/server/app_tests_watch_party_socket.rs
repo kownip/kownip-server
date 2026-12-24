@@ -117,6 +117,17 @@ async fn closed_with(ws: &mut Ws) -> Option<CloseCode> {
     }
 }
 
+/// Waits until the registry has dropped the room, a moment after its last frame.
+async fn dropped(env: &Env, room: &str) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while env.app.watch_party.by_id(room).is_some() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the room is dropped");
+}
+
 pub(super) async fn hello<S: Io>(ws: &mut WebSocketStream<S>, device: &str) {
     send(
         ws,
@@ -219,14 +230,81 @@ async fn the_origin_must_be_the_servers_own() {
     hello(&mut ws, "d").await;
     assert_eq!(recv(&mut ws).await["t"], "welcome");
 
-    // An unknown room is a 404 and the sign-in gate still applies.
-    match dial_with(fx.addr, "nope", &fx.host_token, None, None).await {
-        Err(DialError::Http(response)) => assert_eq!(response.status(), 404),
+    // The sign-in gate still applies, also for an unknown room.
+    match dial_with(fx.addr, "nope", "bad-token", None, None).await {
+        Err(DialError::Http(response)) => assert_eq!(response.status(), 401),
         other => panic!("{other:?}"),
     }
     match dial_with(fx.addr, &fx.room, "bad-token", None, None).await {
         Err(DialError::Http(response)) => assert_eq!(response.status(), 401),
         other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_member_who_comes_back_to_a_room_that_ended_hears_that_it_ended() {
+    let fx = fixture().await;
+    let (mut host, _) = fx.host().await;
+    let mut guest = dial(fx.addr, &fx.room, &fx.guest_token).await;
+    hello(&mut guest, "d").await;
+    recv_t(&mut guest, "welcome").await;
+    drop(guest); // the guest loses the connection, and the host ends the room
+    send(&mut host, json!({"t":"end"})).await;
+    recv_t(&mut host, "ended").await;
+    closed_with(&mut host).await;
+
+    dropped(&fx._env, &fx.room).await;
+    let mut guest = dial(fx.addr, &fx.room, &fx.guest_token).await;
+    assert_eq!(recv(&mut guest).await, json!({"t":"ended","reason":"gone"}));
+    assert_eq!(closed_with(&mut guest).await, Some(CloseCode::Normal));
+}
+
+/// A member who has no access to the next title leaves the room without a word
+/// of it. The room's state has a channel of its own, so each round is one
+/// chance for the state to come before `removed`.
+#[tokio::test]
+async fn a_removed_member_does_not_hear_of_the_title_the_room_goes_on_with() {
+    let mut env = new_env().await;
+    let lib = env.create_library("Films", moss_catalog::KIND_MOVIES).await;
+    let heat = movie(&env, &lib, "Heat").await;
+    let outsider = env.sign_in("outsider", false).await;
+    let host_token = env.token.clone();
+    let addr = serve(&env).await;
+    for round in 0..12 {
+        let (status, made, _) = env
+            .call(
+                http::Method::POST,
+                "/api/v1/watch-party/rooms",
+                Some(json!({})),
+            )
+            .await;
+        assert_eq!(status, 201, "{made}");
+        let room = made["id"].as_str().unwrap();
+        let mut host = dial(addr, room, &host_token).await;
+        hello(&mut host, "host-dev").await;
+        recv_t(&mut host, "welcome").await;
+        let mut guest = dial_with(addr, room, &outsider, None, made["code"].as_str())
+            .await
+            .expect("dial");
+        hello(&mut guest, "tv").await;
+        recv_t(&mut guest, "welcome").await;
+
+        send(&mut host, json!({"t":"set_item","item_id":heat})).await;
+        recv_t(&mut host, "share_prompt").await;
+        send(&mut host, json!({"t":"next_decision","choice":"without"})).await;
+        loop {
+            let frame = recv(&mut guest).await;
+            assert!(!frame.to_string().contains(&heat), "round {round}: {frame}");
+            if frame["t"] == "removed" {
+                assert_eq!(frame["reason"], "no_access");
+                break;
+            }
+            assert_ne!(frame, Value::Null, "closed with no reason");
+        }
+        assert_eq!(closed_with(&mut guest).await, Some(CloseCode::Normal));
+        send(&mut host, json!({"t":"end"})).await;
+        recv_t(&mut host, "ended").await;
+        dropped(&env, room).await;
     }
 }
 

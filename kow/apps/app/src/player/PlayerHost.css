@@ -12,8 +12,17 @@ html:has(.pl[data-mode="full"]) body { overflow: hidden; overscroll-behavior: no
 .pl[data-mode="mini"] {
   right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
   width: min(340px, calc(100vw - 32px)); aspect-ratio: 16 / 9; border-radius: var(--radius-panel); box-shadow: var(--shadow-float);
-  animation: pl-in var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); container-type: inline-size; cursor: grab; touch-action: none;
+  animation: pl-in var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); container-type: inline-size; cursor: grab;
+  touch-action: pan-y; /* a swipe up or down on the card scrolls the page; a sideways drag moves the card (useMiniBox) */
 }
+/* Over a modal dialog (host/overModal.ts): the player is a popover above the dialog and shows the picture, and a second one with the
+   card's controls (.pl-over) lies on it. Undo the browser's popover box. The entrance runs once, not again at each dialog. */
+.pl[data-mode="mini"] { --pl-safe-top: env(safe-area-inset-top, 0px); --pl-safe-bottom: env(safe-area-inset-bottom, 0px); }
+.pl[data-mode="mini"][popover] { height: auto; margin: 0; padding: 0; border: 0; touch-action: none; }
+.pl[data-mode="mini"]:is([data-arrived], .pl-over) { animation: none; --reduced-animation: none; }
+.pl.pl-over { background: none; box-shadow: none; }
+/* Without popovers the picture stays under the dialog, and the controls bring a ground of their own. */
+@supports not selector(:popover-open) { .pl.pl-over { background: var(--ground); box-shadow: var(--shadow-float); } }
 /* On the stage: docked over the Watch Party page's screen (stage.tsx). useStageBox keeps --stage-* on the slot's box; the top bar
    covers the part of the picture that scrolls under it (--stage-clip). Its controls are the full player's, closer to the edges. */
 .pl[data-mode="stage"] {
@@ -349,15 +358,18 @@ html[data-reduced-motion] .pl-ring:not([data-closing]) .pl-ring-arc { stroke-das
 
 /* The skip button (Skip intro, Skip credits...) and the Up Next countdown pill sit at the bottom right, above the controls.
    They stay while the controls hide, and move down to the edge then. */
-:is(.pl-skip, .pl-upnext) { position: absolute; z-index: 6; right: max(28px, env(safe-area-inset-right)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 116px));
+:is(.pl-skip, .pl-upnext, .pl > .pl-prompt) { position: absolute; z-index: 6; right: max(28px, env(safe-area-inset-right)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 116px));
   zoom: var(--pl-ui, 1); translate: 0 0; }
 /* The prompt's parts arrive, not the prompt itself, so their glass keeps the picture behind it (see --pl-shown). */
 .pl-skip, .pl-upnext-note, .pl-upnext-row > * { animation: pl-skip-in var(--dur-base) var(--ease-overshoot) backwards; --reduced-animation: var(--reduced-fade); }
 .pl-skip { height: 44px; padding: 0 20px; font-size: var(--fs-sm); font-weight: 600; }
 .pl-skip[data-material="control"] { transition: --pl-scrim var(--dur-slow) var(--ease-soft), transform var(--dur-fast) var(--ease-elastic), scale var(--dur-base) var(--ease-overshoot), translate var(--dur-slow) var(--ease-in-out); }
 .pl-upnext { display: grid; justify-items: end; gap: 8px; transition: translate var(--dur-slow) var(--ease-in-out); }
-.pl[data-mode="full"]:not([data-up]) :is(.pl-skip, .pl-upnext) { translate: 0 calc(140px - max(24px, env(safe-area-inset-bottom))); }
+/* A prompt of the player itself, outside the Watch Party stack. */
+.pl > .pl-prompt { width: min(340px, calc(100% - 56px)); transition: translate var(--dur-slow) var(--ease-in-out); }
+.pl[data-mode="full"]:not([data-up]) :is(.pl-skip, .pl-upnext, .pl > .pl-prompt) { translate: 0 calc(140px - max(24px, env(safe-area-inset-bottom))); }
 .pl[data-opening] :is(.pl-skip, .pl-upnext) { opacity: 0; pointer-events: none; }
+.pl[data-opening] > .pl-prompt { visibility: hidden; }
 
 .pl-upnext-note { margin: 0; padding: 6px 12px; border-radius: var(--radius-control); font-size: var(--fs-xs); max-width: min(340px, calc(100vw - 48px)); text-align: end; }
 .pl-upnext-row { display: flex; align-items: center; gap: 10px; }

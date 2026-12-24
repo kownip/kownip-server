@@ -29,6 +29,28 @@ pub type RepairFuture<'a> = Pin<Box<dyn Future<Output = Result<Option<Body>, Err
 /// lookup without allocating a future when no repair can exist.
 pub type RepairLookup = Box<dyn for<'a> Fn(&'a str) -> Option<RepairFuture<'a>> + Send + Sync>;
 
+/// Told the size of every article a provider delivers, just before [`Metrics`](super::Metrics)
+/// counts it: also of a copy nobody waited for in the end.
+#[derive(Clone)]
+pub struct Received(Arc<dyn Fn(u32) + Send + Sync>);
+
+impl Received {
+    #[must_use]
+    pub fn new(tell: impl Fn(u32) + Send + Sync + 'static) -> Self {
+        Self(Arc::new(tell))
+    }
+
+    pub(crate) fn tell(&self, bytes: u32) {
+        (self.0)(bytes);
+    }
+}
+
+impl std::fmt::Debug for Received {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Received")
+    }
+}
+
 /// What a body request expects and who watches it.
 #[derive(Clone, Debug, Default)]
 pub struct BodyOpts {
@@ -43,6 +65,8 @@ pub struct BodyOpts {
     pub stage: Option<Arc<watch::Sender<Step>>>,
     /// Set for a body fetched ahead of its reader; `None` is one the caller waits for.
     pub need: Option<Need>,
+    /// Told what providers deliver for this request.
+    pub received: Option<Received>,
 }
 
 /// One provider's pool, as [`Client::providers`] reports it.
@@ -434,6 +458,7 @@ impl Client {
             progress: opts.progress,
             begin: opts.begin,
             need: opts.need.unwrap_or_else(Need::now),
+            received: opts.received,
             ..Tag::new(workload)
         }
     }

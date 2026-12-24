@@ -4,7 +4,7 @@
 //! clusters for the frames. A Cues-loaded file never walks all its clusters,
 //! so its subtitle tracks are read here with only the bytes they need:
 //!
-//! - **Through the Cues** when every subtitle track has cue entries and every
+//! - **Through the Cues** when every text subtitle track has cue entries and every
 //!   entry has a CueRelativePosition: the head of each cluster that holds a
 //!   cued block (for its Timestamp), then each cued block. mkvmerge and
 //!   libavformat write one cue entry for every subtitle block, so this reads
@@ -15,7 +15,9 @@
 //!
 //! A subtitle segment reads the cued blocks of its span only
 //! ([`Demuxer::read_cued_subtitle_span`]): the text subtitle tracks' blocks
-//! whose CueTime is in the span, on the same precondition and checks.
+//! whose CueTime is in the span, on the same precondition and checks. A
+//! picture (PGS) segment reads those of its own track only
+//! ([`Demuxer::read_cued_track_span`]).
 //!
 //! Both feed the blocks to the same [`FrameParser`] as the whole-file parse,
 //! in file order, so the blocks, their payloads and the caps are the same.
@@ -49,7 +51,7 @@ const WALK_CHUNK: u64 = 4 << 10;
 /// How [`Demuxer::read_subtitle_blocks`] found the blocks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SubtitleSource {
-    /// No subtitle track: nothing was read.
+    /// No text subtitle track: nothing was read.
     None,
     /// The cued blocks.
     Cues,
@@ -58,9 +60,11 @@ pub enum SubtitleSource {
 }
 
 impl Demuxer {
-    /// Every track of the file in metadata order; the subtitle tracks carry
-    /// their blocks (and the payloads of text tracks) on the raw cluster
-    /// timeline, as the whole-file parse records them before `shift_tracks`.
+    /// Every track of the file in metadata order; the text subtitle tracks
+    /// carry their blocks and payloads on the raw cluster timeline, as the
+    /// whole-file parse records them before `shift_tracks`. A picture (PGS)
+    /// track is served in segments only, so its blocks are not read through
+    /// the Cues: its pictures are most of the file's subtitle bytes.
     pub fn read_subtitle_blocks(
         &self,
         base: &dyn media::BaseMetadata,
@@ -90,11 +94,15 @@ impl Demuxer {
     ) -> Result<(Vec<media::Track>, SubtitleSource), Error> {
         let mut md = fresh(base)?;
         let probe = FrameParser::new(&md);
-        if probe.subs.is_empty() {
+        if !probe
+            .subs
+            .values()
+            .any(|&i| probe.contexts[i].capture_subtitle)
+        {
             return Ok((md.tracks, SubtitleSource::None));
         }
         let cued = if use_cues {
-            cued_blocks(&md, r, file_size, Select::All)?
+            cued_blocks(&md, r, file_size, Select::Text(0, u64::MAX))?
         } else {
             None
         };
@@ -132,6 +140,28 @@ impl Demuxer {
         parser.apply_to(&mut md);
         Ok(Some(md.tracks))
     }
+
+    /// [`Demuxer::read_cued_subtitle_span`] for the one subtitle track at
+    /// `index` of the metadata order, whatever its codec: that track with its
+    /// blocks and their payloads. A span whose payloads are over
+    /// `MAX_SUBTITLE_PAYLOAD_BYTES` has `subtitle_truncated` set.
+    pub fn read_cued_track_span(
+        &self,
+        base: &dyn media::BaseMetadata,
+        r: &mut dyn WindowReader,
+        file_size: u64,
+        index: usize,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> Result<Option<media::Track>, Error> {
+        let mut md = fresh(base)?;
+        let select = Select::Track(index, from_ms, to_ms);
+        let Some(parser) = cued_blocks(&md, r, file_size, select)? else {
+            return Ok(None);
+        };
+        parser.apply_to(&mut md);
+        Ok(Some(md.tracks.swap_remove(index)))
+    }
 }
 
 /// The file's metadata with no frame and no subtitle block, set up for a
@@ -156,11 +186,12 @@ fn fresh(base: &dyn media::BaseMetadata) -> Result<BaseMetadata, Error> {
 /// Which cued blocks [`cued_blocks`] reads.
 #[derive(Clone, Copy)]
 enum Select {
-    /// Every block of every subtitle track.
-    All,
     /// The blocks of the text subtitle tracks whose CueTime in raw ms is in
     /// `[from, to)`.
     Text(u64, u64),
+    /// The blocks of the track at this position whose CueTime is in the range,
+    /// with their payloads.
+    Track(usize, u64, u64),
 }
 
 fn bad(msg: &str) -> Error {
@@ -243,10 +274,16 @@ fn cued_blocks(
 ) -> Result<Option<FrameParser>, Error> {
     let mut parser = FrameParser::new(md);
     parser.raw = true;
+    if let Select::Track(index, ..) = select {
+        parser.contexts[index].capture_subtitle = true;
+    }
     let tracks: Vec<u64> = parser
         .subs
         .iter()
-        .filter(|&(_, &i)| matches!(select, Select::All) || parser.contexts[i].capture_subtitle)
+        .filter(|&(_, &i)| match select {
+            Select::Text(..) => parser.contexts[i].capture_subtitle,
+            Select::Track(index, ..) => i == index,
+        })
         .map(|(&n, _)| n)
         .collect();
     let all: Vec<_> = md
@@ -266,8 +303,7 @@ fn cued_blocks(
     let mut cued: Vec<_> = all
         .into_iter()
         .filter(|c| match select {
-            Select::All => true,
-            Select::Text(from, to) => {
+            Select::Text(from, to) | Select::Track(_, from, to) => {
                 (from..to).contains(&media::rescale_time(c.time, timescale, 1000))
             }
         })
@@ -367,6 +403,9 @@ fn cued_blocks(
             parser.parse_block(bytes, 0, tc, -1, 0)?;
         } else {
             parser.parse_block_group(&mut ebml::Cursor::over(bytes), bytes.len(), tc)?;
+        }
+        if matches!(select, Select::Track(index, ..) if parser.contexts[index].truncated) {
+            break;
         }
     }
     Ok(Some(parser))

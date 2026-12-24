@@ -14,12 +14,12 @@ use super::acquisition;
 enum Target {
     LogLevel,
     Logs,
-    MaxStreams,
-    MaxConcurrent,
+    MaxConversions,
     LinkTtl,
     MetadataProvider,
     RequestApproval,
     Releases,
+    UsenetCache,
     Playback,
     SignIn,
     Server,
@@ -46,8 +46,7 @@ fn target(key: &str) -> Option<Target> {
         | "KOWNIP_LOGS_MAX_AGE_NORMAL"
         | "KOWNIP_LOGS_MAX_AGE_HIGH"
         | LOGS_DEBUG_UNTIL => Target::Logs,
-        "KOWNIP_TRANSCODE_MAX_STREAMS" => Target::MaxStreams,
-        "KOWNIP_TRANSCODE_MAX_CONCURRENT" => Target::MaxConcurrent,
+        "KOWNIP_TRANSCODE_MAX_CONVERSIONS" => Target::MaxConversions,
         "KOWNIP_PLAYBACK_LINK_TTL" => Target::LinkTtl,
         "KOWNIP_METADATA_PROVIDER" => Target::MetadataProvider,
         "KOWNIP_ACQUISITION_REQUIRE_APPROVAL" => Target::RequestApproval,
@@ -55,6 +54,7 @@ fn target(key: &str) -> Option<Target> {
         | acquisition::RETENTION
         | acquisition::MAXIMUM_SIZE
         | moss_acquisition::wanted::RSS_SETTING => Target::Releases,
+        "KOWNIP_ACQUISITION_USENET_CACHE_BYTES" => Target::UsenetCache,
         "KOWNIP_PLAYBACK_SUBTITLE_DEFAULT_LANGUAGE"
         | "KOWNIP_PLAYBACK_SUBTITLE_DEFAULT_MODE"
         | "KOWNIP_PLAYBACK_AUDIO_DEFAULT_LANGUAGE"
@@ -122,10 +122,8 @@ pub(super) trait Components: Send + Sync {
     fn set_log_level(&self, level: Level);
     /// A `KOWNIP_LOGS_*` setting: retention, stderr, the debug window.
     fn set_logs_setting(&self, key: &str, value: &SettingValue);
-    /// `KOWNIP_TRANSCODE_MAX_STREAMS`.
-    fn set_transcode_max_streams(&self, n: i64);
-    /// `KOWNIP_TRANSCODE_MAX_CONCURRENT`.
-    fn set_transcode_max_concurrent(&self, n: i64);
+    /// `KOWNIP_TRANSCODE_MAX_CONVERSIONS`.
+    fn set_max_conversions(&self, n: i64);
     /// `KOWNIP_PLAYBACK_LINK_TTL`.
     fn set_playback_link_ttl(&self, ttl: Duration);
     /// A playback default: the track and resume settings.
@@ -136,6 +134,8 @@ pub(super) trait Components: Send + Sync {
     fn set_requests_need_approval(&self, on: bool);
     /// A limit every release must pass, or the RSS sync's interval.
     fn set_release_setting(&self, key: &str, value: i64);
+    /// `KOWNIP_ACQUISITION_USENET_CACHE_BYTES`.
+    fn set_usenet_cache_bytes(&self, bytes: i64);
     /// A sign-in setting: `KOWNIP_SERVER_PUBLIC_URL`, `KOWNIP_ACCOUNTS_SIGNIN_METHODS`
     /// or `KOWNIP_SIGNIN_ARTWORK`.
     fn set_signin_setting(&self, key: &str, value: &SettingValue);
@@ -183,8 +183,7 @@ impl<C: Components> Applier for LiveSettings<C> {
             match target {
                 Target::LogLevel => to.set_log_level(Level::parse(text)),
                 Target::Logs => to.set_logs_setting(key, value),
-                Target::MaxStreams => to.set_transcode_max_streams(value.integer()),
-                Target::MaxConcurrent => to.set_transcode_max_concurrent(value.integer()),
+                Target::MaxConversions => to.set_max_conversions(value.integer()),
                 Target::LinkTtl => {
                     if let Ok(d) = Duration::parse(text) {
                         to.set_playback_link_ttl(d);
@@ -193,6 +192,7 @@ impl<C: Components> Applier for LiveSettings<C> {
                 Target::MetadataProvider => to.set_metadata_provider(text),
                 Target::RequestApproval => to.set_requests_need_approval(text == "true"),
                 Target::Releases => to.set_release_setting(key, value.integer()),
+                Target::UsenetCache => to.set_usenet_cache_bytes(value.integer()),
                 Target::Playback => to.set_playback_setting(key, value),
                 Target::SignIn => to.set_signin_setting(key, value),
                 Target::Server => to.set_server_setting(key, value),

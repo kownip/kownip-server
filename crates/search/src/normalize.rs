@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
 
 use moss_platform::common_words::is_common_word;
+use moss_platform::timestamp::Timestamp;
 
 use super::categories::CATEGORY_RANGES;
 
@@ -144,8 +145,11 @@ pub struct ParsedQuery {
     pub compact: String,
     /// Words of `folded`, each matched as a prefix.
     pub tokens: Vec<String>,
-    /// A 4-digit token between 1880 and 2100, as a ranking hint; 0 = none.
+    /// The year the query ends with, else the first 4-digit token between 1880
+    /// and 2100, as a ranking hint; 0 = none.
     pub year: i64,
+    /// Whether the last token is that year, after a title ([`trailing_year`]).
+    pub ends_with_year: bool,
     /// From SxxEyy; 0 = none.
     pub season: i64,
     /// From SxxEyy; 0 = none.
@@ -173,6 +177,31 @@ fn sxe_re() -> &'static Regex {
     })
 }
 
+/// The oldest year [`trailing_year`] reads as one.
+const FIRST_FILM_YEAR: i64 = 1870;
+
+/// Splits a query that ends with a year ("home alone 1990", "home alone (1990)")
+/// into the title and that year. `None` when the last word is not a year
+/// between 1870 and the one after `now`, or when no other word is left: "1917"
+/// and "blade runner 2049" are titles. The caller looks for the whole query
+/// first, because "wonder woman 1984" is a title too.
+pub fn trailing_year(query: &str, now: Timestamp) -> Option<(&str, i64)> {
+    let query = query.trim_end();
+    let bracketed = [('(', ')'), ('[', ']')]
+        .into_iter()
+        .find_map(|(open, close)| query.strip_suffix(close)?.rsplit_once(open));
+    let (title, digits) = bracketed.or_else(|| query.rsplit_once(char::is_whitespace))?;
+    let digits = digits.trim();
+    if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let year: i64 = digits.parse().ok()?;
+    let this_year: i64 = now.rfc3339().get(..4)?.parse().ok()?;
+    let title = title.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, ',' | '-' | '–'));
+    let is_year = (FIRST_FILM_YEAR..=this_year + 1).contains(&year);
+    (is_year && !fold(title).is_empty()).then_some((title.trim_start(), year))
+}
+
 /// Parses a raw query.
 pub fn parse_query(raw: &str) -> ParsedQuery {
     let mut p = ParsedQuery::default();
@@ -197,6 +226,11 @@ pub fn parse_query(raw: &str) -> ParsedQuery {
     }
     p.compact = compact(&p.folded);
     p.tokens = words(&p.folded);
+    if let Some((_, year)) = trailing_year(raw, Timestamp::now()) {
+        p.year = year;
+        p.ends_with_year = true;
+        return p;
+    }
     for t in &p.tokens {
         // Go compares the byte length, as strconv.Atoi bounds the digits.
         if t.len() != 4 {

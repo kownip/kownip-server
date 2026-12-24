@@ -117,6 +117,36 @@ export class Driver implements EventListenerObject {
     this.element()
   }
 
+  /** The room's position (RoomSync). Only where the load starts: the driver still lands the element once it has data. */
+  startsAt(): number | undefined {
+    const room = this.room
+    if (!room || room.item_id === null || room.phase === 'idle' || room.phase === 'ended') return undefined
+    if (room.phase === 'playing' && !this.clock.ready) return undefined
+    return expectedPosition(room, this.clock.serverNow()) / 1000
+  }
+
+  /** The page leaves the room and the player stays (RoomSync). A room that plays and only has not started this element yet
+      (a landing, a start that is planned) plays on; every other element that is paused stays paused. */
+  release(): boolean | undefined {
+    const el = this.el
+    const room = this.room
+    if (!el || !room || el === this.staleEl) return undefined
+    const own = this.act !== null || this.clock.now() < this.holdUntil // the person's change, which the room did not answer yet
+    const plays = own && !this.probing ? !el.paused : room.phase === 'playing' && !this.cannotSync && !el.ended
+    const at = this.probing ? this.clock.ready ? this.clock.serverNow() : room.anchor : null // the warm-up moved it
+    this.cancelPlay()
+    this.attach(() => null) // from here on nothing of the room touches the element
+    if (at !== null) {
+      const off = timelineOffsetMs(el)
+      const duration = Number.isFinite(el.duration) ? roomMs(el.duration * 1000, off) : undefined
+      el.currentTime = elementMs(expectedPosition(room, at, duration), off) / 1000
+    }
+    el.playbackRate = 1
+    if (!plays) el.pause()
+    else if (el.paused) void el.play().catch(() => {}) // refused: the person's next press on Play starts it
+    return plays
+  }
+
   setStreamKind(kind: StreamKind): void {
     this.kind = kind
   }

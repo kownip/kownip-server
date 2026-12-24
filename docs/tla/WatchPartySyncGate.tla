@@ -588,7 +588,7 @@ SwitchToNewItem ==
        IN /\ phase' = "waiting"
           /\ waitResume' = TRUE
           /\ changedBy' = "none"
-          /\ pos' = 0
+          /\ pos' \in {0, 10}    \* 10: the place of the host who resumes the title (`set_item` with `position_ms`)
           /\ rev' = newR
           /\ readyRev' = BumpReady(FALSE, newR)
           /\ seekDebounce' = FALSE

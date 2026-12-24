@@ -127,7 +127,7 @@ function TableRow({ ep, marked, onMark, progress, eyebrow, play, monitor, adminE
   const dim = showMonitor && !!off
   const none = <span className="td-tnone">—</span>
   const entries: MenuEntry[] = owned
-    ? episodeMenu({ watched: !!progress?.watched, play: { resume: isPartial(progress), onSelect: () => play(ep.id, resumeAt(progress ?? null), label, eyebrow) }, playFromStart: () => play(ep.id, 0, label, eyebrow), toggleWatched: () => toggleWatched(ep.id, progress, (ep.runtime_s ?? 0) * 1000, ep.series_id), onDetails, download: download(file), onReport: () => setReporting(true), adminEntries, onDelete })
+    ? episodeMenu({ watched: !!progress?.watched, play: { resume: isPartial(progress), onSelect: () => play(ep.id, resumeAt(progress), label, eyebrow) }, playFromStart: () => play(ep.id, 0, label, eyebrow), toggleWatched: () => toggleWatched(ep.id, progress, (ep.runtime_s ?? 0) * 1000, ep.series_id), onDetails, download: download(file), onReport: () => setReporting(true), adminEntries, onDelete })
     : [...adminEntries, ...(adminEntries.length ? ['separator' as const] : []), { label: 'Details', onSelect: onDetails }]
   const subBadges = subs.length > 0 && <>{subs.slice(0, SUBS_SHOWN).map((code) => <span key={code} className="td-badge">{code}</span>)}{subs.length > SUBS_SHOWN && <span className="td-badge td-badge-more">+{subs.length - SUBS_SHOWN}</span>}</>
   return (
@@ -149,7 +149,7 @@ function TableRow({ ep, marked, onMark, progress, eyebrow, play, monitor, adminE
       <td className="td-tc-date"><span>{airDate(ep.air_date) || none}</span></td>
       <td className="td-tc-run"><span>{minutes(ep.runtime_s) || none}</span></td>
       <td className="td-tc-status" data-state={state.kind}><EpisodeStateMark state={state} /></td>
-      <td className="td-tc-video">{video?.codec ? <><span className="td-badge td-badge-fact">{videoCodecName(video.codec)}</span>{hdr && <span className="td-badge td-badge-hdr">{hdr}</span>}</> : none}</td>
+      <td className="td-tc-video">{video?.codec ? <><span className="td-badge td-badge-fact">{videoCodecName(video.codec)}</span>{hdr && <span className="td-badge td-badge-hdr" title={hdr === 'DV' ? 'Dolby Vision' : undefined}>{hdr}</span>}</> : none}</td>
       <td className="td-tc-audio">{audio ? <><span className="td-badge td-badge-fact">{audioFormat(audio)}</span>{audios.length > 1 && <span className="td-tmore"> +{audios.length - 1}</span>}</> : none}</td>
       <td className="td-tc-subs">{subBadges || (owned ? <span className="td-tnone">None</span> : none)}</td>
       {showSegments && (

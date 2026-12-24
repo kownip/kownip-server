@@ -47,6 +47,7 @@ fn full_media_info() -> MediaInfo {
                     height: 1080,
                     frame_rate: 23.976,
                     hdr: "hdr10".into(),
+                    dolby_vision: None,
                 }),
                 ..Default::default()
             },

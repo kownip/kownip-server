@@ -1,6 +1,6 @@
 // What the room adds to the full player: who is here, what changed, the questions moss asks, and the waiting screen.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { Avatar, useCountdown, usePhone } from '@kow/shared'
+import { Avatar, ConfirmDialog, useCountdown, usePhone } from '@kow/shared'
 import { useItemTitle } from '../queries/watchParty'
 import { UP_NEXT_SECS, UpNextPill } from '../player/UpNextPrompt'
 import type { EpisodeTarget } from '../player/upNext'
@@ -133,15 +133,22 @@ function CatchUpPrompt({ watchParty }: { watchParty: WatchParty }) {
   )
 }
 
-/** The host's question after choosing a title that some members cannot open. */
+/** The host's question after choosing a title that some members cannot open: its words, and the answer to the room. */
+function useItemQuestion(watchParty: WatchParty, prompt: NonNullable<WatchParty['sharePrompt']>) {
+  const title = useItemTitle(prompt.item_id).data
+  const names = joinNames(prompt.users.map((u) => u.name))
+  return {
+    text: <>{names || 'Some members'} can't access {title ? <i>{title}</i> : 'this title'}.</>,
+    answer: (choice: 'share' | 'without' | 'stop') => { watchParty.send({ t: 'next_decision', choice }); watchParty.dismissSharePrompt() },
+  }
+}
+
 function ItemSharePrompt({ watchParty }: { watchParty: WatchParty }) {
   const p = watchParty.sharePrompt!
-  const title = useItemTitle(p.item_id).data
-  const names = joinNames(p.users.map((u) => u.name))
-  const answer = (choice: 'share' | 'without' | 'stop') => { watchParty.send({ t: 'next_decision', choice }); watchParty.dismissSharePrompt() }
+  const { text, answer } = useItemQuestion(watchParty, p)
   return (
     <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Share this title">
-      <p>{names || 'Some members'} can't access {title ? <i>{title}</i> : 'this title'}.</p>
+      <p>{text}</p>
       <div className="pl-prompt-row">
         {p.shareable && <button type="button" className="btn primary" onClick={() => answer('share')}>Share with them</button>}
         <button type="button" className="btn" onClick={() => answer('without')}>Continue without them</button>
@@ -149,6 +156,29 @@ function ItemSharePrompt({ watchParty }: { watchParty: WatchParty }) {
       </div>
     </div>
   )
+}
+
+function ItemShareDialog({ watchParty, prompt }: { watchParty: WatchParty; prompt: NonNullable<WatchParty['sharePrompt']> }) {
+  const { text, answer } = useItemQuestion(watchParty, prompt)
+  const without = 'Continue without them'
+  return (
+    <ConfirmDialog
+      layer="page" title="Share this title" confirmLabel={prompt.shareable ? 'Share with them' : without}
+      onConfirm={() => answer(prompt.shareable ? 'share' : 'without')} onCancel={() => answer('stop')}
+      actions={prompt.shareable && <button type="button" className="btn" onClick={() => answer('without')}>{without}</button>}
+    >
+      {text}
+    </ConfirmDialog>
+  )
+}
+
+/** The same question on the pages, where the host picked the title. The room waits for the answer, and only the full
+    player draws `PromptQueue`: without this, Play in a room with no title does nothing that the host can see. */
+export function PageItemPrompt() {
+  const watchParty = useWatchParty()
+  const prompt = watchParty?.sharePrompt
+  if (!watchParty?.room || prompt?.kind !== 'item' || !isHostLike(watchParty.room, findMe(watchParty))) return null
+  return <ItemShareDialog watchParty={watchParty} prompt={prompt} />
 }
 
 function SharePrompt({ watchParty }: { watchParty: WatchParty }) {

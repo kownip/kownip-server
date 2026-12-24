@@ -12,7 +12,7 @@ set -uo pipefail
 
 ROOT=$(git rev-parse --show-toplevel)
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARGET_FILE="crates/playback/src/selection/mod.rs"
+TARGET_FILES=(crates/playback/src/selection/mod.rs crates/playback/src/selection/limits.rs)
 FILTER="selection::tests::negotiation"
 MUTANTS=0
 for arg in "$@"; do
@@ -39,15 +39,16 @@ if [ $code -ne 0 ]; then
 fi
 
 if [ $MUTANTS -eq 1 ]; then
-  backup=$(mktemp)
-  cp "$TARGET_FILE" "$backup"
-  restore() { cp "$backup" "$TARGET_FILE"; rm -f "$backup"; }
+  backup=$(mktemp -d)
+  cp "${TARGET_FILES[@]}" "$backup"
+  unmutate() { for f in "${TARGET_FILES[@]}"; do cp "$backup/$(basename "$f")" "$f"; done; }
+  restore() { unmutate; rm -rf "$backup"; }
   trap restore EXIT INT TERM
   for patch in "$HERE"/mutants/*.patch; do
     name=$(basename "$patch" .patch)
-    cp "$backup" "$TARGET_FILE"
+    unmutate
     if ! git apply "$patch" 2>/dev/null; then
-      echo "FAIL: mutant $name no longer applies to $TARGET_FILE: re-create it (see SKILL.md)"
+      echo "FAIL: mutant $name no longer applies: re-create it (see SKILL.md)"
       status=1
       continue
     fi

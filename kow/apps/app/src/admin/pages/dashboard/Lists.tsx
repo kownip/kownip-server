@@ -8,6 +8,7 @@ import { ProgressBar } from '../../components/ProgressBar'
 import { Rows } from '../../components/Rows'
 import { jobDescription, jobStateLabel } from '../jobsModel'
 import { formatBytes } from '../librariesModel'
+import { methodText } from '../insights/deliveryModel'
 import { Item } from '../insights/InsightsParts'
 import { plural } from '../insights/insightsModel'
 import { userPath } from '../user/userTabs'
@@ -49,7 +50,7 @@ export function NowPlaying({ streams }: { streams: DashboardData['streams'] }) {
                 <span className="dash-stream-title"><ItemLink item={s.item}>{streamTitle(s.item)}</ItemLink></span>
                 <span className="dash-muted"><PersonNameLink user={s.user} />{s.client ? ` · ${s.client.name}` : ''}</span>
                 <span className="dash-stream-meta">
-                  <Pill tone={s.idle ? 'neutral' : 'positive'}>{s.idle ? 'Idle' : s.mode === 'direct' ? 'Direct play' : s.mode === 'remux' ? 'Direct stream' : 'Transcoding'}</Pill>
+                  <Pill tone={s.idle ? 'neutral' : 'positive'}>{s.idle ? 'Idle' : methodText(s.play_method)}</Pill>
                   {s.bitrate_bps !== undefined && <span className="dash-muted dash-value">{(s.bitrate_bps / 1e6).toFixed(1)} Mbps</span>}
                 </span>
                 {s.position_ms !== undefined && s.duration_ms !== undefined && (

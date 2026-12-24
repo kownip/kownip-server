@@ -2,7 +2,7 @@
 // episodes, each with a tick box, saved together; for a film one switch. Nothing is sent before Save.
 import { useId, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Checkbox, ChevronIcon, Select, Switch, useErrorToast, type components } from '@kow/shared'
+import { Checkbox, ChevronIcon, Select, Switch, useErrorToast, type components, DrawerCancel } from '@kow/shared'
 import {
   applyPreset, monitoringQuery, saveSettings, setEpisodesMonitored, setSeasonMonitored, titleSettingsKey, titleSettingsQuery,
   type Preset, type SeriesMonitoring,
@@ -87,10 +87,10 @@ const isEmpty = (c: MonitoringChanges) => c.series === undefined && c.seasons.le
 const episodeName = (season: number, n: number) => (season === 0 ? `Special ${n}` : `Season ${season} episode ${n}`)
 const airDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: d.length === 10 ? 'UTC' : undefined }) : '')
 
-function Footer({ saving, canSave, onCancel, onSave }: { saving: boolean; canSave: boolean; onCancel: () => void; onSave: () => void }) {
+function Footer({ saving, canSave, onSave }: { saving: boolean; canSave: boolean; onSave: () => void }) {
   return (
     <>
-      <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+      <DrawerCancel />
       <button type="button" className="btn primary" disabled={saving || !canSave} onClick={onSave}>{saving ? 'Saving…' : 'Save'}</button>
     </>
   )
@@ -170,7 +170,7 @@ export function SeriesMonitoringDialog({ series, onClose }: { series: { id: stri
     }
   }
 
-  const footer = <Footer saving={saving} canSave={changed} onCancel={onClose} onSave={() => void save()} />
+  const footer = <Footer saving={saving} canSave={changed} onSave={() => void save()} />
   let body
   if (flags.isError) body = <p className="mon-note" role="alert">The monitoring could not be loaded.</p>
   else if (!draft) body = <p className="mon-note">Loading…</p>
@@ -238,7 +238,7 @@ export function SeriesMonitoringDialog({ series, onClose }: { series: { id: stri
       </div>
     )
   }
-  return <TitleDialog title="Series Monitoring" description={series.title} footer={footer} onClose={onClose}>{body}</TitleDialog>
+  return <TitleDialog title="Series Monitoring" description={series.title} footer={footer} unsaved={changed && !saving} onClose={onClose}>{body}</TitleDialog>
 }
 
 /** The film's Monitoring dialog: one switch, saved through the film's settings. */
@@ -251,6 +251,7 @@ export function MovieMonitoringDialog({ movie, onClose }: { movie: { id: string;
   const [saving, setSaving] = useState(false)
   const held = settings.data?.monitored
   const monitored = edited ?? held
+  const changed = monitored !== undefined && monitored !== held
 
   const save = async () => {
     if (monitored === undefined) return
@@ -266,8 +267,8 @@ export function MovieMonitoringDialog({ movie, onClose }: { movie: { id: string;
   }
 
   return (
-    <TitleDialog title="Monitoring" description={movie.title} onClose={onClose}
-      footer={<Footer saving={saving} canSave={monitored !== undefined && monitored !== held} onCancel={onClose} onSave={() => void save()} />}>
+    <TitleDialog title="Monitoring" description={movie.title} unsaved={changed && !saving} onClose={onClose}
+      footer={<Footer saving={saving} canSave={changed} onSave={() => void save()} />}>
       {settings.isError ? <p className="mon-note" role="alert">The monitoring could not be loaded.</p>
         : monitored === undefined ? <p className="mon-note">Loading…</p>
         : <div className="mon"><Switch label="Monitored" checked={monitored} onChange={setEdited} /></div>}

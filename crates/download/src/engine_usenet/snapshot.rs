@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::observe::Warning;
 use super::runtime::{Shared, UsenetRuntime, UsenetRuntimes};
-use super::{item_of, Job, Pause, State, UsenetEngine};
+use super::{item_of, DiskStats, Job, Pause, State, UsenetEngine};
 
 /// Finished jobs a snapshot lists, the newest first.
 pub const FINISHED_JOBS: usize = 50;
@@ -117,13 +117,14 @@ impl JobSnapshot {
     }
 }
 
-/// The article cache.
+/// The article cache: the memory, the disk below it, and what neither had.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CacheSnapshot {
     pub used_bytes: u64,
     pub capacity_bytes: u64,
     pub hits: u64,
     pub misses: u64,
+    pub disk: DiskStats,
 }
 
 /// The downloader's state.
@@ -289,6 +290,7 @@ fn cache_snapshot(shared: &Shared) -> CacheSnapshot {
         capacity_bytes: cache.memory_capacity,
         hits: cache.memory_hits,
         misses: cache.misses,
+        disk: cache.disk,
     }
 }
 
@@ -334,6 +336,9 @@ impl UsenetRuntime {
         active.append(&mut finished);
 
         let free_bytes = self.shared.free_space.get().await;
+        // The accounts first: an article is counted on its stream before it is on its account,
+        // so no account shows bytes that an open stream does not have.
+        let servers = self.server_snapshots(now);
         let open_streams = self.open_streams.snapshot();
         UsenetSnapshot {
             paused: pause.is_some(),
@@ -352,7 +357,7 @@ impl UsenetRuntime {
             open_streams,
             downloads: self.signals.downloads(),
             cache: cache_snapshot(&self.shared),
-            servers: self.server_snapshots(now),
+            servers,
             jobs: active,
             warnings: self.flow.collector.warnings(),
         }

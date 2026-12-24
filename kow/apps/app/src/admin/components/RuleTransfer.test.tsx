@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -26,9 +27,9 @@ function open(readings: RuleFileReading[], kind: RuleFileKind = 'custom-formats'
   const onSaved = vi.fn()
   const onFormat = vi.fn()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter><QueryClientProvider client={new QueryClient()}>
       <ImportDialog kind={kind} onClose={() => {}} onSaved={onSaved} onFormat={onFormat} />
-    </QueryClientProvider>,
+    </QueryClientProvider></MemoryRouter>,
   )
   fireEvent.change(screen.getByRole('textbox', { name: 'File as JSON' }), { target: { value: '{}' } })
   fireEvent.click(button('Continue'))
@@ -104,9 +105,9 @@ test('a chosen file is read at once', async () => {
 
 test.each(['custom-formats', 'quality-profiles', 'quality-definitions'] as const)('the empty box shows an example of %s and does not take the focus', (kind) => {
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter><QueryClientProvider client={new QueryClient()}>
       <ImportDialog kind={kind} onClose={() => {}} onSaved={() => {}} />
-    </QueryClientProvider>,
+    </QueryClientProvider></MemoryRouter>,
   )
   const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'File as JSON' })
   expect(box).toHaveValue('')

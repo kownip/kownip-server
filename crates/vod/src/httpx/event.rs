@@ -8,7 +8,7 @@ use std::time::Duration;
 
 /// RequestEvent describes one served request. `kind` uses the Go names
 /// ("master", "index", "iframes", "manifest", "init", "segment", "fragment",
-/// "subtitle", "subtitle_ass", "subtitle_pgs", "attachment").
+/// "subtitle", "subtitle_ass", "attachment").
 #[derive(Clone, Debug, Default)]
 pub struct RequestEvent {
     /// The exact request ID bytes (a non-UTF-8 name is a real ID on Unix).
@@ -108,9 +108,9 @@ pub fn request_kind(kind: super::Kind) -> &'static str {
         Kind::DashFragment | Kind::DashWebmFragment => "fragment",
         Kind::HlsVtt | Kind::DashVtt | Kind::DashTtml => "subtitle",
         Kind::HlsAss => "subtitle_ass_segment",
+        Kind::HlsPgs => "subtitle_pgs_segment",
         Kind::SubtitleAss => "subtitle_ass",
         Kind::SubtitleAssHead => "subtitle_ass_head",
-        Kind::SubtitlePgs => "subtitle_pgs",
         Kind::Attachment => "attachment",
         Kind::HlsEncryptionKey => "",
     }

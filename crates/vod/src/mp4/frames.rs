@@ -218,6 +218,13 @@ fn raw_stsd(tm: &super::tracks::TrackMeta, moov: &[u8], parse_type: u32) -> Vec<
     if tm.info.media_type == media::MediaType::Audio && !iso_audio_sample_entry(raw) {
         return Vec::new();
     }
+    // The track is served under another entry name (`hevc_entry`), so its entry
+    // is written anew.
+    if tm.info.codec_id == media::CodecId::HEVC
+        && raw.get(20..24) != Some(&tm.info.format.to_le_bytes())
+    {
+        return Vec::new();
+    }
     raw.to_vec()
 }
 

@@ -291,7 +291,8 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
                               </>}
                         </td>
                         <td className="rs-grab-col">
-                          <button type="button" className="btn rs-grab" data-material="control" disabled={done || pending === key}
+                          {/* No material: a blur layer for each of some 200 rows exhausts the GPU, and the sheet paints nothing. */}
+                          <button type="button" className="btn rs-grab" disabled={done || pending === key}
                             aria-label={done ? `Grabbed ${r.title}` : `Grab ${r.title}`}
                             onClick={() => (r.accepted ? void grab(r) : setConfirm(r))}>
                             {done ? 'Grabbed' : pending === key ? 'Grabbing…' : 'Grab'}

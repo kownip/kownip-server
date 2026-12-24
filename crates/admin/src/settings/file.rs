@@ -31,6 +31,12 @@ const HEADER: &str = "# Written by kownip. While kownip runs, changes made here 
 # overwritten at the next save from the admin portal; changes made while it\n\
 # is stopped are read at the next start. API keys are not kept in this file.\n\n";
 
+/// Settings that earlier versions wrote to the file and this one does not have.
+/// Servers update themselves, so such an entry must not stop the start: it is
+/// skipped, and the next save drops it. Any other unknown name is a mistake in a
+/// hand edit and stops the start.
+const REMOVED: &[&str] = &["transcode.max_concurrent", "transcode.max_streams"];
+
 /// The settings file and the values read from it, keyed by environment name
 /// with each value in its canonical text form.
 pub struct FileStore {
@@ -42,7 +48,7 @@ pub struct FileStore {
 
 impl FileStore {
     /// Reads `path`, a file of `settings`. A missing file is an empty store. A
-    /// key moss does not know, a secret, a setting only the environment may
+    /// key moss never had, a secret, a setting only the environment may
     /// set, or a value of the wrong type or range is an error that names the
     /// key.
     pub fn open(path: impl Into<PathBuf>, settings: Arc<dyn Settings>) -> Result<FileStore, Error> {
@@ -129,6 +135,10 @@ fn parse(
         };
         for (name, value) in entries {
             let label = format!("{page}.{name}");
+            if REMOVED.contains(&label.as_str()) {
+                tracing::warn!(setting = %label, "this version does not have the setting; it is not used");
+                continue;
+            }
             let Some(setting) = settings
                 .all()
                 .iter()

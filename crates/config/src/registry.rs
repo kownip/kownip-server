@@ -735,17 +735,6 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("0")
         .min(0)
         .advanced(),
-        int(
-            "admin.settings.transcode.max_concurrent",
-            "Concurrent transcodes",
-            "transcode",
-            "Running ffmpeg processes; 0 means unlimited.",
-            |c| c.transcode_max_concurrent,
-        )
-        .default_value("0")
-        .min(0)
-        .advanced()
-        .writable(|c, v| c.transcode_max_concurrent = v),
         text(
             "admin.settings.transcode.hwaccel",
             "Hardware encoding",
@@ -815,15 +804,15 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.hw_accel_prefer = v)
         .empty_means_default(),
         int(
-            "admin.settings.transcode.max_streams",
-            "Transcoded viewers",
+            "admin.settings.transcode.max_conversions",
+            "Video conversions at once",
             "transcode",
-            "Playback viewers admitted to transcoding; 0 means unlimited.",
-            |c| c.transcode_max_streams,
+            "How many videos the server converts at the same time. Automatic chooses the number from its memory and CPU cores. With no limit, the server can run out of memory.",
+            |c| c.transcode_max_conversions,
         )
         .default_value("0")
-        .min(0)
-        .writable(|c, v| c.transcode_max_streams = v),
+        .min(-1)
+        .writable(|c, v| c.transcode_max_conversions = v),
         int(
             "admin.settings.jobs.workers",
             "Task workers",
@@ -1305,6 +1294,16 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .max(MAX_RSS_INTERVAL_MINUTES)
         .rule(Rule::ZeroOrAtLeast(MIN_RSS_INTERVAL_MINUTES))
         .writable(|c, v| c.acquisition_rss_interval_minutes = v),
+        int(
+            "admin.settings.acquisition.usenet_cache_bytes",
+            "Usenet cache size",
+            "acquisition",
+            "The most disk space for parts of films that are played from Usenet. kownip saves them so that a second viewer does not download them again. It uses less when the disk has little free space, and deletes them when it stops. Type a size such as 4G; 0 turns it off.",
+            |c| c.acquisition_usenet_cache_bytes,
+        )
+        .default_value("8589934592")
+        .min(0)
+        .writable(|c, v| c.acquisition_usenet_cache_bytes = v),
         flag(
             "admin.settings.export.strm.enabled",
             "Write .strm files",

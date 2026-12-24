@@ -16,6 +16,7 @@
 //! Anything that deviates from the C is marked "Deviation".
 
 mod demuxer;
+mod dovi;
 mod framereader;
 mod limits;
 mod packing;
@@ -27,6 +28,7 @@ mod rescale_tests;
 mod start_tests;
 
 pub use demuxer::*;
+pub use dovi::*;
 pub use framereader::*;
 pub use limits::*;
 pub use packing::*;
@@ -223,13 +225,21 @@ pub struct VideoInfo {
     pub initial_pts_delay: u32,
     pub key_frame_bitrate: u32,
     pub transfer_chr: u8,
-    pub dovi_profile: u8,
-    pub dovi_level: u8,
+    /// The container's Dolby Vision configuration.
+    pub dovi: Option<DoviConfig>,
 
     /// The container's own transfer_characteristics when it is carried outside
     /// the bitstream (Matroska Colour, 0x55B0 > TransferCharacteristics
     /// 0x55BA). `codec::track_transfer` prefers it over the parameter sets.
     pub colour_transfer: u8,
+}
+
+impl VideoInfo {
+    /// Whether only a Dolby Vision decoder shows this picture right
+    /// ([`DoviConfig::has_compatible_base`]).
+    pub fn needs_dovi_decoder(&self) -> bool {
+        self.dovi.is_some_and(|d| !d.has_compatible_base())
+    }
 }
 
 /// Ports audio_media_info_t (vod/media_format.h:218-226).
@@ -427,6 +437,12 @@ pub struct Track {
     /// served. `None`: not known; a track with frames leaves it `None` and
     /// reads them.
     pub last_frame: Option<LastFrame>,
+    /// The duration of the last frame of a track without its frame table (a
+    /// Cues-loaded one, or a segment request's, whose table is apart), in its
+    /// timescale, when `total_frames_duration` ends with that frame. 0:
+    /// `total_frames_duration` is the length the file states, or the track has
+    /// its frames.
+    pub last_frame_duration: u32,
     pub clip_start_time: i64,
     pub original_clip_time: i64,
     pub clip_from_frame_offset: i32,
@@ -464,6 +480,7 @@ impl Track {
             ffmpeg_skew,
             edit_cut,
             last_frame,
+            last_frame_duration,
             clip_start_time,
             original_clip_time,
             clip_from_frame_offset,
@@ -491,6 +508,7 @@ impl Track {
             ffmpeg_skew: *ffmpeg_skew,
             edit_cut: *edit_cut,
             last_frame: *last_frame,
+            last_frame_duration: *last_frame_duration,
             clip_start_time: *clip_start_time,
             original_clip_time: *original_clip_time,
             clip_from_frame_offset: *clip_from_frame_offset,

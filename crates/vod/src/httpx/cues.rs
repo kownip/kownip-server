@@ -38,16 +38,16 @@
 //!
 //! - Track bitrates are estimates (Segment size over duration, split by
 //!   track) instead of the frame-table sum; the probe frame rate is 0.
-//! - Durations come from the Info element, not the frame tables; the segment
-//!   count and the last segment's length can differ by a few milliseconds,
-//!   and the init segments carry the Info durations and a 0 esds bitrate.
-//!   A transcode's count must not: the encoder writes no segment that no
-//!   frame starts in, and the Info duration can end just past a boundary. So
-//!   the probe reads the end of the file for each track's last frame
-//!   (`MkvLazy::measure_last_frames`), the media server stores it with the
-//!   probe, and a load to serve reads it back (`Engine::set_stored_probe`) for
-//!   `transcode_total_millis`. A file probed before that counts from the Info
-//!   duration.
+//! - The init segments carry a 0 esds bitrate.
+//! - The Info element's duration is the longest track's, which can be a
+//!   subtitle or an audio track that is not served. A stream that long ends
+//!   with a segment without frames: a player waits there and never ends, and
+//!   a transcode answers 404 for it. So the probe reads the end of the file
+//!   for each track's last frame (`MkvLazy::measure_last_frames`), the media
+//!   server stores it with the probe, and a load to serve reads it back
+//!   (`Engine::set_stored_probe`) and ends each track there
+//!   (`MkvLazy::end_at_last_frames`). A file probed before that is served with
+//!   the Info duration.
 //! - The I-frames playlist needs every key frame: it answers 400.
 //! - Embedded subtitles live in the clusters, so none is read at load. The
 //!   manifests and the subtitle playlists offer every text track (SRT,
@@ -73,8 +73,11 @@
 //!     in its segment. A segment of a transcode rendition uses the spans
 //!     and windows of its own grid. The whole-file caps do not apply; a window whose
 //!     payloads are over the per-window cap makes its track answer errors.
-//!   - **Whole documents** (`sub-tN.ass`, `sub-tN.sup`, the DASH
-//!     `sub-tN.vtt`): every block of the track is read once
+//!   - **PGS segments** (`seg-K-tN.sup`): the pictures of a track are too
+//!     large to harvest from every window, so a segment reads its own track
+//!     (`pictures.rs`).
+//!   - **Whole documents** (`sub-tN.ass`, the DASH `sub-tN.vtt`): every
+//!     block of the text subtitle tracks is read once
 //!     (`mkv::Demuxer::read_subtitle_blocks`: the cued blocks, else a walk
 //!     that reads only subtitle payloads), put on the whole-file timeline
 //!     with the timeline constants, and converted as the whole-file load
@@ -129,6 +132,8 @@ pub struct MkvLazy {
     /// blocks every window read so far (see [`MkvLazy::window`]).
     windows: Mutex<WindowState>,
     window_read: Condvar,
+    /// The picture subtitle segments being read and last read.
+    pub pictures: super::PictureSpans,
 }
 
 /// How many window results an asset keeps: a video segment and the subtitle
@@ -307,7 +312,9 @@ pub struct LazySubtitles {
 impl WindowState {
     fn mem_bytes(&self) -> usize {
         let window = |(_, w): &(WindowKey, LazyWindow)| {
-            super::track_bytes(&w.segment.tracks) + w.bytes.as_ref().map_or(0, |b| b.len())
+            super::track_bytes(&w.segment.tracks)
+                + w.segment.pictures.mem_bytes()
+                + w.bytes.as_ref().map_or(0, |b| b.len())
         };
         self.recent.iter().map(window).sum::<usize>() + self.harvest.bytes
     }
@@ -357,6 +364,9 @@ pub struct LazyTimeline {
     /// `timeline_late` / `start_shift` per track, for the served tracks.
     pub late: Vec<u64>,
     pub start_shift: Vec<u64>,
+    /// The duration of each track's last frame, which no block follows: the
+    /// track's DefaultDuration, or without one the mean of its first frames.
+    pub last_durations: Vec<u64>,
     /// What the whole-file path adds to a subtitle block's `start_ms`
     /// (`shift_tracks`' late start, rounded up to ms) and then subtracts
     /// (`start_at_first_video_frame`'s shift, in ms).
@@ -467,6 +477,7 @@ pub fn load_lazy(
         subtitle_built: Condvar::new(),
         windows: Mutex::default(),
         window_read: Condvar::new(),
+        pictures: super::PictureSpans::default(),
     };
     if tracks.tracks.iter().any(needs_first_frame) {
         let (timeline, mut first) = startup(counters, file, &lazy, ignore_edit_list)?;
@@ -591,6 +602,10 @@ fn startup(
         });
         tl.late.push(t.timeline_late);
         tl.start_shift.push(t.start_shift);
+        let default = window.default_durs.get(i).copied().unwrap_or(0);
+        let mean = t.total_frames_duration / (t.frames.len() as u64).max(1);
+        tl.last_durations
+            .push(if default != 0 { default } else { mean });
     }
     Ok((tl, tracks))
 }
@@ -625,6 +640,7 @@ impl MkvLazy {
         let windows = self.windows();
         self.cues.mem_bytes
             + windows.mem_bytes()
+            + self.pictures.mem_bytes()
             + self.subtitles.get().map_or(0, |s| {
                 super::track_bytes(&s.tracks) + s.docs.values().map(super::doc_bytes).sum::<usize>()
             })
@@ -720,6 +736,47 @@ impl MkvLazy {
             tracks[i].last_frame = Some(media::LastFrame::NoFrames);
         }
         Ok(())
+    }
+
+    /// End each video and audio track of `tracks` (this asset's frameless
+    /// tracks) with its last frame, where `media::Track::last_frame` says it
+    /// is, on the timeline the tracks are served on. Until then a track ends
+    /// where the Info duration does, which counts every track of the file: a
+    /// subtitle past the end of the film, or an audio track nobody selected,
+    /// gave the stream an end without frames that a player waits for.
+    ///
+    /// The last frame in decode order starts at the last block's time plus the
+    /// track's offset: a Matroska track's decode times are its blocks' times
+    /// in order. A track whose `last_frame` is not known keeps the Info
+    /// duration.
+    pub fn end_at_last_frames(&self, tl: &LazyTimeline, tracks: &mut [media::Track]) {
+        let at = |values: &[u64], i: usize| values.get(i).copied().unwrap_or(0);
+        for (i, track) in tracks.iter_mut().enumerate().filter(|(_, t)| av(t)) {
+            let Some(last) = track.last_frame else {
+                continue;
+            };
+            let duration = media::frame_ticks(at(&tl.last_durations, i)).max(1);
+            let served = match last {
+                media::LastFrame::NoFrames => None,
+                media::LastFrame::Starts(start) => start
+                    .checked_add(tl.offsets.get(i).copied().unwrap_or(0))
+                    .and_then(|start| u64::try_from(start).ok())
+                    // The frames before the first served one are dropped.
+                    .filter(|&start| start >= at(&tl.first_dts, i)),
+            };
+            track.timeline_late = at(&tl.late, i);
+            track.start_shift = at(&tl.start_shift, i);
+            match served.and_then(|start| start.checked_add(u64::from(duration))) {
+                Some(end) => {
+                    track.total_frames_duration = end;
+                    track.last_frame_duration = duration;
+                }
+                None => {
+                    track.total_frames_duration = 0;
+                    track.last_frame = Some(media::LastFrame::NoFrames);
+                }
+            }
+        }
     }
 
     /// Claim the subtitle build: true when the caller must run
@@ -860,7 +917,10 @@ impl MkvLazy {
             return None;
         }
         let mut durations: Vec<u32> = bounds.windows(2).map(|p| (p[1] - p[0]) as u32).collect();
-        let end = at_ms(self.cues.duration);
+        let end = match video.last_frame {
+            Some(_) => media::ticks_to_milliseconds(video.total_frames_duration, scale),
+            None => at_ms(self.cues.duration),
+        };
         durations.push(end.saturating_sub(*bounds.last().unwrap()) as u32);
         Some((durations, bounds[0] as i64))
     }
@@ -911,7 +971,7 @@ impl MkvLazy {
                 Some(deadline) => {
                     let left = deadline.saturating_duration_since(Instant::now());
                     if left.is_zero() {
-                        return Err(super::unavailable(format!(
+                        return Err(super::still_reading(format!(
                             "the window at {start_ms} ms is still being read"
                         )));
                     }
@@ -998,7 +1058,7 @@ impl MkvLazy {
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Err(super::unavailable(format!(
+                return Err(super::still_reading(format!(
                     "the subtitle blocks at {from} ms are still being read"
                 )));
             }
@@ -1049,6 +1109,110 @@ impl MkvLazy {
         out
     }
 
+    /// The windows kept, newest first.
+    pub fn recent_windows(&self) -> Vec<LazyWindow> {
+        let state = self.windows();
+        state.recent.iter().map(|(_, w)| w.clone()).collect()
+    }
+
+    /// The first time in `[from, to)` (whole-file timeline of `track`) that
+    /// none of `windows` parsed.
+    pub fn picture_gap(
+        tl: &LazyTimeline,
+        track: &media::Track,
+        windows: &[LazyWindow],
+        from: u64,
+        to: u64,
+    ) -> Option<u64> {
+        let mut covered: Vec<_> = windows.iter().map(|w| w.segment.pictures.covered).collect();
+        covered.sort_unstable();
+        first_gap(&covered, tl, track.media_info.timescale, from, to)
+    }
+
+    /// Where the blocks of the PGS track at `position` that start in
+    /// `[from, to)` on the whole-file timeline are, in file order, on that
+    /// timeline, as `windows` found them. `None` when one of them has more
+    /// than a parse records.
+    pub fn placed_pictures(
+        tl: &LazyTimeline,
+        track: &media::Track,
+        position: usize,
+        windows: &[LazyWindow],
+        from: u64,
+        to: u64,
+    ) -> Option<Vec<media::SubtitleBlock>> {
+        let mut found = BTreeMap::new();
+        let tracks = windows.iter().flat_map(|w| &w.segment.pictures.tracks);
+        for placed in tracks.filter(|t| t.position == position) {
+            if placed.truncated {
+                return None;
+            }
+            for b in &placed.blocks {
+                let start = subtitle_time(tl, track.media_info.timescale, u64::from(b.start_ms));
+                if (from..to).contains(&start) {
+                    let start_ms = media::frame_ticks(start);
+                    found.insert(b.offset, media::SubtitleBlock { start_ms, ..*b });
+                }
+            }
+        }
+        Some(found.into_values().collect())
+    }
+
+    /// The blocks of the PGS track at `position` that start in `[from, to)` on
+    /// the whole-file timeline, read through the Cues alone: the blocks and
+    /// the heads of their clusters. `None` when the Cues do not locate them
+    /// (remembered: the caller reads windows).
+    pub fn read_cued_pictures(
+        &self,
+        counters: &ReadCounters,
+        file: &dyn File,
+        tl: &LazyTimeline,
+        track: &media::Track,
+        position: usize,
+        (from, to): (u64, u64),
+    ) -> Result<Option<super::Pictures>> {
+        let timescale = track.media_info.timescale;
+        let raw = crate::mkv::Demuxer
+            .read_cued_track_span(
+                self.base.as_ref(),
+                &mut reader(counters, file),
+                file.size().max(0) as u64,
+                position,
+                raw_subtitle_ms(tl, timescale, from),
+                raw_subtitle_ms(tl, timescale, to),
+            )
+            // A status is the source's own. The rest is a block that does not
+            // parse: the track is there, so it is no 404.
+            .map_err(|e| match super::status_code(&e) {
+                500 => crate::error::Error::new(format!("subtitle track {}: {e}", track.index + 1)),
+                _ => e,
+            })?;
+        let Some(raw) = raw else {
+            self.pictures.set_uncued(position);
+            return Ok(None);
+        };
+        if raw.subtitle_truncated {
+            return Ok(Some(super::Pictures::OverCap));
+        }
+        let payloads = raw.subtitle_payloads.unwrap_or_default();
+        if payloads.len() != raw.subtitle_blocks.len() {
+            return Err(crate::error::Error::new(format!(
+                "subtitle track {}: a block is cut short",
+                track.index + 1
+            )));
+        }
+        let blocks = raw.subtitle_blocks.iter().zip(payloads);
+        Ok(Some(super::Pictures::Blocks(Arc::new(
+            blocks
+                .map(|(b, data)| crate::subtitles::Block {
+                    start_ms: subtitle_time(tl, timescale, u64::from(b.start_ms)) as i64,
+                    duration_ms: i64::from(b.duration_ms),
+                    data,
+                })
+                .collect(),
+        ))))
+    }
+
     /// The harvested blocks of the subtitle track at `pos` whose start on the
     /// whole-file timeline is in `[from, to)`, in file order, on that
     /// timeline. `Err` when a window could not keep the track's payloads.
@@ -1070,7 +1234,7 @@ impl MkvLazy {
         let end = to.min(self.subtitle_end(tl, track));
         let timescale = track.media_info.timescale;
         if first_gap(&state.harvest.covered, tl, timescale, from, end).is_some() {
-            return Err(super::unavailable(
+            return Err(super::still_reading(
                 "the subtitle blocks made room for another segment's",
             ));
         }
@@ -1222,16 +1386,32 @@ impl MkvLazy {
             covered: (to_ms(read_from), to_ms(read_to)),
             tracks: Vec::new(),
         };
+        let mut pictures = super::WindowPictures {
+            covered: found.covered,
+            tracks: Vec::new(),
+        };
         let mut out = Vec::with_capacity(skeleton.len());
         let mut keys = None;
         let mins = std::mem::take(&mut window.min_pts_delays);
         for (i, (base, raw)) in skeleton.iter().zip(window.tracks).enumerate() {
             let mut track = base.clone();
             track.frames.clear();
+            track.last_frame = None;
+            track.last_frame_duration = 0;
             track.timeline_late = tl.late.get(i).copied().unwrap_or(0);
             track.start_shift = tl.start_shift.get(i).copied().unwrap_or(0);
             if text_subtitle(base) {
                 found.tracks.push((i, raw));
+                track.total_frames_duration = 0;
+                out.push(track);
+                continue;
+            }
+            if base.media_info.codec_id == media::CodecId::PGS {
+                pictures.tracks.push(super::PlacedTrack {
+                    position: i,
+                    blocks: raw.subtitle_blocks,
+                    truncated: raw.subtitle_truncated,
+                });
                 track.total_frames_duration = 0;
                 out.push(track);
                 continue;
@@ -1269,6 +1449,19 @@ impl MkvLazy {
             track.frames = frames.collect();
             track.first_frame_time_offset = dts.max(0) as u64;
             track.total_frames_duration = track.frames.iter().map(|f| f.duration as u64).sum();
+            // A track that ends inside the window has no frame after its last
+            // one, whose duration the parse then takes from the next cluster:
+            // it ends where the track does.
+            if base.last_frame_duration != 0 {
+                let end = track.first_frame_time_offset + track.total_frames_duration;
+                let past = end.saturating_sub(base.total_frames_duration);
+                if let Some(last) = track.frames.last_mut() {
+                    if past > 0 && past < u64::from(last.duration) {
+                        last.duration -= past as u32;
+                        track.total_frames_duration -= past;
+                    }
+                }
+            }
             track.frame_count = track.frames.len() as u32;
             track.key_frame_count = track.frames.iter().filter(|f| f.key_frame != 0).count() as u32;
             track.total_frames_size = track.frames.iter().map(|f| f.size as u64).sum();
@@ -1279,6 +1472,7 @@ impl MkvLazy {
             tracks: out,
             key_start_ms: keys.start,
             key_end_ms: keys.end,
+            pictures,
         };
         Ok((segment, found, bytes))
     }
@@ -1331,6 +1525,8 @@ pub struct CueSegment {
     pub tracks: Vec<media::Track>,
     pub key_start_ms: Option<u64>,
     pub key_end_ms: Option<u64>,
+    /// Where the PGS blocks of the clusters read are.
+    pub pictures: super::WindowPictures,
 }
 
 #[derive(Default)]

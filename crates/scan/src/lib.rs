@@ -3,17 +3,22 @@
 //!
 //! The scanner does its work as scheduler tasks: [`register`] adds the
 //! `scan.walk` and `probe` kinds, a walk checkpoints after each directory so a
-//! stopped scan resumes, and every file that needs one gets a probe task. The
+//! stopped scan resumes, and every file that needs one gets a probe task.
+//! After an update that reads more from a file, [`start_reread`] probes the
+//! files again that an older version may have got wrong. The
 //! engine is the [`Engine`](moss_vodengine::Engine) trait, never vod
 //! directly (handoff O4).
 #![deny(unsafe_code)]
 
 mod probe;
+mod reread;
 pub mod shows;
 mod tasks;
 mod timer;
 mod walk;
 
+#[cfg(test)]
+mod reread_tests;
 #[cfg(test)]
 mod seed_catalogue_tests;
 #[cfg(any(test, feature = "testing"))]
@@ -27,6 +32,7 @@ use moss_catalog::Store;
 use moss_platform::timestamp::{Duration, Timestamp};
 
 pub use probe::{probe_in_background, probe_now};
+pub use reread::{start_reread, JOB_KIND_REREAD, KIND_REREAD};
 pub use tasks::{
     failed_probes, job_result, register, start_job, FailedProbe, Starter, JOB_KIND, KIND_PROBE,
     KIND_WALK,
@@ -285,7 +291,7 @@ pub(crate) fn tracks_from(info: &moss_vodengine::MediaInfo) -> Vec<moss_catalog:
         if let Some(video) = &t.video {
             track.width = video.width;
             track.height = video.height;
-            track.hdr_format = video.hdr.clone();
+            track.hdr_format = moss_catalog::probe::hdr_format(video);
         }
         if let Some(audio) = &t.audio {
             track.channels = audio.channels;

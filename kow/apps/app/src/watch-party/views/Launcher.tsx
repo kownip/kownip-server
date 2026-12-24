@@ -10,6 +10,7 @@ import { stamp } from '../../player/time'
 import { Still, useRoomTitle } from '../roomTitle'
 import { findMe, hostOf, isHost, joinNames, markOf, MARK_LABEL, needsAttention, noTitle, positionNow, sameId, shortTitle, titleParts } from '../roster'
 import { useWatchPartySession } from '../session'
+import { useNoLibrary } from '../noTitleHint'
 import { useWatchParty } from '../useWatchParty'
 import { Farewell } from './Browse'
 import { Head, Joining } from './sheetHead'
@@ -71,6 +72,7 @@ function InRoom({ onClose }: { onClose: () => void }) {
   const at = Math.min(positionNow(room, now), length || Infinity)
   const playing = room.phase === 'playing'
   const empty = noTitle(room)
+  const noLibrary = useNoLibrary()
   // "Jo is catching up", "Jo can't play": the first one's mark names the group. "Can't play" takes no "is".
   const names = joinNames(needy.map((m) => m.name))
   const mark = needy.length ? markOf(needy[0]!, room) : undefined
@@ -92,7 +94,7 @@ function InRoom({ onClose }: { onClose: () => void }) {
         <div className="wp-launch-cap">
           <span className="wp-launch-what">
             <b>{empty ? 'No title yet' : title.parts ? shortTitle(title.parts) : room.name}</b>
-            <span>{empty ? 'Play any title to watch it in the room.' : `${playing ? 'Playing' : 'Paused'} · ${stamp(at)}${length ? ` / ${stamp(length)}` : ''}`}</span>
+            <span>{empty ? noLibrary ?? 'Play any title to watch it in the room.' : `${playing ? 'Playing' : 'Paused'} · ${stamp(at)}${length ? ` / ${stamp(length)}` : ''}`}</span>
           </span>
         </div>
         {!empty && <span className="wp-progress wp-launch-bar" aria-hidden="true"><i style={{ width: `${length ? (at / length) * 100 : 0}%` }} /></span>}

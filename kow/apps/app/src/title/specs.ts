@@ -51,12 +51,15 @@ export function specLine(file: VideoFile | undefined): string {
 }
 
 /** Whether moss has to transcode this file for this browser: its video, or the default audio track, is a codec the
-    browser's profile does not list (HEVC, Opus, E-AC-3 against h264 and aac). It mirrors moss's own choice; moss decides. */
+    browser's profile does not list (HEVC, Opus, E-AC-3 against h264 and aac), or its picture needs a Dolby Vision decoder
+    the browser does not have. It mirrors moss's own choice; moss decides. */
 export function needsTranscode(file: VideoFile | undefined): boolean {
   if (!file) return false
   const fits = (t: Track | undefined, allowed: string[]) => !t?.codec || allowed.includes(t.codec.toLowerCase())
   const video = file.tracks.find((t) => t.type === 'video')
   const audio = file.tracks.filter((t) => t.type === 'audio')
+  const dolbyVision = PROFILE.video_limits.some((l) => l.hdr?.includes('dolby_vision'))
+  if (video?.hdr_format === 'dolby_vision' && !video.hdr_base && !dolbyVision) return true
   return !fits(video, PROFILE.video_codecs) || !fits(audio.find((t) => t.default) ?? audio[0], PROFILE.audio_codecs)
 }
 
@@ -72,6 +75,9 @@ export interface SubtitleChoice {
   label: string
   /** The track's language code, when it has one: the only way to ask moss for a text track. */
   language?: string
+  forced: boolean
+  /** The track's own title. */
+  title?: string
   /** A picture track (PGS, VobSub): it is not text, so it is never in the stream for a native player to show. */
   picture: boolean
   /** The server burns it into the video: a picture track that the player cannot draw itself. */
@@ -80,7 +86,7 @@ export interface SubtitleChoice {
 
 const PICTURE = /pgs|vobsub|dvd_sub|dvb_sub|xsub/i
 const PGS = /^(hdmv_pgs_subtitle|pgssub|pgs)$/i
-/** moss serves a PGS track as a raw `.sup` document only from Matroska and WebM; the player draws it with libpgs. */
+/** moss serves a PGS track (in `.sup` segments) only from Matroska and WebM; the player draws it with libpgs. */
 const drawsPgs = (file: VideoFile | undefined, t: Track) => PGS.test(t.codec ?? '') && /matroska|webm/i.test(file?.container ?? '')
 
 const names = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : undefined
@@ -113,6 +119,8 @@ export function subtitleChoices(file: VideoFile | undefined): SubtitleChoice[] {
       format,
       number: t.number,
       language: t.language,
+      forced: t.forced,
+      title: t.title,
       picture: PICTURE.test(t.codec ?? ''),
       burn: PICTURE.test(t.codec ?? '') && !drawsPgs(file, t),
       code: (t.language ?? '?').slice(0, 2).toUpperCase(),

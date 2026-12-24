@@ -2,6 +2,7 @@
 /* Settings: the layout, the rows and the fade between areas are the shared settings parts (Settings.tsx in shared).
    These rules are the admin portal's own pieces inside them. */
 .settings-page .kow-set-control .duration-input .kow-input { width: 88px; }
+.settings-page .kow-set-control .set-limit { width: 64px; }
 .settings-page .kow-set-control .schedule-input .kow-input { width: 100%; text-align: left; }
 /* A menu of named choices (a profile, a library): wide enough for a name, never past the row. */
 .settings-page .kow-set-control .set-select { min-width: 220px; max-width: 320px; }
@@ -53,6 +54,8 @@
 /* Narrow: the control drops under its text and takes the row. */
 @media (max-width: 860px) {
   .settings-page .kow-set-control .duration-input .kow-input { flex: 0 0 88px; }
+  /* Under the choice, so the choice stays where it was pressed. */
+  .settings-page .kow-set-control .set-limit { order: 1; }
   .settings-page .set-readonly { text-align: left; max-width: none; }
   .settings-page .set-secret { flex-wrap: wrap; justify-content: flex-start; }
   .settings-page .set-secret .kow-input { flex: 1 1 100%; width: auto; }

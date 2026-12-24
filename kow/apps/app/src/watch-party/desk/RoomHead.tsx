@@ -9,10 +9,11 @@ const PHASE = { playing: 'Playing', paused: 'Paused', waiting: 'Waiting', ended:
 
 /** `lead` goes before the name (the page's Back), `children` after the pills. */
 export function RoomHead({ lead, children }: { lead?: ReactNode; children?: ReactNode }) {
-  const room = useWatchParty()!.room!
-  const members = useWatchParty()!.members
+  const watchParty = useWatchParty()!
+  const room = watchParty.room!
+  const members = watchParty.members
   const count = new Set(members.map((m) => String(m.user_id))).size
-  const word = noTitle(room) ? PHASE.idle : PHASE[room.phase]
+  const word = !watchParty.connected ? 'Reconnecting…' : noTitle(room) ? PHASE.idle : PHASE[room.phase]
   return (
     <div className="dk-head-row">
       {lead}

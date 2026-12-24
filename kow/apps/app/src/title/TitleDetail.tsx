@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarIcon, WatchedIcon, DotsIcon, HeroActions, HeroButton, HeroDivider, HeroIconButton, HeroMenu, PlayIcon, RefreshIcon, useAuth, useOriginName, ViewSwitch, type MenuEntry } from '@kow/shared'
+import { CalendarIcon, WatchedIcon, DotsIcon, HeroActions, HeroButton, HeroDivider, HeroIconButton, HeroMenu, OpenPlayerIcon, PlayIcon, RefreshIcon, useAuth, useOriginName, ViewSwitch, type MenuEntry } from '@kow/shared'
 import { TopBar } from '../home/page/TopBar'
 import { useHomeScopes } from '../home/homeScopes'
 import { ChromeProvider } from '../home/chrome'
@@ -9,7 +9,8 @@ import { tokensChrome } from '../home/TokensChrome'
 import { SetItemAnswers } from '../watch-party/roomPlay'
 import { useSeriesCalendar } from '../calendar/useCalendarToggle'
 import { closeTitle, toggleTitleHero } from './transition'
-import { useInTitleSheet } from './TitleSheet'
+import { useOpenItem } from '../player/context'
+import { useInTitleSheet, useTitlePhone } from './TitleSheet'
 import { ActionRow, LabelledAction, LabelledMenu, PlayLeft, PlayRow } from './LabelledActions'
 import { type LoadedTitle } from '../queries/titleCalls'
 import { libraryQuery, seriesProgressQuery } from '../queries/titles'
@@ -20,7 +21,6 @@ import { setShowWatchedLabel, setWatchedLabel } from './watchedLabel'
 import { episodeActivity, useAcquisitionActions, useImportRefresh, useTitleAcquisition } from './acquisition'
 import { FilmAcquisition, FilmAcquisitionCard } from './AcquisitionStatus'
 import { SheetAcquisition } from './EpisodeStatus'
-import { usePhoneLayout } from '../phone/PhoneChrome'
 import './TitleDetail.css'
 import { useEpisode, usePlayer, useProgress, useSeriesWatchedToggle, useWatchedToggle } from './detail/hooks'
 import { type OwnedEpisode, type Season, episodeEyebrow, left, share } from './detail/model'
@@ -32,7 +32,7 @@ import { Tip } from './detail/pieces'
 /** Play, My list, watched and more, then (for a movie) the Video, Audio and Subtitles choices on the same row. */
 export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; startCollapsed: boolean }) {
   const page = useRef<HTMLDivElement>(null)
-  const phone = usePhoneLayout()
+  const phone = useTitlePhone()
   const [collapsedState, setHeroCollapsed] = useState(startCollapsed)
   // A phone has no hero to collapse: one page that scrolls, header first.
   const heroCollapsed = collapsedState && !phone
@@ -47,9 +47,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   // Only a series has an episode to reveal: Continue watching scrolls a series down to it, and a movie opens at the top.
   // A collapsed start shows the episode in the season list, so it does not scroll; a phone never starts collapsed.
   const reveal = !(startCollapsed && !phone) && title.kind === 'series' && (search.has('resume') || search.has('episode'))
-  // Start at the top unless an expanded series needs to reveal a specific episode.
   const inSheet = useInTitleSheet()
-  useLayoutEffect(() => { if (!reveal && !inSheet) window.scrollTo(0, 0) }, [info.id, reveal, inSheet])
   const lib = useQuery(libraryQuery(info.library_id))
   const navigate = useNavigate()
   // Escape leaves the page, which is Back. An open menu, dialog or text field can keep the key. The episode and
@@ -83,7 +81,10 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   const acqActions = useAcquisitionActions(info.id)
   const filmAcq = title.kind === 'movie' ? episodeActivity(filmAcquisition.data?.items ?? [], null, null, playable) : null
   const code = hero ? `S${hero.season.number}·E${hero.ep.number}` : ''
-  const label = title.kind === 'movie' ? 'Play' : `${isPartial(progress) ? 'Resume' : 'Play'} ${code}`
+  // The title is open in the player already (the corner card): Play and From start would not start it again.
+  const inPlayer = useOpenItem() === itemId && !!itemId
+  const partial = isPartial(progress) && !inPlayer
+  const label = inPlayer ? 'Open player' : title.kind === 'movie' ? 'Play' : `${isPartial(progress) ? 'Resume' : 'Play'} ${code}`
   // A show's check marks every episode; a film's marks the film.
   const watched = title.kind === 'series' ? showWatched.watched : !!progress?.watched
   const toggleHeroWatched = () => title.kind === 'series' ? showWatched.toggle() : itemId && toggleWatched(itemId, progress, durationMs)
@@ -104,7 +105,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   const calendar = useSeriesCalendar(title.kind === 'series' ? title.series : undefined)
   const calendarLabel = calendar?.on ? 'Remove from calendar' : 'Add to calendar'
 
-  const playFrom = (at: number) => {
+  const playFrom = (at: number | undefined) => {
     if (!itemId) return
     if (hero) play(itemId, at, hero.ep.title || `Episode ${hero.ep.number}`, episodeEyebrow(info.title, hero.season, hero.ep))
     else play(itemId, at, info.title, info.year ? String(info.year) : undefined)
@@ -113,10 +114,11 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
     {filmAcq && !playable && <FilmAcquisition a={filmAcq} admin={admin} actions={acqActions} />}
     {playable && itemId && (
       <HeroButton primary aria-label={title.kind === 'series' ? label : undefined} title={title.kind === 'series' ? label : undefined}
-        onClick={() => playFrom(resumeAt(progress ?? null))}>
-        <PlayIcon filled /><span className="td-play-label">{label}</span>{title.kind === 'movie' && isPartial(progress) && <span className="td-left">{left(progress)}</span>}
+        onClick={() => playFrom(resumeAt(progress))}>
+        {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}<span className="td-play-label">{label}</span>{title.kind === 'movie' && partial && progress && <span className="td-left">{left(progress)}</span>}
       </HeroButton>
     )}
+    {playable && itemId && partial && <HeroIconButton label="Play from beginning" tip onClick={() => playFrom(0)}><RefreshIcon /></HeroIconButton>}
     {canToggleWatched && <HeroIconButton label={watchedLabel} tip aria-pressed={watched} onClick={toggleHeroWatched}><WatchedIcon on={watched} /></HeroIconButton>}
     {calendar && <HeroIconButton label={calendarLabel} tip aria-pressed={calendar.on} onClick={calendar.toggle}><CalendarIcon /></HeroIconButton>}
   </>
@@ -124,7 +126,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   /** A film that is not here yet, while moss fetches it: its download's actions and its own share one row. */
   const fetching = !playable ? filmAcq : null
   const ownActions = (links: MenuEntry[]) => <>
-      {playable && itemId && isPartial(progress) && <LabelledAction label="From start" name="Play from beginning" icon={<RefreshIcon />} onClick={() => playFrom(0)} />}
+      {playable && itemId && partial && <LabelledAction label="From start" name="Play from beginning" icon={<RefreshIcon />} onClick={() => playFrom(0)} />}
       {canToggleWatched && <LabelledAction label={setWatchedLabel(watched)} name={watchedLabel} icon={<WatchedIcon on={watched} />} pressed={watched} onClick={toggleHeroWatched} />}
       {calendar && <LabelledAction label="Calendar" name={calendarLabel} icon={<CalendarIcon />} pressed={calendar.on} onClick={calendar.toggle} />}
       {title.kind === 'movie' && <MovieMenus movie={title.movie} fileId={fileId} onFile={setFileId} audio={audio} onAudio={setAudio} subtitle={burn} onSubtitle={setBurn} more={[...links, ...more]} />}
@@ -135,8 +137,8 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
     {fetching && <SheetAcquisition a={fetching} title={info.title} admin={admin} actions={acqActions} others={ownActions} />}
     {playable && itemId && (
       <PlayRow>
-        <button type="button" className="btn primary td-ph-play" onClick={() => playFrom(resumeAt(progress ?? null))}>
-          <PlayIcon filled /><span className="td-play-label">{title.kind === 'movie' && isPartial(progress) ? 'Resume' : label}</span>{isPartial(progress) && <>{' '}<PlayLeft share={share(progress)} left={left(progress)} /></>}
+        <button type="button" className="btn primary td-ph-play" onClick={() => playFrom(resumeAt(progress))}>
+          {inPlayer ? <OpenPlayerIcon /> : <PlayIcon filled />}<span className="td-play-label">{title.kind === 'movie' && partial ? 'Resume' : label}</span>{partial && progress && <>{' '}<PlayLeft share={share(progress)} left={left(progress)} /></>}
         </button>
       </PlayRow>
     )}

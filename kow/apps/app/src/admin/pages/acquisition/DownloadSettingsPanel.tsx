@@ -1,9 +1,9 @@
-/* The Downloads settings: the limits on what kownip downloads by itself (server settings), and the delay before it does
-   (the default delay profile). Every row saves at once and shows "Saved" under its control. */
+/* The Downloads settings: the limits on what kownip downloads by itself (server settings), the delay before it does
+   (the default delay profile), and the disk space for what plays from Usenet (a server setting). Every row saves at once and shows "Saved" under its control. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ErrorPanel, Select, SettingsEmpty, SettingsGroup, SettingsRow, SettingsSection, Switch, TextInput, isCommitEnter } from '@kow/shared'
 import { useDelayProfiles, useSaveDelayProfile, type DelayProfile, type DelayProfileInput } from '../../api/queries/delays'
-import { useSettings } from '../../api/queries/settings'
+import { useSettings, type ServerSetting } from '../../api/queries/settings'
 import { SettingRow } from '../settings/SettingRow'
 import { settingsKey } from '../settingsModel'
 import { useRowSaver } from '../useRowSaver'
@@ -12,6 +12,8 @@ import { MAX_DELAY_MINUTES, MAX_SCORE, PROTOCOL_CHOICES, protocolChoice } from '
 
 /** The settings of the Releases section, in order. */
 const RELEASE_KEYS = ['KOWNIP_ACQUISITION_MINIMUM_AGE_MINUTES', 'KOWNIP_ACQUISITION_RETENTION_DAYS', 'KOWNIP_ACQUISITION_MAXIMUM_SIZE_MB', 'KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES']
+
+const CACHE_KEYS = ['KOWNIP_ACQUISITION_USENET_CACHE_BYTES']
 
 /** A row with a whole number. It saves when the field loses focus or on Enter, and only a number that changed. Escape puts
     the saved one back. */
@@ -127,7 +129,22 @@ export function DownloadSettingsPanel() {
   const settingsQ = useSettings()
   const delaysQ = useDelayProfiles()
   const saver = useSettingSaver()
-  const limits = RELEASE_KEYS.flatMap((key) => settingsQ.data?.items.find((s) => settingsKey(s.key) === key) ?? [])
+  const find = (keys: string[]) => keys.flatMap((key) => settingsQ.data?.items.find((s) => settingsKey(s.key) === key) ?? [])
+  const limits = find(RELEASE_KEYS)
+  const cache = find(CACHE_KEYS)
+  const row = (setting: ServerSetting) => (
+    <SettingRow
+      key={setting.key}
+      setting={setting}
+      advanced={false}
+      showKey={false}
+      saving={saver.savingKey === setting.key}
+      saved={saver.savedKey === setting.key}
+      error={saver.errors[setting.key]}
+      onSave={saver.save}
+      onInvalid={saver.setError}
+    />
+  )
   const profile = delaysQ.data?.items[0]
 
   return (
@@ -139,19 +156,7 @@ export function DownloadSettingsPanel() {
           <SettingsEmpty>{settingsQ.isPending ? 'Loading…' : 'This version of kownip has no release settings.'}</SettingsEmpty>
         ) : (
           <SettingsGroup label="Releases">
-            {limits.map((setting) => (
-              <SettingRow
-                key={setting.key}
-                setting={setting}
-                advanced={false}
-                showKey={false}
-                saving={saver.savingKey === setting.key}
-                saved={saver.savedKey === setting.key}
-                error={saver.errors[setting.key]}
-                onSave={saver.save}
-                onInvalid={saver.setError}
-              />
-            ))}
+            {limits.map(row)}
           </SettingsGroup>
         )}
       </SettingsSection>
@@ -164,6 +169,12 @@ export function DownloadSettingsPanel() {
           <ErrorPanel error={delaysQ.error} title="Couldn't load the delay" onRetry={() => void delaysQ.refetch()} />
         ) : profile ? <DelayRows key={profile.id} profile={profile} /> : <SettingsEmpty>Loading…</SettingsEmpty>}
       </SettingsSection>
+
+      {cache.length > 0 && (
+        <SettingsSection title="Playing from Usenet" about="What kownip saves while a film plays from Usenet. A change applies at once.">
+          <SettingsGroup label="Playing from Usenet">{cache.map(row)}</SettingsGroup>
+        </SettingsSection>
+      )}
     </>
   )
 }

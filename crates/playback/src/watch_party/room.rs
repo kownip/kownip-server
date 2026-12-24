@@ -325,6 +325,20 @@ pub struct ListEntry {
     pub show_title: bool,
 }
 
+/// Everything of a room that a list of rooms is made from, for any user. A
+/// list can be old only when this changed (or the user's access did).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    over: bool,
+    name: String,
+    host: UserId,
+    access: Access,
+    max_members: u8,
+    item_id: Option<String>,
+    invited: BTreeSet<UserId>,
+    members: Vec<(UserId, String)>,
+}
+
 /// A user without access who asked to join.
 #[derive(Debug, Clone)]
 struct JoinRequest {
@@ -476,6 +490,9 @@ pub struct NextItem {
     /// host's user if set, else the host, for the next item; the sender, for
     /// `set_item`.
     pub host_has_access: bool,
+    /// Where it starts, in ms: the place of the person who picked it. 0 for
+    /// a title that follows another.
+    pub start_ms: i64,
 }
 
 /// The host's answer when members cannot access the next item.
@@ -620,6 +637,8 @@ pub enum Command {
         item_id: String,
         /// A file of the item; the default file when `None`.
         file_id: Option<String>,
+        /// Where the title starts (a resume); at 0 when `None`.
+        position_ms: Option<i64>,
     },
     /// Queue a title. The actor resolves the file and the sender's access
     /// and feeds the room [`Event::QueueAdd`]; the room ignores this form.
@@ -1200,7 +1219,7 @@ impl Room {
 
     /// Applies one event and returns what to send: any direct replies, then
     /// `State` when the snapshot changed, then `Members` when the member
-    /// list changed.
+    /// list changed. A room that is over sends neither.
     pub fn handle(&mut self, now: Timestamp, event: Event) -> Vec<Out> {
         if self.over {
             return Vec::new();
@@ -1210,12 +1229,13 @@ impl Room {
         let before_prompt = self.prompt_ids();
         let mut outs = self.apply(now, event);
         if outs.iter().any(|o| matches!(o, Out::Ended { .. })) {
+            // The devices go on alone: a last state, which says that the title
+            // ended, would pause their players just before they leave.
             self.over = true;
+            return outs;
         }
-        if !self.over {
-            self.update_acting(now);
-            self.prune_requests();
-        }
+        self.update_acting(now);
+        self.prune_requests();
         let after = self.snapshot();
         if after != before {
             outs.push(Out::State(Box::new(after)));
@@ -2394,6 +2414,24 @@ impl Room {
         }
     }
 
+    /// What the lists of rooms are made from now.
+    pub fn listing(&self) -> Listing {
+        Listing {
+            over: self.over,
+            name: self.settings.name.clone(),
+            host: self.host.clone(),
+            access: self.settings.access,
+            max_members: self.settings.max_members,
+            item_id: self.item_id.clone(),
+            invited: self.invited.clone(),
+            members: self
+                .member_views()
+                .into_iter()
+                .map(|m| (m.user_id, m.name))
+                .collect(),
+        }
+    }
+
     /// How the room appears in `user_id`'s list, if it does. Pure.
     pub fn list_entry(&self, user_id: &str, own_access: bool) -> Option<ListEntry> {
         // A room with no title has nothing to watch: no access check.
@@ -3151,15 +3189,13 @@ impl Room {
         self.pending_item.as_ref().map(|p| p.item.item_id.as_str())
     }
 
-    /// Takes the pending title's sender device, item id and file id so the actor can
+    /// Takes the pending title and its sender device so the actor can
     /// re-evaluate member access after a new user joins.
-    pub fn take_pending_item(&mut self) -> Option<(MemberId, String, String)> {
-        self.pending_item
-            .take()
-            .map(|p| (p.by.device, p.item.item_id, p.item.file_id))
+    pub fn take_pending_item(&mut self) -> Option<(MemberId, NextItem)> {
+        self.pending_item.take().map(|p| (p.by.device, p.item))
     }
 
-    /// Moves the room to `item` at 0, in a gate that waits for every watching
+    /// Moves the room to `item` at its start position, in a gate that waits for every watching
     /// member. Resumes into playback when switching from an active/ended item
     /// (e.g. clicking Next episode), and holds paused when starting from Idle
     /// or Paused. The room's old passes end; `passes` are the users who get
@@ -3195,7 +3231,7 @@ impl Room {
         self.file_id = Some(item.file_id);
         self.duration_ms = item.duration_ms;
         self.passes = passes;
-        self.position_ms = 0;
+        self.position_ms = item.start_ms.clamp(0, item.duration_ms.max(0));
         self.anchor = now;
         self.phase = Phase::Waiting {
             resume,

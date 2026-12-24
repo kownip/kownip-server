@@ -13,8 +13,8 @@ use std::{collections::HashMap, io::Read};
 
 sentinel!(pub ERR_INDEX_MISS, "httpx: index blob miss");
 sentinel!(pub ERR_INDEX_UNSUPPORTED, "httpx: index blob supports MKV assets only");
-pub const INDEX_FORMAT_VERSION: u16 = 4;
-pub const INDEX_PARSER_VERSION: u16 = 7;
+pub const INDEX_FORMAT_VERSION: u16 = 5;
+pub const INDEX_PARSER_VERSION: u16 = 8;
 pub const INDEX_MAGIC: &[u8; 8] = b"VODIDX\r\n";
 
 #[derive(Default)]
@@ -95,8 +95,10 @@ impl Writer {
             self.u32(v.initial_pts_delay);
             self.u32(v.key_frame_bitrate);
             self.u8(v.transfer_chr);
-            self.u8(v.dovi_profile);
-            self.u8(v.dovi_level);
+            self.bool(v.dovi.is_some());
+            if let Some(dovi) = &v.dovi {
+                self.bytes(&dovi.record());
+            }
             self.u8(v.colour_transfer);
         }
         self.bool(m.audio.is_some());
@@ -368,8 +370,10 @@ impl<'a> Reader<'a> {
                 initial_pts_delay: self.u32()?,
                 key_frame_bitrate: self.u32()?,
                 transfer_chr: self.u8()?,
-                dovi_profile: self.u8()?,
-                dovi_level: self.u8()?,
+                dovi: match self.bool()? {
+                    true => media::DoviConfig::parse(&self.bytes()?),
+                    false => None,
+                },
                 colour_transfer: self.u8()?,
             }))
         } else {
@@ -517,6 +521,7 @@ impl<'a> Reader<'a> {
                 // The index holds whole-file assets, whose tracks read their
                 // frames.
                 last_frame: None,
+                last_frame_duration: 0,
                 clip_start_time,
                 original_clip_time,
                 clip_from_frame_offset,
@@ -672,6 +677,21 @@ mod tests {
             index_presence: Default::default(),
             mkv_lazy: None,
             frame_marks: Default::default(),
+        }
+    }
+    #[test]
+    fn keeps_the_dolby_vision_configuration() {
+        for dovi in [None, media::DoviConfig::parse(&[1, 0, 0x10, 0x37, 0x40])] {
+            let mut track = Track::default();
+            track.media_info.media_type = media::MediaType::Video;
+            track.media_info.video = Some(Box::new(VideoInfo {
+                dovi,
+                colour_transfer: 9,
+                ..Default::default()
+            }));
+            let back = decode_index(&encode_index(&asset(vec![track])).unwrap()).unwrap();
+            let video = back.tracks[0].media_info.video.as_ref().unwrap();
+            assert_eq!((video.dovi, video.colour_transfer), (dovi, 9));
         }
     }
     #[test]

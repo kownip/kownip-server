@@ -52,8 +52,15 @@ pub struct RequestSettings {
     /// `all`, `future`, `missing`, `existing`, `first`, `latest` or `none`;
     /// `None` monitors what the request asks for (as `all`).
     pub monitor: Option<String>,
-    /// The series' `monitor_new_seasons`.
+    /// The series' `monitor_new_seasons`, when the request names one.
     pub monitor_new_seasons: Option<String>,
+    /// The `monitor_new_seasons` of a series the request adds, when it names
+    /// none: `all` for every season, `none` for some.
+    pub new_seasons_default: Option<String>,
+    /// For a request of some seasons of a series that was in no library:
+    /// the seasons the guide listed then. One it does not ask for was not
+    /// picked, so it is not a new season.
+    pub listed_seasons: Vec<i64>,
     /// The series' `series_type`.
     pub series_type: Option<String>,
     /// The film's `minimum_availability`.
@@ -75,6 +82,7 @@ impl RequestSettings {
     fn has_title_settings(&self) -> bool {
         !self.tags.is_empty()
             || self.monitor_new_seasons.is_some()
+            || self.new_seasons_default.is_some()
             || self.series_type.is_some()
             || self.minimum_availability.is_some()
     }
@@ -119,9 +127,12 @@ impl Store {
         Ok(found)
     }
 
-    /// The flag a new season gets. Specials (season 0) are never monitored
-    /// on their own. Another season is monitored when its series is
-    /// monitored, monitors new seasons (`monitor_new_seasons = all`) and the
+    /// The flag a new season row gets. Specials (season 0) are never
+    /// monitored on their own, and no season of an unmonitored series is.
+    /// An open request that asks for the whole season monitors it. One that
+    /// listed it and did not ask for it holds it back
+    /// ([`RequestSettings::listed_seasons`]). Otherwise it is monitored when
+    /// its series monitors new seasons (`monitor_new_seasons = all`) and the
     /// season is new: it has no air date or airs on or after the day the
     /// series was added. So the first guide fill of a series, which adds
     /// seasons that aired before, does not monitor them.
@@ -131,7 +142,10 @@ impl Store {
         }
         let row = self
             .db
-            .query("SELECT monitored, monitor_new_seasons, added_at FROM series WHERE id = ?")
+            .query(
+                "SELECT monitored, monitor_new_seasons, added_at, metadata_id, library_id \
+                 FROM series WHERE id = ?",
+            )
             .bind(season.series_id.clone())
             .fetch_optional(&self.db)
             .await?;
@@ -139,8 +153,33 @@ impl Store {
             return Ok(false);
         };
         let monitored: bool = row.get("monitored")?;
+        if !monitored {
+            return Ok(false);
+        }
+        let metadata_id: Option<String> = row.get("metadata_id")?;
+        if let Some(metadata_id) = metadata_id.filter(|m| !m.is_empty()) {
+            let library_id: String = row.get("library_id")?;
+            let mut tx = self.db.begin().await?;
+            let requests = open_requests_tx(&mut tx, &metadata_id, &library_id).await?;
+            tx.commit().await?;
+            let asks = |w: &Wanted| {
+                w.kind != "movie"
+                    && w.season == Some(season.number)
+                    && w.episodes.is_empty()
+                    && matches!(w.settings.monitor.as_deref(), None | Some("all"))
+            };
+            if requests.iter().any(asks) {
+                return Ok(true);
+            }
+            if requests
+                .iter()
+                .any(|w| w.settings.listed_seasons.contains(&season.number))
+            {
+                return Ok(false);
+            }
+        }
         let new_seasons: String = row.get("monitor_new_seasons")?;
-        if !monitored || new_seasons != "all" {
+        if new_seasons != "all" {
             return Ok(false);
         }
         let added = Timestamp(row.get::<i64>("added_at")?).rfc3339();
@@ -432,6 +471,18 @@ async fn monitor_wanted_tx(
     if !rows.is_empty() && write_settings {
         for row in &rows {
             let series_id: String = row.get("id")?;
+            // The default is for a series the request just added: nothing
+            // monitored it yet and it has no season. It never changes one
+            // that a library had.
+            let fresh = tx
+                .query(
+                    "SELECT id FROM series s WHERE s.id = ? AND s.monitored = FALSE AND NOT EXISTS \
+                     (SELECT 1 FROM seasons n WHERE n.series_id = s.id)",
+                )
+                .bind(series_id.clone())
+                .fetch_optional_tx(tx)
+                .await?
+                .is_some();
             if let Some(kind) = &settings.series_type {
                 tx.query("UPDATE series SET series_type = ? WHERE id = ?")
                     .bind(kind.clone())
@@ -439,7 +490,8 @@ async fn monitor_wanted_tx(
                     .execute_tx(tx)
                     .await?;
             }
-            if let Some(new_seasons) = &settings.monitor_new_seasons {
+            let default = settings.new_seasons_default.as_ref().filter(|_| fresh);
+            if let Some(new_seasons) = settings.monitor_new_seasons.as_ref().or(default) {
                 tx.query("UPDATE series SET monitor_new_seasons = ? WHERE id = ?")
                     .bind(new_seasons.clone())
                     .bind(series_id.clone())

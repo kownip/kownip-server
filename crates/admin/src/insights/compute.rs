@@ -129,7 +129,7 @@ pub fn plays(rows: &[Row], filter: &Filter) -> Vec<Play> {
                 started_at: first.started_at,
                 watch_ms: viewing.watch_ms,
                 completed: viewing.completed,
-                direct: rows[viewing.method].mode != MODE_TRANSCODE,
+                direct: method(&rows[viewing.method]) != METHOD_TRANSCODE,
                 method: method(&rows[viewing.method]),
             }
         })

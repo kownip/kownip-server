@@ -22,6 +22,7 @@ export const KIND_WORD: Record<Job['kind'], string> = {
   'tasks.prune': 'Job history cleanup', 'metadata.sweep': 'Title data cleanup', 'logs.purge': 'Log cleanup',
   'db.backup': 'Database snapshot', 'usenet.layouts': 'Usenet post list check', 'downloads.refresh': 'Download queue refresh',
   'downloads.held': 'Waiting release check', 'requests.sweep': 'Request search sweep',
+  reread: 'Read files again',
 }
 
 /** Every state a job presents as. */
@@ -89,6 +90,7 @@ export const FILTER_LABEL: Record<JobFilter, string> = {
   'downloads.refresh': 'Download queue refreshes',
   'downloads.held': 'Waiting release checks',
   'requests.sweep': 'Request search sweeps',
+  reread: 'Files read again',
   running: 'Running',
   queued: 'Queued',
   paused: 'Paused',
@@ -101,6 +103,9 @@ export const FILTER_GROUPS: JobFilter[][] = [
   ['scan', 'metadata', 'reindex'],
   ['running', 'queued', 'paused', 'failed', 'succeeded', 'canceled'],
 ]
+
+/** `?show=` as a filter; a word that names none shows every job. */
+export const jobFilterOf = (value: string | null): JobFilter => FILTER_GROUPS.flat().find((id) => id === value) ?? 'all'
 
 export const matchesFilter = (job: Job, filter: JobFilter) =>
   filter === 'all' || job.kind === filter || jobStateKey(job.state) === filter
@@ -225,6 +230,7 @@ export const KIND_ABOUT: Record<Job['kind'], string> = {
   'downloads.refresh': 'Reads the download clients\' queues and imports finished downloads',
   'downloads.held': 'Downloads the best waiting release of each item when its delay is over',
   'requests.sweep': 'Searches again for wanted requests not searched recently',
+  reread: 'Reads files again for details that an older version of kownip did not read',
 }
 
 const parts = (...p: (string | false | undefined)[]) => p.filter(Boolean).join(' · ')
@@ -234,6 +240,10 @@ const count = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1
 /** The result in the words of the trade, or undefined while the job has reported nothing. The result's schema follows
     the job's kind (see `Job.result` in the spec), so the kind picks the reading. */
 export function resultSummary(job: Job): string | undefined {
+  const { done, failed } = job.tasks
+  if (job.kind === 'reread' && job.finished_at && done + failed > 0) {
+    return parts(`${count(done, 'file')} read again`, failed > 0 && `${num(failed)} could not be read`)
+  }
   const r = job.result
   if (!r) return undefined
   if (isScanResult(r)) {
@@ -387,6 +397,10 @@ export function progressView(job: Job): ProgressView | undefined {
   if (job.kind === 'scan' && t.total > 0) {
     const failed = t.failed > 0 ? ` · ${num(t.failed)} failed` : ''
     return { text: `Reading files · ${num(t.done)} of ${num(t.total)}${failed}`, bar: { done: t.done, total: t.total } }
+  }
+  if (job.kind === 'reread' && t.total > 0) {
+    const failed = t.failed > 0 ? ` · ${num(t.failed)} could not be read` : ''
+    return { text: `Reading files again · ${num(t.done)} of ${num(t.total)}${failed}`, bar: { done: t.done, total: t.total } }
   }
   if (job.kind === 'metadata' && t.total > 0) {
     return { text: `Matching metadata · ${num(t.done)} of ${num(t.total)} done`, bar: { done: t.done, total: t.total } }

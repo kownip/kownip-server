@@ -70,7 +70,10 @@ fn write_trun_header(w: &mut BoxWriter, offset: u64, count: usize, video: bool, 
     w.u32(count as u32);
     w.u32(offset as u32);
 }
-/// The trun composition offset, a signed number in two's complement.
+/// The trun composition offset, a signed number in two's complement. It is
+/// negative for a frame with a smaller delay than the first one (a B-frame),
+/// and only a version 1 trun is read as signed (ISO/IEC 14496-12, 8.8.8.3):
+/// in version 0, a player reads -1 as 2^32 - 1, which is 13 hours at 90 kHz.
 fn composition_offset(f: &media::Frame, initial: u32) -> u32 {
     f.pts_delay.wrapping_sub(initial)
 }
@@ -175,12 +178,14 @@ fn single_track_header(p: &FragmentParams) -> Result<(Vec<u8>, u64), Error> {
     let traf = w.begin(b"traf");
     write_tfhd(&mut w, 1, p.sample_description_index);
     write_tfdt(&mut w, t.earliest_presentation_time, tfdt64);
+    let signed =
+        video && (p.version >= 2 || t.frames.iter().any(|f| f.pts_delay < p.initial_pts_delay));
     write_trun_header(
         &mut w,
         moof_size + 8,
         t.frames.len(),
         video,
-        if video && p.version >= 2 { 1 } else { 0 },
+        u32::from(signed),
     );
     for f in &t.frames {
         w.u32(f.duration);

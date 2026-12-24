@@ -27,6 +27,7 @@ pub struct Engine {
     probes: Mutex<BTreeMap<String, MediaInfo>>,
     invalidated: Mutex<Vec<String>>,
     released: Mutex<Vec<String>>,
+    viewers: Mutex<Vec<String>>,
     source: Option<std::sync::Arc<dyn moss_vodengine::Source>>,
 }
 
@@ -55,6 +56,7 @@ impl Builder {
             probes: Mutex::new(self.probes),
             invalidated: Mutex::new(Vec::new()),
             released: Mutex::new(Vec::new()),
+            viewers: Mutex::new(Vec::new()),
             source: self.source,
         }
     }
@@ -124,8 +126,7 @@ impl Engine {
         }
     }
 
-    /// The IDs passed to [`Engine::invalidate`], in order, for assertions.
-    /// The ids `release` was called with, in order.
+    /// The viewers `release` was called with, in order.
     pub fn released(&self) -> Vec<String> {
         self.released
             .lock()
@@ -133,6 +134,15 @@ impl Engine {
             .unwrap_or_default()
     }
 
+    /// The viewer of each request `serve` got, in order.
+    pub fn viewers(&self) -> Vec<String> {
+        self.viewers
+            .lock()
+            .map(|list| list.clone())
+            .unwrap_or_default()
+    }
+
+    /// The IDs passed to [`Engine::invalidate`], in order, for assertions.
     pub fn invalidated(&self) -> Vec<String> {
         self.invalidated
             .lock()
@@ -149,6 +159,9 @@ impl Engine {
 #[async_trait]
 impl moss_vodengine::Engine for Engine {
     async fn serve(&self, request: VodRequest) -> VodResponse {
+        if let Ok(mut list) = self.viewers.lock() {
+            list.push(request.viewer.clone());
+        }
         let not_found = || VodResponse {
             status: 404,
             headers: [(
@@ -246,9 +259,9 @@ impl moss_vodengine::Engine for Engine {
         }
     }
 
-    async fn release(&self, id: &str) {
+    async fn release(&self, viewer: &str) {
         if let Ok(mut list) = self.released.lock() {
-            list.push(id.to_string());
+            list.push(viewer.to_string());
         }
     }
 
@@ -362,6 +375,7 @@ fn synchronous_capabilities() -> Capabilities {
             burn_in: vec!["pgs".into(), "vobsub".into()],
             max_height: 2160,
             hdr: false,
+            dolby_vision: false,
             hwaccel: String::new(),
             ffmpeg: "stub".into(),
             ..moss_vodengine::TranscodeCapabilities::default()
@@ -695,5 +709,6 @@ pub fn video_info(width: i64, height: i64, frame_rate: f64, hdr: &str) -> VideoI
         height,
         frame_rate,
         hdr: hdr.to_string(),
+        dolby_vision: None,
     }
 }

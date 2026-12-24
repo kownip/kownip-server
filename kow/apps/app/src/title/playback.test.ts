@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import pkg from '../../package.json'
-import { audioPickFor, browserName, clearItemAudio, clearItemSubtitle, clientIdentity, loadItemAudio, loadSubtitle, preferencesOf, requestPlayback, saveItemAudio, saveSubtitle } from './playback'
+import { audioPickFor, browserName, clearItemAudio, clearItemSubtitle, clientIdentity, loadItemAudio, loadSubtitle, preferencesOf, requestPlayback, resumeAt, saveItemAudio, saveSubtitle } from './playback'
 
 
 test('a subtitle pick can select a specific track, a language, off, or a burned-in track', () => {
@@ -73,6 +73,12 @@ const UA = {
   safari: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
 }
 
+test('a page that shows a place goes on there; without one Play asks for no place, so moss decides', () => {
+  const place = { position_ms: 240_000, duration_ms: 600_000, watched: false }
+  expect(resumeAt(place)).toBe(240_000)
+  for (const none of [undefined, null, { ...place, position_ms: 0 }, { ...place, watched: true }]) expect(resumeAt(none)).toBeUndefined()
+})
+
 test('the browser is named from its user agent', () => {
   expect(Object.values(UA).map((ua) => browserName(ua))).toEqual(['Chrome', 'Edge', 'Firefox', 'Safari'])
   expect(browserName('')).toBe('')
@@ -84,12 +90,15 @@ test('the client identity is the app name with the browser, and the app version'
   expect(clientIdentity(UA.chrome).client_name.length).toBeLessThanOrEqual(64)
 })
 
-test('a playback request sends the client name and version', async () => {
+test('a playback request sends the client name and version, and the same player id each time', async () => {
   const fetch = vi.fn(async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }))
   vi.stubGlobal('fetch', fetch)
   try {
     await requestPlayback('item-1')
-    const body = JSON.parse((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)
+    await requestPlayback('item-2', { quality: '720p' })
+    const [body, next] = fetch.mock.calls.map((call) => JSON.parse((call as unknown as [string, RequestInit])[1].body as string))
+    expect(body.player_id).toMatch(/^.{1,64}$/)
+    expect(next.player_id).toBe(body.player_id)
     expect(body).toMatchObject({ client_name: expect.stringMatching(/^kownip Web/), client_version: pkg.version })
   } finally { vi.unstubAllGlobals() }
 })

@@ -3,7 +3,7 @@ import pkg from '../../package.json'
 import { deleteProgress, fileDownload, putProgress, startPlayback, type PlaybackRequest, type Progress } from '../queries/playback'
 import { loadPreference, savePreference } from '../queries/preferences'
 import { randomId } from '../randomId'
-import { codecsFor, playbackProbe } from './capabilities'
+import { codecsFor, playbackProbe, playsDolbyVision, videoLimits } from './capabilities'
 import { fileOfPick, type AudioPick, type SubtitlePick } from './picks'
 
 export { fileOfPick, type AudioPick, type SubtitlePick }
@@ -18,13 +18,8 @@ export const PROFILE = {
   packagers: ['mpegts', 'fmp4'],
   video_codecs: codecs.video,
   audio_codecs: codecs.audio,
+  video_limits: videoLimits(playsDolbyVision()),
 } satisfies components['schemas']['ClientProfile']
-
-/** Where a play request starts: the saved position, or the beginning. */
-export function resumeAt(progress: Progress | null): number {
-  if (!progress || progress.watched) return 0
-  return progress.position_ms > 0 ? progress.position_ms : 0
-}
 
 /** A length of time as "1h 5m" or "31m". */
 export function clock(ms: number): string {
@@ -39,6 +34,10 @@ export function isPartial(progress: Progress | null | undefined): progress is Pr
   return !!progress && !progress.watched && progress.position_ms > 0 && progress.duration_ms > progress.position_ms
 }
 
+/** Where Play starts for a person who wants to go on: the place that the page shows. Without one it is undefined, and the
+    player starts at the place that moss has saved (the page did not ask yet, or it is old), or at the beginning. */
+export const resumeAt = (progress: Progress | null | undefined): number | undefined => (isPartial(progress) ? progress.position_ms : undefined)
+
 /** The viewer's choices for one play request, each optional: moss picks when it is left out. A track pick names its
     file, and a request names one file only: a pick of another file than `fileId` is not sent. */
 export interface PlayChoice {
@@ -50,6 +49,8 @@ export interface PlayChoice {
   quality?: Quality
   /** The viewer's pick for this stream, over what their settings say; left out, the settings decide. */
   subtitle?: SubtitlePick
+  /** The Watch Party room that plays the item: a member who has no access to its library plays it with the room's pass. */
+  room?: string
 }
 
 
@@ -103,8 +104,10 @@ export function requestPlayback(itemId: string, choice: PlayChoice = {}) {
   return startPlayback(itemId, {
     profile: PROFILE,
     ...clientIdentity(),
+    player_id: player.id,
     ...preferencesOf(choice),
     ...(choice.quality && choice.quality !== 'original' ? { quality: choice.quality } : {}),
+    ...(choice.room ? { watch_party: choice.room } : {}),
   })
 }
 
@@ -121,7 +124,8 @@ export async function downloadFile(fileId: string): Promise<void> {
   link.remove()
 }
 
-/** Puts this page's saves in order: they can reach moss out of order, and moss keeps the one with the highest `seq`. */
+/** This page's player. `seq` puts its saves in order: they can reach moss out of order, and moss keeps the one with the
+    highest `seq`. A stream request carries the id too, so that moss knows that the new stream replaces the old one. */
 const player = { id: randomId(), seq: 0 }
 const nextSave = () => ({ id: player.id, seq: ++player.seq })
 
@@ -132,9 +136,10 @@ export function setWatched(itemId: string, watched: boolean, durationMs: number)
     : deleteProgress(itemId)
 }
 
-/** Saves where the viewer is in an item, also when the page closes; past nine tenths it counts as watched. */
+/** Saves where the viewer is in an item, also when the page closes. moss decides whether that counts as watched: it knows
+    the file's duration, and `durationMs` is only what the player found. */
 export function saveProgress(itemId: string, positionMs: number, durationMs: number): Promise<unknown> {
-  return putProgress(itemId, { position_ms: positionMs, duration_ms: durationMs, watched: positionMs > durationMs * 0.9, player: nextSave() }, true)
+  return putProgress(itemId, { position_ms: positionMs, duration_ms: durationMs, player: nextSave() }, true)
 }
 
 /** Per-item track choices. Subtitle track numbers are tied to the selected file. */

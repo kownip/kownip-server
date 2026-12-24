@@ -1,12 +1,13 @@
 // Derived from InfiniDysk (MIT), https://github.com/infinidysk/infinidysk crates/nntp/tests/client.rs and crates/nntp/src/client.rs at aef7af05. See LICENSES/infinidysk-MIT.txt.
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::net::TcpListener;
 
 use super::{eventually, new_client, options, provider, slot, ARTICLE_SIZE};
-use crate::nntp::metrics::Outcome;
-use crate::nntp::{Body, BodyOpts, Client, Error, Provider, Reason, Workload};
+use crate::nntp::metrics::{Metrics, Outcome};
+use crate::nntp::{Body, BodyOpts, Client, Error, Provider, Reason, Received, Workload};
 use crate::testkit::{Corpus, LoopbackServer};
 
 async fn body(client: &Client, id: &str) -> Result<Body, Error> {
@@ -198,6 +199,46 @@ async fn client_fails_over_and_reports_misses_conclusively() {
         client.free_permits() == 4
     })
     .await;
+}
+
+/// For each article the metrics count: its size, and what [`Received`] was told by then.
+#[derive(Default)]
+struct Told {
+    received: Arc<AtomicU64>,
+    counted: Mutex<Vec<(u64, u64)>>,
+}
+
+impl Metrics for Told {
+    fn request(&self, _: &str, _: Workload, _: Outcome, bytes: u32, _: Duration) {
+        let told = self.received.load(Ordering::Relaxed);
+        self.counted.lock().unwrap().push((bytes.into(), told));
+    }
+}
+
+/// A reader is told of an article before its provider counts it. So who looks at the provider
+/// first and at the reader second never misses bytes on the reader.
+#[tokio::test]
+async fn a_reader_is_told_of_an_article_before_its_provider_counts_it() {
+    let corpus = Corpus::generate(1, 1, ARTICLE_SIZE);
+    let server = LoopbackServer::start(corpus.articles.clone())
+        .await
+        .unwrap();
+    let told = Arc::new(Told::default());
+    let metrics = Arc::clone(&told) as Arc<dyn Metrics>;
+    let client = Client::new([provider(port(&server), 0)], options(1), metrics).unwrap();
+    let received = Arc::clone(&told.received);
+    let opts = BodyOpts {
+        received: Some(Received::new(move |bytes| {
+            received.fetch_add(bytes.into(), Ordering::Relaxed);
+        })),
+        ..BodyOpts::default()
+    };
+    client
+        .body(&corpus.articles[0].message_id, Workload::Stream, opts)
+        .await
+        .unwrap();
+    let size = ARTICLE_SIZE as u64;
+    assert_eq!(*told.counted.lock().unwrap(), [(size, size)]);
 }
 
 /// A provider for `server` with a warm floor.

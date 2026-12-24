@@ -361,6 +361,7 @@ fn next_item(no_access: &[&str], host_has_access: bool) -> NextItem {
         duration_ms: 300_000,
         no_access: no_access.iter().map(|u| u.to_string()).collect(),
         host_has_access,
+        start_ms: 0,
     }
 }
 
@@ -701,6 +702,33 @@ fn a_room_with_no_title_is_listed_by_its_access_mode_alone() {
 }
 
 #[test]
+fn a_title_starts_where_the_host_resumes_it() {
+    let at = |start_ms| NextItem {
+        start_ms,
+        ..next_item(&[], true)
+    };
+    // Past the end is the end, and never before 0.
+    for (start, want) in [(90_000, 90_000), (900_000, 300_000), (-5, 0)] {
+        let mut sim = Sim::idle_with(&["a", "b"]);
+        sim.set_item("a", at(start));
+        let snap = sim.room.snapshot();
+        assert!(matches!(snap.phase, Phase::Waiting { .. }));
+        assert_eq!(snap.position_ms, want);
+    }
+    // The question about a member without access keeps it.
+    let mut sim = Sim::idle_with(&["a", "b"]);
+    sim.set_item(
+        "a",
+        NextItem {
+            no_access: vec!["b".into()],
+            ..at(90_000)
+        },
+    );
+    let (_, item) = sim.room.take_pending_item().expect("a question");
+    assert_eq!(item.start_ms, 90_000);
+}
+
+#[test]
 fn members_of_an_idle_room_are_normal_and_all_wait_in_the_first_gate() {
     let mut sim = Sim::idle_with(&["a", "b"]);
     assert!(sim
@@ -879,6 +907,7 @@ fn switching_or_setting_items_resets_catch_up_and_long_stalls() {
             duration_ms: 300_000,
             no_access: Vec::new(),
             host_has_access: true,
+            start_ms: 0,
         },
     );
     assert_eq!(sim.gate_of("b"), Gate::Normal);
@@ -1675,4 +1704,13 @@ fn the_history_keeps_twenty_titles_the_latest_first_without_repeats() {
     assert_eq!(history.len(), HISTORY_MAX);
     assert_eq!(history[0], "t20");
     assert_eq!(history.iter().filter(|h| *h == "t20").count(), 1);
+}
+
+/// The end of the room is not the end of the title: a last state with the
+/// phase Ended would pause every player just before it leaves the room.
+#[test]
+fn a_room_that_ends_sends_no_last_state() {
+    let mut sim = Sim::playing_with(&["a", "b"]);
+    let outs = sim.cmd("a", Command::End);
+    assert!(matches!(outs[..], [Out::Ended { .. }]), "{outs:?}");
 }

@@ -76,6 +76,8 @@ check_spec WatchPartyPlayerSession
 check_spec WatchPartyPauseResume
 check_spec WatchPartyNativeControls
 check_spec WatchPartyQueue
+check_spec WatchPartyLeave
+must_fail WatchPartyLeave WatchPartyLeaveNoRelease LeavingStartsNothing
 
 echo
 echo "Summary: failures=$failures"

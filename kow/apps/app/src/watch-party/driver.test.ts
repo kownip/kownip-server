@@ -979,6 +979,87 @@ describe('the player in a room', () => {
 })
 
 // Each change of the rate costs WebKit a part of the picture, with its own HLS and with hls.js.
+describe('where a stream that loads in a room starts', () => {
+  it('at the position of the room, which moves while it plays', () => {
+    setup()
+    expect(driver.startsAt()).toBeUndefined() // no room yet
+    welcome(room({ phase: 'paused', position_ms: 90_000 }))
+    expect(driver.startsAt()).toBe(90)
+    state(room({ rev: 9, phase: 'playing', position_ms: 90_000, anchor: clock.serverNow() }))
+    vi.advanceTimersByTime(4000)
+    expect(driver.startsAt()).toBeCloseTo(94, 1)
+  })
+
+  it.each([{ phase: 'idle' as const, item_id: null }, { phase: 'ended' as const }])('nowhere in a room that is $phase', (o) => {
+    setup()
+    welcome(room(o))
+    expect(driver.startsAt()).toBeUndefined()
+  })
+})
+
+describe('the end of the room for the player', () => {
+  /** The player joins `r`, runs for `ms`, and then the room lets go of it. */
+  const leave = (r: Room, ms: number, before?: () => void) => {
+    setup()
+    before?.()
+    player = new PlayerController({ startMs: 0, fetch: () => new Promise(() => {}), kindOf: async () => undefined, save: () => {}, notify: () => {} })
+    player.start(vid as unknown as HTMLVideoElement)
+    const detach = player.attachSync(driver)
+    welcome(r)
+    vi.advanceTimersByTime(ms)
+    return detach
+  }
+
+  it.each(['paused', 'waiting', 'ended'] as const)('a %s room leaves it paused, at its position', (phase) => {
+    leave(room({ phase }), 1000)()
+    expect([vid.paused, vid.currentTime]).toEqual([true, 10])
+    expect(player!.resumes).toBe(false)
+  })
+
+  it('a room that plays leaves it playing', () => {
+    leave(room({ phase: 'playing', anchor: Date.now() }), 1000)()
+    expect(vid.paused).toBe(false)
+    expect(player!.resumes).toBe(true)
+  })
+
+  it('a room that is about to start leaves it playing: the start would have come', () => {
+    const detach = leave(room({ phase: 'playing', anchor: Date.now() + 5000 }), 200)
+    expect(vid.paused).toBe(true)
+    detach()
+    expect(vid.paused).toBe(false)
+  })
+
+  it('a pause that the room did not answer yet stays a pause', () => {
+    const detach = leave(room({ phase: 'playing', anchor: Date.now() }), 1000)
+    player!.pause('user')
+    detach()
+    expect(vid.paused).toBe(true)
+    expect(player!.resumes).toBe(false)
+  })
+
+  it('in the middle of the warm-up of a paused room: paused, at the room\'s position, with its sound', () => {
+    const detach = leave(room(), 0, () => { driver.warmUp = true })
+    vid.currentTime = 0.1
+    expect(vid.paused).toBe(false) // the warm-up plays it
+    detach()
+    expect([vid.paused, vid.currentTime, vid.volume, vid.muted]).toEqual([true, 10, 1, false])
+  })
+
+  it('at normal speed: a nudge toward the room ends with it', () => {
+    const detach = leave(room({ phase: 'playing', anchor: Date.now() }), 1000)
+    vid.playbackRate = 1.05
+    detach()
+    expect(vid.playbackRate).toBe(1)
+  })
+
+  it('the player says that the room muted it', () => {
+    const detach = leave(room({ phase: 'playing', anchor: Date.now() }), 1000)
+    vid.muted = true // the browser refused the sound
+    detach()
+    expect(player!.snapshot().muted).toBe(true)
+  })
+})
+
 describe('Driver in WebKit', () => {
   const peer = member({ id: 2, user_id: 8, name: 'b' })
   const behind = (sec: number, members: Member[]) => {

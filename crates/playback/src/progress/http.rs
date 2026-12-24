@@ -172,6 +172,12 @@ async fn put(
                     .error(moss_catalog::codes::INVALID_POSITION, POSITION_RULE)
                     .into()
             }
+            ServiceError::PastTheEnd { duration_ms } => {
+                api::Invalid::new("position_ms", api::Expected::Integer, api::Got::OutOfRange)
+                    .range(0, duration_ms)
+                    .error(moss_catalog::codes::INVALID_POSITION, e.to_string())
+                    .into()
+            }
             e => service_failure(e),
         })?;
     Ok(api::write_json(StatusCode::OK, &state_from(&stored)))
@@ -285,6 +291,7 @@ fn service_failure(error: ServiceError) -> Failure {
         ServiceError::Store(e) => internal(e),
         ServiceError::InvalidDuration
         | ServiceError::InvalidPosition
+        | ServiceError::PastTheEnd { .. }
         | ServiceError::Internal(_) => Failure::internal(ProgressError(error.to_string())),
     }
 }

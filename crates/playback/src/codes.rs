@@ -7,6 +7,7 @@ moss_platform::error_codes! {
     INVALID_CLIENT_VERSION = "invalid_client_version", BAD_REQUEST, "The client version is too long.";
     INVALID_PREFERENCES = "invalid_preferences", BAD_REQUEST, "The preferences document is invalid.";
     INVALID_PROFILE = "invalid_profile", BAD_REQUEST, "The quality profile is invalid.";
+    INVALID_PLAYER_ID = "invalid_player_id", BAD_REQUEST, "The player id is too long.";
     INVALID_PLAYER_REPORT = "invalid_player_report", BAD_REQUEST, "The player report is invalid.";
     INVALID_QUALITY = "invalid_quality", BAD_REQUEST, "The quality definition is invalid.";
     INVALID_SUBTITLE = "invalid_subtitle", BAD_REQUEST, "The subtitle track is invalid.";
@@ -15,7 +16,8 @@ moss_platform::error_codes! {
     // 404
     FILE_NOT_FOUND = "file_not_found", NOT_FOUND, "The file does not belong to the item.";
     SESSION_NOT_FOUND = "session_not_found", NOT_FOUND, "The playback session does not exist, or belongs to another user.";
-    NO_PROGRESS = "no_progress", NOT_FOUND, "No progress is stored for the item.";
+    NO_PROGRESS = "no_progress", NOT_FOUND | NORMAL, "No progress is stored for the item.";
+    NOT_IN_ROOM = "not_in_room", NOT_FOUND | NORMAL, "The caller is in no Watch Party room.";
     // 409
     NO_PLAYABLE_FILE = "no_playable_file", CONFLICT, "The item has no file to play.";
     USER_IN_ROOM = "user_in_room", CONFLICT, "The user is already in a Watch Party room.";
@@ -28,5 +30,5 @@ moss_platform::error_codes! {
     // 503
     PREPARING = "preparing", SERVICE_UNAVAILABLE, "The file is being prepared for its first play; retry after Retry-After.";
     SOURCE_UNAVAILABLE = "source_unavailable", SERVICE_UNAVAILABLE, "The file streams from a download source that is not available now; `details.reason` says why.";
-    TRANSCODE_BUSY = "transcode_busy", SERVICE_UNAVAILABLE, "Transcoding is at capacity.";
+    TRANSCODE_BUSY = "transcode_busy", SERVICE_UNAVAILABLE, "The server converts as many videos as it may. Retry after Retry-After.";
 }

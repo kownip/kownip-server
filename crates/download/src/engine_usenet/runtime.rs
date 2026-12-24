@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
-use moss_usenet::nntp::{Body, Client, ClientOptions, RepairLookup, Workload};
+use moss_usenet::nntp::{Body, Client, ClientOptions, Received, RepairLookup, Workload};
 use moss_usenet::plan::SourceReader;
 use moss_usenet::reader::{Budget, Cache, Filler, ReaderOpts, Report};
 use moss_vodengine::storage::stream::Stream;
@@ -374,6 +374,22 @@ impl UsenetRuntimes {
         self
     }
 
+    /// Also keeps up to `bytes` of the articles that players read in `folder`, which is
+    /// the cache's own, so that a second viewer does not download them again; 0 keeps none ([`set_disk_cache_limit`](Self::set_disk_cache_limit) changes it). Call
+    /// it before any downloader starts.
+    #[must_use]
+    pub fn with_disk_cache(mut self, folder: PathBuf, bytes: u64) -> Self {
+        let shared = Arc::get_mut(&mut self.shared)
+            .expect("the disk cache is set up before any downloader starts");
+        shared.cache = Arc::new(Cache::new(SEGMENT_CACHE_BYTES).with_disk(folder, bytes));
+        self
+    }
+
+    /// Changes the bytes of articles kept on the disk; takes effect at once.
+    pub fn set_disk_cache_limit(&self, bytes: u64) {
+        self.shared.cache.set_disk_limit(bytes);
+    }
+
     /// Bounds the memory of decoded articles every downloader shares to `bytes`, so a
     /// test plays a small film well past it.
     #[cfg(any(test, feature = "testing"))]
@@ -529,13 +545,18 @@ impl UsenetRuntimes {
 
     /// Stops every downloader at the end of the process: as [`Self::stop`], but nothing
     /// is decided, so each starts again at the next start. Their downloads keep what
-    /// they wrote and go on from there. Returns once every job task has ended.
+    /// they wrote and go on from there. Returns once every job task has ended and the
+    /// articles on the disk are deleted.
     pub async fn close(&self) {
         let _decided = self.decided.lock().await;
         let runtimes: Vec<_> = self.runtimes.lock().await.drain().map(|(_, r)| r).collect();
         for runtime in runtimes {
             runtime.shut_down();
             runtime.engine.halt_and_wait().await;
+        }
+        let cache = Arc::clone(&self.shared.cache);
+        if let Err(error) = tokio::task::spawn_blocking(move || cache.close()).await {
+            tracing::warn!(%error, "usenet engine: the article cache did not close");
         }
     }
 
@@ -827,8 +848,9 @@ impl UsenetRuntime {
         job: Option<&str>,
     ) -> Result<Pin<Box<dyn Stream>>, Error> {
         let layout = self.shared.load_layout(file_id, key).await?;
-        let stream = self.open_stored(&layout, name, job)?;
-        Ok(self.open_streams.track(file_id, name, stream))
+        self.open_streams.track(file_id, name, |received| {
+            self.open_counted(&layout, name, job, Some(received))
+        })
     }
 
     /// Opens an on-demand playback stream over `layout` on this downloader's NNTP
@@ -839,6 +861,17 @@ impl UsenetRuntime {
         layout: &StoredLayout,
         name: &str,
         job: Option<&str>,
+    ) -> Result<Pin<Box<dyn Stream>>, Error> {
+        self.open_counted(layout, name, job, None)
+    }
+
+    /// [`open_stored`](Self::open_stored), telling `received` what the accounts deliver.
+    pub(super) fn open_counted(
+        &self,
+        layout: &StoredLayout,
+        name: &str,
+        job: Option<&str>,
+        received: Option<Received>,
     ) -> Result<Pin<Box<dyn Stream>>, Error> {
         if let Some(job) = job {
             self.shared.load_patches(job);
@@ -852,6 +885,7 @@ impl UsenetRuntime {
             name,
             None,
             None,
+            received,
         )
     }
 
@@ -879,6 +913,7 @@ impl UsenetRuntime {
             name,
             initial_ahead,
             max_ahead,
+            None,
         )
     }
 
@@ -901,6 +936,7 @@ impl UsenetRuntime {
             name,
             initial_ahead,
             max_ahead,
+            None,
         )
     }
 }
@@ -918,6 +954,7 @@ fn open_source_reader(
     name: &str,
     initial_ahead: Option<usize>,
     max_ahead: Option<usize>,
+    received: Option<Received>,
 ) -> Result<Pin<Box<dyn Stream>>, Error> {
     let (key, source) = (layout.key().to_string(), layout.source());
     let miss_signals = Arc::clone(signals);
@@ -931,11 +968,14 @@ fn open_source_reader(
         opts.initial_ahead = initial.max(1);
     }
     opts.initial_ahead = opts.initial_ahead.min(opts.max_ahead);
-    let reader = source
+    let mut reader = source
         .open(Arc::clone(client), opts, budget.clone())
         .map_err(err)?
         .with_cache(Arc::clone(cache))
         .with_report(report);
+    if let Some(received) = received {
+        reader = reader.with_received(received);
+    }
     Ok(Box::pin(Counted {
         inner: Box::pin(ReadAhead(reader)),
         _activity: Activity::start(signals),

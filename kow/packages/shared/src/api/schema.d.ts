@@ -606,7 +606,8 @@ export interface paths {
          *     are read from the environment when the server starts.
          *
          *     `active` counts every listed session, idle ones included, and
-         *     `transcodes` counts those that transcode. `items` is capped at 50,
+         *     `transcodes` counts those that re-encode the video (`play_method: transcode`);
+         *     one that converts only the audio is a direct stream. `items` is capped at 50,
          *     newest first. Sessions are kept in memory, so a restart forgets them.
          *
          *     Each item also carries what the playback chose: `protocol` and `packager`,
@@ -2084,6 +2085,11 @@ export interface paths {
          *     `created_at`; any other filter, or none, lists the most recently
          *     changed first, by `updated_at`. `total` counts the requests the
          *     filter picks before `limit`.
+         *
+         *     `others` is what the open requests of other users ask for in the
+         *     libraries the caller may see: the caller cannot ask for it again. It
+         *     names no user and no request. It does not follow `state` or `limit`,
+         *     and it is empty with `all=true`.
          */
         get: operations["listRequests"];
         put?: never;
@@ -2113,6 +2119,13 @@ export interface paths {
          *     (`error.details.request_id` names it). The answer is 201 when a
          *     record was made or widened, 200 when an open one already covered
          *     everything asked.
+         *
+         *     A user who is not an administrator is never given another user's
+         *     record, also when their request widened it or is covered by it. The
+         *     answer holds their own records only. When none of the answering
+         *     records is theirs, it is 409 `request_exists` with no details: it is
+         *     asked for already, and `others` of `listRequests` says so from then
+         *     on.
          *
          *     The POST only checks the body, stores the records and, for a request
          *     approved at once, adds the title to the library: it makes no
@@ -2174,6 +2187,15 @@ export interface paths {
          *     request first monitors it (at approval, or when the scan links the
          *     title). The tags are added to the title's tags; the others replace
          *     its settings. `folder` names the title folder at import.
+         *
+         *     A series request that names no `monitor_new_seasons` sets it only on
+         *     a series that the request adds to the library: `all` when it asks
+         *     for every season but the specials, `none` when it asks for some. A
+         *     series that the library had keeps its setting. A season that the
+         *     guide listed when the request was made, and that no open request
+         *     asks for, stays unmonitored also when it has not aired: it is not a
+         *     new season. So a later request for another season adds that season
+         *     and nothing else.
          *
          *     `monitor` (series; default `all`) picks the episodes to monitor
          *     with the rule of the series preset of the same name (`first` is
@@ -3330,10 +3352,14 @@ export interface paths {
          *     backend new streams use; it is empty when streams are encoded in
          *     software, which is the case when `KOWNIP_TRANSCODE_HWACCEL` is `none`, when no
          *     backend passed, or while the probe is still running. `backends` is empty
-         *     in those cases too. A backend that failed carries a `reason`
+         *     while transcoding is off or the probe is still running; it does not
+         *     depend on `KOWNIP_TRANSCODE_HWACCEL`. A backend that failed carries a `reason`
          *     (`encoder_missing`, `device_missing`, `permission_denied`,
          *     `driver_error`, `session_limit`, `grid_failed`, `timeout` or `unknown`)
-         *     and a `detail` taken from ffmpeg's output. `experimental` means the
+         *     and a `detail` taken from ffmpeg's output. A GPU that kownip has no
+         *     backend for is listed too, with the name `gpu` and the reason
+         *     `no_backend`. With two GPUs a backend can be listed once for each
+         *     `device`. `experimental` means the
          *     project has not verified that backend on real hardware. `speed` is video
          *     seconds encoded per wall second at 1080p, and `first_segment` the
          *     seconds to the first segment.
@@ -4954,11 +4980,12 @@ export interface paths {
          *     finds Spider-Man). Every word of `q` must match. A common English
          *     word (`from`, `the`, `in`) matches in titles only, never in a
          *     description, and is not required beside another word when the match
-         *     is outside the title. Text is plain: no
+         *     is outside the title; a year at the end of `q` ("it 2017") does not
+         *     count as another word. Text is plain: no
          *     operators, and quotes or symbols are ignored. `S02E03` (any case,
          *     optional space) restricts the hits to that episode number, and the
          *     remaining words then also match the series title. A 4-digit year in
-         *     `q` ranks titles of that year first. Typos are not tolerated.
+         *     `q` matches the year of a title and ranks titles of that year first. Typos are not tolerated.
          *     CJK and Thai text matches only at the start of a run of characters.
          *
          *     Order: `tier` (`exact` title, `title_prefix`, `word_prefix` of the
@@ -5121,17 +5148,22 @@ export interface paths {
          *     then sort each group by popularity.
          *
          *     The same query (per provider, kind and year) is answered from memory
-         *     for 10 minutes. Users who are not administrators need online search
+         *     for 10 minutes, as long as every title in the answer is still stored.
+         *     Users who are not administrators need online search
          *     allowed (`admin.settings.search.online_for_users`, on by default) and
          *     are limited to `admin.settings.search.online_per_minute` provider
          *     requests a minute; answers from memory do not count.
          *
          *     A provider answers only when every word of `q` is in a title, so one
          *     wrong word ("was" for "got") hides the title. When every provider
-         *     answered and none found anything, shorter queries are tried in turn
-         *     (`q` without filler words such as "the" or "was", then, for 3 to 8
-         *     words, `q` without one other word at a time), at most 4 of them. The
-         *     first that finds something is the answer, and `retried_query` names it.
+         *     answered and none found anything, other queries are tried in turn, at
+         *     most 4 of them. When `q` ends with a year from 1870 to next year, also
+         *     in brackets ("home alone (1990)"), they start with the title of that
+         *     year, then of any year; `year` wins over the year in `q`. Then come
+         *     shorter queries (the title without filler words such as "the" or "was",
+         *     then, for 3 to 8 words, without one other word at a time). The first
+         *     that finds something is the answer. `retried_query` names it, unless it
+         *     is the title of the year in `q`, which is all that was asked for.
          *     Each retry counts against the per-user limit; a retry over the limit
          *     ends the retries with the empty answer.
          */
@@ -5374,6 +5406,10 @@ export interface paths {
          *     - `request` (administrators, and the user who made it): a request was
          *       made, or changed state, scope, options or search (`listRequests`,
          *       `getRequest`).
+         *     - `asked` (every user who may see that library, and administrators):
+         *       a request came, went, or covers other seasons (`others` of
+         *       `listRequests`). The id is the library; the event says nothing of
+         *       who asked or which request.
          *     - `preference` (the signed-in user only, not administrators): the user
          *       saved or cleared a preference, from any device. The id is the key
          *       (`getPreference`); refetch it.
@@ -5387,6 +5423,11 @@ export interface paths {
          *       its titles (`listTitles`), the Home rows (`getRow`) and the open
          *       title's details. While a library's metadata is fetched it comes
          *       often, so a client may wait a moment and refetch once.
+         *     - `watch_party` (every user whose list of rooms it changes): a Watch
+         *       Party room opened, changed (name, host, members, access or title) or
+         *       ended, or the user's access to it changed. The id is the room.
+         *       Refetch `listWatchPartyRooms`. A room that the user's list hides is
+         *       never told of, not even to an administrator.
          *
          *     The client sends no data: a text or binary frame closes the socket
          *     with 1003, and more than 1 KiB closes it with 1009. The server sends
@@ -5418,8 +5459,10 @@ export interface paths {
          *     host and port of the request's own `Host` (case-insensitive, scheme
          *     ignored, default ports 80 and 443 ignored), else 403
          *     `forbidden_origin`; a client without `Origin` (not a browser) is allowed.
-         *     An unknown room is 404 and a wrong `code` counts toward the 5 per
-         *     minute limit of `getWatchPartyRoomByCode` (429 `rate_limited`).
+         *     An unknown room, also one that ended, is `ended {reason: "gone"}` as
+         *     the only frame, because a browser hides the status of a refused
+         *     upgrade (a request that is no upgrade gets 404). A wrong `code` counts
+         *     toward the 5 per minute limit of `getWatchPartyRoomByCode` (429 `rate_limited`).
          *
          *     Frames are JSON text, `{"t": "<type>", ...}`, snake_case keys. Times
          *     are epoch milliseconds of the server clock, positions are
@@ -5435,7 +5478,8 @@ export interface paths {
          *     `buffering {position_ms}`, `buffered {position_ms}`,
          *     `in_sync {position_ms, at}`, `restarting {}`, `cant_play {reason}`,
          *     `rejoin_gate {}`, `report {position_ms, at}`, `wait_for {user_id}`,
-         *     `resume_now {}`, `set_item {item_id, file_id?}`, `clear_item {}`,
+         *     `resume_now {}`, `set_item {item_id, file_id?, position_ms?}`,
+         *     `clear_item {}`,
          *     `here {auto?}`, `away {}`, `next_now {}`, `cancel_next {}`,
          *     `next_decision {choice: share|without|stop}`, `share {user_ids}`,
          *     `share_decision {user_id, allow}`, `invite {user_ids}`,
@@ -5470,7 +5514,8 @@ export interface paths {
          *     removes them with `removed {reason: "no_access"}`, `stop` cancels); no
          *     answer in 60 s counts as `stop`, and the room keeps its state while
          *     the question is open. Applying the change ends the room's old passes,
-         *     cancels up next, and sets position 0 with phase `waiting` (`resume`
+         *     cancels up next, and sets the position to `position_ms` (the sender's
+         *     own place in the title, kept inside it; 0 when absent) with phase `waiting` (`resume`
          *     false), then `paused`; `changed_by` is the sender.
          *
          *     `clear_item {}` (the host, or the acting host while the host is away;
@@ -6342,9 +6387,10 @@ export interface paths {
         };
         /**
          * Skip segments of a movie or episode
-         * @description The segments of the file a playback start would pick, or of
-         *     `file_id`. Same access rule as the playback start; a Watch Party
-         *     room member passes `watch_party`.
+         * @description The segments of the item's default file, or of `file_id`. A playback
+         *     start can pick another file for a client that cannot show the default
+         *     one, so name the file it answered with. Same access rule as the
+         *     playback start; a Watch Party room member passes `watch_party`.
          */
         get: operations["getItemSegments"];
         put?: never;
@@ -6370,6 +6416,9 @@ export interface paths {
          * Save watch progress
          * @description Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
          *     duration marks the item watched.
+         *
+         *     A position past the end of the item's file is refused
+         *     (`invalid_position`).
          *
          *     Requests can arrive out of order. With `player`, a save that is not
          *     newer than the stored one from the same player changes nothing, and the
@@ -8827,10 +8876,10 @@ export interface components {
             /** @enum {string} */
             t: "change";
             /**
-             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) reaches every user who may see that library.
+             * @description `job` and `grab` reach administrators only; `request` reaches administrators and the user who made it; `preference` and `calendar` reach only the user they belong to; `library` (the ids are libraries whose titles changed) and `asked` (the ids are libraries where what users asked for changed: read `listRequests` again) reach every user who may see that library; `watch_party` (the ids are rooms) reaches the users whose list of rooms changed.
              * @enum {string}
              */
-            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library";
+            kind: "job" | "grab" | "request" | "preference" | "calendar" | "library" | "asked" | "watch_party";
             /** @description The changed rows, each once. */
             ids: string[];
         } | {
@@ -9036,7 +9085,9 @@ export interface components {
              *     a new season is monitored when the series is and the season is
              *     new: it has no air date, or airs on or after the day the series
              *     was added (so the first guide fill does not monitor the seasons
-             *     that aired before). With `none` it is not. A new season 0
+             *     that aired before). With `none` it is not. A season
+             *     that an open request asks for is monitored, and one that a request
+             *     listed and did not ask for is not. A new season 0
              *     (specials) is never monitored on its own. A new episode takes its
              *     season's flag, except that an open request for its season
              *     monitors it when asked for and holds back an unlisted episode
@@ -9222,6 +9273,7 @@ export interface components {
          *     - `invalid_password` (400): The new password does not meet the rules.
          *     - `invalid_path` (400): The path is missing or invalid.
          *     - `invalid_path_mapping` (400): A path mapping of the download client is invalid; `details.field` names it.
+         *     - `invalid_player_id` (400): The player id is too long.
          *     - `invalid_player_report` (400): The player report is invalid.
          *     - `invalid_position` (400): The position is out of range.
          *     - `invalid_preference` (400): The preference value is invalid.
@@ -9284,6 +9336,7 @@ export interface components {
          *     - `no_preference` (404): Nothing is stored for the preference.
          *     - `no_progress` (404): No progress is stored for the item.
          *     - `not_found` (404): The resource does not exist; `details` names it.
+         *     - `not_in_room` (404): The caller is in no Watch Party room.
          *     - `path_not_found` (404): The directory does not exist.
          *     - `session_not_found` (404): The playback session does not exist, or belongs to another user.
          *     - `unknown_preference` (404): No preference has that name.
@@ -9338,7 +9391,7 @@ export interface components {
          *     - `provider_label_taken` (409): Another sign-in provider has the label.
          *     - `public_url_required` (409): Outside sign-in needs KOWNIP_SERVER_PUBLIC_URL: the provider sends people back to it.
          *     - `reauthentication_required` (409): The app asked the user to sign in again; sign in and retry.
-         *     - `request_exists` (409): The film already has an open request in that library; `details.request_id` names it.
+         *     - `request_exists` (409): It is already requested in that library. `details.request_id` names the request when it is the caller's own, or for an administrator.
          *     - `request_state` (409): The request is not in a state that allows this.
          *     - `sign_in_lockout` (409): After the change of the sign-in settings the caller, or every administrator, could not sign in. `details.fix` says what to do first and `details.key` names the setting.
          *     - `signin_provider_off` (409): The sign-in provider is turned off.
@@ -9369,11 +9422,11 @@ export interface components {
          *     - `preparing` (503): The file is being prepared for its first play; retry after Retry-After.
          *     - `signin_busy` (503): Too many outside sign-ins are in progress; retry in a minute.
          *     - `source_unavailable` (503): The file streams from a download source that is not available now; `details.reason` says why.
-         *     - `transcode_busy` (503): Transcoding is at capacity.
+         *     - `transcode_busy` (503): The server converts as many videos as it may. Retry after Retry-After.
          *     - `unhealthy` (503): The database is unreachable.
          * @enum {string}
          */
-        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
+        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_id" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
         User: {
             id: string;
             username: string;
@@ -9912,7 +9965,9 @@ export interface components {
              *     the files of a deleted or changed download client and searching
              *     again); `export_strm` (a pass of the `.strm` export);
              *     `segments`, `segments.now` and `segments.community` (intro and
-             *     credits detection). The timed upkeep: `tasks.prune` (deletes old
+             *     credits detection); `reread` (after an update that reads more from
+             *     a file: reads the files again, once, that an older version read).
+             *     The timed upkeep: `tasks.prune` (deletes old
              *     job history), `metadata.sweep` (deletes stored title data nothing
              *     uses), `logs.purge` (deletes old stored logs), `db.backup` (the
              *     daily database snapshot), `usenet.layouts` (keeps the Usenet post
@@ -9922,7 +9977,7 @@ export interface components {
              *     for wanted requests). `progress` and `result` follow the kind.
              * @enum {string}
              */
-            kind: "scan" | "metadata" | "reindex" | "title-search" | "title-move" | "request-search" | "wanted-missing" | "wanted-cutoff" | "rss-sync" | "usenet-health" | "download-client-redownload" | "export_strm" | "segments" | "segments.now" | "segments.community" | "tasks.prune" | "metadata.sweep" | "logs.purge" | "db.backup" | "usenet.layouts" | "downloads.refresh" | "downloads.held" | "requests.sweep";
+            kind: "scan" | "metadata" | "reindex" | "title-search" | "title-move" | "request-search" | "wanted-missing" | "wanted-cutoff" | "rss-sync" | "usenet-health" | "download-client-redownload" | "export_strm" | "segments" | "segments.now" | "segments.community" | "tasks.prune" | "metadata.sweep" | "logs.purge" | "db.backup" | "usenet.layouts" | "downloads.refresh" | "downloads.held" | "requests.sweep" | "reread";
             /**
              * @description What the job runs on: the library id for `scan` and `metadata`
              *     (`changes:<provider>` for the timed metadata refresh), `search` for
@@ -9932,20 +9987,23 @@ export interface components {
              *     `usenet-health` and `export_strm`,
              *     `<client id>:<id>` for `download-client-redownload`, the library
              *     id for `segments`, `series:<id>`, `season:<id>`, `movie:<id>` or
-             *     `file:<id>` for `segments.now`, and `community` for
-             *     `segments.community`.
+             *     `file:<id>` for `segments.now`, `community` for
+             *     `segments.community`, and the version of the file reader for
+             *     `reread`.
              */
             key: string;
             /**
              * @description What the job runs on, in words; set for `request-search`,
-             *     `title-search`, `title-move` and `segments.now`, null for the
-             *     other kinds (their `key` names a library, a provider or the kind).
+             *     `title-search`, `title-move`, `segments.now` and `reread`, null for
+             *     the other kinds (their `key` names a library, a provider or the kind).
              *     `segments.now` names its series ("Severance"), season
              *     ("Severance · Season 2", "Severance · Specials"), film, or a
              *     file's episode ("Severance · S02E04") or film. A film has its year
              *     ("Dune (2021)"); a series request adds what it asks for
              *     ("Severance · Season 2", "Severance · S02E04",
              *     "Severance · Season 2 · 3 episodes", "Severance · All seasons").
+             *     `reread` says what it reads and from how many files ("Dolby Vision
+             *     details of 56 files").
              *     A start that joins an active job keeps the job's subject.
              */
             subject: string | null;
@@ -10010,6 +10068,7 @@ export interface components {
              *     - `segments`, `segments.now` and `segments.community`:
              *       `SegmentsJobResult` (what the comparisons and lookups found so
              *       far; set while the job runs).
+             *     - `reread`: always null; `tasks` counts the files.
              */
             result?: components["schemas"]["ScanResult"] | components["schemas"]["MetadataResult"] | components["schemas"]["MetadataProgress"] | components["schemas"]["TitleSearchJobResult"] | components["schemas"]["TitleMoveJobResult"] | components["schemas"]["WantedJobResult"] | components["schemas"]["RssSyncJobResult"] | components["schemas"]["UsenetHealthJobResult"] | components["schemas"]["DownloadClientRedownloadJobResult"] | components["schemas"]["StrmExportJobResult"] | components["schemas"]["PruneJobResult"] | components["schemas"]["TitleSweepJobResult"] | components["schemas"]["LogPurgeJobResult"] | components["schemas"]["SnapshotJobResult"] | components["schemas"]["PostListsJobResult"] | components["schemas"]["DownloadRefreshJobResult"] | components["schemas"]["HeldReleasesJobResult"] | components["schemas"]["RequestSweepJobResult"] | components["schemas"]["SegmentsJobResult"];
             /** @description Things the job noticed that did not stop it. Omitted when none. */
@@ -10172,7 +10231,7 @@ export interface components {
             /** @description Every kind of work, always all of them and in the same order. */
             work: components["schemas"]["QueueWork"][];
             lanes: {
-                /** @description `workers` (every task but short upkeep holds it), `disk`, `cpu`, `tmdb`, `tmdb_details`, `segments`, `segments_now` or `health_now`. */
+                /** @description `workers` (every task but short upkeep holds it), `disk`, `cpu`, `tmdb`, `tmdb_details`, `segments`, `segments_now`, `health_now` or `reread`. */
                 name: string;
                 used: number;
                 /** @description The slots that may be used now; 0 while the lane is closed. */
@@ -10343,7 +10402,7 @@ export interface components {
              * @description Whether a settings screen should hide this key until the person
              *     asks for advanced settings. False for the few keys an operator
              *     changes in normal use (the metadata key, the transcode work folder,
-             *     the stream limit, the server name, the playback and metadata
+             *     the limit on video conversions, the server name, the playback and metadata
              *     defaults and the default scan interval); true for the rest. A client that does not
              *     know a key should still follow this flag.
              */
@@ -10354,6 +10413,8 @@ export interface components {
             minimum?: number;
             /** @description Only on `integer` rows that have a ceiling. The largest accepted value. */
             maximum?: number;
+            /** @description Only on a setting whose value 0 means automatic and whose number the server knows. The number that 0 comes to on this server. */
+            automatic?: number;
             /** @description Only on `enum` rows. The accepted values. */
             options?: string[];
             /** @description One sentence for a settings screen. */
@@ -10465,10 +10526,15 @@ export interface components {
              *     it once the time has passed. stderr keeps `KOWNIP_SERVER_LOG_LEVEL`.
              */
             KOWNIP_LOGS_DEBUG_UNTIL?: string | null;
-            /** @description Playback viewers admitted to transcoding. 0 means unlimited. */
-            KOWNIP_TRANSCODE_MAX_STREAMS?: number | null;
-            /** @description Running ffmpeg processes. 0 means unlimited. */
-            KOWNIP_TRANSCODE_MAX_CONCURRENT?: number | null;
+            /**
+             * @description How many videos the server converts at the same time. 0 is automatic:
+             *     the server chooses from its memory and CPU cores, and `automatic` of
+             *     the `ConfigSetting` says the number. -1 is no limit. People who watch
+             *     the same stream count once. Remuxes and audio-only conversions do not
+             *     count. A start over the limit is refused with `transcode_busy`, and a
+             *     stream that already plays is never stopped.
+             */
+            KOWNIP_TRANSCODE_MAX_CONVERSIONS?: number | null;
             /** @description How long a signed `/video` link stays valid, as a duration such as `6h`. Applies to links issued after the change. */
             KOWNIP_PLAYBACK_LINK_TTL?: string | null;
             /** @description ISO 639-1 language for subtitles when a request names none; `none` for no language. */
@@ -10771,6 +10837,8 @@ export interface components {
             KOWNIP_ACQUISITION_MAXIMUM_SIZE_MB?: number | null;
             /** @description How often kownip reads the newest releases of every indexer, in minutes. 0 turns it off; any other value is at least 10. A change applies at once. */
             KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES?: number | null;
+            /** @description The most disk space, in bytes, for articles of files that are played from Usenet, so that a second viewer does not download them again. kownip uses less when the volume has little free space (it leaves 10 % of the volume free, and at least 5 GiB), and deletes them at a stop and at a start. 0 turns it off. Default 8589934592 (8 GiB). A change applies at once. */
+            KOWNIP_ACQUISITION_USENET_CACHE_BYTES?: number | null;
             /**
              * @description Full-size episode stills, shown in episode details. off keeps only the small ones.
              * @enum {string|null}
@@ -10922,10 +10990,18 @@ export interface components {
              * @description Video only. The HDR format of the track. Absent for SDR. `hdr10plus`
              *     is not reported yet. Files probed before this field existed have
              *     no `hdr_format` until they are probed again (a re-probe, or the
-             *     file changing on disk).
+             *     file changing on disk). A 10-bit file probed before Dolby Vision
+             *     was read from its container is probed again when it is played.
              * @enum {string}
              */
             hdr_format?: "hdr10" | "hlg" | "dolby_vision";
+            /**
+             * @description Only with `hdr_format: dolby_vision`: what a client without a
+             *     Dolby Vision decoder shows. Absent when there is no such picture
+             *     (profile 5): moss then converts the file for that client.
+             * @enum {string}
+             */
+            hdr_base?: "hdr10" | "hlg" | "sdr";
             /**
              * @description Audio only. The codec profile when the probe names one. Today that
              *     is `truehd`. Absent when unknown, for example `dts-hd-ma` or
@@ -11076,6 +11152,12 @@ export interface components {
                 kind: "movie" | "series" | "episode";
                 id: string;
                 library_id: string;
+                /**
+                 * @description It has something to play: a file for a movie or episode, an
+                 *     episode with a file for a series. A request adds the row
+                 *     before there is one.
+                 */
+                playable: boolean;
             }[];
         };
         /** @description A title's row, with what its provider says beyond it. */
@@ -11487,8 +11569,12 @@ export interface components {
              *     `codec_level`, `bit_depth`, `hdr`), and is never played directly.
              *     The file's facts come from its probe (profile, level and bit
              *     depth from the RFC 6381 string; a fact the probe lacks fits). A
-             *     codec with no entry has no limits. Dolby Vision is admitted or
-             *     refused as a whole: the probe does not report its profile.
+             *     codec with no entry has no limits, except for Dolby Vision. One
+             *     with an HDR10, HLG or SDR base layer counts as that format. One
+             *     without (profile 5) shows wrong colours on any other decoder, so it
+             *     is sent as it is only to a client that lists `dolby_vision` in the
+             *     codec's `hdr`; for others moss plays another file of the title or
+             *     converts it.
              */
             video_limits?: components["schemas"]["VideoLimit"][];
             /**
@@ -11520,7 +11606,7 @@ export interface components {
             max_level?: number;
             /** @description The deepest bit depth (8, 10, 12). 0 or absent means any. */
             max_bit_depth?: number;
-            /** @description The HDR formats the client shows. Absent means any; empty means SDR only. */
+            /** @description The HDR formats the client shows. Absent means any except `dolby_vision`, which has to be listed; empty means SDR only. */
             hdr?: ("hdr10" | "hlg" | "dolby_vision")[];
         };
         AudioLimit: {
@@ -11617,6 +11703,16 @@ export interface components {
              *     `invalid_client_version`.
              */
             client_version?: string;
+            /**
+             * @description An id the player makes for itself and sends with every request for a
+             *     stream. The server then knows that a request for another quality, audio
+             *     track, subtitle or title replaces the player's earlier stream, so that
+             *     the earlier stream does not count against the limit on conversions.
+             *     Without an id, the server compares the user, the address, the app and
+             *     the title. More than 64 characters (after trimming) is rejected with
+             *     `invalid_player_id`.
+             */
+            player_id?: string;
         };
         /**
          * @description What a player reports about one playback session. `first_frame` says
@@ -11755,15 +11851,15 @@ export interface components {
             };
             /**
              * @description The chosen subtitle track, which the client renders itself.
-             *     `format: ass` (ASS and SSA tracks in Matroska or WebM) and
-             *     `format: vtt` (SRT and WebVTT tracks in Matroska or WebM) come in
-             *     `segments`; `format: pgs` (PGS tracks in Matroska) is a raw .sup
-             *     stream at `url` for a bitmap renderer. Otherwise null, so a
+             *     `format: ass` (ASS and SSA tracks in Matroska or WebM),
+             *     `format: vtt` (SRT and WebVTT tracks in Matroska or WebM) and
+             *     `format: pgs` (PGS tracks in Matroska, for a bitmap renderer) all
+             *     come in `segments`. Otherwise null, so a
              *     client that cannot render a format ignores the object. It is also
              *     null for a track burned into the picture
              *     (`transcode_reason: burn_subtitle`) and for a track the engine
-             *     does not serve. A transcoded stream with a selected text track
-             *     keeps its subtitles: they are read from the source file.
+             *     does not serve. A transcoded stream keeps its subtitles: they are
+             *     read from the source file.
              */
             subtitle: {
                 number: number;
@@ -11771,12 +11867,9 @@ export interface components {
                 format: "ass" | "pgs" | "vtt";
                 codec: string;
                 language?: string;
-                /** @description The whole raw document. Present for `format: pgs` only. */
-                url?: string;
                 /**
-                 * @description Present for `format: ass` and `format: vtt`. The subtitles in
-                 *     segments on the stream's time grid, whatever the stream's
-                 *     protocol. A segment holds the cues that start in it. The
+                 * @description The subtitles in segments on the stream's time grid, whatever
+                 *     the stream's protocol. A segment holds the cues that start in it. The
                  *     client fetches the playlist once and maps the playhead to a
                  *     segment with its `#EXTINF` durations; it fetches the segment
                  *     under the playhead and one or two ahead. After a seek it also
@@ -11785,10 +11878,25 @@ export interface components {
                  *     arrive twice (a lookback segment fetched again), so the client
                  *     drops duplicates. Cue times are media times (a WebVTT segment
                  *     of a transcoded stream may carry an `X-TIMESTAMP-MAP` header;
-                 *     it maps LOCAL zero and the client ignores it). A segment answers
-                 *     503 while the engine's read of that part of the file is still
-                 *     running (retry it), and an error, never an empty 200, when the
-                 *     track cannot be read.
+                 *     it maps LOCAL zero and the client ignores it).
+                 *
+                 *     A `pgs` segment holds the display sets that start in it, as a
+                 *     piece of a `.sup` file, and is empty when none does. The set
+                 *     that clears the screen is in the segment where it starts. A
+                 *     segment is not self-contained: a display set can build on
+                 *     pictures of earlier ones, so a client that seeks joins the
+                 *     segments of the lookback and the target in order and starts at
+                 *     the last epoch start or acquisition point.
+                 *
+                 *     A segment answers:
+                 *     - 503 while the engine's read of that part of the file is
+                 *       still running, with `Retry-After`: ask again;
+                 *     - 502 when the bytes could not be fetched, for example from a
+                 *       provider: ask again a few times;
+                 *     - 413 when the pictures of this one `pgs` segment are over
+                 *       16 MiB: show nothing for it and go on with the others;
+                 *     - another error, never an empty 200, when the track cannot be
+                 *       read.
                  */
                 segments?: {
                     /** @description The subtitle playlist (HLS media playlist). */
@@ -11800,7 +11908,8 @@ export interface components {
                      *     track. Do not count: the numbers can skip, because a
                      *     long key-frame interval takes several. A `vtt` segment is a WebVTT
                      *     document; an `ass` segment is the `Dialogue:` lines of its
-                     *     cues, to add to the script `header_url` names.
+                     *     cues, to add to the script `header_url` names; a `pgs`
+                     *     segment is raw `.sup` data.
                      */
                     segment_url: string;
                     /** Format: int64 */
@@ -12360,16 +12469,56 @@ export interface components {
              *     player left open but no longer reads drops off.
              */
             streams: components["schemas"]["UsenetStream"][];
-            /** @description The article cache every downloader shares (an article is the same bytes whoever fetched it). */
+            /**
+             * @description The article cache every downloader shares (an article is the same bytes whoever fetched it): the
+             *     memory, and below it the disk.
+             */
             cache: {
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description In memory.
+                 */
                 used_bytes: number;
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description The most kept in memory.
+                 */
                 capacity_bytes: number;
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description Articles found in memory.
+                 */
                 hits: number;
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description Articles found neither in memory nor on the disk.
+                 */
                 misses: number;
+                /**
+                 * @description Articles of files that are played, kept on the volume of the data folder until kownip stops
+                 *     (`KOWNIP_ACQUISITION_USENET_CACHE_BYTES`).
+                 */
+                disk: {
+                    /**
+                     * @description `off`: the setting is 0. `no_space`: the volume has too little free space, so nothing is kept
+                     *     until there is more. `failed`: the folder cannot be used or a write failed; the log says why,
+                     *     and kownip tries again every minute.
+                     * @enum {string}
+                     */
+                    state: "off" | "on" | "no_space" | "failed";
+                    /** Format: int64 */
+                    used_bytes: number;
+                    /**
+                     * Format: int64
+                     * @description The most kept now; less than the setting while the volume has little free space, and 0 while nothing is kept.
+                     */
+                    capacity_bytes: number;
+                    /**
+                     * Format: int64
+                     * @description Articles read from the disk.
+                     */
+                    hits: number;
+                };
             };
             /** @description One per account, in priority order, the primary first. */
             accounts: components["schemas"]["UsenetAccountState"][];
@@ -12394,12 +12543,13 @@ export interface components {
             opened_at: string;
             /**
              * Format: int64
-             * @description Bytes its readers have read from the accounts since `opened_at`.
+             * @description Bytes the accounts delivered for it since `opened_at`, the read-ahead too. What its
+             *     readers got from the article cache is not in it.
              */
             bytes_read: number;
             /**
              * Format: int64
-             * @description Bytes its readers read per second, over the last 5 whole seconds.
+             * @description Bytes its readers read per second, from the accounts or the article cache, over the last 5 whole seconds.
              */
             rate_bytes_per_second: number;
             /** @description Readers of the file open now (at least 1). */
@@ -12603,7 +12753,8 @@ export interface components {
             position_ms: number;
             /**
              * Format: int64
-             * @description Must be at least `position_ms`.
+             * @description Must be at least `position_ms`. When the server knows the duration
+             *     of the item's file, it stores that one instead.
              */
             duration_ms: number;
             file_id?: string;
@@ -12746,7 +12897,7 @@ export interface components {
                 };
                 /** @description Open playback sessions, idle ones included. See getStreams. */
                 streams?: number;
-                /** @description Open playback sessions that transcode. */
+                /** @description Open playback sessions that re-encode the video. */
                 transcodes?: number;
             } | null)[];
         };
@@ -12960,7 +13111,7 @@ export interface components {
                 name: string;
                 plays: number;
                 watch_ms: number;
-                /** @description Share of the user's plays that were direct (remux). */
+                /** @description Share of the user's plays that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
                 completed_pct: number;
                 /**
@@ -13054,7 +13205,7 @@ export interface components {
                 completed: number;
                 /** @description Share of the plays that completed. */
                 completed_pct: number;
-                /** @description Share of the plays that were direct (remux). */
+                /** @description Share of the plays that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
             };
             /** @description One entry per bucket, oldest first, every bucket of the range present. */
@@ -13119,7 +13270,7 @@ export interface components {
             clients: {
                 name: string;
                 sessions: number;
-                /** @description Share of the client's sessions that were direct (remux). */
+                /** @description Share of the client's sessions that did not re-encode the video (direct play or direct stream). */
                 direct_pct: number;
             }[];
         };
@@ -13273,6 +13424,11 @@ export interface components {
                 client_name: string;
                 /** @enum {string} */
                 mode: "direct" | "remux" | "transcode";
+                /**
+                 * @description As in the playback history.
+                 * @enum {string}
+                 */
+                play_method: "direct_play" | "direct_stream" | "transcode";
                 /** Format: date-time */
                 started_at: string;
             }[];
@@ -13399,8 +13555,10 @@ export interface components {
             backends: components["schemas"]["TranscodeBackend"][];
         };
         TranscodeBackend: {
-            /** @description videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software. */
+            /** @description videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software; gpu for a GPU that no backend is for. */
             name: string;
+            /** @description The device that was tried, such as `/dev/dri/renderD128`. Omitted for a backend's default device. */
+            device?: string;
             usable: boolean;
             /** @description Why it is not usable. Omitted when it is. */
             reason?: string;
@@ -15142,7 +15300,7 @@ export interface components {
              */
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /**
-             * @description Series: the title's `monitor_new_seasons`.
+             * @description Series: the title's `monitor_new_seasons`: seasons that are not in the guide yet. Left out, a series that the request adds takes `all` when every season is asked for, else `none` (see `createRequest`).
              * @enum {string}
              */
             monitor_new_seasons?: "all" | "none";
@@ -15166,6 +15324,13 @@ export interface components {
             monitor?: "all" | "future" | "missing" | "existing" | "first" | "latest" | "none";
             /** @enum {string} */
             monitor_new_seasons?: "all" | "none";
+            /**
+             * @description Series: set by the server, for `monitor_new_seasons` left out.
+             * @enum {string}
+             */
+            new_seasons_default?: "all" | "none";
+            /** @description Set by the server for some seasons of a series that was in no library: the seasons the guide listed then. */
+            listed_seasons?: number[];
             /** @enum {string} */
             series_type?: "standard" | "daily" | "anime";
             /** @enum {string} */
@@ -15179,6 +15344,12 @@ export interface components {
             also_created?: components["schemas"]["TitleRequest"][];
             /** @description The later step (details, split, series type, monitor, search) runs after this answer. */
             searching: boolean;
+        };
+        RequestedByOthers: {
+            metadata_id: string;
+            library_id: string;
+            /** @description A series season; null for a film, or for every season but the specials. */
+            season: number | null;
         };
         RequestOptions: {
             metadata_id: string;
@@ -15230,7 +15401,7 @@ export interface components {
                 search: boolean;
                 /** @description Series only. */
                 monitor: string | null;
-                /** @description Series only. */
+                /** @description Always null: left out, it follows the seasons asked for (see `TitleRequestInput`). */
                 monitor_new_seasons: string | null;
                 /** @description Series only. */
                 series_type: string | null;
@@ -15244,6 +15415,8 @@ export interface components {
             number: number;
             name: string;
             episode_count: number;
+            /** @description The episodes with a file in the library; 0 when the title is not in it. */
+            available_count: number;
             /** Format: date */
             air_date: string | null;
         };
@@ -15927,7 +16100,7 @@ export interface components {
         Streams: {
             /** @description Open sessions, idle ones included. */
             active: number;
-            /** @description Open sessions that transcode. */
+            /** @description Open sessions that re-encode the video (`play_method: transcode`). */
             transcodes: number;
             /** @description Newest first. Empty when no session is open. */
             items: components["schemas"]["StreamSession"][];
@@ -15948,10 +16121,15 @@ export interface components {
             /** @description No request for the idle gap; see getStreams. */
             idle: boolean;
             /**
-             * @description `direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: re-encoded.
+             * @description `direct`: the file as it is; `remux`: the frames copied into HLS or DASH; `transcode`: the video, or only the audio, re-encoded. `play_method` tells the two apart.
              * @enum {string}
              */
             mode: "direct" | "remux" | "transcode";
+            /**
+             * @description The name of the delivery, as in the playback history. `direct_stream`: the video is copied, and the audio is copied or converted; `transcode`: the video is re-encoded.
+             * @enum {string}
+             */
+            play_method: "direct_play" | "direct_stream" | "transcode";
             /**
              * @description Present only when `mode` is `transcode`.
              * @enum {string}
@@ -19572,6 +19750,7 @@ export interface operations {
                         items: components["schemas"]["TitleRequest"][];
                         /** @description How many requests the filter picks, before `limit`. */
                         total: number;
+                        others: components["schemas"]["RequestedByOthers"][];
                     };
                 };
             };
@@ -19629,7 +19808,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The `folder` is taken (`folder_taken`), or the film already has an open request in the library (`request_exists`, `error.details.request_id`). */
+            /** @description The `folder` is taken (`folder_taken`), or it is already requested in that library (`request_exists`; `error.details.request_id` only when the request is the caller's own, or for an administrator). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23637,8 +23816,9 @@ export interface operations {
                         items: components["schemas"]["SearchHit"][];
                         providers: components["schemas"]["ProviderStatus"][];
                         /**
-                         * @description Present only when `q` found nothing and a shorter query
-                         *     found `items`: that query, as sent to the providers.
+                         * @description Present only when nothing matched `q` and a query that
+                         *     leaves out a part of it found `items`: that query, as
+                         *     sent to the providers.
                          *     Clients show it ("Showing results for ...").
                          */
                         retried_query?: string;
@@ -23893,7 +24073,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
-            /** @description The caller is in no room (`not_found`). */
+            /** @description The caller is in no room (`not_in_room`). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -24686,13 +24866,17 @@ export interface operations {
                 };
             };
             /**
-             * @description Transcoding is at capacity (`transcode_busy`), or the file is
+             * @description The server already converts as many videos as it may
+             *     (`transcode_busy`, the limit is `KOWNIP_TRANSCODE_MAX_CONVERSIONS`), or the file is
              *     being prepared for its first play (`preparing`): the on-demand
              *     probe took longer than 30 seconds and carries on in the background
              *     for up to 5 minutes. `preparing` sends `Retry-After: 5`; retry the
              *     same request. `transcode_busy` carries a suggested wait in
              *     `details.retry_after_s`, in seconds, also sent as the `Retry-After`
-             *     header; a remux is never refused for capacity.
+             *     header. A remux, an audio-only conversion and one more viewer of a
+             *     stream that is already converted are never refused for the limit.
+             *     The caller's own earlier stream does not count against them (see
+             *     `player_id`).
              *
              *     Or the file streams on demand from a source that is not
              *     available (`source_unavailable`, no `Retry-After`):

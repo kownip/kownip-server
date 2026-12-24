@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, useLocation } from 'react-router'
-import { AuthProvider, writeStored } from '@kow/shared'
+import { MemoryRouter, unstable_HistoryRouter as HistoryRouter, useLocation, useNavigate } from 'react-router'
+import { AuthProvider, createLayerHistory, writeStored } from '@kow/shared'
 import { CALENDAR_ENABLED } from './storageKeys'
 import { AppRoutes } from './App'
 import { watchPartyEnabled, setWatchPartyEnabled } from './watch-party/enabled'
@@ -144,4 +144,103 @@ test('with Watch Party off a join link shows a notice; turning it on shows the r
   fireEvent.click(screen.getByRole('button', { name: 'Turn on Watch Party' }))
   expect(await screen.findByRole('heading', { name: 'Join a room' })).toBeInTheDocument()
   expect(watchPartyEnabled(viewer.id)).toBe(true)
+})
+
+/** A window whose width can change: `turn` tells the page, as a phone that turns does. */
+function phone() {
+  let narrow = true
+  const heard = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    media,
+    get matches() { return narrow && media.includes('max-width: 760px') },
+    addEventListener: (_: string, tell: () => void) => heard.add(tell),
+    removeEventListener: (_: string, tell: () => void) => heard.delete(tell),
+  }))
+  return (upright: boolean) => act(() => { narrow = upright; heard.forEach((tell) => tell()) })
+}
+
+test('a phone that turns keeps the open title, its dialog and the typed text', async () => {
+  const turn = phone()
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderAt('/title/t1')
+  fireEvent.click(await screen.findByRole('button', { name: /^More/ }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Report a problem' }))
+  fireEvent.change(screen.getByRole('textbox', { name: /Note/ }), { target: { value: 'The sound is late' } })
+  turn(false)
+  expect(screen.getByRole('textbox', { name: /Note/ })).toHaveValue('The sound is late')
+  expect(document.querySelector('.td-sheet-page')).toBeInTheDocument()
+  turn(true)
+  expect(screen.getByRole('textbox', { name: /Note/ })).toHaveValue('The sound is late')
+})
+
+test('a title that is opened on a wide window stays a page when the window narrows', async () => {
+  const turn = phone()
+  turn(false)
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderAt('/title/t1')
+  await screen.findByRole('heading', { name: 'Ashfall Tapes' })
+  turn(true)
+  expect(document.querySelector('.td-sheet-page')).toBeNull()
+  expect(document.querySelector('.td--phone')).toBeInTheDocument()
+})
+
+test('phone: a title sheet that the person comes back to from the player closes to the page under it, never to the player', async () => {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  const none = () => json(404, { error: { code: 'not_found', message: 'no' } }) // the sheet says so; how it closes is the same
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer), ...Object.fromEntries(['movies', 'series', 'episodes'].map((kind) => [`GET /api/v1/${kind}/m1`, none])) })
+  const Go = () => { const go = useNavigate(); return <>{['/search', '/watch/m1', '/title/m1'].map((to) => <button key={to} type="button" onClick={() => void go(to)}>go {to}</button>)}</> }
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider><MemoryRouter><AppRoutes /><Location /><Go /></MemoryRouter></AuthProvider>
+    </QueryClientProvider>,
+  )
+  for (const to of ['/search', '/watch/m1', '/title/m1']) {
+    fireEvent.click(screen.getByRole('button', { name: `go ${to}`, hidden: true }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(to))
+  }
+  await waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
+  fireEvent(document.querySelector('dialog[open]')!, new Event('cancel', { cancelable: true }))
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/search'))
+})
+
+/** The app with the browser's own history, as `App` makes it. */
+function renderInBrowser(address: string) {
+  window.history.pushState(null, '', `#${address}`)
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider><HistoryRouter history={createLayerHistory()}><AppRoutes /></HistoryRouter></AuthProvider>
+    </QueryClientProvider>,
+  )
+}
+/** Until the open layers have their history entries. */
+const layers = (count: number) => waitFor(() => expect((window.history.state as { kowLayer?: number }).kowLayer ?? 0).toBe(count))
+
+test('phone: browser Back closes the card of a search result and keeps the search', async () => {
+  phone()
+  const hit = { id: 'm9', kind: 'movie', title: 'Harvest Moon', year: 2020, library_id: 'l1', library_name: 'Movies' }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/v1/auth/me') return json(200, viewer)
+    return url.startsWith('/api/v1/search?') ? json(200, { items: [hit] }) : json(200, { items: [] })
+  }))
+  renderInBrowser('/search?q=harvest')
+  fireEvent.click(await screen.findByText('Harvest Moon'))
+  await layers(1)
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
+  act(() => window.history.back())
+  await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+  expect(window.location.hash).toBe('#/search?q=harvest')
+  expect(screen.getByText('Harvest Moon')).toBeInTheDocument()
+})
+
+test('phone: browser Back closes the episode sheet and keeps the title sheet under it', async () => {
+  phone()
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderInBrowser('/title/t1')
+  fireEvent.click((await screen.findAllByText('Windfall'))[0]!)
+  await layers(1)
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(2)
+  act(() => window.history.back())
+  await waitFor(() => expect(document.querySelectorAll('dialog[open]')).toHaveLength(1))
+  expect(document.querySelector('.td-sheet-page')).toBeInTheDocument()
+  expect(window.location.hash).toBe('#/title/t1')
 })

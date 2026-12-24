@@ -1,0 +1,63 @@
+// Where a page is scrolled to when the route changes, for every page: a new one starts at its top, and Back or Forward
+// returns to the position it was left at.
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { Location } from 'react-router'
+
+/** A page scrolls the window, or the Shell's canvas. */
+const canvas = () => document.querySelector('.canvas')
+
+/** The mark of the history entry now shown, kept in its state, and whether the entry had it already (it has been here
+    before). The router's own key does not tell: every plain `#/` link makes an entry with the key "default". */
+function mark() {
+  const state = history.state as { scrollId?: string } | null
+  if (state?.scrollId) return { id: state.scrollId, seen: true }
+  const id = Math.random().toString(36).slice(2)
+  history.replaceState({ ...state, scrollId: id }, '')
+  return { id, seen: false }
+}
+
+/** Render it before the routes: its effect then runs before a page's own, so a page that scrolls to something on it
+    (a series to its episode) has the last word. `at` is the location the routes show (under a title sheet, the page
+    below it, which does not move). */
+export function RouteScroll({ at }: { at: Location }) {
+  const shown = useRef({ at, id: '' })
+  const saved = useRef(new Map<string, { window: number; canvas: number }>())
+
+  useEffect(() => {
+    const before = history.scrollRestoration
+    history.scrollRestoration = 'manual'
+    const save = () => {
+      // A scroll lock (a sheet, a menu) pins the page at zero: that is not where the person is.
+      if (document.documentElement.hasAttribute('data-scroll-locked')) return
+      saved.current.set(shown.current.id, { window: window.scrollY, canvas: canvas()?.scrollTop ?? 0 })
+    }
+    document.addEventListener('scroll', save, { capture: true, passive: true })
+    return () => { document.removeEventListener('scroll', save, { capture: true }); history.scrollRestoration = before }
+  }, [])
+
+  useLayoutEffect(() => {
+    const from = shown.current
+    if (from.id && from.at.key === at.key && from.at.pathname === at.pathname) return
+    const { id, seen } = mark()
+    shown.current = { at, id }
+    if (!from.id) return
+    const back = seen ? saved.current.get(id) : undefined
+    // A change of the query alone (a tab, a search as it is typed) stays where it is, and its entry starts with that position.
+    if (!back && from.at.pathname === at.pathname) {
+      const kept = saved.current.get(from.id)
+      if (kept) saved.current.set(id, kept)
+      return
+    }
+    const to = () => {
+      const el = canvas()
+      if (el) el.scrollTop = back?.canvas ?? 0
+      window.scrollTo(0, back?.window ?? 0)
+    }
+    // Back waits for the page's own effects: the Shell's canvas is a scroll container only after the Shell has marked
+    // the document. It is still before the paint.
+    if (back) queueMicrotask(to)
+    else to()
+  }, [at])
+
+  return null
+}

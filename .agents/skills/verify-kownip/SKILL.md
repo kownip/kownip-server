@@ -1,6 +1,6 @@
 ---
 name: verify-kownip
-description: Drive the real kownip web app (kow on a private moss) in a browser to prove that a feature works as a user sees it, with screenshots, ARIA snapshots and API answers as evidence. Use it after a change to kow or moss that a user can see (the map covers search, the Home layout on wide windows, the settings pages at every width, the Segments tab of the Library settings, reduce motion, the calendar, player seeking, the Player settings page and the player following it, the player's quality names and PGS subtitles drawn in the browser, the player's debug info panel, the acquisition switch, what is hidden while it is off, reporting a problem with a title or a playback error to the admin's Issues page, signing in a TV with a code from Preferences, a new server that requests a 4K film from Usenet on demand and plays it, a real server (kn-dev) that downloads requested films, seasons, episodes and absolute-numbered anime from Usenet into a library, the admin Insights page after a recorded play, the admin Libraries cards with a running job, the admin page of one user, every button and menu entry of a title page, every control, key and settings row of the player, and one account with several devices in a Watch Party room), when asked to "verify in the app", or to check a bug report. Never use it against the developer's own servers on 8080, 5174 or 4174; the only real server it drives is the test host kn-dev, through `server/`.
+description: Drive the real kownip web app (kow on a private moss) in a browser to prove that a feature works as a user sees it, with screenshots, ARIA snapshots and API answers as evidence. Use it after a change to kow or moss that a user can see (the map covers search, the Home layout on wide windows, the settings pages at every width, the Segments tab of the Library settings, reduce motion, the calendar, player seeking, the page scroll under the mini player, the Player settings page and the player following it, the player's quality names and PGS subtitles drawn in the browser, the player's debug info panel, the acquisition switch, what is hidden while it is off, reporting a problem with a title or a playback error to the admin's Issues page, signing in a TV with a code from Preferences, a new server that requests a 4K film from Usenet on demand and plays it, a real server (kn-dev) that downloads requested films, seasons, episodes and absolute-numbered anime from Usenet into a library, the admin Insights page after a recorded play, the admin Libraries cards with a running job, the admin page of one user, every button and menu entry of a title page, every control, key and settings row of the player, and one account with several devices in a Watch Party room), when asked to "verify in the app", or to check a bug report. Never use it against the developer's own servers on 8080, 5174 or 4174; the only real server it drives is the test host kn-dev, through `server/`.
 ---
 
 # verify-kownip
@@ -41,7 +41,8 @@ Chromium.
 2. Deletes every download client and indexer from the copy, as `./dev clean` does. A moss on a copy starts
    background work by itself, and with those rows it would use the real Usenet account, which has a hard limit of
    100 connections over all clients. Never start a moss on a copy that still has them.
-3. Starts moss and Vite on two free ports, never 8080, 5174, 4174, 5175, 18080, 18090 or 23976. Each server is
+3. Starts moss and Vite, each on a free port of its own, never 8080, 5174, 4174, 5175, 18080, 18090, 18091 or 23976.
+   When another process answers on the port, `launch` fails and leaves that process alone. Each server is
    in its own process group. Its log is `moss.log` or `kow.log` in the evidence folder.
 4. Waits until it is usable, not only up. moss `/healthz` answers, kow serves `/app/`, and the admin signs in
    (`admin` / `password12341234`, or `VERIFY_ADMIN_USER`, `VERIFY_ADMIN_PASSWORD`). The admin API shows no download
@@ -72,7 +73,9 @@ search, grab, on-demand import, play. It needs the local seed (`.secrets/moss-se
 This run downloads real data: headers and the segments a player reads. Use it for the journeys that need it
 (`watch-on-demand-4k`), then `stop`.
 
-Only one run at a time: `launch` refuses while a run is up. The run's state is
+One run for each checkout: `launch` refuses while a run of the same `kow/` is up. Runs of different checkouts can be up
+together, also with `--fresh`: the ports, the data and the state of each run are its own. Only `--usenet` is one at a time on this Mac: two would share
+the account. The run's state is
 `kow/e2e/.state/verify-kownip/state.json` (git-ignored).
 
 Vite allows one dev server per checkout. If a dev server of the same `kow/` is already running, the kow log says
@@ -130,6 +133,9 @@ A journey is an ES module with a default export. `drive` gives it these argument
 native HLS, or HLS.js for an HDR-only stream, as headless WebKit has no HDR display). The first line of `steps.log` names the engine, and its evidence folder gets the suffix
 (`watch-on-demand-4k-webkit`). Headless WebKit has no real display: treat an HDR failure there as a lead to check in
 Safari, not as proof (features/watch-on-demand-4k.md, Gotchas).
+
+`drive` first takes the viewer and the admin out of the Watch Party room that an earlier journey left them in, because Play and
+Back work in another way in a room.
 
 A journey fails on the first failed `expect`. `drive` then saves `failure.aria.txt`, `failure.png` and the stack
 in `steps.log`, and exits with code 1. `PASS` as the last line of `steps.log` means every step passed.

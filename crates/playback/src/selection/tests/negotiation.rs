@@ -22,6 +22,7 @@ use proptest::test_runner::{Config, TestCaseError, TestRunner};
 use moss_vodengine::real::{
     can_serve_with, capability_matrix, codecs_attr, default_bitrate, level, output_size,
     pick_track, sort_capability_entries, transcode_capabilities_for, transcode_entries, FfmpegInfo,
+    ToneMapping,
 };
 use moss_vodengine::{
     AudioInfo, Capabilities, MediaInfo, Target, Track, Verdict, VideoInfo, PACKAGER_FMP4,
@@ -44,6 +45,8 @@ use crate::selection::{
 struct Engine {
     transcode_on: bool,
     hdr_ok: bool,
+    /// Whether that chain applies a Dolby Vision RPU.
+    dovi_ok: bool,
     eac3_encoder: bool,
     /// An audio decoder this ffmpeg lacks, by vod's decoder name.
     missing_decoder: Option<&'static str>,
@@ -97,6 +100,7 @@ impl Engine {
         sort_capability_entries(&mut caps.entries);
         let mut section = transcode_capabilities_for(&self.ffmpeg());
         section.hdr = self.hdr_ok;
+        section.dolby_vision = self.dovi_ok;
         caps.transcode = Some(section);
         caps
     }
@@ -106,7 +110,11 @@ impl Engine {
     /// asks for.
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> moss_vodengine::Result<Verdict> {
         let ff = self.transcode_on.then(|| self.ffmpeg());
-        can_serve_with(info, target, self.transcode_on, self.hdr_ok, ff.as_ref())
+        let tone_map = ToneMapping {
+            hdr: self.hdr_ok,
+            dolby_vision: self.dovi_ok,
+        };
+        can_serve_with(info, target, self.transcode_on, tone_map, ff.as_ref())
     }
 }
 
@@ -247,12 +255,11 @@ fn audio_track(
 }
 
 fn subtitle_track(index: i64, number: i64, format: &str, language: &str) -> Track {
-    let (codec_name, subtitle_format, raw) = match format {
-        "srt" => ("subrip", "srt", ""),
-        "ass" => ("ass", "ass", ""),
-        "pgs" => ("hdmv_pgs_subtitle", "pgs", "pgs"),
-        "pgs_mp4" => ("hdmv_pgs_subtitle", "pgs", ""),
-        _ => ("dvd_subtitle", "vobsub", ""),
+    let (codec_name, subtitle_format) = match format {
+        "srt" => ("subrip", "srt"),
+        "ass" => ("ass", "ass"),
+        "pgs" => ("hdmv_pgs_subtitle", "pgs"),
+        _ => ("dvd_subtitle", "vobsub"),
     };
     Track {
         index,
@@ -260,7 +267,6 @@ fn subtitle_track(index: i64, number: i64, format: &str, language: &str) -> Trac
         track_type: TRACK_SUBTITLE.into(),
         codec_name: codec_name.into(),
         subtitle_format: subtitle_format.into(),
-        raw_subtitle: raw.into(),
         language: language.into(),
         ..Track::default()
     }
@@ -418,7 +424,7 @@ fn family(spelling: &str) -> &'static str {
     }
     match head {
         "h264" | "avc" | "avc1" | "avc3" => "h264",
-        "hevc" | "h265" | "hvc1" | "hev1" => "hevc",
+        "hevc" | "h265" | "hvc1" | "hev1" | "dvh1" | "dvhe" => "hevc",
         "av1" | "av01" => "av1",
         "vp8" => "vp8",
         "vp9" | "vp09" => "vp9",
@@ -521,6 +527,17 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
             .video_limits
             .iter()
             .find(|limit| family(&limit.codec) == f.family);
+        // A picture without a compatible base layer is purple and green on any
+        // decoder but a Dolby Vision one, so the profile has to claim it.
+        let claimed = limit
+            .and_then(|limit| limit.hdr.as_ref())
+            .is_some_and(|list| list.iter().any(|h| h.trim() == "dolby_vision"));
+        if f.hdr == "dolby_vision" && !claimed {
+            return Err(format!(
+                "video {} is dolby_vision, which the profile does not claim",
+                f.family
+            ));
+        }
         if let Some(limit) = limit {
             if let Some(p) = &f.profile {
                 if !limit.profiles.is_empty()
@@ -703,7 +720,7 @@ fn file() -> impl Strategy<Value = File> {
         ),
         prop::collection::vec(
             (
-                select(&["srt", "ass", "pgs", "pgs_mp4", "vobsub"][..]),
+                select(&["srt", "ass", "pgs", "vobsub"][..]),
                 select(&["en", "fr"][..]),
             ),
             0..=3,
@@ -869,12 +886,14 @@ fn engine() -> impl Strategy<Value = Engine> {
         any::<bool>(),
         any::<bool>(),
         any::<bool>(),
+        any::<bool>(),
         select(&[None, None, Some("truehd"), Some("dca")][..]),
     )
         .prop_map(
-            |(transcode_on, hdr_ok, eac3_encoder, missing_decoder)| Engine {
+            |(transcode_on, hdr_ok, dovi_ok, eac3_encoder, missing_decoder)| Engine {
                 transcode_on,
                 hdr_ok,
+                dovi_ok,
                 eac3_encoder,
                 missing_decoder,
             },
@@ -1172,12 +1191,14 @@ fn exhaustive_client_plays_what_it_is_sent() {
         Engine {
             transcode_on: true,
             hdr_ok: false,
+            dovi_ok: false,
             eac3_encoder: false,
             missing_decoder: None,
         },
         Engine {
             transcode_on: false,
             hdr_ok: false,
+            dovi_ok: false,
             eac3_encoder: false,
             missing_decoder: None,
         },
@@ -1287,6 +1308,7 @@ fn open_findings_still_reproduce() {
     let engine = Engine {
         transcode_on: true,
         hdr_ok: false,
+        dovi_ok: false,
         eac3_encoder: false,
         missing_decoder: None,
     };

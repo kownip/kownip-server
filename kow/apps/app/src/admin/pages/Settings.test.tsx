@@ -30,7 +30,7 @@ beforeEach(() => {
     setting({ key: 'KOWNIP_METADATA_LANGUAGE', type: 'string', value: 'en-US', writable: false }),
     setting({ key: 'KOWNIP_METADATA_COUNTRY', type: 'string', value: 'US', writable: false }),
     setting({ key: 'KOWNIP_NEW_THING', type: 'string', value: 'x' }),
-    setting({ key: 'KOWNIP_TRANSCODE_MAX_STREAMS', value: 2, default: 2, minimum: 1 }),
+    setting({ key: 'KOWNIP_TRANSCODE_MAX_CONVERSIONS', value: 0, default: 0, minimum: -1, automatic: 2, advanced: false }),
     setting({ key: 'KOWNIP_TRANSCODE_SEGMENT_DURATION_MS', value: 6000 }),
     setting({ key: 'KOWNIP_PLAYBACK_LINK_TTL', type: 'duration', value: '6h' }),
     setting({ key: 'KOWNIP_PLAYBACK_AUDIO_DEFAULT_LANGUAGE', type: 'string', value: 'none' }),
@@ -127,6 +127,28 @@ const probe = {
     { name: 'software', usable: true, experimental: false, codecs: ['h264'], speed: 4.6, first_segment: 1 },
   ],
 }
+
+test('the report says why each GPU cannot be used', async () => {
+  hwMount({ enabled: true, active: '', backends: [
+    { name: 'gpu', device: '/dev/dri/renderD129', usable: false, reason: 'no_backend', detail: 'no backend is for GPU vendor 0x1af4', experimental: false, codecs: [], speed: 0, first_segment: 0 },
+    { name: 'vaapi', device: '/dev/dri/renderD128', usable: false, reason: 'permission_denied', experimental: false, codecs: [], speed: 0, first_segment: 0 },
+    probe.backends[3],
+  ] })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
+  const report = await screen.findByRole('list', { name: 'Encoders tried' })
+  const rows = within(report).getAllByRole('listitem').map((r) => r.textContent)
+  expect(rows[0]).toBe('GPU/dev/dri/renderD129kownip has no encoder for this GPUno backend is for GPU vendor 0x1af4')
+  expect(rows[1]).toBe('vaapi/dev/dri/renderD128no permission to use the device')
+})
+
+test('two GPUs with one backend are listed apart, and the first is in use', async () => {
+  const gpu = (device: string) => ({ ...probe.backends[1], device })
+  hwMount({ enabled: true, active: 'vaapi', backends: [gpu('/dev/dri/renderD128'), gpu('/dev/dri/renderD129'), probe.backends[3]] })
+  fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
+  const rows = within(await screen.findByRole('list', { name: 'Encoders tried' })).getAllByRole('listitem')
+  expect(rows.map((r) => !!within(r).queryByText('In use'))).toEqual([true, false, false])
+  expect(screen.getByText(/One hardware encoder is usable on this machine: vaapi/)).toBeTruthy()
+})
 
 test('switching it off saves none', async () => {
   const patched: unknown[] = []
@@ -230,4 +252,58 @@ test('Settings has the Diagnostics and API tabs, which show without settings of 
 test.each([['/developer', 'API'], ['/developer?area=diagnostics', 'Diagnostics']])('an old link to %s opens the %s tab of Settings', async (path, tab) => {
   mount((url) => (url.includes('/logs/status') ? json({ debug_until: null }) : json({ items })), path)
   expect(await screen.findByRole('tab', { name: tab, selected: true })).toBeTruthy()
+})
+
+test('the count of the settings that can change here is of the tab on screen', async () => {
+  localStorage.setItem('kow.settings.advanced', '1')
+  mount(() => json({ items }), '/settings')
+  // The General tab has these two, both set outside the portal. The page has more settings on its other tabs.
+  expect(await screen.findByText(/^0 of 2 settings can be changed here\./)).toBeInTheDocument()
+})
+
+const CONVERSIONS = 'KOWNIP_TRANSCODE_MAX_CONVERSIONS'
+
+/** Mounts the Playback tab with the limit at `value`; returns what was sent. moss answers with the new value. */
+async function mountLimit(value: number) {
+  const sent: Record<string, unknown>[] = []
+  const show = (n: number) => { items = items.map((i) => (i.key === CONVERSIONS ? { ...i, value: n, source: n === 0 ? 'default' : 'file' } : i)) }
+  show(value)
+  mount((_url, init) => {
+    if (init?.method === 'PATCH') {
+      const body = JSON.parse(String(init.body)) as Record<string, number>
+      sent.push(body)
+      show(body[CONVERSIONS]!)
+    }
+    return json({ items })
+  }, '/playback/settings/playback')
+  const row = (await screen.findByText('Video Conversions at Once')).closest('.kow-set-row') as HTMLElement
+  return { row: within(row), sent }
+}
+
+test('the limit on video conversions shows what Automatic comes to, and takes no limit or a number', async () => {
+  const { row, sent } = await mountLimit(0)
+  expect((row.getByRole('radio', { name: 'Automatic (2)' }) as HTMLInputElement).checked).toBe(true)
+  expect(row.queryByRole('textbox')).toBeNull()
+
+  fireEvent.click(row.getByRole('radio', { name: 'No limit' }))
+  await waitFor(() => expect((row.getByRole('radio', { name: 'No limit' }) as HTMLInputElement).checked).toBe(true))
+
+  fireEvent.click(row.getByRole('radio', { name: 'Number' }))
+  const field = await row.findByRole('textbox') as HTMLInputElement
+  await waitFor(() => expect(field.value).toBe('2'))
+  fireEvent.change(field, { target: { value: '3' } })
+  fireEvent.blur(field)
+  await waitFor(() => expect(sent).toEqual([{ [CONVERSIONS]: -1 }, { [CONVERSIONS]: 2 }, { [CONVERSIONS]: 3 }]))
+  expect(row.getByText('Default Automatic')).toBeTruthy()
+})
+
+test('a limit that is not a number of videos is not sent', async () => {
+  const { row, sent } = await mountLimit(2)
+  const field = row.getByRole('textbox')
+  for (const wrong of ['0', '-1', 'many', '']) {
+    fireEvent.change(field, { target: { value: wrong } })
+    fireEvent.blur(field)
+    expect(await row.findByText('Enter a whole number of 1 or more.')).toBeTruthy()
+  }
+  expect(sent).toEqual([])
 })

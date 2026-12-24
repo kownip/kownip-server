@@ -31,7 +31,8 @@ export const heldOnly = (guide: Guide): Guide => ({
 
 export type Episode = components['schemas']['Episode']
 
-export type Play = (itemId: string, from: number, label: string, sub?: string, onNavigate?: () => void) => void
+/** Plays an item. `from` is the place in ms: 0 is the beginning, undefined the place that moss has saved. */
+export type Play = (itemId: string, from: number | undefined, label: string, sub?: string, onNavigate?: () => void) => void
 
 /* ---- small helpers ---- */
 

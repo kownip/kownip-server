@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Check the shared-playback TLA+ models with TLC (about three minutes in all).
+# Check the shared-playback TLA+ models with TLC (about ten minutes in all).
 #
 # Usage, from anywhere:
 #   check.sh                      every model, each fault, each open finding
 #   check.sh StreamPool           one model with its faults and findings
 #   check.sh --cfg StreamPool 'Bug = "leakbusy"' > F
 #                                 print a model's cfg with one constant changed
+#                                 (several: separate them with "; ")
 #
 # The models must pass, each fault put back must break the property named
 # here, and each open finding must still break its property.
@@ -21,18 +22,25 @@ specs="$root/docs/tla"
 jar="${TLA2TOOLS:-$HOME/.local/lib/tla/tla2tools.jar}"
 java_bin="${JAVA:-java}"
 
-# cfg_of <model> [<constant> = <value>]
+# cfg_of <model> [<constant> = <value>[; <constant> = <value>]...]
 cfg_of() {
     if [[ $# -eq 1 ]]; then
         cat "$specs/$1.cfg"
         return
     fi
-    local name="${2%% =*}"
-    grep -q "^  $name = " "$specs/$1.cfg" || {
-        echo "verify-shared-playback: $1.cfg has no constant '$name'" >&2
-        exit 2
-    }
-    sed "s/^  $name = .*/  $2/" "$specs/$1.cfg"
+    local cfg rest="$2; " one name
+    cfg=$(cat "$specs/$1.cfg")
+    while [[ -n "$rest" ]]; do
+        one="${rest%%; *}"
+        rest="${rest#*; }"
+        name="${one%% =*}"
+        grep -q "^  $name = " <<<"$cfg" || {
+            echo "verify-shared-playback: $1.cfg has no constant '$name'" >&2
+            exit 2
+        }
+        cfg=$(sed "s/^  $name = .*/  $one/" <<<"$cfg")
+    done
+    echo "$cfg"
 }
 
 if [[ "${1:-}" == --cfg ]]; then
@@ -41,7 +49,7 @@ if [[ "${1:-}" == --cfg ]]; then
     exit
 fi
 
-# "<model>|<changed constant, or nothing>|<property that must fail, or pass>"
+# "<model>|<changed constants, or nothing>|<property that must fail, or pass>"
 checks=(
     'SharedTranscode||pass'
     'SharedTranscode|Bug = "unwatched"|NoCutSegmentCached'
@@ -50,8 +58,14 @@ checks=(
     'SharedTranscode|Bug = "nojoin"|OneRunPerPosition'
     'SharedTranscode|Bug = "leakreserve"|EveryRequestEnds'
     'SharedTranscode|Bug = "releasewaited"|SeekSparesWaiters'
+    'SharedTranscode|Bug = "releaseshared"|ReleaseSparesUsers'
+    'SharedTranscode|Bug = "releasefile"|NobodysRunStops'
+    'SharedTranscode|Bug = "noleave"|NobodysRunStops'
     'SharedTranscode|Bug = "pausewaited"|EveryRequestEnds'
     'SharedTranscode|Bug = "noresume"|EveryRequestEnds'
+    'SharedTranscode|Seeker = {v1, v2}|pass'
+    'SharedTranscode|Seeker = {v1, v2}; Bug = "seekkeeps"|NobodysRunStops'
+    'SharedTranscode|Viewers = {v1, v2, v3}; Seeker = {v1, v2}; Segs = 2; MaxRuns = 2; Bug = "seekshared"|SeekSparesWaiters'
     'EncoderPin||pass'
     'EncoderPin|Bug = "reapany"|SegmentsMatchInit'
     'EncoderPin|AllowIdle = TRUE|SegmentsMatchInit|open finding 1'

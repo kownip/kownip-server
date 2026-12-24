@@ -151,6 +151,12 @@ fn hdr_types() {
         ),
         (Some("Dolby Vision / HLG"), "HDR", "DV HLG", "DV HLG"),
         (Some("Dolby Vision / SDR"), "HDR", "DV SDR", "DV SDR"),
+        // What the probe stores.
+        (Some("dolby_vision"), "HDR", "DV", "DV"),
+        (Some("dolby_vision_hdr10"), "HDR", "DV HDR10", "DV HDR10"),
+        (Some("dolby_vision_hlg"), "HDR", "DV HLG", "DV HLG"),
+        (Some("dolby_vision_sdr"), "HDR", "DV SDR", "DV SDR"),
+        (Some("hdr10"), "HDR", "HDR10", "HDR10"),
         (Some("HDR10"), "HDR", "HDR10", "HDR10"),
         (Some("HDR10+"), "HDR", "HDR10Plus", "HDR10Plus"),
         (Some("HDR10Plus"), "HDR", "HDR10Plus", "HDR10Plus"),

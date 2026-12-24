@@ -1,6 +1,7 @@
 //! `GET` and `PATCH /api/v1/admin/config`, and `POST
 //! /api/v1/admin/server/restart`. Port of `internal/admin/settings/http.go`.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -26,6 +27,8 @@ pub struct Handler {
     svc: Arc<Service>,
     proxies: Option<Arc<TrustedProxies>>,
     restart: Option<Restart>,
+    /// What the automatic value of a setting is on this server, by key.
+    automatic: BTreeMap<&'static str, i64>,
 }
 
 impl Handler {
@@ -35,6 +38,7 @@ impl Handler {
             svc,
             proxies: None,
             restart: None,
+            automatic: BTreeMap::new(),
         }
     }
 
@@ -52,9 +56,21 @@ impl Handler {
         self
     }
 
+    /// Reports `n` as what the setting `key` comes to while it is automatic.
+    pub fn with_automatic(mut self, key: &'static str, n: i64) -> Handler {
+        self.automatic.insert(key, n);
+        self
+    }
+
     fn to_json(&self, resolved: &[Resolved]) -> ConfigJson {
         ConfigJson {
-            items: resolved.iter().map(item_json).collect(),
+            items: resolved
+                .iter()
+                .map(|r| SettingJson {
+                    automatic: self.automatic.get(r.key()).copied(),
+                    ..item_json(r)
+                })
+                .collect(),
             untrusted_proxy: self
                 .proxies
                 .as_ref()
@@ -87,7 +103,7 @@ impl Handler {
 /// refuses it.
 fn resolve_keys<'a>(
     settings: &'a dyn Settings,
-    patch: &'a std::collections::BTreeMap<String, Box<serde_json::value::RawValue>>,
+    patch: &'a BTreeMap<String, Box<serde_json::value::RawValue>>,
 ) -> Vec<(&'a Setting, &'a serde_json::value::RawValue)> {
     patch
         .iter()
@@ -106,7 +122,7 @@ pub(super) async fn patch(
     request: Request,
 ) -> Result<Response, Failure> {
     let recent = identity::signed_in_recently(request.extensions());
-    let patch: std::collections::BTreeMap<String, Box<serde_json::value::RawValue>> =
+    let patch: BTreeMap<String, Box<serde_json::value::RawValue>> =
         api::decode_json(request).await?;
     let sent = resolve_keys(h.svc.settings(), &patch);
     if !recent && sent.iter().any(|(setting, _)| setting.recent_sign_in) {
@@ -155,6 +171,8 @@ struct SettingJson {
     #[serde(skip_serializing_if = "Option::is_none")]
     maximum: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    automatic: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     options: Option<Vec<String>>,
     description: String,
 }
@@ -183,6 +201,7 @@ fn item_json(r: &Resolved) -> SettingJson {
         restart_required: r.restart_required,
         minimum: None,
         maximum: None,
+        automatic: None,
         options: None,
         description: r.setting.description.clone(),
     };

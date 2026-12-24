@@ -239,7 +239,6 @@ type Track struct {
     Default   bool      `json:"default"`
     Forced    bool      `json:"forced,omitempty"`   // subtitles: forced narrative track
     SubtitleFormat string `json:"subtitle_format,omitempty"` // "webvtt", "srt", "ass", "pgs", ... (image-based formats are unservable until transcode)
-    RawSubtitle    string `json:"raw_subtitle,omitempty"`    // raw route beside the manifest, e.g. "sub-t1.sup" for an MKV PGS track (B4b); empty when there is none
     DurationMS uint64   `json:"duration_ms"`
     BitrateBPS uint64   `json:"bitrate_bps"`
     Video     *VideoInfo `json:"video,omitempty"` // Width, Height, FrameRate, HDR
@@ -247,13 +246,6 @@ type Track struct {
 }
 
 type TrackType string // "video" | "audio" | "subtitle"
-
-// RawSubtitle is set on an MKV PGS track to the artifact name of its raw .sup
-// route ("sub-t<N>.sup", N the per-type subtitle number). It is empty for every
-// other track, including PGS in a container the route refuses (MP4). CanServe
-// and Reason are unchanged: the track is still `subtitle_image_based` for the
-// manifest and WebVTT paths, so a caller that wants the bitmap subtitles fetches
-// this name beside the manifest (§6).
 
 type VideoInfo struct {
     Width     int     `json:"width"`
@@ -502,8 +494,8 @@ image-based formats (PGS, VobSub, DVB) are never listed and `CanServe` refuses
 them with `subtitle_image_based` (`mov_text`, backlog B1c, is
 `codec_unsupported_for_target`). A transcode Target can serve one of them by
 naming it in `Transcode.BurnSubtitle` (§4, "Transcode targets"). For an MKV PGS
-track the verdict does not change, but `Track.RawSubtitle` names the raw
-`sub-t<N>.sup` file a caller can fetch instead (§6).
+track the verdict does not change, but its display sets are served in segments,
+`seg-<K>-t<N>.sup`, on the grid of `index-t<N>.m3u8`.
 
 There is no `auto` packager: an explicit packager keeps `CanServe` and the URL honest. Not
 advertised until fixed: FLAC over HLS/TS (manifest succeeds, `seg-*.ts` is 404), FLAC over DASH
@@ -587,7 +579,7 @@ type Hooks struct {
 
 type RequestEvent struct {
     ID       string        // the item ID
-    Kind     string        // "master", "index", "iframes", "manifest", "init", "segment", "fragment", "subtitle", "subtitle_ass", "subtitle_pgs", "attachment"
+    Kind     string        // "master", "index", "iframes", "manifest", "init", "segment", "fragment", "subtitle", "subtitle_ass", "subtitle_pgs_segment", "attachment"
     Segment  int           // segment number for Kind "segment", else 0
     Status   int           // HTTP status written
     Bytes    int64         // body bytes written
@@ -725,23 +717,21 @@ The handler serves paths **without** a prefix:
 
 ### Raw subtitle files
 
-An MKV can also serve two embedded-subtitle artifacts beside the manifests.
-Neither is listed in any manifest; both exist under `/hls/`, `/hlsfmp4/` and
+An MKV can also serve an embedded ASS or SSA track as a file beside the manifests.
+No manifest lists it; it exists under `/hls/`, `/hlsfmp4/` and
 `/dash/`:
 
 | Artifact | Track | Body | Content-Type |
 |---|---|---|---|
 | `sub-t<N>.ass` | `S_TEXT/ASS` or `S_TEXT/SSA` | a complete `.ass` file: `CodecPrivate` header, then the track's events | `text/x-ssa` |
-| `sub-t<N>.sup` | `S_HDMV/PGS` | a standard `.sup` stream: per segment `PG` + PTS (90 kHz) + DTS (0) + type + size + payload | `application/octet-stream` |
 
-`N` is the 1-based per-type subtitle number, the same as the `t<N>` token, and
-`Probe`'s `Track.RawSubtitle` carries the `.sup` name for an MKV PGS track. Both
-files are built on demand from the asset's block table and held `File`, so
+`N` is the 1-based per-type subtitle number, the same as the `t<N>` token. The
+file is built on demand from the asset's block table and held `File`, so
 nothing new is cached and the byte accounting is unchanged; Range, HEAD and
 conditional requests behave like every other response, and the `Authorizer`
 runs first. A non-matching track (wrong codec), a missing track, a non-MKV
 container and a track over the cue/byte caps are 404. `RequestEvent.Kind` is
-`"subtitle_ass"` or `"subtitle_pgs"`.
+`"subtitle_ass"`.
 
 ### Transcode URLs (`-q`)
 

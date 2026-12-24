@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode, type Ref } from 'react'
 import { MovieIcon, OpenPlayerIcon } from '@kow/shared'
-import { isHostLike, findMe, hostOf, noTitle, positionNow, stateLine } from '../roster'
+import { useNoTitleHint } from '../noTitleHint'
+import { noTitle, positionNow, stateLine } from '../roster'
 import { Still, useRoomTitle } from '../roomTitle'
 import { stamp } from '../../player/time'
 import { useWatchParty } from '../useWatchParty'
@@ -67,23 +68,20 @@ export function NowPlaying({ onOpen }: { onOpen?: () => void }) {
   )
 }
 
-export function NoTitle({ hostLike }: { hostLike: boolean }) {
+export function NoTitle() {
   const watchParty = useWatchParty()!
-  const host = hostOf(watchParty.room!, watchParty.members)
+  const hint = useNoTitleHint()
   return (
     <div className="wp-empty" data-material="pending">
       <span className="wp-empty-icon" aria-hidden="true"><MovieIcon /></span>
       <b>No title yet</b>
       {watchParty.stoppedBy && <span className="wp-note-small" role="status">{watchParty.stoppedBy} stopped the video</span>}
-      <span className="wp-hint">{hostLike ? 'Play any title to watch it here.' : `${host?.name ?? 'The host'} picks what to watch.`}</span>
+      <span className="wp-hint">{hint}</span>
     </div>
   )
 }
 
 /** Now Playing, or the empty frame with no title. `onOpen` opens the player from the card. */
 export function RoomNow({ onOpen }: { onOpen?: () => void }) {
-  const watchParty = useWatchParty()!
-  const room = watchParty.room!
-  const like = isHostLike(room, findMe(watchParty))
-  return noTitle(room) ? <NoTitle hostLike={like} /> : <NowPlaying onOpen={onOpen} />
+  return noTitle(useWatchParty()!.room!) ? <NoTitle /> : <NowPlaying onOpen={onOpen} />
 }

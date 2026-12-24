@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Drawer, DrawerCancel, sheetCloses } from './Drawer'
@@ -146,16 +147,17 @@ test('the X and Cancel slide the sheet out, and close it once', async () => {
   expect(onClose).toHaveBeenCalledTimes(1)
 })
 
-test('a sheet whose caller refuses stays in its place, after the X and after a drag', async () => {
+test('a sheet with changes that are not saved stays in its place and asks, after the X and after a drag', async () => {
   const { finishAll } = heldAnimations()
   const onClose = vi.fn()
-  const canClose = vi.fn(() => false)
-  render(<Drawer variant="bottom" title="Pilot" onClose={onClose} canClose={canClose}><p>Body</p></Drawer>)
+  render(<MemoryRouter><Drawer variant="bottom" title="Pilot" onClose={onClose} unsaved><p>Body</p></Drawer></MemoryRouter>)
   const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
+  const keep = () => fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
   fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  keep()
   dragClosed(panel)
   await finishAll()
-  expect(canClose).toHaveBeenCalledTimes(2)
+  keep()
   expect(onClose).not.toHaveBeenCalled()
   expect(panel.style.translate).toBe('')
   expect(panel).not.toHaveAttribute('data-closing')
@@ -183,4 +185,36 @@ test.each([
   expect(onClose).toHaveBeenCalledTimes(1)
   vi.restoreAllMocks()
   vi.useRealTimers()
+})
+
+test('a mouse press on a link in the grab area leaves the pointer to the link; only a drag takes it', async () => {
+  const onClose = vi.fn()
+  render(<Drawer variant="bottom" title="Film" onClose={onClose}><div data-drawer-grab=""><a href="#/title/1">Open</a><p>Name</p></div></Drawer>)
+  const panel = document.querySelector<HTMLElement>('.drawer-bottom')!
+  Object.defineProperty(panel, 'offsetHeight', { value: 400 })
+  let held = false
+  panel.setPointerCapture = () => { held = true }
+  panel.hasPointerCapture = () => held
+  const mouse = (type: string, target: Element, clientY: number, buttons = 1) =>
+    fireEvent(target, new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons, clientY }))
+
+  const link = screen.getByRole('link', { name: 'Open' })
+  mouse('pointerdown', link, 100)
+  mouse('pointermove', link, 103)
+  expect(held).toBe(false)
+  mouse('pointerup', link, 103, 0)
+
+  // Let go outside the sheet: the next move without a button is not a drag.
+  const name = screen.getByText('Name')
+  mouse('pointerdown', name, 100)
+  mouse('pointermove', name, 200, 0)
+  mouse('pointermove', name, 300)
+  expect(held).toBe(false)
+
+  mouse('pointerdown', name, 100)
+  mouse('pointermove', name, 110)
+  expect(held).toBe(true)
+  mouse('pointermove', name, 310)
+  mouse('pointerup', name, 310, 0)
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
 })

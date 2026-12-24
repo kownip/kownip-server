@@ -2,7 +2,6 @@
 import { keepPreviousData, skipToken, useQuery } from '@tanstack/react-query'
 import { POLL, api, apiUrl, errorFromResponse, fetchOrNetworkError, getConfig, requestInfo, type ApiQuery, type components } from '@kow/shared'
 import { pagesFor } from '../../components/pageCount'
-import { usePageNumber } from './pageNumber'
 
 export type LogRow = components['schemas']['LogRow']
 export type LogStatus = components['schemas']['LogStatus']
@@ -36,13 +35,15 @@ export function logQuery(filter: LogFilter, offset: number, limit: number, now: 
   }
 }
 
+/** The longest text and the longest id that moss takes in a filter. */
+export const LOG_TEXT_MAX = 200
+export const LOG_ID_MAX = 128
+
 /** The rows a page of the log can have (moss gives 500 at most). */
 export const LOG_PAGE_SIZES = [25, 50, 100, 500] as const
 
-/** One page of the stored log, newest first, by its number (from 1). A new filter or size starts again at the newest
-    page. The answer holds the number of the page its rows are from, which is the old one until the new rows arrive. */
-export function useLogs(filter: LogFilter, size: number) {
-  const { page, go, keepWithin } = usePageNumber(JSON.stringify([filter, size]))
+/** One page of the stored log, newest first, by its number (from 1). The answer holds the number of the page its rows are from, which is the old one until the new rows arrive. */
+export function useLogs(filter: LogFilter, page: number, size: number) {
   const query = useQuery({
     queryKey: ['logs', filter, size, page],
     queryFn: async () => ({ ...(await api.get('/api/v1/admin/logs', { query: logQuery(filter, (page - 1) * size, size, new Date()) })), page }),
@@ -50,9 +51,7 @@ export function useLogs(filter: LogFilter, size: number) {
     // New rows arrive on the newest page; an older page stays as it was read.
     refetchInterval: page === 1 ? POLL.active : false,
   })
-  const pages = pagesFor(query.data?.total ?? 0, size)
-  if (query.data && !query.isPlaceholderData) keepWithin(pages)
-  return { query, page, pages, go }
+  return { query, pages: pagesFor(query.data?.total ?? 0, size) }
 }
 
 export function useLogStatus() {

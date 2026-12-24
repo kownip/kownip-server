@@ -972,8 +972,15 @@ fn av1_codec_name(format: u32, extra_data: &[u8]) -> Result<String> {
 
 /// Ports codec_config_get_dovi_codec_name (codec_config.c:492): e.g.
 /// dvh1.05.09 with decimal profile and level.
-fn dovi_codec_name(format: u32, profile: u8, level: u8) -> String {
-    format!("{}.{:02}.{:02}", format_4cc(format), profile, level)
+fn dovi_codec_name(info: &MediaInfo) -> String {
+    let video = info.video.as_deref().expect("video info");
+    let config = video.dovi.unwrap_or_default();
+    format!(
+        "{}.{:02}.{:02}",
+        format_4cc(info.format),
+        config.profile,
+        config.level
+    )
 }
 
 /// Ports codec_config_get_mp4a_codec_name (codec_config.c:549): mp4a.40.<srIdx>
@@ -1013,8 +1020,7 @@ pub fn codec_name(info: &MediaInfo, cfg: Option<CodecCfg<'_>>) -> String {
         match info.codec_id {
             CodecId::AVC => {
                 if info.format == FORMAT_DVA1 {
-                    let v = info.video.as_deref().expect("video info");
-                    return dovi_codec_name(info.format, v.dovi_profile, v.dovi_level);
+                    return dovi_codec_name(info);
                 }
                 if let Some(CodecCfg::Avc(c)) = cfg {
                     return avc_codec_name(info.format, c.profile, c.profile_compat, c.level);
@@ -1031,8 +1037,7 @@ pub fn codec_name(info: &MediaInfo, cfg: Option<CodecCfg<'_>>) -> String {
             }
             CodecId::HEVC => {
                 if info.format == FORMAT_DVH1 {
-                    let v = info.video.as_deref().expect("video info");
-                    return dovi_codec_name(info.format, v.dovi_profile, v.dovi_level);
+                    return dovi_codec_name(info);
                 }
                 if let Some(CodecCfg::Hvc(c)) = cfg {
                     return hevc_codec_name(info.format, c);

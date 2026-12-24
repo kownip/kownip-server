@@ -5,8 +5,22 @@ import { StageSlot, useStage } from '../../player/stage'
 import { useOpenItem, useRawPlay } from '../../player/context'
 import { useJoinNotice } from '../WatchPartyBridge'
 import { Still, useRoomTitle } from '../roomTitle'
-import { findMe, hostOf, isHostLike, noTitle, sameId, shortTitle, watchesElsewhere } from '../roster'
+import { useNoTitleHint } from '../noTitleHint'
+import { findMe, noTitle, sameId, shortTitle, watchesElsewhere } from '../roster'
 import { useWatchParty } from '../useWatchParty'
+
+function NoTitleYet() {
+  const watchParty = useWatchParty()!
+  const hint = useNoTitleHint()
+  return (
+    <div className="dk-stage-in" data-material="pending">
+      <span className="dk-stage-icon" aria-hidden="true"><MovieIcon /></span>
+      <b>No title yet</b>
+      {watchParty.stoppedBy && <span className="dk-note" role="status">{watchParty.stoppedBy} stopped the video</span>}
+      <span className="dk-note">{hint}</span>
+    </div>
+  )
+}
 
 /** No title: say so. Else the title's picture while its player loads, and Watch here and Open player after the person
     stopped it on this page (`stopped`). */
@@ -16,18 +30,7 @@ function Standin({ stopped }: { stopped: boolean }) {
   const play = useRawPlay()
   const notice = useJoinNotice().notice
   const title = useRoomTitle()
-  if (noTitle(room)) {
-    const like = isHostLike(room, findMe(watchParty))
-    const host = hostOf(room, watchParty.members)
-    return (
-      <div className="dk-stage-in" data-material="pending">
-        <span className="dk-stage-icon" aria-hidden="true"><MovieIcon /></span>
-        <b>No title yet</b>
-        {watchParty.stoppedBy && <span className="dk-note" role="status">{watchParty.stoppedBy} stopped the video</span>}
-        <span className="dk-note">{like ? 'Play any title to watch it here.' : `${host?.name ?? 'The host'} picks what to watch.`}</span>
-      </div>
-    )
-  }
+  if (noTitle(room)) return <NoTitleYet />
   const name = title.parts ? shortTitle(title.parts) : title.ref?.title ?? ''
   const item = { id: String(room.item_id), title: title.ref?.title ?? notice?.title ?? '' }
   return (

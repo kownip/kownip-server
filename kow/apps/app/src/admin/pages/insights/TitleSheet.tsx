@@ -32,6 +32,7 @@ export function TitleSheet({ kind, id, filters, all, historyTo, onClose }: {
   const what = kind === 'movie' ? 'this movie' : 'this show'
   return (
     <Drawer
+      addressed
       variant={phone ? 'bottom' : 'side'}
       title={heading}
       description={`${kind === 'movie' ? 'Movie' : 'Show'} · ${query.data ? rangeText(query.data.range) : 'Loading its figures'}`}
@@ -47,7 +48,7 @@ export function TitleSheet({ kind, id, filters, all, historyTo, onClose }: {
           {({ summary, series, viewers, episodes, range }) => (
             <>
               <Kpis about="A play is a viewing that finished or lasted at least 30 seconds. A show adds up the plays of its episodes.">
-                <Tile label="Plays" value={count(summary.plays)} note={`${formatShare(summary.direct_pct / 100)} direct play`} />
+                <Tile label="Plays" value={count(summary.plays)} note={`${formatShare(summary.direct_pct / 100)} not transcoded`} />
                 <Tile label="Viewers" value={count(summary.viewers)} note="Different people" />
                 <Tile label="Watch time" value={formatDuration(summary.watch_ms)} />
                 <Tile label="Finished" value={formatShare(summary.completed_pct / 100)} note={`${count(summary.completed)} of ${plural(summary.plays, 'play', 'plays')}`} />

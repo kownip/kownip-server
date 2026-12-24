@@ -511,7 +511,7 @@ pub fn select_with_defaults(
             !defaults.audio_no_default_track,
         )
     };
-    let mut subtitle = choose_subtitle(&info.tracks, audio, &prefs, false);
+    let mut subtitle = choose_subtitle(info, audio, &prefs, false);
     if prefs.subtitle_track > 0 {
         subtitle = prefs.subtitle_track;
     }
@@ -538,9 +538,9 @@ pub fn select_with_defaults(
         all_subtitles: true,
         ..Target::default()
     };
-    if burn > 0 || subtitle_is_raw_pgs(&info.tracks, subtitle) {
-        // A burned track rides in the transcode spec, and a raw PGS track is
-        // fetched beside the manifest; can-serve refuses either as a selected
+    if burn > 0 || subtitle_is_served_pgs(info, subtitle) {
+        // A burned track rides in the transcode spec, and a PGS track is
+        // fetched in segments beside the manifest; can-serve refuses either as a selected
         // track, so neither goes into the target.
         target.subtitle = 0;
     }
@@ -554,7 +554,7 @@ pub fn select_with_defaults(
         let subtitle = if prefs.subtitle_track > 0 {
             prefs.subtitle_track
         } else {
-            choose_subtitle(&info.tracks, audio, &prefs, true)
+            choose_subtitle(info, audio, &prefs, true)
         };
         target.subtitle = subtitle;
         target.protocol = PROTOCOL_FILE.to_string();
@@ -765,7 +765,11 @@ pub fn select_with_defaults(
     if hdr_refused(&cannot.reasons, video) {
         // The engine refused the video itself, so naming the audio codec the
         // client also lacks would point at the wrong problem.
-        cannot.message = HDR_REFUSED_MESSAGE.to_string();
+        cannot.message = if needs_dolby_vision(info, video) {
+            DOLBY_VISION_REFUSED_MESSAGE.to_string()
+        } else {
+            HDR_REFUSED_MESSAGE.to_string()
+        };
     } else if excluded {
         cannot.message = excluded_message(
             info,
@@ -1075,11 +1079,11 @@ fn transcode_height(height: i64) -> i64 {
     height
 }
 
-fn subtitle_is_raw_pgs(tracks: &[Track], number: i64) -> bool {
-    tracks
+fn subtitle_is_served_pgs(info: &MediaInfo, number: i64) -> bool {
+    info.tracks
         .iter()
         .find(|track| track.track_type == TRACK_SUBTITLE && track.number == number)
-        .is_some_and(is_raw_pgs)
+        .is_some_and(|track| is_served_pgs(&info.container, track))
 }
 
 /// Returns `list` without the entry for one track. It is used for a burned-in
@@ -1210,7 +1214,7 @@ fn choose_audio(tracks: &[Track], languages: &[String], use_default: bool) -> i6
 /// [`select`] reports them as unavailable. With `any_format` (a direct play,
 /// where the client reads the file itself) the first match wins, whatever its
 /// format.
-fn choose_subtitle(tracks: &[Track], audio: i64, prefs: &Preferences, any_format: bool) -> i64 {
+fn choose_subtitle(info: &MediaInfo, audio: i64, prefs: &Preferences, any_format: bool) -> i64 {
     let mut mode = prefs.subtitle_mode.as_str();
     if mode.is_empty() {
         mode = "off";
@@ -1218,7 +1222,7 @@ fn choose_subtitle(tracks: &[Track], audio: i64, prefs: &Preferences, any_format
     if mode == "off" {
         return 0;
     }
-    let audio_language = language_of(tracks, TRACK_AUDIO, audio);
+    let audio_language = language_of(&info.tracks, TRACK_AUDIO, audio);
 
     if mode == "foreign_only" {
         // Subtitles only when the audio is not in a subtitle language. With no
@@ -1235,7 +1239,7 @@ fn choose_subtitle(tracks: &[Track], audio: i64, prefs: &Preferences, any_format
     }
 
     if mode == "forced" {
-        return first_subtitle(tracks, any_format, &|track: &Track| {
+        return first_subtitle(info, any_format, &|track: &Track| {
             track.forced && normalize_language(&track.language) == audio_language
         });
     }
@@ -1243,7 +1247,7 @@ fn choose_subtitle(tracks: &[Track], audio: i64, prefs: &Preferences, any_format
     // On: first preferred language in preference order, then track order.
     for want in &prefs.subtitle_languages {
         let want = normalize_language(want);
-        let found = first_subtitle(tracks, any_format, &|track: &Track| {
+        let found = first_subtitle(info, any_format, &|track: &Track| {
             normalize_language(&track.language) == want
         });
         if found != 0 {
@@ -1252,46 +1256,46 @@ fn choose_subtitle(tracks: &[Track], audio: i64, prefs: &Preferences, any_format
     }
     // An explicit "on" with no language list means "any subtitle".
     if prefs.subtitle_languages.is_empty() {
-        return first_subtitle(tracks, any_format, &|_| true);
+        return first_subtitle(info, any_format, &|_| true);
     }
     0
 }
 
 /// Returns the first servable subtitle track matching `matcher`, trying text
-/// tracks before raw PGS ones; with `any_format`, the first match. Zero means
+/// tracks before PGS ones; with `any_format`, the first match. Zero means
 /// none.
-fn first_subtitle<F>(tracks: &[Track], any_format: bool, matcher: &F) -> i64
+fn first_subtitle<F>(info: &MediaInfo, any_format: bool, matcher: &F) -> i64
 where
     F: Fn(&Track) -> bool,
 {
     let mut pgs = 0;
-    for track in tracks {
+    for track in &info.tracks {
         if track.track_type != TRACK_SUBTITLE || !matcher(track) {
             continue;
         }
         if any_format || !is_image_subtitle(track) {
             return track.number;
         }
-        if pgs == 0 && is_raw_pgs(track) {
+        if pgs == 0 && is_served_pgs(&info.container, track) {
             pgs = track.number;
         }
     }
     pgs
 }
 
-/// Reports whether vod serves `track` as a raw `.sup` stream: a PGS track whose
-/// probe names the route. MP4 PGS has none and stays unavailable.
-pub fn is_raw_pgs(track: &Track) -> bool {
-    if track.raw_subtitle.is_empty() {
-        return false;
-    }
-    for name in [&track.subtitle_format, &track.codec_name] {
-        match name.trim().to_lowercase().as_str() {
-            "pgs" | "hdmv_pgs_subtitle" | "pgssub" => return true,
-            _ => {}
-        }
-    }
-    false
+/// Reports whether vod serves `track`, of a file in `container`, as picture
+/// segments: a PGS track in Matroska or WebM. PGS in another container stays
+/// unavailable.
+pub fn is_served_pgs(container: &str, track: &Track) -> bool {
+    matches!(container, "matroska" | "webm")
+        && [&track.subtitle_format, &track.codec_name]
+            .iter()
+            .any(|name| {
+                matches!(
+                    name.trim().to_lowercase().as_str(),
+                    "pgs" | "hdmv_pgs_subtitle" | "pgssub"
+                )
+            })
 }
 
 fn language_of(tracks: &[Track], track_type: &str, number: i64) -> String {
@@ -1430,7 +1434,7 @@ fn codec_allowed(track: &Track, allowed: &[String]) -> bool {
 fn codec_families(head: &str) -> &'static str {
     match head {
         "h264" | "avc" | "avc1" | "avc3" => "h264",
-        "hevc" | "h265" | "hvc1" | "hev1" => "hevc",
+        "hevc" | "h265" | "hvc1" | "hev1" | "dvh1" | "dvhe" => "hevc",
         "av1" | "av01" => "av1",
         "vp8" => "vp8",
         "vp9" | "vp09" => "vp9",
@@ -1455,7 +1459,7 @@ pub fn known_codec(spelling: &str) -> bool {
 
 /// The short codec name behind a client or probe spelling, or `""` when the
 /// spelling is not one it knows.
-fn codec_family(spelling: &str) -> &'static str {
+pub fn codec_family(spelling: &str) -> &'static str {
     let s = spelling.trim().to_lowercase().replace("h.26", "h26");
     let (head, rest) = match s.split_once('.') {
         Some((head, rest)) => (head, rest),
@@ -1562,6 +1566,22 @@ fn video_codec_fits(tracks: &[Track], video: i64, profile: &ClientProfile) -> bo
 /// has no working tone-map chain to convert it to SDR.
 const HDR_REFUSED_MESSAGE: &str =
     "This file's video is HDR, and the server can't tone-map it to SDR for this client.";
+
+/// The same for Dolby Vision without a compatible base layer, which needs a
+/// chain that applies its metadata.
+const DOLBY_VISION_REFUSED_MESSAGE: &str =
+    "This file's video is Dolby Vision, which this device can't show in the right colours, \
+     and the server can't convert it.";
+
+/// Whether only a Dolby Vision decoder shows video track `video`
+/// right.
+pub fn needs_dolby_vision(info: &MediaInfo, video: i64) -> bool {
+    info.tracks.iter().any(|track| {
+        track.track_type == TRACK_VIDEO
+            && track.number == video
+            && limits::needs_dolby_vision(track)
+    })
+}
 
 /// Whether the engine refused the selected video for want of a tone-map chain.
 fn hdr_refused(reasons: &[UnavailableTrack], video: i64) -> bool {

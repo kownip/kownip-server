@@ -392,8 +392,6 @@ pub(crate) struct DecodedSubtitle {
     #[serde(default)]
     pub(crate) language: String,
     #[serde(default)]
-    pub(crate) url: String,
-    #[serde(default)]
     pub(crate) segments: Option<DecodedSegments>,
 }
 
@@ -541,12 +539,6 @@ const SUBTITLE_BODY: &str = r#"{
 	},
 	"preferences": {"subtitle_mode": "on", "subtitle_languages": ["eng"]}
 }"#;
-
-fn pgs_track(raw: &str) -> Track {
-    let mut track = subtitle_track("pgs", "eng");
-    track.raw_subtitle = raw.to_string();
-    track
-}
 
 /// A fake engine that advertises both HLS transcodes on top of a remux matrix,
 /// like an ffmpeg-backed engine.
@@ -1001,27 +993,27 @@ fn engine_with_real_location(mut engine: FakeEngine) -> FakeEngine {
 #[tokio::test]
 async fn stream_lists_every_text_subtitle() {
     let off_body = r#"{"profile":{"protocols":["hls"],"packagers":["fmp4"],"video_codecs":["h264"],"audio_codecs":["aac"]},"preferences":{"subtitle_mode":"off"}}"#;
-    for (name, track, body, url, subtitle_url) in [
+    for (name, track, body, url, pgs) in [
         (
             "off",
             subtitle_track("ass", "eng"),
             off_body,
             "hlsfmp4/f1/master-v1-a1-t.m3u8",
-            None,
+            false,
         ),
         (
             "text pick",
             subtitle_track("ass", "eng"),
             SUBTITLE_BODY,
             "hlsfmp4/f1/master-v1-a1-t-dt1.m3u8",
-            None,
+            false,
         ),
         (
             "pgs pick",
-            pgs_track("sub-t1.sup"),
+            subtitle_track("pgs", "eng"),
             SUBTITLE_BODY,
             "hlsfmp4/f1/master-v1-a1-t.m3u8",
-            Some(format!("/video/{TEST_TOKEN}/hlsfmp4/f1/sub-t1.sup")),
+            true,
         ),
     ] {
         let mut file = probed_file("f1", "", "a.mkv");
@@ -1037,9 +1029,22 @@ async fn stream_lists_every_text_subtitle() {
         assert_eq!(status, 200, "{name}: {}", String::from_utf8_lossy(&raw));
         let got = decode_response(&raw);
         assert_eq!(got.url, format!("/video/{TEST_TOKEN}/{url}"), "{name}");
-        if let Some(want) = subtitle_url {
+        if pgs {
             let subtitle = got.subtitle.expect("the PGS track is offered");
-            assert_eq!(subtitle.url, want, "{name}");
+            let segments = subtitle.segments.expect("the PGS track in segments");
+            assert_eq!(
+                (
+                    segments.playlist_url.as_str(),
+                    segments.segment_url.as_str(),
+                    segments.lookback_ms
+                ),
+                (
+                    &*format!("/video/{TEST_TOKEN}/hlsfmp4/f1/index-t1.m3u8"),
+                    &*format!("/video/{TEST_TOKEN}/hlsfmp4/f1/seg-{{index}}-t1.sup"),
+                    30_000
+                ),
+                "{name}"
+            );
         }
     }
 }

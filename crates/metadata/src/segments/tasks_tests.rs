@@ -138,6 +138,11 @@ fn governor_closes_only_the_segments_lane() {
         1,
         "urgent reads ignore the quiet hours"
     );
+    assert_eq!(
+        gov.capacity(sched::LANE_REREAD, 1),
+        1,
+        "old files are read at any time"
+    );
     assert_eq!(gov.capacity(sched::LANE_DISK, 4), 4, "other lanes pass");
     at(3);
     busy.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -147,6 +152,7 @@ fn governor_closes_only_the_segments_lane() {
         0,
         "playback first, urgent or not"
     );
+    assert_eq!(gov.capacity(sched::LANE_REREAD, 1), 0, "playback first");
     assert_eq!(gov.capacity(sched::LANE_CPU, 2), 2);
     busy.store(false, std::sync::atomic::Ordering::Relaxed);
     gov.set_quiet(None);

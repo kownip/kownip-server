@@ -1,14 +1,16 @@
 // The request card and the Request dialog: the card's states, the quick request body, the dialog's body per kind,
 // the single-server dropdown, the advanced fields only with `request_advanced`, and moss's refusals.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { AuthProvider, ToastProvider, type SearchHit } from '@kow/shared'
 import { RequestCard } from './RequestCard'
+import { SearchPage } from './SearchPages'
+import { deleteTitleNow } from '../title/dropTitle'
 import { RequestDialog } from './RequestDialog'
 import { draftFrom, folderProblem, requestBody, requestStateText, useCreateRequest } from './requests'
-import type { RequestOptions, TitleRequest } from '../queries/requests'
+import type { RequestList, RequestOptions, TitleRequest } from '../queries/requests'
 import { acquisitionClient } from '../testAcquisition'
 
 beforeEach(() => { vi.stubGlobal('scrollTo', vi.fn()) })
@@ -35,9 +37,9 @@ const details = (row: object, extra: object = {}) => ({
 
 const DEFAULTS = { library_id: 'tv', profile_id: 'p1', client_id: null, tags: [], folder: null, search: true }
 const GUIDE_SEASONS = [
-  { number: 0, name: 'Specials', episode_count: 2, air_date: null },
-  { number: 1, name: 'Season 1', episode_count: 10, air_date: '2019-04-01' },
-  { number: 2, name: 'Season 2', episode_count: 8, air_date: '2021-04-01' },
+  { number: 0, name: 'Specials', episode_count: 2, available_count: 0, air_date: null },
+  { number: 1, name: 'Season 1', episode_count: 10, available_count: 0, air_date: '2019-04-01' },
+  { number: 2, name: 'Season 2', episode_count: 8, available_count: 0, air_date: '2021-04-01' },
 ]
 const SERIES_OPTIONS = (advanced: boolean, animeSeasons = GUIDE_SEASONS): RequestOptions => ({
   metadata_id: 's1', kind: 'series', advanced,
@@ -49,7 +51,7 @@ const SERIES_OPTIONS = (advanced: boolean, animeSeasons = GUIDE_SEASONS): Reques
   clients: advanced ? [{ id: 'c1', name: 'SABnzbd', protocol: 'usenet', default: true }] : [],
   tags: advanced ? ['anime', 'kids'] : [],
   seasons: GUIDE_SEASONS,
-  defaults: { ...DEFAULTS, monitor: 'all', monitor_new_seasons: 'all', series_type: 'standard', minimum_availability: null, seasons: [1, 2] },
+  defaults: { ...DEFAULTS, monitor: 'all', monitor_new_seasons: null, series_type: 'standard', minimum_availability: null, seasons: [1, 2] },
 })
 const FILM_OPTIONS = (advanced: boolean): RequestOptions => ({
   metadata_id: 'm1', kind: 'movie', advanced,
@@ -80,7 +82,7 @@ function server(answers: Record<string, Reply> = {}) {
     'GET /api/v1/metadata/s1': [200, meta('s1', 'series')],
     'GET /api/v1/metadata/m1/details': [200, details(meta('m1', 'movie'))],
     'GET /api/v1/metadata/s1/details': [200, details(meta('s1', 'series'))],
-    'GET /api/v1/requests': [200, { items: [] }],
+    'GET /api/v1/requests': [200, { items: [], others: [] }],
     'POST /api/v1/requests': [201, created('pending')],
   }
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -98,12 +100,14 @@ function server(answers: Record<string, Reply> = {}) {
 }
 const refuse = (status: number, code: string, message: string, details?: unknown): Answer => [status, { error: { code, message, details } }]
 
-function mount(node: React.ReactNode) {
+function mount(node: React.ReactNode, at = '/') {
+  const client = acquisitionClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={acquisitionClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider><MemoryRouter><ToastProvider>{node}</ToastProvider></MemoryRouter></AuthProvider>
+    <QueryClientProvider client={client}>
+      <AuthProvider><MemoryRouter initialEntries={[at]}><ToastProvider>{node}</ToastProvider></MemoryRouter></AuthProvider>
     </QueryClientProvider>,
   )
+  return client
 }
 /** Pictures "load" as soon as they are asked for, as jsdom loads none. `fail` names the ones that cannot load. */
 function pictures(fail: (src: string) => boolean = () => false) {
@@ -178,7 +182,7 @@ test('card: the cast comes first in the row of people, then the guest stars unde
 
 test('card: a season unfolds to its first air date and overview; one with nothing more to say does not', async () => {
   const row = meta('s1', 'series')
-  const seasons = [{ number: 0, name: 'Specials', episode_count: 2 }, { number: 1, name: 'Season 1', episode_count: 10, air_date: '2019-04-01', overview: 'The line opens.' }]
+  const seasons = [{ number: 0, name: 'Specials', episode_count: 2 }, { number: 1, name: 'Season 1', episode_count: 10, available_count: 0, air_date: '2019-04-01', overview: 'The line opens.' }]
   server({ 'GET /api/v1/metadata/s1': [200, row], 'GET /api/v1/metadata/s1/details': [200, details(row, { seasons })] })
   mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
   const toggle = await screen.findByRole('button', { name: 'Show Season 1' })
@@ -320,12 +324,32 @@ test('card, a series with many seasons: they are folded', async () => {
 })
 
 test('card, available: links to the title and has no request actions', async () => {
-  server({ 'GET /api/v1/metadata/m1': [200, meta('m1', 'movie', [{ kind: 'movie', id: 't9', library_id: 'films' }])] })
+  server({ 'GET /api/v1/metadata/m1': [200, meta('m1', 'movie', [{ kind: 'movie', id: 't9', library_id: 'films', playable: true }])] })
   mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
   expect(await screen.findByText('In your library.')).toBeInTheDocument()
   expect(card().getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/title/t9')
   expect(card().queryByRole('button', { name: 'Quick request' })).toBeNull()
   expect(card().queryByRole('button', { name: 'Request…' })).toBeNull()
+})
+
+test('search: a film deleted while its card is open leaves no card, and is then a title to request', async () => {
+  const held = { ...FILM_HIT, id: 't9', discovery: undefined, library_id: 'films', subtitle: 'Films' }
+  let gone = false
+  server({
+    'GET /api/v1/search': () => [200, { items: [gone ? FILM_HIT : held], next_cursor: null }],
+    'GET /api/v1/search/online': () => [200, { items: [gone ? FILM_HIT : held], providers: [] }],
+    'GET /api/v1/movies/t9': [200, { id: 't9', metadata_id: 'm1', title: 'Night Train', files: [], genres: [] }],
+    'GET /api/v1/metadata/m1': () => [200, meta('m1', 'movie', gone ? [] : [{ kind: 'movie', id: 't9', library_id: 'films', playable: true }])],
+    'DELETE /api/v1/admin/movies/t9': () => { gone = true; return [200] },
+  })
+  const client = mount(<SearchPage />, '/search?q=night')
+  fireEvent.click(await within(await screen.findByRole('region', { name: 'In your library' })).findByRole('button', { name: /^Night Train/ }))
+  expect(await screen.findByText('In your library.')).toBeInTheDocument()
+  await act(() => deleteTitleNow(client, { kind: 'movie', id: 't9', title: 'Night Train' }, { deleteFiles: true, exclude: false }, vi.fn()))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Night Train' })).toBeNull())
+  fireEvent.click(await within(screen.getByRole('region', { name: 'Not in your library' })).findByRole('button', { name: /^Night Train/ }))
+  expect(await screen.findByText('Not in your library. Not requested.')).toBeInTheDocument()
+  expect(cardButton('Quick request')).toBeEnabled()
 })
 
 test('card, requested: shows the status and has no request actions', async () => {
@@ -378,6 +402,209 @@ function held(answer: Answer) {
   const wait = new Promise<void>((resolve) => { release = resolve })
   return { reply: async (): Promise<Answer> => { await wait; return answer }, release: () => release() }
 }
+
+/* ---- no library open to the caller ---- */
+
+const NOT_ADMIN: Answer = [200, { id: 'u2', username: 'kit', display_name: 'Kit', is_admin: false }]
+const noLibraries = (o: RequestOptions): Answer => [200, { ...o, libraries: [], seasons: [], defaults: { ...o.defaults, library_id: null } }]
+const requestButtons = () => card().queryAllByRole('button', { name: /^(Quick request|Request…)$/ })
+
+test('card: a user with no library for the title gets the reason and no request buttons, and none shows first', async () => {
+  const options = held(noLibraries(FILM_OPTIONS(false)))
+  server({ 'GET /api/v1/auth/me': NOT_ADMIN, 'GET /api/v1/requests/options': options.reply })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  // The rest of the card has loaded; the library check still holds the buttons back, unseen.
+  expect(await screen.findByText('A train at night.')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('Checking your library…')
+  expect(cardButton('Quick request')).toHaveAttribute('data-checking')
+  options.release()
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not in your library. You have no library for movies. Ask an administrator for access.'))
+  expect(requestButtons()).toEqual([])
+})
+
+test('card: a series asked by a user who has no series library names series', async () => {
+  server({ 'GET /api/v1/auth/me': NOT_ADMIN, 'GET /api/v1/requests/options': noLibraries(SERIES_OPTIONS(false)) })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('You have no library for series. Ask an administrator for access.'))
+  expect(requestButtons()).toEqual([])
+})
+
+test('card: an administrator of a server with no library of the kind is told to add one', async () => {
+  server({ 'GET /api/v1/requests/options': noLibraries(FILM_OPTIONS(true)) })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not in your library. This server has no library for movies. Add one in the admin portal, under Libraries.'))
+  expect(requestButtons()).toEqual([])
+})
+
+test('card: a user with a library gets both request buttons once the check ends', async () => {
+  server({ 'GET /api/v1/auth/me': NOT_ADMIN, 'GET /api/v1/requests/options': [200, FILM_OPTIONS(false)] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not in your library. Not requested.'))
+  expect(cardButton('Quick request')).not.toHaveAttribute('data-checking')
+  expect(cardButton('Quick request')).toBeEnabled()
+  expect(cardButton('Request…')).toBeEnabled()
+})
+
+test('card: a failed or slow library check does not block the request', async () => {
+  server({ 'GET /api/v1/requests/options': [500, { error: { code: 'internal', message: 'no' } }] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(cardButton('Quick request')).toBeEnabled())
+  expect(cardButton('Quick request')).not.toHaveAttribute('data-checking')
+  cleanup()
+  server({ 'GET /api/v1/requests/options': held([200, FILM_OPTIONS(false)]).reply })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(cardButton('Quick request')).toBeEnabled(), { timeout: 3000 })
+  expect(cardButton('Quick request')).not.toHaveAttribute('data-checking')
+})
+
+test('dialog: with no library open, the reason stands in place of the form and there is no Request button', async () => {
+  server({ 'GET /api/v1/auth/me': NOT_ADMIN, 'GET /api/v1/requests/options': noLibraries(SERIES_OPTIONS(false)) })
+  mount(<RequestDialog metadataId="s1" title="Ashfall" onClose={vi.fn()} />)
+  expect(await screen.findByText('You have no library for series. Ask an administrator for access.')).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Request' })).toBeNull()
+  expect(footButton('Close')).toBeEnabled()
+})
+
+/* ---- what other users asked for ---- */
+
+const asked = (others: RequestList['others']): Answer => [200, { items: [], total: 0, others }]
+const FILM_ASKED: RequestList['others'][number] = { metadata_id: 'm1', library_id: 'films', season: null }
+const season = (n: number): RequestList['others'][number] => ({ metadata_id: 's1', library_id: 'tv', season: n })
+
+test('card: a film another user asked for says so and offers no request', async () => {
+  server({ 'GET /api/v1/requests': asked([FILM_ASKED]), 'GET /api/v1/requests/options': [200, FILM_OPTIONS(false)] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not in your library. Already requested on this server.'))
+  expect(requestButtons()).toEqual([])
+})
+
+test('card: with one of two seasons asked for, the rest can still be requested', async () => {
+  server({ 'GET /api/v1/requests': asked([season(1)]), 'GET /api/v1/requests/options': [200, SERIES_OPTIONS(false)] })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Some seasons are already requested on this server.'))
+  expect(cardButton('Request more…')).toBeEnabled()
+  expect(card().queryByRole('button', { name: 'Quick request' })).toBeNull()
+})
+
+test('card: with every season of the default library asked for, only Request more… is left, for another library', async () => {
+  server({ 'GET /api/v1/requests': asked([season(1), season(2)]), 'GET /api/v1/requests/options': [200, SERIES_OPTIONS(false)] })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Some seasons are already requested on this server.'))
+  expect(cardButton('Request more…')).toBeEnabled()
+})
+
+test('dialog: a season another user asked for is marked, cannot be picked and is not sent', async () => {
+  const moss = server({ 'GET /api/v1/requests': asked([season(1)]), 'GET /api/v1/requests/options': [200, SERIES_OPTIONS(false)] })
+  mount(<RequestDialog metadataId="s1" title="Ashfall" onClose={vi.fn()} />)
+  const first = await screen.findByRole('checkbox', { name: 'Season 1' })
+  await waitFor(() => expect(first).toBeDisabled())
+  expect(first).not.toBeChecked()
+  expect(screen.getByText('Requested')).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Season 2' })).toBeChecked()
+  fireEvent.click(footButton('Request'))
+  await waitFor(() => expect(moss.posts()).toEqual([{ metadata_id: 's1', library_id: 'tv', seasons: [2] }]))
+})
+
+test('card: a request that another user made between the load and the press changes the card, with one message', async () => {
+  let taken = false
+  server({
+    'GET /api/v1/requests': () => asked(taken ? [FILM_ASKED] : []),
+    'GET /api/v1/requests/options': [200, FILM_OPTIONS(false)],
+    'POST /api/v1/requests': () => { taken = true; return refuse(409, 'request_exists', 'request: already requested') },
+  })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(cardButton('Quick request')).toBeEnabled())
+  fireEvent.click(cardButton('Quick request'))
+  await waitFor(() => expect(screen.getByText('Not in your library. Already requested on this server.')).toBeInTheDocument())
+  expect(card().queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(/Not requested/)).toBeNull()
+  expect(requestButtons()).toEqual([])
+})
+
+/* ---- series: seasons, several requests, and what counts as in the library ---- */
+
+const row = (playable: boolean) => [{ kind: 'series', id: 'lib1', library_id: 'tv', playable }]
+const seriesMeta = (playable: boolean): Answer => [200, meta('s1', 'series', row(playable))]
+const mine = (...items: Array<Partial<TitleRequest>>) => ({ items: items.map((r, i) => ({ ...created('pending'), id: `r${i}`, metadata_id: 's1', kind: 'episode', library_id: 'tv', ...r })), total: items.length, others: [] })
+const options = (have: Record<number, number> = {}): Answer => {
+  const seasons = GUIDE_SEASONS.map((s) => ({ ...s, available_count: have[s.number] ?? 0 }))
+  const o = SERIES_OPTIONS(false, seasons)
+  return [200, { ...o, seasons, libraries: [{ ...o.libraries[0]!, seasons }] }]
+}
+
+test('card: an approved series with nothing to play shows its request and Cancel, with Open beside it', async () => {
+  server({ 'GET /api/v1/metadata/s1': seriesMeta(false), 'GET /api/v1/requests': [200, mine({ state: 'wanted', season: 1, episodes_total: 10, episodes_covered: 0 })], 'GET /api/v1/requests/options': options() })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Season 1 requested. kownip searches until it finds a release. 0 of 10 episodes.'))
+  expect(screen.getByRole('status')).not.toHaveTextContent('In your library')
+  expect(cardButton('Cancel request for Season 1')).toBeEnabled()
+  expect(card().getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/title/lib1')
+  expect(card().getByRole('link', { name: 'Open' })).not.toHaveClass('primary')
+  expect(cardButton('Request more…')).toBeEnabled()
+})
+
+test('card: a series with some episodes reads as in the library, with the request beside it', async () => {
+  server({ 'GET /api/v1/metadata/s1': seriesMeta(true), 'GET /api/v1/requests': [200, mine({ state: 'grabbed', season: 2, episodes_total: 8, episodes_covered: 3 })], 'GET /api/v1/requests/options': options({ 1: 10, 2: 3 }) })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('In your library. Season 2 requested. Found a release; downloading. 3 of 8 episodes.'))
+  expect(card().getByRole('link', { name: 'Open' })).toHaveClass('primary')
+  expect(card().queryByRole('button', { name: /Cancel/ })).toBeNull()
+})
+
+test('card: several open requests are all told, and Cancel names the seasons it takes', async () => {
+  const moss = server({
+    'GET /api/v1/requests': [200, mine({ season: 1 }, { season: 2 })], 'GET /api/v1/requests/options': options(),
+    'DELETE /api/v1/requests/r0': [200, {}], 'DELETE /api/v1/requests/r1': [200, {}],
+  })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Seasons 1 and 2 requested. Waiting for approval.'))
+  // Every season but the specials is asked for: nothing is left.
+  expect(card().queryByRole('button', { name: /^Request/ })).toBeNull()
+  fireEvent.click(cardButton('Cancel request for Seasons 1 and 2'))
+  await waitFor(() => expect(moss.gets('/api/v1/requests')).toBeGreaterThan(1))
+})
+
+test('card: a library series with a season missing offers to request more, and the dialog ticks only that', async () => {
+  const moss = server({ 'GET /api/v1/metadata/s1': seriesMeta(true), 'GET /api/v1/requests/options': options({ 1: 10 }) })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Request more…' }))
+  const first = await screen.findByRole('checkbox', { name: 'Season 1' })
+  expect(first).toBeDisabled()
+  expect(screen.getByText('In library')).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Season 2' })).toBeChecked()
+  fireEvent.click(footButton('Request'))
+  await waitFor(() => expect(moss.posts()).toEqual([{ metadata_id: 's1', library_id: 'tv', seasons: [2] }]))
+})
+
+test('card: a series with every season in the library offers no request', async () => {
+  server({ 'GET /api/v1/metadata/s1': seriesMeta(true), 'GET /api/v1/requests/options': options({ 1: 10, 2: 8 }) })
+  mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
+  expect(await screen.findByText('In your library.')).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('button', { name: /Request/ })).toBeNull())
+})
+
+test('card: a film with a library row and no file is not in the library, and Open still leads to it', async () => {
+  server({ 'GET /api/v1/metadata/m1': [200, meta('m1', 'movie', [{ kind: 'movie', id: 't9', library_id: 'films', playable: false }])], 'GET /api/v1/requests/options': [200, FILM_OPTIONS(false)] })
+  mount(<RequestCard hit={FILM_HIT} onClose={vi.fn()} />)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not in your library. Not requested.'))
+  expect(cardButton('Quick request')).toBeEnabled()
+  expect(card().getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/title/t9')
+})
+
+test('search: a title somebody asked for reads Requested in its row, also right after the request', async () => {
+  let others: RequestList['others'] = []
+  server({
+    'GET /api/v1/search': [200, { items: [], next_cursor: null }],
+    'GET /api/v1/search/online': [200, { items: [{ ...FILM_HIT, subtitle: '2020 · Not in your libraries' }], providers: [] }],
+    'GET /api/v1/requests': () => asked(others),
+  })
+  const client = mount(<SearchPage />, '/search?q=night')
+  expect(await screen.findByText('2020 · Not in your libraries')).toBeInTheDocument()
+  others = [FILM_ASKED]
+  await act(() => client.invalidateQueries({ queryKey: ['my-requests'] }))
+  expect(await screen.findByText('2020 · Requested')).toBeInTheDocument()
+})
 
 /** A request button of another component for the same title. */
 function OtherRequest() {
@@ -481,7 +708,7 @@ test('dialog without request_advanced: only the library and the seasons, and the
 })
 
 test('dialog: the seasons follow the library, so a library holding the series in absolute order lists its own', async () => {
-  const absolute = [{ number: 1, name: 'Season 1', episode_count: 18, air_date: '2019-04-01' }]
+  const absolute = [{ number: 1, name: 'Season 1', episode_count: 18, available_count: 0, air_date: '2019-04-01' }]
   const moss = server({ 'GET /api/v1/requests/options': [200, SERIES_OPTIONS(false, absolute)] })
   mount(<RequestDialog metadataId="s1" title="Ashfall" onClose={vi.fn()} />)
   await screen.findByRole('checkbox', { name: 'Season 1' })
@@ -519,7 +746,7 @@ test('dialog, series with request_advanced: the body has the changed advanced fi
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'SABnzbd (Usenet)' }))
   fireEvent.click(screen.getByRole('button', { name: 'Monitor: All Episodes' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Future Episodes' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Monitor new seasons: All Seasons' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Monitor new seasons: Automatic' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'None' }))
   fireEvent.click(screen.getByRole('button', { name: 'Series type: Standard' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Anime' }))
@@ -740,4 +967,13 @@ test('requestStateText: a series request adds its episode count; a partly found 
   // A film and a single episode: no count.
   expect(requestStateText(created('grabbed') as unknown as TitleRequest, now)).toBe('Found a release; downloading.')
   expect(requestStateText(r({ state: 'grabbed', episodes_total: 1, episodes_covered: 0 }), now)).toBe('Found a release; downloading.')
+})
+
+test('search page: an emoji in the address says nothing was found, without a search or an error', async () => {
+  server({})
+  mount(<SearchPage />, `/search?${new URLSearchParams({ q: '🎬' })}`)
+  expect(await screen.findByText('No library has a match.')).toBeInTheDocument()
+  expect(screen.queryByText(/Couldn't search/)).toBeNull()
+  expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveAttribute('maxLength', '200')
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/search'))).toEqual([])
 })

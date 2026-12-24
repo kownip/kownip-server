@@ -608,3 +608,53 @@ fn make_eac3_source(ffmpeg: &str, dir: &std::path::Path, name: &str) -> Option<s
     );
     Some(path)
 }
+
+/// Audio that starts after the video: the converted rendition is silent until
+/// then, and each segment holds the time its playlist gives it, whichever
+/// segment the run starts at.
+#[test]
+fn late_audio_starts_with_silence_on_the_grid() {
+    let (Some(ffmpeg), Some(ffprobe)) = (find_bin("ffmpeg"), find_bin("ffprobe")) else {
+        eprintln!("skipping: no ffmpeg");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("late.mkv");
+    #[rustfmt::skip]
+    run_ok(
+        &ffmpeg,
+        &[
+            "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=20",
+            "-itsoffset", "6", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=14",
+            "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-g", "25",
+            "-c:a", "ac3", &source.to_string_lossy(),
+        ],
+    );
+    let root = dir.path().to_string_lossy().into_owned();
+    // The first segment asked for is where the run starts.
+    for order in [[0, 1, 2, 3, 4], [1, 2, 3, 4, 0], [3, 4, 0, 1, 2]] {
+        let rig = Rig::new(&root, &ffmpeg);
+        let (init, segments) = fetch_audio_rendition(&rig.engine, "late.mkv", "qaac2r128");
+        assert_eq!(segments.len(), 5);
+        let init = rig.get_ok(&format!("/hlsfmp4/late.mkv/{init}"));
+        for k in order {
+            let body = rig.get_ok(&format!("/hlsfmp4/late.mkv/{}", segments[k]));
+            let path = write_parts(dir.path(), "segment.mp4", &[&init, &body]);
+            let packets = probe_packets(&ffprobe, &path, "a:0");
+            let (first, last) = (&packets[0], packets.last().unwrap());
+            let (from, to) = (k as f64 * 4.0, k as f64 * 4.0 + 4.0);
+            let label = format!("{order:?} segment {k}");
+            assert!((first.pts - from).abs() < 0.05, "{label}: {}", first.pts);
+            let end = last.pts + last.duration;
+            assert!((end - to).abs() < 0.05, "{label}: ends at {end}");
+            // A silent AAC frame is a few bytes; the tone's are many times that.
+            let sound = |p: &&Packet| p.size > 50;
+            let sounds: Vec<f64> = packets.iter().filter(sound).map(|p| p.pts).collect();
+            match k {
+                0 => assert!(sounds.len() < 3, "{label}: {sounds:?}"),
+                1 => assert!((sounds[0] - 6.0).abs() < 0.1, "{label}: {}", sounds[0]),
+                _ => assert!(sounds.len() > 100, "{label}: {}", sounds.len()),
+            }
+        }
+    }
+}

@@ -41,14 +41,14 @@ pub use vod::api::location;
 pub mod real {
     pub use vod::api::{
         can_serve_with, capability_matrix, pick_track, sort_capability_entries,
-        transcode_capabilities_for, transcode_entries,
+        transcode_capabilities_for, transcode_entries, ToneMapping,
     };
     pub use vod::transcode::ffargs::Info as FfmpegInfo;
     pub use vod::transcode::spec::{codecs_attr, default_bitrate, level, output_size};
 }
 pub use vod::api::{subtitle_location, SubtitleLocation, SUBTITLE_SEGMENT_INDEX};
 pub use vod::api::{
-    AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities, CapabilityEntry, Extra,
+    AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities, CapabilityEntry, DolbyVision, Extra,
     HWBackendStatus, HWSettings, Hooks, IndexDialect, LoadEvent, MediaInfo, RequestEvent, Target,
     Track, TrackVerdict, TranscodeCapabilities, TranscodeEvent, TranscodeOptions, TranscodeSpec,
     Verdict, VideoInfo,
@@ -179,10 +179,11 @@ pub trait Engine: Send + Sync {
     /// or is deleted.
     async fn invalidate(&self, id: &str);
 
-    /// Stops the transcode runs of `id` that no request is reading from; call
-    /// when the file's last viewer stopped watching. A run with a request in
-    /// flight ends through vod's idle reaper.
-    async fn release(&self, id: &str);
+    /// Stops the transcode runs that `viewer` used and nobody else uses; call
+    /// when a viewer stopped watching, with the name its requests carried
+    /// ([`VodRequest::viewer`]). A run with a request in flight ends with that
+    /// request.
+    async fn release(&self, viewer: &str);
 
     /// Changes the hardware settings of a running engine.
     async fn set_hardware(&self, settings: &HWSettings) -> Result<()>;

@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Drawer, TextInput } from '@kow/shared'
+import { Drawer, TextInput, DrawerCancel, useChanged } from '@kow/shared'
 
 /** A dialog that asks for one number: a custom pause, a custom speed limit. It says why a number is refused, and it
     sends only a number the person typed and the range allows. */
@@ -19,6 +19,7 @@ export function NumberDialog({ title, label, unit, initial, min, max, step, conf
 }) {
   const id = useId()
   const [text, setText] = useState(initial === undefined ? '' : String(initial))
+  const changed = useChanged(text)
   const [problem, setProblem] = useState<string>()
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -32,11 +33,12 @@ export function NumberDialog({ title, label, unit, initial, min, max, step, conf
     <Drawer
       title={title}
       onClose={onClose}
+      unsaved={changed}
       variant="modal"
       className="dlr-dialog"
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <DrawerCancel />
           <button type="submit" form={id} className="btn primary">{confirm}</button>
         </>
       }

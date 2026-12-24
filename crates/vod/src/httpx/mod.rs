@@ -17,6 +17,8 @@ mod container;
 pub use container::*;
 mod cues;
 pub use cues::*;
+mod pictures;
+pub use pictures::*;
 
 mod samples;
 pub use samples::*;
@@ -97,6 +99,8 @@ mod race_tests;
 mod cues_tests;
 #[cfg(test)]
 mod poison_tests;
+#[cfg(test)]
+mod presentation_tests;
 #[cfg(test)]
 mod segment_window_tests;
 

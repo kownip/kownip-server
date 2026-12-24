@@ -22,7 +22,7 @@ const played = (id: string, extra: Record<string, unknown> = {}) => ({
 })
 const stream = (id: string, userId: string, mode: string) => ({
   id, user: { id: userId, name: userId }, client: { name: 'Web' }, item: { id: `i-${id}`, kind: 'movie', title: `Film ${id}`, year: 2000 },
-  started_at: iso(3), last_seen_at: iso(1), idle: false, mode,
+  started_at: iso(3), last_seen_at: iso(1), idle: false, mode, play_method: { direct: 'direct_play', remux: 'direct_stream' }[mode] ?? 'transcode',
 })
 
 let users: ReturnType<typeof account>[]
@@ -181,7 +181,8 @@ test('Reset password checks the length first, then sends the new password and sa
   expect(dialog.textContent).toMatch(/signs this user out everywhere/)
   fireEvent.change(within(dialog).getByLabelText('New password'), { target: { value: 'short' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Reset password' }))
-  expect((await within(dialog).findAllByRole('alert'))[0]!.textContent).toMatch(/at least/i)
+  expect((await within(dialog).findByRole('alert')).textContent).toBe('This password is too short.')
+  expect(within(dialog).getAllByText(/At least 12 characters/)).toHaveLength(1)
   expect(patches).toEqual([])
   fireEvent.change(within(dialog).getByLabelText('New password'), { target: { value: 'correct horse battery' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Reset password' }))

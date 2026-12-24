@@ -15,15 +15,16 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde::Serialize;
 
+use crate::admission::{Conversion, Limiter, Player};
 use crate::selection::{self, ClientProfile, DefaultsHolder, Preferences};
 use crate::{NextLookup, SkippedEpisode};
-use moss_catalog::probe::Prober;
+use moss_catalog::probe::{probed, stale, Prober};
 use moss_catalog::VideoFile;
 use moss_metadata::segments::store::PlaybackSegment;
 use moss_platform::db::{Db, DbConn, DbRef};
 use moss_platform::identity;
 use moss_platform::timestamp::{Duration, Timestamp};
-use moss_vodengine::{MediaInfo, Target, TranscodeSpec};
+use moss_vodengine::{MediaInfo, Target, TRACK_AUDIO, TRACK_VIDEO};
 
 pub use delivery::Delivery;
 pub use facts::{
@@ -587,20 +588,6 @@ pub trait Progress: Send + Sync {
     }
 }
 
-/// Bounds concurrent transcode viewers. A `None` admission admits every
-/// request, which is the behaviour when neither cap is configured.
-pub trait Admission: Send + Sync {
-    /// Reserves one viewer slot: `(0, true)` admitted, `(hint, false)`
-    /// refused.
-    fn admit(&self, id: &str, spec: Option<&TranscodeSpec>) -> crate::admission::Decision;
-}
-
-impl Admission for crate::admission::Limiter {
-    fn admit(&self, id: &str, spec: Option<&TranscodeSpec>) -> crate::admission::Decision {
-        crate::admission::Limiter::admit(self, id, spec)
-    }
-}
-
 /// Maps an item to the library that holds it. [`moss_catalog::Store`] implements it.
 #[async_trait]
 pub trait OwnerLibraries: Send + Sync {
@@ -657,7 +644,7 @@ pub struct Service {
     signer: Arc<dyn Signer>,
     ttl: Duration,
     progress: Option<Arc<dyn Progress>>,
-    admission: Option<Arc<dyn Admission>>,
+    admission: Option<Arc<Limiter>>,
     sessions: Option<Arc<dyn Sessions>>,
     refusals: Option<Arc<dyn Refusals>>,
     prober: Option<Arc<dyn Prober>>,
@@ -809,7 +796,7 @@ impl Service {
 
     /// Adds the transcode admission limiter. It applies only to transcode
     /// answers; a remux is never refused.
-    pub fn with_admission(mut self, admission: Arc<dyn Admission>) -> Service {
+    pub fn with_admission(mut self, admission: Arc<Limiter>) -> Service {
         self.admission = Some(admission);
         self
     }
@@ -936,6 +923,93 @@ impl Service {
 }
 
 impl Service {
+    /// Asks the engine how `file` would play. Its source is checked, and it is
+    /// probed when the stored probe is missing or out of date.
+    async fn plan_file(&self, mut file: VideoFile, ask: &Ask) -> Result<Planned, StartError> {
+        if let Some(sources) = &self.sources {
+            sources
+                .check(&file)
+                .await
+                .map_err(|why| check_failure(&file.id, why))?;
+        }
+        if !probed(&file) || (self.prober.is_some() && stale(&file)) {
+            file = self.probe_now(&file).await?;
+        }
+
+        let info: MediaInfo = serde_json::from_str(&file.media_info).map_err(|e| {
+            StartError::Internal(format!("decode media info for file {}: {e}", file.id))
+        })?;
+
+        let mut defaults = self
+            .defaults
+            .as_ref()
+            .map(|holder| holder.get())
+            .unwrap_or_default();
+        // The user's choices sit between the server defaults and the request:
+        // the request's own preferences still win inside selection.
+        defaults = ask.user_choices.overlay(defaults, &info);
+        defaults = ask.series_choices.overlay(defaults, &info);
+
+        // One hop for the whole conversation: capabilities, the verdict per
+        // target selection tries, and the manifest location (O31).
+        let answers = self
+            .engine
+            .plan(EnginePlan {
+                file_id: file.id.clone(),
+                info: info.clone(),
+                profile: ask.profile.clone(),
+                preferences: ask.preferences.clone(),
+                quality: ask.quality.clone(),
+                burn: ask.burn,
+                defaults,
+            })
+            .await
+            .map_err(|e| StartError::Internal(format!("plan playback of file {}: {e}", file.id)))?;
+        Ok(Planned {
+            file,
+            info,
+            answers,
+        })
+    }
+
+    /// Another file of the item to play in place of `chosen`, whose Dolby Vision
+    /// picture this client cannot show as it is: one of the same edition that
+    /// plays with no video conversion and, when `chosen` could be converted, in
+    /// the same audio language. When `chosen` cannot play at all, one that is
+    /// converted will do. A file that fails here is passed over: the start
+    /// goes on with `chosen`.
+    async fn plan_other_file(
+        &self,
+        files: &[VideoFile],
+        chosen: &Planned,
+        ask: &Ask,
+    ) -> Option<Planned> {
+        let refused = chosen.mode().is_none();
+        let mut others: Vec<&VideoFile> = files
+            .iter()
+            .filter(|f| f.id != chosen.file.id && f.edition == chosen.file.edition && probed(f))
+            .collect();
+        // The files that need no new probe first: it costs time and downloads.
+        others.sort_by_key(|f| stale(f));
+        let mut converted = None;
+        for file in others {
+            let Ok(other) = self.plan_file(file.clone(), ask).await else {
+                continue;
+            };
+            let Some(mode) = other.mode() else { continue };
+            if !refused && other.audio_language() != chosen.audio_language() {
+                continue;
+            }
+            if mode != moss_vodengine::MODE_TRANSCODE {
+                return Some(other);
+            }
+            if refused && converted.is_none() {
+                converted = Some(other);
+            }
+        }
+        converted
+    }
+
     /// Starts playback of `item_id` for `user` (`None` when no one is signed
     /// in): checks the request, picks the file, probes it when needed, plans
     /// the target with the engine, opens the session and signs the URL. A
@@ -983,6 +1057,7 @@ impl Service {
             audio_track,
             client_name,
             client_version,
+            player_id,
             client_ip,
             watch_party,
         } = request;
@@ -1026,6 +1101,10 @@ impl Service {
         if client_version.chars().count() > MAX_CLIENT_VERSION {
             return Err(StartError::Invalid(InvalidRequest::ClientVersion));
         }
+        let player_id = player_id.trim().to_string();
+        if player_id.chars().count() > MAX_PLAYER_ID {
+            return Err(StartError::Invalid(InvalidRequest::PlayerId));
+        }
 
         // One connection for the reads before the engine hop (O34): the item,
         // the library check and the user's saved choices. It is released
@@ -1067,73 +1146,32 @@ impl Service {
         // go first, so it never sits idle while vod runs (O34).
         drop(held);
 
-        let mut file = choose_file(&item.files, &file_id, self.prober.is_some())?;
-        if let Some(sources) = &self.sources {
-            sources
-                .check(&file)
-                .await
-                .map_err(|why| check_failure(&file.id, why))?;
-        }
-        if !probed(&file) {
-            file = self.probe_now(&file).await?;
-        }
-
-        let info: MediaInfo = serde_json::from_str(&file.media_info).map_err(|e| {
-            StartError::Internal(format!("decode media info for file {}: {e}", file.id))
-        })?;
-
-        let mut defaults = self
-            .defaults
-            .as_ref()
-            .map(|holder| holder.get())
-            .unwrap_or_default();
-        // The user's choices sit between the server defaults and the request:
-        // the request's own preferences still win inside selection.
-        defaults = user_choices.overlay(defaults, &info);
-        defaults = series_choices.overlay(defaults, &info);
-
-        // One hop for the whole conversation: capabilities, the verdict per
-        // target selection tries, and the manifest location (O31).
-        let answers = self
-            .engine
-            .plan(EnginePlan {
-                file_id: file.id.clone(),
-                info: info.clone(),
-                profile,
-                preferences,
-                quality,
-                burn,
-                defaults,
-            })
-            .await
-            .map_err(|e| StartError::Internal(format!("plan playback of file {}: {e}", file.id)))?;
-        let selection = match answers.selection {
-            Ok(selection) => selection,
-            Err(selection::Error::InvalidSubtitle(e)) => {
-                // The request names a burn-in or a subtitle track, never both.
-                return Err(StartError::Invalid(if burn > 0 {
-                    InvalidRequest::BurnSubtitleTrack(e)
-                } else {
-                    InvalidRequest::SubtitleTrack {
-                        out_of_range: false,
-                    }
-                }));
-            }
-            Err(selection::Error::InvalidAudio(_)) => {
-                return Err(StartError::Invalid(InvalidRequest::AudioTrack {
-                    out_of_range: false,
-                }));
-            }
-            Err(selection::Error::CannotPlay(e)) => return Err(StartError::CannotPlay(e)),
-            // Profile and preference validation already happened above, so this
-            // is an engine or programming failure and not the client's fault.
-            Err(e) => {
-                return Err(StartError::Internal(format!(
-                    "select target for file {}: {e}",
-                    file.id
-                )))
-            }
+        let ask = Ask {
+            profile,
+            preferences,
+            quality,
+            burn,
+            user_choices,
+            series_choices,
         };
+        let file = choose_file(&item.files, &file_id, self.prober.is_some())?;
+        let mut planned = self.plan_file(file, &ask).await?;
+        // A track number is of the chosen file, so another file cannot stand in.
+        let any_file = file_id.is_empty()
+            && burn == 0
+            && ask.preferences.audio_track == 0
+            && ask.preferences.subtitle_track == 0;
+        if any_file && planned.shows_wrong_unconverted() {
+            if let Some(better) = self.plan_other_file(&item.files, &planned, &ask).await {
+                planned = better;
+            }
+        }
+        let Planned {
+            file,
+            info,
+            answers,
+        } = planned;
+        let selection = answers.selection.map_err(|e| refusal(&file.id, burn, e))?;
 
         let direct = selection.mode == selection::MODE_DIRECT;
         // plan_on answers the location exactly when selection chose vod.
@@ -1208,18 +1246,32 @@ impl Service {
             Vec::new()
         };
         drop(held);
-        // Admission runs last, once every other answer is ready, so a refusal
-        // leaves no slot behind. A remux is never refused, and neither is an
-        // audio-only conversion: the video is not re-encoded, so it is not the
-        // load the caps bound.
+        let client_ip_text = client_ip.map(|ip| ip.to_string()).unwrap_or_default();
+        // Admission runs last, once every other answer is ready. A remux is
+        // never refused, and neither is an audio-only conversion: the video is
+        // not converted, so it is not the load the limit bounds.
+        let mut slot = None;
         if selection.mode == moss_vodengine::MODE_TRANSCODE {
             if let (Some(admission), Some(spec)) =
                 (self.admission.as_ref(), selection.target.transcode.as_ref())
             {
-                let (retry_after, admitted) = admission.admit(&file.id, Some(spec));
-                if !admitted {
-                    return Err(StartError::TranscodeBusy(retry_after));
-                }
+                slot = Some(
+                    admission
+                        .admit(Conversion {
+                            file_id: file.id.clone(),
+                            spec: spec.clone(),
+                            audio_track: selection.audio,
+                            packager: selection.target.packager.clone(),
+                            player: Player {
+                                user_id: user_id.clone(),
+                                player_id,
+                                item_id: item_id.to_string(),
+                                client_name: client_name.clone(),
+                                client_ip: client_ip_text.clone(),
+                            },
+                        })
+                        .map_err(StartError::TranscodeBusy)?,
+                );
             }
         }
         // The session opens only now, for the same reason: a refused start must
@@ -1252,7 +1304,7 @@ impl Service {
                         duration_ms: info.duration_ms as i64,
                         client_name: client_name.clone(),
                         client_version,
-                        client_ip: client_ip.map(|ip| ip.to_string()).unwrap_or_default(),
+                        client_ip: client_ip_text,
                         remote: client_ip
                             .is_some_and(|ip| !moss_platform::http::address::is_refused(ip)),
                         delivery,
@@ -1267,6 +1319,9 @@ impl Service {
                 .map_err(|e| {
                     StartError::Internal(format!("open session for file {}: {e}", file.id))
                 })?;
+            if let Some(slot) = slot {
+                slot.belongs_to(&session_id);
+            }
         }
         // One token serves both URLs, so the signed-link check accepts either
         // and they share the single expires_at.
@@ -1281,7 +1336,7 @@ impl Service {
             None
         } else {
             subtitle_document(&info, &selection)
-                .and_then(|document| document.reference(&rel, &token, &file.id, &selection.target))
+                .and_then(|document| document.reference(&token, &file.id, &selection.target))
         };
         let mut processing = TrackProcessing::default();
         if direct {
@@ -1332,9 +1387,10 @@ impl Service {
         })
     }
 
-    /// The skip segments of the file a start would play, or of `file_id` when
-    /// it is not empty, with the start's access check. A Watch Party room member
-    /// names the room in `watch_party`.
+    /// The skip segments of the item's default file, or of `file_id` when it is
+    /// not empty, with the start's access check. A Watch Party room member
+    /// names the room in `watch_party`. A start can play another file than the
+    /// default one (`plan_other_file`), so its caller names the file it got.
     pub async fn segments(
         &self,
         user: Option<&identity::User>,
@@ -1385,6 +1441,9 @@ pub const MAX_CLIENT_NAME: usize = 64;
 /// The longest `client_version` a start takes, in characters.
 pub const MAX_CLIENT_VERSION: usize = 64;
 
+/// The longest `player_id` a start takes, in characters.
+pub const MAX_PLAYER_ID: usize = 64;
+
 /// What a playback start asks for.
 #[derive(Debug, Clone, Default)]
 pub struct StartRequest {
@@ -1408,6 +1467,10 @@ pub struct StartRequest {
     pub client_name: String,
     /// The version of the app that plays. Blank means none.
     pub client_version: String,
+    /// The id the player made up for itself, the same for every stream it asks
+    /// for. A new stream replaces its old one in the limit on conversions.
+    /// Blank means none.
+    pub player_id: String,
     /// The client's address, as the transport resolved it; `None` when
     /// unknown.
     pub client_ip: Option<std::net::IpAddr>,
@@ -1462,8 +1525,9 @@ pub enum StartError {
     /// The engine does not know the file.
     #[error("file {0} not found")]
     FileNotFound(String),
-    /// Transcoding is at capacity; the hint says when to retry.
-    #[error("transcoding is at capacity")]
+    /// The server converts as many videos as it may; the hint says when to
+    /// retry.
+    #[error("the server converts as many videos as it may")]
     TranscodeBusy(Duration),
     /// A failure the client cannot fix. The text is for the log.
     #[error("{0}")]
@@ -1499,6 +1563,8 @@ pub enum InvalidRequest {
     ClientName,
     /// `client_version` is longer than [`MAX_CLIENT_VERSION`].
     ClientVersion,
+    /// `player_id` is longer than [`MAX_PLAYER_ID`].
+    PlayerId,
 }
 
 impl StartError {
@@ -1549,7 +1615,7 @@ pub struct TrackSelection {
 }
 
 /// Names the source subtitles of the selected track for the client to render:
-/// the segmented routes of a text track, or the raw document of a PGS track.
+/// the segmented routes of the track.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SubtitleRef {
     /// The track number.
@@ -1561,23 +1627,21 @@ pub struct SubtitleRef {
     /// The track's language, if known.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub language: String,
-    /// The whole raw document (`sub-tN.sup`), for a PGS track only.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-    /// The segmented routes, for a text track (`ass` and `vtt`).
+    /// The segmented routes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub segments: Option<SubtitleSegments>,
 }
 
-/// The segmented routes of a text subtitle track. A segment holds the cues
-/// that start in it; the playlist's `#EXTINF` lines give the grid. Every URL
+/// The segmented routes of a subtitle track. A segment holds the cues (for a
+/// PGS track the display sets) that start in it; the playlist's `#EXTINF` lines give the grid. Every URL
 /// shares the session's token.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SubtitleSegments {
     /// The subtitle playlist (`index-tN.m3u8`).
     pub playlist_url: String,
     /// One segment, with `{index}` where the segment's number goes: the
-    /// WebVTT cues of a `vtt` track, the `[Events]` lines of an `ass` track.
+    /// WebVTT cues of a `vtt` track, the `[Events]` lines of an `ass` track,
+    /// the `.sup` display sets of a `pgs` track.
     /// The number is the one in the segment's name in the playlist. The
     /// numbers can skip: a key-frame interval longer than a segment takes
     /// several.
@@ -1677,6 +1741,85 @@ fn kind_name(kind: &str) -> &'static str {
     }
 }
 
+/// The part of a start request that is the same for every file of the item.
+struct Ask {
+    profile: ClientProfile,
+    preferences: Preferences,
+    quality: String,
+    burn: i64,
+    user_choices: user_defaults::UserChoices,
+    series_choices: user_defaults::UserChoices,
+}
+
+/// One file of the item, and how the engine would play it.
+struct Planned {
+    file: VideoFile,
+    info: MediaInfo,
+    answers: EngineAnswers,
+}
+
+impl Planned {
+    /// The mode selection chose, `None` when nothing can be served.
+    fn mode(&self) -> Option<&str> {
+        self.answers
+            .selection
+            .as_ref()
+            .ok()
+            .map(|s| s.mode.as_str())
+    }
+
+    /// The language of the audio selection chose.
+    fn audio_language(&self) -> Option<&str> {
+        let number = self.answers.selection.as_ref().ok()?.audio;
+        let mut audio = self
+            .info
+            .tracks
+            .iter()
+            .filter(|t| t.track_type == TRACK_AUDIO);
+        audio
+            .find(|t| t.number == number)
+            .map(|t| t.language.as_str())
+    }
+
+    /// Whether the client gets this file only through a conversion of its
+    /// Dolby Vision picture, or not at all.
+    fn shows_wrong_unconverted(&self) -> bool {
+        match &self.answers.selection {
+            Ok(selection) => {
+                selection.mode == moss_vodengine::MODE_TRANSCODE
+                    && selection.transcode_reason != selection::TRANSCODE_REASON_QUALITY
+                    && selection::needs_dolby_vision(&self.info, selection.video)
+            }
+            Err(selection::Error::CannotPlay(_)) => self.info.tracks.iter().any(|track| {
+                track.track_type == TRACK_VIDEO
+                    && selection::needs_dolby_vision(&self.info, track.number)
+            }),
+            Err(_) => false,
+        }
+    }
+}
+
+/// The start's answer to a selection that found nothing to serve.
+fn refusal(file_id: &str, burn: i64, error: selection::Error) -> StartError {
+    match error {
+        // The request names a burn-in or a subtitle track, never both.
+        selection::Error::InvalidSubtitle(e) => StartError::Invalid(if burn > 0 {
+            InvalidRequest::BurnSubtitleTrack(e)
+        } else {
+            InvalidRequest::SubtitleTrack {
+                out_of_range: false,
+            }
+        }),
+        selection::Error::InvalidAudio(_) => StartError::Invalid(InvalidRequest::AudioTrack {
+            out_of_range: false,
+        }),
+        selection::Error::CannotPlay(e) => StartError::CannotPlay(e),
+        // The profile and the preferences were validated before the plan, so
+        // this is an engine or programming failure and not the client's fault.
+        e => StartError::Internal(format!("select target for file {file_id}: {e}")),
+    }
+}
+
 /// Returns the requested file, or picks one deterministically: only probed
 /// files are eligible, an empty edition wins over a labeled one, and ties go to
 /// the lowest `rel_path`. The store already returns the list in `rel_path`
@@ -1732,16 +1875,6 @@ pub fn choose_file(
     Err(StartError::NotProbed(None))
 }
 
-/// Whether the file has usable probe data. `media_info` is stored as JSON, so a
-/// JSON null and a zero `probed_at` both mean "not probed".
-fn probed(file: &VideoFile) -> bool {
-    if file.probed_at.is_zero() {
-        return false;
-    }
-    let raw = file.media_info.trim();
-    !raw.is_empty() && raw != "null"
-}
-
 /// The source subtitles a selection offers: the selected text or PGS track of
 /// a Matroska or WebM file. A burned-in track is part of the picture, so it
 /// offers none. A transcoded stream with a selected text track still offers
@@ -1763,12 +1896,12 @@ fn subtitle_document<'a>(
         .tracks
         .iter()
         .find(|t| t.track_type == moss_vodengine::TRACK_SUBTITLE && t.number == number)?;
-    let (format, extension) = if selection::is_raw_pgs(track) {
-        ("pgs", "sup")
+    let format = if selection::is_served_pgs(&info.container, track) {
+        "pgs"
     } else if track.subtitle_format == "srt" || track.subtitle_format == "webvtt" {
-        ("vtt", "vtt")
+        "vtt"
     } else if track.subtitle_format == "ass" || track.subtitle_format == "ssa" {
-        ("ass", "ass")
+        "ass"
     } else {
         return None;
     };
@@ -1776,7 +1909,6 @@ fn subtitle_document<'a>(
         track,
         number,
         format,
-        extension,
     })
 }
 
@@ -1785,36 +1917,20 @@ struct SubtitleDocument<'a> {
     track: &'a moss_vodengine::Track,
     number: i64,
     format: &'static str,
-    extension: &'static str,
 }
 
 impl SubtitleDocument<'_> {
-    /// The track's reference. A text track gets vod's segmented routes, which
-    /// [`moss_vodengine::subtitle_location`] names for the session's target;
-    /// a PGS track gets its raw document beside the manifest. All share the
-    /// session's token. `None` when vod refuses the target, which the start's
-    /// own `location` call has already accepted.
+    /// The track's reference: vod's segmented routes, which
+    /// [`moss_vodengine::subtitle_location`] names for the session's target. All
+    /// share the session's token. `None` when vod refuses the target, which the
+    /// start's own `location` call has already accepted.
     fn reference(
         &self,
-        rel: &str,
         token: &str,
         file_id: &str,
         target: &moss_vodengine::Target,
     ) -> Option<SubtitleRef> {
         let video = |path: &str| format!("/video/{token}/{path}");
-        let mut reference = SubtitleRef {
-            number: self.number,
-            format: self.format.to_string(),
-            codec: self.track.subtitle_format.clone(),
-            language: self.track.language.clone(),
-            url: None,
-            segments: None,
-        };
-        if self.format == "pgs" {
-            let name = format!("sub-t{}.{}", self.number, self.extension);
-            reference.url = Some(video(&path_join(&path_dir(rel), &name)));
-            return Some(reference);
-        }
         let at = match moss_vodengine::subtitle_location(file_id, target, self.number) {
             Ok(at) => at,
             Err(error) => {
@@ -1823,52 +1939,28 @@ impl SubtitleDocument<'_> {
             }
         };
         let ass = self.format == "ass";
-        reference.segments = Some(SubtitleSegments {
+        let segments = SubtitleSegments {
             playlist_url: video(&at.playlist),
-            segment_url: video(if ass {
-                &at.ass_segment
-            } else {
-                &at.vtt_segment
+            segment_url: video(match self.format {
+                "ass" => &at.ass_segment,
+                "pgs" => &at.pgs_segment,
+                _ => &at.vtt_segment,
             }),
             lookback_ms: moss_vodengine::SUBTITLE_LOOKBACK_MS,
             header_url: ass.then(|| video(&at.ass_head)),
-        });
-        Some(reference)
+        };
+        Some(SubtitleRef {
+            number: self.number,
+            format: self.format.to_string(),
+            codec: self.track.subtitle_format.clone(),
+            language: self.track.language.clone(),
+            segments: Some(segments),
+        })
     }
 }
 
-/// Go's `path.Dir`.
-fn path_dir(path: &str) -> String {
-    if path.is_empty() {
-        return ".".to_string();
-    }
-    let trimmed = path.trim_end_matches('/');
-    if trimmed.is_empty() {
-        return "/".to_string();
-    }
-    match trimmed.rfind('/') {
-        None => ".".to_string(),
-        Some(0) => "/".to_string(),
-        Some(index) => trimmed[..index].to_string(),
-    }
-}
-
-/// Go's `path.Join` for the relative paths moss builds.
-fn path_join(parts: &str, name: &str) -> String {
-    let mut joined = String::new();
-    for part in [parts, name] {
-        if joined.is_empty() {
-            joined = part.to_string();
-        } else if joined.ends_with('/') {
-            joined.push_str(part.trim_start_matches('/'));
-        } else {
-            joined.push('/');
-            joined.push_str(part.trim_start_matches('/'));
-        }
-    }
-    joined
-}
-
+#[cfg(test)]
+mod dolby_vision_tests;
 #[cfg(test)]
 mod hand_off_tests;
 #[cfg(test)]

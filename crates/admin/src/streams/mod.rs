@@ -21,8 +21,8 @@ pub use http::Handler;
 /// Caps the sessions listed. `active` and `transcodes` still count them all.
 pub const MAX_ITEMS: usize = 50;
 
-/// The `mode` of a transcoded stream.
-pub const MODE_TRANSCODE: &str = "transcode";
+/// The `play_method` of a stream whose video is re-encoded.
+pub const METHOD_TRANSCODE: &str = "transcode";
 
 /// A future a source returns.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -51,7 +51,7 @@ pub trait Positions: Send + Sync {
 pub struct Body {
     /// The number of open sessions, idle ones included.
     pub active: i64,
-    /// How many of the open sessions transcode.
+    /// How many of the open sessions re-encode the video.
     pub transcodes: i64,
     /// At most [`MAX_ITEMS`] sessions, newest first; `[]` when there are none.
     pub items: Vec<Session>,
@@ -76,8 +76,11 @@ pub struct Session {
     pub last_seen_at: Timestamp,
     /// True once no segment has been requested for the idle gap.
     pub idle: bool,
-    /// "remux" or "transcode".
+    /// "direct", "remux" or "transcode".
     pub mode: String,
+    /// "direct_play", "direct_stream" or "transcode", as in the playback
+    /// history. An audio-only conversion is a direct stream.
+    pub play_method: String,
     /// Set for transcodes only.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub transcode_reason: String,
@@ -211,7 +214,7 @@ pub async fn body_of(
         items: Vec::new(),
     };
     for session in &all {
-        if session.mode == MODE_TRANSCODE {
+        if session.play_method == METHOD_TRANSCODE {
             out.transcodes += 1;
         }
     }

@@ -5,8 +5,9 @@ import type { PlaybackReport, Quality, requestPlayback } from '../../title/playb
 import { fileOfPick, type AudioPick, type SubtitlePick } from '../../title/picks'
 import { attachPlayback } from '../engine'
 import { mediaFailure, type PlaybackFailure } from '../mediaError'
-import { PREPARING_TEXT, PrepareAborted, PrepareTimeout, startWhenPrepared } from '../preparing'
-import { isSourceUnavailable, sourceUnavailableText, type ItemKind } from '../sourceUnavailable'
+import { PREPARING_TEXT, PrepareAborted, startWhenPrepared } from '../preparing'
+import { UNAVAILABLE, startFailure } from '../startFailure'
+import type { ItemKind } from '../sourceUnavailable'
 import { absoluteSegments, type SubtitleSegments } from '../subtitles/feed'
 import type { NextEpisode, SkippedEpisode } from '../upNext'
 import { isFinalCredits, segmentEnd, skippableAt, type PlaybackSegment } from '../segments'
@@ -17,6 +18,7 @@ import type { Origin, RoomSync } from '../transport'
 
 const SAVE_EVERY = 10 // seconds of played time between two saves
 const SEEK_SAVE_MS = 400 // a seek is saved once no other follows it for this long (a held arrow key, a drag)
+const WATCHED = 1 // seconds of play that a room's warm-up of the element never reaches
 const MAX_STEP = 5 // seconds; a larger move between two timeupdates is not play
 
 export type Phase = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'upnext' | 'missing'
@@ -26,8 +28,8 @@ export type Phase = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'upnex
     answer it is the file that plays. */
 export interface Choice { quality: Quality; subtitle: SubtitlePick | undefined; audio: AudioPick | undefined; fileId?: string }
 
-/** The subtitle moss chose: a text track (ass, vtt) in segments, or a pgs track as one raw document at `url`. */
-export interface ShownSubtitle { format: 'ass' | 'pgs' | 'vtt'; segments?: SubtitleSegments; url?: string }
+/** The subtitle moss chose, in segments: words (ass, vtt) or pictures (pgs). */
+export interface ShownSubtitle { format: 'ass' | 'pgs' | 'vtt'; segments?: SubtitleSegments }
 
 type Processing = 'direct' | 'remux' | 'transcode'
 export interface StreamMode {
@@ -101,14 +103,16 @@ export interface Timeline {
 }
 
 export interface PlayerOptions {
-  /** Where the stream starts, in ms. */
-  startMs: number
-  /** Asks moss for a stream. */
-  fetch(choice: Choice): Promise<Answer>
+  /** Where the stream starts, in ms. Left out: at the place that moss has saved for the viewer. */
+  startMs?: number
+  /** Asks moss for a stream. `room`: the Watch Party room that plays the title. */
+  fetch(choice: Choice & { room?: string }): Promise<Answer>
   /** What the title is, for the words of a failure. */
   kindOf(): Promise<ItemKind>
   /** The server has no acquisition, so a file that is not on disk cannot play. */
   onDemandOff?(): boolean
+  /** After a stream broke: is the title gone, or out of the person's reach, since it started? */
+  gone?(): Promise<boolean>
   /** Saves the position. Called only with a known duration. */
   save(positionMs: number, durationMs: number): void
   /** A short message for the viewer. */
@@ -145,18 +149,24 @@ export class PlayerController implements EventListenerObject {
   private handoff: { at: number; play: boolean } | null = null
   private resumeAfterHold = true
   private saving = true
+  private room: string | undefined
   private seekSave: ReturnType<typeof setTimeout> | undefined
   private played = 0 // seconds played since the last save
+  private watched = 0 // seconds played in all
+  private untouched = false // a room moved the element, and the viewer has not watched or sought yet: their saved place stays
   private lastTime: number | undefined
+  private savedMs = 0 // the saved place, from the first answer
   private begun = false // the saved choices are in: streams may be asked for
   private applied: Choice | null = null // what the loaded stream was asked for
   private stopRequest: AbortController | null = null
   private wantSub: number | undefined // the track the viewer picked, to tell when moss chose another
   private wantAudio: number | undefined
   private upNext = false // the end of the file offers the next episode here (not in a room)
+  private parked: { at: number; play: boolean } | null = null // where the stream was when the page went away
   private session: string | undefined // the playback session of the loaded stream
   private reported: string | undefined // the session whose failure was reported: one report for each
   private reportFailure: ((reason: string) => void) | undefined
+  private rate = 1
   private scrimHost: HTMLElement | null = null
   private stopScrim: (() => void) | null = null
 
@@ -213,10 +223,31 @@ export class PlayerController implements EventListenerObject {
     for (const t of MEDIA_EVENTS) el.addEventListener(t, this, { signal })
     // A phone can drop a hidden page without another event, so hiding it counts as leaving.
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.save() }, { signal })
-    window.addEventListener('pagehide', () => this.save(), { signal })
+    window.addEventListener('pagehide', () => this.leavePage(), { signal })
+    window.addEventListener('pageshow', (e) => { if (e.persisted) this.comeBack() }, { signal })
     el.muted = this.state.muted
+    this.setRate(this.rate)
     if (this.src) this.attach(this.src)
     this.request()
+  }
+
+  /** The page closes, reloads or goes to another address: nobody plays this stream any more. moss learns it now, with a request
+      that the browser finishes without the page. A paused player sends no requests, so moss cannot see the difference by itself,
+      and the file's transcodes run on while the session is listed. A page that is only hidden (another tab, a phone in the
+      pocket) can play on, so `visibilitychange` does not do this. */
+  private leavePage(): void {
+    this.save()
+    if (this.el && this.src) this.parked ??= this.handoff ?? { at: this.placed ? this.el.currentTime : this.startsAt(), play: !this.el.paused }
+    this.stopRequest?.abort()
+    this.endSession(this.session)
+    this.session = undefined
+    this.applied = null
+  }
+
+  /** The browser shows the page again from its back-forward cache, with a stream that has no session: ask for a new one, which
+      goes on where the old one was. */
+  private comeBack(): void {
+    if (this.begun) this.retry()
   }
 
   /** Ends every listener and timer and drops the stream. */
@@ -247,9 +278,9 @@ export class PlayerController implements EventListenerObject {
         this.placed = true
         this.setLine({ length: el.duration })
         this.findSegment()
+        const at = this.startsAt()
         const h = this.handoff
         this.handoff = null
-        const at = h ? h.at : this.options.startMs / 1000
         if (at > 0) this.seek(at, 'auto')
         if (h?.play) void this.play('auto').catch(() => {})
         break
@@ -260,7 +291,11 @@ export class PlayerController implements EventListenerObject {
         this.setLine({ time: t, buffered: b.length ? b.end(b.length - 1) : 0 })
         if (!el.paused && !el.seeking && this.lastTime !== undefined) {
           const step = t - this.lastTime
-          if (step > 0 && step < MAX_STEP) this.played += step
+          if (step > 0 && step < MAX_STEP) {
+            this.played += step
+            this.watched += step
+            if (this.watched >= WATCHED) this.untouched = false
+          }
         }
         this.lastTime = t
         this.findSegment()
@@ -340,7 +375,7 @@ export class PlayerController implements EventListenerObject {
     let told = false
     // An answer that comes after the player closed, or after a newer request: nobody plays it, so its session ends.
     const unused = (res: Answer) => this.endSession(res.session_id)
-    startWhenPrepared(() => this.options.fetch(c), stop.signal, () => {
+    startWhenPrepared(() => this.options.fetch(this.room ? { ...c, room: this.room } : c), stop.signal, () => {
       this.set({ preparing: true })
       if (was && !told) this.options.notify(PREPARING_TEXT) // a stream already plays: the loading screen is not up
       told = true
@@ -352,6 +387,7 @@ export class PlayerController implements EventListenerObject {
 
   private answer(res: Answer, asked: Choice, was: Choice | null): void {
     this.set({ preparing: false })
+    if (!was) this.savedMs = res.resume_position_ms ?? 0
     let c = asked
     // A first stream at a saved preset that comes back as the file itself: the server has transcoding off. Show Original.
     if (!was && !this.state.noOriginal && c.quality !== 'original' && res.mode === 'remux') {
@@ -382,7 +418,7 @@ export class PlayerController implements EventListenerObject {
     this.set({
       activeAudio: res.tracks.audio,
       stream: { mode: res.mode, reason: res.transcode_reason, processing: res.processing, fileId: res.file_id, protocol: res.protocol, packager: res.packager },
-      subtitle: !s ? null : s.segments ? { format: s.format, segments: absoluteSegments(s.segments, base) } : { format: s.format, url: s.url === undefined ? undefined : `${base}${s.url}` },
+      subtitle: !s ? null : { format: s.format, segments: s.segments && absoluteSegments(s.segments, base) },
       activeSub: shown,
       next: res.next_episode,
       nextMissing: res.next_missing,
@@ -410,7 +446,7 @@ export class PlayerController implements EventListenerObject {
     if (was) {
       this.wantAudio = undefined
       this.set({ choice: was })
-      this.options.notify(was.quality !== c.quality ? "Couldn't change the quality" : !sameAudio(was.audio, c.audio) ? "Couldn't change the audio" : "Couldn't change the subtitles")
+      this.options.notify(err instanceof ApiError && err.code === 'transcode_busy' ? startFailure(err, undefined).message : was.quality !== c.quality ? "Couldn't change the quality" : !sameAudio(was.audio, c.audio) ? "Couldn't change the audio" : "Couldn't change the subtitles")
       return
     }
     const code = err instanceof ApiError ? err.code : undefined
@@ -421,30 +457,22 @@ export class PlayerController implements EventListenerObject {
       this.choose({ quality: '1080p' })
       return
     }
-    const requestId = err instanceof ApiError ? err.requestId : undefined
-    const fail = (message: string, details?: string) => {
-      this.set({ failed: { message, ...(details ? { details } : {}), ...(requestId ? { requestId } : {}) } })
-      this.reportFailure?.(message)
+    const fail = (kind: ItemKind) => {
+      const failed = startFailure(err, kind, this.options.onDemandOff?.())
+      this.set({ failed })
+      this.reportFailure?.(failed.message)
     }
-    // The file's source is gone or down: say why, as an episode or a film. No retry: the source comes back only when
-    // someone acts.
-    if (isSourceUnavailable(err)) {
-      void this.options.kindOf().then((kind) => { if (!signal.aborted) fail(sourceUnavailableText(err, kind, this.options.onDemandOff?.())) })
-      return
-    }
-    if (err instanceof ApiError && code === 'invalid_stream_layout') {
-      fail("This file's download data can't be read, so it can't be played. Grab it again to play.", code)
-      return
-    }
-    fail(err instanceof PrepareTimeout ? err.message
-      : code === 'probe_failed' ? 'Failed to probe this file. Try again.'
-      : err instanceof ApiError && code === 'cannot_play' ? err.message
-      : "The server didn't start the stream. Check that it is reachable.")
+    // Only a lost source is named as an episode or a film.
+    if (code === 'source_unavailable') void this.options.kindOf().then((kind) => { if (!signal.aborted) fail(kind) })
+    else fail(undefined)
   }
 
   /** Shows a failure of the loaded stream, and tells moss once for the session. */
   private fail(failed: PlaybackFailure): void {
     this.set({ failed })
+    // A title that was removed while it played breaks its stream like a network problem does.
+    // A member with only the room's pass (nothing is saved) never sees the title itself, so its 404 says nothing.
+    if (this.saving) void this.options.gone?.().then((gone) => { if (gone && this.state.failed === failed) this.set({ failed: UNAVAILABLE }) })
     const session = this.session
     if (!session || this.reported === session) return
     this.reported = session
@@ -456,7 +484,10 @@ export class PlayerController implements EventListenerObject {
   /** Plays `src`. `keepPlace`: a new stream of the same title, which goes on where the old one was. */
   private load(src: string, keepPlace: boolean): void {
     const el = this.el
-    if (keepPlace && el) {
+    if (this.parked) {
+      this.handoff = this.parked
+      this.parked = null
+    } else if (keepPlace && el) {
       // A stream that is replaced before its metadata came has no position yet: the new one takes over where it would start.
       if (this.placed) this.handoff = { at: el.currentTime, play: !el.paused }
       else if (this.handoff) this.handoff.play ||= !el.paused
@@ -469,7 +500,12 @@ export class PlayerController implements EventListenerObject {
   private attach(src: string): void {
     this.placed = false
     this.detachEngine?.()
-    this.detachEngine = attachPlayback(this.el!, src, (failed) => this.fail(failed))
+    this.detachEngine = attachPlayback(this.el!, src, this.startsAt(), (failed) => this.fail(failed))
+  }
+
+  /** Where the stream that loads begins, in seconds: where the one before it was, else where the player was opened. */
+  private startsAt(): number {
+    return this.handoff?.at ?? this.sync?.startsAt() ?? (this.options.startMs ?? this.savedMs) / 1000
   }
 
   /** What the player knows about the stream and the element, as lines of text for an issue sent to the admin. No
@@ -558,12 +594,21 @@ export class PlayerController implements EventListenerObject {
   // The room
 
   /** Lets a Watch Party room drive the element. While it drives, the viewer's commands go to the room first, and the
-      player's own (`auto`) play, pause and seek do nothing: the room decides. Returns the call that ends it. */
+      player's own (`auto`) play, pause and seek do nothing: the room decides. Returns the call that ends it: the picture
+      goes on as the room had it, and a paused one stays paused. */
   attachSync(sync: RoomSync): () => void {
     this.detachSync()
     this.sync = sync
+    this.untouched = this.watched < WATCHED
     sync.attach(() => this.el)
-    return () => { if (this.sync === sync) this.detachSync() }
+    return () => {
+      if (this.sync !== sync) return
+      const plays = sync.release()
+      this.detachSync()
+      if (plays === undefined) return
+      this.resumeAfterHold = plays // the page ends its loading screen again without the room
+      if (this.el) this.set({ muted: this.el.muted }) // the browser refused the sound of the room's own play
+    }
   }
 
   private detachSync(): void {
@@ -596,6 +641,7 @@ export class PlayerController implements EventListenerObject {
   }
 
   seek(seconds: number, origin: Origin): void {
+    if (origin === 'user') this.untouched = false
     if (this.sync) { if (origin === 'user') this.sync.userSeek(seconds) }
     else if (this.el) this.el.currentTime = seconds
     // The bar follows the time, which moves only at the next timeupdate: it stays where the viewer put it.
@@ -605,6 +651,7 @@ export class PlayerController implements EventListenerObject {
   /** Moves by `by` seconds, kept inside the video. */
   skip(by: number): void {
     const el = this.el
+    this.untouched = false
     if (this.sync) this.setLine({ time: this.sync.userSkip(by) })
     else if (el) {
       el.currentTime = seekTo(el.currentTime, by, el.duration)
@@ -656,14 +703,19 @@ export class PlayerController implements EventListenerObject {
 
   get volume(): number { return this.el?.volume ?? 1 }
 
+  /** The speed of this stream and of the ones that replace it: when an element loads, it goes back to its default rate. */
   setRate(rate: number): void {
-    if (this.el) this.el.playbackRate = rate
+    this.rate = rate
+    if (!this.el) return
+    this.el.defaultPlaybackRate = rate
+    this.el.playbackRate = rate
   }
 
   /** What the page knows: whether progress is saved (not on a room pass), where a room hears that this player cannot
       play, and whether the end of the file offers the next episode here. */
-  configure(c: { saving: boolean; reportFailure: ((reason: string) => void) | undefined; upNext: boolean }): void {
+  configure(c: { saving: boolean; reportFailure: ((reason: string) => void) | undefined; upNext: boolean; room?: string }): void {
     this.saving = c.saving
+    this.room = c.room
     this.reportFailure = c.reportFailure
     if (c.upNext === this.upNext) return
     this.upNext = c.upNext
@@ -687,14 +739,15 @@ export class PlayerController implements EventListenerObject {
   // Progress
 
 
-  /** Saves the position now. Position 0 counts only after a seek to it: a stream that has not started is at 0 too. */
+  /** Saves the position now. Position 0 counts only after a seek to it: a stream that has not started is at 0 too. A room's
+      start (its warm-up and seeks) saves nothing: the place that the viewer had stays until they watch or seek. */
   save(): void {
     const el = this.el
     const sought = this.seekSave !== undefined
     clearTimeout(this.seekSave)
     this.seekSave = undefined
     this.played = 0
-    if (!el || !this.saving || !el.duration || (!el.currentTime && !sought)) return
+    if (!el || !this.saving || this.untouched || !el.duration || (!el.currentTime && !sought)) return
     this.options.save(Math.round(el.currentTime * 1000), Math.round(el.duration * 1000))
   }
 }

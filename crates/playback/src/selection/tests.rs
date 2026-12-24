@@ -619,6 +619,22 @@ async fn select_direct_when_container_and_tracks_fit() {
     assert!(got.unavailable.is_empty(), "{:?}", got.unavailable);
 }
 
+/// vod serves PGS from Matroska and WebM. A probe stored while a whole `.sup`
+/// document was named (`raw_subtitle`) says the same as a new one.
+#[test]
+fn pgs_is_served_from_matroska_and_webm() {
+    let stored = r#"{"number": 1, "type": "subtitle", "codec_name": "hdmv_pgs_subtitle",
+        "subtitle_format": "pgs", "raw_subtitle": "sub-t1.sup"}"#;
+    let stored: Track = serde_json::from_str(stored).expect("an older probe");
+    let info = h264_aac_with_pgs();
+    for track in [&stored, &info.tracks[2]] {
+        for (container, served) in [("matroska", true), ("webm", true), ("mp4", false)] {
+            assert_eq!(is_served_pgs(container, track), served, "{container}");
+        }
+    }
+    assert!(!is_served_pgs("matroska", &info.tracks[1]));
+}
+
 /// Each case misses direct play for one reason and falls through to what the
 /// profile streams instead.
 #[tokio::test]

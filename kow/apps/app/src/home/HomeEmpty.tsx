@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { AddIcon, EmptyState, ErrorPanel, JobsIcon, MovieIcon, PlayIcon, SeriesIcon, librariesQuery, useAuth } from '@kow/shared'
 import { titleCount } from '../libraries/model'
 import { HomeLoading } from './page/shelves'
+import { continueQuery } from '../queries/titles'
 import './HomeEmpty.css'
 
 const ART = (
@@ -17,8 +18,12 @@ const ART = (
 export function HomeEmpty() {
   const { state } = useAuth()
   const libraries = useQuery({ ...librariesQuery(), staleTime: 60_000 })
+  // Home with nothing on it because its rows could not be asked for is not an empty Home.
+  const continuing = useQuery(continueQuery())
+  const client = useQueryClient()
   if (libraries.isPending) return <HomeLoading />
-  if (libraries.isError) return <ErrorPanel error={libraries.error} title="Couldn't load the libraries" onRetry={() => void libraries.refetch()} />
+  const failed = !libraries.data ? libraries : continuing.isLoadingError ? continuing : undefined
+  if (failed || !libraries.data) return <ErrorPanel error={failed?.error} title={libraries.data ? "Couldn't load Home" : "Couldn't load the libraries"} onRetry={() => void client.refetchQueries({ type: 'active' })} />
   const libs = libraries.data.items
   if (libs.some((lib) => titleCount(lib) !== 0)) return null
   if (!(state.status === 'signedIn' && state.user.is_admin)) return (

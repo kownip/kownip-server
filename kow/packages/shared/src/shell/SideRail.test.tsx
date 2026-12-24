@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Link, MemoryRouter, useLocation } from 'react-router'
 import { Shell } from './Shell'
@@ -108,4 +108,58 @@ test('in a low window a new page brings its link into view', async () => {
     fireEvent.click(screen.getByRole('link', { name: 'Blocklist' }))
     await waitFor(() => expect(seen.at(-1)).toBe('Blocklist'))
   } finally { delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView }
+})
+
+describe('the tip of the collapsed side rail', () => {
+  const box = (top: number, height: number, right: number) => ({ top, bottom: top + height, height, right, left: 24, width: right - 24, x: 24, y: top, toJSON: () => '' })
+  const tip = (rail: HTMLElement) => rail.querySelector<HTMLElement>('.side-rail-tip[data-on]')
+  const collapsed = () => { localStorage.setItem('kow.rail', 'closed'); return renderAt('/library') }
+
+  test('it names the item under the pointer, beside the list that would clip it, and goes with the pointer', () => {
+    const rail = collapsed()
+    const link = screen.getByRole('link', { name: 'Library' })
+    vi.spyOn(rail.querySelector('.side-rail-list')!, 'getBoundingClientRect').mockReturnValue(box(90, 600, 80))
+    vi.spyOn(link, 'getBoundingClientRect').mockReturnValue(box(200, 44, 67))
+    fireEvent.pointerOver(link)
+    expect(tip(rail)).toHaveTextContent('Library')
+    expect(tip(rail)).toHaveStyle({ left: '75px', top: '222px' })
+    expect(tip(rail)!.closest('.side-rail-list')).toBeNull()
+    expect(css).toMatch(/^\.side-rail-tip \{ position: fixed;/m)
+    fireEvent.pointerOver(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    expect(tip(rail)).toHaveTextContent('Expand sidebar')
+    fireEvent.pointerLeave(rail)
+    expect(tip(rail)).toBeNull()
+  })
+
+  test('it follows the focused item while the list scrolls, and hides while the item is out of the list', () => {
+    const rail = collapsed()
+    const link = screen.getByRole('link', { name: 'Library' })
+    const list = rail.querySelector('.side-rail-list')!
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(box(90, 300, 80))
+    const place = vi.spyOn(link, 'getBoundingClientRect').mockReturnValue(box(300, 44, 67))
+    fireEvent.focusIn(link)
+    expect(tip(rail)).toHaveAttribute('data-by', 'focus') // Shell.css shows it for the keyboard only
+    place.mockReturnValue(box(200, 44, 67))
+    fireEvent.scroll(list)
+    expect(tip(rail)).toHaveStyle({ top: '222px' })
+    place.mockReturnValue(box(20, 44, 67))
+    fireEvent.scroll(list)
+    expect(tip(rail)).toBeNull()
+  })
+
+  test('on a wide window, which zooms the side rail, the tip is beside its item', () => {
+    const rail = collapsed()
+    Object.defineProperty(rail, 'currentCSSZoom', { value: 1.5 })
+    const link = screen.getByRole('link', { name: 'Library' })
+    vi.spyOn(rail.querySelector('.side-rail-list')!, 'getBoundingClientRect').mockReturnValue(box(90, 600, 120))
+    vi.spyOn(link, 'getBoundingClientRect').mockReturnValue(box(300, 66, 99))
+    fireEvent.pointerOver(link)
+    expect(tip(rail)).toHaveStyle({ left: '74px', top: '222px' })
+  })
+
+  test('the open side rail has no tip: it shows the names', () => {
+    const rail = renderAt('/library')
+    fireEvent.pointerOver(screen.getByRole('link', { name: 'Library' }))
+    expect(rail.querySelector('.side-rail-tip')).toBeNull()
+  })
 })

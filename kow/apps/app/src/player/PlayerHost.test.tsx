@@ -9,23 +9,25 @@ import { useLoadingId, useRawPlay } from './context'
 import { StageSlot } from './stage'
 import { useState } from 'react'
 import { loadEpisode, loadFiles, loadSeriesEpisodes } from '../queries/titleCalls'
-import { ApiError, serverInfoKeys } from '@kow/shared'
+import { ApiError, Drawer, NetworkError, serverInfoKeys } from '@kow/shared'
 import { SyncContext, type RoomSync } from './transport'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
+import { Clock } from '../watch-party/clock'
+import { Driver } from '../watch-party/driver'
 import type { PlaybackSegment } from './segments'
 import { DOUBLE_TAP_MS, TALLY_MS, TAP_ACT_MS } from './host/constants'
 
 const NO_SEGMENTS: PlaybackSegment[] = []
 
-const farewellState = vi.hoisted(() => ({ text: null as string | null, auto: false, claim: vi.fn(), release: vi.fn() }))
+const farewellState = vi.hoisted(() => ({ text: null as string | null, auto: false, room: null as string | null, claim: vi.fn(), release: vi.fn() }))
 vi.mock('../watch-party/session', async (importOriginal) => {
   const real = await importOriginal<typeof import('../watch-party/session')>()
   return {
     ...real,
     useWatchPartySession: () => ({
       ...real.useWatchPartySession(),
-      entered: farewellState.auto ? { id: 'r1', auto: true } : null,
+      entered: farewellState.auto ? { id: 'r1', auto: true } : farewellState.room ? { id: farewellState.room } : null,
       claim: farewellState.claim,
       release: farewellState.release,
       farewell: farewellState.text,
@@ -308,6 +310,90 @@ describe('PlayerHost', () => {
     expect(report).toContain('stream path: /stream/a.m3u8')
   })
 
+  describe('a stream that cannot start', () => {
+    const refuse = (err: Error) => vi.mocked(requestPlayback).mockImplementation(async () => { throw err })
+    const notFound = () => new ApiError(404, 'not_found', 'item not found')
+
+    it('a title that is not there or not allowed: no name, no Retry, no report', async () => {
+      refuse(notFound())
+      await open('/watch/m1')
+      expect(screen.getByRole('alert')).toHaveTextContent('This title is not available to you, or it was removed.')
+      expect(screen.queryByText('Playing')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Report problem' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    })
+
+    it('a server that cannot be reached: Retry and the report are there', async () => {
+      refuse(new NetworkError('x'))
+      await open('/watch/m1')
+      expect(screen.getByRole('alert')).toHaveTextContent("The server can't be reached.")
+      expect(screen.getByRole('button', { name: 'Report problem' })).toBeInTheDocument()
+      answerWith({})
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      await advance(0)
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it.each([['the title is not there', notFound()], ['the server is down', new NetworkError('x')]])('leaving it ends it, also by the browser (%s)', async (_, err) => {
+      refuse(err)
+      await open('/watch/m1', null, null, ['/title/m9'])
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a small window' }))
+      await advance(0)
+      expect(screen.getByTestId('where').textContent).toBe('/title/m9')
+      expect(document.querySelector('.pl')).toBeNull()
+    })
+
+    it('a stream that broke after its start stays in the corner, with Retry', async () => {
+      await opened('/watch/m1?title=Movie', null, ['/title/m9'])
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+      Object.defineProperty(video(), 'error', { configurable: true, value: { code: 2, message: '' } })
+      await fire(video(), 'error')
+      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a small window' }))
+      await advance(0)
+      expect(root()).toHaveAttribute('data-mode', 'mini')
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    })
+
+    it("a member of a room asks with the room's pass, for the room's title only", async () => {
+      const room = makeWatchParty({ room: makeRoom({ item_id: 'm1', host: 'u1' }), memberId: 'u2:d2', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })] })
+      farewellState.room = 'r1'
+      try {
+        await open('/watch/m1?title=Movie', null, room)
+        expect(vi.mocked(requestPlayback).mock.lastCall).toEqual(['m1', expect.objectContaining({ room: 'r1' })])
+        cleanup()
+        await open('/watch/m2?title=Other', null, room)
+        expect(vi.mocked(requestPlayback).mock.lastCall).toEqual(['m2', expect.not.objectContaining({ room: 'r1' })])
+      } finally { farewellState.room = null }
+    })
+  })
+
+  it('the keys work after the control that had the focus goes away (Retry), and only for the full player', async () => {
+    vi.mocked(requestPlayback).mockImplementationOnce(async () => { throw new ApiError(500, 'internal', 'x') })
+    await open('/watch/m1?title=Movie', null, null, ['/title/m9'])
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    retry.focus()
+    fireEvent.click(retry)
+    await advance(0)
+    expect(document.body).toHaveFocus() // the button is gone
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    expect(video().paused).toBe(false)
+    const press = (k: string) => fireEvent.keyDown(document.activeElement!, { key: k })
+    press(' ')
+    expect(video().paused).toBe(true)
+    expect(root()).toHaveFocus()
+    press(' ')
+    expect(video().paused).toBe(false) // once for each press
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+    press('i')
+    await advance(0)
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(video().paused).toBe(false) // the page's own key
+  })
+
   it('shows the room farewell in the player', async () => {
     try {
       await opened()
@@ -340,7 +426,7 @@ describe('PlayerHost', () => {
 
   it('Esc asks before it closes the player: focus starts on Close, the arrows reach Cancel, Esc cancels', async () => {
     await opened('/watch/m1?title=Movie', null, ['/title/m1'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     key('Escape')
     const dialog = () => screen.queryByRole('alertdialog', { name: 'Close the player?' })
     expect(dialog()).toBeInTheDocument()
@@ -1089,9 +1175,11 @@ describe('the playback preference', () => {
   describe('a PGS track', () => {
     const pgsTrack = { type: 'subtitle', number: 3, language: 'en', codec: 'hdmv_pgs_subtitle', default: false, forced: false }
     const withFile = (container: string) => vi.mocked(loadFiles).mockResolvedValue({ kind: 'movie', files: [{ id: 'f1', playable: true, container, tracks: [pgsTrack] }] } as never)
-    const sup = '/video/tok/m/sub-t3.sup'
+    const segments = { playlist_url: '/video/tok/m/index-t3.m3u8', segment_url: '/video/tok/m/seg-{index}-t3.sup', lookback_ms: 30000 }
+    const playable = () => Object.defineProperty(video(), 'readyState', { value: 4, configurable: true })
     const stubFetch = () => vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => url.endsWith('.sup')
-      ? new Response(new Uint8Array([0x50, 0x47]), { status: 200 })
+      ? new Response(new Uint8Array(), { status: 200 })
+      : url.endsWith('index-t3.m3u8') ? new Response('#EXTM3U\n#EXTINF:10,\nseg-0-t3.sup\n', { status: 200 })
       : init?.method === 'PUT'
         ? new Response(JSON.stringify({ value: JSON.parse(String(init.body)), updated_at: '2026-01-01T00:00:00Z' }), { status: 200 })
         : new Response(JSON.stringify({ error: { code: 'not_found', message: 'not found' } }), { status: 404 })))
@@ -1109,26 +1197,43 @@ describe('the playback preference', () => {
     it('from Matroska is asked as a track and drawn over the video, not burned in', async () => {
       withFile('matroska')
       await opened()
-      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', url: sup } })
+      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', segments } })
       expect(screen.queryByText(/burned in/)).toBeNull()
+      playable()
       await pickEnglish()
       await advanceUntil(() => pgs.made.length > 0 && !!pgs.made[0]!.buffer, 1000)
       expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ track: 3, fileId: 'f1' })
       const canvas = pgs.made[0]!.canvas
       expect(canvas).toHaveClass('pl-pgs')
       expect(canvas.previousElementSibling).toBe(video()) // under the controls
-      expect(pgs.made[0]!.buffer!.byteLength).toBe(2)
     })
 
     it('that libpgs cannot read is burned in instead, with a note', async () => {
       withFile('matroska')
       pgs.fail = true
       await opened()
-      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', url: sup } })
+      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', segments } })
+      playable()
       await pickEnglish()
       await advanceUntil(() => vi.mocked(requestPlayback).mock.calls.length >= 3, 1000)
       expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ burn: 3, fileId: 'f1' })
-      expect(document.querySelector(".pl-toast")?.textContent).toBe("Couldn't draw the subtitles. They are burned into the video instead")
+      expect(document.querySelector(".pl-toast")?.textContent).toBe("Couldn't show the subtitles. They are burned into the video instead")
+    })
+
+    it('that libpgs cannot read in a 4K video is converted only when the person asks for it', async () => {
+      vi.mocked(loadFiles).mockResolvedValue({ kind: 'movie', files: [{ id: 'f1', playable: true, container: 'matroska', tracks: [{ type: 'video', number: 1, codec: 'h264', width: 3840, height: 2160, default: true, forced: false }, pgsTrack] }] } as never)
+      pgs.fail = true
+      await opened()
+      answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', segments } })
+      playable()
+      await pickEnglish()
+      await advanceUntil(() => !!screen.queryByRole('button', { name: 'Convert the video' }), 1000)
+      expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ track: 3, fileId: 'f1' })
+      answerWith({ tracks: { audio: 1 }, subtitle: null })
+      fireEvent.click(screen.getByRole('button', { name: 'Convert the video' }))
+      await advance(0)
+      expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ burn: 3, fileId: 'f1' })
+      expect(screen.queryByRole('button', { name: 'Convert the video' })).toBeNull()
     })
 
     it('from MP4 has no raw document, so it is burned in', async () => {
@@ -1222,7 +1327,7 @@ describe('a file that moss is still preparing', () => {
     await run(5000)
     expect(requestPlayback).toHaveBeenCalledTimes(2)
     expect(vi.mocked(requestPlayback).mock.calls[1]).toEqual(vi.mocked(requestPlayback).mock.calls[0])
-    expect(attachPlayback).toHaveBeenCalledWith(video(), '/stream/a.m3u8', expect.any(Function))
+    expect(attachPlayback).toHaveBeenCalledWith(video(), '/stream/a.m3u8', 0, expect.any(Function))
     expect(screen.queryByText('Preparing this file for its first play…')).toBeNull()
   })
 
@@ -1268,6 +1373,172 @@ describe('a file whose source is not available', () => {
   })
 })
 
+describe('where an address starts', () => {
+  const startOf = async (path: string) => {
+    answerWith({ resume_position_ms: 240_000 })
+    await open(path)
+    fake(video()).duration = 600
+    await fire(video(), 'loadedmetadata')
+    return video().currentTime
+  }
+  afterEach(() => window.history.replaceState(null, '', '/'))
+
+  it('with no position in it (a link), at the saved place', async () => {
+    expect(await startOf('/watch/m1')).toBe(240)
+  })
+
+  it.each([['with no place', undefined, '', 240], ['from the beginning', 0, '0', 0], ['at a place', 95_000, '95000', 95]])('a Play %s starts there, and its address says so', async (_what, startMs, t, at) => {
+    answerWith({ resume_position_ms: 240_000 })
+    function Card() {
+      const play = useRawPlay()
+      const { search } = useLocation()
+      return <><button type="button" onClick={() => play({ id: 'm1', title: 'Movie', startMs })}>Play</button><output data-testid="t">{new URLSearchParams(search).get('t')}</output></>
+    }
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><PlayerProvider><Card /></PlayerProvider></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    await advance(0)
+    expect(screen.getByTestId('t')).toHaveTextContent(new RegExp(`^${t}$`))
+    fake(video()).duration = 600
+    await fire(video(), 'loadedmetadata')
+    expect(video().currentTime).toBe(at)
+  })
+
+  it('from the beginning when it asks for that', async () => {
+    expect(await startOf('/watch/m1?t=0&title=Movie')).toBe(0)
+  })
+
+  it('keeps the place of the stream, for a reload', async () => {
+    window.history.replaceState({ idx: 3 }, '', '#/watch/m1?t=0&title=Movie')
+    await open('/watch/m1?t=0&title=Movie')
+    setTime(video(), 75)
+    await fire(video(), 'pause')
+    expect(window.location.hash).toBe('#/watch/m1?t=75000&title=Movie')
+    expect(window.history.state).toEqual({ idx: 3 })
+    setTime(video(), 600) // the end: a reload starts again
+    await fire(video(), 'pause')
+    expect(window.location.hash).toBe('#/watch/m1?t=0&title=Movie')
+  })
+
+  it('leaves the address of another page alone (the corner player)', async () => {
+    window.history.replaceState(null, '', '#/library/l1?t=1')
+    await open()
+    setTime(video(), 75)
+    await fire(video(), 'pause')
+    expect(window.location.hash).toBe('#/library/l1?t=1')
+  })
+})
+
+describe('a title that some members cannot open', () => {
+  const asks = (phase: 'idle' | 'paused' = 'idle') => {
+    const party = makeWatchParty({
+      members: [makeMember()], memberId: 'u1:d1',
+      room: makeRoom(phase === 'idle' ? { item_id: null, file_id: null, phase } : { item_id: 'm1', phase }),
+      sharePrompt: { t: 'share_prompt', kind: 'item', users: [{ user_id: 'u2', name: 'Sam' }], item_id: 'm2', shareable: false },
+    })
+    party.send = vi.fn()
+    party.dismissSharePrompt = vi.fn()
+    return party
+  }
+
+  it('asks its host on the page where the title was picked, with no player open', async () => {
+    const party = asks()
+    await open('/title/m2', null, party)
+    expect(screen.getByRole('alertdialog', { name: 'Share this title' })).toHaveTextContent("Sam can't access this title.")
+    expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull() // moss says it cannot be shared
+    fireEvent.click(screen.getByRole('button', { name: 'Continue without them' }))
+    expect(party.send).toHaveBeenLastCalledWith({ t: 'next_decision', choice: 'without' })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(party.send).toHaveBeenLastCalledWith({ t: 'next_decision', choice: 'stop' })
+    expect(party.dismissSharePrompt).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks once in the full player, which has its own prompt', async () => {
+    await open(undefined, null, asks('paused'))
+    expect(screen.getAllByRole('button', { name: 'Continue without them' })).toHaveLength(1)
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  it('does not ask a member who is not the host', async () => {
+    const party = asks()
+    party.room = { ...party.room!, host: 'u9' }
+    await open('/title/m2', null, party)
+    expect(screen.queryByText(/can't access/)).toBeNull()
+  })
+})
+
+describe('leaving a room', () => {
+  /** The room `m1` plays in, with the real driver, and the way out. */
+  async function inRoomWith(phase: 'paused' | 'playing', solo = false) {
+    vi.spyOn(proto, 'buffered', 'get').mockReturnValue({ length: 1, start: () => 0, end: () => 600 }) // a start waits for the buffer
+    const room = makeRoom({ item_id: 'm1', phase, position_ms: 100_000, anchor: Date.now() })
+    const party = makeWatchParty({ room, inPlace: true })
+    const clock = new Clock(() => Date.now())
+    for (let i = 0; i < 5; i++) clock.sample(1000, 1000, 1000, 1000)
+    const driver = new Driver({ send: () => true, refreshClock: () => {} }, clock)
+    driver.warmUp = false
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = (inIt: boolean) => (
+      <QueryClientProvider client={client}>
+        <WatchPartyContext.Provider value={inIt ? party : null}>
+          <SyncContext.Provider value={inIt ? driver : null}>
+            <MemoryRouter initialEntries={['/watch/m1?title=Movie']}><PlayerProvider><Where /></PlayerProvider></MemoryRouter>
+          </SyncContext.Provider>
+        </WatchPartyContext.Provider>
+      </QueryClientProvider>
+    )
+    const view = render(tree(!solo))
+    await advance(0)
+    fake(video()).readyState = 4
+    setTime(video(), 0)
+    await fire(video(), 'loadedmetadata')
+    await fire(video(), 'loadeddata')
+    act(() => {
+      driver.handle({ t: 'members', members: [makeMember()] })
+      driver.handle({ t: 'welcome', member_id: 'u1:d1', user_id: 'u1', server_now: Date.now(), room })
+    })
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    await advance(1000)
+    if (solo) {
+      await act(() => video().play())
+      fireEvent.click(screen.getByRole('button', { name: 'Playback speed' }))
+      expect(screen.getByRole('button', { name: 'Playback speed' })).not.toHaveTextContent(/^1×$/)
+      view.rerender(tree(true))
+      await advance(1000)
+    }
+    return async () => {
+      view.rerender(tree(false))
+      driver.dispose()
+      await advance(FADE_MS + 1000)
+    }
+  }
+
+  it('that is paused leaves the picture paused, where it was', async () => {
+    const leave = await inRoomWith('paused')
+    expect(video().paused).toBe(true)
+    playMock.mockClear()
+    await leave()
+    expect(playMock).not.toHaveBeenCalled()
+    expect(video().paused).toBe(true)
+    expect(video().currentTime).toBe(100)
+  })
+
+  it('that plays leaves the picture playing', async () => {
+    const leave = await inRoomWith('playing')
+    expect(video().paused).toBe(false)
+    const at = video().currentTime
+    await leave()
+    expect(video().paused).toBe(false)
+    expect(video().currentTime).toBe(at)
+  })
+
+  it('leaves the picture at normal speed, and the speed button says so', async () => {
+    const leave = await inRoomWith('playing', true)
+    await leave()
+    expect(video().playbackRate).toBe(1)
+    expect(screen.getByRole('button', { name: 'Playback speed' })).toHaveTextContent(/^1×$/)
+  })
+})
+
 describe('a room that only the host controls', () => {
   const inRoom = (me: string, o: Partial<WatchParty['room'] & object> = {}) => makeWatchParty({
     room: makeRoom({ settings: { ...makeRoom().settings, control: 'host' }, host: 'u1', ...o }),
@@ -1282,9 +1553,24 @@ describe('a room that only the host controls', () => {
     const seekBar = screen.getByRole('slider', { name: 'Seek' })
     expect(seekBar).toHaveAttribute('aria-disabled', 'true')
     expect(seekBar).toHaveAttribute('title', expect.stringMatching(/host/))
-    // The keys are blocked in the Watch Party transport (driver.test.ts).
     // Volume stays the member's own.
     expect(screen.getByRole('button', { name: /mute/i })).toBeEnabled()
+  })
+
+  it.each([['Space', ' '], ['K', 'k'], ['J', 'j'], ['L', 'l'], ['Arrow left', 'ArrowLeft'], ['Arrow right', 'ArrowRight']])('%s tells a member why nothing happens', async (_name, key) => {
+    await opened('/watch/m1?title=Movie', inRoom('u2:d2'))
+    setTime(video(), 100)
+    expect(screen.queryByText('Only the host can do this')).toBeNull()
+    fireEvent.keyDown(root(), { key })
+    expect(screen.getByText('Only the host can do this')).toBeTruthy()
+    expect(video().currentTime).toBe(100)
+  })
+
+  it('the keys of the host say nothing', async () => {
+    await opened('/watch/m1?title=Movie', inRoom('u1:d1'))
+    fireEvent.keyDown(root(), { key: 'k' })
+    fireEvent.keyDown(root(), { key: 'l' })
+    expect(screen.queryByText('Only the host can do this')).toBeNull()
   })
 
   it('a member cannot seek by double-tapping', async () => {
@@ -1320,6 +1606,7 @@ describe('previous and next episode controls', () => {
   })
 
   it('shows disabled bounds at first/last episode, steps via click or Shift+N/P, and opens a hover card at once', async () => {
+    answerWith({ resume_position_ms: 240_000 })
     await opened('/watch/e2?title=Middle')
     const prevBtn = screen.getByRole('button', { name: 'Previous episode: S1 E1 · Pilot' })
     const nextBtn = screen.getByRole('button', { name: 'Next episode: S1 E3 · Finale' })
@@ -1343,6 +1630,10 @@ describe('previous and next episode controls', () => {
     fireEvent.click(nextBtn)
     await advance(0)
     expect(screen.getByTestId('where')).toHaveTextContent('/watch/e3')
+    // A step starts at the beginning, also in an episode that was partly watched.
+    fake(video()).duration = 600
+    await fire(video(), 'loadedmetadata')
+    expect(video().currentTime).toBe(0)
     await fire(video(), 'loadeddata')
     await advance(0)
     expect(screen.getByRole('button', { name: 'Next episode' })).toBeDisabled()
@@ -1393,7 +1684,7 @@ describe('previous and next episode controls', () => {
       expect(send).toHaveBeenCalledWith({ t: 'here', auto: true }) // nobody asked: another device that watches keeps the place
       expect(send).not.toHaveBeenCalledWith({ t: 'away' })
       // Closing as host must clear the room item instead of leaving a ghost title.
-      vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
       fireEvent.click(screen.getByRole('button', { name: 'Back' }))
       await advance(10)
       expect(send).toHaveBeenCalledWith({ t: 'clear_item' })
@@ -1414,7 +1705,7 @@ describe('previous and next episode controls', () => {
       })
       await opened('/watch/e2?title=Middle', hostRoom, ['/watch-party'])
       const el = video()
-      vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+      vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
       if (how === 'Back') fireEvent.click(screen.getByRole('button', { name: 'Back' }))
       else fireEvent.keyDown(root(), { key: 'Escape' })
       await advance(10)
@@ -1431,21 +1722,31 @@ describe('previous and next episode controls', () => {
   it("closing the room's title goes to the Watch Party page, not to the page it was opened from; another title goes back", async () => {
     const room = () => makeWatchParty({ room: makeRoom({ item_id: 'm1', host: 'u1' }), memberId: 'u2:d2', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })] })
     await opened('/watch/m1?title=Movie', room(), ['/title/m9'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await advance(0)
     expect(screen.getByTestId('where').textContent).toBe('/watch-party')
     cleanup()
     await opened('/watch/m2?title=Other', room(), ['/title/m9'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await advance(0)
     expect(screen.getByTestId('where').textContent).toBe('/title/m9')
   })
 
+  it.each([['Minimise to a small window', 'mini'], ['Back', null]])('%s on a player opened by a link stays in the app: the page before it belongs to another site', async (name, mode) => {
+    await opened('/watch/m1?title=Movie', null, ['/title/another-site'])
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(5)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 0 }) // the router's first entry
+    fireEvent.click(screen.getByRole('button', { name }))
+    await advance(0)
+    expect(screen.getByTestId('where').textContent).toBe('/')
+    expect(document.querySelector('.pl')?.getAttribute('data-mode') ?? null).toBe(mode)
+  })
+
   it('exits stacked /watch/* history entries in a single stop', async () => {
     await opened('/watch/m1?title=Movie', null, ['/', '/watch/m1?title=Movie', '/watch/m1?title=Movie'])
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(4)
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 3 })
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await advance(0)
     expect(screen.getByTestId('where')).toHaveTextContent('/')
@@ -1465,6 +1766,91 @@ describe('previous and next episode controls', () => {
     const onSlider = new Event('touchmove', { bubbles: true, cancelable: true })
     slider.dispatchEvent(onSlider)
     expect(onSlider.defaultPrevented).toBe(false)
+  })
+})
+
+describe('the corner card over a dialog', () => {
+  // jsdom does not know `:modal`. The shim's showModal is the only way a dialog opens here.
+  beforeEach(() => {
+    const matches = HTMLElement.prototype.matches
+    vi.spyOn(HTMLDialogElement.prototype, 'matches').mockImplementation(function (this: HTMLDialogElement, selector: string) { return selector === ':modal' ? this.open : matches.call(this, selector) })
+  })
+  afterEach(() => { vi.mocked(HTMLDialogElement.prototype.matches).mockRestore() })
+  /** The browser's Back, and a sheet that is a native modal dialog, as every sheet and dialog of the app is. */
+  function Under() {
+    const navigate = useNavigate()
+    const [sheets, setSheets] = useState(0)
+    return (
+      <>
+        <button type="button" onClick={() => void navigate(-1)}>Browser back</button>
+        <button type="button" onClick={() => setSheets((n) => n + 1)}>Open sheet</button>
+        <button type="button" onClick={() => setSheets((n) => n - 1)}>Close sheet</button>
+        {sheets > 0 && <Drawer title="Title" onClose={() => setSheets(0)}>
+          <button type="button">Sheet button</button>
+          {sheets > 1 && <Drawer title="Info" onClose={() => setSheets(1)}>Info</Drawer>}
+        </Drawer>}
+      </>
+    )
+  }
+  const press = async (name: string) => { fireEvent.click(screen.getByRole('button', { name, hidden: true })); await advance(0) }
+  const sheet = (name: string) => screen.getByRole('dialog', { name })
+  const controls = () => screen.getByRole('group', { name: 'Mini player' })
+  async function playing() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/title/m1', '/watch/m1?title=Movie']} initialIndex={1}><PlayerProvider><Where /><Under /></PlayerProvider></MemoryRouter></QueryClientProvider>)
+    await advance(0)
+    fake(video()).readyState = 4
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+  }
+
+  it.each([['the browser Back', 'Browser back'], ['Minimise', 'Minimise to a small window']])('after %s onto a sheet, the controls are inside the sheet and work, and the video stays where it is', async (_, leave) => {
+    await playing()
+    vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
+    const el = video(), parent = el.parentElement
+    await press('Open sheet') // the page under the player draws its sheet again as the player leaves it
+    await press(leave)
+    expect(screen.getByTestId('where').textContent).toBe('/title/m1')
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    // Outside the open modal dialog everything is inert: a button there cannot be pressed.
+    expect(sheet('Title')).toContainElement(controls())
+    expect(within(root()).queryByRole('button', { name: 'Close' })).toBeNull() // one set of controls
+    fireEvent.click(within(controls()).getByRole('button', { name: 'Pause' }))
+    expect(fake(el).paused).toBe(true)
+    fireEvent.click(within(controls()).getByRole('button', { name: 'Play' }))
+    expect(fake(el).paused).toBe(false)
+    expect(video()).toBe(el)
+    expect(el.parentElement).toBe(parent)
+  })
+
+  it('follows a second dialog, goes back when that one closes, and is on the page again when the sheet closes', async () => {
+    await playing()
+    await press('Browser back')
+    expect(screen.queryByRole('group', { name: 'Mini player' })).toBeNull()
+    await press('Open sheet')
+    expect(sheet('Title')).toContainElement(controls())
+    await press('Open sheet')
+    expect(sheet('Info')).toContainElement(controls())
+    await press('Close sheet')
+    expect(sheet('Title')).toContainElement(controls())
+    await press('Close sheet')
+    expect(screen.queryByRole('group', { name: 'Mini player' })).toBeNull()
+    expect(within(root()).getByRole('button', { name: 'Pause' })).toBeInTheDocument()
+    expect(fake(video()).paused).toBe(false)
+  })
+
+  it('Close on the card ends the stream and leaves the sheet; a click on the picture opens the player', async () => {
+    await playing()
+    await press('Browser back')
+    await press('Open sheet')
+    fireEvent.click(controls())
+    await advance(0)
+    expect(root()).toHaveAttribute('data-mode', 'full')
+    await press('Browser back')
+    fireEvent.click(within(controls()).getByRole('button', { name: 'Close' }))
+    await advance(0)
+    expect(document.querySelector('video')).toBeNull()
+    expect(sheet('Title')).toBeInTheDocument()
   })
 })
 
@@ -1680,7 +2066,7 @@ describe('the stage', () => {
   })
 
   it('Open player while the room plays: the room never stops the picture, and the opening still ends in Pause', async () => {
-    const sync: RoomSync = { attach: vi.fn(), userPlay: vi.fn(() => Promise.resolve()), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 0) }
+    const sync: RoomSync = { attach: vi.fn(), release: vi.fn(() => undefined), startsAt: () => undefined, userPlay: vi.fn(() => Promise.resolve()), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 0) }
     await playing(inRoom('u1:d1'), sync)
     fireEvent.click(within(root()).getByRole('button', { name: 'Open player' }))
     await advance(OPENING_MS)
@@ -1739,5 +2125,171 @@ describe('the stage', () => {
       expect(root()).toHaveAttribute('data-mode', 'stage')
       expect(video()).toBe(el)
     })
+  })
+})
+
+describe('what the next episode of the series keeps', () => {
+  const sub = (number: number, language: string, more: object = {}) => ({ type: 'subtitle', number, codec: 'subrip', language, default: false, forced: false, ...more })
+  const EN_DE = [sub(1, 'en', { title: 'English' }), sub(2, 'de')]
+  /** The subtitle tracks of the one file of each episode. */
+  let tracks: Record<string, object[]>
+  let seriesOf: (id: string) => string
+  const fileOf = (id: string) => ({ id: `f-${id}`, playable: true, tracks: [{ type: 'video', number: 1, codec: 'h264', width: 1920, height: 1080 }, { type: 'audio', number: 1, codec: 'aac', language: 'ja' }, ...(tracks[id] ?? [])] })
+  const ids = ['e1', 'e2', 'e3', 'e4']
+  beforeEach(() => {
+    tracks = { e1: EN_DE, e2: [sub(1, 'de'), sub(2, 'en')], e3: [sub(1, 'en')], e4: [sub(1, 'fr'), sub(2, 'en'), sub(3, 'de')] }
+    seriesOf = () => 's1'
+    vi.mocked(loadFiles).mockImplementation(async (id) => ({ kind: 'episode', files: [fileOf(id)], seriesId: seriesOf(id) }) as never)
+    vi.mocked(loadSeriesEpisodes).mockResolvedValue({
+      seasons: [{ number: 1, title: 'Season 1', episode_count: 4, available_count: 4 }],
+      items: ids.map((id, i) => ({ id, series_id: 's1', season_id: 'z1', season_number: 1, number: i + 1, title: id, availability: 'available', playable: true, files: [] })),
+    } as never)
+    vi.mocked(requestPlayback).mockImplementation(async (id, choice) => ({
+      url: `/stream/${id}.m3u8`, mode: 'remux', file_id: `f-${id}`, segments: NO_SEGMENTS, tracks: { audio: 1, subtitle: choice?.subtitle && 'track' in choice.subtitle ? choice.subtitle.track : 0 }, subtitle: null,
+      next_episode: { ...NEXT, id: ids[ids.indexOf(id) + 1] ?? 'e9' }, next_missing: null,
+    }) as never)
+  })
+  afterEach(() => {
+    vi.mocked(loadFiles).mockReset().mockImplementation(async () => ({ kind: 'movie', files: [] }))
+    vi.mocked(loadSeriesEpisodes).mockReset().mockResolvedValue({ seasons: [], items: [] } as never)
+    vi.mocked(loadSubtitle).mockReset().mockResolvedValue(null)
+    window.history.replaceState(null, '', '/')
+  })
+  const pick = (name: RegExp | string) => {
+    key('a')
+    fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name }))
+    key('Escape')
+  }
+  const speedButton = () => screen.getByRole('button', { name: 'Playback speed' })
+  const next = async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Next episode/ }))
+    await advance(0)
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+  }
+  /** The subtitle of the first request for an episode. */
+  const asked = (id: string) => vi.mocked(requestPlayback).mock.calls.find(([x]) => x === id)?.[1]?.subtitle
+
+  it('the subtitles go along by language, also past an episode that has none in it', async () => {
+    await opened('/watch/e1?title=One')
+    pick(/German/)
+    await next()
+    expect(asked('e2')).toEqual({ track: 1, fileId: 'f-e2' })
+    await next()
+    expect(asked('e3')).toBeUndefined() // no German: the usual choice
+    expect(root()).not.toHaveTextContent(/subtitles|track/i)
+    await next()
+    expect(asked('e4')).toEqual({ track: 3, fileId: 'f-e4' })
+  })
+
+  it('off stays off', async () => {
+    await opened('/watch/e1?title=One')
+    pick('Off')
+    await next()
+    expect(asked('e2')).toEqual({ off: true })
+    await next()
+    expect(asked('e3')).toEqual({ off: true })
+  })
+
+  it('without a choice, the settings decide in the next episode too, at normal speed', async () => {
+    await opened('/watch/e1?title=One')
+    await next()
+    expect(vi.mocked(requestPlayback).mock.calls.at(-1)).toEqual(['e2', { quality: 'original', subtitle: undefined, audio: undefined, fileId: undefined }])
+    expect(video().playbackRate).toBe(1)
+  })
+
+  it('a choice that is saved for this episode goes along', async () => {
+    vi.mocked(loadSubtitle).mockImplementation(async (id) => (id === 'e1' ? { pick: { track: 2 }, fileId: 'f-e1' } : null))
+    await opened('/watch/e1?title=One')
+    expect(asked('e1')).toEqual({ track: 2, fileId: 'f-e1' })
+    await next()
+    expect(asked('e2')).toEqual({ track: 1, fileId: 'f-e2' })
+  })
+
+  it('the speed goes along, and the button and the picture agree', async () => {
+    await opened('/watch/e1?title=One')
+    fireEvent.click(speedButton())
+    await next()
+    expect(speedButton()).toHaveTextContent(/^1.25×$/)
+    expect([video().playbackRate, video().defaultPlaybackRate]).toEqual([1.25, 1.25])
+  })
+
+  it('a speed set outside the page shows on the button', async () => {
+    await opened('/watch/e1?title=One')
+    await act(async () => { video().playbackRate = 1.5; video().dispatchEvent(new Event('ratechange')) })
+    expect(speedButton()).toHaveTextContent(/^1.5×$/)
+  })
+
+  it('Up Next keeps them too', async () => {
+    await opened('/watch/e1?title=One')
+    pick(/German/)
+    fireEvent.click(speedButton())
+    await fire(video(), 'ended')
+    fireEvent.click(screen.getByRole('button', { name: 'Play now' }))
+    await advance(0)
+    expect(asked('e2')).toEqual({ track: 1, fileId: 'f-e2' })
+    expect(video().playbackRate).toBe(1.25)
+  })
+
+  it('when moss picks between several files, the track is picked after its answer', async () => {
+    vi.mocked(loadFiles).mockImplementation(async (id) => ({ kind: 'episode', files: [...(id === 'e2' ? [{ id: 'other', playable: true, tracks: [sub(5, 'de')] }] : []), fileOf(id)], seriesId: 's1' }) as never)
+    await opened('/watch/e1?title=One')
+    pick(/German/)
+    await next()
+    expect(asked('e2')).toBeUndefined()
+    expect(vi.mocked(requestPlayback).mock.calls.at(-1)![1]).toMatchObject({ subtitle: { track: 1, fileId: 'f-e2' } })
+  })
+
+  it('a reload of the player page keeps them', async () => {
+    window.history.replaceState(null, '', '/#/watch/e1?title=One')
+    await opened('/watch/e1?title=One')
+    pick(/German/)
+    fireEvent.click(speedButton())
+    const address = window.location.hash.slice(1)
+    cleanup()
+    vi.mocked(requestPlayback).mockClear()
+    await opened(address)
+    expect(asked('e1')).toEqual({ track: 2, fileId: 'f-e1' })
+    expect(video().playbackRate).toBe(1.25)
+  })
+
+  it('another Play starts with its own subtitles at normal speed', async () => {
+    function Other() { const play = useRawPlay(); return <button type="button" onClick={() => play({ id: 'e2', title: 'Two' })}>Other</button> }
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/watch/e1?title=One']}><PlayerProvider><Other /></PlayerProvider></MemoryRouter></QueryClientProvider>)
+    await advance(0)
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    pick(/German/)
+    fireEvent.click(speedButton())
+    fireEvent.click(screen.getByText('Other'))
+    await advance(0)
+    expect(asked('e2')).toBeUndefined()
+    expect(video().playbackRate).toBe(1)
+  })
+
+  it.each([['the same series', 's1', { track: 1, fileId: 'f-e2' }], ['another series', 's2', undefined]])('a room that goes on to %s: own subtitles, never the speed', async (_what, series, expected) => {
+    seriesOf = (id) => (id === 'e1' ? 's1' : series)
+    const inRoom = (item: string) => makeWatchParty({ room: makeRoom({ item_id: item, host: 'u1' }), memberId: 'u1:d1', members: [makeMember()], send: vi.fn() })
+    function Bridge() { const play = useRawPlay(); return <button type="button" onClick={() => play({ id: 'e2', title: 'Two', auto: true })}>Room goes on</button> }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = (room: WatchParty | null) => <QueryClientProvider client={client}><WatchPartyContext.Provider value={room}><MemoryRouter initialEntries={['/watch/e1?title=One']}><PlayerProvider><Bridge /></PlayerProvider></MemoryRouter></WatchPartyContext.Provider></QueryClientProvider>
+    const view = render(tree(null))
+    await advance(0)
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    fireEvent.click(speedButton())
+    pick(/German/)
+    view.rerender(tree(inRoom('e1')))
+    await advance(0)
+    expect(video().playbackRate).toBe(1)
+    view.rerender(tree(inRoom('e2')))
+    fireEvent.click(screen.getByText('Room goes on'))
+    await advance(0)
+    expect(asked('e2')).toEqual(expected)
+    expect(video().playbackRate).toBe(1)
+    view.rerender(tree(null))
+    await advance(0)
+    expect(video().playbackRate).toBe(1) // the room leaves the player at normal speed
   })
 })

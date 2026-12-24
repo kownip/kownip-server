@@ -1,5 +1,6 @@
 //! Request bodies assembled from cached assets and the media writers.
 use super::{container::SubtitleReadError, Asset, Engine, Kind, Route};
+use super::{KeptFile, LazyTimeline, LazyWindow, MkvLazy, Pictures};
 use crate::{error::Result, media, mp4};
 use std::borrow::Borrow;
 
@@ -47,7 +48,8 @@ impl Engine {
                 }
             });
         }
-        let seq = if let Some((durations, offset)) = asset_key_frame_grid(asset) {
+        let total = super::timeline_total_millis(self.segment_conf.segment_duration, &tracks);
+        let seq = if let Some((durations, offset)) = asset_key_frame_grid(asset, &tracks, total) {
             crate::segment::SequenceInfo {
                 first_key_frame_offset: offset,
                 key_frame_durations: Some(durations),
@@ -58,10 +60,7 @@ impl Engine {
         };
         let durations = crate::segment::estimate_for_set(
             &self.segment_conf,
-            super::clip_timing(super::timeline_total_millis(
-                self.segment_conf.segment_duration,
-                &tracks,
-            ))?,
+            super::clip_timing(total)?,
             false,
             0,
             seq,
@@ -141,20 +140,13 @@ impl Engine {
         ))
     }
 
-    /// The raw (ASS/SSA or PGS) subtitle track `number` (the route's and
+    /// The raw (ASS/SSA) subtitle track `number` (the route's and
     /// Probe's Track.Number) of `asset` and its position, when the track
     /// exists and has that kind. Its blocks are not checked here.
-    fn find_raw_subtitle(
-        asset: &Asset,
-        number: usize,
-        pgs: bool,
-    ) -> Result<(usize, &media::Track)> {
-        let kind = if pgs { "PGS" } else { "ASS" };
+    fn find_raw_subtitle(asset: &Asset, number: usize) -> Result<(usize, &media::Track)> {
         let id = format!("{:?}", asset.id);
         if asset.format != media::FormatId::MKV {
-            return Err(super::not_found(format!(
-                "no {kind} subtitle track in {id}"
-            )));
+            return Err(super::not_found(format!("no ASS subtitle track in {id}")));
         }
         let (position, track) = asset
             .tracks
@@ -165,18 +157,12 @@ impl Engine {
                     && t.index as usize + 1 == number
             })
             .ok_or_else(|| super::not_found(format!("no subtitle track {number} in {id}")))?;
-        let valid = if pgs {
-            track.media_info.codec_id == media::CodecId::PGS
-        } else {
-            matches!(
-                track.media_info.codec_id,
-                media::CodecId::ASS | media::CodecId::SSA
-            )
-        };
-        if !valid {
+        if !matches!(
+            track.media_info.codec_id,
+            media::CodecId::ASS | media::CodecId::SSA
+        ) {
             return Err(super::not_found(format!(
-                "subtitle track {number} of {id} is not {}",
-                if pgs { "PGS" } else { "ASS or SSA" }
+                "subtitle track {number} of {id} is not ASS or SSA"
             )));
         }
         Ok((position, track))
@@ -189,10 +175,9 @@ impl Engine {
         &self,
         lease: &'a super::AssetLease,
         number: usize,
-        pgs: bool,
     ) -> Result<&'a media::Track> {
         let asset = lease.asset();
-        let (position, track) = Self::find_raw_subtitle(asset, number, pgs)?;
+        let (position, track) = Self::find_raw_subtitle(asset, number)?;
         let track = match self.lazy_subtitles(lease)? {
             Some(subs) => &subs.tracks[position],
             None => track,
@@ -210,11 +195,10 @@ impl Engine {
         &self,
         route: &Route,
         lease: &super::AssetLease,
-        pgs: bool,
     ) -> Result<(Vec<u8>, &'static str)> {
         let number = route.subtitle_index;
         let id = format!("{:?}", lease.asset().id);
-        let track = self.raw_subtitle_track(lease, number, pgs)?;
+        let track = self.raw_subtitle_track(lease, number)?;
         let kept = track
             .subtitle_payloads
             .as_ref()
@@ -239,17 +223,10 @@ impl Engine {
                 data,
             })
             .collect();
-        if pgs {
-            Ok((
-                crate::subtitles::build_pgs_file(&blocks),
-                "application/octet-stream",
-            ))
-        } else {
-            Ok((
-                crate::subtitles::build_ass_file(&track.media_info.extra_data, &blocks),
-                "text/x-ssa",
-            ))
-        }
+        Ok((
+            crate::subtitles::build_ass_file(&track.media_info.extra_data, &blocks),
+            "text/x-ssa",
+        ))
     }
 
     fn subtitle_doc<'a>(
@@ -324,7 +301,7 @@ impl Engine {
             total
         };
         let grid = if hls_segments_aligned(route, &tracks) {
-            asset_key_frame_grid(asset)
+            asset_key_frame_grid(asset, &tracks, total)
         } else {
             None
         };
@@ -337,7 +314,7 @@ impl Engine {
     /// playlist on the key-frame grid.
     pub fn subtitle_needs_timeline(&self, route: &Route, asset: &Asset) -> bool {
         match route.kind {
-            Kind::HlsVtt | Kind::HlsAss => true,
+            Kind::HlsVtt | Kind::HlsAss | Kind::HlsPgs => true,
             Kind::HlsIndex if super::subtitle_index_route(route) => {
                 let tracks = subtitle_grid_tracks(route, asset);
                 !tracks.is_empty()
@@ -426,7 +403,7 @@ impl Engine {
                         &blocks,
                         &track.media_info.packing,
                     )
-                    .map_err(|e| subtitle_read_error(e, track.index as usize + 1, ""))?
+                    .map_err(|e| segment_read_error(e, track))?
                 }
             };
             let blocks = picked
@@ -442,30 +419,11 @@ impl Engine {
         };
         let tl = lazy.timeline(&self.counters, lease.file(), self.ignore_edit_list)?;
         let deadline = std::time::Instant::now() + self.subtitle_wait;
-        // The key of the video segment `index`'s window.
-        let key = |index: u32| -> Result<(u64, Option<u64>)> {
-            let (s, e, _) = self
-                .subtitle_range(route, asset, index)
-                .ok_or_else(not_found)?;
-            Ok((s, (e > s && e < asset.duration_millis).then_some(e)))
-        };
-        let window = |index: u32| -> Result<()> {
-            let (s, end) = key(index)?;
-            lazy.window(
-                &self.counters,
-                lease.file(),
-                tl,
-                &asset.tracks,
-                s,
-                end,
-                Some(deadline),
-            )
-            .map(drop)
-        };
+        let window = |index: u32| self.segment_window_read(route, lease, lazy, tl, index, deadline);
         let to = end.min(lazy.subtitle_end(tl, track));
         let gap = || lazy.harvest_gap(tl, track, start, to);
         if gap().is_some() {
-            let (s, end) = key(index)?;
+            let (s, end) = self.segment_window_key(route, asset, index)?;
             if lazy.window_running(s, end) {
                 window(index)?;
             }
@@ -483,35 +441,205 @@ impl Engine {
             )?;
         }
         if gap().is_some() {
-            window(index)?;
-        }
-        let (mut before, mut after) = (index, index);
-        while let Some(gap) = gap() {
-            // One read reaches past the window on both sides by up to a
-            // cue interval, so a gap left after the first read is small;
-            // one neighbour on each side closes it.
-            let next = if gap == start {
-                (before == index && before > 0).then(|| before - 1)
-            } else {
-                (after == index).then(|| after + 1)
-            };
-            let Some(next) = next else {
-                return Err(crate::error::Error::new(format!(
-                    "subtitle track {}: the windows read do not reach {gap} ms",
-                    track.index + 1
-                )));
-            };
-            window(next)?;
-            if next < index {
-                before = next;
-            } else {
-                after = next;
-            }
+            read_windows_over(track, index, start, |i| {
+                window(i)?;
+                Ok(gap())
+            })?;
         }
         Ok((
             lazy.harvested(tl, track, position, start, end)?,
             (start, end),
         ))
+    }
+
+    /// The key of the window of video segment `index`: what the requests for
+    /// that segment read.
+    fn segment_window_key(
+        &self,
+        route: &Route,
+        asset: &Asset,
+        index: u32,
+    ) -> Result<(u64, Option<u64>)> {
+        let (s, e, _) = self.subtitle_range(route, asset, index).ok_or_else(|| {
+            super::not_found("no matching streams were found, probably invalid segment index")
+        })?;
+        Ok((s, (e > s && e < asset.duration_millis).then_some(e)))
+    }
+
+    /// Read the window of video segment `index`, or share the read of it.
+    fn segment_window_read(
+        &self,
+        route: &Route,
+        lease: &super::AssetLease,
+        lazy: &MkvLazy,
+        tl: &LazyTimeline,
+        index: u32,
+        deadline: std::time::Instant,
+    ) -> Result<LazyWindow> {
+        let (start, end) = self.segment_window_key(route, lease.asset(), index)?;
+        lazy.window(
+            &self.counters,
+            lease.file(),
+            tl,
+            &lease.asset().tracks,
+            start,
+            end,
+            Some(deadline),
+        )
+    }
+
+    /// The display sets of an embedded PGS track whose start is in segment
+    /// K's window (`seg-K-tN.sup`), as [`crate::subtitles::build_pgs_file`]
+    /// writes them: the segments in order, concatenated, are the whole `.sup`
+    /// document. A segment is not self-contained: a set can refer to pictures
+    /// of an earlier one, and the set that clears the screen is in the segment
+    /// where it starts, so a client that seeks fetches the segments of the
+    /// [`SUBTITLE_LOOKBACK_MS`] before the target too and starts at the last
+    /// epoch start or acquisition point.
+    ///
+    /// A segment over `subtitles::MAX_CUE_BYTES` answers 413: that segment
+    /// cannot be shown, and the others can.
+    pub fn pgs_segment_body(
+        &self,
+        route: &Route,
+        lease: &super::AssetLease,
+    ) -> Result<(Vec<u8>, &'static str)> {
+        let asset = lease.asset();
+        let (position, track) = Self::segment_subtitle_track(route, asset)?;
+        let number = track.index as usize + 1;
+        if track.media_info.codec_id != media::CodecId::PGS {
+            return Err(super::not_found(format!(
+                "subtitle track {number} is not PGS"
+            )));
+        }
+        let index = route.tokens.as_ref().map_or(0, |t| t.segment_index);
+        let blocks = match &asset.mkv_lazy {
+            Some(lazy) => self.picture_blocks(route, lease, lazy, position, index)?,
+            None if track.subtitle_truncated => {
+                return Err(crate::error::Error::new(format!(
+                    "subtitle track {number} has more blocks than are read"
+                )))
+            }
+            None => std::sync::Arc::new(self.segment_blocks(route, lease, position, index)?.0),
+        };
+        Ok((
+            crate::subtitles::build_pgs_file(&blocks),
+            "application/octet-stream",
+        ))
+    }
+
+    /// The blocks of the PGS track at `position` of a Cues-loaded asset that
+    /// start in segment `index`, read once for all who ask
+    /// ([`super::PictureSpans`]).
+    fn picture_blocks(
+        &self,
+        route: &Route,
+        lease: &super::AssetLease,
+        lazy: &MkvLazy,
+        position: usize,
+        index: u32,
+    ) -> Result<std::sync::Arc<Vec<crate::subtitles::Block>>> {
+        let asset = lease.asset();
+        let tl = lazy.timeline(&self.counters, lease.file(), self.ignore_edit_list)?;
+        let (start, e, total) = self.subtitle_range(route, asset, index).ok_or_else(|| {
+            super::not_found("no matching streams were found, probably invalid segment index")
+        })?;
+        let end = if e >= total { u64::MAX } else { e };
+        let track = &asset.tracks[position];
+        let deadline = std::time::Instant::now() + self.subtitle_wait;
+        let read = || {
+            self.read_pictures(
+                route,
+                lease,
+                (lazy, tl),
+                position,
+                index,
+                (start, end),
+                deadline,
+            )
+        };
+        match lazy
+            .pictures
+            .shared((position, start, end), deadline, read)?
+        {
+            Pictures::Blocks(blocks) => Ok(blocks),
+            Pictures::OverCap => Err(segment_read_error(SubtitleReadError::OverCap, track)),
+        }
+    }
+
+    /// Read the blocks of [`Engine::picture_blocks`] from the cheapest source
+    /// (`pictures.rs`).
+    #[allow(clippy::too_many_arguments)]
+    fn read_pictures(
+        &self,
+        route: &Route,
+        lease: &super::AssetLease,
+        (lazy, tl): (&MkvLazy, &LazyTimeline),
+        position: usize,
+        index: u32,
+        (start, end): (u64, u64),
+        deadline: std::time::Instant,
+    ) -> Result<Pictures> {
+        let asset = lease.asset();
+        let track = &asset.tracks[position];
+        let to = end.min(lazy.subtitle_end(tl, track));
+        let window = |index: u32| self.segment_window_read(route, lease, lazy, tl, index, deadline);
+        let gap = |held: &[LazyWindow]| MkvLazy::picture_gap(tl, track, held, start, to);
+        let through = |held: &[LazyWindow]| KeptFile {
+            file: lease.file(),
+            kept: held.iter().filter_map(|w| w.bytes.clone()).collect(),
+        };
+        let mut held = lazy.recent_windows();
+        if gap(&held).is_some() {
+            let (s, e) = self.segment_window_key(route, asset, index)?;
+            if lazy.window_running(s, e) {
+                held.push(window(index)?);
+            }
+        }
+        if gap(&held).is_some() && lazy.pictures.cued(position) {
+            let found = lazy.read_cued_pictures(
+                &self.counters,
+                &through(&held),
+                tl,
+                track,
+                position,
+                (start, end),
+            )?;
+            if let Some(found) = found {
+                return Ok(found);
+            }
+        }
+        if gap(&held).is_some() {
+            read_windows_over(track, index, start, |i| {
+                held.push(window(i)?);
+                Ok(gap(&held))
+            })?;
+        }
+        let Some(blocks) = MkvLazy::placed_pictures(tl, track, position, &held, start, end) else {
+            return Ok(Pictures::OverCap);
+        };
+        let read = super::container::read_subtitle_blocks(
+            &self.counters,
+            &through(&held),
+            &blocks,
+            &track.media_info.packing,
+        );
+        let payloads = match read {
+            Ok(payloads) => payloads,
+            Err(SubtitleReadError::OverCap) => return Ok(Pictures::OverCap),
+            Err(e) => return Err(segment_read_error(e, track)),
+        };
+        Ok(Pictures::Blocks(std::sync::Arc::new(
+            blocks
+                .iter()
+                .zip(payloads)
+                .map(|(b, data)| crate::subtitles::Block {
+                    start_ms: i64::from(b.start_ms),
+                    duration_ms: i64::from(b.duration_ms),
+                    data,
+                })
+                .collect(),
+        )))
     }
 
     /// A WebVTT subtitle segment (`seg-K-tN.vtt`). A sidecar asset and a
@@ -590,7 +718,7 @@ impl Engine {
     /// CodecPrivate (script info, styles, the events format line), with no
     /// read of the file.
     pub fn ass_head_body(&self, route: &Route, asset: &Asset) -> Result<(Vec<u8>, &'static str)> {
-        let (_, track) = Self::find_raw_subtitle(asset, route.subtitle_index, false)?;
+        let (_, track) = Self::find_raw_subtitle(asset, route.subtitle_index)?;
         Ok((
             crate::subtitles::ass_header(&track.media_info.extra_data),
             "text/x-ssa",
@@ -664,7 +792,58 @@ fn subtitle_read_error(e: SubtitleReadError, number: usize, of: &str) -> crate::
         SubtitleReadError::Unreadable => crate::error::Error::new(format!(
             "subtitle track {number}{of}: reading its payloads failed"
         )),
+        SubtitleReadError::Source(cause) => cause,
     }
+}
+
+/// [`subtitle_read_error`] for one segment of `track`: PGS pictures over the
+/// cap are 413, for a client to skip this segment and keep the track.
+fn segment_read_error(e: SubtitleReadError, track: &media::Track) -> crate::error::Error {
+    let number = track.index as usize + 1;
+    match e {
+        SubtitleReadError::OverCap if track.media_info.codec_id == media::CodecId::PGS => {
+            super::segment_too_large(format!(
+                "a segment of subtitle track {number} is over the {}-byte cap",
+                crate::subtitles::MAX_CUE_BYTES
+            ))
+        }
+        e => subtitle_read_error(e, number, ""),
+    }
+}
+
+/// Read the window of video segment `index` with `read`, which answers the
+/// first time of the subtitle segment (from `start`) that the windows read so
+/// far do not reach, and close that gap. One read reaches past the window on
+/// both sides by up to a cue interval, so a gap left after the first read is
+/// small; one neighbour on each side closes it.
+fn read_windows_over(
+    track: &media::Track,
+    index: u32,
+    start: u64,
+    mut read: impl FnMut(u32) -> Result<Option<u64>>,
+) -> Result<()> {
+    let mut gap = read(index)?;
+    let (mut before, mut after) = (index, index);
+    while let Some(at) = gap {
+        let next = if at == start {
+            (before == index && before > 0).then(|| before - 1)
+        } else {
+            (after == index).then(|| after + 1)
+        };
+        let Some(next) = next else {
+            return Err(crate::error::Error::new(format!(
+                "subtitle track {}: the windows read do not reach {at} ms",
+                track.index + 1
+            )));
+        };
+        gap = read(next)?;
+        if next < index {
+            before = next;
+        } else {
+            after = next;
+        }
+    }
+    Ok(())
 }
 
 /// The tracks a subtitle rendition takes its segment grid from: the first
@@ -704,12 +883,39 @@ fn subtitle_grid_tracks(route: &Route, asset: &Asset) -> Vec<media::Track> {
 }
 
 /// The asset's key-frame grid: from its frame tables, or from the Cues for a
-/// Cues-loaded Matroska asset (see `cues.rs`).
-pub fn asset_key_frame_grid(asset: &Asset) -> Option<(Vec<u32>, i64)> {
-    match &asset.mkv_lazy {
+/// Cues-loaded Matroska asset (see `cues.rs`), for the served `tracks`, which
+/// end at `total` ms ([`super::timeline_total_millis`]).
+///
+/// Every segment starts on a key frame, so the last one runs to the end of
+/// the set: audio that goes on after the last picture is in it. As a segment
+/// of its own it had no video, and a player's one buffer for both tracks did
+/// not grow with it: the stream never ended. A key frame that no frame of
+/// `tracks` starts at or after opens no segment (an audio rendition that ends
+/// before the video's last key).
+pub fn asset_key_frame_grid(
+    asset: &Asset,
+    tracks: &[impl std::borrow::Borrow<media::Track>],
+    total: u64,
+) -> Option<(Vec<u32>, i64)> {
+    let (mut durations, offset) = match &asset.mkv_lazy {
         Some(lazy) => lazy.key_frame_grid(&asset.tracks),
         None => asset.frame_marks.grid(&asset.tracks),
+    }?;
+    let mut end =
+        u64::try_from(offset).unwrap_or(0) + durations.iter().map(|&d| u64::from(d)).sum::<u64>();
+    while durations.len() > 1 {
+        let start = end - durations.last().map_or(0, |&d| u64::from(d));
+        if super::a_frame_starts_from(start, tracks) {
+            break;
+        }
+        durations.pop();
+        end = start;
     }
+    if let Some(last) = durations.last_mut() {
+        let rest = u32::try_from(total.saturating_sub(end)).unwrap_or(u32::MAX);
+        *last = last.saturating_add(rest);
+    }
+    Some((durations, offset))
 }
 
 /// Return key-frame intervals in milliseconds, truncated to keep boundaries inclusive.
@@ -846,7 +1052,7 @@ impl Engine {
         };
         let total = super::timeline_total_millis(self.segment_conf.segment_duration, &tracks);
         let grid = if hls_segments_aligned(route, &tracks) {
-            asset_key_frame_grid(asset)
+            asset_key_frame_grid(asset, &tracks, total)
         } else {
             None
         };
@@ -888,15 +1094,14 @@ impl Engine {
             .as_ref()
             .expect("a segment route has tokens")
             .segment_index;
-        let grid = if fragment
-            && hls_segments_aligned(route, &served.iter().map(|t| &t.track).collect::<Vec<_>>())
-        {
-            asset_key_frame_grid(asset)
+        let ends: Vec<_> = served.iter().map(|t| &t.track).collect();
+        let total = super::timeline_total_millis(self.segment_conf.segment_duration, &ends);
+        let grid = if fragment && hls_segments_aligned(route, &ends) {
+            asset_key_frame_grid(asset, &ends, total)
         } else {
             None
         };
         let aligned = grid.is_some();
-        let total = super::segment_total_millis(self.segment_conf.segment_duration, &served);
         let (start, end) = self.segment_range(total, index, grid).ok_or_else(|| {
             super::not_found("no matching streams were found, probably invalid segment index")
         })?;
@@ -1094,7 +1299,7 @@ pub fn hls_tracks(asset: &Asset, tracks: &[media::Track]) -> Vec<crate::hls::Tra
                 || asset.format == media::FormatId::MKV)
                 && info.media_type == media::MediaType::Subtitle;
             if let Some(video) = &info.video {
-                out.is_dovi = video.dovi_profile != 0 || video.dovi_level != 0;
+                out.is_dovi = video.needs_dovi_decoder();
                 out.transfer_chr = crate::codec::track_transfer(asset.format, info);
             }
             out
@@ -1187,7 +1392,7 @@ impl Engine {
             super::timeline_total_millis(self.segment_conf.segment_duration, grid_tracks)
         };
         let grid = if container == ContainerFormat::Fmp4 {
-            asset_key_frame_grid(asset)
+            asset_key_frame_grid(asset, grid_tracks, total)
         } else {
             None
         };
@@ -1299,17 +1504,23 @@ impl Engine {
                     }
                 }
                 // A track that starts late (a shifted track, an empty edit)
-                // ends at its offset plus its frames; the manifest must reach it.
+                // ends at its offset plus its frames, and a Cues-loaded one with
+                // its measured last frame; the manifest must reach it.
                 let mut info = track.media_info.clone();
                 let mut total_frames_duration = track.total_frames_duration;
-                if track.first_frame_time_offset != 0 {
+                let end: u32 = super::timeline_total_millis(
+                    self.segment_conf.segment_duration,
+                    std::slice::from_ref(&track),
+                )
+                .try_into()
+                .unwrap_or(u32::MAX);
+                if track.first_frame_time_offset != 0 || track.last_frame_duration != 0 {
                     total_frames_duration += track.first_frame_time_offset;
-                    info.duration_millis = super::timeline_total_millis(
-                        self.segment_conf.segment_duration,
-                        std::slice::from_ref(&track),
-                    )
-                    .try_into()
-                    .unwrap_or(u32::MAX);
+                    info.duration_millis = end;
+                } else if end != 0 {
+                    // Not past the last segment a frame starts in: the server
+                    // has none after it.
+                    info.duration_millis = info.duration_millis.min(end);
                 }
                 crate::dash::Track {
                     info,

@@ -171,6 +171,36 @@ fn synthetic_hdr() -> MediaInfo {
     }
 }
 
+/// The picture a Dolby Vision decoder alone shows right needs a chain that
+/// applies its RPU: one that converts HDR10 only is not enough, and one that
+/// does is not needed for a compatible base layer.
+#[test]
+fn dolby_vision_needs_its_own_tone_mapping() {
+    let mut info = synthetic_hdr();
+    let target = with_selection(
+        transcode_target(TranscodeSpec {
+            video_codec: "h264".into(),
+            ..Default::default()
+        }),
+        1,
+        1,
+        0,
+        true,
+    );
+    for (format, hdr, dolby_vision, want) in [
+        ("hdr10", true, false, true),
+        ("hdr10", false, true, false),
+        ("dolby_vision", true, false, false),
+        ("dolby_vision", false, true, true),
+        ("", false, false, true),
+    ] {
+        info.tracks[0].video.as_mut().unwrap().hdr = format.into();
+        let tone_map = ToneMapping { hdr, dolby_vision };
+        let verdict = can_serve_with(&info, &target, true, tone_map, None).unwrap();
+        assert_eq!(verdict.ok, want, "{format:?} with {tone_map:?}");
+    }
+}
+
 fn synthetic_mpeg4() -> MediaInfo {
     MediaInfo {
         container: "matroska".into(),
