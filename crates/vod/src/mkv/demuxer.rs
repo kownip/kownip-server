@@ -343,8 +343,19 @@ impl Demuxer {
         md.start_time = req.start_time;
         md.end_time = req.end_time;
         md.read_offset = req.offset;
+        let segment_end = md
+            .layout
+            .position_reference
+            .saturating_add(md.layout.segment_size);
         let (mins, late_us) = window_stream::parse_frame_window_stream_with(
-            &mut md, r, req.offset, size, 0, pinned_min, raw,
+            &mut md,
+            r,
+            req.offset,
+            size,
+            segment_end.min(file_size),
+            0,
+            pinned_min,
+            raw,
         )?;
         Ok(CueWindow {
             tracks: md.tracks,

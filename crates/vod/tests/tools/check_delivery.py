@@ -84,6 +84,10 @@ def compare(source, got, audio):
     lead = 0
     if audio and have and have[0] in want:
         lead = want.index(have[0])
+        # Frames of silence are the same bytes: take the lead that leaves as
+        # many as arrived, when they match.
+        if want[len(want) - len(have):] == have:
+            lead = len(want) - len(have)
     want, source = want[lead:], source[lead:]
     note = f"{lead} frames before the video left out" if lead else ""
     if want != have:

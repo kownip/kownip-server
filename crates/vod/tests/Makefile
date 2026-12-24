@@ -25,6 +25,7 @@
 #   make check-server BASE=http://...   only that sweep (no reference needed)
 #   make rust-test            run the cargo tests with the pinned corpus
 #   make check-subtitles      assert the served WebVTT manifests and payloads (H2)
+#   make check-delivery BASE=http://... ROOT=<dir>   every frame of the files under ROOT arrives once
 #   make check-webm           verify WebM timing against the ffmpeg oracle (H1)
 #   make check-player         decode oracle/reference/vod streams with ffmpeg (H5)
 #   make check-real           the real-world 1-min fixture (1080p, 2x FLAC, MKV)
@@ -52,7 +53,7 @@ MEDIA := avc_aac avc_aac_faststart avc_aac_allkey avc_aac_negcts avc_aac_vfr \
 .PHONY: help corpus corpus-verify corpus-restore corpus-cache \
         oracle serve serve-if-needed stop-serve dump clean \
         check-oracle check-url check-grammar check-goldens check-goldens-editlist editlist-verify editlist-restore check-webm \
-        check-subtitles check-subtitles-server check-player check-player-url check-real check-verifier \
+        check-delivery check-subtitles check-subtitles-server check-player check-player-url check-real check-verifier \
         capture-goldens selftest \
         check-differential-a check-differential-ref-vs-ffmpeg \
         record-http check-http check-http-mkv \
@@ -193,6 +194,12 @@ selftest:
 check-verifier:
 	@$(PYTHON) $(HERE)/verifier/test_init_gate.py
 	@$(PYTHON) $(HERE)/verifier/test_pts_continuity.py
+
+# BASE is a vod-test-server with -root ROOT. With -mkv-cues-min-size 1 it also
+# serves small MKV files through their Cues, as it serves large ones.
+check-delivery:
+	@test -n "$(BASE)" -a -n "$(ROOT)" || (echo "usage: make check-delivery BASE=http://host ROOT=dir"; exit 2)
+	@$(PYTHON) $(HERE)/tools/check_delivery.py --base "$(BASE)" --root "$(ROOT)"
 
 check-url:
 	@test -n "$(URL)" || (echo "usage: make check-url URL=http://host/index.m3u8"; exit 2)

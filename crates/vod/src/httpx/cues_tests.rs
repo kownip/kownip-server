@@ -2162,7 +2162,7 @@ fn cues_keys_inside_clusters_match_whole_file() {
         // cluster.
         for n in [3, 8] {
             let file = format!("{n}_{name}");
-            let joined = crate::mkv::repack::join_clusters(&data, n);
+            let joined = crate::mkv::repack::join_clusters(&data, 0, n);
             std::fs::write(dir.path().join(&file), joined).unwrap();
             let root = dir.path().to_string_lossy();
             let (lazy, _) = engine(&root, 0);

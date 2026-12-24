@@ -287,8 +287,19 @@ impl Repack<'_> {
 
 /// `data` with every `n` clusters joined into one, and Cues that name only the
 /// cluster (no CueRelativePosition): key frames sit in the middle of clusters,
-/// as mkvmerge 4 wrote them. The blocks of the input are SimpleBlocks.
-pub(crate) fn join_clusters(data: &[u8], n: usize) -> Vec<u8> {
+/// as mkvmerge 4 wrote them. The first `skip` clusters are left out, as in a
+/// clip cut from a longer file.
+pub(crate) fn join_clusters(data: &[u8], skip: usize, n: usize) -> Vec<u8> {
+    // `block` with its time moved from a cluster at `from` to one at `to`.
+    fn moved_block(block: &[u8], from: u64, to: u64) -> Vec<u8> {
+        let (_, rest) = split_block(block);
+        let at = block.len() - rest.len();
+        let rel = i64::from(i16::from_be_bytes([rest[0], rest[1]]));
+        let rel = i16::try_from(from as i64 - to as i64 + rel).unwrap();
+        let mut block = block.to_vec();
+        block[at..at + 2].copy_from_slice(&rel.to_be_bytes());
+        block
+    }
     let mut out = Vec::new();
     for (id, _, segment) in elements(data) {
         if id != ID_SEGMENT {
@@ -305,7 +316,7 @@ pub(crate) fn join_clusters(data: &[u8], n: usize) -> Vec<u8> {
         let clusters: Vec<_> = children.iter().filter(|c| c.0 == ID_CLUSTER).collect();
         // Old cluster position -> the joined cluster's, from the first one.
         let mut moved = HashMap::new();
-        for group in clusters.chunks(n) {
+        for group in clusters[skip..].chunks(n) {
             let at = joined.len() as u64;
             let mut first = None;
             let mut blocks = Vec::new();
@@ -317,13 +328,16 @@ pub(crate) fn join_clusters(data: &[u8], n: usize) -> Vec<u8> {
                         ID_CLUSTER_TIMECODE => time = uint(child),
                         ID_SIMPLE_BLOCK => {
                             let base = *first.get_or_insert(time);
-                            let (_, rest) = split_block(child);
-                            let head = child.len() - rest.len();
-                            let rel = i16::from_be_bytes([rest[0], rest[1]]);
-                            let rel = i16::try_from((time - base) as i64 + i64::from(rel)).unwrap();
-                            let mut child = child.to_vec();
-                            child[head..head + 2].copy_from_slice(&rel.to_be_bytes());
-                            blocks.push(element(id, &child));
+                            blocks.push(element(id, &moved_block(child, time, base)));
+                        }
+                        ID_BLOCK_GROUP => {
+                            let base = *first.get_or_insert(time);
+                            let fields = elements(child).into_iter().map(|(id, _, field)| {
+                                let block =
+                                    (id == ID_BLOCK).then(|| moved_block(field, time, base));
+                                element(id, block.as_deref().unwrap_or(field))
+                            });
+                            blocks.push(element(id, &fields.collect::<Vec<_>>().concat()));
                         }
                         _ => {}
                     }
@@ -335,7 +349,15 @@ pub(crate) fn join_clusters(data: &[u8], n: usize) -> Vec<u8> {
             let points = children.iter().filter(|c| c.0 == ID_CUES);
             let points = points
                 .flat_map(|c| elements(c.2))
-                .filter(|p| p.0 == ID_CUE_POINT);
+                .filter(|p| p.0 == ID_CUE_POINT)
+                .filter(|(_, _, point)| {
+                    let at = elements(point)
+                        .into_iter()
+                        .find(|f| f.0 == ID_CUE_TRACK_POSITIONS);
+                    let row = elements(at.unwrap().2);
+                    let cluster = row.iter().find(|f| f.0 == ID_CUE_CLUSTER_POSITION).unwrap();
+                    moved.contains_key(&uint(cluster.2))
+                });
             let points = points.flat_map(|(_, _, point)| {
                 let point = elements(point).into_iter().map(|(id, _, field)| {
                     if id != ID_CUE_TRACK_POSITIONS {

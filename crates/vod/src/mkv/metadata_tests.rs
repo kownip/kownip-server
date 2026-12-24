@@ -84,11 +84,12 @@ fn gop_size_limit() {
         frames_left: 0,
         max_time: u32::MAX as u64,
         cluster_tcs: vec![],
-        cluster_start: 0,
+        block_end: Default::default(),
         pinned_min: None,
         raw: false,
         starts_late: false,
         to_end: false,
+        past_plan: false,
     };
     let block = [0x81, 0, 0, 0];
     for _ in 0..601 {

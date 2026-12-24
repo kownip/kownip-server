@@ -21,6 +21,8 @@
 //!   the first cue at or after its end, plus the planner's extra bytes, planned
 //!   through the Cues (`mkv_get_read_frames_request`). The extra bytes reach
 //!   the frames after the end, which give the last frames their durations.
+//!   They are an estimate: the read goes on until every track has its last
+//!   frame (a key frame can be far into the cluster its cue names).
 //!   The bytes the window read are kept with it (`WindowBytes`, up to
 //!   `MAX_KEPT_WINDOW_BYTES`): the end-key peek and the segment's frames come
 //!   from them, so a streamed source sends the window once.
