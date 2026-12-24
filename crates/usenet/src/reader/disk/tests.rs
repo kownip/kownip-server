@@ -233,8 +233,8 @@ fn a_small_volume_gets_no_cache() {
     let io = Io {
         space: Box::new(|_| {
             Ok(Space {
-                free: RESERVE_BYTES,
-                total: 2 * RESERVE_BYTES,
+                free: RESERVE_LEAST,
+                total: 2 * RESERVE_LEAST,
             })
         }),
         ..Io::default()
@@ -245,10 +245,37 @@ fn a_small_volume_gets_no_cache() {
     assert_eq!((holds(&disk, 0), files(&folder).len()), (false, 0));
 }
 
+/// What a cache of 8 GiB may take on small and large volumes, by what is free there.
 #[test]
-fn the_reserve_is_the_larger_of_a_part_and_a_size() {
-    assert_eq!(reserve(20 << 30), 5 << 30);
-    assert_eq!(reserve(1000 << 30), 100 << 30);
+fn the_reserve_fits_small_and_large_volumes() {
+    const GB: u64 = 1_000_000_000;
+    const WANTED: u64 = 8 << 30;
+    for (total, reserved, free, room) in [
+        (24 * GB, 5 << 30, 20 * GB, Some(WANTED)),
+        (24 * GB, 5 << 30, 6 * GB, Some(6 * GB - (5 << 30))),
+        (24 * GB, 5 << 30, 5 * GB, None),
+        (500 * GB, 50 * GB, 52 * GB, Some(2 * GB)),
+        (500 * GB, 50 * GB, 50 * GB, None),
+        (4_000 * GB, 50 << 30, 300 * GB, Some(WANTED)),
+        (4_000 * GB, 50 << 30, 50 * GB, None),
+        (24_000 * GB, 50 << 30, 300 * GB, Some(WANTED)),
+        (24_000 * GB, 50 << 30, 50 * GB, None),
+    ] {
+        assert_eq!(reserve(total), reserved, "{total}");
+        let dir = tempfile::tempdir().unwrap();
+        let io = Io {
+            space: Box::new(move |_| Ok(Space { free, total })),
+            ..Io::default()
+        };
+        let disk = disk_with(&dir.path().join("cache"), WANTED, io, Tuning::default());
+        match room {
+            Some(room) => until("the room it has", || {
+                let stats = disk.stats();
+                (stats.state, stats.limit_bytes) == (DiskState::On, room)
+            }),
+            None => state_is(&disk, DiskState::NoSpace),
+        }
+    }
 }
 
 /// A write that fails empties the level and stops it for a while.

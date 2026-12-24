@@ -374,15 +374,13 @@ impl UsenetRuntimes {
         self
     }
 
-    /// Also keeps up to `bytes` of the articles that players read in a folder of its own,
-    /// `<folder>/article-cache`, so that a second viewer does not download them again; 0
-    /// keeps none ([`set_disk_cache_limit`](Self::set_disk_cache_limit) changes it). Call
+    /// Also keeps up to `bytes` of the articles that players read in `folder`, which is
+    /// the cache's own, so that a second viewer does not download them again; 0 keeps none ([`set_disk_cache_limit`](Self::set_disk_cache_limit) changes it). Call
     /// it before any downloader starts.
     #[must_use]
-    pub fn with_disk_cache(mut self, bytes: u64) -> Self {
+    pub fn with_disk_cache(mut self, folder: PathBuf, bytes: u64) -> Self {
         let shared = Arc::get_mut(&mut self.shared)
             .expect("the disk cache is set up before any downloader starts");
-        let folder = shared.folder.join("article-cache");
         shared.cache = Arc::new(Cache::new(SEGMENT_CACHE_BYTES).with_disk(folder, bytes));
         self
     }

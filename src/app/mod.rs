@@ -535,7 +535,13 @@ impl App {
             moss_download::engine_usenet::UsenetRuntimes::new(
                 std::path::Path::new(&cfg.data_dir).join("usenet"),
             )
-            .with_disk_cache(usenet_cache_bytes(cfg.acquisition_usenet_cache_bytes)),
+            // Not in the downloads' folder: that one may be a link to a share on the network.
+            .with_disk_cache(
+                std::path::Path::new(&cfg.data_dir)
+                    .join(moss_catalog::image_sizes::CACHE_DIR)
+                    .join("usenet-articles"),
+                usenet_cache_bytes(cfg.acquisition_usenet_cache_bytes),
+            ),
         );
         start_downloaders(&database, &usenet_runtime).await;
         let opener: Arc<dyn moss_vodengine::storage::stream::Opener> = Arc::new(

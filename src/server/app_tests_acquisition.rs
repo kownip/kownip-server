@@ -326,6 +326,15 @@ async fn the_usenet_cache_follows_its_setting_at_once() {
     assert_eq!(set(json!(1 << 30)).await, 200);
     // `NoSpace` on a machine whose disk is nearly full.
     assert_ne!(state().await, DiskState::Off);
+    // On the data folder's own disk: `usenet` in it may be a link to a share.
+    let folder = std::path::Path::new(&env.app.config.data_dir).join("cache/usenet-articles");
+    for _ in 0..200 {
+        if folder.is_dir() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(folder.is_dir());
     assert_eq!(set(json!(-1)).await, 400);
     assert_ne!(state().await, DiskState::Off);
     assert_eq!(set(json!(0)).await, 200);

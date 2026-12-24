@@ -58,10 +58,11 @@ const MIN_SEGMENT: u64 = 16 << 20;
 const MAX_SEGMENT: u64 = 256 << 20;
 /// With room for fewer segments than this the cache keeps nothing.
 const FEWEST_SEGMENTS: u64 = 4;
-/// Free space the cache leaves on its volume: this much, or this part of the volume when
-/// that is more.
-const RESERVE_BYTES: u64 = 5 << 30;
+/// Free space the cache leaves on its volume: this part of it, within the two bounds. A
+/// tenth of a volume of many terabytes is more than anything else there needs.
 const RESERVE_PART: u64 = 10;
+const RESERVE_LEAST: u64 = 5 << 30;
+const RESERVE_MOST: u64 = 50 << 30;
 /// How often the free space is looked at.
 const CHECK: Duration = Duration::from_secs(5);
 /// How long after an error the disk is tried again.
@@ -240,7 +241,7 @@ struct Read {
 
 /// Free space the cache leaves alone on a volume of `total` bytes.
 fn reserve(total: u64) -> u64 {
-    RESERVE_BYTES.max(total / RESERVE_PART)
+    (total / RESERVE_PART).clamp(RESERVE_LEAST, RESERVE_MOST)
 }
 
 fn nonce(count: u64) -> Nonce {

@@ -157,9 +157,9 @@ The files used least recently go first; a file that alone needs more is still pl
 24-hour file can need several hundred MB.
 
 `KOWNIP_ACQUISITION_USENET_CACHE_BYTES` (default 8 GiB, 0 turns it off) caps the disk space for parts of films that are
-played from Usenet, so that a second viewer does not download them again. They are encrypted, in `usenet/article-cache`
-under the data folder, and are deleted at every stop and start. kownip leaves 10 % of the volume free, and at least
-5 GiB: on a fuller disk the cache is smaller, or off. A change applies at once.
+played from Usenet, so that a second viewer does not download them again. They are encrypted, in `cache/usenet-articles`
+under the data folder, and are deleted at every stop and start. kownip leaves 10 % of the volume free, but at least
+5 GiB and at most 50 GiB: on a fuller disk the cache is smaller, or off. A change applies at once.
 
 The TMDB key: kownip uses the key saved in the admin portal, then `KOWNIP_METADATA_TMDB_API_KEY`; without one it
 uses its built-in key when it has one; with neither, TMDB lookups are skipped.
