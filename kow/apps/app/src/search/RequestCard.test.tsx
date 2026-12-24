@@ -611,6 +611,35 @@ test('search: a title somebody asked for reads Requested in its row, also right 
   expect(await screen.findByText('2020 · Requested')).toBeInTheDocument()
 })
 
+test('search: an outside title says which library has a title with its name and year; the result and its card link to that title and still offer a request', async () => {
+  localStorage.clear()
+  const namesake = { id: 't5', library_id: 'films', library_name: 'Films' }
+  server({
+    'GET /api/v1/search': [200, { items: [], next_cursor: null }],
+    'GET /api/v1/search/online': [200, { items: [{ ...FILM_HIT, library_namesake: namesake }, { ...SERIES_HIT }], providers: [] }],
+    'GET /api/v1/requests/options': [200, FILM_OPTIONS(false)],
+  })
+  mount(<SearchPage />, '/search?q=night')
+  const outside = within(await screen.findByRole('region', { name: 'Not in your library' }))
+  const check = (scope: typeof outside) => {
+    expect(scope.getAllByText('Films has a title with this name and year.')).toHaveLength(1)
+    const link = scope.getByRole('link', { name: 'Open Night Train in Films' })
+    expect(link).toHaveAttribute('href', '/title/t5')
+    expect(link.parentElement!.closest('a, button')).toBeNull()
+    return link
+  }
+  await outside.findByRole('button', { name: /^Night Train/ })
+  check(outside)
+  fireEvent.click(screen.getByRole('radio', { name: 'Cards' }))
+  check(outside)
+  fireEvent.click(outside.getByRole('button', { name: /^Night Train/ }))
+  await waitFor(() => expect(cardButton('Quick request')).toBeEnabled())
+  expect(screen.getByRole('status')).toHaveTextContent('Not in your library. Not requested.')
+  fireEvent.click(check(card()))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  localStorage.clear()
+})
+
 /** A request button of another component for the same title. */
 function OtherRequest() {
   const quick = useCreateRequest('m1')

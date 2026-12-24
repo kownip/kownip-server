@@ -1,0 +1,8 @@
+/* Beside the result's button, not in it: a link cannot be inside a button. */
+.sr-namesake { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; margin: 0; color: var(--text); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.sr-namesake a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+/* In the list the line starts where the row's text does: after its padding, the poster and the gap. */
+.sr-namesake--row { padding-left: calc(8px + 80px + 14px); }
+@media (max-width: 760px) {
+  .sr-namesake--row { padding-left: calc(48px + 12px); }
+}

@@ -20,6 +20,7 @@ import { episodeCredits } from '../title/episodeCredits'
 import { isHeldSeason, seasonsText } from '../title/detail/model'
 import { heroSrc } from '../title/titleImages'
 import { usePosterTintState } from '../title/posterTint'
+import { LibraryNamesake } from './LibraryNamesake'
 import { RequestDialog } from './RequestDialog'
 import { isRequestExists, openRequests, requestGroups, requestOffer, requestRefusal, seasonFacts, seasonName, useCreateRequest, useNoLibraryReason, useRequestInFlight } from './requests'
 import { cancelRequest, myRequestsQuery, requestOptionsQuery } from '../queries/requests'
@@ -177,7 +178,7 @@ function Seasons({ seasons, seriesId, held }: { seasons: Season[]; seriesId?: st
 }
 
 export function RequestCard({ hit, libraryItem, canOpen = true, onClose, onOpen = onClose }: {
-  hit: Pick<SearchHit, 'id' | 'kind' | 'title' | 'year' | 'poster_url'>
+  hit: Pick<SearchHit, 'id' | 'kind' | 'title' | 'year' | 'poster_url' | 'library_namesake'>
   /** `hit.id` is a library film or series, not a metadata row. The modal reads the row it is linked to. */
   libraryItem?: boolean
   /** A title in a library has Open, which goes to its page. The title's own page sets this to false. */
@@ -328,6 +329,7 @@ export function RequestCard({ hit, libraryItem, canOpen = true, onClose, onOpen 
             <p className="rqc-state" data-state={state} role="status">
               {lines.filter((line): line is string => !!line).map((line, i) => <Fragment key={line}>{i > 0 && ' '}<span>{line}</span></Fragment>)}
             </p>
+            {!playable && <LibraryNamesake hit={hit} onOpen={opened} />}
           </div>
         </div>
         {/* One order for every width: the overview, the cast, the key crew, the seasons, the facts, the whole crew. A wide

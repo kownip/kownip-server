@@ -578,6 +578,7 @@ async fn online_search_store() {
         })
         .await;
     h.link(OWNER_MOVIE, &owned.id, &row).await;
+    let part_two = h.env.unmatched_movie(&adults, "Dune Part Two", 2024).await;
 
     let fake = Arc::new(FakeProvider::new(&[
         (
@@ -625,13 +626,17 @@ async fn online_search_store() {
     assert_eq!(items[0]["title"], "Dune: Part Two");
     assert_eq!(items[0]["discovery"], true);
     assert_eq!(items[0]["poster_url"], "https://img.example/2.jpg");
+    assert_eq!(
+        items[0]["library_namesake"],
+        serde_json::json!({"id": part_two.id, "library_id": adults.id, "library_name": "Adults"})
+    );
     assert_eq!(items[1]["id"], owned.id);
     assert!(items[1].get("discovery").is_none(), "owned = {}", items[1]);
     assert_eq!(items[1]["library_id"], adults.id);
     assert_eq!(fake.calls(), 2, "provider calls (movie and series)");
 
     // Bob cannot see Adults: the same row is a plain discovery hit, answered
-    // from the cache.
+    // from the cache, and nothing names Adults or what it holds.
     let reply = h
         .do_request(Method::GET, "/api/v1/search/online?q=DUNE", Some(bob))
         .await;
@@ -639,6 +644,9 @@ async fn online_search_store() {
     let items = body["items"].as_array().expect("items").clone();
     assert_eq!(reply.status, 200, "bob online = {}", reply.text());
     assert_eq!(items.len(), 3, "bob online = {body}");
+    for secret in ["library_namesake", "Adults", &adults.id, &part_two.id] {
+        assert!(!reply.text().contains(secret), "bob sees {secret}: {body}");
+    }
     assert_eq!(items[1]["id"], row);
     assert_eq!(items[1]["discovery"], true);
     assert!(items[1].get("library_id").is_none(), "bob = {}", items[1]);

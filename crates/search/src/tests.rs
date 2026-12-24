@@ -388,6 +388,90 @@ async fn a_title_without_metadata_keeps_to_its_library() {
     }
 }
 
+/// An outside title says which library title without metadata has its kind, name and year, and only
+/// to a user who may see that library.
+#[tokio::test]
+async fn an_outside_title_names_its_namesake() {
+    let e = new_env().await;
+    let outside = |provider_id: &str, title: &str, year: i64| TitleMetadata {
+        provider_id: provider_id.to_string(),
+        title: title.to_string(),
+        year,
+        ..TitleMetadata::default()
+    };
+    let raw = e.library("Raw", KIND_MOVIES).await;
+    let films = e.library("Films", KIND_MOVIES).await;
+    let shows = e.library("Shows", KIND_SHOWS).await;
+    let in_raw = e.unmatched_movie(&raw, "Amelie", 2001).await;
+    let in_films = e.unmatched_movie(&films, "AMÉLIE!", 2001).await;
+    e.unmatched_movie(&films, "Other Year", 1984).await;
+    e.unmatched_movie(&films, "Series Here", 2010).await;
+    e.unmatched_movie(&films, "No Year", 0).await;
+    e.unmatched_movie(&films, "Year Outside Only", 0).await;
+    let mut no_file = Movie {
+        library_id: films.id.clone(),
+        title: "No File".to_string(),
+        year: 2010,
+        ..Movie::default()
+    };
+    e.store.create_movie(&mut no_file).await.expect("movie");
+    let known = e.movie(&films, "Known", 2010, MovieUpdate::default()).await;
+    let other = e.title_row(outside("1", "Known", 2010)).await;
+    e.link(OWNER_MOVIE, &known.id, &other).await;
+
+    let amelie = e.title_row(outside("2", "Amélie", 2001)).await;
+    let mut ids = vec![amelie.clone()];
+    ids.push(e.title_row(outside("3", "Other Year", 2021)).await);
+    let series = TitleMetadata {
+        kind: moss_catalog::TITLE_SERIES.to_string(),
+        ..outside("4", "Series Here", 2010)
+    };
+    ids.push(e.title_row(series).await);
+    ids.push(e.title_row(outside("5", "No Year", 0)).await);
+    ids.push(e.title_row(outside("6", "Year Outside Only", 2010)).await);
+    ids.push(e.title_row(outside("7", "No File", 2010)).await);
+    ids.push(e.title_row(outside("8", "Known", 2010)).await);
+
+    let sees = |libraries: &[&Library]| Scope {
+        all: false,
+        libraries: libraries.iter().map(|l| l.id.clone()).collect(),
+    };
+    let everything = Scope {
+        all: true,
+        libraries: Vec::new(),
+    };
+    for (scope, want) in [
+        (&everything, Some((&in_films, "Films"))), // two copies: the first library by name
+        (&sees(&[&raw, &films]), Some((&in_films, "Films"))),
+        (&sees(&[&raw]), Some((&in_raw, "Raw"))),
+        (&sees(&[&shows]), None),
+        (&sees(&[]), None),
+    ] {
+        let want = want.map(|(m, library)| (m.id.clone(), library.to_string()));
+        let name = |h: &Hit| {
+            let n = h.namesake.as_ref()?;
+            Some((n.id.clone(), n.library_name.clone()))
+        };
+        let online = e.index.hits_for(&ids, scope).await.expect("hits");
+        assert_eq!(online.len(), ids.len());
+        for h in &online {
+            let want = want.clone().filter(|_| h.id == amelie);
+            assert_eq!(name(h), want, "{} online, {scope:?}", h.title);
+        }
+        let query = Query {
+            scope: scope.clone(),
+            limit: 50,
+            ..Query::text("amelie")
+        };
+        let page = e.index.search(&query).await.expect("search");
+        for h in &page.hits {
+            let want = want.clone().filter(|_| h.discovery);
+            assert_eq!(name(h), want, "{} in the catalog, {scope:?}", h.title);
+        }
+        assert!(page.hits.iter().any(|h| h.id == amelie), "{scope:?}");
+    }
+}
+
 /// An index of version 4, which hid titles without metadata, is built again from the catalog.
 #[tokio::test]
 async fn an_older_index_is_rebuilt() {

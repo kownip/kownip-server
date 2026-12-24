@@ -9,6 +9,7 @@ import {
 import { useLibraries } from '../home/useHomeRows'
 import { AppShell } from '../AppShell'
 import { BadgeNames, PosterBadges } from '../badges/PosterBadges'
+import { LibraryNamesake } from './LibraryNamesake'
 import { RequestCard } from './RequestCard'
 import { hasInfo, useMarkRequested } from './requests'
 import { onlineSearchQuery, searchKeys, searchPageQuery } from '../queries/search'
@@ -64,6 +65,7 @@ function Result({ hit, onOpen }: { hit: SearchHit; onOpen: () => void }) {
           {!hit.discovery && hit.kind !== 'library' && hit.kind !== 'setting' && <span className="sr-state is-owned">In {hit.library_name ?? 'your library'}</span>}
         </span>
       </button>
+      <LibraryNamesake hit={hit} className="sr-namesake--row" />
     </li>
   )
 }
@@ -155,7 +157,7 @@ export function SearchPage() {
   }
   const list = (items: SearchHit[]) => <ul className="sr-list">{items.map((h) => <Result key={`${h.kind}:${h.id}`} hit={h} onOpen={() => open(h)} />)}</ul>
   const titles = (items: SearchHit[], label: string) => view === 'cards'
-    ? <PosterGrid label={label} items={items.map((h) => ({
+    ? <PosterGrid label={label} action={(item) => items.filter((h) => `${h.kind}:${h.id}` === item.id).map((h) => <LibraryNamesake key={item.id} hit={h} />)} items={items.map((h) => ({
         id: `${h.kind}:${h.id}`, title: h.title, detail: h.subtitle, posterUrl: h.poster_url,
         ...(h.badges ? badgesOfHit(h) : {}),
         ...(hasInfo(h) ? { onOpen: () => setCard(h) } : { href: searchHitPath(h) }),

@@ -46,8 +46,8 @@ pub use online::{
     Online, OnlinePolicy, OnlineProvider, OnlineResult, OnlineStore, ProviderError, ProviderStatus,
 };
 pub use query::{
-    snippet, Cursor, Hit, Page, Query, Scope, Segment, KIND_EPISODE, KIND_LIBRARY, KIND_MOVIE,
-    KIND_SERIES, TIER_EXACT, TIER_OTHER, TIER_TITLE_PREFIX, TIER_WORD_PREFIX,
+    snippet, Cursor, Hit, Namesake, Page, Query, Scope, Segment, KIND_EPISODE, KIND_LIBRARY,
+    KIND_MOVIE, KIND_SERIES, TIER_EXACT, TIER_OTHER, TIER_TITLE_PREFIX, TIER_WORD_PREFIX,
 };
 pub use tasks::{Progress, Starter, JOB_KEY, JOB_KIND, KIND_REINDEX};
 

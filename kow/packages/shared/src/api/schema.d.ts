@@ -11176,6 +11176,19 @@ export interface components {
             provider?: string;
             /** @description Discovery hits only. */
             provider_id?: string;
+            /**
+             * @description Discovery hits only: a library title without metadata that has the
+             *     same kind, name (case, accents and punctuation do not count) and
+             *     year. It may be the same title. The library is always one the
+             *     caller can see. Absent when there is none, or when a year is not
+             *     known. When there are more, this is the first by library name.
+             */
+            library_namesake?: {
+                /** @description The library title (`getTitle`). */
+                id: string;
+                library_id: string;
+                library_name: string;
+            };
             /** @enum {string} */
             tier: "exact" | "title_prefix" | "word_prefix" | "other";
             /**

@@ -798,6 +798,7 @@ impl Index {
             }
         }
         self.mark_art(&mut out).await?;
+        self.mark_namesakes(&mut out, scope).await?;
         Ok(out)
     }
 }
