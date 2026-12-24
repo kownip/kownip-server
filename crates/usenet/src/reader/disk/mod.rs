@@ -32,7 +32,6 @@ mod folder;
 #[cfg(test)]
 mod tests;
 
-use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs::File;
 use std::io;
@@ -47,7 +46,7 @@ use bytes::Bytes;
 use tokio::sync::oneshot;
 
 use self::folder::{Folder, Space};
-use super::cache::{may_reach, Place, Positions, Readers};
+use super::cache::{may_reach, KeptFor, Place, Positions, Readers};
 use crate::nntp::Need;
 
 /// Bytes of articles that may wait to be written.
@@ -189,8 +188,6 @@ struct State {
     /// By number, in the order they were begun.
     segments: BTreeMap<u64, Segment>,
     used: u64,
-    /// Counts uses, for least recently used.
-    tick: u64,
     reads: VecDeque<Read>,
     read_threads: usize,
     idle_read_threads: usize,
@@ -228,6 +225,7 @@ struct Segment {
     file: Arc<File>,
     len: u64,
     articles: Vec<(Arc<str>, Place)>,
+    /// [`Positions::used`] at its last use.
     used: u64,
 }
 
@@ -284,7 +282,6 @@ impl Disk {
                 waiting: 0,
                 segments: BTreeMap::new(),
                 used: 0,
-                tick: 0,
                 reads: VecDeque::new(),
                 read_threads: 0,
                 idle_read_threads: 0,
@@ -362,10 +359,8 @@ impl Disk {
             {
                 return None;
             }
-            state.tick += 1;
-            let tick = state.tick;
             if let Some(segment) = state.segments.get_mut(&at.segment) {
-                segment.used = tick;
+                segment.used = self.0.positions.used();
             }
             let need = need.clone();
             state.reads.push_back(Read { id, at, need, to });
@@ -542,14 +537,13 @@ impl State {
             .iter()
             .filter(|(number, _)| Some(**number) != writing)
             .map(|(number, segment)| {
-                let nearest = segment
+                let kept_for = segment
                     .articles
                     .iter()
-                    .filter_map(|(_, place)| may_reach(place, readers, self.limit))
-                    .min();
-                // What nobody reaches is further than anything.
-                let distance = nearest.unwrap_or(u64::MAX);
-                (Reverse(distance), segment.used, *number)
+                    .map(|(_, place)| may_reach(place, segment.used, readers, self.limit))
+                    .max()
+                    .unwrap_or(KeptFor::Nobody);
+                (kept_for, segment.used, *number)
             })
             .collect();
         order.sort_unstable();
@@ -824,13 +818,11 @@ impl<'a> Writer<'a> {
         self.told = DiskState::On;
 
         let mut state = self.level.state();
-        state.tick += 1;
-        let tick = state.tick;
         state.used += len;
         state.waiting -= data.len() as u64;
         if let Some(segment) = state.segments.get_mut(&segment) {
             segment.len += len;
-            segment.used = tick;
+            segment.used = self.level.positions.used();
             segment.articles.push((Arc::clone(id), place));
         }
         let at = At {

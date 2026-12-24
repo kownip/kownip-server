@@ -1313,6 +1313,60 @@ fn the_cache_keeps_what_a_second_viewer_reaches() {
     assert!(!held(0..42).contains(&22), "the least recently used");
 }
 
+/// A player seeks. Its first reader reads the start of the new place and goes to the index;
+/// the second one, a new ffmpeg, comes there a little later. Until then no reader is on its
+/// way to what the first one read, and it stays: the place the player left goes first, the
+/// last a reader there would reach before the next. Before, the furthest from the reader
+/// left behind went first, which was the new place, and the ffmpeg fetched it again.
+#[test]
+fn the_cache_keeps_the_new_place_of_a_seek_before_the_old_one() {
+    const SIZE: u64 = 10;
+    // Within what the reader left behind was expected to read, and past all it reaches.
+    for new in [40, 80] {
+        let cache = Arc::new(Cache::new(8 * SIZE));
+        let file: Arc<str> = "film".into();
+        let keep = |index: u64| {
+            let place = super::Place {
+                file: Arc::clone(&file),
+                start: index * SIZE,
+                end: (index + 1) * SIZE,
+                opening: false,
+            };
+            let body = bytes::Bytes::from(vec![0; SIZE as usize]);
+            cache.keep(&format!("a{index}"), body, Some(place));
+        };
+        let held = || -> Vec<u64> {
+            (0..100)
+                .filter(|index| cache.holds(&format!("a{index}")))
+                .collect()
+        };
+        let left = cache.cursor(Arc::clone(&file), 0, 0);
+        (28..36).for_each(keep);
+        left.moved(30 * SIZE, 60 * SIZE, u64::MAX);
+        left.stopped(30 * SIZE);
+
+        let first = cache.cursor(Arc::clone(&file), 0, 0);
+        for index in new..new + 4 {
+            first.moved(index * SIZE, (index + 1) * SIZE, u64::MAX);
+            keep(index);
+        }
+        first.moved(1000 * SIZE, 1001 * SIZE, u64::MAX);
+        let new_place = [new, new + 1, new + 2, new + 3];
+        assert_eq!(held(), [&[30, 31, 32, 33], &new_place[..]].concat());
+        // Its read-ahead still lands.
+        keep(new + 4);
+        keep(new + 5);
+        let read_ahead = [new + 4, new + 5];
+        assert_eq!(held(), [&[30, 31], &new_place[..], &read_ahead].concat());
+
+        // It was another viewer's start: the reader left behind reads on, and what it
+        // reaches stays before what nobody does.
+        left.moved(30 * SIZE, 31 * SIZE, 32 * SIZE);
+        keep(new + 6);
+        assert!(cache.holds("a31") && !cache.holds(&format!("a{new}")));
+    }
+}
+
 /// A stream that nobody reads any more, and nobody told so (an ffmpeg that has ended),
 /// reaches nothing once a whole memory of articles has come in since it last read: the
 /// memory holds what the viewers read last, not what lies next to that stream.
