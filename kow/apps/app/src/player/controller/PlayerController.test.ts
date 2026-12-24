@@ -303,6 +303,23 @@ describe('the stream', () => {
     expect(notes).toEqual(["This server can't change the quality", "Couldn't change the audio"])
   })
 
+  it.each<[string, () => void]>([
+    ['quality', () => controller.setQuality('480p')],
+    ['audio', () => controller.setAudio({ track: 2, fileId: 'f1' })],
+    ['subtitles', () => controller.setSubtitle({ track: 3, fileId: 'f1' })],
+  ])('a change of %s that a busy server refuses says so, and the picture goes on as it was', async (_, change) => {
+    const stopped: string[] = []
+    await loaded({ stop: (id) => { stopped.push(id) } })
+    const before = controller.snapshot()
+    fetch.mockRejectedValue(new ApiError(503, 'transcode_busy', 'the server converts as many videos as it may', { retry_after_s: 5 }))
+    change()
+    await flush()
+    expect(notes).toEqual(['The server is busy with other videos. Try again in a few minutes.'])
+    expect(streams()).toEqual(['/a.m3u8'])
+    expect(stopped).toEqual([])
+    expect(controller.snapshot()).toMatchObject({ choice: before.choice, stream: before.stream, failed: undefined, preparing: false })
+  })
+
   it('a saved quality starts the first stream at that preset; a server that plays the file as it is shows Original', async () => {
     fetch.mockResolvedValueOnce(answer('/a.m3u8', { mode: 'transcode' }))
     make()
