@@ -5,10 +5,10 @@ export function luminance(r: number, g: number, b: number): number {
 }
 
 /** The brightest picture a white icon may sit on and still keep about 3:1 contrast. */
-const LIMIT = 0.3
+export const LIMIT = 0.3
 /** A dark layer is always there, so the pane keeps its shape on a mid-tone picture. */
 const FLOOR = 0.1
-const CEIL = 0.62
+export const CEIL = 0.62
 
 /** How much black to lay under a glass button over a picture of luminance `l`: the floor while the picture is dark
     enough, then just enough to pull a bright one back to the limit. Black at alpha `a` scales sRGB by (1 - a), which

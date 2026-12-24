@@ -162,7 +162,7 @@ test('the settings of the device are never sent, and no other key is written', a
   await signIn()
   localStorage.setItem('kow-look', JSON.stringify({ theme: 'dark', reduceTransparency: true }))
   for (const [key, value] of [['kow-look', '{}'], ['kow.rail', '1'], ['kow.libraries.pane', '300'], ['kow.tip.slash', '1'], ['kow.keyboardTip.seen.u1', '1'],
-    ['kownip.watchParty.prefs', '{}'], ['kow.home.copy:s:u1', '{}'], ['kow.jobs.table', '{}']] as const) {
+    ['kownip.watchParty.prefs', '{}'], ['kow.home.copy:s:u1', '{}'], ['kow.jobs.table', '{}'], ['kow.player.glass', '{"on":false}']] as const) {
     localStorage.setItem(key, value)
     window.dispatchEvent(new StorageEvent('storage', { key }))
   }

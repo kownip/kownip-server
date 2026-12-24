@@ -9,6 +9,7 @@ import { acquisitionClient } from '../testAcquisition'
 beforeEach(() => {
   localStorage.clear()
   applyLook()
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 afterEach(() => {
   cleanup()

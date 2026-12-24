@@ -58,6 +58,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | A player or a title opened by a link is left without leaving kownip | [player-leave.md](./player-leave.md) | `player-leave`, and `player-leave --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | What the player says when a stream does not start | [player-refused.md](./player-refused.md) | `player-refused`, and `player-refused --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | A closed or reloaded page ends its playback session | [player-session-end.md](./player-session-end.md) | `player-session-end`, and `player-session-end --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
+| Liquid glass of the player's buttons: what it draws and when, its settings, and each way back to the plain buttons | [player-glass.md](./player-glass.md) | `player-glass`, and `player-glass --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | Player settings: Video and Audio rows that work, and the player following them | [player-settings.md](./player-settings.md) | `player-settings` | passes, desktop and `--phone` (2026-12-17, after the phone tap on Open) |
 | Player subtitle size against the picture when the window changes shape | [player-subtitle-size.md](./player-subtitle-size.md) | `player-subtitle-size` | passes (2026-12-17) |
 | Links and buttons of bottom sheets with a mouse in a narrow window | [sheet-mouse.md](./sheet-mouse.md) | `sheet-mouse` | passes (2026-12-23) |

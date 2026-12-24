@@ -130,6 +130,31 @@ Preferences, Appearance, Effects has **Blur strength** (`blur` in `look.ts`, kep
   instead of 25, a title page 3 instead of 14.
 - Reduce transparency wins: there is no blur, and the setting is off and says why (`useReducedTransparency`).
 
+## Liquid glass of the player
+
+The player's buttons keep `data-material="control"`. Where the browser can do it, one canvas draws their panes from the video
+instead of `backdrop-filter` (`apps/app/src/player/glass/`). It is for the player only: a page has no single picture to read, and the
+canvas would cost it far more than the CSS glass. Menus, sheets and tips keep their material, so there is no glass on glass.
+
+- **Layers.** `.pl-glass` lies over the picture and the fades, and under the controls. `data-glass` on the player says that it draws
+  now. `glass.css` then takes the button's own paint off (`--mat-control-*`, `--pl-scrim-share`, `--pl-veil`). The buttons keep
+  their place, size, name, focus ring and icon.
+- **One frame.** The video is drawn to a small 2D canvas, and that goes to WebGL one time for each frame of the film. The blur runs one time for all
+  buttons. Read the video only through the 2D canvas: straight to WebGL, Chrome gives an HDR film grey colours.
+- **When it runs.** Only while a button shows and the film has a new frame, a button moves or a setting changes. With the
+  controls hidden, or a paused film, nothing runs. `player-glass` (verify-kownip) checks both.
+- **Lengths** are shares of the picture's size, so the glass looks the same in the corner card and in a full window.
+- **Icons.** The glass covers less of the film than the CSS look, so the icon has a dark edge of its own. The shader still adds black under
+  the icon on a bright film (`LIMIT` and `CEIL` of `scrim.ts`, times `cover`).
+- **The plain buttons stay** with no WebGL2 on a GPU, with Reduce transparency, with a film that the page may not read (until the next film), after
+  a third lost WebGL context, and on a device that is too slow (`Pace` in `support.ts`): more than half of the last 24 drawings
+  took more than 8 ms on the CPU or on the GPU, or the video lost 10 in 100 frames more than it does with the controls hidden.
+  A slow device is asked again at the next load, or when the viewer turns the glass off and on.
+- **No flash.** The buttons lose their own paint only after the first drawing, and get it back in the same step that hides the canvas.
+
+The values are in Preferences, Player, Video, **Glass buttons** (`settings.ts`, kept in this browser). `Balanced` is the look of
+liquid-glass-js, with less tint. Transparency also changes the plain buttons (`plainLook`); its default leaves them as they were.
+
 ## Fading glass
 
 Fade the glass element itself, never an element around it. An element with `opacity` below 1 (or a `filter` or a `mask`) cuts its

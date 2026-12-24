@@ -15,6 +15,7 @@ import { BurnInPrompt } from './subtitles/BurnInPrompt'
 import type { FeedFailure } from './subtitles/feed'
 import { MissingNextPrompt, UpNextPrompt } from './UpNextPrompt'
 import { PlayerController, type Choice } from './controller/PlayerController'
+import { PlayerGlass } from './glass/PlayerGlass'
 import type { PlaybackFailure } from './mediaError'
 import { PREPARING_TEXT } from './preparing'
 import { UNAVAILABLE } from './startFailure'
@@ -403,9 +404,8 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
       el.removeEventListener('wheel', block)
     }
   }, [full])
-  // The panes behind the buttons follow the picture while the controls show.
+  // The panes behind the buttons follow the picture while the controls show (PlayerGlass).
   const shaded = large && up
-  useEffect(() => { controller.scrim(shaded ? root.current : null) }, [controller, shaded])
   useZoomCompensation(root, stage)
 
   // Mouse, touch and keys keep the controls up and refresh the idle hide timer across loading and opening.
@@ -764,10 +764,12 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
         </div>
       )}
 
+      {large && <><div className="pl-fade pl-top" /><div className="pl-fade pl-bottom" /></>}
+      <PlayerGlass root={root} over={overControls} overOpen={!!over} video={video} controller={controller} large={large} shaded={shaded} />
+
       {full ? (
         // The player is beside the pages, outside their providers: the Watch Party panel shows its toasts here.
         <ToastProvider>
-          <div className="pl-fade pl-top" /><div className="pl-fade pl-bottom" />
           {debugInfo && (
             <DebugInfo
               video={video}
@@ -838,7 +840,6 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
         </ToastProvider>
       ) : stage ? (
         <>
-          <div className="pl-fade pl-top" /><div className="pl-fade pl-bottom" />
           <div className="pl-head"><span className="pl-sp" />{castEl}</div>
           {sideHopEl}
           {midEl}

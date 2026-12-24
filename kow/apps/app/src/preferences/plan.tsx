@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react'
 import { ColorPalette } from './ColorPalette'
 import { EmbeddedStyle } from './EmbeddedStyle'
 import { BlurStrengthControl, BlurStrengthNote, BlurStrengthPreview, ReduceMotionControl, ReduceTransparencyControl, SurfaceStyle } from './Effects'
+import { GlassPresetControl, GlassSlider, LiquidGlassControl, LiquidGlassNote, PlayerGlassPreview } from './PlayerGlassSettings'
 import { PosterSize } from './PosterSize'
 import { AutoplayNextControl, HideControlsControl, PreferredQualityControl, RememberVolumeControl, SeekSecondsControl, SkipButtonsControl } from './PlayerSettings'
 import { AudioLanguage, SubtitleLanguage, SubtitleMode } from './SubtitleChoosing'
@@ -165,7 +166,7 @@ export const PLAYBACK: Tab[] = [
   {
     id: 'video',
     label: 'Video',
-    about: 'The quality titles start at, and how the controls behave.',
+    about: 'The quality titles start at, and how the controls behave and look.',
     groups: [
       {
         title: 'Playback',
@@ -182,6 +183,20 @@ export const PLAYBACK: Tab[] = [
           { id: 'seek-seconds', name: 'Seek interval', desc: 'How many seconds the skip buttons and double-tap jump.', control: <SeekSecondsControl /> },
           toggle('thumbs', 'Seek thumbnails', 'Preview frames when you hover the progress bar.', true),
           { id: 'skip-buttons', name: 'Skip intro button', desc: 'Offer a button to jump past an intro, a recap or the credits.', control: <SkipButtonsControl /> },
+        ],
+      },
+      {
+        title: 'Glass buttons',
+        about: 'How much of the film shows through the player’s buttons, on this device.',
+        demo: <PlayerGlassPreview />,
+        rows: [
+          { id: 'liquid-glass', name: 'Liquid glass', desc: 'The buttons bend and blur the film behind them. When off, they are plain glass.', control: <LiquidGlassControl />, note: <LiquidGlassNote /> },
+          { id: 'glass-preset', name: 'Preset', desc: 'Sets all the values below at once. **Balanced** is the default.', control: <GlassPresetControl /> },
+          { id: 'glass-transparency', name: 'Transparency', desc: 'How clear the buttons are. The icons keep a thin dark edge, so you can read them on a bright film.', control: <GlassSlider label="Transparency" field="transparency" /> },
+          { id: 'glass-blur', name: 'Blur', desc: 'How soft the film is behind a button.', control: <GlassSlider label="Blur" field="blur" /> },
+          { id: 'glass-bending', name: 'Edge bending', desc: 'How far the edge of a button bends the film, as a lens does.', control: <GlassSlider label="Edge bending" field="bending" /> },
+          { id: 'glass-light', name: 'Edge light', desc: 'How bright the light on the edge is.', control: <GlassSlider label="Edge light" field="light" /> },
+          { id: 'glass-shadow', name: 'Shadow', desc: 'How dark the shadow around a button is.', control: <GlassSlider label="Shadow" field="shadow" /> },
         ],
       },
     ],
