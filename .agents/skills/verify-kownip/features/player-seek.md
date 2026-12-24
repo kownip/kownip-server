@@ -24,7 +24,10 @@ Users can set their seek interval (`5 s`, `10 s`, `15 s`, `30 s`; default `10 s`
 Preconditions:
 
 - `doctor` is all `ok`, and `target/debug/moss` was built after any change to `crates/accounts/src/preferences/`.
-- The movie `The Biggest Little Farm: The Return` (in `Documentaries`) has a playable media file in `.content`.
+- After `launch --fresh`: nothing more. The journey makes the movie `Long Film` (65 s, library `Films`) with `ffmpeg`, and
+  removes it at the end. The films of a fresh install are 20 s long, too short for jumps of 30 s.
+- On a copy of the data: the movie `The Biggest Little Farm: The Return` (in `Documentaries`) has a playable media file in
+  `.content`.
 
 Run both viewports:
 
@@ -37,8 +40,8 @@ node --no-warnings $V drive player-seek --phone
 The steps:
 
 - **Search and set preference (`seek-pref-set`).** Go to `app('/search?q=seek')`, open `Seek interval` in results, verify URL matches `#/preferences/player?tab=video&setting=seek-seconds`, dialog `Setting: Seek interval` and `[data-setting="seek-seconds"]` are visible, and dismiss the Spotlight with `Escape`. Wait for `10 s` in radiogroup `Seek interval` to be enabled and checked, click `getByRole('radio', { name: '15 s' }).click({ force: true })`, wait for `PUT /api/v1/me/preferences/playback` (200, `seek_seconds: 15`), save `seek-pref-set.playback.json`, capture `seek-pref-set`, then `page.reload()` and confirm `15 s` remains checked.
-- **Skip buttons & footer shield (`seek-buttons`, `seek-foot-shield`).** Open `The Biggest Little Farm: The Return`, click `Play`/`Resume`/`Continue`, wait for `[data-boot]` and `[data-opening]` to clear. Verify `Back 15 seconds` and `Forward 15 seconds` buttons exist, position playback in `[15, 28]` s and verify clicking `Forward 15 seconds` then `Back 15 seconds` moves `video.currentTime` by ~15 s each way. Click/tap 6 px above the `Seek` slider and 8 px above the bottom edge; assert `video.paused` is false and `[data-up]` stays.
-- **Right & left double-tap/double-click (`seek-double-right`, `seek-double-left`).** Park the desktop cursor at `0.78 * width, 0.5 * height` and wait for `[data-up]` to clear. Perform 2 parked clicks (`mouse.down`/`up`) or touch taps 60 ms apart: verify `.pl-side-hop[data-dir="1"]` shows `+15s` with `[data-up]` absent, capture `seek-double-right`; then perform a 3rd (stays `+15s`) and 4th click/tap 60 ms apart and verify `+30s`, `currentTime` +~30 s and `[data-up]` still absent (the 4th tap came before the 3rd tap's 200 ms single action). Wait for `.pl-side-hop` to hide; on desktop wake controls, move cursor to `0.22 * width, 0.5 * height`, and wait for `[data-up]` to clear; then perform 2 parked clicks or touch taps 60 ms apart, verify `.pl-side-hop[data-dir="-1"]` shows `−15s` with `[data-up]` absent and `currentTime` −~15 s, and capture `seek-double-left`.
+- **Skip buttons & footer shield (`seek-buttons`, `seek-foot-shield`).** Open the movie, click `Play`/`Resume`/`Continue`, wait for `[data-boot]` and `[data-opening]` to clear. Verify `Back 15 seconds` and `Forward 15 seconds` buttons exist, position playback in `[15, 28]` s and verify clicking `Forward 15 seconds` then `Back 15 seconds` moves `video.currentTime` by ~15 s each way. Click/tap 6 px above the `Seek` slider and 8 px above the bottom edge; assert `video.paused` is false and `[data-up]` stays.
+- **Right & left double-tap/double-click (`seek-double-right`, `seek-double-left`).** Park the desktop cursor at `0.78 * width, 0.5 * height` and wait for `[data-up]` to clear. Perform 4 parked clicks (`mouse.down`/`up`) or touch taps 60 ms apart, while the page records what the player says at each one: nothing, nothing, `+15s`, `+15s` (`seek-double-right.hops.json`; the 3rd does not seek). Then verify `.pl-side-hop[data-dir="1"]` shows `+30s` with `[data-up]` absent and `currentTime` +~30 s, and capture `seek-double-right`. Wait for `.pl-side-hop` to hide; on desktop wake controls, move cursor to `0.22 * width, 0.5 * height`, and wait for `[data-up]` to clear; then perform 2 parked clicks or touch taps 60 ms apart, verify `.pl-side-hop[data-dir="-1"]` shows `−15s` with `[data-up]` absent and `currentTime` −~15 s, and capture `seek-double-left`.
 - **Keyboard seek & shortcuts dialog (`seek-keyboard`, desktop).** Wait for `.pl-side-hop` to hide. Press `ArrowRight` (`+15s`, `currentTime` +~15 s), wait for `.pl-tally` to hide, press `ArrowLeft` (`−15s`, `currentTime` −~15 s), capture `seek-keyboard`, then verify `l` (+15 s) and `j` (−15 s). Press `?`, assert dialog `Keyboard shortcuts` shows `Back or forward 15 seconds` twice, and close with `?`.
 - **Miniplayer skip buttons (`seek-mini`).** Click `Minimise to a small window`, verify `[data-mode="mini"]`, hover `.pl-corner` on desktop, click `Back 15 seconds` inside `[data-mode="mini"]`, verify `currentTime` drops by ~15 s, capture `seek-mini`, then click `Open player`.
 - **Restore preference (`seek-pref-restore`).** Click `Back` (exact), go to `app('/preferences/player')`, select `10 s` via `click({ force: true })`, wait for `PUT /api/v1/me/preferences/playback` (`seek_seconds: 10`), save `seek-pref-restore.playback.json`, and capture `seek-pref-restore`.
@@ -46,6 +49,10 @@ The steps:
 
 ## Gotchas
 
+- The controls hide after some seconds with no touch. The journey brings them up before each press of a button.
+- Put no check and no screenshot between the 4 taps: the app counts 2 taps within 400 ms, and adds pairs within 900 ms.
+- The journey sets `Seek interval` to `10 s` before it starts and after it ends, also when it fails. Before that, one failed
+  drive left `15 s`, and each drive after it failed at its first check.
 - On a phone, `Minimise` goes back to the title sheet, and the card shows over it, with its controls in the sheet. The
   journey closes the sheet first (mini-player-sheet.md covers the card over a sheet).
 - Opening `/preferences/player?tab=video&setting=seek-seconds` opens a modal Spotlight (`Setting: Seek interval`) whose backdrop intercepts clicks until dismissed with `Escape` or a click. Dismiss it before clicking `Seek interval`.
