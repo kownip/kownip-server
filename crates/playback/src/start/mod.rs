@@ -1367,6 +1367,7 @@ impl Service {
             packager: selection.target.packager.clone(),
             mode: selection.mode.clone(),
             transcode_reason: selection.transcode_reason.clone(),
+            transcode_reasons: selection.transcode_reasons.clone(),
             container: if direct {
                 info.container.clone()
             } else {
@@ -1692,6 +1693,9 @@ pub struct StartResponse {
     /// Why the start transcodes; empty otherwise.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub transcode_reason: String,
+    /// Every reason for it, by track; empty when the start does not transcode.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transcode_reasons: Vec<selection::TrackReason>,
     /// The file's container, for a direct play only.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub container: String,

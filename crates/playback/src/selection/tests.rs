@@ -1658,3 +1658,81 @@ fn a_converted_hdr_picture_stays_hdr() {
     };
     assert_eq!(choose(&caps, "hdr10", 0, &no_hevc), mapped);
 }
+
+/// The answer names what is wrong with each track, not only the first thing
+/// found. `transcode_reason` stays the one it was.
+#[test]
+fn every_reason_for_a_transcode_is_named() {
+    let mut video = track(0, 1, TRACK_VIDEO, "hevc", "und");
+    video.codec = "hvc1.2.4.L153.B0".to_string();
+    video.video = Some(VideoInfo {
+        width: 3840,
+        height: 2160,
+        hdr: "hdr10".to_string(),
+        ..VideoInfo::default()
+    });
+    let with_audio = |codec: &str| {
+        let audio = track(1, 1, TRACK_AUDIO, codec, "eng");
+        test_info(vec![video.clone(), audio])
+    };
+    let caps = audio_only_caps();
+    let reasons = |info: &MediaInfo, profile: &ClientProfile, quality: &str| {
+        let judge = vod_like(true, true);
+        let prefs = Preferences::default();
+        let got = select(info, &caps, profile, prefs, quality, 0, &judge).expect("a stream");
+        let all: Vec<String> = got
+            .transcode_reasons
+            .iter()
+            .map(|r| format!("{} {}", r.track_type, r.reason))
+            .collect();
+        (got.transcode_reason, all.join(", "))
+    };
+    let sdr = ClientProfile {
+        video_limits: vec![VideoLimit {
+            hdr: Some(Vec::new()),
+            ..hevc_limit()
+        }],
+        ..uhd_profile()
+    };
+    let small = ClientProfile {
+        max_width: 1920,
+        max_height: 1080,
+        ..sdr.clone()
+    };
+    let (dts, aac) = (with_audio("dts"), with_audio("aac"));
+    let codec = "audio codec_unsupported";
+    for (info, profile, quality, first, all) in [
+        (
+            &dts,
+            &sdr,
+            QUALITY_ORIGINAL,
+            "codec_unsupported",
+            format!("video hdr, {codec}"),
+        ),
+        (&aac, &sdr, QUALITY_ORIGINAL, "hdr", "video hdr".to_string()),
+        (
+            &aac,
+            &small,
+            QUALITY_ORIGINAL,
+            "resolution",
+            "video resolution, video hdr".to_string(),
+        ),
+        (
+            &dts,
+            &uhd_profile(),
+            QUALITY_ORIGINAL,
+            "codec_unsupported",
+            codec.to_string(),
+        ),
+        (
+            &dts,
+            &uhd_profile(),
+            QUALITY_720P,
+            "quality",
+            format!("video quality, {codec}"),
+        ),
+        (&aac, &uhd_profile(), QUALITY_ORIGINAL, "", String::new()),
+    ] {
+        assert_eq!(reasons(info, profile, quality), (first.to_string(), all));
+    }
+}
