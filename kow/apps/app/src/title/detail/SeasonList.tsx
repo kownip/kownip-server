@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BookmarkIcon, BookmarkOffIcon, WatchedIcon, Checkbox, ChevronIcon, ScanIcon, SearchIcon, isKeyboardInput, useAuth, scrollBehavior, reducedMotion, type MenuEntry, SkeletonBar } from '@kow/shared'
-import { seriesResumeQuery } from '../../queries/titles'
+import { seriesProgressQuery, seriesResumeQuery } from '../../queries/titles'
 import { titleFilesQuery } from '../../queries/titleAdmin'
 import { DeleteEpisodeDialog } from './DeleteEpisodeDialog'
 import { type Progress } from '../playback'
@@ -17,7 +17,7 @@ import { useAskedEpisode } from '../askedEpisode'
 import { dropPeekEpisode, titlePeek } from '../transition'
 import { type SwipeChoices } from '../SwipeRow'
 import { useSwipes, type SwipeSlot } from '../swipeActions'
-import { type Episode, type EpisodeListItem, type OwnedEpisode, type Play, type RowMonitor, type Season, type Series, episodeEyebrow, episodeKey, episodePlace, isOwned, seasonLabel } from './model'
+import { type Episode, type EpisodeListItem, type OwnedEpisode, type Play, type RowMonitor, type Season, type Series, episodeEyebrow, episodeKey, episodePlace, isHeldSeason, isOwned, seasonLabel } from './model'
 import { useEpisodeSearches } from './episodeSearches'
 import { useEpisodesWatched, useListAfterPage, useListedSeasons, useSeriesGuide, useWatchedToggle } from './hooks'
 import { EpisodeDetails, SeasonDetails, episodeLinks, seasonCurrent } from './EpisodeDetails'
@@ -43,7 +43,8 @@ const restTop = (row: HTMLElement) => {
     and fades before its top and bottom edges. */
 export function SeasonList({ series, progress, progressPending, play, onCurrent, focus, reveal, fillViewport, view = 'list', viewSwitch }: {
   series: Series; progress: Map<string, Progress>; progressPending: boolean; play: Play
-  onCurrent: (ep: OwnedEpisode, season: Season) => void; focus?: Episode
+  /** The episode for the hero to play. It can still change until it is `final`. */
+  onCurrent: (ep: OwnedEpisode, season: Season, final: boolean) => void; focus?: Episode
   /** Scroll the page down to the episode once the list is ready (arriving from Continue watching or an episode link). */
   reveal?: boolean
   fillViewport: boolean
@@ -91,14 +92,31 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   const seasons: Season[] = guide.data?.seasons ?? listed.toSorted((a, b) => (a.number || Infinity) - (b.number || Infinity))
   const resume = useQuery(seriesResumeQuery(series.id))
   const numberOf = (seasonId: string | undefined) => series.seasons.find((s) => s.id === seasonId)?.number
-  const resumeSeason = numberOf(resume.data?.items.find((i) => i.next_episode?.series_id === series.id)?.next_episode?.season_id)
+  const upNext = useQuery(seriesProgressQuery(series.id))
+  // The season of the episode that Play starts, as moss picks it: the one in Continue watching (not a replay, which does
+  // not move the place in the series), else the one to watch next.
+  const playSeason = resume.data?.items.find((i) => i.series_id === series.id && !progress.get(i.item_id)?.watched)?.season_number
+    ?? guide.data?.items.find((e) => isOwned(e) && e.id === upNext.data?.next_episode_id)?.season_number
   const [chosen, setChosen] = useState<number | undefined>(() => returningEpisode?.seriesId === series.id ? returningEpisode.season : undefined)
   const [seasonDirection, setSeasonDirection] = useState<-1 | 0 | 1>(0)
-  const season = seasons.find((s) => s.number === (chosen ?? numberOf(focus?.season_id) ?? resumeSeason)) ?? seasons.find((s) => s.number > 0) ?? seasons[0]
-  const items = (guide.data?.items ?? []).filter((e) => e.season_number === season?.number)
-  const settled = !!guide.data && !progressPending
+  /** The season that the page opened on. A mark set here moves the episode to watch next, not the list. */
+  const [openedOn, setOpenedOn] = useState<number>()
+  const heldSeasons = seasons.filter(isHeldSeason)
+  // With no episode to go on with, the first season that has a file: Specials only when no other season has one.
+  const playable = heldSeasons.find((s) => s.number === playSeason) ?? heldSeasons.find((s) => s.number > 0) ?? heldSeasons[0]
+  const season = seasons.find((s) => s.number === (chosen ?? numberOf(focus?.season_id) ?? openedOn))
+    ?? playable ?? seasons.find((s) => s.number > 0) ?? seasons[0]
+  const itemsOf = (s: Season | undefined) => (guide.data?.items ?? []).filter((e) => e.season_number === s?.number)
+  const items = itemsOf(season)
+  const settled = !!guide.data && !progressPending && !resume.isPending
   // The episode to watch: one part way through, else the first not yet watched, else the first. One the server lacks cannot be it.
   const current = seasonCurrent(items, progress)
+  // What the hero plays: that episode, or the one of the season to go on with when this season has no file.
+  const heroSeason = current ? season : playable
+  const heroEpisode = current ?? seasonCurrent(itemsOf(playable), progress)
+  /** The answers are the newest ones, not those kept from an earlier visit. */
+  const fresh = settled && !guide.isFetching && !resume.isFetching && !upNext.isFetching
+  if (fresh && openedOn === undefined && season && current) setOpenedOn(season.number)
   /** The episode that is open. An `id` of undefined is a pick that closed the open one. */
   const [picked, setPicked] = useState<{ season?: number; id?: string }>()
   // The episode that the address names. Its row goes by its key: an episode that the server does not hold has no id of its own there.
@@ -307,7 +325,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   const takeOver = !!askedNow || missing
   useLayoutEffect(() => { if (takeOver) asked?.done() }, [takeOver, asked])
 
-  useEffect(() => { if (settled && current && season) onCurrent(current, season) }, [settled, current, season, onCurrent])
+  useEffect(() => { if (settled && heroEpisode && heroSeason) onCurrent(heroEpisode, heroSeason, fresh) }, [settled, heroEpisode, heroSeason, fresh, onCurrent])
 
   useLayoutEffect(() => {
     const el = scroller.current

@@ -33,7 +33,7 @@ export function useSeriesGuide(seriesId: string) {
   const acquisition = useAcquisition()
   const guide = useQuery(seriesEpisodesQuery(seriesId))
   const data = useMemo(() => (server.isPending ? undefined : acquisition ? guide.data : guide.data && heldOnly(guide.data)), [server.isPending, acquisition, guide.data])
-  return { data, isError: guide.isError }
+  return { data, isError: guide.isError, isFetching: guide.isFetching }
 }
 
 /** The seasons of a series that its page counts, as `useSeriesGuide` lists them. */

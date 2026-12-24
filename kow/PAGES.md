@@ -1301,6 +1301,9 @@ If a page needs a value that is not a token, add the token and document it in `T
 - **A replay keeps the watched mark.** moss has the one rule for every client: only Set Unwatched takes the mark away. While a
   watched title is played again its progress has `replay`, and it counts as partly watched (Resume, From start, the bar). It is in
   Continue watching from 5% on (or the resume minimum of the settings). The episode to watch next stays where it was.
+- **A series opens on the season that Play goes on in** (`SeasonList`): the season in the address, else that of the episode in
+  Continue watching, else of the next one to watch, else the first season with a file. Only a series with no file opens on
+  its first season. When the season in the address has no file, Play still starts the episode to go on with.
 - **No Play has a reason.** A film without a file, and a series with no episode to play, say so where Play is (`.td-noplay`).
   Continue watching leaves out what has no file, and the saved place stays.
 - **The next episode keeps the subtitles and the speed** (`player/keep.ts`), by Up Next, the buttons and the keys. The
@@ -1527,7 +1530,7 @@ change. The admin portal keeps its own frame.
   the header's search, with no change of page. It has the layout of the episode details (art, title, facts and actions
   at the top, then the overview, cast, key crew, seasons, facts with the links, and the whole crew folded) in a narrower
   panel: a modal, or a bottom sheet on a phone. The order is the same at every width; a wide panel puts the facts beside
-  the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a series in the library, its poster, how much of it is here and its cast. A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
+  the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a season that the library has files of, its poster, how much of it is here and its cast (moss is not asked about another season). A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
   actions follow the state of the title (one model in `search/requests.ts`, shared with the Request dialog and the
   search rows). "In your library." means that a library has something to play (`playable`); a row with no file yet

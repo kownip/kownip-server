@@ -1,13 +1,15 @@
 # What a title page says is true
 
-Continue watching, the watched mark, the season count and the message for a title that cannot be opened.
+Continue watching, the watched mark, the season count, the season a series opens on and the message for a title that cannot be opened.
 
 ## Sub-features
 
 - `tt-start`, `tt-gone`, `tt-back` a started film whose file is deleted leaves Continue watching, and its page says why there is no Play. The
   film comes back at its place when the file does.
 - `tt-replay` a watched film that is played again for some seconds stays watched, resumes, and is not in Continue watching. Further in, it is.
-- `tt-seasons` a series with Specials says the same number of seasons on its title page and on its search card.
+- `tt-seasons` Specials are not counted as a season, on the title page and on the search card.
+- `tt-unheld` a season unfolded on a search card is asked of moss only when the library has files of it.
+- `tt-later` a series that has files of its second season only opens on that season, with its Play.
 - `tt-quiet` opening a series and a film gives no 404 answer from moss.
 - `tt-refused` a viewer who cannot open the library sees one message and one app frame, on a phone inside the sheet too.
 

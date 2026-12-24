@@ -1,8 +1,9 @@
 // Feature map: features/title-truth.md. What a title page and Continue watching say: a film whose file is gone, a watched
-// film that is played again, the season count, and a title that the person cannot open.
+// film that is played again, the season count, and a title that the person cannot open, the season a series opens on,
+// and the seasons of a search card.
 // Run after `launch --fresh`: node <skill>/bin/verify-kownip.mjs drive title-truth   (and with --phone)
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const GONE = 'Gone Film'
@@ -35,7 +36,7 @@ export default async function titleTruth({ page, open, app, expect, step, eviden
   const find = async (where, title) => (await admin.get(`/api/v1/libraries/${lib(where).id}/titles`)).items.find((t) => t.title === title)
   const files = async (id) => (await admin.get(`/api/v1/movies/${id}`)).files.length
   await expect.poll(async () => { const t = [await find('Films', GONE), await find('Films', AGAIN)]; return t.every(Boolean) && (await files(t[0].id)) === 1 }, { timeout: 60_000 }).toBe(true)
-  await expect.poll(async () => { const t = await find('Shows', SHOW); return t ? (await admin.get(`/api/v1/series/${t.id}`)).seasons.length : 0 }, { timeout: 60_000 }).toBe(2)
+  await expect.poll(async () => { const t = await find('Shows', SHOW); return t ? (await admin.get(`/api/v1/series/${t.id}`)).seasons.filter((x) => x.available_count > 0).length : 0 }, { timeout: 60_000 }).toBe(2)
   const [gone, again, show] = [await find('Films', GONE), await find('Films', AGAIN), await find('Shows', SHOW)]
   for (const t of [gone, again]) await viewer.del(`/api/v1/items/${t.id}/progress`).catch(() => {})
 
@@ -136,7 +137,8 @@ export default async function titleTruth({ page, open, app, expect, step, eviden
   step('tt-refused: one message in one frame')
 
   // --- the same count on the search card ---
-  // The card reads the provider's guide, which needs acquisition on. The stub's guide has no specials, so they are put in here.
+  // The card reads the provider's guide, which needs acquisition on. The stub's guide has one season:
+  // the specials, which the library has, and a second season, which it does not have, are put in here.
   const SETTING = 'KOWNIP_ACQUISITION_ENABLED'
   await admin.patch('/api/v1/admin/config', { [SETTING]: 'true' })
   await restartMoss()
@@ -146,18 +148,61 @@ export default async function titleTruth({ page, open, app, expect, step, eviden
       const answer = await route.fetch()
       const body = await answer.json()
       saveJson('tt-seasons.details', body)
-      await route.fulfill({ response: answer, json: { ...body, seasons: [{ ...body.seasons[0], number: 0, name: 'Specials' }, ...body.seasons] } })
+      await route.fulfill({ response: answer, json: { ...body, seasons: [{ ...body.seasons[0], number: 0, name: 'Specials' }, ...body.seasons, { ...body.seasons[0], number: 7, name: 'Season 7' }] } })
     })
     await seeker.goto(app(`/search?q=${encodeURIComponent(SHOW)}`))
     await seeker.getByRole('main').getByText(SHOW, { exact: true }).first().click()
     const card = seeker.getByRole('dialog').last()
-    await expect(card.getByText(/1 season\b/).first()).toBeVisible()
+    await expect(card.getByText(/2 seasons/).first()).toBeVisible()
     await expect(card.getByText('Specials').first()).toBeVisible()
-    await expect(card.getByText(/2 seasons/)).toHaveCount(0)
+    await expect(card.getByText(/3 seasons/)).toHaveCount(0)
     await evidence(seeker, 'tt-seasons.card')
+
+    // --- a season that the library does not have ---
+    const asked = []
+    seeker.on('response', (r) => { const { pathname } = new URL(r.url()); if (/\/series\/[^/]+\/seasons\//.test(pathname)) asked.push([r.status(), pathname]) })
+    await card.getByRole('button', { name: 'Show Season 7' }).click()
+    await expect(card.getByRole('button', { name: 'Hide Season 7' })).toBeVisible()
+    await card.getByRole('button', { name: 'Show Season 1' }).click()
+    await expect(card.getByText('In your library', { exact: true })).toBeVisible()
+    await card.getByRole('button', { name: 'Hide Season 7' }).scrollIntoViewIfNeeded()
+    await evidence(seeker, 'tt-unheld')
+    saveJson('tt-unheld', asked)
+    expect(asked).toEqual([[200, `/api/v1/series/${show.id}/seasons/1`]])
+    step('tt-unheld: the card asks only for the season that the library has')
+
+    // --- a series that has files of a later season only ---
+    const folder = join(state.root, 'shows', `${SHOW} (2008)`)
+    const away = join(state.root, 'away')
+    const later = join(folder, 'Season 02', `${SHOW} - S02E01.mp4`)
+    const boss = await api('admin')
+    const held = async () => (await boss.get(`/api/v1/series/${show.id}`)).seasons.filter((x) => x.available_count > 0).map((x) => x.number)
+    const rescan = () => boss.post(`/api/v1/libraries/${lib('Shows').id}/scan`)
+    clip(later, 20)
+    mkdirSync(away, { recursive: true })
+    const moved = readdirSync(folder).filter((name) => /^(Season 0?1|Specials)$/.test(name))
+    for (const name of moved) renameSync(join(folder, name), join(away, name))
+    try {
+      await rescan()
+      await expect.poll(held, { timeout: 60_000 }).toEqual([2])
+      const later = await open('admin', { phone })
+      const sheet = phone ? later.getByRole('dialog').last() : later
+      await later.goto(app(`/title/${show.id}`))
+      await expect(sheet.getByRole('button', { name: 'Play S2·E1' }).first()).toBeVisible()
+      await expect(sheet.getByRole('button', { name: /^Season 2\b/, pressed: true })).toBeVisible()
+      await expect(sheet.getByRole('button', { name: /^Season 1\b/, pressed: false })).toBeVisible()
+      await evidence(later, 'tt-later')
+      saveJson('tt-later', await boss.get(`/api/v1/series/${show.id}/episodes`))
+    } finally {
+      for (const name of moved) renameSync(join(away, name), join(folder, name))
+      rmSync(join(folder, 'Season 02'), { recursive: true })
+      await rescan()
+      await expect.poll(held, { timeout: 60_000 }).toEqual([0, 1])
+    }
+    step('tt-later: the page opens on the season that has files, with its Play')
   } finally {
     await (await api('admin')).patch('/api/v1/admin/config', { [SETTING]: null })
     await restartMoss()
   }
-  step('tt-seasons: 1 season on the title page and on the search card')
+  step('tt-seasons: Specials are not counted on the title page and on the search card')
 }

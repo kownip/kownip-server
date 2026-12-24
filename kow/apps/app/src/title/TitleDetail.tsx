@@ -64,8 +64,8 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   }, [navigate])
 
   // The hero's action follows the episode to watch in the season the page opened on, and stays there.
-  const [hero, setHero] = useState<{ ep: OwnedEpisode; season: Season }>()
-  const onCurrent = useCallback((ep: OwnedEpisode, season: Season) => setHero((h) => h ?? { ep, season }), [])
+  const [hero, setHero] = useState<{ ep: OwnedEpisode; season: Season; final: boolean }>()
+  const onCurrent = useCallback((ep: OwnedEpisode, season: Season, final: boolean) => setHero((h) => (h?.final ? h : { ep, season, final })), [])
   const itemId = title.kind === 'movie' ? title.movie.id : hero?.ep.id
   const movieProgress = useProgress(title.kind === 'movie' ? itemId : undefined).data
   const seriesProgress = useQuery(seriesProgressQuery(title.kind === 'series' ? title.series.id : undefined))
