@@ -22,7 +22,7 @@ A client starts playback with `POST /api/v1/playback/...` and sends a `ClientPro
 **The fifth promise (N5):** while the engine still tests its ffmpeg after a start (which encoders work, then which tone maps, then what a conversion costs), selection answers `Error::NotTested` with the part it needs, or the same target as after the test. It never takes "not known yet" for "no".
 **The harm when it breaks:** an HDR film is refused in the first seconds after the server started, and plays a moment later.
 
-**The sixth promise (N6):** a conversion that `auto` lowers so that the server keeps up is the conversion at the full height, only smaller: the same video codec (so HDR stays HDR), the same audio and the same packaging. The lower bitrate of the smaller picture is not a cap that the client asked for, so it takes no surround sound away.
+**The sixth promise (N6):** a conversion that `auto` lowers so that the server keeps up is the conversion at the full height, only smaller: the same video codec (so HDR stays HDR), the same audio and the same packaging. It may keep HDR where the full height cannot, for a client that shows HDR only up to a level. The lower bitrate of the smaller picture is not a cap that the client asked for, so it takes no surround sound away.
 **The harm when it breaks:** a server that is a little too slow costs the viewer the HDR or the 5.1 sound, which cost it nothing.
 
 This skill checks N1 on the real code, not on a model:

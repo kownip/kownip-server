@@ -1253,6 +1253,12 @@ fn needless_conversion(
     if request.audio_track > 0 || selection.audio == 0 {
         return None;
     }
+    // With a quality or a burned subtitle that was asked for, another track
+    // plays as it is only where the server gave up on converting the picture.
+    let as_asked = ![QUALITY_AUTO, QUALITY_ORIGINAL].contains(&request.quality) || request.burn > 0;
+    if as_asked && selection.target.transcode.is_some() {
+        return None;
+    }
     let audio = || {
         file.info
             .tracks
@@ -1325,7 +1331,9 @@ fn in_time(
 }
 
 /// N6: `auto` lowers a conversion in its size only. The codec, the HDR, the
-/// audio and the packaging are those of the conversion at the full height.
+/// audio and the packaging are those of the conversion at the full height. One
+/// that keeps HDR may stand in for one that cannot: a client can show HDR up to
+/// a level that only the smaller picture has.
 fn only_smaller(
     engine: &Engine,
     profile: &ClientProfile,
@@ -1344,7 +1352,15 @@ fn only_smaller(
         below_height: 0,
         ..request.clone()
     };
-    let Some((full, _)) = negotiate(&fast, profile, file, &first) else {
+    let hdr = |s: &Selection| {
+        let spec = s.target.transcode.as_ref();
+        spec.is_some_and(|spec| spec.video_codec == TRANSCODE_HEVC10)
+    };
+    let full = negotiate(&fast, profile, file, &first).map(|(full, _)| full);
+    if hdr(selection) && !full.as_ref().is_some_and(hdr) {
+        return Ok(());
+    }
+    let Some(full) = full else {
         return Err("nothing plays at the full height".into());
     };
     let but_size = |target: &Target| Target {
