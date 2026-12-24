@@ -45,10 +45,12 @@ one run lists every failure; it fails at the end on `ta-failures.json`. Evidence
 ARIA), `<id>.rows.json`, `<id>.after-pick-<n>.json`, `<id>.entries.json` (each entry and what it opened), and a
 `<id>.dialog` or `<id>.page` capture for each entry.
 
-Last result (2026-12-19): desktop and `--phone` pass.
+Last result: desktop passes (2026-12-23), `--phone` passes (2026-12-19).
 
 ## Gotchas
 
+- `ta-film-play` needs a person who is in no Watch Party room. In a room, Back from the player goes to the Watch Party page and the
+  film goes on there. `drive` takes both people out of their room before each journey.
 - Escape on the title page itself goes back (closeTitle). Before PR #78 a stray Escape left the page for
   `about:blank`. The journey presses Escape only while a menu or another dialog is open.
 - On a phone the title page is itself a dialog, so a new dialog is "one more dialog than before", not "a dialog".

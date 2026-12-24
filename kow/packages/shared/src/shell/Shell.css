@@ -34,8 +34,8 @@
 .side-rail-key-hint { position: absolute; right: 6px; top: 50%; translate: 0 -50%; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; z-index: 2; }
 .side-rail-go-hint { display: none; position: absolute; right: 6px; top: 50%; translate: 0 -50%; pointer-events: none; z-index: 2; }
 &[data-go-hints] .side-rail-go-hint { display: block; }
-&[data-go-hints] .side-rail-list a .tip { visibility: hidden; }
-.side-rail[data-key-hints] .side-rail-list a .tip { visibility: hidden; }
+&[data-go-hints] .side-rail-tip[data-on] { visibility: hidden; }
+.side-rail[data-key-hints] .side-rail-tip { visibility: hidden; }
 .side-rail-list a[aria-current="page"] { color: var(--accent); }
 .side-rail-list a[aria-current="page"] .browse-icon-box { fill: currentColor; }
 .side-rail-list a[aria-current="page"] .browse-icon-play { display: none; }
@@ -58,8 +58,11 @@
 .side-rail-list svg { width: var(--icon); height: var(--icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .side-rail-list .lbl { display: none; }
 .side-rail-list li.more { display: none; }
-.side-rail-list .tip { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); padding: 4px 8px; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft), visibility 0s var(--dur-fast); z-index: 30; }
-.side-rail-list a:hover .tip, .side-rail-list a:focus-visible:where([data-input-mode="keyboard"] *) .tip { opacity: 1; visibility: visible; transition-delay: 0s; }
+/* The tip of the collapsed rail (RailTip.tsx). Fixed, and beside the list: the rail and the list clip what leaves them. A tip of the
+   focused item shows for the keyboard only. */
+.side-rail-tip { position: fixed; z-index: 30; transform: translateY(-50%); padding: 4px 8px; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft), visibility 0s var(--dur-fast); }
+.side-rail-tip[data-on] { opacity: 1; visibility: visible; transition-delay: 0s; }
+&:not([data-input-mode="keyboard"]) .side-rail-tip[data-by="focus"] { visibility: hidden; }
 
 .app[data-side-rail="open"] .side-rail-list a { display: flex; justify-content: flex-start; gap: 12px; padding: 0 13px; }
 /* A count on a destination (waiting requests). In the closed side rail and the phone tab bar it sits on the icon's top
@@ -68,7 +71,6 @@
 .app[data-side-rail="open"] .side-rail-list a .side-rail-badge { position: static; order: 1; flex: none; margin-left: auto; }
 /* The label shrinks to fit the open side rail (--len is its character count, set on the element) instead of clipping. The sum is the room beside the icon: the side rail less the margins, padding, border, icon and gap. */
 .app[data-side-rail="open"] .side-rail-list .lbl { display: block; font-size: clamp(var(--fs-xs), calc((var(--side-rail-w-open) - var(--pad) - 52px - var(--icon)) / var(--len, 12) / 0.56), var(--fs-base)); font-weight: 500; white-space: nowrap; }
-.app[data-side-rail="open"] .side-rail-list .tip { display: none; }
 .side-rail-sub { display: none; }
 .app[data-side-rail="open"] .side-rail-sub { display: grid; grid-template-rows: 1fr; margin: 2px 12px 4px calc(var(--pad) + 22px); transition: grid-template-rows var(--dur-slow) var(--ease-in-out), margin-block var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft); }
 .side-rail-sub-in { min-height: 0; overflow: hidden; padding-left: 10px; border-left: 1px solid var(--glass-line); }
@@ -96,10 +98,7 @@
    narrow ("expand"), with a small overshoot so the turn lands softly. */
 .side-rail-toggle svg { transition: rotate var(--dur-slow) var(--ease-overshoot); }
 .side-rail-toggle[aria-expanded="false"] svg { rotate: 180deg; }
-.side-rail-toggle .tip { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); padding: 4px 8px; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
-.side-rail-toggle:hover .tip, .side-rail-toggle:focus-visible:where([data-input-mode="keyboard"] *) .tip { opacity: 1; visibility: visible; }
-/* Wide side rail: the same 13px inset as a destination, so the toggle lines up under the nav icons. No label, so
-   unlike a destination it keeps its tooltip in the wide state: that is the only visible wording it has. */
+/* Wide side rail: the same 13px inset as a destination, so the toggle lines up under the nav icons. */
 .app[data-side-rail="open"] .side-rail-toggle { display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 0 13px; }
 /* Wide side rail: hovering or focusing the toggle fades in "Collapse" beside the chevrons, in the label type of a destination. */
 .side-rail-toggle .hint { font-size: var(--fs-base); font-weight: 500; white-space: nowrap; opacity: 0; transition: opacity var(--dur-fast) var(--ease-soft); }
@@ -126,7 +125,6 @@
   .side-rail { touch-action: none; }
   .side-rail-list svg { width: 24px; height: 24px; margin: 0 auto; }
   .side-rail-list .lbl, .app[data-side-rail="open"] .side-rail-list .lbl { display: block; font-size: 13px; line-height: 12px; font-weight: 500; text-align: center; }
-  .side-rail-list .tip, .app[data-side-rail="open"] .side-rail-list .tip { display: none; }
 }
 
 /* The lens of the phone bar (useTabLens.ts): the glass of the current tab while it moves. It is empty and not drawn at rest. `--lift` (0 to 1)

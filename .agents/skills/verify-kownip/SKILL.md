@@ -134,6 +134,9 @@ native HLS, or HLS.js for an HDR-only stream, as headless WebKit has no HDR disp
 (`watch-on-demand-4k-webkit`). Headless WebKit has no real display: treat an HDR failure there as a lead to check in
 Safari, not as proof (features/watch-on-demand-4k.md, Gotchas).
 
+`drive` first takes the viewer and the admin out of the Watch Party room that an earlier journey left them in, because Play and
+Back work in another way in a room.
+
 A journey fails on the first failed `expect`. `drive` then saves `failure.aria.txt`, `failure.png` and the stack
 in `steps.log`, and exits with code 1. `PASS` as the last line of `steps.log` means every step passed.
 

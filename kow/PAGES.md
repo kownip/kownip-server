@@ -1145,7 +1145,8 @@ They all show the chosen item in the same way:
 rail as it widens. The side rail is wide by default and does not react to the pointer. The
 icon-only double-chevron toggle at the bottom collapses it to icons and expands it again: the chevrons point
 left while it is wide and turn half a turn to point right when it is narrow, and hovering it names the action: "Collapse" fades in beside the icon while the side rail is wide, an "Expand sidebar"
-tooltip shows while it is narrow (persisted as `kow.rail`).
+tooltip shows while it is narrow (persisted as `kow.rail`). While it is narrow, hovering or focusing an item shows its name in one
+fixed tip beside the list (`RailTip.tsx`, `data-rail-tip` on the item), because the rail and its scrolling list clip what leaves them.
 
 ## Reuse, do not rebuild
 
@@ -1241,8 +1242,9 @@ If a page needs a value that is not a token, add the token and document it in `T
 ## What Play starts, and what the next episode keeps
 
 - **Play goes on.** A Play that gives no `startMs` starts at the place that moss has saved, and moss decides what counts as
-  partly watched. A series card plays the next episode to watch, at its own saved place. Only "From start" / "Play from
-  beginning" and the step to another episode in the player give 0. In a Watch Party the host's Play sends the place to the room.
+  partly watched. A series card plays the next episode to watch, at its own saved place. The title page has "Play from
+  beginning" next to Play while there is a saved place (a film's, or that of the series' next episode): an icon button on a wide
+  page, "From start" in the phone's icon row. Only it and the step to another episode in the player give 0. In a Watch Party the host's Play sends the place to the room.
 - **The next episode keeps the subtitles and the speed** (`player/keep.ts`), by Up Next, the buttons and the keys. The
   subtitles go along by language and kind (forced or not, then for people who cannot hear, title, format), never by track
   number. "Off" stays off. An episode without such a track uses the usual choice, and the one after it gets the wish again.

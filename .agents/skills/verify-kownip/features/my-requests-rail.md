@@ -7,7 +7,7 @@ after Library (Browse), in the same group. A phone has it on More, and its botto
 
 - `mr-on` the rail item is below the library tree, before the divider.
 - `mr-current` the item opens the page, and it is the only current item there.
-- `mr-collapsed` the collapsed rail has it, with its accessible name.
+- `mr-collapsed` the collapsed rail has it, with its accessible name. The tips are in [rail-tips.md](./rail-tips.md).
 - `mr-first-frame` after a reload the item is there before moss answers (`kow.acquisition.seen`).
 - `mr-menu` the account menu: Search, Browse, My requests; Preferences; System (administrator); Sign out. The same menu in the portal.
 - `mr-ultrawide`, `mr-phone` 3440 px, and a phone with no item in the bottom bar.
@@ -30,5 +30,4 @@ node --no-warnings $V drive my-requests-rail
 
 ## Gotchas
 
-- In the collapsed rail the tip of every item is cut off at the rail's edge (`.side-rail` has `overflow: hidden`). It was so before this item, and the journey does not check the tip.
 - `doctor` after the journey: acquisition is off again.
