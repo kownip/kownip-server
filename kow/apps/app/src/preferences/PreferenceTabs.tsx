@@ -23,6 +23,7 @@ function PlanRow({ row }: { row: Row }) {
       tag={planned ? 'Coming soon' : undefined}
       tone={planned ? 'planned' : undefined}
       extra={row.preview}
+      details={'control' in row ? row.note : undefined}
     >
       <Control row={row} />
     </SettingsRow>

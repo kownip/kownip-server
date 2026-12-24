@@ -263,13 +263,16 @@
 
 /* ---- between pages in the shell (preferences and the admin portal, see slide.ts): a swipe of the side rail and
    the page (`data-slide` is forward or back; `fade` is the page alone, for a move within one shell), under a header that stays put. ---- */
-.topbar { view-transition-name: shell-bar; }
+/* The names are there only during a move. A name cuts an element off from what is behind it, so with a permanent one the glass
+   of the bar and of the page's controls has nothing to blur. The two keep a stacking context of their own at rest too. */
+:is(.topbar, .canvas > .page) { isolation: isolate; }
+:root[data-slide] .topbar { view-transition-name: shell-bar; }
 /* The pictures a transition lays over the page swallow clicks. They are only a show: the new page is already live under them,
    so let every click through and nothing has to wait out the swipe. */
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*), ::view-transition-image-pair(*), ::view-transition-old(*), ::view-transition-new(*) { pointer-events: none; }
 /* The page and side rail contents swipe; the side rail box (and its divider) stays put. */
-.canvas > .page { view-transition-name: shell-page; }
+:root[data-slide] .canvas > .page { view-transition-name: shell-page; }
 /* Only for a swipe: in a fade the side rail stays live, so its glass fades to the new item. */
 :root:is([data-slide='forward'], [data-slide='back']) .side-rail-list { view-transition-name: shell-rail; }
 /* The page's own fade-in would play on top of the crossfade, so it is made instant. Only its duration changes (never

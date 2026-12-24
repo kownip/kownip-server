@@ -117,12 +117,28 @@ that needs a fallback uses the same pair form and never its own media query. A t
 other CSS under `packages/shared/src` and `apps/*/src` declares a `backdrop-filter`, unless the line is `none` or carries a
 `material-allow:` comment (for example `control`'s lit state).
 
+## Blur strength
+
+Preferences, Appearance, Effects has **Blur strength** (`blur` in `look.ts`, kept in this browser). Low and High set `data-blur` on
+`<html>`. Medium sets nothing and is the look in this file.
+
+- `--blur-scale` multiplies the radius of every blur of glass: write `blur(calc(36px * var(--blur-scale)))`. A test fails on a fixed radius.
+- `--blur-veil` is added to the opacity of the dark see-through fills in Low, so that text stays readable over sharper shapes.
+- The radius alone does not make a page faster. On an M5 Pro, 12 large panes at 2560x1440 and 2x cost about 30% of the GPU at 36px,
+  30% at 6px, 38% at 11px and 20% with no blur: Chrome makes the picture smaller before a large blur. The number of blurred layers
+  sets the cost. So Low also takes the blur off `control` and `tip` (in the theme, with a denser fill): Home has 3 blurred layers
+  instead of 25, a title page 3 instead of 14.
+- Reduce transparency wins: there is no blur, and the setting is off and says why (`useReducedTransparency`).
+
 ## Fading glass
 
 Fade the glass element itself, never an element around it. An element with `opacity` below 1 (or a `filter` or a `mask`) cuts its
 children off from the page behind them, so glass in it shows with no blur until the fade ends, and then the blur appears at
 once. To show and hide a group of glass controls, set a custom property on the group and let each control read it
 (`--pl-shown` in `PlayerHost.css`).
+
+A `view-transition-name` cuts an element off in the same way, also at rest. Set it only while a transition runs
+(`:root[data-slide] .topbar`), or the glass in the element has nothing to blur. A test checks the stylesheets.
 
 ## Adding a theme
 

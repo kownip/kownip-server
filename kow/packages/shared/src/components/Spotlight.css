@@ -14,7 +14,7 @@
     color-mix(in srgb, var(--scrim) 43%, transparent) 66%,
     color-mix(in srgb, var(--scrim) 60%, transparent) 82%,
     color-mix(in srgb, var(--scrim) 78%, transparent) 100%);
-  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); /* material-allow: the vignette blurs the page behind it, it is not a surface */
+  -webkit-backdrop-filter: blur(calc(3px * var(--blur-scale))); backdrop-filter: blur(calc(3px * var(--blur-scale))); /* material-allow: the vignette blurs the page behind it, it is not a surface */
   -webkit-mask-image: radial-gradient(ellipse var(--rx) var(--ry) at var(--x) var(--y), transparent 0%, rgb(0 0 0 / 0.04) 10%, rgb(0 0 0 / 0.12) 22%, rgb(0 0 0 / 0.25) 36%, rgb(0 0 0 / 0.42) 52%, rgb(0 0 0 / 0.63) 68%, rgb(0 0 0 / 0.84) 84%, #000 100%);
   mask-image: radial-gradient(ellipse var(--rx) var(--ry) at var(--x) var(--y), transparent 0%, rgb(0 0 0 / 0.04) 10%, rgb(0 0 0 / 0.12) 22%, rgb(0 0 0 / 0.25) 36%, rgb(0 0 0 / 0.42) 52%, rgb(0 0 0 / 0.63) 68%, rgb(0 0 0 / 0.84) 84%, #000 100%);
   animation: spot-fade var(--dur-slow) var(--ease-soft); --reduced-animation: var(--reduced-fade);

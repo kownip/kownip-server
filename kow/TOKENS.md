@@ -152,6 +152,9 @@ that base; it does not add a base token. The AA floor pairs this base with
   `--glass-heavy-base` (black 72%) with `--glass-heavy-blur`. Menus use the lighter
   `--glass-menu` with `--glass-blur` and no dim layer (see MATERIALS.md). `Preview`, `ConfirmDialog` and `Drawer` are the exception: at 80% of the window the heavy fill reads as a hole, so it lightens the sheet to `--glass-stage` over `--glass-stage-base` (36% grey 58 / 6% black) with the same blur, and dims the page with `--scrim-stage` (black 40%).
   Components inside a `Preview` use the glass fills `--stage-fill`, `--stage-fill-hover` and `--stage-well` (translucent white, with the `--stage-ring` hairline); the rim of a hovered list row is `--sheen-rim-row` and its pane `--glass-row-hover`; a picked row or chip is `--glass-select` (`--glass-select-hover` on hover); `Preview.css` remaps `--active`, `--well` and `--control` to them.
+- Blur strength (Preferences): `--blur-scale` (1; Low 0.22, High 2) multiplies each blur radius, and `--blur-veil` (0; Low 0.16) is
+  added to the opacity of `--glass-bar`, `--glass-menu`, `--glass-stage` and the tip fill. Low also has its own `--glass`,
+  `--mat-control-*` and `--mat-tip-*` (see MATERIALS.md, "Blur strength").
 - The list pages' lower Activity and Jobs sections are not a panel material: they
   sit on the page ground with a `--rule` hairline, by design.
 

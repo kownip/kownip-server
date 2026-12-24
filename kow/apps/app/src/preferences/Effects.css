@@ -1,0 +1,7 @@
+/* The picture of Blur strength: a menu and a button, in their real materials, over four drawn scenes side by side. */
+.pf-blur { position: relative; display: flex; flex: none; width: 100cqw; height: 100cqh; }
+.pf-blur > .pf-drawn { flex: 1; min-width: 0; }
+.pf-blur-menu { position: absolute; top: 50%; left: 50%; display: grid; gap: 2px; width: 190px; padding: 8px; font-size: var(--fs-sm); transform: translate(-70%, -50%); transition: backdrop-filter var(--dur-slow) var(--ease-soft); }
+.pf-blur-menu > span { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; }
+.pf-blur svg:not(.pf-drawn) { width: 18px; height: 18px; }
+.pf-blur-button { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 52px; height: 52px; transform: translate(100px, -50%); transition: backdrop-filter var(--dur-slow) var(--ease-soft); }

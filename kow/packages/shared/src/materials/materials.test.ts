@@ -107,6 +107,30 @@ test('only the recipe declares a backdrop-filter (or a state marked material-all
   expect(offenders, 'select a material role instead of copying a backdrop-filter').toEqual([])
 })
 
+test('every blur of glass follows the Blur strength preference', () => {
+  const fixed: string[] = []
+  const files = [...SCAN_DIRS.flatMap(cssFiles)]
+  for (const file of files) {
+    readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
+      const code = line.replace(/\/\*.*?\*\//g, '')
+      if (code.includes('@supports') || !(BLUR_DECLARATION.test(code) || /--[a-z-]*blur\s*:/.test(code))) return
+      if (/\bblur\((?!calc\([^)]*var\(--blur-scale\))/.test(code)) fixed.push(`${relative(REPO_DIR, file)}:${index + 1}  ${line.trim()}`)
+    })
+  }
+  expect(fixed, 'multiply the radius by --blur-scale').toEqual([])
+})
+
+test('nothing keeps a view-transition name at rest: it would cut the glass in it off from the page behind', () => {
+  const named: string[] = []
+  for (const file of SCAN_DIRS.flatMap(cssFiles)) {
+    const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/view-transition-name:\s*(?!none)/.test(body!) && !/:root(?:\[data-|:is\(\[data-)/.test(selector!)) named.push(`${relative(REPO_DIR, file)}  ${selector!.trim()}`)
+    }
+  }
+  expect(named).toEqual([])
+})
+
 test('the recipe flips to opaque for the attribute and respects Off', () => {
   const css = readFileSync(RECIPE, 'utf8')
   expect(css).toContain(':root[data-reduce-transparency="on"]')

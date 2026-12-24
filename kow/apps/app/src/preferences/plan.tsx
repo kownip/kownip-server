@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { ColorPalette } from './ColorPalette'
 import { EmbeddedStyle } from './EmbeddedStyle'
-import { ReduceMotionControl, ReduceTransparencyControl, SurfaceStyle } from './Effects'
+import { BlurStrengthControl, BlurStrengthNote, BlurStrengthPreview, ReduceMotionControl, ReduceTransparencyControl, SurfaceStyle } from './Effects'
 import { PosterSize } from './PosterSize'
 import { AutoplayNextControl, HideControlsControl, PreferredQualityControl, RememberVolumeControl, SeekSecondsControl, SkipButtonsControl } from './PlayerSettings'
 import { AudioLanguage, SubtitleLanguage, SubtitleMode } from './SubtitleChoosing'
@@ -13,7 +13,7 @@ import { SubtitleStyleControl } from './SubtitleDesign'
     `preview` is a PreviewStage: a picture of what the setting does with the option that is chosen now, under the row's text. */
 /** `desc` may hold line breaks (`\n`), `**bold**` for a choice and `_italic_` for a side note. */
 export type Row = { id: string; name: string; desc: string; preview?: ReactNode } & (
-  | { control: ReactNode }
+  | { control: ReactNode; /** A line under the description, for a state that the setting depends on. */ note?: ReactNode }
   | { kind: 'choice'; options: string[]; value: string }
   | { kind: 'switch'; value: boolean }
 )
@@ -155,7 +155,7 @@ export const APPEARANCE: Tab[] = [
       { id: 'surface-style', name: 'Surface style', desc: 'How panels and menus look: **Glass** lets the backdrop show through. _Flat black and Original are coming._', control: <SurfaceStyle /> },
       { id: 'reduce-transparency', name: 'Reduce transparency', desc: 'Swap glass for solid surfaces. **Follow system** uses your device setting.', control: <ReduceTransparencyControl /> },
       { id: 'reduce-motion', name: 'Reduce motion', desc: 'Swap slides and zooms for quick fades. **Follow system** uses your device setting.', control: <ReduceMotionControl /> },
-      choice('blur', 'Blur strength', 'How much the glass blurs what is behind it. Less blur is faster on older devices.', ['Low', 'Medium', 'High'], 'Medium'),
+      { id: 'blur', name: 'Blur strength', desc: 'How much the glass blurs what is behind it. **Low** is faster on older devices.', control: <BlurStrengthControl />, note: <BlurStrengthNote />, preview: <BlurStrengthPreview /> },
     ] }],
   },
 ]
