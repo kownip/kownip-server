@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from 'react'
 import { ColorPalette } from './ColorPalette'
 import { EmbeddedStyle } from './EmbeddedStyle'
 import { HomePicture } from './home/HomePicture'
-import { ContinueWatchingSwitch, HomeSaveProblem, RowOrderChoice } from './home/HomeSettings'
+import { ContinueWatchingSwitch, HeroBannerSwitch, HomeSaveProblem, RowOrderChoice } from './home/HomeSettings'
 import { RowOrderList } from './home/RowOrderList'
 import { ReduceMotionControl, ReduceTransparencyControl, SurfaceStyle } from './Effects'
 import { PosterSize } from './PosterSize'
@@ -70,9 +70,10 @@ export const LAYOUT: Tab[] = [
         title: 'Style',
         rows: [
           { id: 'poster-size', name: 'Poster size', desc: 'How large the posters on Home and in a library are.', control: <PosterSize /> },
-          toggle('hero', 'Hero banner', 'A large featured title at the top of Home.', true),
-          choice('scroll', 'Row scrolling', 'Move a row a page at a time, or scroll it freely.', ['Paged', 'Free']),
-          choice('row-length', 'Row length', 'How many titles a row holds before “See all”.', ['Short', 'Medium', 'Long'], 'Medium'),
+          {
+            id: 'hero', name: 'Hero banner', desc: 'A large featured title at the top of Home.',
+            control: <HeroBannerSwitch />, preview: <HomePicture of="banner" />, below: <HomeSaveProblem fields={['heroBanner']} />,
+          },
         ],
       },
     ],
