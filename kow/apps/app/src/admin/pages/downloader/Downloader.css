@@ -156,6 +156,7 @@
 .dlr-facts dt { color: var(--faint); font-size: var(--fs-2xs); line-height: 14px; }
 .dlr-facts dd { margin: 2px 0 0; font-size: var(--fs-md); font-weight: 500; font-variant-numeric: tabular-nums; }
 .dlr-facts .dlr-sub { font-weight: 400; }
+.dlr-facts .dlr-meter { margin-top: var(--space-2xs); }
 .dlr-about { margin: 0; color: var(--faint); font-size: var(--fs-xs); line-height: var(--lh-base); }
 .dlr-path { color: var(--muted); font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 

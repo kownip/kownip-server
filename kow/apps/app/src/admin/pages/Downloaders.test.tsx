@@ -51,7 +51,7 @@ const accountState = (over: Row = {}): Row => ({
 const usenetLive = (over: Row = {}): Row => ({
   kind: 'usenet', client_id: 'd1', mode: 'download', paused: false, resume_at: null, speed_limit_bytes_per_second: null, rate_bytes_per_second: 12_400_000,
   rate_history: [0, 5e6, 12e6], remaining_bytes: 4_600_000_000, eta_seconds: 720, working_folder: '/data/usenet', free_bytes: 200_000_000_000,
-  activity: { streams: 0, downloads: 1 }, streams: [], cache: { used_bytes: 0, capacity_bytes: 1_000_000_000, hits: 0, misses: 0 }, accounts: [accountState()],
+  activity: { streams: 0, downloads: 1 }, streams: [], cache: { used_bytes: 0, capacity_bytes: 1_000_000_000, hits: 0, misses: 0, disk: { state: 'on', used_bytes: 0, capacity_bytes: 8_000_000_000, hits: 0 } }, accounts: [accountState()],
   jobs: [{ id: 'j1', client_id: 'd1', grab_id: 'g1', outside: false, name: 'Some.Show.S01E01', category: 'kownip', state: 'downloading', step: null, step_percent: null, total_bytes: 2e9,
     remaining_bytes: 5e8, rate_bytes_per_second: 12_400_000, eta_seconds: 90, articles: { done: 1200, missing: 0 }, message: null, added_at: T, finished_at: null }],
   warnings: [], ...over,
@@ -340,7 +340,25 @@ describe('a downloader page', () => {
     // The strip counts every open stream, also an idle one (activity counts only those reading from the provider now).
     expect(strip.getByText('3 open')).toBeTruthy()
     expect(strip.getByText('None')).toBeTruthy()
-    expect(screen.getByRole('meter', { name: 'Article cache in use' })).toBeTruthy()
+    expect(screen.getByRole('meter', { name: 'Article cache in use, memory' })).toBeTruthy()
+  })
+
+  test.each([
+    ['on', 'Article cache in use, disk', undefined],
+    ['off', undefined, undefined],
+    ['no_space', undefined, 'Too little free space'],
+    ['failed', undefined, 'Cannot use the folder. The log says why.'],
+  ])('the article cache on disk, %s; what it had counts as found', async (state, meter, why) => {
+    const disk = { state, used_bytes: 2_000_000_000, capacity_bytes: state === 'on' ? 8_000_000_000 : 0, hits: 30 }
+    const cache = { used_bytes: 0, capacity_bytes: 1_000_000_000, hits: 60, misses: 10, disk }
+    use(fakeServer({ clients: [onDemand()], live: { d2: onDemandLive({ cache }) } }))
+    renderPage('/download/clients/d2')
+    const fact = within((await screen.findByText('On disk')).parentElement!)
+    if (meter) expect(fact.getByRole('meter', { name: meter })).toHaveAttribute('aria-valuenow', '2000000000')
+    else expect(fact.getByText('Off')).toBeTruthy()
+    if (why) expect(fact.getByText(why)).toBeTruthy()
+    expect(screen.getByText('90%')).toBeTruthy()
+    expect(screen.getByText('90 found · 10 not')).toBeTruthy()
   })
 
   test('Streams lists the streamed files, the one reading first, then the idle ones newest first', async () => {

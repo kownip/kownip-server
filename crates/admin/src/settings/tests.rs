@@ -598,7 +598,7 @@ async fn work_dir_patch_rejects_bad_paths() {
 async fn get_config_lists_every_setting() {
     let (handler, _, _) = new_test_handler();
     let items = config_items(get_config(&handler).await).await;
-    assert_eq!(items.len(), 108, "got {} settings", items.len());
+    assert_eq!(items.len(), 109, "got {} settings", items.len());
     for key in [
         "KOWNIP_EXPORT_NFS_ENABLED",
         "KOWNIP_EXPORT_NFS_PORT",

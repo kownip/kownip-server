@@ -33,6 +33,8 @@ models=(
     # Read-ahead beside what a read waits for, its limit and the less urgent lanes.
     "UsenetPoolAdmission:docs/tla/UsenetPoolAdmission.tla:docs/tla/UsenetPoolAdmissionAhead.cfg"
     "SegmentCache:docs/tla/SegmentCache.tla:docs/tla/SegmentCache.cfg"
+    # The same with the disk level switched off.
+    "SegmentCache:docs/tla/SegmentCache.tla:docs/tla/SegmentCacheNoDisk.cfg"
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEviction.cfg"
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionLeft.cfg"
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionOpening.cfg"
@@ -93,6 +95,8 @@ must_fail=(
     "SegmentCache:docs/tla/SegmentCache.tla:docs/tla/SegmentCacheOld.cfg:FetchedOnce"
     # The readers' cancel before U21 (finding 12): a sent fetch dropped, then asked again.
     "SegmentCache:docs/tla/SegmentCache.tla:docs/tla/SegmentCacheDropSent.cfg:FetchedOnce"
+    # An article saved to the disk only once the memory let go of it: neither has it between the two.
+    "SegmentCache:docs/tla/SegmentCache.tla:docs/tla/SegmentCacheSaveLate.cfg:FetchedOnce"
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionBlind.cfg:FetchedOnce"
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionNoReach.cfg:FetchedOnce"
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionNoBack.cfg:FetchedOnce"

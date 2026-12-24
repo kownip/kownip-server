@@ -1294,6 +1294,16 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .max(MAX_RSS_INTERVAL_MINUTES)
         .rule(Rule::ZeroOrAtLeast(MIN_RSS_INTERVAL_MINUTES))
         .writable(|c, v| c.acquisition_rss_interval_minutes = v),
+        int(
+            "admin.settings.acquisition.usenet_cache_bytes",
+            "Usenet cache size",
+            "acquisition",
+            "The most disk space for parts of films that are played from Usenet. kownip saves them so that a second viewer does not download them again. It uses less when the disk has little free space, and deletes them when it stops. Type a size such as 4G; 0 turns it off.",
+            |c| c.acquisition_usenet_cache_bytes,
+        )
+        .default_value("8589934592")
+        .min(0)
+        .writable(|c, v| c.acquisition_usenet_cache_bytes = v),
         flag(
             "admin.settings.export.strm.enabled",
             "Write .strm files",

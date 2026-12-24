@@ -144,6 +144,7 @@ fn defaults() -> Config {
         hw_accel_prefer: "efficiency".into(),
         search_online_per_minute: 10,
         acquisition_rss_interval_minutes: 15,
+        acquisition_usenet_cache_bytes: 8 << 30,
         search_alias_languages: "en".into(),
         search_alias_countries: "US".into(),
         title_metadata_max_age: DEFAULT_TITLE_METADATA_MAX_AGE,
@@ -558,15 +559,24 @@ fn the_release_limits_and_the_rss_interval_load_and_refuse_bad_values() {
         ("KOWNIP_ACQUISITION_RETENTION_DAYS", "3000"),
         ("KOWNIP_ACQUISITION_MAXIMUM_SIZE_MB", "80000"),
         ("KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES", "10"),
+        ("KOWNIP_ACQUISITION_USENET_CACHE_BYTES", "1073741824"),
     ])
     .unwrap();
     assert_eq!(cfg.acquisition_minimum_age_minutes, 30);
     assert_eq!(cfg.acquisition_retention_days, 3000);
     assert_eq!(cfg.acquisition_maximum_size_mb, 80_000);
     assert_eq!(cfg.acquisition_rss_interval_minutes, 10);
+    assert_eq!(cfg.acquisition_usenet_cache_bytes, 1 << 30);
 
-    let off = load(&[("KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES", "0")]).unwrap();
+    let off = load(&[
+        ("KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES", "0"),
+        ("KOWNIP_ACQUISITION_USENET_CACHE_BYTES", "0"),
+    ])
+    .unwrap();
     assert_eq!(off.acquisition_rss_interval_minutes, 0);
+    assert_eq!(off.acquisition_usenet_cache_bytes, 0);
+    let unset = load(&[]).unwrap();
+    assert_eq!(unset.acquisition_usenet_cache_bytes, 8 << 30);
 
     for (key, bad) in [
         ("KOWNIP_ACQUISITION_MINIMUM_AGE_MINUTES", "-1"),
@@ -578,6 +588,8 @@ fn the_release_limits_and_the_rss_interval_load_and_refuse_bad_values() {
         ("KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES", "1"),
         ("KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES", "9"),
         ("KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES", "1441"),
+        ("KOWNIP_ACQUISITION_USENET_CACHE_BYTES", "-1"),
+        ("KOWNIP_ACQUISITION_USENET_CACHE_BYTES", "8G"),
     ] {
         assert!(load(&[(key, bad)]).is_err(), "{key}={bad} was accepted");
     }

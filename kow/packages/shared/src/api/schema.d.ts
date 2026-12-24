@@ -10839,6 +10839,8 @@ export interface components {
             KOWNIP_ACQUISITION_MAXIMUM_SIZE_MB?: number | null;
             /** @description How often kownip reads the newest releases of every indexer, in minutes. 0 turns it off; any other value is at least 10. A change applies at once. */
             KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES?: number | null;
+            /** @description The most disk space, in bytes, for articles of files that are played from Usenet, so that a second viewer does not download them again. kownip uses less when the volume has little free space (it leaves 10 % of the volume free, and at least 5 GiB), and deletes them at a stop and at a start. 0 turns it off. Default 8589934592 (8 GiB). A change applies at once. */
+            KOWNIP_ACQUISITION_USENET_CACHE_BYTES?: number | null;
             /**
              * @description Full-size episode stills, shown in episode details. off keeps only the small ones.
              * @enum {string|null}
@@ -12573,16 +12575,56 @@ export interface components {
              *     player left open but no longer reads drops off.
              */
             streams: components["schemas"]["UsenetStream"][];
-            /** @description The article cache every downloader shares (an article is the same bytes whoever fetched it). */
+            /**
+             * @description The article cache every downloader shares (an article is the same bytes whoever fetched it): the
+             *     memory, and below it the disk.
+             */
             cache: {
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description In memory.
+                 */
                 used_bytes: number;
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description The most kept in memory.
+                 */
                 capacity_bytes: number;
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description Articles found in memory.
+                 */
                 hits: number;
-                /** Format: int64 */
+                /**
+                 * Format: int64
+                 * @description Articles found neither in memory nor on the disk.
+                 */
                 misses: number;
+                /**
+                 * @description Articles of files that are played, kept on the volume of the data folder until kownip stops
+                 *     (`KOWNIP_ACQUISITION_USENET_CACHE_BYTES`).
+                 */
+                disk: {
+                    /**
+                     * @description `off`: the setting is 0. `no_space`: the volume has too little free space, so nothing is kept
+                     *     until there is more. `failed`: the folder cannot be used or a write failed; the log says why,
+                     *     and kownip tries again every minute.
+                     * @enum {string}
+                     */
+                    state: "off" | "on" | "no_space" | "failed";
+                    /** Format: int64 */
+                    used_bytes: number;
+                    /**
+                     * Format: int64
+                     * @description The most kept now; less than the setting while the volume has little free space, and 0 while nothing is kept.
+                     */
+                    capacity_bytes: number;
+                    /**
+                     * Format: int64
+                     * @description Articles read from the disk.
+                     */
+                    hits: number;
+                };
             };
             /** @description One per account, in priority order, the primary first. */
             accounts: components["schemas"]["UsenetAccountState"][];
