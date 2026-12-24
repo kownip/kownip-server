@@ -583,6 +583,9 @@ custom property, so the 500px is written where it is used (`HomePage.css`, `Titl
 - `--phone-action`: `44px`, a round phone action with a label under it (`LabelledActions`), and the Play row's height.
 - `--phone-logo-h`: `72px`, the height of the Home hero's clear-art box (the title text uses the same box).
 - `--phone-pages-h`: `20px`, the row of the Home hero's page bars.
+- `--preview-h` (`188px`) and `--preview-h-tall` (`320px`): the two heights of the picture under a setting (`PreviewStage`,
+  `preferences/preview/`). The stage is a `well` with `--radius-tile` corners and `--space-md` inside; `tall` is for a poster in the size it
+  has in the app. `DrawnArt` takes its hues from `--accent` and the chart colours, mixed with `--ground` and `--text`.
 - `--setting-row-h`: `50px`, a row of the grouped settings list (`SettingList.tsx`: `SettingGroup`, `SettingRow`,
   `SettingValueRow`, `SettingSwitchRow`, `SettingStepperRow`, `Stepper`). Groups are `well` boxes; header and footer
   are `--fs-xs` in `--muted`.

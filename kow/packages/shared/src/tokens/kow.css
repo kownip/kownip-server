@@ -209,6 +209,8 @@
   --phone-action: 44px;      /* a round phone action with a label under it (LabelledActions) */
   --phone-logo-h: 56px;      /* the box of the Home hero's clear art (or its title text) on a phone */
   --phone-pages-h: 20px;     /* the row of the Home hero's page bars */
+  --preview-h: 188px;        /* the picture under a setting (PreviewStage) */
+  --preview-h-tall: 320px;   /* the same for art that needs its height: a poster in the size it has in the app */
   --setting-row-h: 50px;     /* a row of a grouped settings list (SettingList) */
   --cal-row-min: 126px;      /* the least height of a week in the calendar's month: the day number, two releases and "+n more" */
   --cal-chip-h: 36px;        /* a release in a day of that month, with the gap under it (MonthGrid.tsx reads it) */
