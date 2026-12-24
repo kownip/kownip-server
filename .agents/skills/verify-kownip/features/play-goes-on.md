@@ -11,7 +11,7 @@ a series starts with the subtitles and the speed that the person chose in the ep
 - `gk-off` subtitles off stay off.
 - `gk-other` another title plays at normal speed with its own subtitles.
 - `gk-stream` a new stream (another audio track) keeps the speed: the button, `playbackRate` and `defaultPlaybackRate` agree.
-- `gp-card`, `gp-title` a card and the title page's Play go on at the saved place. Play from beginning starts at 0.
+- `gp-card`, `gp-title` a card and the title page's Play go on at the saved place. Play from beginning, on the title page of a film and of a series, starts at 0.
 - `gp-series` a series card plays the next episode to watch at its own place. The step to another episode starts at 0.
 - `gp-room` the host's Play in a Watch Party starts the room at the saved place (desktop only).
 
@@ -35,6 +35,5 @@ node --no-warnings $V drive play-goes-on --phone
 
 ## Gotchas
 
-- A film's wide title page has no Play from beginning (its Play says the time left). The wide run uses an episode's row for that step.
-- The journey ends its room. A room that stays open would be the next journey's room, because a person enters their room by itself.
+- On a wide page a film's button says Play with the time left. On a phone it says Resume.
 - A card on Home shows its Play disc on hover only, so the phone run opens the episode by its address instead.

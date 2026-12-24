@@ -199,23 +199,26 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await start(film.id, phone ? /^Resume/ : /^Play .*left/, onTitle('Track Test'))
   await at(8)
   await home()
-  if (phone) {
-    await place(film.id, 8, 20)
-    await page.goto(app(`/title/${film.id}`))
-    await page.reload()
-    await onTitle('Track Test').getByRole('button', { name: 'Play from beginning' }).click()
-    await started(film.id)
-  } else {
-    // A film's wide page has no Play from beginning: an episode's row has it.
-    await place(eps[1].id, 12, LENGTH)
-    await page.goto(app(`/title/${show.id}`))
-    await page.reload()
-    const row = page.locator(`[data-ep="${eps[1].id}"]`)
-    const pick = row.locator('.td-pick')
-    if (await pick.getAttribute('aria-expanded') !== 'true') await pick.click()
-    await row.getByRole('button', { name: 'Play from beginning' }).click()
-    await started(eps[1].id)
-  }
+  await place(film.id, 8, 20)
+  await page.goto(app(`/title/${film.id}`))
+  await page.reload()
+  const again = onTitle('Track Test').getByRole('button', { name: 'Play from beginning' })
+  await expect(again).toBeVisible()
+  await evidence(page, 'gp-title-film')
+  await again.click()
+  await started(film.id)
+  await at(0)
+  // The series' page has it for the next episode to watch.
+  await home()
+  await viewer.put(`/api/v1/items/${eps[0].id}/progress`, { position_ms: LENGTH * 1000, duration_ms: LENGTH * 1000, watched: true })
+  await place(eps[1].id, 12, LENGTH)
+  await page.goto(app(`/title/${show.id}`))
+  await page.reload()
+  await expect(onTitle('Keep Show').getByRole('button', { name: /^Resume S1·E2/ })).toBeVisible()
+  await evidence(page, 'gp-title-series')
+  // The first one on the page is the title's own. A row of the list has one too.
+  await onTitle('Keep Show').getByRole('button', { name: 'Play from beginning' }).first().click()
+  await started(eps[1].id)
   await at(0)
 
   step('gp-series: Play on a series card plays the next episode to watch at its own place; the step to another starts at 0')
@@ -239,19 +242,9 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
 
   if (phone) return
   step('gp-room: in a Watch Party, the host\'s Play starts the room at the saved place')
-  /** No room is left, and no player of one: a person enters their room by itself, so an earlier or a later drive would be in it. */
-  const endRoom = async (p) => {
-    await p.goto(app('/watch-party'))
-    if ((await p.request.get(app('/').replace(/\/app\/.*$/, '/api/v1/watch-party/rooms/current'))).ok()) {
-      await p.getByRole('button', { name: 'Leave Room' }).click()
-      await p.getByRole('alertdialog').getByRole('button', { name: 'End room' }).click()
-    }
-    await expect(p.getByRole('button', { name: 'Create room' })).toBeVisible()
-    await p.reload()
-  }
   const host = await open('admin', { viewport: { width: 1400, height: 900 } })
   await admin.put(`/api/v1/items/${film.id}/progress`, { position_ms: 8000, duration_ms: 20_000 })
-  await endRoom(host)
+  await host.goto(app('/watch-party'))
   const create = host.getByRole('button', { name: 'Create room' })
   await create.click()
   await create.click()
@@ -266,5 +259,4 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   saveJson('gp-room', await admin.get('/api/v1/watch-party/rooms/current'))
   await expect(host.locator('.pl')).not.toHaveAttribute('data-boot', /.*/, { timeout: 30_000 })
   await evidence(host, 'gp-room')
-  await endRoom(host)
 }

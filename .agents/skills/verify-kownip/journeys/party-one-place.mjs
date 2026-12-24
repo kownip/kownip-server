@@ -37,15 +37,6 @@ export default async function partyOnePlace({ open, app, expect, step, evidence,
   step('op-start: the first computer makes a room and plays the film in it')
   const first = await open('admin')
   await first.goto(app('/watch-party'))
-  // A room from an earlier drive: the person enters it by itself, so end it.
-  if ((await first.request.get(app('/').replace(/\/app\/.*$/, '/api/v1/watch-party/rooms/current'))).ok()) {
-    await first.getByRole('button', { name: 'Leave Room' }).click()
-    await first.getByRole('alertdialog').getByRole('button', { name: 'End room' }).click()
-    await expect(first.getByRole('button', { name: 'Create room' })).toBeVisible()
-    // The room's player stays open in the corner after the room ends, and its Play is not the title's: load the page again.
-    await first.goto(app('/watch-party'))
-    await first.reload()
-  }
   const create = first.getByRole('button', { name: 'Create room' })
   await create.click()
   await create.click()

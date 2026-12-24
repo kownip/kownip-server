@@ -441,6 +441,17 @@ async function drive(name, phone, webkit) {
     page = await context.newPage()
     return page
   }
+  /** Takes `who` out of the Watch Party room that they are in, if they are in one. */
+  const leaveRoom = async (who) => {
+    if (await (await api(who)).status('/api/v1/watch-party/rooms/current') !== 200) return
+    const p = await open(who, { phone: false })
+    await p.goto(app('/watch-party'))
+    await p.getByRole('button', { name: 'Leave Room' }).click()
+    await p.getByRole('alertdialog').getByRole('button', { name: /^(Leave|End room)$/ }).last().click()
+    await expect(p.getByRole('button', { name: 'Create room' })).toBeVisible()
+    await p.context().close()
+    step(`${who} left the Watch Party room of an earlier journey`)
+  }
   /** Saves the page's ARIA snapshot and a screenshot as <label>.aria.txt and <label>.png. `fullPage` shoots the
       whole scroll height, not only the viewport. */
   const evidence = async (page, label, { fullPage = false } = {}) => {
@@ -453,6 +464,9 @@ async function drive(name, phone, webkit) {
   const api = (who = 'admin') => session(s.mossUrl, who === 'admin' ? s.admin : s.viewer)
   try {
     const journey = (await import(pathToFileURL(file).href)).default
+    // A person is in their Watch Party room again on each new page, and Play and Back work in another way there. So no journey
+    // starts in the room of an earlier one. The viewer first: when they leave their room, the other person has it.
+    for (const who of ['viewer', 'admin']) await leaveRoom(who)
     const first = await open()
     await journey({ page: first, open, app, expect, step, evidence, saveJson, api, restartMoss: () => restartMoss(s), phone, webkit: engine === 'webkit', evidenceDir: out, state: { fresh: !!s.fresh, usenet: !!s.usenet, appUrl: s.appUrl, mossUrl: s.mossUrl, root: s.root } })
     step('PASS')
