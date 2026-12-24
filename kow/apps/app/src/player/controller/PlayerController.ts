@@ -446,7 +446,7 @@ export class PlayerController implements EventListenerObject {
     if (was) {
       this.wantAudio = undefined
       this.set({ choice: was })
-      this.options.notify(was.quality !== c.quality ? "Couldn't change the quality" : !sameAudio(was.audio, c.audio) ? "Couldn't change the audio" : "Couldn't change the subtitles")
+      this.options.notify(err instanceof ApiError && err.code === 'transcode_busy' ? startFailure(err, undefined).message : was.quality !== c.quality ? "Couldn't change the quality" : !sameAudio(was.audio, c.audio) ? "Couldn't change the audio" : "Couldn't change the subtitles")
       return
     }
     const code = err instanceof ApiError ? err.code : undefined

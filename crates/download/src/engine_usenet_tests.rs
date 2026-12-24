@@ -1317,6 +1317,46 @@ async fn an_open_playback_stream_is_listed_with_what_its_accounts_delivered() {
     assert!(dl.snapshot().await.open_streams.is_empty());
 }
 
+/// While a stream is read, no snapshot shows bytes on its account that the stream does not have.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_snapshot_never_shows_more_on_the_account_than_on_its_stream() {
+    const SMALL: usize = 512;
+    let data = mkv(SMALL * 8000);
+    let articles = post("agree", "movie.mkv", &data, SMALL);
+    let nntp = LoopbackServer::start(articles.clone()).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let (runtimes, dl) =
+        start_runtime(&server(nntp.addr().port()), folder.path().to_path_buf()).await;
+    let layout = StoredLayout::from_json(&plain_layout(&articles, data.len(), SMALL)).unwrap();
+    let stored = runtimes.store_layout(&header("file-1"), &layout).unwrap();
+    let mut stream = dl
+        .open_stream("file-1", &stored.layout_key, "movie.mkv", None)
+        .await
+        .unwrap();
+    let read = tokio::spawn(async move {
+        let mut all = Vec::new();
+        stream.read_to_end(&mut all).await.unwrap();
+        (stream, all)
+    });
+    let mut during = 0;
+    while !read.is_finished() {
+        let s = dl.snapshot().await;
+        let (account, stream) = (s.servers[0].bytes, s.open_streams[0].bytes_read);
+        assert!(
+            account <= stream,
+            "{account} on the account, {stream} on the stream"
+        );
+        during += usize::from(account > 0 && account < data.len() as u64);
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        during > 0,
+        "no snapshot was taken while the stream was read"
+    );
+    let (_stream, all) = read.await.unwrap();
+    assert!(all == data);
+}
+
 /// The header of `file_id`'s layout in [`stored_file`].
 fn header(file_id: &str) -> LayoutHeader {
     LayoutHeader {

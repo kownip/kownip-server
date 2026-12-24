@@ -395,11 +395,12 @@ impl Request {
 
     fn record(&mut self, outcome: Outcome, bytes: u32) {
         self.recorded = true;
-        if let Some(meter) = &self.tag.meter {
-            meter.request(self.tag.workload, outcome, bytes, self.started.elapsed());
-        }
+        // The reader first: see `Received`.
         if let Some(received) = self.tag.received.as_ref().filter(|_| bytes > 0) {
             received.tell(bytes);
+        }
+        if let Some(meter) = &self.tag.meter {
+            meter.request(self.tag.workload, outcome, bytes, self.started.elapsed());
         }
         if matches!(outcome, Outcome::Retrieved | Outcome::Cancelled) {
             self.tag.stage(Stage::Done);
