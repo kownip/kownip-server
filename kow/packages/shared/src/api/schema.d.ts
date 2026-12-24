@@ -9491,7 +9491,7 @@ export interface components {
          *     - `provider_error` (502): No metadata provider answered.
          *     - `signin_provider_unreachable` (502): The sign-in provider could not be used; `details.class` says why.
          *     - `no_providers` (503): No metadata provider is configured.
-         *     - `preparing` (503): The file is being prepared for its first play; retry after Retry-After.
+         *     - `preparing` (503): The file is being prepared for its first play, or the server has just started and still tests its ffmpeg; retry after Retry-After.
          *     - `signin_busy` (503): Too many outside sign-ins are in progress; retry in a minute.
          *     - `source_unavailable` (503): The file streams from a download source that is not available now; `details.reason` says why.
          *     - `transcode_busy` (503): The server converts as many videos as it may. Retry after Retry-After.
@@ -25205,7 +25205,10 @@ export interface operations {
              *     (`transcode_busy`, the limit is `KOWNIP_TRANSCODE_MAX_CONVERSIONS`), or the file is
              *     being prepared for its first play (`preparing`): the on-demand
              *     probe took longer than 30 seconds and carries on in the background
-             *     for up to 5 minutes. `preparing` sends `Retry-After: 5`; retry the
+             *     for up to 5 minutes. `preparing` is also the answer of a start that
+             *     must convert the video while the server, which has just started,
+             *     still tests what its ffmpeg can do: the start waits up to 15
+             *     seconds for that. `preparing` sends `Retry-After: 5`; retry the
              *     same request. `transcode_busy` carries a suggested wait in
              *     `details.retry_after_s`, in seconds, also sent as the `Retry-After`
              *     header. A remux, an audio-only conversion and one more viewer of a

@@ -28,7 +28,7 @@ moss_platform::error_codes! {
     NO_FILE = "no_file", UNPROCESSABLE_ENTITY, "The item has no playable file for a Watch Party room.";
     PROBE_FAILED = "probe_failed", UNPROCESSABLE_ENTITY, "The file could not be probed.";
     // 503
-    PREPARING = "preparing", SERVICE_UNAVAILABLE, "The file is being prepared for its first play; retry after Retry-After.";
+    PREPARING = "preparing", SERVICE_UNAVAILABLE, "The file is being prepared for its first play, or the server has just started and still tests its ffmpeg; retry after Retry-After.";
     SOURCE_UNAVAILABLE = "source_unavailable", SERVICE_UNAVAILABLE, "The file streams from a download source that is not available now; `details.reason` says why.";
     TRANSCODE_BUSY = "transcode_busy", SERVICE_UNAVAILABLE, "The server converts as many videos as it may. Retry after Retry-After.";
 }

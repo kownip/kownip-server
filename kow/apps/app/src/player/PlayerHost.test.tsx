@@ -1369,13 +1369,13 @@ describe('a file that moss is still preparing', () => {
   it('shows that it prepares, sends the same request after Retry-After, then plays', async () => {
     vi.mocked(requestPlayback).mockRejectedValueOnce(preparing()).mockResolvedValueOnce(ok)
     await open()
-    expect(screen.getByText('Preparing this file for its first play…')).toBeInTheDocument()
+    expect(screen.getByText('Getting ready to play this file…')).toBeInTheDocument()
     expect(requestPlayback).toHaveBeenCalledTimes(1)
     await run(5000)
     expect(requestPlayback).toHaveBeenCalledTimes(2)
     expect(vi.mocked(requestPlayback).mock.calls[1]).toEqual(vi.mocked(requestPlayback).mock.calls[0])
     expect(attachPlayback).toHaveBeenCalledWith(video(), '/stream/a.m3u8', 0, expect.any(Function))
-    expect(screen.queryByText('Preparing this file for its first play…')).toBeNull()
+    expect(screen.queryByText('Getting ready to play this file…')).toBeNull()
   })
 
   it('sends no more requests after the player closes', async () => {

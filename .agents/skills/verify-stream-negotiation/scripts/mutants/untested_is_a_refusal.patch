@@ -1,0 +1,13 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+index 3787be62..54ca7c51 100644
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -900,7 +900,7 @@ impl Picker<'_> {
+                 let verdict = match (self.can_serve)(self.info, &self.target) {
+                     Ok(verdict) => verdict,
+                     Err(e) if e.is(&moss_vodengine::ERR_NOT_TESTED) => {
+-                        return Err(Error::NotTested(FfmpegTest::Abilities));
++                        return Ok(None);
+                     }
+                     Err(e) => {
+                         self.last_err = Some(e.message().to_string());
