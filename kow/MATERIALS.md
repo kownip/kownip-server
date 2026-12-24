@@ -152,8 +152,8 @@ canvas would cost it far more than the CSS glass. Menus, sheets and tips keep th
   A slow device is asked again at the next load, or when the viewer turns the glass off and on.
 - **No flash.** The buttons lose their own paint only after the first drawing, and get it back in the same step that hides the canvas.
 
-The values are in Preferences, Player, Video, **Glass buttons** (`settings.ts`, kept in this browser). `Balanced` is the look of
-liquid-glass-js, with less tint. Transparency also changes the plain buttons (`plainLook`); its default leaves them as they were.
+The values are in Preferences, Player, Video, **Glass buttons** (`settings.ts`, kept in this browser). `Balanced` has the values of
+liquid-glass-js. Transparency also changes the plain buttons (`plainLook`); its default leaves them as they were.
 
 ## Fading glass
 
