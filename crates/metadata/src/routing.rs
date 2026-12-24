@@ -85,4 +85,25 @@ impl Routing {
     pub fn serves(&self, provider: &str, kind: Kind) -> bool {
         self.choice().is_none_or(|c| c.provider(kind) == provider)
     }
+
+    /// Whether `provider` answers for any kind now.
+    pub fn uses(&self, provider: &str) -> bool {
+        self.serves(provider, Kind::Movie) || self.serves(provider, Kind::Series)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uses_names_the_providers_of_the_choice() {
+        let used = |choice| {
+            let routing = Routing::new(choice);
+            (routing.uses("tmdb"), routing.uses("tvdb"))
+        };
+        assert_eq!(used(Choice::Tmdb), (true, false));
+        assert_eq!(used(Choice::Tvdb), (false, true));
+        assert_eq!(used(Choice::Hybrid), (true, true));
+    }
 }

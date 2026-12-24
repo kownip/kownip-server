@@ -117,12 +117,14 @@ test('an unreadable root, an unconfigured provider and a missing section need at
   stub(dashboard({
     unavailable: ['streams'],
     resources: { library_roots: [{ library_id: 'l1', readable: false }] },
-    metadata_providers: [{ name: 'tmdb', configured: false }],
+    // The chosen metadata server does not use tvdb, so its key is not missing.
+    metadata_providers: [{ name: 'tmdb', configured: false, in_use: true }, { name: 'tvdb', configured: false, in_use: false }],
   }))
   renderDashboard()
   const attention = await screen.findByRole('region', { name: 'Needs attention' })
   expect(within(attention).getByRole('link', { name: /root folder of Films cannot be read/ })).toHaveAttribute('href', '/library/l1')
-  expect(within(attention).getByRole('link', { name: /Metadata provider tmdb is not configured/ })).toHaveAttribute('href', '/admin/settings')
+  expect(within(attention).getByRole('link', { name: /Metadata provider TMDB is not configured/ })).toHaveAttribute('href', '/admin/library/settings/metadata')
+  expect(within(attention).queryByText(/TVDB/)).not.toBeInTheDocument()
   expect(within(attention).getByText('Active streams could not be read')).toBeInTheDocument()
 })
 
@@ -154,7 +156,7 @@ test('the first figures show streams, send speed, people, movies, shows and stor
 test('the figures of the server name the build, uptime, database, providers and disk, and one that cannot be read says so', async () => {
   stub(dashboard({
     resources: { data_dir: { free_bytes: 10 * 1024 ** 3, total_bytes: 100 * 1024 ** 3 }, library_roots: [{ library_id: 'l1', readable: true }] },
-    metadata_providers: [{ name: 'tmdb', configured: true }],
+    metadata_providers: [{ name: 'tmdb', configured: true, in_use: true }],
   }))
   renderDashboard()
   await screen.findByText('Films')
@@ -163,7 +165,7 @@ test('the figures of the server name the build, uptime, database, providers and 
   expect(within(tile('Database')).getByText('OK')).toBeInTheDocument()
   expect(within(tile('Metadata providers')).getByText('1 of 1')).toBeInTheDocument()
   expect(within(tile('Data disk free')).getByText('10.0 GB')).toBeInTheDocument()
-  expect(within(tile('Data disk free')).getByRole('meter', { name: 'Data disk in use' })).toHaveAttribute('aria-valuetext', '90.0 GB of 100.0 GB in use')
+  expect(within(tile('Data disk free')).getByRole('meter', { name: 'Data disk in use' })).toHaveAttribute('aria-valuetext', '90.0 GB of 100 GB in use')
   // the send speed has no answer here: its own widget says it, with a way to try again
   expect(await within(tile('Egress now')).findByRole('alert')).toHaveTextContent('Could not load the send speed. Retry')
   cleanup()
@@ -178,7 +180,7 @@ test('the figures link to the page with the rest, and share one read of each kin
   stub({ ...dashboard(), '/api/v1/admin/metrics': () => json(history(10, 6, [{}])) })
   renderDashboard()
   await screen.findByText('Films')
-  const to = { 'Active streams': '/admin/insights', 'Egress now': '/admin/insights?tab=bandwidth', People: '/admin/insights?tab=people', 'Total movies': '/admin/library', Problems: '/admin/jobs', 'Metadata providers': '/admin/settings' }
+  const to = { 'Active streams': '/admin/insights', 'Egress now': '/admin/insights?tab=bandwidth', People: '/admin/insights?tab=people', 'Total movies': '/admin/library', 'Metadata providers': '/admin/library/settings/metadata' }
   for (const [name, href] of Object.entries(to)) expect(within(tile(name)).getByRole('link', { name }), name).toHaveAttribute('href', href)
   await waitFor(() => expect(asked.filter((u) => u.startsWith('/api/v1/admin/insights/people'))).not.toHaveLength(0))
   for (const path of ['/api/v1/admin/dashboard', '/api/v1/admin/metrics?window=1m']) expect(asked.filter((u) => u.startsWith(path)), path).toHaveLength(1)
@@ -254,8 +256,8 @@ test('egress over 24 hours shows the total sent and the peak, and 30d reads the 
   })
   renderDashboard()
   const widget = await screen.findByRole('region', { name: 'Egress · last 24 h' })
-  // two buckets of a minute: 3 MB/s x 60 s = 171.7 MB; the fastest bucket is 2 MB/s = 16 Mbps
-  expect(await within(widget).findByText(/Total 171\.7 MB/)).toHaveTextContent('Peak 16 Mbps')
+  // two buckets of a minute: 3 MB/s x 60 s = 172 MB; the fastest bucket is 2 MB/s = 16 Mbps
+  expect(await within(widget).findByText(/Total 172 MB/)).toHaveTextContent('Peak 16 Mbps')
   fireEvent.click(within(widget).getByRole('button', { name: '30d' }))
   const month = await screen.findByRole('region', { name: 'Egress · last 30 d' })
   expect(await within(month).findByText(/Total 5\.0 GB/)).toHaveTextContent('Peak 100 Mbps')

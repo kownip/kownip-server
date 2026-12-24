@@ -2,12 +2,12 @@ import { Drawer, Pill, Tile, usePhoneLayout, useNow } from '@kow/shared'
 import { useInsightsPerson, type InsightsFilters } from '../../api/queries/insights'
 import { BarList } from '../../components/charts'
 import { Link } from '../../router'
-import { when } from '../librariesModel'
 import { PlaysOverTime, rangeText } from './DetailParts'
 import { Card, Kpis, TabBody, TitleLink } from './InsightsParts'
 import { CLIENT_UNKNOWN } from './historyModel'
 import { userPath } from '../user/userTabs'
 import { count, formatDuration, formatShare, plural } from './insightsModel'
+import { when } from '../../dates'
 
 /** One person over the range: their figures, plays over time, the titles they watched most and the clients they used.
     The Library filter of the page applies; the User filter does not, because the sheet names the person. */

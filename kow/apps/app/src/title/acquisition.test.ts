@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import {
-  statusSteps, statusTone,
-  activityLabel, ago, barMode, bytes, detailLine, duration, episodeActivity, scopeLine, 
-  type DownloadLive, type TitleAcquisition, type TitleAcquisitionGrab, type TitleAcquisitionRequest,
+  statusSteps, statusTone, activityLabel, ago, barMode, detailLine, duration, episodeActivity, scopeLine, type DownloadLive, type TitleAcquisition, type TitleAcquisitionGrab, type TitleAcquisitionRequest,
 } from './acquisition'
+import { GB, MB, formatBytes } from '../bytes'
 
 const NOW = Date.parse('2026-11-27T12:00:00Z')
 
@@ -12,7 +11,7 @@ const req = (over: Partial<TitleAcquisitionRequest> = {}): TitleAcquisitionReque
   job_id: null, episodes_total: null, episodes_covered: null, ...over,
 })
 const live = (over: Partial<DownloadLive> = {}): DownloadLive => ({
-  status: 'downloading', total_bytes: 1_400_000_000, remaining_bytes: 810_000_000, eta_seconds: 240, message: null, seeding: false, step: null, step_percent: null, ...over,
+  status: 'downloading', total_bytes: 1400 * MB, remaining_bytes: 810 * MB, eta_seconds: 240, message: null, seeding: false, step: null, step_percent: null, ...over,
 })
 const grab = (over: Partial<TitleAcquisitionGrab> = {}): TitleAcquisitionGrab => ({
   id: 'g1', state: 'downloading', imported_at: null, release_title: 'Show.S01E02.1080p', indexer_name: 'NZBgeek', client_name: 'SABnzbd', protocol: 'usenet',
@@ -55,9 +54,9 @@ describe('episodeActivity', () => {
 
 describe('words', () => {
   test('sizes, durations and ages', () => {
-    expect(bytes(590_000_000)).toBe('590 MB')
-    expect(bytes(1_400_000_000)).toBe('1.4 GB')
-    expect(bytes(512)).toBe('512 B')
+    expect(formatBytes(590 * MB)).toBe('590 MB')
+    expect(formatBytes(1.4 * GB)).toBe('1.4 GB')
+    expect(formatBytes(512)).toBe('512 B')
     expect(duration(240)).toBe('4 min')
     expect(duration(3900)).toBe('1 h 5 min')
     expect(duration(20)).toBe('under 1 min')

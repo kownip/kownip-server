@@ -56,7 +56,7 @@ impl Report {
     /// The report as one Markdown text file.
     pub fn text(&self) -> String {
         let mut out = String::new();
-        out.push_str("# moss troubleshooting report\n\n");
+        out.push_str("# kownip troubleshooting report\n\n");
         let _ = writeln!(out, "Generated: {}", self.generated_at.rfc3339());
         if let Some(id) = &self.request_id {
             let _ = writeln!(out, "Request id: `{}`", inline(id));

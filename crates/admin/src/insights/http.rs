@@ -1,6 +1,6 @@
 //! `GET /api/v1/admin/insights/{playback,titles,library,people,devices,bandwidth,problems}`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -660,14 +660,14 @@ async fn library(State(h): State<Arc<Handler>>, request: Request) -> Result<Resp
     let delays = compute::first_play_delays(&added_keys, &plays);
     let (added_played, median) = compute::first_plays(&added_keys, &plays);
 
-    let played: BTreeMap<String, HashSet<TitleKey>> =
-        plays.iter().fold(BTreeMap::new(), |mut acc, play| {
-            if let Some(key) = play.title() {
-                acc.entry(play.library_id.clone()).or_default().insert(key);
-            }
-            acc
-        });
     let titles_played: HashSet<TitleKey> = plays.iter().filter_map(Play::title).collect();
+    let titles = titles_of(&h.store, titles_played.iter().cloned()).await?;
+    // The history outlives a title. Coverage counts only the titles that a
+    // library holds now, so `played` is a part of `titles`.
+    let mut played: HashMap<&str, i64> = HashMap::new();
+    for title in titles.values() {
+        *played.entry(&title.library_id).or_default() += 1;
+    }
     let counts = h.store.title_counts().await.map_err(internal)?;
     let coverage = h
         .store
@@ -678,13 +678,12 @@ async fn library(State(h): State<Arc<Handler>>, request: Request) -> Result<Resp
         .filter(|(id, _)| library_id.is_none_or(|wanted| wanted == id))
         .map(|(id, name)| CoverageJson {
             titles: counts.get(&id).copied().unwrap_or(0),
-            played: played.get(&id).map_or(0, |set| set.len() as i64),
+            played: played.get(id.as_str()).copied().unwrap_or(0),
             id,
             name,
         })
         .collect();
 
-    let titles = titles_of(&h.store, titles_played.iter().cloned()).await?;
     let mut genres: HashMap<String, i64> = HashMap::new();
     let mut ratings: HashMap<String, i64> = HashMap::new();
     let mut years: Vec<i64> = Vec::new();

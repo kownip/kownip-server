@@ -16,14 +16,15 @@ import { ProgressBar } from '../../components/ProgressBar'
 import { Rows } from '../../components/Rows'
 import { SectionGear, SectionNav } from '../../components/SectionNav'
 import { SettingsToggle } from '../../components/SettingsToggle'
-import { bytes, queueSummary } from '../acquisition/queueModel'
+import { queueSummary } from '../acquisition/queueModel'
 import { countTick } from '../insights/insightsModel'
 import { Card } from '../insights/InsightsParts'
 import { PRIORITY_LABEL, formatElapsed } from '../jobsModel'
-import { hms } from '../librariesModel'
 import { nextRunText } from '../scheduledModel'
 import { waitingTitle } from '../taskWords'
 import { WORK_COLOR, finishedChart, importing, runningRows, slots, stateSentence, stateText, waitingOf, type RunningRow, type Work } from './activityModel'
+import { clockSeconds } from '../../dates'
+import { formatBytes } from '../../../bytes'
 import '../../components/ListPage.css'
 import '../pages.css'
 import '../insights/Insights.css'
@@ -55,7 +56,7 @@ export function Activity() {
       {queue.isError && data && (
         <div className="banner" role="alert">
           <ErrorIcon />
-          <span>Can't reach kownip. This is what it did at {hms(new Date(queue.dataUpdatedAt))}.</span>
+          <span>Can't reach kownip. This is what it did at {clockSeconds(new Date(queue.dataUpdatedAt))}.</span>
           <button className="btn" type="button" onClick={() => void queue.refetch()}>Retry</button>
         </div>
       )}
@@ -193,7 +194,7 @@ function Finished({ queue }: { queue: Queue | undefined }) {
       about={chart && chart.done + chart.failed > 0 && (
         <>
           {num(chart.done)} {chart.done === 1 ? 'task' : 'tasks'} finished
-          {chart.failed > 0 && <>, <Link className="act-failed" to={JOBS_PATH}><StateTriangleIcon />{num(chart.failed)} failed</Link></>}.
+          {chart.failed > 0 && <>, <Link className="act-failed" to={`${JOBS_PATH}?show=failed`}><StateTriangleIcon />{num(chart.failed)} failed</Link></>}.
           {' '}A job counts in the hour it ended.
         </>
       )}
@@ -271,7 +272,7 @@ function Downloads() {
       <Card title="Downloads" actions={<Link className="act-more" to={DOWNLOAD_PATH}>Open queue<ChevronIcon /></Link>}>
         {sum ? (
           <Rows label="Downloads" className="act-pairs">
-            <li><span>Downloading</span><span className="act-fig">{num(sum.downloading)}{sum.bytesLeft > 0 && ` · ${bytes(sum.bytesLeft)} left`}</span></li>
+            <li><span>Downloading</span><span className="act-fig">{num(sum.downloading)}{sum.bytesLeft > 0 && ` · ${formatBytes(sum.bytesLeft)} left`}</span></li>
             <li><span>Waiting to import</span><span className="act-fig">{num(importing(items))}</span></li>
             <li>
               <span>Needs attention</span>

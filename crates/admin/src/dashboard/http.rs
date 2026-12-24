@@ -93,6 +93,8 @@ pub struct MetadataProvider {
     pub name: String,
     /// Whether it has the credentials it needs.
     pub configured: bool,
+    /// Whether the chosen metadata server uses it.
+    pub in_use: bool,
 }
 
 /// Everything the dashboard reads.
@@ -304,6 +306,7 @@ pub(super) async fn get(
                         .map(|p| MetadataProviderJson {
                             name: p.name,
                             configured: p.configured,
+                            in_use: p.in_use,
                         })
                         .collect(),
                 );
@@ -410,6 +413,7 @@ struct ResourcesJson {
 struct MetadataProviderJson {
     name: String,
     configured: bool,
+    in_use: bool,
 }
 
 /// Leaves out a section that could not be built; its name is then in

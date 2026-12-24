@@ -1,19 +1,19 @@
 import { Drawer, usePhoneLayout } from '@kow/shared'
 import type { useBlocklist } from '../../api/queries/downloads'
 import { Fact, IndexerFacts } from './GrabDetails'
-import { when } from './queueModel'
+import { momentText } from '../../dates'
 
 export type Blocked = NonNullable<ReturnType<typeof useBlocklist>['data']>['items'][number]
 
 /** One blocklist entry in full, with its Remove button. Opened by a tap on the row on a phone, as a bottom sheet. */
-export function BlockedDetails({ entry, removing, onRemove, onClose }: { entry: Blocked; removing: boolean; onRemove: () => void; onClose: () => void }) {
+export function BlockedDetails({ entry, onRemove, onClose }: { entry: Blocked; onRemove: (from: HTMLButtonElement) => void; onClose: () => void }) {
   const phone = usePhoneLayout()
   return (
     <Drawer title="Blocked Release" variant={phone ? 'bottom' : 'modal'} className="acq-form-modal dl-details" onClose={onClose}
       footer={(
         <>
           {!phone && <button type="button" className="btn" onClick={onClose}>Close</button>}
-          <button type="button" className="btn danger" disabled={removing} onClick={onRemove}>{removing ? 'Removing…' : 'Remove from blocklist'}</button>
+          <button type="button" className="btn danger" onClick={(e) => onRemove(e.currentTarget)}>Remove from blocklist</button>
         </>
       )}>
       <dl className="dl-facts" aria-label="Blocked release">
@@ -21,7 +21,7 @@ export function BlockedDetails({ entry, removing, onRemove, onClose }: { entry: 
         <Fact term="Reason">{entry.reason}</Fact>
         <IndexerFacts indexerId={entry.indexer_id} title={entry.release_title} url={entry.info_url} />
         <Fact term="Protocol"><span className="pill neutral">{entry.protocol === 'usenet' ? 'Usenet' : 'Torrent'}</span></Fact>
-        <Fact term="Added">{when(entry.created_at)}</Fact>
+        <Fact term="Added">{momentText(entry.created_at)}</Fact>
       </dl>
     </Drawer>
   )

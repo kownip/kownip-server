@@ -187,5 +187,6 @@ test('a waiting release says until when and why', () => {
   expect(heldStatus({ reason: 'delay', due_at: at(18, 11), message: null }, now).word).toBe('Due now')
   expect(heldStatus({ reason: 'retry', due_at: at(18, 11), message: null }, now).word).toBe('Trying again now')
   // Another day names the day.
-  expect(heldTime(at(19, 2), now)).toContain('19')
+  expect(heldTime(at(19, 2), now)).toMatch(/^Tomorrow /)
+  expect(heldTime(at(20, 2), now)).toContain('20')
 })

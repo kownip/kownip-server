@@ -75,8 +75,8 @@ test('an origin says the guide, a change here and a newer version', () => {
   expect(originWords(origin)).toEqual(['TRaSH Guides', 'changed here', 'a newer version exists'])
   expect(originWords({ ...origin, changed: false, newer: false })).toEqual(['TRaSH Guides'])
   expect(originWords(null)).toEqual([])
-  expect(originTip(origin)).toBe('Added from the TRaSH Guides of 18 December 2026. kownip has a newer version now. This one stays as it is.')
-  expect(sourceText(guidePreset().source)).toBe('TRaSH Guides, 18 December 2026 (f814e72)')
+  expect(originTip(origin)).toBe('Added from the TRaSH Guides of Dec 18, 2026. kownip has a newer version now. This one stays as it is.')
+  expect(sourceText(guidePreset().source)).toBe('TRaSH Guides, Dec 18, 2026 (f814e72)')
 })
 
 test('a preset with nothing left to add still stores its profile', () => {

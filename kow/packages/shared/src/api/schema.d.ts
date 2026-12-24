@@ -13151,7 +13151,7 @@ export interface components {
         InsightsLibrary: {
             range: components["schemas"]["InsightsRange"];
             summary: {
-                /** @description Movies and shows with a play in the range. */
+                /** @description Movies and shows with a play in the range, also those that were deleted since. */
                 titles_played: number;
                 /** @description Movies and shows added in the range. */
                 added: number;
@@ -13172,7 +13172,7 @@ export interface components {
                 /** @description Size of the video files added. */
                 bytes: number;
             }[];
-            /** @description Per library, how many of its movies or shows had a play in the range. A show counts when any episode was played. */
+            /** @description Per library, how many of the movies or shows it holds now had a play in the range, so `played` is never more than `titles`. A show counts when any episode was played. */
             coverage: {
                 id: string;
                 name: string;
@@ -13563,8 +13563,11 @@ export interface components {
                     title: string;
                     /** @description Empty when the client sent none. */
                     client_name: string;
-                    /** @description The error code of the refusal, such as `cannot_play`. */
-                    reason: string;
+                    /**
+                     * @description The error code of the refusal.
+                     * @enum {string}
+                     */
+                    reason: "cannot_play" | "no_playable_file" | "file_not_found" | "not_probed" | "probe_failed" | "source_unavailable" | "invalid_stream_layout" | "transcode_busy";
                     /** Format: date-time */
                     refused_at: string;
                 }[];
@@ -16468,6 +16471,8 @@ export interface components {
                 name: string;
                 /** @description The provider has what it needs to work, for example an API key. */
                 configured: boolean;
+                /** @description The metadata server setting uses this provider. One that is not used needs no key. */
+                in_use: boolean;
                 /**
                  * Format: date-time
                  * @description Not reported yet: kownip tracks refresh jobs per library, not outcomes per provider.

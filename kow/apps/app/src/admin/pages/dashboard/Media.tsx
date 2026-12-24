@@ -12,8 +12,9 @@ import { requestScope } from '../acquisition/requestModel'
 import { Item } from '../insights/InsightsParts'
 import { plural } from '../insights/insightsModel'
 import type { WidgetSize } from './catalog'
-import { ago, when } from './model'
+import { ago } from './model'
 import { QueryBody, QueryFigure, Widget } from './Widget'
+import { momentText } from '../../dates'
 
 const ROWS = 12
 
@@ -41,7 +42,7 @@ export function RequestsWidget({ size }: { size: WidgetSize }) {
                 key={r.id}
                 name={<RequestTitleLink r={r} />}
                 desc={[requestScope(r), r.requested_by].filter(Boolean).join(' · ')}
-                end={<time className="ins-muted ins-value" dateTime={r.created_at} title={when(r.created_at)}>{ago(r.created_at, now)}</time>}
+                end={<time className="ins-muted ins-value" dateTime={r.created_at} title={momentText(r.created_at)}>{ago(r.created_at, now)}</time>}
               />
             ))}
           </Rows>

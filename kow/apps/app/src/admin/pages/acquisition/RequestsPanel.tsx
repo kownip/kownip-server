@@ -7,10 +7,11 @@ import { DataTable, type DataTableColumn } from '../../components/DataTable'
 import { localStorageTablePrefs, useTablePrefs } from '../../components/tablePrefs'
 import { ADMIN_TABLES } from '../../storageKeys'
 import { episodesLine } from '../../../title/acquisition'
-import { when } from './queueModel'
 import { useRequestActions } from './useRequestActions'
-import { requestLabel, requestTitle } from './requestModel'
+import { requestLabel, requestScope, requestTitle } from './requestModel'
+import { rowDate } from './queueModel'
 import { RequestLinks, RequestStatePill, RequestTitleLink } from './RequestCells'
+import { momentText } from '../../dates'
 
 const WAITING_TABLE = localStorageTablePrefs(ADMIN_TABLES.requestsWaiting)
 
@@ -18,7 +19,7 @@ const REQUESTS_TABLE = localStorageTablePrefs(ADMIN_TABLES.requestsAll)
 
 // --- requests ----------------------------------------------------------------------
 
-type RequestColumn = 'what' | 'by' | 'library' | 'state' | 'episodes' | 'reason' | 'when' | 'actions'
+type RequestColumn = 'what' | 'asked' | 'by' | 'library' | 'state' | 'episodes' | 'reason' | 'when' | 'actions'
 
 /** Which buttons a request's row shows, but for the links of RequestLinks. The row draws from it and actionsWidth sizes
     the column from it, so the two cannot disagree. */
@@ -62,17 +63,19 @@ export function RequestsPanel({ states, label }: { states: readonly RequestState
   const libraryName = (id: string) => librariesQ.data?.items.find((l) => l.id === id)?.name ?? ''
 
   const columns: DataTableColumn<TitleRequest, RequestColumn>[] = [
-    { id: 'what', header: 'Title', render: (r) => <RequestTitleLink r={r} text={requestTitle(r)} />, sortValue: requestTitle, minWidth: 200 },
+    { id: 'what', header: 'Title', render: (r) => <RequestTitleLink r={r} />, cellTitle: requestTitle, sortValue: requestTitle, minWidth: 180 },
+    // Its own column, so a long title never hides the season.
+    { id: 'asked', header: 'Asked for', defaultWidth: 180, minWidth: 140, render: requestScope, cellTitle: requestScope, sortValue: requestScope },
     { id: 'by', header: 'Requested by', defaultWidth: 150, minWidth: 130, render: (r) => r.requested_by ?? '', sortValue: (r) => r.requested_by ?? '' },
     { id: 'library', header: 'Library', defaultWidth: 160, minWidth: 110, render: (r) => libraryName(r.library_id), sortValue: (r) => libraryName(r.library_id) },
     ...(waiting
       ? []
       : [
           { id: 'state', header: 'State', defaultWidth: 190, minWidth: 148, render: (r: TitleRequest) => <RequestStatePill r={r} />, cellTitle: requestLabel, sortValue: requestLabel },
-          { id: 'episodes', header: 'Episodes', defaultWidth: 130, minWidth: 100, render: (r: TitleRequest) => episodesLine(r), sortValue: (r: TitleRequest) => r.episodes_total ?? -1 },
-          { id: 'reason', header: 'Last result', render: (r: TitleRequest) => r.reason ?? '', defaultWidth: 280, minWidth: 140 },
+          { id: 'episodes', header: 'Episodes', defaultWidth: 170, minWidth: 165, render: (r: TitleRequest) => episodesLine(r), sortValue: (r: TitleRequest) => r.episodes_total ?? -1 },
+          { id: 'reason', header: 'Last result', render: (r: TitleRequest) => r.reason ?? '', cellTitle: (r: TitleRequest) => r.reason ?? '', defaultWidth: 200, minWidth: 140 },
         ] satisfies DataTableColumn<TitleRequest, RequestColumn>[]),
-    { id: 'when', header: 'Asked', defaultWidth: 130, minWidth: 110, render: (r) => when(r.created_at), sortValue: (r) => r.created_at },
+    { id: 'when', header: 'Asked', defaultWidth: 140, minWidth: 130, render: (r) => rowDate(r.created_at), cellTitle: (r) => momentText(r.created_at), sortValue: (r) => r.created_at },
     {
       id: 'actions',
       header: 'Actions',

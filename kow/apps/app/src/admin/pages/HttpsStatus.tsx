@@ -1,6 +1,6 @@
 import { ErrorPanel, SettingsGroup, SettingsRow } from '@kow/shared'
 import { useServerTls } from '../api/queries/settings'
-import { when } from './librariesModel'
+import { when } from '../dates'
 
 /** What the running server does with HTTPS, as kownip reports it. A changed HTTPS setting shows here after the restart. */
 export function HttpsStatus() {

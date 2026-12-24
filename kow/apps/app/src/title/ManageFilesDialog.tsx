@@ -12,8 +12,9 @@ import { useQualityList } from './qualityNames'
 import { seriesEpisodesKeys, titleKeys } from '../queries/titles'
 import { agoText } from '../libraries/model'
 import { titleFilesChanged } from '../changed'
-import { episodeCode, formatSize, refusalText } from './titleAdmin'
+import { episodeCode, refusalText } from './titleAdmin'
 import { checkFileHealth, deleteFiles, monitoringQuery, titleFilesQuery, titleSettingsKey, updateFile, type FileHealth, type FilePatch, type TitleFile, type TitleRef } from '../queries/titleAdmin'
+import { formatBytes } from '../bytes'
 
 const fileName = (path: string) => path.split('/').at(-1) ?? path
 const codes = (f: TitleFile) => f.episodes.map((e) => episodeCode(e.season, e.number)).join(', ')
@@ -206,7 +207,7 @@ export function ManageFilesDialog({ title, onClose, onDeleteTitle }: {
       </div>
       <ul className="tdm-files" aria-label="Files">
         {items.map((f) => {
-          const facts = [f.quality?.name, f.languages.join(', '), f.release_group, formatSize(f.size), acquisition && f.custom_format_score != null ? `Score ${f.custom_format_score}` : null].filter(Boolean)
+          const facts = [f.quality?.name, f.languages.join(', '), f.release_group, formatBytes(f.size), acquisition && f.custom_format_score != null ? `Score ${f.custom_format_score}` : null].filter(Boolean)
           return (
             <li key={f.id} className="tdm-file" data-material="well">
               <div className="tdm-row">

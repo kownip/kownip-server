@@ -1,10 +1,10 @@
 import { Tile, useNow } from '@kow/shared'
 import { useInsightsDevices } from '../../api/queries/insights'
 import { BarList } from '../../components/charts'
-import { when } from '../librariesModel'
 import { PLAY_METHOD_ABOUT, directShare, methodSplit, transcodeReasonText } from './deliveryModel'
 import { Card, Kpis, MiniTable, Pair, TabBody, type TabProps } from './InsightsParts'
 import { count, shareOf } from './insightsModel'
+import { when } from '../../dates'
 
 const sessions = (n: number) => `${count(n)} ${n === 1 ? 'session' : 'sessions'}`
 

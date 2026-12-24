@@ -4,13 +4,13 @@ import { useInsightsPeople, type InsightsPeopleSort } from '../../api/queries/in
 import { DataTable, type DataTableColumn } from '../../components/DataTable'
 import { Pagination } from '../../components/Pagination'
 import { localStorageTablePrefs, useTablePrefs } from '../../components/tablePrefs'
-import { when } from '../librariesModel'
 import { useOpenPerson } from './detailContext'
 import { Card, CardEmpty, Kpis, TabBody, TitleLink, type TabProps } from './InsightsParts'
 import { count, formatDuration, formatShare, plural } from './insightsModel'
 import {
   COLUMN_OF_SORT, PEOPLE_SEARCH_MAX, SORT_OF_COLUMN, pagesOf, peopleParams, sortDirection, type PeopleColumnId, type Person,
 } from './peopleModel'
+import { when } from '../../dates'
 
 const TABLE_STORE = localStorageTablePrefs('kow.admin.insights.people.table')
 

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { ApiError, Segmented, copyText, describeError } from '@kow/shared'
 import { loginLink, useCreateLoginCode, type LoginCode, type User } from '../api/queries/users'
+import { momentText } from '../dates'
 
 const EXPIRY: Record<string, number> = { '1 hour': 60, '24 hours': 24 * 60, '7 days': 7 * 24 * 60 }
 
@@ -34,7 +35,7 @@ export function SignInLink({ user }: { user: User }) {
         {made ? (
           <div className="signin-link">
             <p className="mform-lead">
-              Anyone with this link can sign in as {user.display_name} once, until {new Date(made.code.expires_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}. Creating a new link cancels older ones.
+              Anyone with this link can sign in as {user.display_name} once, until {momentText(made.code.expires_at)}. Creating a new link cancels older ones.
             </p>
             <div className="mform-field">
               <div className="link-row">

@@ -9,7 +9,8 @@ import { PersonLink } from './detailContext'
 import { endReasonText, methodText, transcodeReasonText } from './deliveryModel'
 import { CLIENT_UNKNOWN, episodeHref, playedText, sessionMs } from './historyModel'
 import { TitleLink } from './InsightsParts'
-import { dayAndTime, formatDuration, momentText, titleText } from './insightsModel'
+import { dayAndTime, formatDuration, titleText } from './insightsModel'
+import { momentText } from '../../dates'
 
 /* The cells that the session tables share: Playback (History), a user's Watch history and Live. Every cell has a main
    line and an optional muted second line. In the wide table each line stays on one line and ends in "…" when it is too

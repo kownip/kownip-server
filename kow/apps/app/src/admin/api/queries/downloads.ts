@@ -14,7 +14,6 @@ export type QueueEntry = S['QueueEntry']
 /** A release that waits before kownip downloads it. The queue's answer lists them (`held`). */
 export type HeldRelease = S['HeldRelease']
 
-const deleteBlocked = (id: string) => api.delete('/api/v1/admin/blocklist/{id}', { path: { id } })
 /** The most ids moss takes in one bulk delete. */
 const BLOCKLIST_DELETE_MAX = 500
 /** Removes the entries, at most 500 ids a call. moss skips an id it does not know: the answer lists the removed ones. */
@@ -80,7 +79,6 @@ export const useHistory = () =>
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
 
-export const useDeleteBlocked = () => useSaving(deleteBlocked, [acquisitionKeys.blocklist])
 export const useDeleteBlocklistEntries = () => useSaving(deleteBlockedMany, [acquisitionKeys.blocklist])
 
 export const useRemoveGrab = () =>

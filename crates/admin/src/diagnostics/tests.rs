@@ -210,7 +210,7 @@ fn routes_serve_logs_files_and_reports() {
         assert!(report.body["text"]
             .as_str()
             .unwrap_or("")
-            .starts_with("# moss troubleshooting report"));
+            .starts_with("# kownip troubleshooting report"));
         let download = call(
             &router,
             "/api/v1/admin/diagnostics/report?request_id=req-1&download=1",

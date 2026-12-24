@@ -24,11 +24,13 @@ import { useLastPage, usePageParams } from '../hooks/usePageParams'
 import { localStorageTablePrefs, useTablePrefs } from '../components/tablePrefs'
 import { ADMIN_TABLES } from '../storageKeys'
 import { Toolbar, ToolDivider, ToolGroup } from '../components/Toolbar'
-import { bytes, levelLabel, rowTime, statusLines } from './logsModel'
+import { clock, momentSeconds } from '../dates'
+import { levelLabel, statusLines } from './logsModel'
 import '../components/ListPage.css'
 import './pages.css'
 import './Logs.css'
 import { pageLead } from '../components/PageLead'
+import { formatBytes } from '../../bytes'
 
 const TABS = [
   { id: 'log', label: 'Log' },
@@ -89,7 +91,7 @@ function LogStatusPanel() {
     <>
       {status.debug_until && (
         <div className="banner" role="status">
-          <span>Debug logging is on until {new Date(status.debug_until).toLocaleTimeString()}. The log grows faster while it is on.</span>
+          <span>Debug logging is on until {clock(status.debug_until)}. The log grows faster while it is on.</span>
           <button
             type="button"
             className="btn"
@@ -165,7 +167,7 @@ function LogView() {
   const filtered = Boolean(filter.level || filter.since || filter.q || filter.requestId || filter.job)
 
   const columns: DataTableColumn<LogRow, ColumnId>[] = [
-    { id: 'time', header: 'Time', defaultWidth: 224, minWidth: 210, cellClassName: 'time dim mono', cellTitle: (r) => r.time, render: (r) => rowTime(r.time) },
+    { id: 'time', header: 'Time', defaultWidth: 224, minWidth: 210, cellClassName: 'time dim mono', cellTitle: (r) => r.time, render: (r) => momentSeconds(r.time) },
     { id: 'level', header: 'Level', defaultWidth: 100, minWidth: 92, cellClassName: 'level', render: (r) => <span className={`pill${r.level === 'error' ? ' neg' : r.level === 'warn' ? ' warn' : ''}`}>{levelLabel(r.level)}</span> },
     {
       id: 'message',
@@ -314,7 +316,7 @@ function LogRowDrawer({ row, onClose, onRequest }: { row: LogRow; onClose: () =>
   const text = JSON.stringify(row, null, 2)
   return (
     <Drawer
-      title={`${levelLabel(row.level)} · ${rowTime(row.time)}`}
+      title={`${levelLabel(row.level)} · ${momentSeconds(row.time)}`}
       onClose={onClose}
       className="log-row-drawer"
       footer={
@@ -353,8 +355,8 @@ function FilesView() {
         {files.map((f) => (
           <li key={f.name}>
             <span className="mono logs-file-name">{f.name}</span>
-            <span className="dim">{bytes(f.size)}</span>
-            <span className="dim">{new Date(f.modified).toLocaleString()}</span>
+            <span className="dim">{formatBytes(f.size)}</span>
+            <span className="dim">{momentSeconds(f.modified)}</span>
             <span className="logs-file-actions">
               <button type="button" className="btn" aria-pressed={open === f.name} onClick={() => setOpen(open === f.name ? undefined : f.name)}>
                 {open === f.name ? 'Hide' : 'View'}

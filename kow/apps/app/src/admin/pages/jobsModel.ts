@@ -26,12 +26,20 @@ export const KIND_WORD: Record<Job['kind'], string> = {
 }
 
 /** Every state a job presents as. */
-export type JobStateKey = 'running' | 'queued' | 'paused' | 'succeeded' | 'failed' | 'canceled'
-export type JobFilter = 'all' | Job['kind'] | JobStateKey
+export type JobStateKey = 'running' | 'queued' | 'paused' | 'succeeded' | 'partly-failed' | 'failed' | 'canceled'
+/** `failed` shows every job that failed or holds a failed task, so there is no filter for `partly-failed`. */
+export type JobFilter = 'all' | Job['kind'] | Exclude<JobStateKey, 'partly-failed'>
 
 /** The state a job presents as: moss's `completed` shows as "Succeeded". The raw job keeps its own word. */
 export function jobStateKey(state: string): string {
   return state === 'completed' ? 'succeeded' : state
+}
+
+/** The state to show for a job. moss completes a job when no task is left to run, also when some of its tasks failed (a
+    file that could not be read does not stop the others). Such a job did not simply succeed: it reads "Partly failed". */
+export function jobState(job: Pick<Job, 'state' | 'tasks'>): string {
+  const key = jobStateKey(job.state)
+  return key === 'succeeded' && job.tasks.failed > 0 ? 'partly-failed' : key
 }
 
 const STATE_LABEL: Record<JobStateKey, string> = {
@@ -39,6 +47,7 @@ const STATE_LABEL: Record<JobStateKey, string> = {
   queued: 'Queued',
   paused: 'Paused',
   succeeded: 'Succeeded',
+  'partly-failed': 'Partly failed',
   failed: 'Failed',
   canceled: 'Canceled',
 }
@@ -58,12 +67,13 @@ const STATE_RANK: Record<JobStateKey, number> = {
   queued: 1,
   paused: 2,
   failed: 3,
-  canceled: 4,
-  succeeded: 5,
+  'partly-failed': 4,
+  canceled: 5,
+  succeeded: 6,
 }
 
 export const jobStateRank = (state: string): number =>
-  STATE_RANK[jobStateKey(state) as JobStateKey] ?? 6
+  STATE_RANK[jobStateKey(state) as JobStateKey] ?? 7
 
 export const FILTER_LABEL: Record<JobFilter, string> = {
   all: 'All jobs',
@@ -94,7 +104,7 @@ export const FILTER_LABEL: Record<JobFilter, string> = {
   running: 'Running',
   queued: 'Queued',
   paused: 'Paused',
-  failed: 'Failed',
+  failed: 'Failed or partly failed',
   succeeded: 'Succeeded',
   canceled: 'Canceled',
 }
@@ -108,7 +118,7 @@ export const FILTER_GROUPS: JobFilter[][] = [
 export const jobFilterOf = (value: string | null): JobFilter => FILTER_GROUPS.flat().find((id) => id === value) ?? 'all'
 
 export const matchesFilter = (job: Job, filter: JobFilter) =>
-  filter === 'all' || job.kind === filter || jobStateKey(job.state) === filter
+  filter === 'all' || job.kind === filter || jobState(job) === filter || (filter === 'failed' && job.tasks.failed > 0)
 
 /** A provider job (`changes:tmdb`) is keyed by the provider, not a library. */
 export const providerOf = (job: Job): string | undefined =>
@@ -344,6 +354,25 @@ export function resultSummary(job: Job): string | undefined {
   return undefined
 }
 
+/** Whether the result itself already says what failed: a scan names its files, a metadata job its titles. */
+function tellsFailures(job: Job): boolean {
+  if (job.kind === 'reread') return true
+  const r = job.result
+  if (!r) return false
+  return isScanResult(r) ? r.failed.length > 0 : isMetadataResult(r) && r.failed > 0
+}
+
+/** What a finished job did, with the tasks that failed: its result, or the count of its tasks when moss reports no result
+    for them. Undefined for a job that had nothing to do. */
+export function jobResult(job: Job): string | undefined {
+  const { total, done, failed } = job.tasks
+  const result = resultSummary(job)
+  const finished = !['queued', 'running', 'paused'].includes(job.state)
+  const failures = finished && failed > 0 && !tellsFailures(job) && `${count(failed, 'task')} failed`
+  const did = result ?? (jobStateKey(job.state) === 'succeeded' && total > 1 && `${count(done, 'task')} done`)
+  return parts(did, failures) || undefined
+}
+
 /** One specific line about a job, never a bare placeholder: its progress while it runs, its error when it failed, its
     result when it has one, else what this kind of job does (and, when it finished, that there was nothing to do). */
 export function jobDescription(job: Job): string {
@@ -355,14 +384,11 @@ export function jobDescription(job: Job): string {
     return so_far ?? `Starting: ${KIND_ABOUT[job.kind].toLowerCase()}`
   }
   if (job.state === 'failed') return job.error ? `Failed: ${job.error}` : `Failed: ${KIND_ABOUT[job.kind].toLowerCase()}`
-  const result = resultSummary(job)
-  if (result) return result
-  if (jobStateKey(job.state) === 'succeeded') {
-    // Only its planning task ran: nothing had changed. More tasks ran on a server that does not report their result.
-    return job.tasks.total > 1
-      ? `${count(job.tasks.done, 'task')} done. ${KIND_ABOUT[job.kind]}.`
-      : `Nothing to do. ${KIND_ABOUT[job.kind]}.`
-  }
+  const result = jobResult(job)
+  // A server that reports no result gives only the count of its tasks, so the line adds what the job does.
+  if (result) return resultSummary(job) ? result : `${result}. ${KIND_ABOUT[job.kind]}.`
+  // Only its planning task ran: nothing had changed.
+  if (jobState(job) === 'succeeded') return `Nothing to do. ${KIND_ABOUT[job.kind]}.`
   return `${KIND_ABOUT[job.kind]}.`
 }
 

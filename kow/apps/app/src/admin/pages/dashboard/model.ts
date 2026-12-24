@@ -1,21 +1,17 @@
 /* The dashboard's words and numbers: what needs attention, how old a time is, how a rate, a duration and a stream are
    written, and how the metrics history is cut into the columns and points of the charts. */
 import { libraryPath } from '../../router'
+import { METADATA_SETTINGS } from '../../components/navItems'
 import type { Dashboard as DashboardData, Job, LibraryCounts } from '../../api/queries/jobs'
 import type { Library } from '../../api/queries/libraries'
-import { jobStateKey, jobTarget, KIND_WORD, progressView } from '../jobsModel'
-
-export function when(iso: string | undefined): string {
-  if (!iso) return 'never'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString()
-}
+import { jobState, jobTarget, KIND_WORD, progressView } from '../jobsModel'
+import { dayNear } from '../../dates'
 
 /** How old a timestamp is, in words: "3 min ago", "27 h ago", "5 d ago". Past two weeks the day says more than the age does:
     "Dec 1", with the year when it is another one. */
 export function ago(iso: string, now: Date): string {
   const seconds = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 1000))
-  if (Number.isNaN(seconds)) return when(iso)
+  if (Number.isNaN(seconds)) return iso
   if (seconds < 60) return 'just now'
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes} min ago`
@@ -23,8 +19,7 @@ export function ago(iso: string, now: Date): string {
   if (hours < 48) return `${hours} h ago`
   const days = Math.floor(hours / 24)
   if (days <= 14) return `${days} d ago`
-  const date = new Date(iso)
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
+  return dayNear(iso, now)
 }
 
 export function uptime(seconds: number): string {
@@ -53,10 +48,11 @@ export function jobName(job: Job, libraries: Library[] | undefined): string {
   return `${KIND_WORD[job.kind]} · ${jobTarget(job, libraries.find((l) => l.id === job.key))}`
 }
 
-export function pillClass(state: Job['state']): string {
-  if (jobStateKey(state) === 'succeeded') return 'pill positive'
+export function pillClass(job: Pick<Job, 'state' | 'tasks'>): string {
+  const state = jobState(job)
+  if (state === 'succeeded') return 'pill positive'
   if (state === 'failed') return 'pill negative'
-  if (state === 'running') return 'pill warning'
+  if (state === 'running' || state === 'partly-failed') return 'pill warning'
   return 'pill neutral'
 }
 
@@ -108,8 +104,8 @@ export function attentionOf(data: DashboardData, libraries: Library[] | undefine
     }
   }
   for (const p of data.metadata_providers ?? []) {
-    if (!p.configured) {
-      items.push({ key: `provider-${p.name}`, tone: 'warning', text: `Metadata provider ${p.name} is not configured`, to: '/settings' })
+    if (p.in_use && !p.configured) {
+      items.push({ key: `provider-${p.name}`, tone: 'warning', text: `Metadata provider ${p.name.toUpperCase()} is not configured`, to: METADATA_SETTINGS })
     }
   }
   for (const section of ['jobs', 'resources', 'metadata_providers', 'streams'] as const) {

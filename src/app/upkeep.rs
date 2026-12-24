@@ -16,7 +16,7 @@ use moss_platform::db::{self, Db};
 use moss_platform::logging;
 use moss_platform::timestamp::{Duration, Timestamp, DAY, HOUR, MINUTE};
 
-use super::tasksettings::TaskSettings;
+use super::{tasksettings::TaskSettings, BYTES_PER_GB};
 
 /// The job history prune.
 pub const PRUNE: OneTaskJob = OneTaskJob {
@@ -206,7 +206,7 @@ async fn sweep(d: &Deps, rt: &tasks::Runtime) -> Result<(), TaskFailure> {
     let gigabytes = d.max_size.load(Ordering::Relaxed);
     match d
         .metadata
-        .sweep_cache_size(gigabytes.saturating_mul(1_000_000_000))
+        .sweep_cache_size(gigabytes.saturating_mul(BYTES_PER_GB))
         .await
     {
         Ok(0) => {}

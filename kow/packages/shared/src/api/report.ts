@@ -23,7 +23,7 @@ export function clientInfo(): ClientInfo {
 export function clientReport(error: ErrorDescription, opts: { admin: boolean; server?: string }): string {
   const lines: string[] = []
   const client = clientInfo()
-  lines.push('# kow error report', '')
+  lines.push('# kownip error report', '')
   lines.push('## Error', '')
   lines.push(`title: ${error.title}`)
   lines.push(`message: ${error.message}`)
@@ -33,7 +33,7 @@ export function clientReport(error: ErrorDescription, opts: { admin: boolean; se
   lines.push(`kind: ${error.kind}`)
   lines.push(`time: ${error.at.toISOString()}`)
   if (error.details !== undefined) lines.push(`details: ${JSON.stringify(error.details)}`)
-  if (error.context?.length) lines.push('', '## What kow knows', '', ...error.context)
+  if (error.context?.length) lines.push('', '## What kownip knows', '', ...error.context)
   if (error.request) {
     lines.push('', '## Request', '')
     lines.push(`${error.request.method} ${error.request.path}`)

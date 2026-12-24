@@ -9,10 +9,10 @@ import { UserSignInLinks } from '../UserSignInLinks'
 import { removalText } from '../signInProvidersModel'
 import { ResetPasswordDialog } from './ResetPasswordDialog'
 import type { UserTabProps } from './userTabs'
+import { dateText } from '../../dates'
 import '../Users.css'
 import './SignInTab.css'
 
-const day = (at: string) => new Date(at).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
 function PasswordCard({ user }: { user: User }) {
   const [open, setOpen] = useState(false)
@@ -75,7 +75,7 @@ function PasskeysCard({ user }: { user: User }) {
               key={key.id}
               name={key.name}
               badge={key.backup_state ? <Pill>Synced</Pill> : undefined}
-              desc={`Added ${day(key.created_at)} · ${key.last_used_at ? `Last used ${day(key.last_used_at)}` : 'Never used'}`}
+              desc={`Added ${dateText(key.created_at)} · ${key.last_used_at ? `Last used ${dateText(key.last_used_at)}` : 'Never used'}`}
               end={<button type="button" className="btn" aria-label={`Remove passkey ${key.name}`} onClick={() => setAsking(key)}>Remove</button>}
             />
           ))}

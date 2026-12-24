@@ -1,6 +1,6 @@
 import { Pill } from '@kow/shared'
 import type { DownloaderWarning, UsenetSnapshot } from '../../api/queries/downloader'
-import { shortDate } from '../acquisition/queueModel'
+import { when } from '../../dates'
 
 /** What a warning is about: its account and its download, each by name while the downloader still lists it. */
 function source(w: DownloaderWarning, u: UsenetSnapshot): string {
@@ -22,7 +22,7 @@ export function WarningList({ usenet: u }: { usenet: UsenetSnapshot }) {
           </div>
           <span className="dlr-warn-meta">
             {w.repeats > 1 && <span className="dlr-repeats" title={`The same warning came ${w.repeats} times within a minute.`}>×{w.repeats}</span>}
-            <time dateTime={w.at}>{shortDate(w.at)}</time>
+            <time dateTime={w.at}>{when(w.at)}</time>
           </span>
         </li>
       ))}

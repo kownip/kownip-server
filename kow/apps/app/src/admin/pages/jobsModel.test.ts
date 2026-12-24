@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Job } from '../api/queries/jobs'
-import { jobDescription, jobTarget, jobTitle, KIND_ABOUT, resultSummary } from './jobsModel'
+import { jobDescription, jobState, jobTarget, jobTitle, KIND_ABOUT, matchesFilter, resultSummary } from './jobsModel'
 import { type QueueTask, runningJobTitle, runningWords, waitingTitle } from './taskWords'
 
 const job = (over: Partial<Job>): Job => ({
@@ -93,4 +93,14 @@ test('the queue names the files that are read again', () => {
   expect(runningWords(work as QueueTask).title).toBe('Reading a file again')
   expect(runningJobTitle({ kind: 'reread', subject: 'Dolby Vision details of 56 files', done: 1, total: 56 }))
     .toBe('Reading Dolby Vision details of 56 files again')
+})
+
+test('a job that succeeded with failed tasks says so in its state, its line and the Failed filter', () => {
+  const some = job({ kind: 'segments', state: 'completed', tasks: { total: 9, done: 7, failed: 2 } })
+  expect(jobState(some)).toBe('partly-failed')
+  expect(matchesFilter(some, 'failed')).toBe(true)
+  expect(jobDescription(some)).toMatch(/^7 tasks done · 2 tasks failed\. /)
+  const none = job({ kind: 'segments', state: 'completed', tasks: { total: 9, done: 9, failed: 0 } })
+  expect(jobState(none)).toBe('succeeded')
+  expect(matchesFilter(none, 'failed')).toBe(false)
 })

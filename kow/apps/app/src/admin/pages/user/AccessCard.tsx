@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { useToast } from '@kow/shared'
 import { useUpdateUser, type User, type UserPatch } from '../../api/queries/users'
 import { refusalFor, type Refusal } from '../usersModel'
+import { SaveBar } from '../../components/SaveBar'
 import { Card } from '../insights/InsightsParts'
 import './AccessTab.css'
 
@@ -37,13 +38,7 @@ export function AccessCard({ title, about, dirty, pending, error, onSave, onDisc
     <Card title={title} about={about}>
       <form className="acc-form" onSubmit={submit} aria-label={title}>
         {children}
-        {error && <p className="mform-error" role="alert">{error}</p>}
-        {dirty && (
-          <div className="acc-foot">
-            <button type="button" className="btn" disabled={pending} onClick={onDiscard}>Discard</button>
-            <button type="submit" className="btn primary" disabled={pending}>{pending ? 'Saving…' : 'Save'}</button>
-          </div>
-        )}
+        <SaveBar dirty={dirty} pending={pending} error={error} onDiscard={onDiscard} />
       </form>
     </Card>
   )

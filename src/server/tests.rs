@@ -823,3 +823,40 @@ async fn a_renewed_cookie_keeps_the_user() {
         "the cookie was not renewed"
     );
 }
+
+/// The enums of the spec that name why a start was refused or transcoded are
+/// the codes moss gives. kow has words for every one of them.
+#[test]
+fn the_reason_enums_of_the_spec_are_the_codes_of_moss() {
+    use moss_playback::selection::*;
+
+    let spec: serde_json::Value =
+        serde_json::from_slice(openapi::json().expect("json")).expect("spec");
+    let codes = |path: &str| -> Vec<String> {
+        serde_json::from_value(spec.pointer(path).expect("an enum").clone()).expect("strings")
+    };
+    let schemas = "/components/schemas";
+    assert_eq!(
+        codes(&format!(
+            "{schemas}/InsightsProblems/properties/refusals/properties/recent/items/properties/reason/enum"
+        )),
+        moss_playback::start::REFUSAL_CODES.map(|c| c.as_str().to_string())
+    );
+    assert_eq!(
+        codes(&format!(
+            "{schemas}/PlaybackResponse/properties/transcode_reason/enum"
+        )),
+        [
+            TRANSCODE_REASON_CODEC_UNSUPPORTED,
+            TRANSCODE_REASON_RESOLUTION,
+            TRANSCODE_REASON_QUALITY,
+            TRANSCODE_REASON_BURN_SUBTITLE,
+            TRANSCODE_REASON_CODEC_PROFILE,
+            TRANSCODE_REASON_CODEC_LEVEL,
+            TRANSCODE_REASON_BIT_DEPTH,
+            TRANSCODE_REASON_HDR,
+            TRANSCODE_REASON_BITRATE,
+            TRANSCODE_REASON_AUDIO_CHANNELS,
+        ]
+    );
+}

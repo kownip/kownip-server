@@ -3,7 +3,8 @@ import { Segmented } from '@kow/shared'
 import type { InsightsRange } from '../../api/queries/insights'
 import { ColumnChart, durationTicks, type Column } from '../../components/charts'
 import { Card } from './InsightsParts'
-import { BUCKET_WORD, bucketNames, count, countTick, dateText, durationTick, formatDuration, sinceHistory, zonePlace } from './insightsModel'
+import { BUCKET_WORD, bucketNames, count, countTick, durationTick, formatDuration, sinceHistory, zonePlace } from './insightsModel'
+import { dateText } from '../../dates'
 
 type Point = { start: string; plays: number; watch_ms: number }
 type Metric = 'plays' | 'watch'

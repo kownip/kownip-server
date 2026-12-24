@@ -1,6 +1,6 @@
 import type { UsenetSnapshot } from '../../api/queries/downloader'
-import { bytes } from '../acquisition/queueModel'
 import { count } from './downloaderModel'
+import { formatBytes } from '../../../bytes'
 
 type DiskState = UsenetSnapshot['cache']['disk']['state']
 
@@ -18,7 +18,7 @@ function InUse({ used, capacity, label }: { used: number; capacity: number; labe
   const full = capacity > 0 ? Math.min(100, (used / capacity) * 100) : 0
   return (
     <>
-      {bytes(used)} of {bytes(capacity)}
+      {formatBytes(used)} of {formatBytes(capacity)}
       <span className="dlr-meter" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={capacity} aria-valuenow={Math.min(used, capacity)}>
         <span className="dlr-meter-busy" style={{ width: `${full}%` }} />
       </span>

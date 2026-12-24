@@ -1,6 +1,6 @@
 import { ErrorPanel, Surface } from '@kow/shared'
 import { useImageUsage } from '../api/queries/settings'
-import { formatBytes } from './librariesModel'
+import { formatBytes } from '../../bytes'
 
 /** What the full-size episode stills use on disk, above the settings that decide how many are kept. */
 export function StillsUsage() {

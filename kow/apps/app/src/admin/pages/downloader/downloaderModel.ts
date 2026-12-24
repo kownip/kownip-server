@@ -1,15 +1,17 @@
 /* What a downloader's page says about its live state: the words, the sums and the order. No React here. */
-import { bytes, duration } from '../acquisition/queueModel'
+import { duration } from '../acquisition/queueModel'
 import type { StatusTone } from '../acquisition/queueModel'
 import { MIN_SPEED_LIMIT, type TorrentJob, type UsenetAccountState, type UsenetJob, type UsenetSnapshot, type UsenetStream } from '../../api/queries/downloader'
 import { TURN_WAIT_STEPS, WORK_STEPS } from '../../../title/acquisition'
 import type { DownloadClient } from '../../api/queries/downloadClients'
+import { clock } from '../../dates'
+import { MB, formatBytes } from '../../../bytes'
 
 /** `10 MB`, not `10.0 MB`. */
 const plain = (text: string) => text.replace(/\.0 /, ' ')
 
 /** `12.4 MB/s`, `0 B/s`. */
-export const rate = (n: number) => `${plain(bytes(n))}/s`
+export const rate = (n: number) => `${plain(formatBytes(n))}/s`
 
 /** The pause menu: the minutes each entry pauses for. */
 export const PAUSE_CHOICES: { minutes: number; label: string }[] = [
@@ -26,9 +28,7 @@ export const MAX_PAUSE_MINUTES = 1440
 /** The speed limit menu, in MB/s. */
 export const LIMIT_CHOICES_MB = [1, 5, 10, 25, 50]
 
-export const MB = 1_000_000
-
-/** The smallest limit a field takes, in MB/s. A limit below the API's minimum (100 KiB/s, 0.1024 MB/s) is sent as that minimum. */
+/** The smallest limit a field takes, in MB/s. A limit below the API's minimum (100 KB/s) is sent as that minimum. */
 export const MIN_LIMIT_MB = 0.1
 
 /** The most a field takes, in MB/s: more than any connection gives. */
@@ -39,9 +39,6 @@ export const limitBytes = (mb: number) => Math.max(MIN_SPEED_LIMIT, Math.round(m
 
 /** What the limit button says. */
 export const limitLabel = (limit: number | null) => (limit == null ? 'No limit' : `Limit ${rate(limit)}`)
-
-/** The clock time a pause ends, in the person's own format. */
-export const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 /** `Paused · resumes 14:05`, or `Paused` when only a person resumes it. */
 export const pausedText = (u: Pick<UsenetSnapshot, 'resume_at'>) => (u.resume_at ? `Paused · resumes ${clock(u.resume_at)}` : 'Paused')
@@ -55,7 +52,7 @@ export const isIdle = (u: Pick<UsenetSnapshot, 'paused' | 'rate_bytes_per_second
 /** `4.6 GB · 12 min` for the cell that is captioned Left, or null when nothing is left. */
 export function leftText(u: Pick<UsenetSnapshot, 'remaining_bytes' | 'eta_seconds'>): string | null {
   if (u.remaining_bytes <= 0) return null
-  return [plain(bytes(u.remaining_bytes)), u.eta_seconds != null ? duration(u.eta_seconds) : ''].filter(Boolean).join(' · ')
+  return [plain(formatBytes(u.remaining_bytes)), u.eta_seconds != null ? duration(u.eta_seconds) : ''].filter(Boolean).join(' · ')
 }
 
 /** The working folder cannot hold what is left to download. */

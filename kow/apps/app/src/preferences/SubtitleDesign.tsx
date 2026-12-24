@@ -198,6 +198,12 @@ export function SubtitleDesignBox() {
   )
 }
 
+/** The designer in its panel, which asks before it drops a design that is not saved. */
+function SubtitleDesignPreview({ onClose }: { onClose: () => void }) {
+  const { dirty } = useDesign()
+  return <Preview title="Subtitle style" className="pf-preview-panel" unsaved={dirty} onClose={onClose}><SubtitleDesignBox /></Preview>
+}
+
 /** The Subtitles tab's one entry to the designer: what is saved now, and a button that opens the builder in a drawer.
     The builder starts from what is saved each time it opens. */
 export function SubtitleStyleControl() {
@@ -210,9 +216,7 @@ export function SubtitleStyleControl() {
       <span className="pf-style-now">{custom ? 'Custom' : preset.label}</span>
       <button type="button" className="btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>Preview & edit</button>
       {open && (
-        <Preview title="Subtitle style" className="pf-preview-panel" onClose={() => setOpen(false)}>
-          <SubtitleDesignProvider><SubtitleDesignBox /></SubtitleDesignProvider>
-        </Preview>
+        <SubtitleDesignProvider><SubtitleDesignPreview onClose={() => setOpen(false)} /></SubtitleDesignProvider>
       )}
     </>
   )

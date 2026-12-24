@@ -1,6 +1,7 @@
 /* The Insights page's words and numbers: the ranges, the address, and how a figure, a duration, a share, a bucket and
    a title are written. */
 import type { InsightsFilters, InsightsRange, InsightsSort, InsightsTitleRef } from '../../api/queries/insights'
+import { browserZone, clock, dateText, hourLabel, longMonth, shortDay, shortMonth, timeOfDay, weekdayDate } from '../../dates'
 
 export const RANGES = ['24h', '7d', '30d', '90d', '1y', 'all', 'custom'] as const
 export type RangeId = (typeof RANGES)[number]
@@ -63,15 +64,6 @@ export const isSort = (s: string | null): s is InsightsSort => SORTS.includes(s 
 export const isRange = (r: string | null): r is RangeId => RANGES.includes(r as RangeId)
 
 /* ---- time zones and days ---- */
-
-/** The browser's IANA time zone: the default zone that cuts the buckets and the hours of the week. */
-export function browserZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-  } catch {
-    return 'UTC'
-  }
-}
 
 /** Whether the browser knows this IANA time zone. moss refuses a zone it does not know. */
 export function isZone(tz: string | null): tz is string {
@@ -258,32 +250,17 @@ export function countTick(n: number): string {
 
 /* ---- dates ---- */
 
-function zoned(tz: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  try {
-    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: tz })
-  } catch {
-    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' })
-  }
-}
-
-/** A bucket's names: short under the axis ("14:00", "Dec 1", "Dec 2026"), long in the tooltip and the table
-    ("Mon, Dec 1, 2026, 14:00–15:00", "Mon, Dec 1, 2026", "Week of Dec 1, 2026", "December 2026"). Cut in the range's
+/** A bucket's names: short under the axis ("2:00 PM", "Dec 1", "Dec 2026"), long in the tooltip and the table
+    ("Mon, Dec 1, 2026, 2:00 PM–3:00 PM", "Mon, Dec 1, 2026", "Week of Dec 1, 2026", "December 2026"). Cut in the range's
     time zone, as moss cut the bucket. */
-export function bucketNames(range: Pick<InsightsRange, 'bucket' | 'tz'>) {
-  const hour = zoned(range.tz, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-  const day = zoned(range.tz, { month: 'short', day: 'numeric' })
-  const dayLong = zoned(range.tz, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
-  const weekLong = zoned(range.tz, { month: 'short', day: 'numeric', year: 'numeric' })
-  const month = zoned(range.tz, { month: 'short', year: 'numeric' })
-  const monthLong = zoned(range.tz, { month: 'long', year: 'numeric' })
+export function bucketNames({ bucket, tz }: Pick<InsightsRange, 'bucket' | 'tz'>) {
   return {
-    short: (iso: string) => (range.bucket === 'hour' ? hour : range.bucket === 'month' ? month : day).format(new Date(iso)),
+    short: (iso: string) => (bucket === 'hour' ? clock : bucket === 'month' ? shortMonth : shortDay)(iso, tz),
     long: (iso: string) => {
-      const d = new Date(iso)
-      if (range.bucket === 'hour') return `${dayLong.format(d)}, ${hour.format(d)}–${hour.format(new Date(d.getTime() + 3_600_000))}`
-      if (range.bucket === 'day') return dayLong.format(d)
-      if (range.bucket === 'week') return `Week of ${weekLong.format(d)}`
-      return monthLong.format(d)
+      if (bucket === 'hour') return `${weekdayDate(iso, tz)}, ${clock(iso, tz)}–${clock(new Date(Date.parse(iso) + 3_600_000), tz)}`
+      if (bucket === 'day') return weekdayDate(iso, tz)
+      if (bucket === 'week') return `Week of ${dateText(iso, tz)}`
+      return longMonth(iso, tz)
     },
   }
 }
@@ -293,8 +270,8 @@ export const BUCKET_WORD = { hour: 'Hour', day: 'Day', week: 'Week', month: 'Mon
 
 /** A UTC day of the daily record ("2026-12-01"): "Dec 1" and "Mon, Dec 1, 2026". */
 export const utcDay = {
-  short: (day: string) => zoned('UTC', { month: 'short', day: 'numeric' }).format(new Date(`${day}T00:00:00Z`)),
-  long: (day: string) => zoned('UTC', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(`${day}T00:00:00Z`)),
+  short: (day: string) => shortDay(`${day}T00:00:00Z`, 'UTC'),
+  long: (day: string) => weekdayDate(`${day}T00:00:00Z`, 'UTC'),
 }
 
 /** The daily record as consecutive UTC days, from its first day to its last. moss sends no entry for a day on which the
@@ -312,15 +289,8 @@ export function everyUtcDay<T extends { day: string }>(records: T[]): { day: str
   })
 }
 
-/** A date for a sentence: "Dec 3, 2026". */
-export const dateText = (iso: string, tz?: string) => zoned(tz ?? browserZone(), { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso))
-
-/** A moment for a list: "Dec 3, 2026, 14:05". */
-export const momentText = (iso: string, tz?: string) =>
-  zoned(tz ?? browserZone(), { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
-
 /** A moment as the two lines of a table cell, in a zone: the day ("Today", "Yesterday", "Dec 3, 2026") and the time
-    ("14:05"). */
+    ("2:05 PM"). */
 export function dayAndTime(iso: string, tz: string | undefined, now: Date = new Date()): { day: string; time: string } {
   const zone = tz ?? browserZone()
   const at = new Date(iso)
@@ -328,15 +298,18 @@ export function dayAndTime(iso: string, tz: string | undefined, now: Date = new 
   const today = dayIn(now, zone)
   const days = Math.round((Date.UTC(today.y, today.m, today.d) - Date.UTC(d.y, d.m, d.d)) / 86_400_000)
   const day = days === 0 ? 'Today' : days === 1 ? 'Yesterday' : dateText(iso, zone)
-  return { day, time: zoned(zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at) }
+  return { day, time: clock(at, zone) }
 }
 
 /** The days of the hour-of-week grid, Monday first, as moss sends them. */
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const
 export const WEEKDAYS_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
-export const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'))
-/** "Monday 18:00–19:00". */
-export const hourName = (day: number, hour: number) => `${WEEKDAYS[day]} ${HOURS[hour]}:00–${HOURS[(hour + 1) % 24]}:00`
+/** The hours of a day for an axis: "6 PM", or "18". */
+export const HOURS = Array.from({ length: 24 }, (_, h) => hourLabel(new Date(Date.UTC(2026, 0, 1, h)), 'UTC'))
+/** "6:00 PM–7:00 PM". */
+export const hourSpan = (hour: number) => `${timeOfDay(hour)}–${timeOfDay((hour + 1) % 24)}`
+/** "Monday 6:00 PM–7:00 PM". */
+export const hourName = (day: number, hour: number) => `${WEEKDAYS[day]} ${hourSpan(hour)}`
 
 /** One day of the daily peak record. */
 export interface PeakDay { day: string; peak_streams: number; peak_transcodes: number }

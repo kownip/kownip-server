@@ -3,6 +3,7 @@
 import { SEGMENTS_PATH } from '../components/navItems'
 import { SOURCE_LABEL, segmentPaths } from '../../segments'
 import type { SegmentCandidate, SegmentKind, SegmentLibraryScope, SegmentSource } from '../../queries/segments'
+import { GB } from '../../bytes'
 
 export {
   KIND_LABEL, KIND_ORDER, RULE_LABEL, SOURCE_LABEL, confidenceText, draftOf, formatTime, includeOf, parseTime, ruleOf, spanText, spansOf, timelineBlocks,
@@ -17,8 +18,6 @@ export function candidatesBySource(candidates: readonly SegmentCandidate[], kind
   for (const c of candidates) if (c.kind === kind) by.set(c.source, [...(by.get(c.source) ?? []), c])
   return (Object.keys(SOURCE_LABEL) as SegmentSource[]).filter((s) => by.has(s)).map((s) => [s, by.get(s)!])
 }
-
-const GB = 1_000_000_000
 
 /** The budget field's text: GB with up to two decimals, empty for no limit. */
 export const budgetText = (bytes: number | null) => (bytes === null ? '' : String(Math.round((bytes / GB) * 100) / 100))

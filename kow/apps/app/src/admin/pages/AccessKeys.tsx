@@ -14,7 +14,7 @@ import { localStorageTablePrefs, useTablePrefs } from '../components/tablePrefs'
 import { ADMIN_TABLES } from '../storageKeys'
 import { Tip, Toolbar, ToolDivider, ToolGroup } from '../components/Toolbar'
 import { ago } from '../../title/acquisition'
-import { day } from './appsModel'
+import { dateText } from '../dates'
 import './pages.css'
 import './Apps.css'
 import './OtherApps.css'
@@ -127,11 +127,11 @@ export function AccessKeys() {
   const columns: DataTableColumn<AccessKey, KeyColumnId>[] = [
     { id: 'name', header: 'Name', hideable: false, label: false, cellClassName: 'name', minWidth: 160, sortValue: (k) => k.name.toLowerCase(), render: (k) => <span className="nm">{k.name}</span> },
     { id: 'user', header: 'User', label: 'Acts as', cellClassName: 'user', defaultWidth: 160, minWidth: 110, sortValue: (k) => k.username.toLowerCase(), render: (k) => k.username },
-    { id: 'created', header: 'Created', numeric: true, defaultWidth: 124, minWidth: 108, cellClassName: 'dim created', sortValue: (k) => k.created_at, render: (k) => day(k.created_at) },
+    { id: 'created', header: 'Created', numeric: true, defaultWidth: 124, minWidth: 108, cellClassName: 'dim created', sortValue: (k) => k.created_at, render: (k) => dateText(k.created_at) },
     { id: 'used', header: 'Last used', numeric: true, defaultWidth: 124, minWidth: 108, cellClassName: 'dim used', sortValue: (k) => k.last_used_at ?? '', render: (k) => (k.last_used_at ? ago(k.last_used_at, now.getTime()) : 'never') },
     {
       id: 'revoked', header: 'Revoked', label: false, cellClassName: 'revoked', defaultWidth: 184, minWidth: 120, sortValue: (k) => k.revoked_at ?? '',
-      render: (k) => (k.revoked_at ? <span className="pill">Revoked {day(k.revoked_at)}</span> : null),
+      render: (k) => (k.revoked_at ? <span className="pill">Revoked {dateText(k.revoked_at)}</span> : null),
     },
     {
       id: 'act', header: 'Actions', defaultWidth: 44, hideable: false, resizable: false, headerHidden: true, label: false, cellClassName: 'act', pinned: 'right',

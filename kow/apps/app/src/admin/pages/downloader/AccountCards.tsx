@@ -1,8 +1,9 @@
 import { Pill } from '@kow/shared'
 import '../../components/SettingsCard.css'
 import type { UsenetAccountState, UsenetSnapshot } from '../../api/queries/downloader'
-import { bytes, shortDate } from '../acquisition/queueModel'
 import { ACCOUNT_STATE, accountRoles, connectionsText, count, rate, sharesText } from './downloaderModel'
+import { when } from '../../dates'
+import { formatBytes } from '../../../bytes'
 
 /** One card for each account, in the order kownip asks them: its role (Primary, Fallback 1, ...), how it is doing now,
     how many of its connections work, and what it has delivered since kownip started. An account that cannot connect
@@ -78,7 +79,7 @@ function AccountCard({ account: a, role, shares, onRetry, retrying, onEdit }: {
                 </span>
               </dd>
             </div>
-            <div><dt>Downloaded</dt><dd>{bytes(a.bytes)}</dd></div>
+            <div><dt>Downloaded</dt><dd>{formatBytes(a.bytes)}</dd></div>
           </dl>
         </>
       )}
@@ -87,7 +88,7 @@ function AccountCard({ account: a, role, shares, onRetry, retrying, onEdit }: {
         <div className="dlr-server-error" role="alert">
           <p>{a.error}</p>
           <div className="dlr-server-error-row">
-            {a.error_at && <span className="dlr-faint">{shortDate(a.error_at)}</span>}
+            {a.error_at && <span className="dlr-faint">{when(a.error_at)}</span>}
             <button type="button" className="btn" disabled={retrying} onClick={onRetry}>Try again</button>
           </div>
         </div>

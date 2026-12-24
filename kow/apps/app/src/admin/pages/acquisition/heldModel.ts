@@ -1,10 +1,10 @@
 import type { HeldRelease } from '../../api/queries/downloads'
-import { shortDate, type StatusTone } from './queueModel'
+import { clock, daysAgo, when } from '../../dates'
+import type { StatusTone } from './queueModel'
 
-/** `14:05` today, else `19 Dec, 02:10`. */
+/** `2:05 PM` today, else `Dec 19, 2:10 AM`. */
 export function heldTime(iso: string, now = new Date()): string {
-  const at = new Date(iso)
-  return at.toDateString() === now.toDateString() ? at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : shortDate(iso, now)
+  return daysAgo(iso, now) === 0 ? clock(iso) : when(iso, now)
 }
 
 const WHY: Record<HeldRelease['reason'], string> = {

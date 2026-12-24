@@ -5,7 +5,7 @@ import { openReport, useBugButtonShown } from '../../bug-reports/openReport'
 import type { BugStatus, BugSummary } from '../../bug-reports/wire'
 import { ticketImageUrl, useBugReports } from '../../queries/bugReports'
 import { Link } from '../router'
-import { when } from './librariesModel'
+import { momentSeconds, when } from '../dates'
 import '../components/ListPage.css'
 import './pages.css'
 import './BugReports.css'
@@ -19,7 +19,7 @@ function Row({ ticket, now }: { ticket: BugSummary; now: Date }) {
         </span>
         <span className="bug-name"><b>#{ticket.number}</b>{ticket.title}</span>
         <span className="bug-facts">
-          {ticket.reporter.name} · <time dateTime={ticket.created_at} title={new Date(ticket.created_at).toLocaleString()}>{when(ticket.created_at, now)}</time>
+          {ticket.reporter.name} · <time dateTime={ticket.created_at} title={momentSeconds(ticket.created_at)}>{when(ticket.created_at, now)}</time>
           {ticket.messages > 1 && ` · ${ticket.messages} messages`}
           {ticket.context.page && ` · ${ticket.context.page}`}
         </span>

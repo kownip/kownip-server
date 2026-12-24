@@ -4,8 +4,13 @@
 /* A preset menu, then the custom text and what it means. */
 /* A grid, not a flex column: a settings page gives its fields a `flex-basis` for a row, which is a height in a column. */
 .schedule-input { display: grid; gap: 8px; min-width: 0; max-width: 420px; }
+/* In a settings row: one width, so the name beside it keeps its room when the note is long. */
+.kow-set-control .schedule-input { inline-size: 280px; max-inline-size: 100%; }
 .schedule-input .kow-select, .schedule-input .kow-input { width: 100%; }
 .schedule-note { font-size: var(--fs-sm); color: var(--muted); min-height: 1.2em; }
 .schedule-note p { margin: 0; overflow-wrap: anywhere; }
 .schedule-note .schedule-error { color: var(--pill-negative-ink); }
+@media (max-width: 860px) {
+  .kow-set-control .schedule-input { inline-size: 100%; }
+}
 }

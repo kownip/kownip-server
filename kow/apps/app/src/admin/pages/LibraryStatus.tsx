@@ -8,7 +8,7 @@ import {
   StateRunningIcon,
   StateTriangleIcon,
 } from '@kow/shared'
-import { jobStateKey, jobStateLabel } from './jobsModel'
+import { jobState, jobStateKey, jobStateLabel } from './jobsModel'
 import { progressPercent, type LibraryProgressView, type StatusKind } from './librariesModel'
 
 const num = (n: number) => n.toLocaleString('en-GB')
@@ -98,17 +98,19 @@ export function StatusPill({ kind, job, percent }: { kind: StatusKind; job: Job 
 function JobShape({ state }: { state: string }) {
   const key = jobStateKey(state)
   if (key === 'succeeded') return <StateDotIcon />
-  if (key === 'failed') return <StateTriangleIcon />
+  if (key === 'failed' || key === 'partly-failed') return <StateTriangleIcon />
   if (key === 'canceled') return <StateCanceledIcon />
   if (key === 'running') return <StateRunningIcon />
   // Queued, paused and anything else: a hollow circle, distinct from the running half-ring.
   return <StateRingIcon />
 }
 
+const STATE_TONE: Record<string, string> = { failed: ' neg', 'partly-failed': ' warn' }
+
 /** A job or task state as a pill: its shape and a word (`label`, or the job state's own). */
 export function StatePill({ state, label }: { state: string; label?: string }) {
   return (
-    <span className={`pill${jobStateKey(state) === 'failed' ? ' neg' : ''}`}>
+    <span className={`pill${STATE_TONE[jobStateKey(state)] ?? ''}`}>
       <JobShape state={state} />
       <span className="pill-label">{label ?? jobStateLabel(state)}</span>
     </span>
@@ -117,5 +119,5 @@ export function StatePill({ state, label }: { state: string; label?: string }) {
 
 /** A job's state, in the table and on its page. */
 export function JobPill({ job }: { job: Job }) {
-  return <StatePill state={job.state} />
+  return <StatePill state={jobState(job)} />
 }

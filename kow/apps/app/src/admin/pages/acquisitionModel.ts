@@ -456,6 +456,3 @@ export function sortedFormats<T extends { id: string; name: string }>(formats: T
   const score = (id: string) => (scores[id]?.trim() ? Number(scores[id]) || 0 : 0)
   return formats.toSorted((a, b) => score(b.id) - score(a.id) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
 }
-
-/** A size in decimal gigabytes, without the unit: `12.4`, `20`. */
-export const gigabytes = (n: number) => (n / 1e9).toLocaleString('en', { maximumFractionDigits: 1 })

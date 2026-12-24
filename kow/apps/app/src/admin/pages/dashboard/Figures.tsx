@@ -7,12 +7,14 @@ import type { Dashboard as DashboardData } from '../../api/queries/jobs'
 import type { Library } from '../../api/queries/libraries'
 import { useLoadedMetrics, useMetrics } from '../../api/queries/metrics'
 import { Meter, Sparkline } from '../../components/charts'
-import { formatBytes } from '../librariesModel'
-import { browserZone, plural } from '../insights/insightsModel'
+import { plural } from '../insights/insightsModel'
+import { METADATA_SETTINGS } from '../../components/navItems'
 import { widgetDef, type FigureId } from './catalog'
 import { sum, uptime, type Attention } from './model'
 import { egressNow, egressShape, formatRate, streamShape } from './series'
 import { Figure, QueryFigure } from './Widget'
+import { browserZone } from '../../dates'
+import { formatBytes } from '../../../bytes'
 
 export interface FigureProps { data: DashboardData; attention: Attention[] }
 
@@ -107,7 +109,7 @@ function Problems({ attention }: FigureProps) {
   const warnings = attention.length - errors
   return (
     <Figure
-      {...headOf('problems')} to="/jobs"
+      {...headOf('problems')}
       value={attention.length.toLocaleString()}
       tone={errors > 0 ? 'negative' : warnings === 0 ? 'positive' : undefined}
       note={attention.length === 0 ? 'Nothing needs you.' : `${plural(errors, 'error', 'errors')} · ${plural(warnings, 'warning', 'warnings')}`}
@@ -115,12 +117,14 @@ function Problems({ attention }: FigureProps) {
   )
 }
 
-function Providers({ data: { metadata_providers: providers } }: FigureProps) {
+/** Only the providers that the chosen metadata server uses: another one needs no key. */
+function Providers({ data: { metadata_providers } }: FigureProps) {
+  const providers = metadata_providers?.filter((p) => p.in_use)
   return (
     <Figure
-      {...headOf('providers')} to="/settings"
+      {...headOf('providers')} to={METADATA_SETTINGS}
       value={providers ? `${providers.filter((p) => p.configured).length.toLocaleString()} of ${providers.length.toLocaleString()}` : '—'}
-      note={!providers ? 'Could not be read.' : providers.length === 0 ? 'none in this build' : 'configured'}
+      note={!providers ? 'Could not be read.' : providers.length === 0 ? 'none in use' : 'configured'}
     />
   )
 }

@@ -22,6 +22,8 @@ pub struct Title {
     pub kind: &'static str,
     /// The id.
     pub id: String,
+    /// The library that holds it now.
+    pub library_id: String,
     /// The title.
     pub title: String,
     /// The year; 0 when unknown.
@@ -179,7 +181,7 @@ impl Store {
         let mut out = HashMap::new();
         for chunk in ids.chunks(BATCH) {
             let sql = format!(
-                "SELECT id, title, year, genres, content_rating FROM {table} WHERE id IN ({})",
+                "SELECT id, title, year, genres, content_rating, library_id FROM {table} WHERE id IN ({})",
                 placeholders(chunk.len())
             );
             let rows = bind_all(self.db.query(&sql), chunk)
@@ -196,6 +198,7 @@ impl Store {
                         .and_then(|text| serde_json::from_str(&text).ok())
                         .unwrap_or_default(),
                     content_rating: row.get_index::<Option<String>>(4)?.unwrap_or_default(),
+                    library_id: row.get_index(5)?,
                 };
                 out.insert(title.id.clone(), title);
             }
@@ -347,7 +350,7 @@ impl Store {
         let mut out = Vec::new();
         for ((table, link), kind) in NOT_STARTED.iter().zip(["movie", "series"]) {
             let sql = format!(
-                "SELECT t.id, t.title, t.year, t.added_at FROM {table} t WHERE {} \
+                "SELECT t.id, t.title, t.year, t.added_at, t.library_id FROM {table} t WHERE {} \
                  ORDER BY t.added_at DESC, t.id LIMIT ?",
                 not_started_where(link, library_id, user_id)
             );
@@ -364,6 +367,7 @@ impl Store {
                         year: row.get_index::<Option<i64>>(2)?.unwrap_or(0),
                         genres: Vec::new(),
                         content_rating: String::new(),
+                        library_id: row.get_index(4)?,
                     },
                     Timestamp(row.get_index(3)?),
                 ));

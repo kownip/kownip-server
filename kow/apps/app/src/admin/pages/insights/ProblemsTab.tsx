@@ -5,9 +5,10 @@ import { BarList, CHART_COLOR, LineChart } from '../../components/charts'
 import { Rows } from '../../components/Rows'
 import { ISSUES_PATH } from '../../components/navItems'
 import { Link } from '../../router'
-import { endReasonText, methodText, refusalText } from './deliveryModel'
+import { endReasonText, methodText, refusalText, transcodeReasonText } from './deliveryModel'
 import { Card, CardEmpty, Item, Kpis, MiniTable, Pair, TabBody, type TabProps } from './InsightsParts'
-import { BUCKET_WORD, bucketNames, count, countTick, formatDuration, momentText, plural, shareOf, sinceHistory } from './insightsModel'
+import { BUCKET_WORD, bucketNames, count, countTick, formatDuration, plural, shareOf, sinceHistory } from './insightsModel'
+import { momentText } from '../../dates'
 
 const GROUP_LABEL: Record<RefusalGroup, string> = { reason: 'Reason', client: 'Client', user: 'Person' }
 
@@ -59,7 +60,7 @@ export function ProblemsTab({ filters, all }: TabProps) {
                 <BarList
                   label="Transcoded sessions by reason"
                   ordered
-                  items={data.transcode_reasons.map((r) => ({ key: r.name, name: r.name, value: r.count, display: plural(r.count, 'session', 'sessions') }))}
+                  items={data.transcode_reasons.map((r) => ({ key: r.name, name: transcodeReasonText(r.name), value: r.count, display: plural(r.count, 'session', 'sessions') }))}
                   empty="No session transcoded in this range."
                 />
               </Card>

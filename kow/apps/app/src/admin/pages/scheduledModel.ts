@@ -1,6 +1,6 @@
 import type { Schedule, ScheduleRun } from '../api/queries/jobs'
 import { describeInterval, describeSchedule } from './scheduleModel'
-import { when } from './librariesModel'
+import { when } from '../dates'
 
 const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
 

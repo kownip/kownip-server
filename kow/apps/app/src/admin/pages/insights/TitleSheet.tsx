@@ -2,12 +2,12 @@ import { Avatar, Drawer, Tile, usePhoneLayout, useNow } from '@kow/shared'
 import { useInsightsTitle, type InsightsFilters, type InsightsTitleRef } from '../../api/queries/insights'
 import { Rows } from '../../components/Rows'
 import { AppLink, Link } from '../../router'
-import { when } from '../librariesModel'
 import { PersonLink } from './detailContext'
 import { PlaysOverTime, rangeText } from './DetailParts'
 import { Card, CardEmpty, Item, Kpis, TabBody } from './InsightsParts'
 import { episodeText, reachedText } from './historyModel'
 import { count, formatDuration, formatShare, plural, titleText } from './insightsModel'
+import { when } from '../../dates'
 
 /** The people the API lists for a title and the episodes it lists for a show, at most. */
 const VIEWERS_LIMIT = 100
@@ -71,7 +71,7 @@ export function TitleSheet({ kind, id, filters, all, historyTo, onClose }: {
                     ))}
                   </Rows>
                 )}
-                {viewers.length >= VIEWERS_LIMIT && <p className="ins-about">{`moss lists at most ${VIEWERS_LIMIT} people, the ones with the most watch time.`}</p>}
+                {viewers.length >= VIEWERS_LIMIT && <p className="ins-about">{`kownip lists at most ${VIEWERS_LIMIT} people, the ones with the most watch time.`}</p>}
               </Card>
               {kind === 'series' && (
                 <Card title="Episodes played" about="The episodes with at least one play in this range, in season and episode order.">
@@ -89,7 +89,7 @@ export function TitleSheet({ kind, id, filters, all, historyTo, onClose }: {
                       ))}
                     </Rows>
                   )}
-                  {episodes.length >= EPISODES_LIMIT && <p className="ins-about">{`moss lists at most ${EPISODES_LIMIT} episodes.`}</p>}
+                  {episodes.length >= EPISODES_LIMIT && <p className="ins-about">{`kownip lists at most ${EPISODES_LIMIT} episodes.`}</p>}
                 </Card>
               )}
             </>

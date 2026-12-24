@@ -72,9 +72,6 @@ export function userSortValue(row: UserRow, key: SortKey): number | string | und
 
 export const DEFAULT_SORT = { key: 'name' as SortKey, dir: 'asc' as const }
 
-/** A fixed ISO day, as the other tables show dates. */
-export const day = (iso: string) => iso.slice(0, 10)
-
 export type FieldName = 'username' | 'display_name' | 'password' | 'email'
 
 /** moss's `invalid_user` can name the field it refused; branch on codes, never on messages. */

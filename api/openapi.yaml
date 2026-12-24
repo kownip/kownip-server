@@ -18927,7 +18927,7 @@ components:
           type: object
           required: [titles_played, added, added_played, median_first_play_ms, never_started]
           properties:
-            titles_played: { type: integer, minimum: 0, description: "Movies and shows with a play in the range." }
+            titles_played: { type: integer, minimum: 0, description: "Movies and shows with a play in the range, also those that were deleted since." }
             added: { type: integer, minimum: 0, description: "Movies and shows added in the range." }
             added_played: { type: integer, minimum: 0, description: "Of those, how many have a play since." }
             median_first_play_ms: { type: [integer, "null"], minimum: 0, description: "For titles added in the range that were played: the median time from added to first play. Null when none was." }
@@ -18945,7 +18945,7 @@ components:
               episodes: { type: integer, minimum: 0 }
               bytes: { type: integer, minimum: 0, description: "Size of the video files added." }
         coverage:
-          description: Per library, how many of its movies or shows had a play in the range. A show counts when any episode was played.
+          description: Per library, how many of the movies or shows it holds now had a play in the range, so `played` is never more than `titles`. A show counts when any episode was played.
           type: array
           items:
             type: object
@@ -19387,7 +19387,10 @@ components:
                   user: { type: string }
                   title: { type: string, description: "\"Show S1E2\" for an episode, \"Title (Year)\" for a movie, \"Unknown title\" when it no longer exists." }
                   client_name: { type: string, description: "Empty when the client sent none." }
-                  reason: { type: string, description: "The error code of the refusal, such as `cannot_play`." }
+                  reason:
+                    type: string
+                    enum: [cannot_play, no_playable_file, file_not_found, not_probed, probe_failed, source_unavailable, invalid_stream_layout, transcode_busy]
+                    description: The error code of the refusal.
                   refused_at: { type: string, format: date-time }
         player_reports:
           description: What players reported about their own sessions, in the range of the report's arrival. Follows `user_id`, not `library_id`. A session has one report; a newer one replaces the older.
@@ -22465,7 +22468,7 @@ components:
             `last_success_at` and `last_error` are not reported yet.
           items:
             type: object
-            required: [name, configured]
+            required: [name, configured, in_use]
             properties:
               name:
                 type: string
@@ -22473,6 +22476,9 @@ components:
               configured:
                 type: boolean
                 description: The provider has what it needs to work, for example an API key.
+              in_use:
+                type: boolean
+                description: The metadata server setting uses this provider. One that is not used needs no key.
               last_success_at:
                 type: string
                 format: date-time

@@ -4,7 +4,9 @@ import { useIndexers } from '../../api/queries/indexers'
 import type { ReactNode } from 'react'
 import './GrabDetails.css'
 import { AppLink } from '../../router'
-import { bytes, episodeHref, episodeLabel, targetTitle, titleHref, when } from './queueModel'
+import { episodeHref, episodeLabel, targetTitle, titleHref } from './queueModel'
+import { momentText } from '../../dates'
+import { formatBytes } from '../../../bytes'
 
 /** One name and its value: the name right-aligned in its column, as Sonarr's details. */
 export function Fact({ term, children }: { term: string; children: ReactNode }) {
@@ -64,11 +66,11 @@ export function GrabDetails({ grab, result, onClose }: { grab: Grab; result: { l
           </Fact>
         )}
         {grab.languages.length > 0 && <Fact term="Languages">{grab.languages.map((l) => <span key={l} className="pill neutral">{l}</span>)}</Fact>}
-        {grab.size != null && <Fact term="Size">{bytes(grab.size)}</Fact>}
+        {grab.size != null && <Fact term="Size">{formatBytes(grab.size)}</Fact>}
         <Fact term="Download client">{grab.client_name}</Fact>
         <Fact term="Protocol"><span className="pill neutral">{grab.protocol === 'usenet' ? 'Usenet' : 'Torrent'}</span></Fact>
-        <Fact term="Grabbed">{when(grab.created_at)}</Fact>
-        <Fact term="Last change">{when(grab.updated_at)}</Fact>
+        <Fact term="Grabbed">{momentText(grab.created_at)}</Fact>
+        <Fact term="Last change">{momentText(grab.updated_at)}</Fact>
         <Fact term="Grab ID"><code>{grab.id}</code></Fact>
       </dl>
     </Drawer>
