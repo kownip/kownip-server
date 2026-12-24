@@ -1220,11 +1220,18 @@ fn the_audio_goes_where_the_video_goes() {
         packagers: vec![PACKAGER_FMP4.to_string(), PACKAGER_WEBM.to_string()],
         ..ClientProfile::default()
     };
+    let surround = |number, codec| Track {
+        audio: Some(AudioInfo {
+            channels: 6,
+            ..AudioInfo::default()
+        }),
+        ..track(number, number, TRACK_AUDIO, codec, "eng")
+    };
     let pick = |video: &str, quality: &str| {
         let info = test_info(vec![
             track(0, 1, TRACK_VIDEO, video, "und"),
-            track(1, 1, TRACK_AUDIO, "aac", "eng"),
-            track(2, 2, TRACK_AUDIO, "opus", "eng"),
+            surround(1, "aac"),
+            surround(2, "opus"),
         ]);
         let prefs = Preferences::default();
         let judge = vod_like(true, true);
@@ -1295,6 +1302,15 @@ fn a_track_that_plays_stands_in_for_one_that_does_not() {
     assert_eq!(picked(&film, pick_audio(0, &[]), &direct), 1);
     // No track of the language plays, or only a commentary does.
     assert_eq!(picked(&film[..2], pick_audio(0, &[]), &profile), 1);
+    // A stereo track without a clear title can be the commentary: the film's
+    // own sound is converted.
+    for (main, title) in [(6, ""), (6, "Kommentar"), (2, "Comentario"), (1, "")] {
+        let film = [
+            audio(1, "dts", "eng", main, ""),
+            audio(2, "ac3", "eng", 2, title),
+        ];
+        assert_eq!(picked(&film, pick_audio(0, &[]), &profile), 1, "{title}");
+    }
     // Two tracks without a language can be two languages.
     let unknown = [audio(1, "dts", "und", 6, ""), audio(2, "ac3", "und", 6, "")];
     assert_eq!(picked(&unknown, pick_audio(0, &[]), &profile), 1);

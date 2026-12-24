@@ -1433,7 +1433,9 @@ fn choose_audio(tracks: &[Track], languages: &[String], use_default: bool) -> i6
 ///
 /// `audio` stays when it plays, when nothing else does, and when its language
 /// is not known: two tracks without one can be two languages. A commentary or
-/// an audio description never stands in for the film's sound.
+/// an audio description never stands in for the film's sound. Its title does not
+/// always say what it is, but it is stereo: only surround sound with as many
+/// channels as a conversion can keep (5.1) stands in.
 fn playable_twin(
     info: &MediaInfo,
     caps: &Capabilities,
@@ -1482,9 +1484,10 @@ fn playable_twin(
         return audio;
     }
     let channels = |track: &Track| track.audio.as_ref().map_or(0, |a| a.channels);
+    let enough = channels(chosen).clamp(3, 6);
     tracks()
         .filter(|track| normalize_language(&track.language) == language)
-        .filter(|track| !is_spoken_extra(track) && plays(track))
+        .filter(|track| channels(track) >= enough && !is_spoken_extra(track) && plays(track))
         // The first of the ones with the most channels.
         .min_by_key(|track| (std::cmp::Reverse(channels(track)), track.number))
         .map_or(audio, |track| track.number)

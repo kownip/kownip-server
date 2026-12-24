@@ -1138,7 +1138,9 @@ enum Outcome {
 /// N3: with no audio track named, the audio is not converted when the client
 /// plays another track of that language as it is. The other track is asked for
 /// by its number, so the code under test says itself that it plays. A
-/// commentary does not count, and is not picked in place of another track.
+/// commentary does not count, and is not picked in place of another track. Nor
+/// does a stereo track, which can be one, or one with less of the surround
+/// sound than a conversion keeps.
 fn needless_conversion(
     engine: &Engine,
     profile: &ClientProfile,
@@ -1164,7 +1166,10 @@ fn needless_conversion(
             .then(|| format!("commentary {} was picked over another track", picked.number));
     }
     selection.target.audio_transcode.as_ref()?;
-    twins().filter(|t| t.title.is_empty()).find_map(|twin| {
+    let channels = |t: &Track| t.audio.as_ref().map_or(0, |a| a.channels);
+    let enough = channels(picked).clamp(3, 6);
+    let mut same_sound = twins().filter(|t| t.title.is_empty() && channels(t) >= enough);
+    same_sound.find_map(|twin| {
         let named = Request {
             audio_track: twin.number,
             ..request.clone()
