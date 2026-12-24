@@ -84,8 +84,9 @@ impl Store {
         self
     }
 
-    /// Announces that a play of `item` by `user` ended without a stop.
-    pub(crate) fn play_ended(&self, user: &str, item: &str) {
+    /// Announces that a play of `item` by `user` ended, when no stop of its
+    /// session says so ([`Registry::stop`]).
+    pub fn play_ended(&self, user: &str, item: &str) {
         self.conn.announce(vec![Change::progress(user, item)]);
     }
 
