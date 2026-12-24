@@ -55,7 +55,7 @@ if [ $MUTANTS -eq 1 ]; then
     fi
     out=$(run_tests)
     code=$?
-    if [ $code -ne 0 ] && echo "$out" | grep -qE "N1 (prop|exhaustive)_client_plays_what_it_is_sent"; then
+    if [ $code -ne 0 ] && grep -qE "N1 (prop|exhaustive)_client_plays_what_it_is_sent" <<<"$out"; then
       why=$(echo "$out" | grep -m1 -oE "(the client cannot play what it was sent|the request named audio track|audio track [0-9]+ is converted|commentary)[^\\]*" | head -c 160)
       echo "ok   mutant $name caught: $why"
     elif [ $code -ne 0 ]; then
