@@ -531,9 +531,18 @@ impl App {
 
         // 15. the vod engine, unless the caller injected one. It reads an
         // on-demand file through `opener`, as every other reader does.
-        let usenet_runtime = Arc::new(moss_download::engine_usenet::UsenetRuntimes::new(
-            std::path::Path::new(&cfg.data_dir).join("usenet"),
-        ));
+        let usenet_runtime = Arc::new(
+            moss_download::engine_usenet::UsenetRuntimes::new(
+                std::path::Path::new(&cfg.data_dir).join("usenet"),
+            )
+            // Not in the downloads' folder: that one may be a link to a share on the network.
+            .with_disk_cache(
+                std::path::Path::new(&cfg.data_dir)
+                    .join(moss_catalog::image_sizes::CACHE_DIR)
+                    .join("usenet-articles"),
+                usenet_cache_bytes(cfg.acquisition_usenet_cache_bytes),
+            ),
+        );
         start_downloaders(&database, &usenet_runtime).await;
         let opener: Arc<dyn moss_vodengine::storage::stream::Opener> = Arc::new(
             moss_acquisition::streams::EngineOpener::new(
@@ -1360,6 +1369,7 @@ impl App {
             webdav: Arc::clone(&webdav),
             sabnzbd: Arc::clone(&sabnzbd),
             usenet_jobs: acquisition.as_ref().map(|a| Arc::clone(&a.usenet_jobs)),
+            usenet: Arc::clone(&usenet_runtime),
             nfs: Arc::clone(&nfs),
             jellyfin: Arc::clone(&jellyfin),
             background: background.clone(),
@@ -1786,9 +1796,15 @@ struct SettingsApplier {
     sabnzbd: Arc<moss_files::serve::dav::Switch>,
     /// `None` while acquisition is off.
     usenet_jobs: Option<Arc<moss_usenet_api::jobs::Jobs>>,
+    usenet: Arc<moss_download::engine_usenet::UsenetRuntimes>,
     nfs: Arc<moss_files::serve::nfs::Nfs>,
     jellyfin: Arc<moss_jellyfin::listener::Listener>,
     background: Background,
+}
+
+/// The setting refuses a number below 0; one from elsewhere counts as off.
+fn usenet_cache_bytes(setting: i64) -> u64 {
+    u64::try_from(setting).unwrap_or(0)
 }
 
 impl live_settings::Components for SettingsApplier {
@@ -1830,6 +1846,10 @@ impl live_settings::Components for SettingsApplier {
         if let Some(releases) = &self.releases {
             releases.set(key, value);
         }
+    }
+
+    fn set_usenet_cache_bytes(&self, bytes: i64) {
+        self.usenet.set_disk_cache_limit(usenet_cache_bytes(bytes));
     }
 
     fn set_signin_setting(&self, key: &str, value: &SettingValue) {

@@ -21,7 +21,8 @@ use moss_platform::api::{self, Failure};
 /// The widths a copy can have. A requested width snaps up to the next one.
 pub const WIDTHS: [u32; 5] = [320, 640, 960, 1280, 1920];
 
-/// The folder under the data directory that holds the copies.
+/// The folder under the data directory that holds the copies, each at the path of its image
+/// (`images/...`), and beside them what else kownip can make or fetch again.
 pub const CACHE_DIR: &str = "cache";
 
 const JPEG_QUALITY: u8 = 82;

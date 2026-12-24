@@ -131,7 +131,9 @@ function makeThrowaway() {
 // background jobs by itself; on a copy they would use the same accounts as the real moss (the Usenet account has a
 // hard connection limit). Throws when they cannot be removed, so moss never starts with them.
 function copyData(dir) {
-  cpSync(DATA_DIR, dir, { recursive: true })
+  // Not the articles of played films: gigabytes that only the moss that wrote them can read, and that it deletes meanwhile.
+  const articles = join(DATA_DIR, 'cache', 'usenet-articles')
+  cpSync(DATA_DIR, dir, { recursive: true, filter: (from) => from !== articles })
   const file = join(dir, 'moss.db')
   if (!existsSync(file)) return
   const db = new DatabaseSync(file) // foreign keys are on: what belongs to an indexer goes with it

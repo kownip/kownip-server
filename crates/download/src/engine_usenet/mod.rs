@@ -86,6 +86,7 @@ pub use client::{
 pub use control::Pause;
 pub use layouts::{LayoutHeader, LayoutStore, StoredLayout};
 pub use moss_usenet::password::{split_name, Passwords};
+pub use moss_usenet::reader::{DiskState, DiskStats};
 pub use observe::{Level, Warning};
 pub use open_streams::StreamSnapshot;
 pub use outside::{files_in, JobEntry, JobFile};

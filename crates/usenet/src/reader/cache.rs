@@ -34,8 +34,16 @@
 //! stays open for a while, and the far end of what it was expected to read must not push
 //! out the index. A file is opening until one of its readers reads on past its opening
 //! window, so what is kept for it is what the open asked for, a few windows at most.
+//!
+//! Below the memory is the disk ([`Disk`]), much larger, for a viewer further behind. A
+//! fetch looks there first and asks a provider only for what it does not hold, so one
+//! read of the disk, too, serves every reader that waits for the article. What a provider
+//! sent for a file that plays goes there as it arrives, before the memory can let go of
+//! it. What opened a file does not: a probe reads that of each file it looks at, and the
+//! memory keeps it while the file is read.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -43,6 +51,7 @@ use bytes::Bytes;
 use futures_util::future::{BoxFuture, FutureExt, Shared, WeakShared};
 use tokio::sync::watch;
 
+use super::disk::{Disk, DiskStats};
 use super::PROBE_BYTES;
 use crate::nntp::{BodyOpts, Client, Error, Need, Step, Workload};
 
@@ -68,10 +77,9 @@ pub(super) struct Place {
 /// Decoded bodies shared by readers, bounded by bytes.
 pub struct Cache {
     memory: Mutex<Memory>,
-    cursors: Mutex<Cursors>,
+    pub(super) disk: Option<Disk>,
+    pub(super) positions: Arc<Positions>,
     inflight: Mutex<Inflight>,
-    /// Bytes ever kept: how long ago a reader last read ([`Span::read_at`]).
-    came_in: AtomicU64,
     memory_hits: AtomicU64,
     joined: AtomicU64,
     misses: AtomicU64,
@@ -94,6 +102,14 @@ struct Kept {
     used: u64,
 }
 
+/// Where the readers stand, for the memory and the disk to choose what they let go of.
+#[derive(Default)]
+pub(super) struct Positions {
+    cursors: Mutex<Cursors>,
+    /// Bytes ever kept: how long ago a reader last read ([`Span::read_at`]).
+    came_in: AtomicU64,
+}
+
 /// Where every open reader stands, by id.
 #[derive(Default)]
 struct Cursors {
@@ -114,12 +130,12 @@ struct Span {
     pos: AtomicU64,
     until: AtomicU64,
     may: AtomicU64,
-    /// [`Cache::came_in`] when the reader last read.
+    /// [`Positions::came_in`] when the reader last read.
     read_at: AtomicU64,
 }
 
 /// What a reader reads next, as its [`Span`] says at one time.
-struct Reach {
+pub(super) struct Reach {
     pos: u64,
     until: u64,
     may: u64,
@@ -128,7 +144,7 @@ struct Reach {
 /// A reader's place in its file, which the memory keeps the articles ahead of. Dropping it
 /// tells the memory that this reader reads no more.
 pub(super) struct Cursor {
-    cache: Arc<Cache>,
+    positions: Arc<Positions>,
     id: u64,
     file: Arc<str>,
     span: Arc<Span>,
@@ -157,7 +173,7 @@ impl Cursor {
         self.span.pos.store(pos, Ordering::Relaxed);
         self.span.until.store(until, Ordering::Relaxed);
         self.span.may.store(may, Ordering::Relaxed);
-        let now = self.cache.came_in.load(Ordering::Relaxed);
+        let now = self.positions.came_in.load(Ordering::Relaxed);
         self.span.read_at.store(now, Ordering::Relaxed);
     }
 
@@ -175,12 +191,7 @@ impl Cursor {
 
 impl Drop for Cursor {
     fn drop(&mut self) {
-        self.cache
-            .cursors
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .open
-            .remove(&self.id);
+        self.positions.cursors().open.remove(&self.id);
     }
 }
 
@@ -217,7 +228,8 @@ struct WeakFlight {
     workload: Workload,
 }
 
-/// How far ahead of a reader, in memories, the articles it may reach are kept for it.
+/// How far ahead of a reader the articles it may reach are kept for it, in memories (on
+/// the disk, in its limits).
 const FOLLOW: u64 = 2;
 
 /// Counters since start, and what the cache holds now.
@@ -233,6 +245,7 @@ pub struct CacheStats {
     pub misses: u64,
     /// Bytes served without a provider request of their own.
     pub bytes_served: u64,
+    pub disk: DiskStats,
 }
 
 impl Memory {
@@ -250,7 +263,6 @@ impl Memory {
     /// read (the least recently used of those as far ahead). One that opened a file still
     /// read counts as expected, at most [`PROBE_BYTES`] ahead.
     fn evict(&mut self, readers: &Readers) {
-        let follow = self.capacity.saturating_mul(FOLLOW);
         let victim = self
             .kept
             .iter()
@@ -264,9 +276,9 @@ impl Memory {
                 if let Some(distance) = expected.into_iter().chain(opened).min() {
                     return (2, u64::MAX - distance, kept.used);
                 }
-                match next_read(place, readers, |reader| reader.may) {
-                    Some(distance) if distance <= follow => (1, u64::MAX - distance, kept.used),
-                    _ => (0, 0, kept.used),
+                match may_reach(place, readers, self.capacity) {
+                    Some(distance) => (1, u64::MAX - distance, kept.used),
+                    None => (0, 0, kept.used),
                 }
             })
             .map(|(key, _)| Arc::clone(key));
@@ -277,28 +289,28 @@ impl Memory {
         }
     }
 
-    fn fit(&mut self, room: u64, cache: &Cache) {
+    fn fit(&mut self, room: u64, positions: &Positions) {
         if self.weight + room <= self.capacity {
             return;
         }
-        let came_in = cache.came_in.load(Ordering::Relaxed);
-        let readers = cache
-            .cursors
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .positions(came_in, self.capacity);
+        let readers = positions.readers(self.capacity);
         while self.weight + room > self.capacity && !self.kept.is_empty() {
             self.evict(&readers);
         }
     }
 }
 
-impl Cursors {
+impl Positions {
+    fn cursors(&self) -> std::sync::MutexGuard<'_, Cursors> {
+        self.cursors.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// What the open readers read next, by file. One that has not read while `capacity`
-    /// bytes came in ([`Cache::came_in`]) reaches no further than expected.
-    fn positions(&self, came_in: u64, capacity: u64) -> Readers {
+    /// bytes came in reaches no further than expected.
+    pub(super) fn readers(&self, capacity: u64) -> Readers {
+        let came_in = self.came_in.load(Ordering::Relaxed);
         let mut by_file: Readers = HashMap::new();
-        for open in self.open.values() {
+        for open in self.cursors().open.values() {
             let span = &open.span;
             let until = span.until.load(Ordering::Relaxed);
             let since = came_in.saturating_sub(span.read_at.load(Ordering::Relaxed));
@@ -319,7 +331,7 @@ impl Cursors {
     }
 }
 
-type Readers = HashMap<Arc<str>, Vec<Reach>>;
+pub(super) type Readers = HashMap<Arc<str>, Vec<Reach>>;
 
 /// Bytes to the article from the nearest open reader of `place`'s file that reads on to
 /// it; `None` when no reader does (every one has read past it, or its `end` is before it).
@@ -330,6 +342,13 @@ fn next_read(place: &Place, readers: &Readers, end: fn(&Reach) -> u64) -> Option
         .filter(|reader| reader.pos < place.end && place.start < end(reader))
         .map(|reader| place.start.saturating_sub(reader.pos))
         .min()
+}
+
+/// Bytes to the article from the nearest open reader that may reach it, in a store of
+/// `capacity` bytes; `None` when none does, or only one too far behind ([`FOLLOW`]).
+pub(super) fn may_reach(place: &Place, readers: &Readers, capacity: u64) -> Option<u64> {
+    next_read(place, readers, |reader| reader.may)
+        .filter(|distance| *distance <= capacity.saturating_mul(FOLLOW))
 }
 
 fn weight(data: &Bytes) -> u64 {
@@ -346,13 +365,36 @@ impl Cache {
                 capacity,
                 tick: 0,
             }),
-            cursors: Mutex::default(),
+            disk: None,
+            positions: Arc::default(),
             inflight: Mutex::default(),
-            came_in: AtomicU64::new(0),
             memory_hits: AtomicU64::new(0),
             joined: AtomicU64::new(0),
             misses: AtomicU64::new(0),
             bytes_served: AtomicU64::new(0),
+        }
+    }
+
+    /// Keeps up to `limit` bytes of articles in `folder` too, which is the cache's own:
+    /// it is made when first needed, and emptied now and by [`close`](Self::close).
+    #[must_use]
+    pub fn with_disk(mut self, folder: PathBuf, limit: u64) -> Self {
+        self.disk = Some(Disk::start(folder, limit, Arc::clone(&self.positions)));
+        self
+    }
+
+    /// Changes the byte bound of the disk, 0 for none; takes effect at once.
+    pub fn set_disk_limit(&self, limit: u64) {
+        if let Some(disk) = &self.disk {
+            disk.set_limit(limit);
+        }
+    }
+
+    /// Empties the cache's folder and stops using it, at the end of the process. Blocks
+    /// until that is done, for a few seconds at most.
+    pub fn close(&self) {
+        if let Some(disk) = &self.disk {
+            disk.close();
         }
     }
 
@@ -375,7 +417,7 @@ impl Cache {
     /// Registers a reader of `file` expected to read bytes `pos..until`, until the cursor
     /// is dropped. The file opens with its first reader, unless the memory still holds
     /// what opened it before (its readers close when a player pauses).
-    pub(super) fn cursor(self: &Arc<Self>, file: Arc<str>, pos: u64, until: u64) -> Cursor {
+    pub(super) fn cursor(&self, file: Arc<str>, pos: u64, until: u64) -> Cursor {
         let opened = self.memory().kept.values().any(|kept| {
             kept.place
                 .as_ref()
@@ -385,9 +427,9 @@ impl Cache {
             pos: AtomicU64::new(pos),
             until: AtomicU64::new(until),
             may: AtomicU64::new(until),
-            read_at: AtomicU64::new(self.came_in.load(Ordering::Relaxed)),
+            read_at: AtomicU64::new(self.positions.came_in.load(Ordering::Relaxed)),
         });
-        let mut cursors = self.cursors.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut cursors = self.positions.cursors();
         let opening = cursors
             .open
             .values()
@@ -407,7 +449,7 @@ impl Cache {
             },
         );
         Cursor {
-            cache: Arc::clone(self),
+            positions: Arc::clone(&self.positions),
             id,
             file,
             span,
@@ -419,7 +461,7 @@ impl Cache {
     pub fn set_capacity(&self, capacity: u64) {
         let mut memory = self.memory();
         memory.capacity = capacity;
-        memory.fit(0, self);
+        memory.fit(0, &self.positions);
     }
 
     /// Keeps a decoded body for later readers, as one no open reader waits for.
@@ -439,8 +481,8 @@ impl Cache {
         if room > memory.capacity {
             return;
         }
-        memory.fit(room, self);
-        self.came_in.fetch_add(room, Ordering::Relaxed);
+        memory.fit(room, &self.positions);
+        self.positions.came_in.fetch_add(room, Ordering::Relaxed);
         memory.tick += 1;
         let used = memory.tick;
         memory.weight += room;
@@ -463,11 +505,12 @@ impl Cache {
             joined: self.joined.load(Ordering::Relaxed),
             misses: self.misses.load(Ordering::Relaxed),
             bytes_served: self.bytes_served.load(Ordering::Relaxed),
+            disk: self.disk.as_ref().map(Disk::stats).unwrap_or_default(),
         }
     }
 
-    /// The article's body from memory, another reader's fetch in flight, or providers;
-    /// a fetched body is kept as read at `place`.
+    /// The article's body from memory, another reader's fetch in flight, the disk, or
+    /// providers; a fetched body is kept as read at `place`.
     /// Only a fetch this call starts sends to `opts.progress`; a joined one forwards the
     /// leader's stages to `opts.stage`, and is needed once `opts.need` is.
     pub(super) async fn body(
@@ -613,7 +656,18 @@ impl Cache {
             need: Some(need.clone()),
             ..opts
         };
+        let joined_need = need.clone();
         let flight = async move {
+            if let (Kind::Fetch, Some(disk)) = (kind, &cache.disk) {
+                if let Some(data) = disk.read(&landing.key, &need).await {
+                    cache
+                        .bytes_served
+                        .fetch_add(data.len() as u64, Ordering::Relaxed);
+                    cache.keep(&landing.key, data.clone(), place);
+                    drop(landing);
+                    return Ok(data);
+                }
+            }
             cache.misses.fetch_add(1, Ordering::Relaxed);
             let body = match kind {
                 Kind::Fetch => {
@@ -626,6 +680,12 @@ impl Cache {
             .map_err(Arc::new)
             .map(|body| body.data);
             if let Ok(data) = &body {
+                if let (Some(disk), Workload::Stream, Some(place)) = (&cache.disk, workload, &place)
+                {
+                    if !place.opening {
+                        disk.offer(&landing.key, data, place);
+                    }
+                }
                 cache.keep(&landing.key, data.clone(), place);
             }
             drop(landing);
@@ -640,7 +700,7 @@ impl Cache {
                     generation,
                     flight: weak,
                     stage: leader,
-                    need,
+                    need: joined_need,
                     workload,
                 },
             );

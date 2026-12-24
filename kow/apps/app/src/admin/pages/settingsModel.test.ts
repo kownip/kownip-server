@@ -30,6 +30,7 @@ test.each([
   ['KOWNIP_ACQUISITION_RETENTION_DAYS', 'downloads'],
   ['KOWNIP_ACQUISITION_MAXIMUM_SIZE_MB', 'downloads'],
   ['KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES', 'downloads'],
+  ['KOWNIP_ACQUISITION_USENET_CACHE_BYTES', 'downloads'],
   ['KOWNIP_SERVER_PUBLIC_URL', 'network'],
   ['KOWNIP_SERVER_TLS', 'network'],
   ['KOWNIP_SERVER_TLS_PORT', 'network'],

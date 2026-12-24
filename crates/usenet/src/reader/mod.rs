@@ -6,6 +6,7 @@
 
 mod blocking;
 mod cache;
+mod disk;
 mod gaps;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,7 @@ use tokio::time::{sleep_until, Instant, Sleep};
 pub use blocking::BlockingReader;
 pub use cache::{Cache, CacheStats};
 use cache::{Cursor, Place};
+pub use disk::{DiskState, DiskStats};
 pub use gaps::Gaps;
 
 use crate::layout::{Layout, Segment};

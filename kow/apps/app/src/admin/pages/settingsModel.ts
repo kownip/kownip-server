@@ -81,7 +81,7 @@ export function areaOf(setting: Pick<ServerSetting, 'key'>): SettingArea {
   if (name === 'ACCOUNTS_SIGNIN_METHODS' || name.startsWith('SIGNIN_')) return 'signin'
   if (name.startsWith('LIBRARIES_') || name === 'MEDIA_DIR') return 'defaults'
   if (name === 'ACQUISITION_ENABLED') return 'general'
-  if (/^ACQUISITION_(MINIMUM_AGE_MINUTES|RETENTION_DAYS|MAXIMUM_SIZE_MB|RSS_INTERVAL_MINUTES)$/.test(name)) return 'downloads'
+  if (/^ACQUISITION_(MINIMUM_AGE_MINUTES|RETENTION_DAYS|MAXIMUM_SIZE_MB|RSS_INTERVAL_MINUTES|USENET_CACHE_BYTES)$/.test(name)) return 'downloads'
   if (name.startsWith('ACQUISITION_')) return 'requests'
   if (name.startsWith('EXPORT_')) return 'sharing'
   if (/^(PLAYBACK_SIGNING_|ACCOUNTS_COOKIE_|ACCOUNTS_SETUP_)/.test(name) || name === 'METRICS_TOKEN') return 'general'
@@ -134,6 +134,7 @@ const LABELS: Record<string, string> = {
   KOWNIP_ACQUISITION_RETENTION_DAYS: 'Retention (days)',
   KOWNIP_ACQUISITION_MAXIMUM_SIZE_MB: 'Maximum Size (MB)',
   [RSS_INTERVAL]: 'RSS Sync Interval (minutes)',
+  KOWNIP_ACQUISITION_USENET_CACHE_BYTES: 'Usenet Cache Size',
   KOWNIP_LIBRARIES_DEFAULT_SCAN_SCHEDULE: 'Library Scan Schedule',
   KOWNIP_SERVER_TIMEZONE: 'Time Zone',
   KOWNIP_SERVER_TLS: 'HTTPS',
