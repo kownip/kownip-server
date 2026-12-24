@@ -215,6 +215,20 @@ test('a change made while moss was answering is not replaced by the older answer
   expect(moss.docs.get('appearance')).toEqual({ version: 1, cardSize: 'x-large' })
 })
 
+test('a change made while two reads wait is not replaced by the second one, which begins before the save', async () => {
+  moss.docs.set('appearance', { version: 1, cardSize: 'compact' })
+  const follower = await signIn()
+  moss.holdReads()
+  follower.changed(['appearance'])
+  follower.changed(['appearance'])
+  await vi.waitFor(() => expect(moss.gets('appearance')).toHaveLength(2))
+  writeStored(CARD_SIZE, 'x-large')
+  moss.release()
+  await follower.idle()
+  expect(readStored(CARD_SIZE)).toBe('x-large')
+  expect(moss.docs.get('appearance')).toEqual({ version: 1, cardSize: 'x-large' })
+})
+
 /* Two accounts on one browser: the local keys are not per user, so what A left there must not become B's. Each account
    has its own moss documents (its own FakeMoss); the browser's localStorage is the one shared thing. */
 async function signInAs(user: string, account: FakeMoss) {
@@ -382,6 +396,19 @@ test('an answer that is older than what another tab just wrote does not replace 
   moss.release()
   await follower.idle()
   expect(readStored(HOME_LAYOUT)).toEqual({ customOrder: ['library:b'] })
+})
+
+test('what another tab wrote stays newer until its event is here, also for a second read', async () => {
+  moss.docs.set(HOME, { version: 1, customOrder: ['library:a'] })
+  const follower = await signIn()
+  localStorage.setItem(HOME_LAYOUT.key, JSON.stringify({ customOrder: ['library:b'] }))
+  follower.changed([HOME])
+  follower.changed([HOME])
+  await follower.idle()
+  expect(readStored(HOME_LAYOUT)).toEqual({ customOrder: ['library:b'] })
+  window.dispatchEvent(new StorageEvent('storage', { key: HOME_LAYOUT.key }))
+  await follower.idle()
+  expect(moss.docs.get(HOME)).toEqual({ version: 1, customOrder: ['library:b'] })
 })
 
 test('another account on this browser does not get the first account\'s Home', async () => {
