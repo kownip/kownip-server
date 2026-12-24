@@ -128,6 +128,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   picture and the choices. The picture is sticky, beside the choices or above them, so a change is always in view. An order is changed
   with a Move up and a Move down button in each line: they keep the focus, are `aria-disabled` at the ends, and one `role="status"`
   text says the new place.
+- **Where a setting is saved**: a text says it with `savedText(KEY)` (`preferences/follow/saved.ts`), which reads the list that decides
+  it. Do not write "on this device" by hand; a test fails on it.
 - Preferences: General is one area of sections (a list, so a new section is one more entry). Appearance and Player
   are tabs of sections. Shortcuts and Security are pages of panels at a reading width (`narrow`, 720px).
 
