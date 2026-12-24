@@ -2148,6 +2148,31 @@ fn cues_timeline_matches_whole_file(root: &str, name: &str) {
     }
 }
 
+/// Key frames in the middle of clusters, and Cues that name only the cluster:
+/// a segment ends inside a cluster, further in than the planner reads. The
+/// window once ended there: the last frames were cut short or missing, and a
+/// cut laced block made the segment a 404.
+#[test]
+fn cues_keys_inside_clusters_match_whole_file() {
+    let Some(root) = corpus() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["avc_aac.mkv", "avc_flac.mkv"] {
+        let data = std::fs::read(format!("{root}/{name}")).unwrap();
+        // 3 s and 8 s clusters: in the second, a whole segment is in one
+        // cluster.
+        for n in [3, 8] {
+            let file = format!("{n}_{name}");
+            let joined = crate::mkv::repack::join_clusters(&data, n);
+            std::fs::write(dir.path().join(&file), joined).unwrap();
+            let root = dir.path().to_string_lossy();
+            let (lazy, _) = engine(&root, 0);
+            let asset = lazy.probe_asset(&Context::background(), &file);
+            assert!(asset.unwrap().0.mkv_lazy.is_some(), "{file}: no Cues");
+            cues_timeline_matches_whole_file(&root, &file);
+        }
+    }
+}
+
 /// The real-world open-GOP HEVC fixture (CRA keys with an 83 ms lead between
 /// IDRs; see `mkv::c1_tests`) through the Cues path.
 #[test]

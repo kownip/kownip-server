@@ -285,6 +285,93 @@ impl Repack<'_> {
     }
 }
 
+/// `data` with every `n` clusters joined into one, and Cues that name only the
+/// cluster (no CueRelativePosition): key frames sit in the middle of clusters,
+/// as mkvmerge 4 wrote them. The blocks of the input are SimpleBlocks.
+pub(crate) fn join_clusters(data: &[u8], n: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (id, _, segment) in elements(data) {
+        if id != ID_SEGMENT {
+            out.extend(element(id, segment));
+            continue;
+        }
+        let children = elements(segment);
+        let mut joined = Vec::new();
+        let copy = |want: u32| -> Vec<u8> {
+            let found = children.iter().find(|c| c.0 == want).unwrap();
+            element(want, found.2)
+        };
+        let (info, tracks) = (copy(ID_INFO), copy(ID_TRACKS));
+        let clusters: Vec<_> = children.iter().filter(|c| c.0 == ID_CLUSTER).collect();
+        // Old cluster position -> the joined cluster's, from the first one.
+        let mut moved = HashMap::new();
+        for group in clusters.chunks(n) {
+            let at = joined.len() as u64;
+            let mut first = None;
+            let mut blocks = Vec::new();
+            for (_, old, payload) in group {
+                moved.insert(*old as u64, at);
+                let mut time = 0;
+                for (id, _, child) in elements(payload) {
+                    match id {
+                        ID_CLUSTER_TIMECODE => time = uint(child),
+                        ID_SIMPLE_BLOCK => {
+                            let base = *first.get_or_insert(time);
+                            let (_, rest) = split_block(child);
+                            let head = child.len() - rest.len();
+                            let rel = i16::from_be_bytes([rest[0], rest[1]]);
+                            let rel = i16::try_from((time - base) as i64 + i64::from(rel)).unwrap();
+                            let mut child = child.to_vec();
+                            child[head..head + 2].copy_from_slice(&rel.to_be_bytes());
+                            blocks.push(element(id, &child));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            joined.extend(build::cluster(first.unwrap_or(0), &blocks));
+        }
+        let cues_of = |first: u64| -> Vec<u8> {
+            let points = children.iter().filter(|c| c.0 == ID_CUES);
+            let points = points
+                .flat_map(|c| elements(c.2))
+                .filter(|p| p.0 == ID_CUE_POINT);
+            let points = points.flat_map(|(_, _, point)| {
+                let point = elements(point).into_iter().map(|(id, _, field)| {
+                    if id != ID_CUE_TRACK_POSITIONS {
+                        return element(id, field);
+                    }
+                    let row = elements(field)
+                        .into_iter()
+                        .filter_map(|(id, _, value)| match id {
+                            ID_CUE_CLUSTER_POSITION => {
+                                Some(uint_element(id, first + moved[&uint(value)]))
+                            }
+                            ID_CUE_RELATIVE_POSITION => None,
+                            _ => Some(element(id, value)),
+                        });
+                    element(id, &row.collect::<Vec<_>>().concat())
+                });
+                element(ID_CUE_POINT, &point.collect::<Vec<_>>().concat())
+            });
+            element(ID_CUES, &points.collect::<Vec<_>>())
+        };
+        let info_at = build::File::seek_head(&[(0, 0); 3]).len() as u64;
+        let tracks_at = info_at + info.len() as u64;
+        let cues_at = tracks_at + tracks.len() as u64;
+        let first = cues_at + cues_of(0).len() as u64;
+        let seek = [
+            (ID_INFO, info_at),
+            (ID_TRACKS, tracks_at),
+            (ID_CUES, cues_at),
+        ];
+        let seek = build::File::seek_head(&seek);
+        let segment = [seek, info, tracks, cues_of(first), joined].concat();
+        out.extend(element(ID_SEGMENT, &segment));
+    }
+    out
+}
+
 /// `old` with `laces` as its frames, Xiph-laced when there are several.
 fn block(old: &[u8], laces: &[Vec<u8>]) -> Vec<u8> {
     let (_, rest) = split_block(old);
