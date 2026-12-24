@@ -26,6 +26,25 @@ test('keeps only digits and waits for six of them', () => {
   expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
 })
 
+test('a code from a link fills the field, and nothing is sent until the person continues', async () => {
+  const fetchMock = vi.fn(async () => json(200, waiting))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<ToastProvider><DeviceSignIn linkedCode="123456" /></ToastProvider>)
+  expect(screen.getByLabelText('Code')).toHaveValue('123456')
+  expect(screen.getByText('Check that your device shows this code. Then continue.')).toBeInTheDocument()
+  expect(fetchMock).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(await screen.findByRole('button', { name: 'Approve' })).toBeInTheDocument()
+  // It read which device waits, and approved nothing.
+  expect(fetchMock.mock.calls).toEqual([['/api/v1/me/device-sign-in/123456', expect.not.objectContaining({ method: 'POST' })]])
+})
+
+test('a link keeps only the digits of its code', () => {
+  vi.stubGlobal('fetch', vi.fn())
+  render(<ToastProvider><DeviceSignIn linkedCode="12<b>34</b>5678" /></ToastProvider>)
+  expect(screen.getByLabelText('Code')).toHaveValue('123456')
+})
+
 test('shows the device, then approves it', async () => {
   const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
     init?.method === 'POST' ? json(200, { ...waiting, state: 'approved' }) : json(200, waiting))

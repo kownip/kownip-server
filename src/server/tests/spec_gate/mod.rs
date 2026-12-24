@@ -96,6 +96,7 @@ areas! {
     catalog: titles::run,
     detection_off: segments::detection_off,
     device_sign_in: device_signin::run,
+    device_sign_in_address: device_signin::verification_url,
     download_clients: acquisition::download_clients,
     event_stream: events::run,
     exports: exports::run,

@@ -9712,6 +9712,24 @@ export interface components {
             secret: string;
             /** @description Show it to the user. */
             code: string;
+            /**
+             * Format: uri
+             * @description The page where a user types `code`. Show it as text. It comes from
+             *     `KOWNIP_SERVER_PUBLIC_URL` and is absent when that is unset: then
+             *     tell the user to open the web app and go to Preferences, then Sign-in
+             *     & security.
+             * @example https://media.example.com/app/#/device
+             */
+            verification_url?: string;
+            /**
+             * Format: uri
+             * @description The same page with `code` filled in, for a QR code. Opening it
+             *     approves nothing: the user still signs in, sees the device and
+             *     approves it. Show `code` beside the QR code, so the user can
+             *     compare the two. Absent when `verification_url` is.
+             * @example https://media.example.com/app/#/device/123456
+             */
+            verification_url_complete?: string;
             /** Format: date-time */
             expires_at: string;
         };

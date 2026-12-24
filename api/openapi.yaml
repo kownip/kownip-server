@@ -15055,6 +15055,24 @@ components:
       properties:
         secret: { type: string, description: Keep it on the device; it polls and redeems with it. Do not show it. }
         code: { type: string, pattern: "^[0-9]{6}$", description: Show it to the user. }
+        verification_url:
+          type: string
+          format: uri
+          description: |
+            The page where a user types `code`. Show it as text. It comes from
+            `KOWNIP_SERVER_PUBLIC_URL` and is absent when that is unset: then
+            tell the user to open the web app and go to Preferences, then Sign-in
+            & security.
+          examples: ["https://media.example.com/app/#/device"]
+        verification_url_complete:
+          type: string
+          format: uri
+          description: |
+            The same page with `code` filled in, for a QR code. Opening it
+            approves nothing: the user still signs in, sees the device and
+            approves it. Show `code` beside the QR code, so the user can
+            compare the two. Absent when `verification_url` is.
+          examples: ["https://media.example.com/app/#/device/123456"]
         expires_at: { type: string, format: date-time }
     DeviceSignInSecret:
       type: object
