@@ -62,7 +62,7 @@ pub(crate) fn start_service(parts: StartParts) -> start::Service {
         moss_playback::sources::StreamSources::new(Arc::clone(&parts.store))
             .with_opener(parts.opener),
     ))
-    .with_admission(parts.admission as Arc<dyn start::Admission>)
+    .with_admission(parts.admission)
     .with_ttl_provider(parts.ttl)
     .with_sessions(Arc::new(
         StartSessions::new(parts.sessions).with_history(parts.history),

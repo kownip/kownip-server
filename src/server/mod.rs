@@ -562,7 +562,11 @@ impl Server {
         );
         if let Some(settings) = deps.settings.clone() {
             let mut handler = moss_admin::settings::http::Handler::new(settings)
-                .with_proxies(Arc::clone(&deps.trusted_proxies));
+                .with_proxies(Arc::clone(&deps.trusted_proxies))
+                .with_automatic(
+                    "KOWNIP_TRANSCODE_MAX_CONVERSIONS",
+                    moss_playback::admission::automatic(moss_platform::machine::Machine::here()),
+                );
             if let Some(restart) = deps.restart.clone() {
                 handler = handler.with_restart(restart);
             }

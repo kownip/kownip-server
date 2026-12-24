@@ -275,3 +275,30 @@ async fn a_report_is_checked() {
     let (status, _) = env.call("POST", &path, &ok, "u1").await;
     assert_eq!(status, 204);
 }
+
+/// A report of a playback error says that nobody watches: the session's
+/// conversion no longer counts. A report of a good playback changes nothing, and
+/// a player that tries again counts again.
+#[tokio::test]
+async fn a_reported_error_ends_the_watching() {
+    use crate::sessions::Watching;
+    let env = Env::new().await;
+    let id = env.session("u1").await;
+    let path = format!("/api/v1/playback/sessions/{id}/report");
+    let now = Timestamp(T0 + 1_000);
+    let watched = |at: i64| Watching::Until(Timestamp(at + 300_000));
+
+    let (status, _) = env
+        .call("POST", &path, r#"{"first_frame":true}"#, "u1")
+        .await;
+    assert_eq!(status, 204);
+    assert_eq!(env.registry.watching(&id, now), watched(T0));
+
+    let error = r#"{"first_frame":false,"error":{"message":"the picture did not load"}}"#;
+    let (status, _) = env.call("POST", &path, error, "u1").await;
+    assert_eq!(status, 204);
+    assert_eq!(env.registry.watching(&id, now), Watching::Quiet);
+
+    assert!(env.registry.touch(&id, now));
+    assert_eq!(env.registry.watching(&id, now), watched(T0 + 1_000));
+}

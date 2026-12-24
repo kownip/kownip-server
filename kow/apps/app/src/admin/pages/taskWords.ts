@@ -10,6 +10,8 @@ interface Words {
   now: string
   next: string
   of?: string
+  /** What follows the subject ("Read Dune (2021) again"). */
+  after?: string
   /** What it does, for the line under its title. */
   about?: string
   /** The title while it runs, for work whose subject goes on the line under it. */
@@ -41,12 +43,14 @@ const JOB_WORDS: Record<Job['kind'], Words> = {
   'downloads.refresh': { now: 'Checking the download clients', next: 'Check the download clients', about: 'For finished downloads' },
   'downloads.held': { now: 'Checking the releases that wait', next: 'Check the releases that wait', about: 'Is the delay over' },
   'requests.sweep': { now: 'Searching for open requests', next: 'Search for open requests' },
+  reread: { now: 'Reading', next: 'Read', of: 'the details of files', after: 'again' },
 }
 
 /** The tasks that say more than their job does. The single task of a job (`rss-sync.run`) takes the job's words. */
 const TASK_WORDS: Record<string, Words> = {
   'scan.walk': { now: 'Scanning', next: 'Scan', of: 'a library', about: 'Looking for new and changed files' },
   probe: { now: 'Reading', next: 'Read', of: 'a file', about: 'Its video, audio and subtitles' },
+  reread: { now: 'Reading', next: 'Read', of: 'a file', after: 'again', about: 'For details that an older version did not read' },
   'metadata.movie': { now: 'Getting the poster for', next: 'Poster for', of: 'a movie' },
   'metadata.series': { now: 'Getting the poster for', next: 'Poster for', of: 'a series' },
   'metadata.movie_details': { now: 'Getting details for', next: 'Details for', of: 'a movie', about: 'Cast and artwork' },
@@ -66,7 +70,7 @@ const TASK_WORDS: Record<string, Words> = {
 }
 
 const say = (words: Words, form: 'now' | 'next', subject?: string) =>
-  words.of === undefined ? words[form] : `${words[form]} ${subject ?? words.of}`
+  words.of === undefined ? words[form] : [words[form], subject ?? words.of, words.after].filter(Boolean).join(' ')
 
 const jobWords = (kind: string): Words | undefined => (JOB_WORDS as Record<string, Words>)[kind]
 const taskWords = (kind: string): Words | undefined => TASK_WORDS[kind] ?? jobWords(kind.replace(/\.run$/, ''))

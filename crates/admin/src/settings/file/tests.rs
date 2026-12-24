@@ -73,3 +73,30 @@ async fn secrets_go_to_the_database_and_the_rest_to_the_file() {
     let all = split.all().await.unwrap();
     assert_eq!(all.len(), 2);
 }
+
+/// A server that updates itself starts with the settings an earlier version
+/// wrote. The next save drops the ones that do not exist any more.
+#[test]
+fn a_setting_of_an_earlier_version_does_not_stop_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(
+        &path,
+        "[transcode]\nmax_concurrent = 2\nmax_streams = 4\n\n[jobs]\nworkers = 3\n",
+    )
+    .unwrap();
+    let store = open(&path).expect("open");
+    let workers = BTreeMap::from([("KOWNIP_JOBS_WORKERS".to_string(), "3".to_string())]);
+    assert_eq!(store.all(), workers);
+    let limit = BTreeMap::from([(
+        "KOWNIP_TRANSCODE_MAX_CONVERSIONS".to_string(),
+        "-1".to_string(),
+    )]);
+    store.apply(&limit, &[]).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("max_streams"), "{text}");
+    assert_eq!(
+        open(&path).expect("open again").all()["KOWNIP_TRANSCODE_MAX_CONVERSIONS"],
+        "-1"
+    );
+}

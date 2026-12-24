@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Job } from '../api/queries/jobs'
-import { jobDescription, jobTarget, KIND_ABOUT, resultSummary } from './jobsModel'
+import { jobDescription, jobTarget, jobTitle, KIND_ABOUT, resultSummary } from './jobsModel'
+import { type QueueTask, runningJobTitle, runningWords, waitingTitle } from './taskWords'
 
 const job = (over: Partial<Job>): Job => ({
   id: 'j1', kind: 'scan', key: 'lib', subject: null, state: 'completed', priority: 'normal',
@@ -74,4 +75,22 @@ test('a job without a result still says something specific', () => {
     kind: 'segments', state: 'running', tasks: { total: 3, done: 1, failed: 0 },
     result: { files: 1, with_segments: 1, segments: 2 } as Job['result'],
   }))).toBe('Detecting segments · 1 of 3 done · 1 file checked · 1 with segments · 2 segments found')
+})
+
+test('a job that reads files again says which details, and how many files it read', () => {
+  const reread = (over: Partial<Job>) => job({ kind: 'reread', key: '1', subject: 'Dolby Vision details of 56 files', ...over })
+  expect(jobTitle({ job: reread({}), library: undefined })).toBe('Read files again · Dolby Vision details of 56 files')
+  expect(jobDescription(reread({ state: 'running', tasks: { total: 56, done: 12, failed: 1 } })))
+    .toBe('Reading files again · 12 of 56 · 1 could not be read')
+  expect(jobDescription(reread({ finished_at: '2026-01-01T01:00:00Z', tasks: { total: 56, done: 55, failed: 1 } })))
+    .toBe('55 files read again · 1 could not be read')
+  expect(jobDescription(reread({ finished_at: '2026-01-01T01:00:00Z', tasks: { total: 1, done: 1, failed: 0 } }))).toBe('1 file read again')
+})
+
+test('the queue names the files that are read again', () => {
+  const work = { id: 't1', kind: 'reread', key: 'f1@v1#1' }
+  expect(waitingTitle({ ...work, subject: 'Dune (2021)' } as QueueTask)).toBe('Read Dune (2021) again')
+  expect(runningWords(work as QueueTask).title).toBe('Reading a file again')
+  expect(runningJobTitle({ kind: 'reread', subject: 'Dolby Vision details of 56 files', done: 1, total: 56 }))
+    .toBe('Reading Dolby Vision details of 56 files again')
 })

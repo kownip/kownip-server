@@ -127,7 +127,7 @@ function TableRow({ ep, marked, onMark, progress, eyebrow, play, monitor, adminE
   const dim = showMonitor && !!off
   const none = <span className="td-tnone">—</span>
   const entries: MenuEntry[] = owned
-    ? episodeMenu({ watched: !!progress?.watched, play: { resume: isPartial(progress), onSelect: () => play(ep.id, resumeAt(progress ?? null), label, eyebrow) }, playFromStart: () => play(ep.id, 0, label, eyebrow), toggleWatched: () => toggleWatched(ep.id, progress, (ep.runtime_s ?? 0) * 1000, ep.series_id), onDetails, download: download(file), onReport: () => setReporting(true), adminEntries, onDelete })
+    ? episodeMenu({ watched: !!progress?.watched, play: { resume: isPartial(progress), onSelect: () => play(ep.id, resumeAt(progress), label, eyebrow) }, playFromStart: () => play(ep.id, 0, label, eyebrow), toggleWatched: () => toggleWatched(ep.id, progress, (ep.runtime_s ?? 0) * 1000, ep.series_id), onDetails, download: download(file), onReport: () => setReporting(true), adminEntries, onDelete })
     : [...adminEntries, ...(adminEntries.length ? ['separator' as const] : []), { label: 'Details', onSelect: onDetails }]
   const subBadges = subs.length > 0 && <>{subs.slice(0, SUBS_SHOWN).map((code) => <span key={code} className="td-badge">{code}</span>)}{subs.length > SUBS_SHOWN && <span className="td-badge td-badge-more">+{subs.length - SUBS_SHOWN}</span>}</>
   return (

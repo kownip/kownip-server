@@ -5,8 +5,10 @@
 //! A stored probe carries the version of the prober that wrote it
 //! ([`PROBE_VERSION`], in the media info's JSON). When the prober learns to
 //! read something it missed before, the files it may have got wrong
-//! ([`stale`]) are probed again when a person plays them. Nothing reads them
-//! all again: for an on-demand file every probe costs downloads.
+//! ([`stale`]) are probed again: each one when a person plays it, and all of
+//! them once by the background job that the server starts with (`reread` in
+//! the scanner). A probe of an on-demand file costs downloads, so that job
+//! takes a file whose new probe failed ([`tried`]) out of its list.
 
 use async_trait::async_trait;
 use moss_platform::timestamp::Duration;
@@ -20,11 +22,20 @@ pub const PROBE_TIMEOUT: Duration = Duration(5 * moss_platform::timestamp::MINUT
 
 /// The version a probe is stored with. 1: the prober reads the Dolby Vision
 /// configuration of Matroska and MP4 files. Raise it when the prober reads
-/// something new, and say in [`stale`] which files that matters for.
+/// something new, say in [`stale`] which files that matters for, and in
+/// [`PROBE_READS`] what it is. The next start then reads those files again.
 pub const PROBE_VERSION: u64 = 1;
+
+/// What the prober of [`PROBE_VERSION`] reads that the one before it did not,
+/// for a person: the words before "of 56 files".
+pub const PROBE_READS: &str = "Dolby Vision details";
 
 /// The key of the version in the stored media info.
 const VERSION_KEY: &str = "probe_version";
+
+/// The key of the newest version whose probe of the file failed. It stands
+/// beside the older probe, which stays in use, until a probe succeeds.
+const TRIED_KEY: &str = "probe_tried";
 
 /// The media info of a probe as it is stored in `video_files.media_info`.
 pub fn stored_media_info(info: &MediaInfo) -> serde_json::Result<String> {
@@ -49,17 +60,24 @@ pub fn probed(file: &VideoFile) -> bool {
     !raw.is_empty() && raw != "null"
 }
 
+/// A file to probe again because its stored probe is [`stale`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OldFile {
+    /// The file's id.
+    pub id: String,
+    /// Its library.
+    pub library_id: String,
+    /// Its path in the library.
+    pub rel_path: String,
+    /// Its version now.
+    pub version: String,
+}
+
 /// Whether an older prober may have got the file wrong. Version 0 did not see
 /// Dolby Vision, which only a 10-bit HEVC or AV1 video can need a special
 /// decoder for; every other file is right as it is.
 pub fn stale(file: &VideoFile) -> bool {
-    #[derive(Deserialize)]
-    struct Version {
-        #[serde(default)]
-        probe_version: u64,
-    }
-    let version = serde_json::from_str::<Version>(&file.media_info);
-    if version.is_ok_and(|v| v.probe_version >= PROBE_VERSION) {
+    if versions(file).probe_version >= PROBE_VERSION {
         return false;
     }
     let Ok(info) = serde_json::from_str::<MediaInfo>(&file.media_info) else {
@@ -68,6 +86,34 @@ pub fn stale(file: &VideoFile) -> bool {
     info.tracks
         .iter()
         .any(|t| t.track_type == TRACK_VIDEO && may_be_dolby_vision(&t.codec))
+}
+
+/// Whether the prober of this version already failed on the file. A playback
+/// start probes it again all the same.
+pub fn tried(file: &VideoFile) -> bool {
+    versions(file).probe_tried >= PROBE_VERSION
+}
+
+/// The file's stored media info with the note that the prober of this version
+/// failed on it (see [`tried`]); `None` when there is no stored probe.
+pub(crate) fn tried_media_info(file: &VideoFile) -> Option<String> {
+    let mut value: serde_json::Value = serde_json::from_str(&file.media_info).ok()?;
+    value
+        .as_object_mut()?
+        .insert(TRIED_KEY.to_string(), PROBE_VERSION.into());
+    serde_json::to_string(&value).ok()
+}
+
+/// The versions in the stored media info; 0 for one that is not there.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Versions {
+    probe_version: u64,
+    probe_tried: u64,
+}
+
+fn versions(file: &VideoFile) -> Versions {
+    serde_json::from_str(&file.media_info).unwrap_or_default()
 }
 
 /// Whether an RFC 6381 string is of a 10-bit HEVC or AV1 video.
@@ -174,6 +220,20 @@ mod tests {
             assert!(!stale(&file(codec, Some(PROBE_VERSION))), "{codec}");
         }
         assert!(!current(&VideoFile::default()));
+    }
+
+    #[test]
+    fn a_failed_probe_leaves_the_old_one_in_use() {
+        let old = file("hvc1.2.4.H150.b0", None);
+        assert!(!tried(&old));
+        let noted = VideoFile {
+            media_info: tried_media_info(&old).unwrap(),
+            ..old.clone()
+        };
+        assert!(tried(&noted) && stale(&noted) && probed(&noted));
+        let info = |f: &VideoFile| serde_json::from_str::<MediaInfo>(&f.media_info).unwrap();
+        assert_eq!(info(&noted), info(&old));
+        assert!(tried_media_info(&VideoFile::default()).is_none());
     }
 
     #[test]

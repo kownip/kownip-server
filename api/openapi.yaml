@@ -9279,13 +9279,17 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
           description: |
-            Transcoding is at capacity (`transcode_busy`), or the file is
+            The server already converts as many videos as it may
+            (`transcode_busy`, the limit is `KOWNIP_TRANSCODE_MAX_CONVERSIONS`), or the file is
             being prepared for its first play (`preparing`): the on-demand
             probe took longer than 30 seconds and carries on in the background
             for up to 5 minutes. `preparing` sends `Retry-After: 5`; retry the
             same request. `transcode_busy` carries a suggested wait in
             `details.retry_after_s`, in seconds, also sent as the `Retry-After`
-            header; a remux is never refused for capacity.
+            header. A remux, an audio-only conversion and one more viewer of a
+            stream that is already converted are never refused for the limit.
+            The caller's own earlier stream does not count against them (see
+            `player_id`).
 
             Or the file streams on demand from a source that is not
             available (`source_unavailable`, no `Retry-After`):
@@ -14405,6 +14409,7 @@ components:
         - `invalid_password` (400): The new password does not meet the rules.
         - `invalid_path` (400): The path is missing or invalid.
         - `invalid_path_mapping` (400): A path mapping of the download client is invalid; `details.field` names it.
+        - `invalid_player_id` (400): The player id is too long.
         - `invalid_player_report` (400): The player report is invalid.
         - `invalid_position` (400): The position is out of range.
         - `invalid_preference` (400): The preference value is invalid.
@@ -14553,7 +14558,7 @@ components:
         - `preparing` (503): The file is being prepared for its first play; retry after Retry-After.
         - `signin_busy` (503): Too many outside sign-ins are in progress; retry in a minute.
         - `source_unavailable` (503): The file streams from a download source that is not available now; `details.reason` says why.
-        - `transcode_busy` (503): Transcoding is at capacity.
+        - `transcode_busy` (503): The server converts as many videos as it may. Retry after Retry-After.
         - `unhealthy` (503): The database is unreachable.
       enum:
         - dotted_setting_name
@@ -14594,6 +14599,7 @@ components:
         - invalid_password
         - invalid_path
         - invalid_path_mapping
+        - invalid_player_id
         - invalid_player_report
         - invalid_position
         - invalid_preference
@@ -15321,7 +15327,9 @@ components:
             the files of a deleted or changed download client and searching
             again); `export_strm` (a pass of the `.strm` export);
             `segments`, `segments.now` and `segments.community` (intro and
-            credits detection). The timed upkeep: `tasks.prune` (deletes old
+            credits detection); `reread` (after an update that reads more from
+            a file: reads the files again, once, that an older version read).
+            The timed upkeep: `tasks.prune` (deletes old
             job history), `metadata.sweep` (deletes stored title data nothing
             uses), `logs.purge` (deletes old stored logs), `db.backup` (the
             daily database snapshot), `usenet.layouts` (keeps the Usenet post
@@ -15329,7 +15337,7 @@ components:
             download clients' queues), `downloads.held` (looks at the releases
             that wait before a download) and `requests.sweep` (searches again
             for wanted requests). `progress` and `result` follow the kind.
-          enum: [scan, metadata, reindex, title-search, title-move, request-search, wanted-missing, wanted-cutoff, rss-sync, usenet-health, download-client-redownload, export_strm, segments, segments.now, segments.community, tasks.prune, metadata.sweep, logs.purge, db.backup, usenet.layouts, downloads.refresh, downloads.held, requests.sweep]
+          enum: [scan, metadata, reindex, title-search, title-move, request-search, wanted-missing, wanted-cutoff, rss-sync, usenet-health, download-client-redownload, export_strm, segments, segments.now, segments.community, tasks.prune, metadata.sweep, logs.purge, db.backup, usenet.layouts, downloads.refresh, downloads.held, requests.sweep, reread]
         key:
           type: string
           description: |
@@ -15341,20 +15349,23 @@ components:
             `usenet-health` and `export_strm`,
             `<client id>:<id>` for `download-client-redownload`, the library
             id for `segments`, `series:<id>`, `season:<id>`, `movie:<id>` or
-            `file:<id>` for `segments.now`, and `community` for
-            `segments.community`.
+            `file:<id>` for `segments.now`, `community` for
+            `segments.community`, and the version of the file reader for
+            `reread`.
         subject:
           type: [string, "null"]
           description: |
             What the job runs on, in words; set for `request-search`,
-            `title-search`, `title-move` and `segments.now`, null for the
-            other kinds (their `key` names a library, a provider or the kind).
+            `title-search`, `title-move`, `segments.now` and `reread`, null for
+            the other kinds (their `key` names a library, a provider or the kind).
             `segments.now` names its series ("Severance"), season
             ("Severance · Season 2", "Severance · Specials"), film, or a
             file's episode ("Severance · S02E04") or film. A film has its year
             ("Dune (2021)"); a series request adds what it asks for
             ("Severance · Season 2", "Severance · S02E04",
             "Severance · Season 2 · 3 episodes", "Severance · All seasons").
+            `reread` says what it reads and from how many files ("Dolby Vision
+            details of 56 files").
             A start that joins an active job keeps the job's subject.
         state:
           type: string
@@ -15427,6 +15438,7 @@ components:
             - `segments`, `segments.now` and `segments.community`:
               `SegmentsJobResult` (what the comparisons and lookups found so
               far; set while the job runs).
+            - `reread`: always null; `tasks` counts the files.
           oneOf:
             - $ref: "#/components/schemas/ScanResult"
             - $ref: "#/components/schemas/MetadataResult"
@@ -15608,7 +15620,7 @@ components:
             type: object
             required: [name, used, capacity, waiting]
             properties:
-              name: { type: string, description: "`workers` (every task but short upkeep holds it), `disk`, `cpu`, `tmdb`, `tmdb_details`, `segments`, `segments_now` or `health_now`." }
+              name: { type: string, description: "`workers` (every task but short upkeep holds it), `disk`, `cpu`, `tmdb`, `tmdb_details`, `segments`, `segments_now`, `health_now` or `reread`." }
               used: { type: integer }
               capacity: { type: integer, description: The slots that may be used now; 0 while the lane is closed. }
               waiting: { type: integer, description: Waiting tasks that need this lane. }
@@ -15796,7 +15808,7 @@ components:
             Whether a settings screen should hide this key until the person
             asks for advanced settings. False for the few keys an operator
             changes in normal use (the metadata key, the transcode work folder,
-            the stream limit, the server name, the playback and metadata
+            the limit on video conversions, the server name, the playback and metadata
             defaults and the default scan interval); true for the rest. A client that does not
             know a key should still follow this flag.
         restart_required:
@@ -15808,6 +15820,9 @@ components:
         maximum:
           type: integer
           description: Only on `integer` rows that have a ceiling. The largest accepted value.
+        automatic:
+          type: integer
+          description: Only on a setting whose value 0 means automatic and whose number the server knows. The number that 0 comes to on this server.
         options:
           type: array
           items: { type: string }
@@ -15950,14 +15965,16 @@ components:
             (RFC 3339). A duration such as `1h` means that long from now and is
             stored as the time it ends. An empty string turns it off; kownip clears
             it once the time has passed. stderr keeps `KOWNIP_SERVER_LOG_LEVEL`.
-        KOWNIP_TRANSCODE_MAX_STREAMS:
+        KOWNIP_TRANSCODE_MAX_CONVERSIONS:
           type: [integer, "null"]
-          minimum: 0
-          description: Playback viewers admitted to transcoding. 0 means unlimited.
-        KOWNIP_TRANSCODE_MAX_CONCURRENT:
-          type: [integer, "null"]
-          minimum: 0
-          description: Running ffmpeg processes. 0 means unlimited.
+          minimum: -1
+          description: |
+            How many videos the server converts at the same time. 0 is automatic:
+            the server chooses from its memory and CPU cores, and `automatic` of
+            the `ConfigSetting` says the number. -1 is no limit. People who watch
+            the same stream count once. Remuxes and audio-only conversions do not
+            count. A start over the limit is refused with `transcode_busy`, and a
+            stream that already plays is never stopped.
         KOWNIP_PLAYBACK_LINK_TTL:
           type: [string, "null"]
           description: How long a signed `/video` link stays valid, as a duration such as `6h`. Applies to links issued after the change.
@@ -17360,6 +17377,16 @@ components:
             Surrounding whitespace is trimmed, and a blank version means none.
             More than 64 characters (after trimming) is rejected with
             `invalid_client_version`.
+        player_id:
+          type: string
+          description: |
+            An id the player makes for itself and sends with every request for a
+            stream. The server then knows that a request for another quality, audio
+            track, subtitle or title replaces the player's earlier stream, so that
+            the earlier stream does not count against the limit on conversions.
+            Without an id, the server compares the user, the address, the app and
+            the title. More than 64 characters (after trimming) is rejected with
+            `invalid_player_id`.
     PlaybackReport:
       description: |
         What a player reports about one playback session. `first_frame` says

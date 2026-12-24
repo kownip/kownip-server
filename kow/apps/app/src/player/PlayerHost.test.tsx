@@ -1387,6 +1387,22 @@ describe('where an address starts', () => {
     expect(await startOf('/watch/m1')).toBe(240)
   })
 
+  it.each([['with no place', undefined, '', 240], ['from the beginning', 0, '0', 0], ['at a place', 95_000, '95000', 95]])('a Play %s starts there, and its address says so', async (_what, startMs, t, at) => {
+    answerWith({ resume_position_ms: 240_000 })
+    function Card() {
+      const play = useRawPlay()
+      const { search } = useLocation()
+      return <><button type="button" onClick={() => play({ id: 'm1', title: 'Movie', startMs })}>Play</button><output data-testid="t">{new URLSearchParams(search).get('t')}</output></>
+    }
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><PlayerProvider><Card /></PlayerProvider></MemoryRouter></QueryClientProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    await advance(0)
+    expect(screen.getByTestId('t')).toHaveTextContent(new RegExp(`^${t}$`))
+    fake(video()).duration = 600
+    await fire(video(), 'loadedmetadata')
+    expect(video().currentTime).toBe(at)
+  })
+
   it('from the beginning when it asks for that', async () => {
     expect(await startOf('/watch/m1?t=0&title=Movie')).toBe(0)
   })
@@ -1590,6 +1606,7 @@ describe('previous and next episode controls', () => {
   })
 
   it('shows disabled bounds at first/last episode, steps via click or Shift+N/P, and opens a hover card at once', async () => {
+    answerWith({ resume_position_ms: 240_000 })
     await opened('/watch/e2?title=Middle')
     const prevBtn = screen.getByRole('button', { name: 'Previous episode: S1 E1 · Pilot' })
     const nextBtn = screen.getByRole('button', { name: 'Next episode: S1 E3 · Finale' })
@@ -1613,6 +1630,10 @@ describe('previous and next episode controls', () => {
     fireEvent.click(nextBtn)
     await advance(0)
     expect(screen.getByTestId('where')).toHaveTextContent('/watch/e3')
+    // A step starts at the beginning, also in an episode that was partly watched.
+    fake(video()).duration = 600
+    await fire(video(), 'loadedmetadata')
+    expect(video().currentTime).toBe(0)
     await fire(video(), 'loadeddata')
     await advance(0)
     expect(screen.getByRole('button', { name: 'Next episode' })).toBeDisabled()
@@ -2104,5 +2125,171 @@ describe('the stage', () => {
       expect(root()).toHaveAttribute('data-mode', 'stage')
       expect(video()).toBe(el)
     })
+  })
+})
+
+describe('what the next episode of the series keeps', () => {
+  const sub = (number: number, language: string, more: object = {}) => ({ type: 'subtitle', number, codec: 'subrip', language, default: false, forced: false, ...more })
+  const EN_DE = [sub(1, 'en', { title: 'English' }), sub(2, 'de')]
+  /** The subtitle tracks of the one file of each episode. */
+  let tracks: Record<string, object[]>
+  let seriesOf: (id: string) => string
+  const fileOf = (id: string) => ({ id: `f-${id}`, playable: true, tracks: [{ type: 'video', number: 1, codec: 'h264', width: 1920, height: 1080 }, { type: 'audio', number: 1, codec: 'aac', language: 'ja' }, ...(tracks[id] ?? [])] })
+  const ids = ['e1', 'e2', 'e3', 'e4']
+  beforeEach(() => {
+    tracks = { e1: EN_DE, e2: [sub(1, 'de'), sub(2, 'en')], e3: [sub(1, 'en')], e4: [sub(1, 'fr'), sub(2, 'en'), sub(3, 'de')] }
+    seriesOf = () => 's1'
+    vi.mocked(loadFiles).mockImplementation(async (id) => ({ kind: 'episode', files: [fileOf(id)], seriesId: seriesOf(id) }) as never)
+    vi.mocked(loadSeriesEpisodes).mockResolvedValue({
+      seasons: [{ number: 1, title: 'Season 1', episode_count: 4, available_count: 4 }],
+      items: ids.map((id, i) => ({ id, series_id: 's1', season_id: 'z1', season_number: 1, number: i + 1, title: id, availability: 'available', playable: true, files: [] })),
+    } as never)
+    vi.mocked(requestPlayback).mockImplementation(async (id, choice) => ({
+      url: `/stream/${id}.m3u8`, mode: 'remux', file_id: `f-${id}`, segments: NO_SEGMENTS, tracks: { audio: 1, subtitle: choice?.subtitle && 'track' in choice.subtitle ? choice.subtitle.track : 0 }, subtitle: null,
+      next_episode: { ...NEXT, id: ids[ids.indexOf(id) + 1] ?? 'e9' }, next_missing: null,
+    }) as never)
+  })
+  afterEach(() => {
+    vi.mocked(loadFiles).mockReset().mockImplementation(async () => ({ kind: 'movie', files: [] }))
+    vi.mocked(loadSeriesEpisodes).mockReset().mockResolvedValue({ seasons: [], items: [] } as never)
+    vi.mocked(loadSubtitle).mockReset().mockResolvedValue(null)
+    window.history.replaceState(null, '', '/')
+  })
+  const pick = (name: RegExp | string) => {
+    key('a')
+    fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name }))
+    key('Escape')
+  }
+  const speedButton = () => screen.getByRole('button', { name: 'Playback speed' })
+  const next = async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Next episode/ }))
+    await advance(0)
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+  }
+  /** The subtitle of the first request for an episode. */
+  const asked = (id: string) => vi.mocked(requestPlayback).mock.calls.find(([x]) => x === id)?.[1]?.subtitle
+
+  it('the subtitles go along by language, also past an episode that has none in it', async () => {
+    await opened('/watch/e1?title=One')
+    pick(/German/)
+    await next()
+    expect(asked('e2')).toEqual({ track: 1, fileId: 'f-e2' })
+    await next()
+    expect(asked('e3')).toBeUndefined() // no German: the usual choice
+    expect(root()).not.toHaveTextContent(/subtitles|track/i)
+    await next()
+    expect(asked('e4')).toEqual({ track: 3, fileId: 'f-e4' })
+  })
+
+  it('off stays off', async () => {
+    await opened('/watch/e1?title=One')
+    pick('Off')
+    await next()
+    expect(asked('e2')).toEqual({ off: true })
+    await next()
+    expect(asked('e3')).toEqual({ off: true })
+  })
+
+  it('without a choice, the settings decide in the next episode too, at normal speed', async () => {
+    await opened('/watch/e1?title=One')
+    await next()
+    expect(vi.mocked(requestPlayback).mock.calls.at(-1)).toEqual(['e2', { quality: 'original', subtitle: undefined, audio: undefined, fileId: undefined }])
+    expect(video().playbackRate).toBe(1)
+  })
+
+  it('a choice that is saved for this episode goes along', async () => {
+    vi.mocked(loadSubtitle).mockImplementation(async (id) => (id === 'e1' ? { pick: { track: 2 }, fileId: 'f-e1' } : null))
+    await opened('/watch/e1?title=One')
+    expect(asked('e1')).toEqual({ track: 2, fileId: 'f-e1' })
+    await next()
+    expect(asked('e2')).toEqual({ track: 1, fileId: 'f-e2' })
+  })
+
+  it('the speed goes along, and the button and the picture agree', async () => {
+    await opened('/watch/e1?title=One')
+    fireEvent.click(speedButton())
+    await next()
+    expect(speedButton()).toHaveTextContent(/^1.25×$/)
+    expect([video().playbackRate, video().defaultPlaybackRate]).toEqual([1.25, 1.25])
+  })
+
+  it('a speed set outside the page shows on the button', async () => {
+    await opened('/watch/e1?title=One')
+    await act(async () => { video().playbackRate = 1.5; video().dispatchEvent(new Event('ratechange')) })
+    expect(speedButton()).toHaveTextContent(/^1.5×$/)
+  })
+
+  it('Up Next keeps them too', async () => {
+    await opened('/watch/e1?title=One')
+    pick(/German/)
+    fireEvent.click(speedButton())
+    await fire(video(), 'ended')
+    fireEvent.click(screen.getByRole('button', { name: 'Play now' }))
+    await advance(0)
+    expect(asked('e2')).toEqual({ track: 1, fileId: 'f-e2' })
+    expect(video().playbackRate).toBe(1.25)
+  })
+
+  it('when moss picks between several files, the track is picked after its answer', async () => {
+    vi.mocked(loadFiles).mockImplementation(async (id) => ({ kind: 'episode', files: [...(id === 'e2' ? [{ id: 'other', playable: true, tracks: [sub(5, 'de')] }] : []), fileOf(id)], seriesId: 's1' }) as never)
+    await opened('/watch/e1?title=One')
+    pick(/German/)
+    await next()
+    expect(asked('e2')).toBeUndefined()
+    expect(vi.mocked(requestPlayback).mock.calls.at(-1)![1]).toMatchObject({ subtitle: { track: 1, fileId: 'f-e2' } })
+  })
+
+  it('a reload of the player page keeps them', async () => {
+    window.history.replaceState(null, '', '/#/watch/e1?title=One')
+    await opened('/watch/e1?title=One')
+    pick(/German/)
+    fireEvent.click(speedButton())
+    const address = window.location.hash.slice(1)
+    cleanup()
+    vi.mocked(requestPlayback).mockClear()
+    await opened(address)
+    expect(asked('e1')).toEqual({ track: 2, fileId: 'f-e1' })
+    expect(video().playbackRate).toBe(1.25)
+  })
+
+  it('another Play starts with its own subtitles at normal speed', async () => {
+    function Other() { const play = useRawPlay(); return <button type="button" onClick={() => play({ id: 'e2', title: 'Two' })}>Other</button> }
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/watch/e1?title=One']}><PlayerProvider><Other /></PlayerProvider></MemoryRouter></QueryClientProvider>)
+    await advance(0)
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    pick(/German/)
+    fireEvent.click(speedButton())
+    fireEvent.click(screen.getByText('Other'))
+    await advance(0)
+    expect(asked('e2')).toBeUndefined()
+    expect(video().playbackRate).toBe(1)
+  })
+
+  it.each([['the same series', 's1', { track: 1, fileId: 'f-e2' }], ['another series', 's2', undefined]])('a room that goes on to %s: own subtitles, never the speed', async (_what, series, expected) => {
+    seriesOf = (id) => (id === 'e1' ? 's1' : series)
+    const inRoom = (item: string) => makeWatchParty({ room: makeRoom({ item_id: item, host: 'u1' }), memberId: 'u1:d1', members: [makeMember()], send: vi.fn() })
+    function Bridge() { const play = useRawPlay(); return <button type="button" onClick={() => play({ id: 'e2', title: 'Two', auto: true })}>Room goes on</button> }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tree = (room: WatchParty | null) => <QueryClientProvider client={client}><WatchPartyContext.Provider value={room}><MemoryRouter initialEntries={['/watch/e1?title=One']}><PlayerProvider><Bridge /></PlayerProvider></MemoryRouter></WatchPartyContext.Provider></QueryClientProvider>
+    const view = render(tree(null))
+    await advance(0)
+    await fire(video(), 'loadeddata')
+    await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
+    fireEvent.click(speedButton())
+    pick(/German/)
+    view.rerender(tree(inRoom('e1')))
+    await advance(0)
+    expect(video().playbackRate).toBe(1)
+    view.rerender(tree(inRoom('e2')))
+    fireEvent.click(screen.getByText('Room goes on'))
+    await advance(0)
+    expect(asked('e2')).toEqual(expected)
+    expect(video().playbackRate).toBe(1)
+    view.rerender(tree(null))
+    await advance(0)
+    expect(video().playbackRate).toBe(1) // the room leaves the player at normal speed
   })
 })

@@ -14,8 +14,7 @@ use super::acquisition;
 enum Target {
     LogLevel,
     Logs,
-    MaxStreams,
-    MaxConcurrent,
+    MaxConversions,
     LinkTtl,
     MetadataProvider,
     RequestApproval,
@@ -47,8 +46,7 @@ fn target(key: &str) -> Option<Target> {
         | "KOWNIP_LOGS_MAX_AGE_NORMAL"
         | "KOWNIP_LOGS_MAX_AGE_HIGH"
         | LOGS_DEBUG_UNTIL => Target::Logs,
-        "KOWNIP_TRANSCODE_MAX_STREAMS" => Target::MaxStreams,
-        "KOWNIP_TRANSCODE_MAX_CONCURRENT" => Target::MaxConcurrent,
+        "KOWNIP_TRANSCODE_MAX_CONVERSIONS" => Target::MaxConversions,
         "KOWNIP_PLAYBACK_LINK_TTL" => Target::LinkTtl,
         "KOWNIP_METADATA_PROVIDER" => Target::MetadataProvider,
         "KOWNIP_ACQUISITION_REQUIRE_APPROVAL" => Target::RequestApproval,
@@ -124,10 +122,8 @@ pub(super) trait Components: Send + Sync {
     fn set_log_level(&self, level: Level);
     /// A `KOWNIP_LOGS_*` setting: retention, stderr, the debug window.
     fn set_logs_setting(&self, key: &str, value: &SettingValue);
-    /// `KOWNIP_TRANSCODE_MAX_STREAMS`.
-    fn set_transcode_max_streams(&self, n: i64);
-    /// `KOWNIP_TRANSCODE_MAX_CONCURRENT`.
-    fn set_transcode_max_concurrent(&self, n: i64);
+    /// `KOWNIP_TRANSCODE_MAX_CONVERSIONS`.
+    fn set_max_conversions(&self, n: i64);
     /// `KOWNIP_PLAYBACK_LINK_TTL`.
     fn set_playback_link_ttl(&self, ttl: Duration);
     /// A playback default: the track and resume settings.
@@ -187,8 +183,7 @@ impl<C: Components> Applier for LiveSettings<C> {
             match target {
                 Target::LogLevel => to.set_log_level(Level::parse(text)),
                 Target::Logs => to.set_logs_setting(key, value),
-                Target::MaxStreams => to.set_transcode_max_streams(value.integer()),
-                Target::MaxConcurrent => to.set_transcode_max_concurrent(value.integer()),
+                Target::MaxConversions => to.set_max_conversions(value.integer()),
                 Target::LinkTtl => {
                     if let Ok(d) = Duration::parse(text) {
                         to.set_playback_link_ttl(d);

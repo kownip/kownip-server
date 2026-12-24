@@ -50,6 +50,7 @@ pub fn register(scheduler: &Arc<Scheduler>, scanner: &Arc<Scanner>) -> tasks::Re
         })
     };
     scheduler.register(probe_kind)?;
+    scheduler.register(super::reread::kind(scanner))?;
     Ok(())
 }
 

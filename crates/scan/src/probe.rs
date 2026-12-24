@@ -88,7 +88,7 @@ pub(crate) enum ProbeError {
 }
 
 impl ProbeError {
-    fn message(&self) -> &str {
+    pub(crate) fn message(&self) -> &str {
         match self {
             ProbeError::UnsupportedFormat(m)
             | ProbeError::BadMediaInfo(m)
@@ -455,7 +455,7 @@ impl Parts {
 /// Probes `file`, joining a probe of the same file version that already runs.
 /// `remember` marks the probe as one a playback start waits for, so its
 /// failure is remembered.
-async fn join_probe(
+pub(crate) async fn join_probe(
     scanner: &Scanner,
     file: VideoFile,
     cancel: &CancellationToken,

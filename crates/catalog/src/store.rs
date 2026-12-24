@@ -1595,6 +1595,66 @@ impl Store {
         }
     }
 
+    /// The files of every library, not removed, whose stored probe is out of
+    /// date and that the current prober did not fail on yet: what is read
+    /// again once after an update (see [`crate::probe`]). By path in each
+    /// library.
+    pub async fn files_to_reread(&self) -> Result<Vec<crate::probe::OldFile>> {
+        const PAGE: usize = 500;
+        let query = format!(
+            "SELECT {FILE_COLS} FROM video_files \
+             WHERE id > ? AND removed_at IS NULL AND probed_at IS NOT NULL ORDER BY id LIMIT ?"
+        );
+        let mut out = Vec::new();
+        let mut after = String::new();
+        loop {
+            let rows = self
+                .db
+                .query(&query)
+                .bind(after.as_str())
+                .bind(PAGE as i64)
+                .fetch_all(&self.db)
+                .await?;
+            for row in &rows {
+                let file = scan_file(row)?;
+                after.clone_from(&file.id);
+                if crate::probe::stale(&file) && !crate::probe::tried(&file) {
+                    out.push(crate::probe::OldFile {
+                        id: file.id,
+                        library_id: file.library_id,
+                        rel_path: file.rel_path,
+                        version: file.version,
+                    });
+                }
+            }
+            if rows.len() < PAGE {
+                break;
+            }
+        }
+        out.sort_by(|a, b| (&a.library_id, &a.rel_path).cmp(&(&b.library_id, &b.rel_path)));
+        Ok(out)
+    }
+
+    /// Notes that the current prober failed on `file` (see
+    /// [`crate::probe::tried`]). Does nothing when the stored probe is not
+    /// the one `file` was read with any more: another probe succeeded, or the
+    /// file changed.
+    pub async fn note_probe_tried(&self, file: &VideoFile) -> Result<()> {
+        let Some(noted) = crate::probe::tried_media_info(file) else {
+            return Ok(());
+        };
+        self.db
+            .query(
+                "UPDATE video_file_media SET media_info = ? WHERE file_id = ? AND media_info = ?",
+            )
+            .bind(noted)
+            .bind(file.id.as_str())
+            .bind(file.media_info.as_str())
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
     /// Files whose path contains every whitespace-separated word of `query`,
     /// by path, for the admin file browser's search. Port of `SearchFiles`.
     pub async fn search_files(&self, query: &str, limit: i64) -> Result<Vec<FileMatch>> {

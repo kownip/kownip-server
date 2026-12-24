@@ -190,7 +190,7 @@ saved styles live inside the one `subtitle-style` document; a separate collectio
 Original question, now answered: whether this is a general per-user preferences store (KOW would put
 poster size and other appearance settings there too, and would rather have one generic
 `/me/preferences/{key}` than one endpoint per feature), how it relates to the server-side
-defaults in item 12, and whether burn-in counts toward `KOWNIP_TRANSCODE_MAX_STREAMS`.
+defaults in item 12, and whether burn-in counts toward `KOWNIP_TRANSCODE_MAX_CONVERSIONS`.
 Depends on user accounts, which are in the spec.
 
 ## Order

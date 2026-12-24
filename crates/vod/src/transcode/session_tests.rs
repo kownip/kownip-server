@@ -1799,3 +1799,84 @@ fn a_seek_pauses_the_on_demand_run_it_leaves() {
         h.finish();
     }
 }
+
+/// A viewer's seek ends the run it leaves, so a viewer who seeks through a film
+/// never holds more than one ffmpeg. What the run wrote stays in the cache.
+#[test]
+fn a_seek_ends_the_run_only_its_viewer_used() {
+    for on_demand in [false, true] {
+        let h = Harness::new("memory", None);
+        h.on_demand.store(on_demand, Ordering::SeqCst);
+        for (i, k) in [0, 20, 40, 60].into_iter().enumerate() {
+            h.watch("viewer", h.key.clone(), k);
+            if i > 0 {
+                let ended = h.wait_end_id(i as u64);
+                assert_eq!(ended.reason, REASON_SEEK, "on demand {on_demand}: run {i}");
+            }
+            assert_eq!(h.m.running(), 1, "on demand {on_demand}: at {k}");
+        }
+        let back = h.request_by("viewer", Context::background(), h.key.clone(), 20);
+        assert_eq!(h.body(back), "run2:20", "from the cache");
+        h.finish();
+    }
+}
+
+/// A run that another viewer uses goes on when one of them seeks away. It ends
+/// when the last of them has left it too.
+#[test]
+fn a_seek_keeps_a_run_another_viewer_uses() {
+    let h = Harness::new("memory", None);
+    let shared = h.watch("stays", h.key.clone(), 0);
+    let also = h.request_by("seeks", Context::background(), h.key.clone(), 0);
+    assert_eq!(h.body(also), "run1:0");
+    h.watch("seeks", h.key.clone(), 40);
+    assert!(!h.stopping(0), "the other viewer plays on");
+    let next = h.request_by("stays", Context::background(), h.key.clone(), 1);
+    shared.emit(1);
+    assert_eq!(h.body(next), "run1:1");
+    h.watch("stays", h.key.clone(), 60);
+    assert_eq!(h.wait_end_id(1).reason, REASON_SEEK);
+    h.finish();
+}
+
+/// A player that drags the seek bar cancels its request and asks for another
+/// place. The run of the cancelled request ends when the server sees the cancel,
+/// also when that is after the new run started.
+#[test]
+fn a_seek_ends_the_run_of_a_cancelled_request() {
+    let h = Harness::new("memory", None);
+    let (ctx, cancel) = Context::background().with_cancel();
+    let first = h.request_by("viewer", ctx, h.key.clone(), 0);
+    h.run(0);
+    h.wait_for("the start", || h.starter.starts.load(Ordering::SeqCst) == 1);
+    let second = h.request_by("viewer", Context::background(), h.key.clone(), 40);
+    let there = h.run(1);
+    assert!(!h.stopping(0), "a request waits on it");
+    cancel.cancel();
+    h.want_err(first, &crate::error::CONTEXT_CANCELED);
+    h.wait_end_id(1);
+    there.emit(40);
+    assert_eq!(h.body(second), "run2:40");
+    h.finish();
+}
+
+/// Requests without a viewer name can be several people, so none of their seeks
+/// ends a run.
+#[test]
+fn a_seek_without_a_viewer_name_ends_no_run() {
+    let h = Harness::new("memory", None);
+    h.watch("", h.key.clone(), 0);
+    h.watch("", h.key.clone(), 40);
+    assert!(!h.stopping(0));
+    h.finish();
+}
+
+/// With a cap on processes, a seek takes the place of the viewer's own run.
+#[test]
+fn a_seek_at_the_process_cap_replaces_the_viewers_run() {
+    let h = Harness::with("memory", None, |cfg, _| cfg.max_concurrent = 1);
+    h.watch("viewer", h.key.clone(), 0);
+    h.watch("viewer", h.key.clone(), 40);
+    assert_eq!(h.wait_end_id(1).reason, REASON_SEEK);
+    h.finish();
+}

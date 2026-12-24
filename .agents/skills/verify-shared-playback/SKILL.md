@@ -7,7 +7,7 @@ description: "Formally verify what several clients that watch the same video at 
 
 Viewers of one video share almost everything below their HTTP request. That makes a second viewer cheap, and it means one viewer's failure, seek or disconnect can reach the others. These models check that it does not.
 
-**Sync commit:** `78b7902b`, plus the changes that were committed together with this skill. `SharedTranscode` is compared up to `a1002741`, plus the change that lets a viewer stop (`release` and `leave`). At the first use after that commit, replace the hash here with it.
+**Sync commit:** `78b7902b`, plus the changes that were committed together with this skill. `SharedTranscode` is compared up to `a1002741`, plus the change that lets a viewer stop (`release` and `leave`) and the one that ends the run a seek leaves (`move_locked`). At the first use after that commit, replace the hash here with it.
 
 ## When this applies
 
@@ -30,7 +30,7 @@ Models are in `docs/tla/<Model>.tla` with `<Model>.cfg`.
 
 | Model | Code | States |
 | --- | --- | --- |
-| `SharedTranscode` | `crates/vod/src/transcode/session.rs`: `segment`, `plan_locked`, `start_locked`, `reaching_locked`, `launch`, `abandon`, `await_segment`, `segment_upload`, `store_segment`, `segment_done_locked`, `stop_locked`, `pause_locked` and `resume_locked` (the pause of a run that a seek leaves), `release` and `leave` (a viewer stops), `supervise`, `SourceHealth`, `WatchedFile`<br>`crates/vod/src/transcode/store.rs`: `stage`, `commit`, `open`, `has` | 2,235,468 |
+| `SharedTranscode` | `crates/vod/src/transcode/session.rs`: `segment`, `plan_locked`, `start_locked`, `reaching_locked`, `launch`, `abandon`, `await_segment`, `segment_upload`, `store_segment`, `segment_done_locked`, `stop_locked`, `pause_locked` and `resume_locked` (the pause of a run that a seek leaves), `release` and `leave` (a viewer stops), `move_locked` and `RunUse` (a viewer moves to another run), `supervise`, `SourceHealth`, `WatchedFile`<br>`crates/vod/src/transcode/store.rs`: `stage`, `commit`, `open`, `has` | 2,283,548 |
 | `EncoderPin` | `crates/vod/src/transcode/session.rs`: `pin`, `pin_hash`, `downgrade`, `reap`, and the init path of `init` | 203 |
 | `SharedAssetLoad` | `crates/vod/src/httpx/engine.rs`: `Flight`, `Lead`, `Waiter`, `Engine::flight` | 36,337 |
 | `StreamPool` | `crates/vodengine/src/storage/stream.rs`: `Pool` (`take_stale`, `next_close`), `Busy`, `spawn_idle_close`, `BlockingReader::{pick,read_on}` (`stop_others` takes no step of its own) | 12,483 |
@@ -67,9 +67,9 @@ cargo test -p moss-vodengine --locked --lib storage::stream
 | --- | --- |
 | `NoCutSegmentCached` | ffmpeg ends its output early and exits 0 when its input breaks off. The short segment in the cache gives every viewer a jump, until it is evicted. |
 | `NoFalsePastEnd` | The other viewers get 404, which players do not retry: the film ends in the middle. |
-| `SeekSparesWaiters` | One viewer's seek, or another's stop, stops the picture of a viewer. (A seek also pauses the runs of an on-demand file that nobody waits on; a pause that would hit a viewer breaks `EveryRequestEnds`.) |
+| `SeekSparesWaiters` | One viewer's seek, or another's stop, stops the picture of a viewer. (`Seeker` names the requests that one viewer sends. A seek also pauses the runs of an on-demand file that nobody waits on; a pause that would hit a viewer breaks `EveryRequestEnds`.) |
 | `ReleaseSparesUsers` | One viewer closes the player, and a viewer of the same run loses it: the next segment waits for a new ffmpeg. |
-| `NobodysRunStops` | A run whose viewers all left encodes on for `idle_timeout`, also while somebody else plays another variant or position of the file. |
+| `NobodysRunStops` | A run whose viewers all left, or that its only viewer left with a seek, encodes on for `idle_timeout`, also while somebody else plays another variant or position of the file. |
 | `OneRunPerPosition` | Each viewer costs its own ffmpeg. |
 | `SegmentsMatchInit` | A player keeps its first init segment. Segments of another encoder do not decode under it. |
 | `LiveClientNeverCancelled` | One client closes its tab, and the others get its cancel as an error. |
@@ -82,7 +82,7 @@ cargo test -p moss-vodengine --locked --lib storage::stream
 
 ## Bounds, and what is left out
 
-- `SharedTranscode`: one stream, 2 viewers with one request each, 3 segments, 3 runs, 1 source or launch failure, 1 replan. Once also without `EveryRequestEnds` for 3 viewers, 2 segments and 2 runs (15,339,512 states). The source is on demand or not. A viewer stops at any time, also while its request waits; one that stops asks no more. Left out: a viewer that went silent without a stop (it stops counting after `idle_timeout`; test `release_does_not_count_a_viewer_who_went_silent`), eviction, the pause of a run at the end of its lead, the idle reaper, `close`, the concurrency cap against other files, and init uploads. All uploads of a run are assumed to arrive before `supervise` ends it (`unregister` waits for them).
+- `SharedTranscode`: one stream, 2 viewers with one request each, 3 segments, 3 runs, 1 source or launch failure, 1 replan. Once also without `EveryRequestEnds` for 3 viewers, 2 segments and 2 runs (15,339,512 states). With `Seeker = {v1, v2}` the two requests are one viewer who seeks. The source is on demand or not. A viewer stops at any time, also while its request waits; one that stops asks no more. Left out: a viewer that went silent without a stop (it stops counting after `idle_timeout`; test `release_does_not_count_a_viewer_who_went_silent`), eviction, the pause of a run at the end of its lead, the idle reaper, `close`, the concurrency cap against other files, and init uploads. All uploads of a run are assumed to arrive before `supervise` ends it (`unregister` waits for them).
 - `EncoderPin`: 3 viewers, 2 encoders. A viewer's stream counts as in use until it pauses for `idle_timeout`.
 - `SharedAssetLoad`: 3 requests, 4 loads, 1 load error. Left out: revalidation and eviction of the cached entry.
 - `StreamPool`: 3 readers with 2 reads each on 2 streams. "Nearest" and "least recently used" are any choice. Time is not modelled: any idle stream may close (the idle timer), and it does close in the end. The pool has a reopen (on-demand files always do), so its last stream closes too. Left out: the stream for small reads, a failed reopen, and `close`.
@@ -104,6 +104,7 @@ Known limits that are by design: a whole segment that ffmpeg finishes while the 
 3. A file that vod kept open after the player left kept its streams: the pool always kept one, and closed the others only at the next read. The downloader listed them as playing and stayed busy (kn-dev, 2026-12-17). Now a timer closes every idle stream `IDLE_CLOSE` after its last read (`Bug = "keeplast"` puts the old rule back). Tests `idle_streams_close_all_and_a_later_read_opens_one`, `a_file_left_open_unread_frees_the_downloader`.
 
 4. A stop kept the viewer's run while any other session played the same file, whatever run that session used, so a film encoded on for nobody for `idle_timeout`. Now the requests name their viewer and `release` stops the runs that only this viewer used; a request in flight ends the run itself (`leave`). `Bug = "releasefile"` puts the old rule back. Tests `release_stops_only_the_viewers_own_runs`, `release_keeps_a_run_another_viewer_uses`, `release_ends_a_waited_run_with_its_last_wait`.
+5. A seek or a jump left the viewer's old run encoding until `idle_timeout`, so one viewer could keep several ffmpeg processes. Now `move_locked` stops the runs that only this viewer used when its new run starts. `Bug = "seekkeeps"` puts the old rule back, and `Bug = "seekshared"` also stops a run that somebody else uses. Tests `a_seek_ends_the_run_only_its_viewer_used`, `a_seek_keeps_a_run_another_viewer_uses`, `a_seek_ends_the_run_of_a_cancelled_request`.
 
 ## When code or a check changes
 

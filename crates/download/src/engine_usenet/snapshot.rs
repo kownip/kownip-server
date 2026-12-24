@@ -336,6 +336,9 @@ impl UsenetRuntime {
         active.append(&mut finished);
 
         let free_bytes = self.shared.free_space.get().await;
+        // The accounts first: an article is counted on its stream before it is on its account,
+        // so no account shows bytes that an open stream does not have.
+        let servers = self.server_snapshots(now);
         let open_streams = self.open_streams.snapshot();
         UsenetSnapshot {
             paused: pause.is_some(),
@@ -354,7 +357,7 @@ impl UsenetRuntime {
             open_streams,
             downloads: self.signals.downloads(),
             cache: cache_snapshot(&self.shared),
-            servers: self.server_snapshots(now),
+            servers,
             jobs: active,
             warnings: self.flow.collector.warnings(),
         }

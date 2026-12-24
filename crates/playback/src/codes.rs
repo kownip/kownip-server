@@ -7,6 +7,7 @@ moss_platform::error_codes! {
     INVALID_CLIENT_VERSION = "invalid_client_version", BAD_REQUEST, "The client version is too long.";
     INVALID_PREFERENCES = "invalid_preferences", BAD_REQUEST, "The preferences document is invalid.";
     INVALID_PROFILE = "invalid_profile", BAD_REQUEST, "The quality profile is invalid.";
+    INVALID_PLAYER_ID = "invalid_player_id", BAD_REQUEST, "The player id is too long.";
     INVALID_PLAYER_REPORT = "invalid_player_report", BAD_REQUEST, "The player report is invalid.";
     INVALID_QUALITY = "invalid_quality", BAD_REQUEST, "The quality definition is invalid.";
     INVALID_SUBTITLE = "invalid_subtitle", BAD_REQUEST, "The subtitle track is invalid.";
@@ -29,5 +30,5 @@ moss_platform::error_codes! {
     // 503
     PREPARING = "preparing", SERVICE_UNAVAILABLE, "The file is being prepared for its first play; retry after Retry-After.";
     SOURCE_UNAVAILABLE = "source_unavailable", SERVICE_UNAVAILABLE, "The file streams from a download source that is not available now; `details.reason` says why.";
-    TRANSCODE_BUSY = "transcode_busy", SERVICE_UNAVAILABLE, "Transcoding is at capacity.";
+    TRANSCODE_BUSY = "transcode_busy", SERVICE_UNAVAILABLE, "The server converts as many videos as it may. Retry after Retry-After.";
 }

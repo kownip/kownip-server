@@ -387,6 +387,10 @@ fn kinds() -> Vec<(&'static str, &'static str, Vec<Value>)> {
     ]
 }
 
+/// The kinds that store no result: `tasks` in the job says how many files were
+/// read and how many failed.
+const WITHOUT_RESULT: [&str; 1] = [moss_scan::JOB_KIND_REREAD];
+
 #[test]
 fn every_job_result_matches_its_schema() {
     let doc: Value =
@@ -419,8 +423,14 @@ fn every_job_result_matches_its_schema() {
         }
     }
     for kind in &enum_kinds {
-        if !kinds.iter().any(|(k, _, _)| k == kind) {
+        let checked = kinds.iter().any(|(k, _, _)| k == kind);
+        if !checked && !WITHOUT_RESULT.contains(&kind.as_str()) {
             errors.push(format!("{kind}: in Job.kind's enum but not checked"));
+        }
+    }
+    for kind in WITHOUT_RESULT {
+        if !enum_kinds.iter().any(|k| k == kind) {
+            errors.push(format!("{kind}: not in Job.kind's enum"));
         }
     }
     for name in &listed {

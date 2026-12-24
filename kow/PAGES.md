@@ -105,6 +105,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   at once and applies to new streams. A notice (panel glass tinted with `--notice-tint`, closable) sits under the
   label when the saved choice is not the best one for this machine. It shows once per visit to the tab: the first
   time the pointer enters the section, or on a touch screen when the section scrolls into view.
+- **A limit the server can choose itself** (Video Conversions at Once) is a `Segmented` with Automatic, No limit and
+  Number (`LimitInput`). Automatic shows the number it comes to on this server. Number opens a field beside the choice.
 - Controls come from `components/Fields` (`TextInput`, `Segmented`, `Switch`, `ChoiceList`). Read-only
   and secret rows show the value or "Configured" and have no control.
 - **Settings** has **General** and **Maintenance** (and Logs, Diagnostics and API). General holds
@@ -1237,6 +1239,18 @@ If a page needs a value that is not a token, add the token and document it in `T
 - Keyboard: toolbar buttons, menus (arrows, Home, End, Escape) and rows all work.
 - Every icon-only control has an accessible name.
 
+## What Play starts, and what the next episode keeps
+
+- **Play goes on.** A Play that gives no `startMs` starts at the place that moss has saved, and moss decides what counts as
+  partly watched. A series card plays the next episode to watch, at its own saved place. Only "From start" / "Play from
+  beginning" and the step to another episode in the player give 0. In a Watch Party the host's Play sends the place to the room.
+- **The next episode keeps the subtitles and the speed** (`player/keep.ts`), by Up Next, the buttons and the keys. The
+  subtitles go along by language and kind (forced or not, then for people who cannot hear, title, format), never by track
+  number. "Off" stays off. An episode without such a track uses the usual choice, and the one after it gets the wish again.
+  Only what the viewer chose goes along: a pick in the player, or a pick saved for that episode. It lives in the player's
+  session and in its address (`keep=`), not in the preferences. Another Play starts with its own defaults at normal speed. In
+  a room the subtitles go along and the speed is always normal.
+
 ## The calendar
 
 `#/calendar` (`apps/app/src/calendar/`) shows when the series a person follows air. `model.ts` has the data and the rules: a
@@ -1262,8 +1276,9 @@ arithmetic of their own.
 `#/requests` (`apps/app/src/requests/`) lists what the signed-in person asked for. It shows only their own requests, for an
 administrator too (never `all=true`): the portal's Requests page has everybody's. It sits in the frame of the library pages.
 
-- **Ways in**: My requests in the account menu (in the portal too), before Preferences, and on More on a phone. It has no item in
-  the rail, the top bar or the tab bar, and no key.
+- **Ways in**: My requests in the account menu (in the portal too) and in the app's side rail. In both it is after Browse (Library in
+  the rail, below its libraries), in the same group. On a phone it is on More. It has no item in the top bar or the tab bar, and no
+  key of its own. The rail's first frame goes by what the server said last (`ACQUISITION_SEEN`), so the item does not come in late.
 - **Two lists**: In progress (waiting, searched, downloading), then Finished (added, declined, cancelled), each with the newest change
   first. `model.ts` makes the rows. The open requests of a title are joined as on its request card; finished seasons are joined only
   when they were asked for together and ended for one reason.
@@ -1332,7 +1347,8 @@ Move later, Remove; a member removes only their own. A suggestion adds to the qu
 host (rule "ask"); under "host" it is not clickable. The host's "Requests · N" menu accepts or declines requests; a member sees "Waiting
 for the host". Play on a title other than the room's own opens a prompt (`useRoomPlay` in `roomPlay.tsx`, drawn by `SetItemAnswers`):
 host Play now / Play next / Add to queue; member Add to queue, Ask the host, or "Only the host can add titles." (setting "Who can add
-titles", `queue_adds`); an idle room's host sets the title directly. Tests: `desk/WatchPartyDesk.test.tsx`, `views/Launcher.test.tsx`, the stage in `player/PlayerHost.test.tsx`.
+titles", `queue_adds`); an idle room's host sets the title directly. The host's Play starts the room at the place that moss has saved for
+the host, and at the beginning when that read fails; "Play from beginning" starts at 0. Tests: `desk/WatchPartyDesk.test.tsx`, `views/Launcher.test.tsx`, the stage in `player/PlayerHost.test.tsx`.
 Queue tests: `desk/QueueBar.test.tsx`, `roomPlay.test.tsx`.
 
 In a room the header button grows into a pill (the same button; it opens the panel). It holds the round still (the

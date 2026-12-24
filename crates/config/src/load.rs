@@ -177,8 +177,6 @@ pub struct Config {
     /// KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES, writable, read at start: the byte cap
     /// of vod's parsed-media cache. At least 1.
     pub media_cache_bytes: i64,
-    /// KOWNIP_TRANSCODE_MAX_CONCURRENT. Zero means unlimited.
-    pub transcode_max_concurrent: i64,
     /// KOWNIP_TRANSCODE_HWACCEL: "none" (default) or one backend name.
     pub hw_accel: String,
     /// KOWNIP_TRANSCODE_HWACCEL_DEVICE.
@@ -189,8 +187,9 @@ pub struct Config {
     pub hw_accel_max_sessions: i64,
     /// KOWNIP_TRANSCODE_HWACCEL_PREFER.
     pub hw_accel_prefer: String,
-    /// KOWNIP_TRANSCODE_MAX_STREAMS. Zero means unlimited.
-    pub transcode_max_streams: i64,
+    /// KOWNIP_TRANSCODE_MAX_CONVERSIONS: the most videos converted at once.
+    /// Zero means automatic, -1 no limit.
+    pub transcode_max_conversions: i64,
     /// KOWNIP_JOBS_WORKERS: the task scheduler's total lane size. Zero means auto.
     pub task_workers: i64,
     /// KOWNIP_JOBS_DISK_SLOTS. Zero means auto.
@@ -418,13 +417,12 @@ impl Default for Config {
             transcode_work_dir: String::new(),
             transcode_cache_bytes: 0,
             media_cache_bytes: DEFAULT_MEDIA_CACHE_BYTES,
-            transcode_max_concurrent: 0,
             hw_accel: String::new(),
             hw_accel_device: String::new(),
             hw_accel_decode: String::new(),
             hw_accel_max_sessions: 0,
             hw_accel_prefer: String::new(),
-            transcode_max_streams: 0,
+            transcode_max_conversions: 0,
             task_workers: 0,
             task_disk_slots: 0,
             task_cpu_slots: 0,
@@ -709,13 +707,6 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
             ))
         })?;
     }
-    if let Some(raw) = non_empty(env, "KOWNIP_TRANSCODE_MAX_CONCURRENT") {
-        cfg.transcode_max_concurrent = parse_i64(&raw).ok_or_else(|| {
-            Error::msg(format!(
-                "config: KOWNIP_TRANSCODE_MAX_CONCURRENT {raw:?}: invalid syntax"
-            ))
-        })?;
-    }
     cfg.hw_accel = env_str(env, "KOWNIP_TRANSCODE_HWACCEL", "");
     cfg.hw_accel_device = env_str(env, "KOWNIP_TRANSCODE_HWACCEL_DEVICE", "");
     cfg.hw_accel_decode = env_str(env, "KOWNIP_TRANSCODE_HWACCEL_DECODE", "off");
@@ -727,10 +718,10 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
             ))
         })?;
     }
-    if let Some(raw) = non_empty(env, "KOWNIP_TRANSCODE_MAX_STREAMS") {
-        cfg.transcode_max_streams = parse_i64(&raw).ok_or_else(|| {
+    if let Some(raw) = non_empty(env, "KOWNIP_TRANSCODE_MAX_CONVERSIONS") {
+        cfg.transcode_max_conversions = parse_i64(&raw).ok_or_else(|| {
             Error::msg(format!(
-                "config: KOWNIP_TRANSCODE_MAX_STREAMS {raw:?}: invalid syntax"
+                "config: KOWNIP_TRANSCODE_MAX_CONVERSIONS {raw:?}: invalid syntax"
             ))
         })?;
     }
@@ -1027,14 +1018,9 @@ impl Config {
                 "config: KOWNIP_TRANSCODE_HWACCEL_MAX_SESSIONS must not be negative",
             ));
         }
-        if self.transcode_max_concurrent < 0 {
+        if self.transcode_max_conversions < -1 {
             errs.push(Error::msg(
-                "config: KOWNIP_TRANSCODE_MAX_CONCURRENT must not be negative",
-            ));
-        }
-        if self.transcode_max_streams < 0 {
-            errs.push(Error::msg(
-                "config: KOWNIP_TRANSCODE_MAX_STREAMS must not be negative",
+                "config: KOWNIP_TRANSCODE_MAX_CONVERSIONS must be -1 (no limit), 0 (automatic) or a number of videos",
             ));
         }
 

@@ -31,6 +31,7 @@ class FakeVideo extends EventTarget {
   muted = false
   volume = 1
   playbackRate = 1
+  defaultPlaybackRate = 1
   error: MediaError | null = null
   buffered = { length: 1, start: () => 0, end: () => 30 }
   playRejects = 0
@@ -300,6 +301,23 @@ describe('the stream', () => {
     expect(controller.snapshot().choice.audio).toBeUndefined()
     expect(streams()).toEqual(['/a.m3u8'])
     expect(notes).toEqual(["This server can't change the quality", "Couldn't change the audio"])
+  })
+
+  it.each<[string, () => void]>([
+    ['quality', () => controller.setQuality('480p')],
+    ['audio', () => controller.setAudio({ track: 2, fileId: 'f1' })],
+    ['subtitles', () => controller.setSubtitle({ track: 3, fileId: 'f1' })],
+  ])('a change of %s that a busy server refuses says so, and the picture goes on as it was', async (_, change) => {
+    const stopped: string[] = []
+    await loaded({ stop: (id) => { stopped.push(id) } })
+    const before = controller.snapshot()
+    fetch.mockRejectedValue(new ApiError(503, 'transcode_busy', 'the server converts as many videos as it may', { retry_after_s: 5 }))
+    change()
+    await flush()
+    expect(notes).toEqual(['The server is busy with other videos. Try again in a few minutes.'])
+    expect(streams()).toEqual(['/a.m3u8'])
+    expect(stopped).toEqual([])
+    expect(controller.snapshot()).toMatchObject({ choice: before.choice, stream: before.stream, failed: undefined, preparing: false })
   })
 
   it('a saved quality starts the first stream at that preset; a server that plays the file as it is shows Original', async () => {
@@ -647,5 +665,25 @@ describe('a room', () => {
       expect(() => controller.dispose()).not.toThrow()
       await flush()
     })
+  })
+})
+
+describe('the speed', () => {
+  it('stays when another stream replaces the one that plays: an element that loads takes its default rate', async () => {
+    vi.mocked(attachPlayback).mockImplementation((el) => { el.playbackRate = el.defaultPlaybackRate; return () => {} })
+    await loaded()
+    controller.setRate(1.5)
+    fetch.mockResolvedValue(answer('/b.m3u8', { mode: 'transcode' }))
+    controller.setQuality('720p')
+    await flush()
+    expect(streams()).toHaveLength(2)
+    expect(vid.playbackRate).toBe(1.5)
+  })
+
+  it('that was set before the element is there applies when it comes', () => {
+    controller = new PlayerController({ fetch, kindOf: async () => 'episode', notify: () => {}, save: () => {} })
+    controller.setRate(1.25)
+    controller.start(vid as unknown as HTMLVideoElement)
+    expect([vid.playbackRate, vid.defaultPlaybackRate]).toEqual([1.25, 1.25])
   })
 })

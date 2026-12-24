@@ -17,7 +17,7 @@ test.each([
   ['KOWNIP_PLAYBACK_RESUME_MIN_PERCENT', 'playback'],
   ['KOWNIP_PLAYBACK_AUDIO_DEFAULT_LANGUAGE', 'playback'],
   ['KOWNIP_ACCOUNTS_SESSION_TTL', 'playback'],
-  ['KOWNIP_TRANSCODE_MAX_STREAMS', 'playback'],
+  ['KOWNIP_TRANSCODE_MAX_CONVERSIONS', 'playback'],
   ['KOWNIP_TRANSCODE_HWACCEL', 'transcoding'],
   ['KOWNIP_TRANSCODE_FFMPEG_PATH', 'transcoding'],
   ['KOWNIP_SERVER_HTTP_ADDR', 'general'],
