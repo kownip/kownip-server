@@ -255,6 +255,12 @@ fn secs(ms: u64) -> String {
     format!("{}.{:03}", ms / 1000, ms % 1000)
 }
 
+/// Silence where the source has no audio, from the start of the run on. A
+/// source's audio can start after its video, and the HLS muxer counts its
+/// segments from the first packet it gets: all segments of the rendition were
+/// late by that much, and a player that needs both tracks at 0 never started.
+const FILL_SILENCE: &str = "aresample=async=1:first_pts=0";
+
 pub fn build_audio(j: &AudioJob) -> Vec<String> {
     let mut argv: Vec<String> = [
         j.ffmpeg.as_str(),
@@ -291,6 +297,8 @@ pub fn build_audio(j: &AudioJob) -> Vec<String> {
         "-vn".into(),
         "-sn".into(),
         "-dn".into(),
+        "-af".into(),
+        FILL_SILENCE.into(),
         "-c:a".into(),
         j.spec.codec.clone(),
         "-ac".into(),
@@ -360,13 +368,13 @@ mod tests {
     fn build_audio_golden() {
         let mut j = job();
         let tail = "-f hls -hls_time 6.000 -hls_list_size 0 -hls_playlist_type event -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0 -method PUT -http_persistent 1";
-        assert_eq!(build_audio(&j).join(" "), format!("ffmpeg -hide_banner -nostdin -loglevel error -y -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:1 -vn -sn -dn -c:a aac -ac 6 -b:a 384000 -output_ts_offset 0.000 {tail} -start_number 0 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8"));
+        assert_eq!(build_audio(&j).join(" "), format!("ffmpeg -hide_banner -nostdin -loglevel error -y -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:1 -vn -sn -dn -af aresample=async=1:first_pts=0 -c:a aac -ac 6 -b:a 384000 -output_ts_offset 0.000 {tail} -start_number 0 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8"));
         j.start_segment = 3;
         j.audio_pos = 2;
         j.threads = 2;
         j.spec.codec = "eac3".into();
         j.spec.bitrate_bps = 640_000;
-        assert_eq!(build_audio(&j).join(" "), format!("ffmpeg -hide_banner -nostdin -loglevel error -y -threads 2 -ss 18.000 -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:2 -vn -sn -dn -c:a eac3 -ac 6 -b:a 640000 -output_ts_offset 18.000 {tail} -start_number 3 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8"));
+        assert_eq!(build_audio(&j).join(" "), format!("ffmpeg -hide_banner -nostdin -loglevel error -y -threads 2 -ss 18.000 -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:2 -vn -sn -dn -af aresample=async=1:first_pts=0 -c:a eac3 -ac 6 -b:a 640000 -output_ts_offset 18.000 {tail} -start_number 3 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8"));
     }
 
     #[test]
