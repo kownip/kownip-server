@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>vod real-client harness</title>
+<style>
+  html, body { margin: 0; background: #101014; color: #d8d8e0; font: 12px/1.4 ui-monospace, monospace; }
+  #video { width: 320px; height: 180px; background: #000; display: block; }
+  #log { margin: 8px; white-space: pre-wrap; }
+</style>
+<script src="vendor/hls.min.js"></script>
+<script src="vendor/dash.all.min.js"></script>
+</head>
+<body>
+<video id="video" muted playsinline autoplay crossorigin="anonymous"></video>
+<pre id="log"></pre>
+<script>
+/*
+ * The test page for group H.  It is served from its own origin (a different
+ * port than vod), so every fetch a player makes here is cross-origin and must
+ * satisfy vod's CORS headers.
+ *
+ * The page exposes `window.vodTest` as a small imperative API.  All polling
+ * and timeouts live in the Python driver; the page only starts a player,
+ * reports state, and exposes the player-specific knobs (audio track, seek,
+ * text track).
+ */
+(function () {
+  "use strict";
+
+  var video = document.getElementById("video");
+  var logEl = document.getElementById("log");
+  var events = [];
+  var MAX_EVENTS = 500;
+  var mode = "";
+  var hls = null;
+  var dash = null;
+  var manifestParsed = false;
+  var streamInitialized = false;
+
+  function note(type, data) {
+    events.push({ type: type, t: performance.now() / 1000, data: data === undefined ? null : data });
+    if (events.length > MAX_EVENTS) events.shift();
+  }
+
+  function summarizeError(err) {
+    if (!err) return null;
+    return { name: err.name, code: err.code, message: err.message };
+  }
+
+  function destroyPlayers() {
+    try { if (hls) hls.destroy(); } catch (e) { /* already torn down */ }
+    try { if (dash) dash.reset(); } catch (e) { /* already torn down */ }
+    hls = null;
+    dash = null;
+  }
+
+  function reset() {
+    destroyPlayers();
+    events = [];
+    manifestParsed = false;
+    streamInitialized = false;
+    mode = "";
+    logEl.textContent = "";
+    Array.prototype.slice.call(video.querySelectorAll("track")).forEach(function (track) {
+      track.remove();
+    });
+    try { video.pause(); } catch (e) { /* not playing */ }
+    video.removeAttribute("src");
+    try { video.load(); } catch (e) { /* detached */ }
+  }
+
+  function begin(kind) {
+    reset();
+    mode = kind;
+    video.muted = true;
+    video.autoplay = true;
+    video.playsInline = true;
+  }
+
+  function startHls(url, opts) {
+    return new Promise(function (resolve, reject) {
+      if (!window.Hls) { reject(new Error("hls.js is not loaded")); return; }
+      if (!window.Hls.isSupported()) { reject(new Error("hls.js isSupported() is false")); return; }
+      var limit = (opts && opts.timeout) || 20000;
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (!settled) { settled = true; reject(new Error("MANIFEST_PARSED timeout")); }
+      }, limit);
+      hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 60 });
+      hls.on(Hls.Events.ERROR, function (evt, data) {
+        var detail = {
+          type: data.type,
+          details: data.details,
+          fatal: !!data.fatal,
+          url: data.url || null,
+          status: (data.response && data.response.code) || null,
+          reason: data.reason || null
+        };
+        note("error", detail);
+        if (data.fatal && !settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error("fatal hls error: " + data.type + "/" + data.details));
+        }
+      });
+      hls.on(Hls.Events.MANIFEST_PARSED, function (evt, data) {
+        manifestParsed = true;
+        note("manifestParsed", { levels: data.levels.length });
+        video.play().catch(function (err) { note("play-rejected", summarizeError(err)); });
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve({ manifestParsed: true, levels: data.levels.length });
+        }
+      });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+    });
+  }
+
+  function startDash(url, opts) {
+    return new Promise(function (resolve, reject) {
+      if (!window.dashjs) { reject(new Error("dash.js is not loaded")); return; }
+      var limit = (opts && opts.timeout) || 20000;
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (!settled) { settled = true; reject(new Error("STREAM_INITIALIZED timeout")); }
+      }, limit);
+      dash = dashjs.MediaPlayer().create();
+      dash.on("streamInitialized", function () {
+        streamInitialized = true;
+        note("streamInitialized", { duration: video.duration });
+        video.play().catch(function (err) { note("play-rejected", summarizeError(err)); });
+        if (!settled) { settled = true; clearTimeout(timer); resolve({ streamInitialized: true }); }
+      });
+      function failed(kindName, event) {
+        var detail = {
+          type: "dash-" + kindName,
+          details: (event && event.error && (event.error.message || event.error.code)) || String(event),
+          fatal: true,
+          url: (event && event.event && event.event.url) || null,
+          status: null,
+          reason: (event && event.error && event.error.name) || null
+        };
+        note("error", detail);
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error("dash " + kindName + ": " + detail.details));
+        }
+      }
+      dash.on("error", function (event) { failed("error", event); });
+      dash.on("playbackError", function (event) { failed("playbackError", event); });
+      dash.initialize(video, url, true);
+    });
+  }
+
+  function startNative(url, opts) {
+    return new Promise(function (resolve, reject) {
+      var limit = (opts && opts.timeout) || 20000;
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (!settled) { settled = true; reject(new Error("loadedmetadata timeout")); }
+      }, limit);
+      function done() {
+        note("loadedmetadata", { duration: video.duration });
+        video.play().catch(function (err) { note("play-rejected", summarizeError(err)); });
+        if (!settled) { settled = true; clearTimeout(timer); resolve({ native: true, duration: video.duration }); }
+      }
+      video.addEventListener("loadedmetadata", done, { once: true });
+      video.addEventListener("error", function () {
+        var detail = summarizeError(video.error);
+        note("error", { type: "native", details: detail && detail.message, fatal: true, url: null, status: null, reason: detail && detail.code });
+        if (!settled) { settled = true; clearTimeout(timer); reject(new Error("native media error: " + JSON.stringify(detail))); }
+      }, { once: true });
+      video.src = url;
+      try { video.load(); } catch (e) { /* startNative on a detached element */ }
+    });
+  }
+
+  function start(kind, url, opts) {
+    begin(kind);
+    var options = opts || {};
+    if (kind === "hls") return startHls(url, options);
+    if (kind === "dash") return startDash(url, options);
+    if (kind === "native") return startNative(url, options);
+    return Promise.reject(new Error("unknown player kind: " + kind));
+  }
+
+  function bufferRanges() {
+    var out = [];
+    for (var i = 0; i < video.buffered.length; i++) {
+      out.push([video.buffered.start(i), video.buffered.end(i)]);
+    }
+    return out;
+  }
+
+  function audioTrackList() {
+    if (hls && hls.audioTracks && hls.audioTracks.length) {
+      return hls.audioTracks.map(function (track, index) {
+        return {
+          index: index,
+          name: track.name,
+          lang: track.lang,
+          channels: track.channels || null,
+          enabled: hls.audioTrack === index
+        };
+      });
+    }
+    if (video.audioTracks) {
+      return Array.prototype.map.call(video.audioTracks, function (track, index) {
+        return {
+          index: index,
+          name: track.label,
+          lang: track.language,
+          channels: null,
+          enabled: !!track.enabled
+        };
+      });
+    }
+    return [];
+  }
+
+  function textTrackList() {
+    return Array.prototype.map.call(video.textTracks, function (track, index) {
+      var cues = null;
+      if (track.cues) {
+        cues = Array.prototype.map.call(track.cues, function (cue) {
+          return { start: cue.startTime, end: cue.endTime, text: cue.text };
+        });
+      }
+      var active = [];
+      if (track.activeCues) {
+        active = Array.prototype.map.call(track.activeCues, function (cue) { return cue.text; });
+      }
+      return {
+        index: index,
+        kind: track.kind,
+        label: track.label,
+        language: track.language,
+        mode: track.mode,
+        cues: cues,
+        active: active
+      };
+    });
+  }
+
+  function sample() {
+    var quality = null;
+    if (video.getVideoPlaybackQuality) {
+      var q = video.getVideoPlaybackQuality();
+      quality = { totalVideoFrames: q.totalVideoFrames, droppedVideoFrames: q.droppedVideoFrames };
+    }
+    return {
+      mode: mode,
+      currentTime: video.currentTime,
+      duration: isFinite(video.duration) ? video.duration : null,
+      paused: video.paused,
+      ended: video.ended,
+      readyState: video.readyState,
+      networkState: video.networkState,
+      seeking: video.seeking,
+      buffered: bufferRanges(),
+      // Chrome-only cumulative decode counters (bytes actually handed to the
+      // decoders, muted or not).  A video-only stream leaves audio at 0, which
+      // is how the tests separate "plays" from "video-only".
+      audioDecodedBytes: typeof video.webkitAudioDecodedByteCount === "number"
+        ? video.webkitAudioDecodedByteCount : null,
+      videoDecodedBytes: typeof video.webkitVideoDecodedByteCount === "number"
+        ? video.webkitVideoDecodedByteCount : null,
+      error: video.error ? { code: video.error.code, message: video.error.message } : null,
+      manifestParsed: manifestParsed,
+      streamInitialized: streamInitialized,
+      fatal: events.filter(function (e) { return e.type === "error" && e.data && e.data.fatal; })
+                   .map(function (e) { return e.data; }),
+      errorEvents: events.filter(function (e) { return e.type === "error"; })
+                        .map(function (e) { return e.data; }),
+      events: events.slice(-40),
+      audioTracks: audioTrackList(),
+      textTracks: textTrackList(),
+      playbackQuality: quality
+    };
+  }
+
+  function seek(seconds) {
+    video.currentTime = seconds;
+    return { currentTime: video.currentTime, readyState: video.readyState };
+  }
+
+  function setAudioTrack(index) {
+    if (hls && hls.audioTracks && hls.audioTracks.length) {
+      hls.audioTrack = index;
+      note("audioTrack", { index: index });
+      return { player: "hls.js", index: index, tracks: audioTrackList() };
+    }
+    if (video.audioTracks && video.audioTracks.length) {
+      Array.prototype.forEach.call(video.audioTracks, function (track, i) { track.enabled = (i === index); });
+      note("audioTrack", { index: index });
+      return { player: "element", index: index, tracks: audioTrackList() };
+    }
+    return { player: null, index: index, tracks: [] };
+  }
+
+  function loadSubtitle(url) {
+    return new Promise(function (resolve, reject) {
+      var track = document.createElement("track");
+      track.kind = "subtitles";
+      track.label = "English";
+      track.srclang = "en";
+      track.default = true;
+      track.src = url;
+      video.appendChild(track);
+      // Use the <track> element's own TextTrack: script-added tracks (hls.js
+      // and dash.js subtitle tracks left over from earlier cells) sort after
+      // <track> elements, so "the last text track" is not necessarily ours.
+      var element = track.track;
+      if (element) element.mode = "showing";
+      var deadline = performance.now() + 15000;
+      (function poll() {
+        if (element && element.cues && element.cues.length) {
+          resolve({ loaded: true, cues: textTrackList()[Array.prototype.indexOf.call(video.textTracks, element)] });
+          return;
+        }
+        if (performance.now() > deadline) {
+          reject(new Error("subtitle cues timeout (mode=" + (element && element.mode) + ", cues=" + (element && element.cues ? element.cues.length : "null") + ")"));
+          return;
+        }
+        setTimeout(poll, 100);
+      })();
+    });
+  }
+
+  function activeCueText() {
+    var out = [];
+    Array.prototype.forEach.call(video.textTracks, function (track) {
+      if (track.activeCues) {
+        Array.prototype.forEach.call(track.activeCues, function (cue) { out.push(cue.text); });
+      }
+    });
+    return out;
+  }
+
+  async function fetchProbe(options) {
+    var url = options.url;
+    var headers = options.headers || {};
+    var started = performance.now();
+    try {
+      var response = await fetch(url, { headers: headers, cache: "no-store", mode: "cors" });
+      var body = await response.arrayBuffer();
+      return {
+        ok: true,
+        status: response.status,
+        bytes: body.byteLength,
+        contentType: response.headers.get("content-type"),
+        allowOrigin: response.headers.get("access-control-allow-origin"),
+        contentRange: response.headers.get("content-range"),
+        ms: performance.now() - started
+      };
+    } catch (err) {
+      return { ok: false, corsError: String(err), ms: performance.now() - started };
+    }
+  }
+
+  function codecSupport(mimeTypes) {
+    var out = {};
+    mimeTypes.forEach(function (mime) {
+      out[mime] = window.MediaSource ? MediaSource.isTypeSupported(mime) : false;
+    });
+    return out;
+  }
+
+  function environment() {
+    return {
+      userAgent: navigator.userAgent,
+      hasMediaSource: !!window.MediaSource,
+      hlsVersion: window.Hls ? (Hls.version || null) : null,
+      dashVersion: window.dashjs ? (dashjs.Version || null) : null
+    };
+  }
+
+  window.vodTest = {
+    ready: true,
+    start: start,
+    reset: reset,
+    sample: sample,
+    seek: seek,
+    setAudioTrack: setAudioTrack,
+    loadSubtitle: loadSubtitle,
+    activeCueText: activeCueText,
+    fetchProbe: fetchProbe,
+    codecSupport: codecSupport,
+    environment: environment
+  };
+})();
+</script>
+</body>
+</html>

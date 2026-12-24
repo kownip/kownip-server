@@ -146,6 +146,8 @@ name = "moss"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+# The black-box suites are not part of the package.
+exclude = ["regression"]
 
 [features]
 # The Linux library mount over FUSE (moss-files' `fuse` feature). Off by

@@ -1,0 +1,102 @@
+<?xml version="1.0"?>
+<MPD
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="urn:mpeg:dash:schema:mpd:2011"
+    xsi:schemaLocation="urn:mpeg:dash:schema:mpd:2011 http://standards.iso.org/ittf/PubliclyAvailableStandards/MPEG-DASH_schema_files/DASH-MPD.xsd"
+    type="static"
+    mediaPresentationDuration="PT12.031S"
+    minBufferTime="PT4S"
+    profiles="urn:mpeg:dash:profile:isoff-main:2011">
+  <Period>
+    <AdaptationSet
+        id="1"
+        segmentAlignment="true"
+        maxWidth="640"
+        maxHeight="360"
+        maxFrameRate="1000/33">
+        <SegmentTemplate
+            timescale="1000"
+            media="fragment-$Number$-$RepresentationID$.m4s"
+            initialization="init-$RepresentationID$.mp4"
+            startNumber="1">
+            <SegmentTimeline>
+                <S d="4000" r="2"/>
+            </SegmentTimeline>
+        </SegmentTemplate>
+      <Representation
+          id="v1-x3"
+          mimeType="video/mp4"
+          codecs="avc1.42c01e"
+          width="640"
+          height="360"
+          frameRate="1000/33"
+          sar="1:1"
+          startWithSAP="1"
+          bandwidth="1997742">
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet
+        id="2"
+        lang="und"
+        label="und"
+        segmentAlignment="true">
+      <AudioChannelConfiguration
+          schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011"
+          value="1"/>
+        <SegmentTemplate
+            timescale="1000"
+            media="fragment-$Number$-$RepresentationID$.m4s"
+            initialization="init-$RepresentationID$.mp4"
+            startNumber="1">
+            <SegmentTimeline>
+                <S d="4000" r="2"/>
+                <S d="21"/>
+            </SegmentTimeline>
+        </SegmentTemplate>
+      <Representation
+          id="a1-x3"
+          mimeType="audio/mp4"
+          codecs="mp4a.40.2"
+          audioSamplingRate="48000"
+          startWithSAP="1"
+          bandwidth="128166">
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet
+        contentType="text"
+        lang="eng"
+        label="English"
+        mimeType="text/vtt">
+      <Role schemeIdUri="urn:mpeg:dash:role:2011" value="subtitle"/>
+      <Representation
+          id="textstream_en_0"
+          bandwidth="0">
+        <BaseURL>sub-t1.vtt</BaseURL>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet
+        contentType="text"
+        lang="jpn"
+        label="jpn"
+        mimeType="text/vtt">
+      <Role schemeIdUri="urn:mpeg:dash:role:2011" value="subtitle"/>
+      <Representation
+          id="textstream_ja_1"
+          bandwidth="0">
+        <BaseURL>sub-t2.vtt</BaseURL>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet
+        contentType="text"
+        lang="eng"
+        label="SDH"
+        mimeType="text/vtt">
+      <Role schemeIdUri="urn:mpeg:dash:role:2011" value="subtitle"/>
+      <Representation
+          id="textstream_en_2"
+          bandwidth="0">
+        <BaseURL>sub-t3.vtt</BaseURL>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>
