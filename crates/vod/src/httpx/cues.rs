@@ -1376,7 +1376,9 @@ impl MkvLazy {
         // An open-GOP key decodes before the time its cue names, by its lead.
         // The window ends at such a key, and the segment (not on the
         // key-frame grid, which ends at that key too) can go on past the time
-        // the key decodes at: read on to the next key.
+        // the key decodes at: read on to the next key. That window holds a
+        // picture at or after `end`, so it is long enough, but for a picture
+        // whose length does not fit 32 bits: reading on would not end there.
         let video = skeleton
             .iter()
             .position(|t| t.media_info.media_type == media::MediaType::Video);
@@ -1398,7 +1400,7 @@ impl MkvLazy {
                 })
                 .max()
             };
-            while let Some(key) = closed_early(&window).filter(|&k| k >= end) {
+            if let Some(key) = closed_early(&window).filter(|&k| k >= end) {
                 end = key + 1;
                 window = read(read_from, end)?;
             }
