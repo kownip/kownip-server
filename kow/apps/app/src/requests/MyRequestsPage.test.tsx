@@ -68,6 +68,15 @@ function mount(at = '/requests') {
   )
   return client
 }
+/** The open account menu's items, in the groups between its separators (the first separator is below the person's name). */
+const menuGroups = () => [...screen.getByRole('menu', { name: 'Account' }).querySelectorAll('[role="menuitem"], [role="separator"]')].reduce<string[][]>((groups, el) => {
+  if (el.getAttribute('role') === 'separator') return [...groups, []]
+  el.querySelector('.menu-shortcut')?.remove()
+  groups.at(-1)!.push(el.textContent)
+  return groups
+}, [])
+/** The side rail's items in order, with '-' for a divider. */
+const rail = () => [...document.querySelectorAll('.side-rail-list > li')].map((li) => li.querySelector(':scope > a')?.getAttribute('aria-label') ?? '-')
 const list = (name: string) => screen.findByRole('region', { name })
 const titles = (region: HTMLElement) => within(region).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
 
@@ -175,7 +184,8 @@ test('without acquisition the page opens Home, and neither the account menu nor 
   mount('/library')
   fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
   expect(await screen.findByRole('menuitem', { name: /Preferences/ })).toBeInTheDocument()
-  expect(screen.queryByRole('menuitem', { name: 'My requests' })).toBeNull()
+  expect(menuGroups()).toEqual([['Search', 'Browse'], ['Preferences'], ['Sign out']])
+  expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Library', '-', 'Preferences'])
   cleanup()
   phone = true
   mount('/more')
@@ -189,8 +199,7 @@ test.each([['a member', false, '/library'], ['an administrator', true, '/library
   mount(at)
   fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }, { timeout: 10_000 }))
   await screen.findByRole('menuitem', { name: 'My requests' })
-  const items = screen.getAllByRole('menuitem').map((i) => i.textContent)
-  expect(items.findIndex((i) => i === 'My requests')).toBe(items.findIndex((i) => i?.startsWith('Preferences')) - 1)
+  expect(menuGroups()).toEqual([['Search', 'Browse', 'My requests'], ['Preferences'], ...(admin ? [['System']] : []), ['Sign out']])
   // The portal's own badge asks for everybody's: only what the page asks counts.
   server.calls.length = 0
   fireEvent.click(screen.getByRole('menuitem', { name: 'My requests' }))
@@ -199,6 +208,40 @@ test.each([['a member', false, '/library'], ['an administrator', true, '/library
   // Never everybody's, for an administrator too.
   expect(server.calls.filter((c) => c.startsWith('GET /api/v1/requests'))).toEqual(['GET /api/v1/requests'])
 }, 15_000)
+
+test.each([['a member', false], ['an administrator', true]])('the side rail of %s lists My requests under Library, and it is the current item on its page', async (_who, admin) => {
+  moss({ admin })
+  mount('/library')
+  await waitFor(() => expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Library', 'My requests', '-', 'Preferences', ...(admin ? ['System'] : [])]))
+  const nav = within(document.getElementById('main-nav')!)
+  expect(nav.getByRole('link', { name: 'My requests' })).not.toHaveAttribute('aria-current')
+  fireEvent.click(nav.getByRole('link', { name: 'My requests' }))
+  await waitFor(() => expect(where()).toBe('/requests'))
+  expect(nav.getByRole('link', { name: 'My requests' })).toHaveAttribute('aria-current', 'page')
+  expect(nav.getByRole('link', { name: 'Library' })).not.toHaveAttribute('aria-current')
+})
+
+test('after a reload the side rail has My requests before moss answers, when the server had acquisition the last time', async () => {
+  moss({})
+  mount('/library')
+  await waitFor(() => expect(rail()).toContain('My requests'))
+  cleanup()
+  moss({ answers: { 'GET /api/v1/server': () => new Promise(() => {}) } })
+  mount('/library')
+  await waitFor(() => expect(rail()).toContain('Library'))
+  expect(rail()).toContain('My requests')
+  cleanup()
+  // Acquisition is off since then: the item goes, and stays away.
+  moss({ acquisition: false })
+  mount('/library')
+  await waitFor(() => expect(rail()).toContain('Library'))
+  await waitFor(() => expect(rail()).not.toContain('My requests'))
+  cleanup()
+  moss({ answers: { 'GET /api/v1/server': () => new Promise(() => {}) } })
+  mount('/library')
+  await waitFor(() => expect(rail()).toContain('Library'))
+  expect(rail()).not.toContain('My requests')
+})
 
 test('on a phone More has the row, and Back on the page goes back to More', async () => {
   phone = true

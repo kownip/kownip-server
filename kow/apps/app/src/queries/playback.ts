@@ -23,7 +23,7 @@ export const stopPlayback = (session: string) =>
 export const fileDownload = (id: string) => api.post('/api/v1/files/{id}/download', { path: { id } })
 
 /** The saved position, or `null` when there is none. */
-export const loadProgress = (id: string) => api.get('/api/v1/items/{id}/progress', { path: { id } }).catch(on404(null))
+export const loadProgress = (id: string, timeoutMs?: number) => api.get('/api/v1/items/{id}/progress', { path: { id }, timeoutMs }).catch(on404(null))
 export const putProgress = (id: string, body: components['schemas']['ProgressUpdate'], keepalive?: boolean) =>
   api.put('/api/v1/items/{id}/progress', { path: { id }, body, keepalive })
 export const deleteProgress = (id: string) => api.delete('/api/v1/items/{id}/progress', { path: { id } })

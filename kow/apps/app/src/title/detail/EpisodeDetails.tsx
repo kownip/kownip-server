@@ -46,7 +46,7 @@ export function EpisodeDetails({ items, current, onStep, series, season, progres
   const title = ep.title || `Episode ${ep.number}`
   const before = items[index - 1]
   const after = items[index + 1]
-  const start = (at: number) => { if (!owned) return; onClose(); play(ep.id, at, title, episodeEyebrow(series.title, season, ep), () => rememberReturn(ep.id)) }
+  const start = (at: number | undefined) => { if (!owned) return; onClose(); play(ep.id, at, title, episodeEyebrow(series.title, season, ep), () => rememberReturn(ep.id)) }
   const toggle = () => { if (owned) toggleWatched(ep.id, p, (ep.runtime_s ?? 0) * 1000, ep.series_id) }
   const forAdmin = adminEntries(ep)
   // More holds what is not a button in the hero: Play from beginning (part watched only), Download, then the administrator's entries.
@@ -74,7 +74,7 @@ export function EpisodeDetails({ items, current, onStep, series, season, progres
           {owned ? (
             <HeroActions className="td-hero-acts">
               {ep.playable && (
-                <HeroButton primary onClick={() => start(resumeAt(p ?? null))}>
+                <HeroButton primary onClick={() => start(resumeAt(p))}>
                   {inPlayer ? <><OpenPlayerIcon />Open player</> : <><PlayIcon filled />{partial ? 'Resume' : 'Play'}</>}{partial && p && <span className="td-left">{left(p)}</span>}
                 </HeroButton>
               )}
@@ -133,7 +133,7 @@ export function SeasonDetails({ series, seasons, number, episodes, progress, pla
   const start = () => {
     if (!current?.playable) return
     onClose()
-    play(current.id, resumeAt(p ?? null), current.title || `Episode ${current.number}`, episodeEyebrow(series.title, season, current), () => rememberReturn(number, current.id))
+    play(current.id, resumeAt(p), current.title || `Episode ${current.number}`, episodeEyebrow(series.title, season, current), () => rememberReturn(number, current.id))
   }
   const tmdb = series.external_ids?.tmdb
   const links: Link[] = tmdb ? [{ label: 'TMDB', href: `https://www.themoviedb.org/tv/${encodeURIComponent(tmdb)}/season/${number}` }] : []

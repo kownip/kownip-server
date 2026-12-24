@@ -71,12 +71,12 @@ export async function loadMore(libraryId: string): Promise<MoreTitle[]> {
   return items.map((t) => ({ id: t.id, title: t.title, year: t.year, kind: t.kind, poster: t.poster_url }))
 }
 
-/** The files of a movie or an episode, and which of the two the item is. */
-export interface ItemFiles { kind: 'movie' | 'episode'; files: VideoFile[] }
+/** The files of a movie or an episode, and which of the two the item is. An episode also names its series. */
+export interface ItemFiles { kind: 'movie' | 'episode'; files: VideoFile[]; seriesId?: string }
 
 /** The files of a movie or an episode, for the player's menus and messages. The player is given an item id and not its
     kind. */
 export async function loadFiles(id: string): Promise<ItemFiles> {
   const item = await loadItem(id)
-  return item.kind === 'movie' ? { kind: 'movie', files: item.movie.files } : { kind: 'episode', files: item.episode.files }
+  return item.kind === 'movie' ? { kind: 'movie', files: item.movie.files } : { kind: 'episode', files: item.episode.files, seriesId: item.episode.series_id }
 }

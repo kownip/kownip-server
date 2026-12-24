@@ -62,11 +62,11 @@ export function EpisodeRow({ ep, progress, eyebrow, selected, marked = false, on
   const { subtitle, selectSubtitle } = useEpisodeSubtitle(ep, selected)
   const label = ep.title || `episode ${ep.number}`
   // The player names an episode by its title (its number when it has none), under the series and the place in it.
-  const playEp = (from: number) => play(ep.id, from, ep.title || `Episode ${ep.number}`, eyebrow)
+  const playEp = (from: number | undefined) => play(ep.id, from, ep.title || `Episode ${ep.number}`, eyebrow)
   const partial = isPartial(progress)
   const watched = !!progress?.watched
   const durationMs = (ep.runtime_s ?? 0) * 1000
-  const from = resumeAt(progress ?? null)
+  const from = resumeAt(progress)
   const thumb = thumbSrc(ep.thumb_url)
   const acts = useFoldedLabels(selected, `${partial ? left(progress) : ''}|${subtitle ?? ''}`)
   const [reporting, setReporting] = useState(false)

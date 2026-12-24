@@ -31,6 +31,7 @@ class FakeVideo extends EventTarget {
   muted = false
   volume = 1
   playbackRate = 1
+  defaultPlaybackRate = 1
   error: MediaError | null = null
   buffered = { length: 1, start: () => 0, end: () => 30 }
   playRejects = 0
@@ -647,5 +648,25 @@ describe('a room', () => {
       expect(() => controller.dispose()).not.toThrow()
       await flush()
     })
+  })
+})
+
+describe('the speed', () => {
+  it('stays when another stream replaces the one that plays: an element that loads takes its default rate', async () => {
+    vi.mocked(attachPlayback).mockImplementation((el) => { el.playbackRate = el.defaultPlaybackRate; return () => {} })
+    await loaded()
+    controller.setRate(1.5)
+    fetch.mockResolvedValue(answer('/b.m3u8', { mode: 'transcode' }))
+    controller.setQuality('720p')
+    await flush()
+    expect(streams()).toHaveLength(2)
+    expect(vid.playbackRate).toBe(1.5)
+  })
+
+  it('that was set before the element is there applies when it comes', () => {
+    controller = new PlayerController({ fetch, kindOf: async () => 'episode', notify: () => {}, save: () => {} })
+    controller.setRate(1.25)
+    controller.start(vid as unknown as HTMLVideoElement)
+    expect([vid.playbackRate, vid.defaultPlaybackRate]).toEqual([1.25, 1.25])
   })
 })

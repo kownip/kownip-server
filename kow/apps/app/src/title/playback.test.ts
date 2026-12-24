@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import pkg from '../../package.json'
-import { audioPickFor, browserName, clearItemAudio, clearItemSubtitle, clientIdentity, loadItemAudio, loadSubtitle, preferencesOf, requestPlayback, saveItemAudio, saveSubtitle } from './playback'
+import { audioPickFor, browserName, clearItemAudio, clearItemSubtitle, clientIdentity, loadItemAudio, loadSubtitle, preferencesOf, requestPlayback, resumeAt, saveItemAudio, saveSubtitle } from './playback'
 
 
 test('a subtitle pick can select a specific track, a language, off, or a burned-in track', () => {
@@ -72,6 +72,12 @@ const UA = {
   firefox: 'Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0',
   safari: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
 }
+
+test('a page that shows a place goes on there; without one Play asks for no place, so moss decides', () => {
+  const place = { position_ms: 240_000, duration_ms: 600_000, watched: false }
+  expect(resumeAt(place)).toBe(240_000)
+  for (const none of [undefined, null, { ...place, position_ms: 0 }, { ...place, watched: true }]) expect(resumeAt(none)).toBeUndefined()
+})
 
 test('the browser is named from its user agent', () => {
   expect(Object.values(UA).map((ua) => browserName(ua))).toEqual(['Chrome', 'Edge', 'Firefox', 'Safari'])
