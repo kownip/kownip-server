@@ -55,6 +55,20 @@ export function registerTimelineOffset(el: object, offset: TimelineOffset | null
   else registry.delete(el)
 }
 
+const steps = new WeakMap<object, { to: number; ms: number }>()
+
+/** Moves a paused element forward to `to` (seconds), the first picture after the place it was asked for. */
+export function stepForward(el: { currentTime: number }, to: number): void {
+  steps.set(el, { to, ms: (to - el.currentTime) * 1000 })
+  el.currentTime = to
+}
+
+/** How far (ms) the element is after the place it was asked for, while it stays where `stepForward` put it. */
+export function steppedMs(el: { currentTime: number }): number {
+  const step = steps.get(el)
+  return step && Math.abs(el.currentTime - step.to) < 0.001 ? step.ms : 0
+}
+
 /** A room position (ms on the stream timeline) from the element's time (ms). */
 export const roomMs = (elementMs: number, offsetMs: number): number => elementMs + offsetMs
 
