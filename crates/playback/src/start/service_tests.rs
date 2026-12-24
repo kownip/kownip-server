@@ -188,3 +188,23 @@ async fn an_item_in_a_library_the_user_may_not_see_is_not_found() {
         .expect("a user who sees the library plays it");
     assert_eq!(got.file_id, "f1");
 }
+
+#[test]
+fn every_refusal_is_in_the_list_of_codes() {
+    let file = || "f1".to_string();
+    let refused = [
+        StartError::CannotPlay(Box::default()),
+        StartError::NoPlayableFile("movie"),
+        StartError::FileNotInItem(file()),
+        StartError::NotProbed(None),
+        StartError::ProbeFailed(file()),
+        StartError::SourceUnavailable {
+            file_id: file(),
+            why: moss_vodengine::storage::stream::Unavailable::EngineStopped,
+        },
+        StartError::InvalidStreamLayout,
+        StartError::TranscodeBusy(Duration(0)),
+    ];
+    let codes = refused.map(|e| e.refusal_code().expect("a refusal").as_str());
+    assert_eq!(codes, REFUSAL_CODES.map(|c| c.as_str()));
+}

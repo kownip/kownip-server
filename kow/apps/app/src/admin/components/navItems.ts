@@ -35,6 +35,8 @@ export const MORE_PATH = '/more'
 /** The Library page, and the settings view its gear opens. */
 export const LIBRARY_PATH = '/library'
 export const LIBRARY_SETTINGS = '/library/settings'
+/** The metadata server and its keys. */
+export const METADATA_SETTINGS = `${LIBRARY_SETTINGS}/metadata`
 /** The Segments tab of the Library settings view (skip intro, recap and credits). The pages of a series, a title and a
     file are routes under it. */
 export const SEGMENTS_PATH = `${LIBRARY_SETTINGS}/segments`

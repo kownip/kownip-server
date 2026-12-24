@@ -10,8 +10,8 @@ import { ClientList } from './ClientList'
 import { IndexerModal } from '../../components/IndexerModal'
 import { AddCard, SettingsCard } from '../../components/SettingsCard'
 import { byName } from '../acquisitionModel'
-import { bytes } from './queueModel'
 import { SECRET_UNREADABLE_TEXT } from '../../../queries/releases'
+import { formatBytes } from '../../../bytes'
 
 function Loading() {
   return (
@@ -163,8 +163,8 @@ function QueueModal({ client, onClose }: { client: DownloadClient; onClose: () =
               <strong>{item.title}</strong>
               <span className="acq-queue-line">
                 {item.status}{item.seeding ? ', seeding' : ''}
-                {item.total_bytes ? ` · ${bytes(item.total_bytes)}` : ''}
-                {item.remaining_bytes ? ` · ${bytes(item.remaining_bytes)} left` : ''}
+                {item.total_bytes ? ` · ${formatBytes(item.total_bytes)}` : ''}
+                {item.remaining_bytes ? ` · ${formatBytes(item.remaining_bytes)} left` : ''}
               </span>
               {item.message && <span className="acq-queue-line">{item.message}</span>}
               {item.local_path && <span className="acq-queue-line">{item.local_path}</span>}

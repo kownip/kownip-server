@@ -47,9 +47,9 @@ use moss_platform::timestamp::Timestamp;
 /// spec test fails when the two drift apart.
 pub const SPEC_VERSION: &str = "0.46.0";
 
-/// The metadata sources and whether each is configured, read on every
-/// dashboard request.
-pub type MetadataProvidersFn = Arc<dyn Fn() -> Vec<(String, bool)> + Send + Sync>;
+/// The metadata sources, read on every dashboard request.
+pub type MetadataProvidersFn =
+    Arc<dyn Fn() -> Vec<moss_admin::dashboard::MetadataProvider> + Send + Sync>;
 
 /// What a server needs from the rest of the program.
 #[derive(Clone)]
@@ -1265,7 +1265,11 @@ pub async fn from_app(app: &Arc<crate::app::App>) -> Server {
             Arc::new(move || {
                 providers()
                     .into_iter()
-                    .map(|p| (p.name, p.configured))
+                    .map(|p| moss_admin::dashboard::MetadataProvider {
+                        name: p.name,
+                        configured: p.configured,
+                        in_use: p.in_use,
+                    })
                     .collect()
             })
         },
@@ -2035,12 +2039,8 @@ fn dashboard_sources(
     ));
 
     let providers = deps.metadata_providers.clone();
-    let metadata_providers: Option<dashboard::http::ProvidersFn> = Some(Arc::new(move || {
-        Ok(providers()
-            .into_iter()
-            .map(|(name, configured)| dashboard::MetadataProvider { name, configured })
-            .collect())
-    }));
+    let metadata_providers: Option<dashboard::http::ProvidersFn> =
+        Some(Arc::new(move || Ok(providers())));
 
     let streams = deps.streams_source.clone().map(|source| {
         let positions = deps.streams_positions.clone();

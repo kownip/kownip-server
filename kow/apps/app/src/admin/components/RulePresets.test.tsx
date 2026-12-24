@@ -46,7 +46,7 @@ const review = async () => {
 test('the picker shows the presets of one kind and group, and always has one picked that shows', async () => {
   open()
   expect(await screen.findByRole('radio', { name: /^HD Bluray \+ WEB/ })).toBeChecked()
-  expect(screen.getByText('TRaSH Guides, 18 December 2026 (f814e72)')).toBeInTheDocument()
+  expect(screen.getByText('TRaSH Guides, Dec 18, 2026 (f814e72)')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('tab', { name: 'Anime' }))
   expect(screen.getByRole('radio', { name: /Remux-1080p/ })).toBeChecked()
   fireEvent.click(screen.getByRole('radio', { name: 'Series' }))

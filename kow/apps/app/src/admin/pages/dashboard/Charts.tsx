@@ -4,17 +4,18 @@ import { useInsightsBandwidth, useInsightsPeople, useInsightsPlayback, useInsigh
 import { useMetrics, type MetricsHistory } from '../../api/queries/metrics'
 import { BarList, CHART_COLOR, ColumnChart, LineChart, type BarItem, type ChartSeries } from '../../components/charts'
 import { PresetGroup } from '../../components/PresetGroup'
-import { formatBytes } from '../librariesModel'
 import { TitleLink } from '../insights/InsightsParts'
 import type { WidgetSize } from './catalog'
 import {
-  BUCKET_WORD, bucketNames, browserZone, count, countTick, everyUtcDay, filtersOf, formatDuration, plural, utcDay, type RangeId,
+  BUCKET_WORD, bucketNames, count, countTick, everyUtcDay, filtersOf, formatDuration, plural, utcDay, type RangeId,
 } from '../insights/insightsModel'
 import {
   LIVE_LABEL, LIVE_RANGES, LIVE_TITLE, RANK_LABEL, RANK_RANGES, RANK_SENTENCE, RANK_TITLE, egressOf, formatMbps, formatRate, megabits,
   meanBytesPerS, peakStreams, slotLabel, slotName, slotsOf, streamShape, type LiveRange, type RankRange,
 } from './series'
 import { QueryBody, Widget } from './Widget'
+import { browserZone } from '../../dates'
+import { formatBytes } from '../../../bytes'
 
 /** What the widgets with a range get: the size of their cell, the range saved with them, and how to change it. */
 export interface RangeProps { size: WidgetSize; range: string | undefined; onRange: (range: string) => void }

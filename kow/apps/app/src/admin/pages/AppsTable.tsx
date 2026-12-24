@@ -4,7 +4,8 @@ import { CopyButton } from '../components/CopyButton'
 import { Menu, type MenuEntry, DotsIcon } from '@kow/shared'
 import type { TablePrefsController } from '../components/tablePrefs'
 import type { OIDCClient } from '../api/queries/oidc'
-import { DEFAULT_SORT, day, sortValue, type SortKey } from './appsModel'
+import { DEFAULT_SORT, sortValue, type SortKey } from './appsModel'
+import { dateText } from '../dates'
 
 export type AppColumnId = SortKey | 'client_id' | 'act'
 type AppColumn = DataTableColumn<OIDCClient, AppColumnId>
@@ -44,7 +45,7 @@ const cells = (actions: AppTableActions): Record<AppColumnId, Pick<AppColumn, 'r
     ),
   },
   type: { sortValue: (c) => sortValue(c, 'type'), render: (c) => <span className="pill">{c.is_public ? 'Public' : 'Confidential'}</span> },
-  created: { sortValue: (c) => sortValue(c, 'created'), render: (c) => day(c.created_at) },
+  created: { sortValue: (c) => sortValue(c, 'created'), render: (c) => dateText(c.created_at) },
   act: {
     render: (c) => {
       const items: MenuEntry[] = [

@@ -49,11 +49,6 @@ export function filesNotDeleted(err: unknown): string[] {
   return failed.map((f: { path?: unknown; reason?: unknown }) => `${String(f.path ?? '')}: ${String(f.reason ?? '')}`)
 }
 
-export function formatSize(bytes: number): string {
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`
-  return `${Math.max(1, Math.round(bytes / 1e6))} MB`
-}
-
 /** "S01E02", or "Special 2" for season 0. */
 export const episodeCode = (season: number, number: number) =>
   season === 0 ? `Special ${number}` : `S${String(season).padStart(2, '0')}E${String(number).padStart(2, '0')}`

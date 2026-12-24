@@ -21,7 +21,7 @@ import { REQUESTS_PATH, REQUESTS_SETTINGS } from '../components/navItems'
 import { SettingsToggle } from '../components/SettingsToggle'
 import { SectionGear, SectionNav } from '../components/SectionNav'
 import { IssueDrawer } from './IssueDrawer'
-import { when } from './librariesModel'
+import { momentSeconds, when } from '../dates'
 import '../components/ListPage.css'
 import './pages.css'
 import './Issues.css'
@@ -96,7 +96,7 @@ export function Issues() {
       minWidth: 130,
       cellClassName: 'dim',
       sortValue: (i) => i.created_at,
-      cellTitle: (i) => new Date(i.created_at).toLocaleString(),
+      cellTitle: (i) => momentSeconds(i.created_at),
       render: (i) => when(i.created_at, now),
     },
     { id: 'request', header: 'Request id', defaultWidth: 260, defaultHidden: true, cellClassName: 'mono dim', render: (i) => i.request_id ?? '—' },

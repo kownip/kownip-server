@@ -527,6 +527,30 @@ async fn library() {
     assert_eq!(shows["added"][3]["episodes"], 2);
 }
 
+/// The history keeps a deleted title's plays. Coverage counts only the titles
+/// that exist, each in the library that holds it now.
+#[tokio::test]
+async fn coverage_leaves_out_deleted_titles() {
+    let env = env().await;
+    let d = env._db.db();
+    exec(d, "DELETE FROM movies WHERE id IN ('m2', 'm3')").await;
+    let body = env.ok("library", RANGE).await;
+    assert_eq!(
+        body["coverage"][0],
+        json!({"id": "l1", "name": "Films", "titles": 1, "played": 1})
+    );
+
+    exec(d, "UPDATE movies SET library_id = 'l2' WHERE id = 'm1'").await;
+    let body = env.ok("library", RANGE).await;
+    assert_eq!(
+        body["coverage"],
+        json!([
+            {"id": "l1", "name": "Films", "titles": 0, "played": 0},
+            {"id": "l2", "name": "Shows", "titles": 2, "played": 2}
+        ])
+    );
+}
+
 #[tokio::test]
 async fn people() {
     let env = env().await;

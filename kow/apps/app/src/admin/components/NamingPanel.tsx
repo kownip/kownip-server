@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Checkbox, ErrorPanel, Select, SkeletonBar, Surface, TextInput, useToast } from '@kow/shared'
 import { FormRow } from './FormRow'
 import { FormSection } from './FormSection'
+import { SaveBar } from './SaveBar'
 import { type NamingSettings, type NamingTest, useNaming, useSaveNaming, useTestNaming } from '../api/queries/naming'
 import {
   COLON_CHOICES, EPISODE_FIELDS, GROUP_FIELDS, MOVIE_FIELDS, MULTI_EPISODE_CHOICES,
@@ -176,13 +177,7 @@ function NamingForm({ settings }: { settings: NamingSettings }) {
       </FormSection>
 
       <div className="naming-actions">
-        {problems.form && <p className="form-error" role="alert">{problems.form}</p>}
-        <button type="button" className="btn" disabled={!dirty || save.isPending} onClick={() => { setDraft(saved); setProblems({ fields: {} }) }}>
-          Discard changes
-        </button>
-        <button type="submit" className="btn primary" disabled={!dirty || save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save'}
-        </button>
+        <SaveBar always dirty={dirty} pending={save.isPending} error={problems.form} onDiscard={() => { setDraft(saved); setProblems({ fields: {} }) }} />
       </div>
     </form>
   )

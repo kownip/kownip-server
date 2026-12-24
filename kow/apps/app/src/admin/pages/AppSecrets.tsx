@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ConfirmDialog, ErrorPanel } from '@kow/shared'
 import { useAddSecret, useClientSecrets, useDeleteSecret, type OIDCClient, type OIDCClientSecret } from '../api/queries/oidc'
-import { day, secretRefusal } from './appsModel'
+import { secretRefusal } from './appsModel'
 import { AppSecret } from './AppSecret'
+import { dateText } from '../dates'
 
 /** The secrets of a confidential app: the first characters of each, never the secret. */
 export function AppSecrets({ client }: { client: OIDCClient }) {
@@ -37,7 +38,7 @@ export function AppSecrets({ client }: { client: OIDCClient }) {
             <li key={s.id}>
               <div>
                 <code className="mono">{s.prefix}…</code>
-                <span className="field-hint">Added {day(s.created_at)} · {s.last_used_at ? `Last used ${day(s.last_used_at)}` : 'Never used'}</span>
+                <span className="field-hint">Added {dateText(s.created_at)} · {s.last_used_at ? `Last used ${dateText(s.last_used_at)}` : 'Never used'}</span>
               </div>
               <button type="button" className="btn" aria-label={`Delete secret ${s.prefix}`} onClick={() => setAsking(s)}>Delete</button>
             </li>

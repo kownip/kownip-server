@@ -5,8 +5,9 @@ import { Link as RouterLink } from 'react-router'
 import { AppLink } from '../../router'
 import { useDetailLinks } from './detailContext'
 import type { InsightsRange, InsightsSessionFilters, InsightsTitleRef } from '../../api/queries/insights'
-import { dateText, startsBeforeHistory, titleText } from './insightsModel'
+import { startsBeforeHistory, titleText } from './insightsModel'
 import { PIN_CARDS, usePins, type PinId } from './pins'
+import { dateText } from '../../dates'
 
 /** What every tab gets from the page: the parameters of its call, and whether the range is "All time". */
 export interface TabProps { filters: InsightsSessionFilters; all: boolean }

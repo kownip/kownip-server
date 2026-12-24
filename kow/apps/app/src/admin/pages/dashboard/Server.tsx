@@ -12,8 +12,9 @@ import { Item } from '../insights/InsightsParts'
 import { count, countTick, plural } from '../insights/insightsModel'
 import { howOften, nextRunText } from '../scheduledModel'
 import type { WidgetSize } from './catalog'
-import { ago, when } from './model'
+import { ago } from './model'
 import { QueryBody, QueryFigure, Widget } from './Widget'
+import { momentText } from '../../dates'
 
 /** How many rows a list asks for: more than the tallest cell shows. The cell cuts the rest. */
 const ROWS = 12
@@ -153,7 +154,7 @@ export function LogErrorsWidget({ size }: { size: WidgetSize }) {
               <Item
                 key={row.id}
                 name={<span title={row.message}>{row.message}</span>}
-                end={<time className="ins-muted ins-value" dateTime={row.time} title={when(row.time)}>{ago(row.time, now)}</time>}
+                end={<time className="ins-muted ins-value" dateTime={row.time} title={momentText(row.time)}>{ago(row.time, now)}</time>}
               />
             ))}
           </Rows>
@@ -186,7 +187,7 @@ function IssuesList() {
               <Item
                 key={issue.id}
                 name={<Link className="ins-link" to={ISSUES_PATH}>{issue.title}</Link>}
-                desc={<>{issue.reporter_name} · <time dateTime={issue.created_at} title={when(issue.created_at)}>{ago(issue.created_at, now)}</time></>}
+                desc={<>{issue.reporter_name} · <time dateTime={issue.created_at} title={momentText(issue.created_at)}>{ago(issue.created_at, now)}</time></>}
               />
             ))}
           </Rows>

@@ -2,9 +2,11 @@ import { EmptyState, useNow } from '@kow/shared'
 import type { UsenetSnapshot, UsenetStream } from '../../api/queries/downloader'
 import { DataTable, type DataTableColumn } from '../../components/DataTable'
 import { useTablePrefs } from '../../components/tablePrefs'
-import { bytes, duration, shortDate } from '../acquisition/queueModel'
+import { duration } from '../acquisition/queueModel'
 import { DOWNLOADER_STREAMS_TABLE } from '../acquisition/tables'
 import { openSeconds, orderedStreams, rate } from './downloaderModel'
+import { when } from '../../dates'
+import { formatBytes } from '../../../bytes'
 
 type Column = 'name' | 'open' | 'read' | 'speed'
 
@@ -24,12 +26,12 @@ export function StreamsTable({ usenet: u }: { usenet: UsenetSnapshot }) {
     {
       id: 'open', header: 'Open for', numeric: true, defaultWidth: 104, minWidth: 90, cellClassName: 'dlr-num', label: 'Open for',
       render: (s) => duration(openSeconds(s, now)),
-      cellTitle: (s) => `Opened ${shortDate(s.opened_at, now)}`,
+      cellTitle: (s) => `Opened ${when(s.opened_at, now)}`,
       sortValue: (s) => openSeconds(s, now),
     },
     {
       id: 'read', header: 'Downloaded', numeric: true, defaultWidth: 116, minWidth: 104, cellClassName: 'dlr-num', label: 'Downloaded',
-      render: (s) => bytes(s.bytes_read),
+      render: (s) => formatBytes(s.bytes_read),
       sortValue: (s) => s.bytes_read,
     },
     {

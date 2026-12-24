@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { ChevronIcon, Menu, PauseIcon, PlayIcon, Select, Surface, WarningIcon, useErrorToast, type MenuEntry } from '@kow/shared'
 import { useSaveClient } from '../../api/queries/downloadClients'
 import { downloaderInput, useResume, useSetPause, type Downloader, type DownloaderLive } from '../../api/queries/downloader'
-import { bytes } from '../acquisition/queueModel'
-import { LIMIT_CHOICES_MB, MAX_LIMIT_MB, MAX_PAUSE_MINUTES, MB, MIN_LIMIT_MB, PAUSE_CHOICES, count, isIdle, leftText, limitBytes, limitLabel, lowOnSpace, pausedText, rate } from './downloaderModel'
+import { LIMIT_CHOICES_MB, MAX_LIMIT_MB, MAX_PAUSE_MINUTES, MIN_LIMIT_MB, PAUSE_CHOICES, count, isIdle, leftText, limitBytes, limitLabel, lowOnSpace, pausedText, rate } from './downloaderModel'
 import { hasControls } from './flavours'
 import { NumberDialog } from './NumberDialog'
+import { MB, formatBytes } from '../../../bytes'
 
 /** The line at the top of a downloader's page. In download mode: the pause, the speed now, the limit, and for Usenet what
     is left and the free space. On demand: the speed and, for Usenet, the streams; no pause and no limit. Usenet also
@@ -158,9 +158,9 @@ function LeftAndFree({ usenet: u }: { usenet: Extract<DownloaderLive, { kind: 'u
       {u.free_bytes != null && (
         <div className="dlr-stat" data-tone={tight ? 'warning' : undefined}>
           <span className="dlr-cap">Free space</span>
-          <span className="dlr-val" title={tight ? `The downloads need ${bytes(u.remaining_bytes)} and the folder has ${bytes(u.free_bytes)} free.` : undefined}>
+          <span className="dlr-val" title={tight ? `The downloads need ${formatBytes(u.remaining_bytes)} and the folder has ${formatBytes(u.free_bytes)} free.` : undefined}>
             {tight && <WarningIcon aria-hidden="true" />}
-            {bytes(u.free_bytes)} free
+            {formatBytes(u.free_bytes)} free
           </span>
         </div>
       )}

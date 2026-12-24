@@ -9,6 +9,7 @@ import { sendGrab } from './searches'
 import { indexerErrorText, skippedText, type FoundRelease, type GrabTarget, type ReleaseSearchResult } from '../queries/releases'
 import { refreshAcquisition } from './acquisition'
 import { useQualityName, useQualityRank } from './qualityNames'
+import { formatBytes } from '../bytes'
 import './ReleaseSearch.css'
 
 type SortKey = 'verdict' | 'source' | 'title' | 'quality' | 'languages' | 'score' | 'size' | 'age' | 'peers'
@@ -51,11 +52,7 @@ export function formatAge(minutes: number | null): string {
   return days < 365 ? `${days} d` : `${(days / 365).toFixed(1)} y`
 }
 
-export function formatSize(bytes: number | null): string {
-  if (bytes == null) return '—'
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`
-  return `${Math.max(1, Math.round(bytes / 1e6))} MB`
-}
+export const formatSize = (bytes: number | null) => (bytes == null ? '—' : formatBytes(bytes))
 
 /** What a column sorts by. A missing value is null and goes last whichever way the column sorts. Quality sorts by its
     place in moss's list, worst first. */

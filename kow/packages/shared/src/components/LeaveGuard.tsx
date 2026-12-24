@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { opensPage } from '../shell/layerHistory'
 import { ConfirmDialog } from './ConfirmDialog'
 
 const pathOf = (hash: string) => (hash.replace(/^#/, '') || '/').split('?')[0]
+
+/** The person chose to leave: no other guard of the page asks again. A guard that opens later asks as usual. */
+let leaving = false
 
 /** Asks before the person leaves a page with changes that are not saved. Render it only while there are such changes.
     `onDiscard` drops them; then the move goes on. A reload or a closed tab gets the browser's own question.
@@ -18,9 +21,9 @@ export function LeaveGuard({ what, onDiscard }: {
 }) {
   const navigate = useNavigate()
   const [go, setGo] = useState<(() => void) | null>(null)
-  const leaving = useRef(false)
 
   useEffect(() => {
+    leaving = false
     const onUnload = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', onUnload)
     return () => window.removeEventListener('beforeunload', onUnload)
@@ -31,7 +34,7 @@ export function LeaveGuard({ what, onDiscard }: {
     const { navigation } = window
     const onNavigate = (event: NavigateEvent) => {
       const { destination, navigationType } = event
-      if (leaving.current || event.defaultPrevented || !event.cancelable || !destination.sameDocument) return
+      if (leaving || event.defaultPrevented || !event.cancelable || !destination.sameDocument) return
       const to = new URL(destination.url).hash
       if (pathOf(to) === pathOf(window.location.hash)) return // another query on this page keeps the changes
       event.preventDefault()
@@ -56,7 +59,7 @@ export function LeaveGuard({ what, onDiscard }: {
       tone="danger"
       onCancel={() => setGo(null)}
       onConfirm={() => {
-        leaving.current = true
+        leaving = true
         onDiscard()
         go()
       }}

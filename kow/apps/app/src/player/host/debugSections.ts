@@ -1,8 +1,8 @@
 import type { components } from '@kow/shared'
-import { bytes } from '../../title/acquisition'
 import { audioCodecName, audioFormat, videoCodecName } from '../../title/specs'
 import type { StreamMode } from '../controller/PlayerController'
 import type { HlsStats } from '../engine'
+import { formatBytes } from '../../bytes'
 
 type VideoFile = components['schemas']['VideoFile']
 
@@ -73,7 +73,7 @@ export function debugSections({ stats, file, stream, audioNumber, videoNote, aud
     ] : [] },
     { title: 'Source file', rows: [
       ['Container', file?.container],
-      ['Size', file?.size ? bytes(file.size) : undefined],
+      ['Size', file?.size ? formatBytes(file.size) : undefined],
       ['Average bitrate', file?.size && file.duration_ms ? bitrate((file.size * 8000) / file.duration_ms) : undefined],
       ['Resolution', size(video?.width, video?.height)],
       ['Video', line(video?.codec && videoCodecName(video.codec), video?.hdr_format && (HDR[video.hdr_format] ?? video.hdr_format))],

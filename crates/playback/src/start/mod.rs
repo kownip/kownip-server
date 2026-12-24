@@ -1567,6 +1567,19 @@ pub enum InvalidRequest {
     PlayerId,
 }
 
+/// Every code [`StartError::refusal_code`] gives. The insights list them, and
+/// kow has words for each.
+pub const REFUSAL_CODES: [moss_platform::api::ErrorCode; 8] = [
+    crate::codes::CANNOT_PLAY,
+    crate::codes::NO_PLAYABLE_FILE,
+    crate::codes::FILE_NOT_FOUND,
+    moss_metadata::codes::NOT_PROBED,
+    crate::codes::PROBE_FAILED,
+    crate::codes::SOURCE_UNAVAILABLE,
+    crate::codes::INVALID_STREAM_LAYOUT,
+    crate::codes::TRANSCODE_BUSY,
+];
+
 impl StartError {
     /// The error code under which a start refused for a reason a person can
     /// act on (not a malformed request, an unknown item or an internal

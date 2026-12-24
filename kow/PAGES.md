@@ -199,7 +199,8 @@ for approval, and the last check failure in plain words. With no public URL a wa
   duration (`6h`), a 5-field cron line or an alias (`@daily`).
 - `ScheduleInput` sends each text to `POST /api/v1/admin/schedules/check`. A bad text shows moss's
   message under the field and is not saved; a good cron text shows the next runs in the server time
-  zone. Pass `allowManual` where `manual` (no automatic run) is an answer.
+  zone. Pass `allowManual` where `manual` (no automatic run) is an answer. In a settings row it is 280px wide (the whole
+  row under 860px), so a long note does not take the room of the name.
 
 ### Settings that need a restart
 
@@ -249,7 +250,7 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   Downloads and Job. **Recently added**: a `PosterStrip`. **Closed** (declined, cancelled): one line that unfolds the
   newest. An empty In progress (or Waiting) is one quiet line; with both empty, one "All caught up" panel takes their
   place; with no request at all, the page's empty state. See all opens the full table for those states at
-  `/requests?state=…` (the chip × goes back); the old `?tab=all` opens the sections. The side rail shows the waiting
+  `/requests?state=…` (the chip × goes back); **Asked for** (`requestScope`) is a column of its own there, so a long title never hides the season; the old `?tab=all` opens the sections. The side rail shows the waiting
   count as a badge (the same query as Waiting). Its other page is **Issues** (`/requests/issues`, see Issues).
   A request's cells that more than one place shows are in `pages/acquisition/RequestCells.tsx`: the stage pill
   (`RequestStatePill`, tone from `requestTone`), the title linked to its page when a library holds it
@@ -315,7 +316,7 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   Grabbed (a short date; the client is its hover text), under a summary line of the loaded rows; "Show older downloads" loads the
   next page), **Blocklist** (`/download/blocklist`: the same one-line rows, newest first: Release (the title as the indexer
   sent it), Reason (why, without the file name), Added, and a Remove icon button; a toolbar over the table has the summary
-  line and select mode as on Jobs: the floating group removes the selected entries in one call, after a `ConfirmDialog`), **Indexers** (`/download/indexers`) and
+  line and select mode as on Jobs. Every removal, of one entry or of the selected ones, asks first with one `ConfirmDialog`), **Indexers** (`/download/indexers`) and
   **Clients** (`/download/clients`) are pages of their own, under one tab strip. Clients is one list
   (`pages/acquisition/ClientList.tsx`, `Download clients`) with no headings: kownip's own downloaders first, then the
   other programs, each group by name. Every row has the same shape (a `well`): the name, the engine under it
@@ -453,7 +454,7 @@ both views; Quality exports its whole table. Import is a page button.
   in its field with the reason, and nothing is sent. The table follows its own width (a container query on
   `.acq-sizes-panel`, not the window): under 1000px the slider moves to its own line under the name and fields, and the
   slider column leaves the header; under 720px the header goes and each field shows its own label.
-- **Naming** is a tab of the Library settings view (`/library/settings/naming`; Sonarr and Radarr keep it under Settings → Media Management): the moss file naming settings (`GET` and `PUT /admin/naming`) as one form with Save and "Discard changes" (both off until something changes). `components/NamingPanel.tsx`. Four `FormSection`s, each a `Surface` panel of
+- **Naming** is a tab of the Library settings view (`/library/settings/naming`; Sonarr and Radarr keep it under Settings → Media Management): the moss file naming settings (`GET` and `PUT /admin/naming`) as one form with a `SaveBar` (its buttons are off until something changes). `components/NamingPanel.tsx`. Four `FormSection`s, each a `Surface` panel of
   `FormRow`s: Characters (Replace illegal characters; Colon replacement, a `Select` with Sonarr's six choices, Custom adds
   a text field), Movies (Standard movie format, Movie folder format), Episodes (standard, daily and anime episode formats,
   Multi-episode style with an example, series, season and specials folder formats) and Release group (the text a bare
@@ -640,7 +641,7 @@ Its cards are the Insights `Card` (the `data` surface), in this order:
   hold says why and until when. The state is an icon and words, never a colour alone. Under 600px the column heads are
   for screen readers only, the figures name their units, and the state has its own line.
 - **Finished in the last 24 hours**: a `ColumnChart` per hour, stacked by kind, failures marked over the column. It reads
-  the job history, so a job counts in the hour it ended, and a task without a job (the first check of a download) is not in it.
+  the job history: tasks, in the hour their job ended. "3 failed" opens Jobs at `?show=failed`. So a job counts in the hour it ended, and a task without a job (the first check of a download) is not in it.
 - **Up next**: the next five tasks with "Asked for", "Automatic" or "When idle" (`PRIORITY_LABEL`). With nothing
   waiting it shows the next timers.
 - **Downloads** (acquisition only): downloading and what is left, waiting to import, needs attention; a link to the queue.
@@ -655,7 +656,7 @@ The Jobs page shows the running jobs, the Activity card and the jobs table, noth
 (`pages/ScheduledJobs.tsx`, `/jobs/scheduled`): the Jobs title, its lead (`jobs.scheduled`) and the timers kownip runs
 by itself, as a flat list with column names (what, how often, last and next run, and a Run now icon button for a timer
 that makes a job, with a link to the job). On a phone a row is three short lines (name, how often, times) with the button beside them. How
-often is in words for every form moss sends ("Every day" for `24h0m0s`, "Every day at 03:00", "Manual only";
+often is in words for every form moss sends ("Every day" for `24h0m0s`, "Every day at 3:00 AM", "Manual only";
 `describeSchedule` in `scheduleModel.ts`). Where moss names the setting that holds a schedule (`setting` on the
 schedule), or the schedule is a library's own scan, the interval is a button (its words and a pencil). It opens a centred
 "Change schedule" dialog (`ScheduledJobsEdit.tsx`, with `ScheduleInput`) that saves the same setting as the settings
@@ -686,7 +687,7 @@ The same people carry a warning "No access" pill (`.pill.warn`, in `ListPage.css
   mode: no bulk action is defined yet, and a select mode with nothing to do is noise. Add it with the first one.
 - **Columns:** User (display name over `@username` in mono; "You" marks the signed-in row), Access (Admin, up
   to two library names then +n, or No access), Status (a Disabled pill, nothing when active), Last seen,
-  Created (ISO day), then the pinned row menu. Disabled rows stay but read as switched off (muted name).
+  Created (a date), then the pinned row menu. Disabled rows stay but read as switched off (muted name).
 - **Opening a user:** a click on a row, and Open in the row menu, go to the user's page (below). The row menu also has
   Reset password (`ResetPasswordDialog`), Make or Remove admin, Disable or Enable. Disabling asks first and names the
   consequence; so does removing your own admin access. Enabling and making someone admin do not ask.
@@ -871,7 +872,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
   pointer does not matter, and the order on screen has a small lead, so a pointer on a border does not make it flicker. Escape puts
   the widget back. A new size is laid out at once and uncovered, so its text is never stretched. The portal is zoomed in a very
   wide window: distances of the pointer are divided by that zoom. A widget body is drawn again only for its own data or size.
-- **Leaving with changes** (`LeaveGuard`, shared; a dialog does it itself, see Forms): a page renders it only while there are changes that are not saved. It asks
+- **Leaving with changes** (`LeaveGuard`, shared; a dialog does it itself, see Forms, and so does the `SaveBar` of a page's form): a page renders it only while there are changes that are not saved. Two at once ask one question. It asks
   "Discard your changes?" for links, shortcuts and the Back button; a reload or a closed tab gets the browser's own question. It
   needs the Navigation API: Firefox before 147 and Safari before 26.2 leave without the question.
 - **Add widget** (`Gallery.tsx`) is one dialog with two steps, a centred modal and a bottom sheet on a phone. First the widgets in
@@ -892,7 +893,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
   again), **Edit** and **Scan all libraries**.
 - **Needs attention** (`AttentionBand`, over the grid, only with problems): one row per problem, linking to where it is
   fixed, with a Failed or Check pill. Rows come from `attentionOf` (failed jobs and scan files, unprobed and unmatched
-  items, unreadable roots, unconfigured providers, an unhealthy database, each section moss could not build).
+  items, unreadable roots, providers that the chosen metadata server uses and that have no key (to the Metadata tab of the Library settings), an unhealthy database, each section moss could not build).
 - A widget (`Widget`) is a `data` surface. Its head has a small bold title with the range in it ("Playback
   activity · last 24 h"); at the right the figures, a link to its page and the range picker (`PresetGroup`). Where the
   picker shows, the range is in the title for a screen reader only, and the figures need a cell wider than 640px. Its body
@@ -1029,7 +1030,8 @@ follow the page's width.
     converted) | Remote and local players (sessions and bytes); Data per person. moss does not record which sessions
     are downloads, so there is no playback-versus-downloads split.
   - Problems (`ProblemsTab.tsx`): four figures (Issues reported, Open issues, Failed starts, Refused starts); Over
-    time; How sessions ended (`end_reasons`, in words: "No request for 5 minutes") | Why streams transcoded;
+    time; How sessions ended (`end_reasons`, in words: "No request for 5 minutes") | Why streams transcoded. The words of every reason are in
+    `deliveryModel.ts`; its test fails for a code of the spec without words;
     **Refused starts** (a Group by toggle: Reason, Client, Person; a `MiniTable` of the groups, then the 10 newest
     refusals; the toggle sends `group_by`); **Player reports** (reports received, reports that never showed a picture,
     the median time to the first picture, stalls; the error codes; the 10 newest reports); Issues by code; Recent
@@ -1149,6 +1151,8 @@ Dashboard all use it:
 
 - Title: `KIND_WORD · jobTarget`. The target is moss's `subject` (a title, a request, a detect-now target), the
   library, or for a kind without either what it works on (`KIND_TARGET`: "Enabled indexers", "Usenet streams").
+- `jobState`: a job that finished with failed tasks is "Partly failed", never "Succeeded". The filter "Failed or partly failed"
+  (`?show=failed`) has it too, and `jobResult` adds "2 tasks failed", so the counts of Activity can be found on Jobs.
 - `resultSummary`: every kind's `result` in words ("12 files checked · 9 with segments · 21 segments found").
 - `jobDescription`: progress while it runs, the error when it failed, the result, else `KIND_ABOUT` (what this kind
   of job does), prefixed "Nothing to do." when it finished without a result.
@@ -1238,6 +1242,12 @@ fixed tip beside the list (`RailTip.tsx`, `data-rail-tip` on the item), because 
   `ConfirmItsYou` dialog, and after a confirm it sends the same request once more. If the person cancels, the mutation
   goes back to idle and no callback runs, so the form keeps its values. Users, sign-in links, access keys, settings,
   apps and their secrets, sign-in providers, approving and refusing a waiting account, and an admin unlink use it.
+- **Dates and times:** only `admin/dates.ts` writes them (eslint refuses another formatter): in the time zone of the browser, with
+  the 12 or 24-hour clock of its language. `when` near now ("Today 8:20 PM"), `momentText` for the whole moment, `dateText` for a day.
+  Insights gives its chosen zone. The download tables keep Sonarr's order (`rowDate`), with the same clock.
+- **Sizes and speeds:** `formatBytes` (`apps/app/src/bytes.ts`), in units of 1024 as the settings and moss, in every app page.
+- **Forms of a page:** `SaveBar` (`components/`) has Discard, Save, the refusal and the question on leaving.
+- **Names:** a text that people read says kownip, never moss or vod.
 - A list page's root takes `list-page`; its shared rules (states, banner, drawer facts and
   stats, pills, progress cells) live in `components/ListPage.css`, so a new page imports
   nothing from `Libraries.css`.

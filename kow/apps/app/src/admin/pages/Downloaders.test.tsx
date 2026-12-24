@@ -9,6 +9,7 @@ import { acquisitionClient } from '../../testAcquisition'
 import { accountRoles, sameAccountElsewhere, sharedAccountHint, speedPoints, torrentsText } from './downloader/downloaderModel'
 import { freeName } from './downloader/CreateDownloaderModal'
 import type { DownloadClient } from '../api/queries/downloadClients'
+import { GB, MB } from '../../bytes'
 
 const T = '2026-01-01T00:00:00Z'
 type Row = Record<string, unknown>
@@ -44,24 +45,24 @@ const external = (over: Row = {}): Row => ({ ...downloader({ id: 'x1', name: 'SA
 
 const accountState = (over: Row = {}): Row => ({
   id: 'a1', name: 'Newshosting', host: 'news.example', port: 563, tls: true, username: 'me', priority: 0, state: 'connected',
-  connections: { open: 20, busy: 12, connecting: 0, limit: 50 }, rate_bytes_per_second: 12_400_000, articles: { ok: 1200, missing: 0, failed: 0 }, bytes: 4_000_000_000,
+  connections: { open: 20, busy: 12, connecting: 0, limit: 50 }, rate_bytes_per_second: 12.4 * MB, articles: { ok: 1200, missing: 0, failed: 0 }, bytes: 4 * GB,
   error: null, error_at: null, ...over,
 })
 
 const usenetLive = (over: Row = {}): Row => ({
-  kind: 'usenet', client_id: 'd1', mode: 'download', paused: false, resume_at: null, speed_limit_bytes_per_second: null, rate_bytes_per_second: 12_400_000,
-  rate_history: [0, 5e6, 12e6], remaining_bytes: 4_600_000_000, eta_seconds: 720, working_folder: '/data/usenet', free_bytes: 200_000_000_000,
-  activity: { streams: 0, downloads: 1 }, streams: [], cache: { used_bytes: 0, capacity_bytes: 1_000_000_000, hits: 0, misses: 0, disk: { state: 'on', used_bytes: 0, capacity_bytes: 8_000_000_000, hits: 0 } }, accounts: [accountState()],
+  kind: 'usenet', client_id: 'd1', mode: 'download', paused: false, resume_at: null, speed_limit_bytes_per_second: null, rate_bytes_per_second: 12.4 * MB,
+  rate_history: [0, 5e6, 12e6], remaining_bytes: 4.6 * GB, eta_seconds: 720, working_folder: '/data/usenet', free_bytes: 200 * GB,
+  activity: { streams: 0, downloads: 1 }, streams: [], cache: { used_bytes: 0, capacity_bytes: 1 * GB, hits: 0, misses: 0, disk: { state: 'on', used_bytes: 0, capacity_bytes: 8 * GB, hits: 0 } }, accounts: [accountState()],
   jobs: [{ id: 'j1', client_id: 'd1', grab_id: 'g1', outside: false, name: 'Some.Show.S01E01', category: 'kownip', state: 'downloading', step: null, step_percent: null, total_bytes: 2e9,
-    remaining_bytes: 5e8, rate_bytes_per_second: 12_400_000, eta_seconds: 90, articles: { done: 1200, missing: 0 }, message: null, added_at: T, finished_at: null }],
+    remaining_bytes: 5e8, rate_bytes_per_second: 12.4 * MB, eta_seconds: 90, articles: { done: 1200, missing: 0 }, message: null, added_at: T, finished_at: null }],
   warnings: [], ...over,
 })
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
-const stream = (over: Row = {}): Row => ({ file_id: 'f1', name: 'Some.Film.2024.mkv', opened_at: ago(5), bytes_read: 1_200_000_000, rate_bytes_per_second: 0, readers: 1, ...over })
+const stream = (over: Row = {}): Row => ({ file_id: 'f1', name: 'Some.Film.2024.mkv', opened_at: ago(5), bytes_read: 1.2 * GB, rate_bytes_per_second: 0, readers: 1, ...over })
 
 const onDemandLive = (over: Row = {}): Row => {
-  const streams = [stream({ name: 'Old.Idle.mkv', opened_at: ago(40) }), stream({ file_id: 'f2', name: 'Reading.Now.mkv', opened_at: ago(12), rate_bytes_per_second: 3_100_000, readers: 3 }), stream({ file_id: 'f3' })]
+  const streams = [stream({ name: 'Old.Idle.mkv', opened_at: ago(40) }), stream({ file_id: 'f2', name: 'Reading.Now.mkv', opened_at: ago(12), rate_bytes_per_second: 3.1 * MB, readers: 3 }), stream({ file_id: 'f3' })]
   const base = usenetLive({ client_id: 'd2', mode: 'on_demand', activity: { streams: 1, downloads: 0 }, streams, jobs: [], accounts: [accountState({ id: 'a9' })], ...over })
   delete base.paused
   delete base.resume_at
@@ -72,7 +73,7 @@ const onDemandLive = (over: Row = {}): Row => {
 const torrentLive = (over: Row = {}): Row => ({ kind: 'torrent', client_id: 't1', mode: 'download', paused: false, resume_at: null, speed_limit_bytes_per_second: null, rate_bytes_per_second: 0, upload_bytes_per_second: 0, torrents: [], ...over })
 
 const summary = (over: Row = {}): Row => ({
-  client_id: 'd1', kind: 'usenet', mode: 'download', state: 'downloading', rate_bytes_per_second: 12_400_000, queue: 3, streams: 0,
+  client_id: 'd1', kind: 'usenet', mode: 'download', state: 'downloading', rate_bytes_per_second: 12.4 * MB, queue: 3, streams: 0,
   connections: { open: 20, busy: 12, limit: 50 }, error: null, ...over,
 })
 
@@ -314,7 +315,7 @@ describe('a downloader page', () => {
     fireEvent.click(await screen.findByRole('menuitemradio', { name: '10 MB/s' }))
     await waitFor(() => expect(fake.sent('PUT', '/api/v1/admin/download-clients/d1')).toHaveLength(1))
     const body = fake.sent('PUT', '/api/v1/admin/download-clients/d1')[0]!.body
-    expect(body).toMatchObject({ kind: 'usenet', mode: 'download', speed_limit_bytes_per_second: 10_000_000, verify: 'header' })
+    expect(body).toMatchObject({ kind: 'usenet', mode: 'download', speed_limit_bytes_per_second: 10 * MB, verify: 'header' })
     // The accounts go back by id, without a password, so the stored ones stay; nothing of an external client goes.
     expect(body.accounts).toEqual([{ id: 'a1', name: 'Newshosting', host: 'news.example', port: 563, use_tls: true, username: 'me', connections: 50, priority: 0, enabled: true }])
     for (const key of ['host', 'port', 'use_tls', 'username', 'secret', 'repair']) expect(body).not.toHaveProperty(key)
@@ -349,12 +350,12 @@ describe('a downloader page', () => {
     ['no_space', undefined, 'Too little free space'],
     ['failed', undefined, 'Cannot use the folder. The log says why.'],
   ])('the article cache on disk, %s; what it had counts as found', async (state, meter, why) => {
-    const disk = { state, used_bytes: 2_000_000_000, capacity_bytes: state === 'on' ? 8_000_000_000 : 0, hits: 30 }
-    const cache = { used_bytes: 0, capacity_bytes: 1_000_000_000, hits: 60, misses: 10, disk }
+    const disk = { state, used_bytes: 2 * GB, capacity_bytes: state === 'on' ? 8 * GB : 0, hits: 30 }
+    const cache = { used_bytes: 0, capacity_bytes: 1 * GB, hits: 60, misses: 10, disk }
     use(fakeServer({ clients: [onDemand()], live: { d2: onDemandLive({ cache }) } }))
     renderPage('/download/clients/d2')
     const fact = within((await screen.findByText('On disk')).parentElement!)
-    if (meter) expect(fact.getByRole('meter', { name: meter })).toHaveAttribute('aria-valuenow', '2000000000')
+    if (meter) expect(fact.getByRole('meter', { name: meter })).toHaveAttribute('aria-valuenow', String(2 * GB))
     else expect(fact.getByText('Off')).toBeTruthy()
     if (why) expect(fact.getByText(why)).toBeTruthy()
     expect(screen.getByText('90%')).toBeTruthy()
@@ -492,7 +493,7 @@ describe('the settings of a downloader', () => {
     fireEvent.change(dialog.getByLabelText('Speed limit'), { target: { value: '2.5' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(fake.sent('PUT', '/api/v1/admin/download-clients/d1')).toHaveLength(1))
-    expect(fake.sent('PUT', '/api/v1/admin/download-clients/d1')[0]!.body).toMatchObject({ name: 'Main', speed_limit_bytes_per_second: 2_500_000, accounts: [{ id: 'a1' }] })
+    expect(fake.sent('PUT', '/api/v1/admin/download-clients/d1')[0]!.body).toMatchObject({ name: 'Main', speed_limit_bytes_per_second: 2.5 * MB, accounts: [{ id: 'a1' }] })
   })
 
   test('the accounts list by priority as Primary and Fallback, with who shares the load and who else uses the account', async () => {

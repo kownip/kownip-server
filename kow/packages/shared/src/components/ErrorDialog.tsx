@@ -270,7 +270,7 @@ function SendView({
             </>
           ) : (
             <>
-              <li>The error and what kow knows about it (View report shows it)</li>
+              <li>The error and what kownip knows about it (View report shows it)</li>
               <li>The end of the server's log, with passwords and keys removed</li>
             </>
           )}

@@ -6,12 +6,13 @@ import { REQUESTS_PATH } from '../../components/navItems'
 import { PageSizeMenu, rowsPerPage, usePageSize } from '../../components/PageSizeMenu'
 import { localStorageTablePrefs, useTablePrefs } from '../../components/tablePrefs'
 import { Link } from '../../router'
-import { rowDate, when } from '../acquisition/queueModel'
+import { rowDate } from '../acquisition/queueModel'
 import { RequestLinks, RequestStatePill, RequestTitleLink } from '../acquisition/RequestCells'
 import { requestCounts, requestLabel, requestScope, requestTitle } from '../acquisition/requestModel'
 import { Card, Kpis } from '../insights/InsightsParts'
 import { count } from '../insights/insightsModel'
 import type { UserTabProps } from './userTabs'
+import { momentText } from '../../dates'
 import './DownloadsTab.css'
 
 const TABLE_STORE = localStorageTablePrefs('kow.admin.user.requests.table')
@@ -89,13 +90,13 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
     {
       id: 'created', header: 'Asked', defaultWidth: 130, minWidth: 112,
       render: (r) => <time dateTime={r.created_at}>{rowDate(r.created_at)}</time>,
-      cellTitle: (r) => when(r.created_at),
+      cellTitle: (r) => momentText(r.created_at),
       sortValue: (r) => r.created_at,
     },
     {
       id: 'changed', header: 'Last change', defaultWidth: 130, minWidth: 112,
       render: (r) => <time dateTime={r.updated_at}>{rowDate(r.updated_at)}</time>,
-      cellTitle: (r) => when(r.updated_at),
+      cellTitle: (r) => momentText(r.updated_at),
       sortValue: (r) => r.updated_at,
     },
     {

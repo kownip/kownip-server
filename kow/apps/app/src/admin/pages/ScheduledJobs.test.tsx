@@ -107,14 +107,14 @@ test('changing a schedule saves the same setting as the settings page, and the r
   expect(within(dialog).getByText(/“Stored Title Data Sweep Schedule”/)).toBeInTheDocument()
   expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(within(dialog).getByRole('button', { name: /^Schedule of Stored title data sweep:/ }))
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Every day at 03:00' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Every day at 3:00 AM' }))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(sent('PATCH /api/v1/admin/config')).toHaveLength(1))
   expect(sent('PATCH /api/v1/admin/config')[0]!.body).toEqual({ KOWNIP_METADATA_SWEEP_SCHEDULE: '0 3 * * *' })
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change schedule' })).toBeNull())
   // The list is read again, so the row shows what moss now says.
-  expect(await within(rowOf('Stored title data sweep')).findByText('Every day at 03:00')).toBeInTheDocument()
-  expect(within(rowOf('Stored title data sweep')).getByText(/Today \d\d:\d\d|Yesterday|Tomorrow \d\d:\d\d|\d{4}-\d\d-\d\d/)).toBeInTheDocument()
+  expect(await within(rowOf('Stored title data sweep')).findByText('Every day at 3:00 AM')).toBeInTheDocument()
+  expect(within(rowOf('Stored title data sweep')).getByText(/^(Today|Yesterday|Tomorrow|\w{3} \d+,) .*\d:\d\d/)).toBeInTheDocument()
 })
 
 test('the database snapshot cannot be set to manual here', async () => {

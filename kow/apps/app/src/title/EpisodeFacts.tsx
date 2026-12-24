@@ -3,6 +3,7 @@ import { Avatar, Collapse, FoldToggle, SkeletonBar, getConfig, posterSrc, type c
 import { episodeCredits, type EpisodeCredits, type Person } from './episodeCredits'
 import { clock } from './playback'
 import { needsTranscode } from './specs'
+import { formatBytes } from '../bytes'
 import './EpisodeFacts.css'
 
 type Credit = components['schemas']['Credit']
@@ -13,7 +14,7 @@ export function fileRows(file: VideoFile): [string, string][] {
   return [
     ['Container', file.container ?? '—'],
     ['Duration', file.duration_ms ? clock(file.duration_ms) : '—'],
-    ['Size', file.size ? `${(file.size / 1e9).toFixed(2)} GB` : '—'],
+    ['Size', file.size ? formatBytes(file.size) : '—'],
     ...file.tracks.map((t, i): [string, string] => [`${t.type[0]!.toUpperCase()}${t.type.slice(1)} ${i + 1}`, [t.codec, t.language, t.channels && `${t.channels}ch`, t.width && `${t.width}×${t.height}`, t.title].filter(Boolean).join(' · ') || '—']),
   ]
 }
@@ -129,7 +130,7 @@ export function EpisodeFacts({ credits: from, what = 'episode', pending, failed,
         <div className="ef-folds">
           {crew && crewCount > 0 && <CrewFold groups={credits.crew} />}
           {file && (
-            <Fold title="File" summary={[file.container, file.size ? `${(file.size / 1e9).toFixed(2)} GB` : ''].filter(Boolean).join(' · ')}>
+            <Fold title="File" summary={[file.container, file.size ? formatBytes(file.size) : ''].filter(Boolean).join(' · ')}>
               <dl className="ef-kv">
                 {fileRows(file).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
                 {needsTranscode(file) && <div><dt>Playback</dt><dd>Transcodes to play. This browser cannot play the file as it is.</dd></div>}

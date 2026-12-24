@@ -4,7 +4,7 @@ import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { DotsIcon, Menu, type MenuEntry } from '@kow/shared'
 import type { TablePrefsController } from '../components/tablePrefs'
 import { Dash, JobPill } from './LibraryStatus'
-import { duration, when } from './librariesModel'
+import { duration } from './librariesModel'
 import type { Job } from '../api/queries/jobs'
 import { Progress } from '../components/JobProgress'
 import {
@@ -12,7 +12,8 @@ import {
   elapsedSeconds,
   formatElapsed,
   jobStart,
-  jobStateKey,
+  jobResult,
+  jobState,
   jobStateLabel,
   jobStateRank,
   canRerun,
@@ -20,10 +21,10 @@ import {
   jobDescription,
   jobTitle,
   KIND_ABOUT,
-  resultSummary,
   type JobRow,
   type JobSortKey,
 } from './jobsModel'
+import { when } from '../dates'
 
 export type JobColumnId = JobSortKey | 'progress' | 'result' | 'act'
 type JobColumn = DataTableColumn<JobRow, JobColumnId>
@@ -35,8 +36,8 @@ export const JOB_COLUMNS: readonly JobColumnInfo[] = [
   { id: 'started', header: 'Started', defaultWidth: 158, minWidth: 142, cellClassName: 'last dim', cellTitle: (row) => jobStart(row.job) },
   { id: 'elapsed', header: 'Elapsed', numeric: true, defaultWidth: 92, minWidth: 84, cellClassName: 'dim elapsed' },
   { id: 'progress', header: 'Progress', defaultWidth: 170, minWidth: 160, cellClassName: 'live-progress' },
-  { id: 'result', header: 'Result', defaultWidth: 300, minWidth: 140, cellClassName: 'dim result', cellTitle: (row) => (row.job.state === 'failed' && row.job.error) || resultSummary(row.job) },
-  { id: 'state', header: 'State', defaultWidth: 152, minWidth: 142, cellClassName: 'state', cellTitle: (row) => jobStateLabel(row.job.state) },
+  { id: 'result', header: 'Result', defaultWidth: 300, minWidth: 140, cellClassName: 'dim result', cellTitle: (row) => (row.job.state === 'failed' && row.job.error) || jobResult(row.job) },
+  { id: 'state', header: 'State', defaultWidth: 152, minWidth: 142, cellClassName: 'state', cellTitle: (row) => jobStateLabel(jobState(row.job)) },
   {
     id: 'act',
     header: 'Actions',
@@ -112,15 +113,15 @@ const CELLS: Record<JobColumnId, (ctx: ColumnContext) => Pick<JobColumn, 'render
   }),
   result: () => ({
     render: (row) => {
-      const text = resultSummary(row.job)
+      const text = jobResult(row.job)
       if (row.job.state === 'failed' && row.job.error) return <span className="job-result job-error">{row.job.error}</span>
       if (text) return <span className="job-result">{text}</span>
       // A finished job without a result had nothing to do; a queued or running one has no result yet.
-      return jobStateKey(row.job.state) === 'succeeded' && row.job.tasks.total <= 1 ? 'Nothing to do' : <Dash />
+      return jobState(row.job) === 'succeeded' ? 'Nothing to do' : <Dash />
     },
   }),
   state: () => ({
-    sortValue: (row) => jobStateRank(row.job.state),
+    sortValue: (row) => jobStateRank(jobState(row.job)),
     render: (row) => <JobPill job={row.job} />,
   }),
   act: ({ actions, selectedIds, runningSelected, bulk }) => ({

@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Segmented, Tile } from '@kow/shared'
 import { useInsightsBandwidth } from '../../api/queries/insights'
 import { BarList, ColumnChart, byteTicks } from '../../components/charts'
-import { formatBytes } from '../librariesModel'
 import { AUDIO_LABEL, ENCODER_KIND_LABEL, SUBTITLE_LABEL, named } from './deliveryModel'
 import { Card, CardPart, Kpis, Pair, TabBody, type TabProps } from './InsightsParts'
 import { count, everyUtcDay, plural, shareOf, utcDay } from './insightsModel'
+import { formatBytes } from '../../../bytes'
 
 type Measure = 'bytes' | 'speed'
 const MEASURE_LABEL: Record<Measure, string> = { bytes: 'Data sent', speed: 'Peak speed' }

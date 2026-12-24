@@ -13,12 +13,13 @@ import { RunningTaskList, type RunningTask } from '../components/RunningTasks'
 import type { LogTarget } from '../api/queries/logStream'
 import { Dash, JobPill } from './LibraryStatus'
 import { Progress } from '../components/JobProgress'
-import { duration, hms, isMetadataResult, isScanResult, when } from './librariesModel'
+import { duration, isMetadataResult, isScanResult } from './librariesModel'
 import {
-  KIND_ABOUT, KIND_WORD, PRIORITY_LABEL, elapsedSeconds, jobStateKey, resultSummary, jobStart, formatElapsed, isSearchCounts, isSearchResult, jobTarget, jobTitle,
+  KIND_ABOUT, KIND_WORD, PRIORITY_LABEL, elapsedSeconds, jobResult, jobState, resultSummary, jobStart, formatElapsed, isSearchCounts, isSearchResult, jobTarget, jobTitle,
   searchLabel, searchOutcome, type JobRow, type SearchResult,
 } from './jobsModel'
 import { runningWords, taskKindName } from './taskWords'
+import { clockSeconds, when } from '../dates'
 import './pages.css'
 import '../components/ListPage.css'
 import './Libraries.css'
@@ -141,7 +142,7 @@ function Log({ jobId, running }: { jobId: string; running: boolean }) {
           const hasFields = !!fields && Object.keys(fields).length > 0
           return (
             <li key={entry.seq} data-level={entry.level}>
-              <time dateTime={entry.time}>{hms(new Date(entry.time))}</time>
+              <time dateTime={entry.time}>{clockSeconds(entry.time)}</time>
               <span className="lvl">{LEVEL[entry.level] ?? entry.level}</span>
               <span className="msg">
                 {entry.message}
@@ -171,7 +172,7 @@ function ServerName() {
 function JobResult({ job }: { job: JobRow['job'] }) {
   const result = job.result
   if (!result) {
-    return <p className="drawer-note">{resultSummary(job) ?? (jobStateKey(job.state) === 'succeeded' && job.tasks.total <= 1 ? 'Nothing to do: nothing changed since the last run.' : 'This job reported no result.')}</p>
+    return <p className="drawer-note">{jobResult(job) ?? (jobState(job) === 'succeeded' ? 'Nothing to do: nothing changed since the last run.' : 'This job reported no result.')}</p>
   }
   if (job.kind === 'segments' || job.kind === 'segments.now' || job.kind === 'segments.community') {
     // Spec: a detection job's result is SegmentsJobResult.

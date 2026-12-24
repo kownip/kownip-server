@@ -3,8 +3,9 @@ import { CalendarIcon, ChevronIcon, Drawer, FilterIcon, Menu, RefreshIcon, Reset
 import { useRefreshInsights } from '../../api/queries/insights'
 import { useLibraries } from '../../api/queries/libraries'
 import { useUsers } from '../../api/queries/users'
-import { RANGES, RANGE_MENU_LABEL, dateText, momentText, parseDay, rangeShort, zoneChoices, zoneName, zonePlace } from './insightsModel'
+import { RANGES, RANGE_MENU_LABEL, parseDay, rangeShort, zoneChoices, zoneName, zonePlace } from './insightsModel'
 import type { InsightsView } from './useInsightsView'
+import { dateText, momentText, shortDay } from '../../dates'
 
 /** One choice of a filter menu, ticked when it is the current one. */
 export const choice = (label: string, checked: boolean, onSelect: () => void): MenuEntry => ({ label, checked, onSelect })
@@ -12,7 +13,7 @@ export const choice = (label: string, checked: boolean, onSelect: () => void): M
 /** "Nov 1 – Nov 30, 2026" for the days of a Custom range; the first day has its year too when the years differ. */
 function daysLabel(from: string, to: string) {
   const day = (d: string) => new Date(`${d}T12:00:00Z`)
-  const short = (d: string) => day(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const short = (d: string) => shortDay(day(d), 'UTC')
   const full = (d: string) => dateText(day(d).toISOString(), 'UTC')
   if (from === to) return full(from)
   return `${from.slice(0, 4) === to.slice(0, 4) ? short(from) : full(from)} – ${full(to)}`

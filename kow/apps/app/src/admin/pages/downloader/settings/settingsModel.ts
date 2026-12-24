@@ -2,8 +2,9 @@
    a form sends, and what it refuses before it sends. No React here. */
 import type { DownloadClientInput } from '../../../api/queries/downloadClients'
 import { accountInputs, type Downloader } from '../../../api/queries/downloader'
-import { MAX_LIMIT_MB, MB, MIN_LIMIT_MB, limitBytes } from '../downloaderModel'
+import { MAX_LIMIT_MB, MIN_LIMIT_MB, limitBytes } from '../downloaderModel'
 import { hasControls } from '../flavours'
+import { MB } from '../../../../bytes'
 
 export type Problems<F> = Partial<Record<keyof F, string>>
 type Part = Partial<DownloadClientInput>

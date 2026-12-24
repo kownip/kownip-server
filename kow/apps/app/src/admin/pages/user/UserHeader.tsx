@@ -4,9 +4,9 @@ import { Crumb } from '../../components/Crumb'
 import { useUserSignInLinks } from '../../api/queries/signInProviders'
 import { useMe, useUpdateUser, useUserPasskeys, type User } from '../../api/queries/users'
 import { ago } from '../dashboard/model'
-import { dateText } from '../insights/insightsModel'
 import { refusalFor } from '../usersModel'
 import { ResetPasswordDialog } from './ResetPasswordDialog'
+import { dateText } from '../../dates'
 
 /** How the user can sign in, as words. `undefined` while the answer is on the way or could not be read: saying "no way
     to sign in" then would be a guess. */

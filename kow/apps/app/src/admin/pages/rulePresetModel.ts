@@ -4,6 +4,7 @@ import type { Quality } from '../api/queries/qualities'
 import type { RuleFileFormat, RuleImportInput } from '../api/queries/ruleFiles'
 import type { RuleOrigin, RulePreset, RulePresetGroup, RulePresetKind, RulePresetReading, RulePresetSource } from '../api/queries/rulePresets'
 import { importBody, plural, qualityChanges, type Choices } from './ruleFileModel'
+import { dateText } from '../dates'
 
 export const KINDS: { value: RulePresetKind; label: string }[] = [{ value: 'movies', label: 'Movies' }, { value: 'series', label: 'Series' }]
 
@@ -109,14 +110,11 @@ export function introText(body: Required<RuleImportInput>, here: number, first: 
 export const presetSaveLabel = ({ formats }: Required<RuleImportInput>) =>
   formats.length > 0 ? `Add profile and ${formats.length} ${formats.length === 1 ? 'format' : 'formats'}` : 'Add profile'
 
-/** "18 December 2026". The date has no time, so no time zone can move it. */
-export function dateText(iso: string): string {
-  const date = new Date(`${iso}T00:00:00Z`)
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-}
+/** A date with no time, so no time zone can move it. */
+const dayOf = (iso: string) => dateText(`${iso}T00:00:00Z`, 'UTC')
 
 /** The guide, and the version of it that moss has. */
-export const sourceText = (source: RulePresetSource) => `${source.name}, ${dateText(source.date)} (${source.commit.slice(0, 7)})`
+export const sourceText = (source: RulePresetSource) => `${source.name}, ${dayOf(source.date)} (${source.commit.slice(0, 7)})`
 
 /** Where a format or a profile came from, in the words of its card and its table cell. Empty: a person made it. */
 export function originWords(origin: RuleOrigin | undefined): string[] {
@@ -126,5 +124,5 @@ export function originWords(origin: RuleOrigin | undefined): string[] {
 
 export function originTip(origin: RuleOrigin | undefined): string | undefined {
   if (!origin) return undefined
-  return `Added from the TRaSH Guides of ${dateText(origin.date)}.${origin.newer ? ' kownip has a newer version now. This one stays as it is.' : ''}`
+  return `Added from the TRaSH Guides of ${dayOf(origin.date)}.${origin.newer ? ' kownip has a newer version now. This one stays as it is.' : ''}`
 }

@@ -1,4 +1,5 @@
 /* A request's title (RequestCells.tsx): a link to its page, or a button that opens its card. Both look the same. */
 .request-title { color: var(--text); text-align: inherit; text-decoration: none; }
-button.request-title { display: inline; margin: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+/* A block of its own, so that a name too long for its column ends in an ellipsis and is not cut through a letter. */
+button.request-title { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; margin: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .request-title:hover { text-decoration: underline; text-underline-offset: 3px; }

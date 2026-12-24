@@ -25,7 +25,7 @@ function server(user: { is_admin: boolean }, issue?: () => Response) {
     calls.push({ url, body: init?.body as string | undefined })
     if (url.endsWith('/api/v1/auth/me')) return Response.json({ id: 'u1', username: 'ann', display_name: 'Ann', ...user })
     if (url.endsWith('/api/v1/issues')) return issue ? issue() : Response.json({ id: 'i1', updated: false }, { status: 201 })
-    if (url.includes('/diagnostics/report')) return Response.json({ generated_at: '2026-01-01T00:00:00Z', sections: [], text: '# moss troubleshooting report\nserver rows' })
+    if (url.includes('/diagnostics/report')) return Response.json({ generated_at: '2026-01-01T00:00:00Z', sections: [], text: '# kownip troubleshooting report\nserver rows' })
     return new Response('', { status: 404 })
   }))
   return calls

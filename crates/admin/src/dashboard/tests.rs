@@ -136,6 +136,7 @@ fn sources() -> Sources {
             Ok(vec![MetadataProvider {
                 name: "tmdb".to_string(),
                 configured: true,
+                in_use: true,
             }])
         })),
         streams: Some(Arc::new(|| {

@@ -4,9 +4,9 @@ import { useLibraries } from '../../api/queries/libraries'
 import { useUserPreferences } from '../../api/queries/users'
 import { Rows } from '../../components/Rows'
 import { Card, CardEmpty } from '../insights/InsightsParts'
-import { momentText } from '../insights/insightsModel'
 import { preferenceSections } from './preferencesModel'
 import type { UserTabProps } from './userTabs'
+import { momentText } from '../../dates'
 import './PreferencesTab.css'
 
 /** What the user saved, read only. The user changes it in their own Preferences. */

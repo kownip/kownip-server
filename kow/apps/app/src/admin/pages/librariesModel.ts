@@ -31,38 +31,7 @@ export function scheduleOf(lib: Pick<Library, 'scan_interval_s' | 'scan_schedule
   return n % 3600 === 0 ? `${n / 3600}h` : n % 60 === 0 ? `${n / 60}m` : `${n}s`
 }
 
-/** Bytes in binary units with one decimal: "812 B", "4.3 GB", "1.2 TB". */
-export function formatBytes(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
-  let value = Math.max(0, bytes)
-  let i = 0
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024
-    i++
-  }
-  return i === 0 ? `${value} B` : `${value.toFixed(1)} ${units[i]}`
-}
-
 const pad = (n: number) => String(n).padStart(2, '0')
-export const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
-export const hms = (d: Date) => `${hm(d)}:${pad(d.getSeconds())}`
-
-const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
-
-/** "Today 09:04", "Yesterday 22:10", "Tomorrow 05:02", or the date and time for any other day. */
-export function when(iso: string, now: Date): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  const dayFromNow = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n)
-  const day = sameDay(d, now)
-    ? 'Today'
-    : sameDay(d, dayFromNow(-1))
-      ? 'Yesterday'
-      : sameDay(d, dayFromNow(1))
-        ? 'Tomorrow'
-        : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  return `${day} ${hm(d)}`
-}
 
 /** A time span in its two largest units: "48 s", "3 m 09 s", "1 h 05 m". */
 export function timeSpan(seconds: number): string {
