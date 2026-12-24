@@ -7,7 +7,7 @@ export function isStreamSubtitle(track: { kind: string }): boolean {
 }
 
 /** The language part of a tag, so "eng", "en" and "en-US" compare equal. Empty when unknown. */
-function languageOf(tag: string | undefined): string {
+export function languageOf(tag: string | undefined): string {
   const raw = tag?.trim().toLowerCase() ?? ''
   if (!raw || raw === 'und') return ''
   try {

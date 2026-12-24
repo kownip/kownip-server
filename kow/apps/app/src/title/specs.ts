@@ -75,6 +75,9 @@ export interface SubtitleChoice {
   label: string
   /** The track's language code, when it has one: the only way to ask moss for a text track. */
   language?: string
+  forced: boolean
+  /** The track's own title. */
+  title?: string
   /** A picture track (PGS, VobSub): it is not text, so it is never in the stream for a native player to show. */
   picture: boolean
   /** The server burns it into the video: a picture track that the player cannot draw itself. */
@@ -116,6 +119,8 @@ export function subtitleChoices(file: VideoFile | undefined): SubtitleChoice[] {
       format,
       number: t.number,
       language: t.language,
+      forced: t.forced,
+      title: t.title,
       picture: PICTURE.test(t.codec ?? ''),
       burn: PICTURE.test(t.codec ?? '') && !drawsPgs(file, t),
       code: (t.language ?? '?').slice(0, 2).toUpperCase(),

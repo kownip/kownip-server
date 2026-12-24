@@ -1236,6 +1236,18 @@ If a page needs a value that is not a token, add the token and document it in `T
 - Keyboard: toolbar buttons, menus (arrows, Home, End, Escape) and rows all work.
 - Every icon-only control has an accessible name.
 
+## What Play starts, and what the next episode keeps
+
+- **Play goes on.** A Play that gives no `startMs` starts at the place that moss has saved, and moss decides what counts as
+  partly watched. A series card plays the next episode to watch, at its own saved place. Only "From start" / "Play from
+  beginning" and the step to another episode in the player give 0. In a Watch Party the host's Play sends the place to the room.
+- **The next episode keeps the subtitles and the speed** (`player/keep.ts`), by Up Next, the buttons and the keys. The
+  subtitles go along by language and kind (forced or not, then for people who cannot hear, title, format), never by track
+  number. "Off" stays off. An episode without such a track uses the usual choice, and the one after it gets the wish again.
+  Only what the viewer chose goes along: a pick in the player, or a pick saved for that episode. It lives in the player's
+  session and in its address (`keep=`), not in the preferences. Another Play starts with its own defaults at normal speed. In
+  a room the subtitles go along and the speed is always normal.
+
 ## The calendar
 
 `#/calendar` (`apps/app/src/calendar/`) shows when the series a person follows air. `model.ts` has the data and the rules: a
