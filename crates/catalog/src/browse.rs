@@ -2119,9 +2119,16 @@ fn decode_cursor(raw: &str) -> R<TitleCursor> {
 
 // --- caching -----------------------------------------------------------
 
+/// Names the fields of a listed title, for [`title_etag`]. Change it when an
+/// answer gets a field that a client's stored copy does not have.
+const TITLE_SHAPE: &[u8] = b"user_state\n";
+
 /// The ETag of a title or row response: the route, its query, the user with
 /// the count of their progress changes, and the stamp of each library in
 /// scope. Any change to those changes the tag.
+///
+/// [`TITLE_SHAPE`] is in it too: a copy from before an update that added a
+/// field is not current, though no title changed.
 fn title_etag(
     path: &str,
     raw_query: &str,
@@ -2131,7 +2138,8 @@ fn title_etag(
 ) -> String {
     use sha2::{Digest as _, Sha256};
     let mut hasher = Sha256::new();
-    // Same bytes as Go's `fmt.Fprintf(h, "%s?%s\n", path, rawQuery)`, without
+    hasher.update(TITLE_SHAPE);
+    // Then the same bytes as Go's `fmt.Fprintf(h, "%s?%s\n", path, rawQuery)`, without
     // building the strings (profile P3).
     hasher.update(path.as_bytes());
     hasher.update(b"?");
