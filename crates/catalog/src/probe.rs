@@ -22,14 +22,15 @@ pub const PROBE_TIMEOUT: Duration = Duration(5 * moss_platform::timestamp::MINUT
 
 /// The version a probe is stored with. 1: the prober reads the Dolby Vision
 /// configuration of Matroska and MP4 files. 2: it knows MPEG-2, MPEG-4 part 2
-/// and VC-1 video. Raise it when the prober reads
-/// something new, say in [`stale`] which files that matters for, and in
-/// [`PROBE_READS`] what it is. The next start then reads those files again.
-pub const PROBE_VERSION: u64 = 2;
+/// and VC-1 video. 3: it reads the chapters of MP4 files. Raise it when the
+/// prober reads something new, say in [`stale`] which files that matters for,
+/// and in [`PROBE_READS`] what it is. The next start then reads those files
+/// again.
+pub const PROBE_VERSION: u64 = 3;
 
 /// What the prober of [`PROBE_VERSION`] reads that the ones before it did not,
 /// for a person: the words before "of 56 files".
-pub const PROBE_READS: &str = "Dolby Vision, MPEG-2, MPEG-4 and VC-1 details";
+pub const PROBE_READS: &str = "Chapters, Dolby Vision, MPEG-2, MPEG-4 and VC-1 details";
 
 /// The key of the version in the stored media info.
 const VERSION_KEY: &str = "probe_version";
@@ -77,7 +78,8 @@ pub struct OldFile {
 /// Whether an older prober may have got the file wrong. Version 0 did not see
 /// Dolby Vision, which only a 10-bit HEVC or AV1 video can need a special
 /// decoder for. Version 1 left out a video track of a codec it did not know,
-/// so such a file has none. Every other file is right as it is.
+/// so such a file has none. Version 2 did not see the chapters of an MP4 file.
+/// Every other file is right as it is.
 pub fn stale(file: &VideoFile) -> bool {
     let version = versions(file).probe_version;
     if version >= PROBE_VERSION {
@@ -87,10 +89,10 @@ pub fn stale(file: &VideoFile) -> bool {
         return false;
     };
     let mut videos = info.tracks.iter().filter(|t| t.track_type == TRACK_VIDEO);
-    match version {
-        0 => videos.clone().next().is_none() || videos.any(|t| may_be_dolby_vision(&t.codec)),
-        _ => videos.next().is_none(),
-    }
+    let no_video = videos.clone().next().is_none();
+    info.container == "mp4"
+        || (version < 2 && no_video)
+        || (version < 1 && videos.any(|t| may_be_dolby_vision(&t.codec)))
 }
 
 /// Whether the prober of this version already failed on the file. A playback
@@ -243,6 +245,20 @@ mod tests {
     }
 
     #[test]
+    fn an_mp4_file_from_an_older_probe_is_stale() {
+        let mp4 = |version| {
+            let file = file("avc1.640028", version);
+            VideoFile {
+                media_info: file.media_info.replace("matroska", "mp4"),
+                ..file
+            }
+        };
+        for (version, want) in [(None, true), (Some(2), true), (Some(3), false)] {
+            assert_eq!(stale(&mp4(version)), want, "{version:?}");
+        }
+    }
+
+    #[test]
     fn a_failed_probe_leaves_the_old_one_in_use() {
         let old = file("hvc1.2.4.H150.b0", None);
         assert!(!tried(&old));
@@ -263,7 +279,7 @@ mod tests {
             ..MediaInfo::default()
         };
         let stored = stored_media_info(&info).unwrap();
-        assert!(stored.contains("\"probe_version\":2"), "{stored}");
+        assert!(stored.contains("\"probe_version\":3"), "{stored}");
         assert_eq!(serde_json::from_str::<MediaInfo>(&stored).unwrap(), info);
     }
 

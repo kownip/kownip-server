@@ -889,6 +889,37 @@ async fn a_start_holds_one_connection_per_section() {
     );
 }
 
+/// The start answers the chapters of the probe, whatever the container.
+#[tokio::test]
+async fn a_start_answers_the_files_chapters() {
+    for (chapters, want) in [
+        (
+            serde_json::json!([
+                { "start_ms": 0, "title": "Opening" },
+                { "start_ms": 1500, "title": "Credits" },
+            ]),
+            serde_json::json!([
+                { "start_ms": 0, "end_ms": 1500, "title": "Opening" },
+                { "start_ms": 1500, "end_ms": null, "title": "Credits" },
+            ]),
+        ),
+        (serde_json::json!([]), serde_json::json!([])),
+    ] {
+        let mut info: Value = serde_json::from_str(&test_media_info()).expect("json");
+        info["extra"] = serde_json::json!({ "chapters": chapters });
+        let mut file = probed_file("f1", "", "film.mp4");
+        file.media_info = info.to_string();
+        let items = FakeItems {
+            files: BTreeMap::from([("m1".to_string(), vec![file])]),
+            ..FakeItems::default()
+        };
+        let (status, raw) = post(&server(items, FakeEngine::default()), "m1").await;
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&raw));
+        let body: Value = serde_json::from_slice(&raw).expect("json");
+        assert_eq!(body["chapters"], want);
+    }
+}
+
 /// The start answers the file's skip segments of its current content, on the
 /// second connection (still two acquires), and the item route answers the
 /// same list.

@@ -17658,6 +17658,7 @@ components:
         - next_episode
         - next_missing
         - segments
+        - chapters
         - mode
         - processing
       properties:
@@ -17850,6 +17851,24 @@ components:
             `GET /api/v1/items/{id}/segments`). Empty when none are known.
           type: array
           items: { $ref: "#/components/schemas/PlaybackSegment" }
+        chapters:
+          description: |
+            The chapters in the played file (Matroska, WebM, MP4 or MOV), in
+            time order. Empty when it has none.
+          type: array
+          items: { $ref: "#/components/schemas/PlaybackChapter" }
+    PlaybackChapter:
+      type: object
+      description: |
+        One chapter of a file. Its times are on the file's own timeline, as
+        those of `segments`, whatever the mode of the start. `end_ms` null
+        means that it runs to the end of the file. `title` is the text in the
+        file and can be empty: show the chapter's number then.
+      required: [start_ms, end_ms, title]
+      properties:
+        start_ms: { type: integer, format: int64, minimum: 0 }
+        end_ms: { type: [integer, "null"], format: int64 }
+        title: { type: string }
     PlaybackSegment:
       type: object
       description: |
