@@ -64,7 +64,7 @@ pub fn sort_capability_entries(entries: &mut [CapabilityEntry]) {
 
 /// transcodeEntries are the capability rows a transcoding engine adds to the
 /// remux matrix: the output codecs on every protocol and packager v1 transcodes
-/// to. `extra` lists further output codecs (hevc, av1) the hardware encoders
+/// to. `extra` lists further output codecs (hevc, hevc10, av1) the hardware encoders
 /// passed, offered on the fMP4 target only.
 pub fn transcode_entries(extra: &[String]) -> Vec<CapabilityEntry> {
     let mut out = Vec::new();
@@ -333,7 +333,7 @@ fn can_serve_transcode(
     for (i, track) in info.tracks.iter().enumerate() {
         let (served, burn_in, in_scope, reason, mode);
         if i as i64 == video_idx {
-            let (s, r) = transcode_video_verdict(track, tone_map, ff);
+            let (s, r) = transcode_video_verdict(track, &spec.video_codec, tone_map, ff);
             (served, burn_in, in_scope, reason, mode) = (s, false, true, r, MODE_TRANSCODE);
         } else if i as i64 == audio_idx {
             let (s, r, m) = match &target.audio_transcode {
@@ -549,9 +549,11 @@ pub fn check_transcode_target(target: &Target) -> Result<()> {
 }
 
 /// transcodeVideoVerdict decides the selected video of a transcode. HDR is
-/// refused unless a tone-mapping chain for it passed the probe.
+/// refused unless a tone-mapping chain for it passed the probe, or the output
+/// keeps it.
 fn transcode_video_verdict(
     track: &Track,
+    output: &str,
     tone_map: ToneMapping,
     ff: Option<&ffargs::Info>,
 ) -> (bool, &'static str) {
@@ -563,7 +565,8 @@ fn transcode_video_verdict(
     }
     let converts = match track.video.as_ref().map_or("", |v| v.hdr.as_str()) {
         "" => true,
-        "dolby_vision" => tone_map.dolby_vision,
+        "dolby_vision" => tone_map.dolby_vision && !spec::keeps_hdr(output),
+        _ if spec::keeps_hdr(output) => true,
         _ => tone_map.hdr,
     };
     if !converts {

@@ -11971,10 +11971,22 @@ export interface components {
              *     `max_bitrate_bps`. When several apply, the first in that order
              *     wins, and a codec problem on any track reports
              *     `codec_unsupported`. `burn_subtitle` wins over `quality` when both
-             *     are requested.
+             *     are requested. `transcode_reasons` lists all of them.
              * @enum {string}
              */
             transcode_reason?: "codec_unsupported" | "resolution" | "quality" | "burn_subtitle" | "codec_profile" | "codec_level" | "bit_depth" | "hdr" | "bitrate" | "audio_channels";
+            /**
+             * @description Every reason for the transcode, by the track it is about, the
+             *     video's first. Present only when `mode` is `transcode`. A file
+             *     with HDR video and DTS audio, for a client that takes neither, has
+             *     `video: hdr` and `audio: codec_unsupported`.
+             */
+            transcode_reasons?: {
+                /** @enum {string} */
+                type: "video" | "audio";
+                /** @enum {string} */
+                reason: "codec_unsupported" | "resolution" | "quality" | "burn_subtitle" | "codec_profile" | "codec_level" | "bit_depth" | "hdr" | "bitrate" | "audio_channels";
+            }[];
             /**
              * @description The playback session this start opened: the same id the signed
              *     link in `url` carries as its `session` claim. Pass it as `{id}` to
@@ -13580,7 +13592,7 @@ export interface components {
                 tone_mapped: number;
                 /** @description Transcodes by `hardware` or `software` video encoder. */
                 encoder_kinds: components["schemas"]["InsightsCount"][];
-                /** @description Transcodes by video encoder name, such as `h264_videotoolbox` or `libx264`. */
+                /** @description Transcodes by video encoder name, such as `h264_videotoolbox`, `hevc_videotoolbox` (HDR kept) or `libx264`. */
                 encoders: components["schemas"]["InsightsCount"][];
                 /** @description Transcodes by the picture size the player received: `2160p`, `1080p`, `720p`, `SD` or `Unknown`, in that order. */
                 delivered: components["schemas"]["InsightsCount"][];

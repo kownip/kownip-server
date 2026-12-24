@@ -457,9 +457,14 @@ mod video_tests {
     #[test]
     fn backend_golden_matrix() {
         let cases = [
-            (BACKEND_VIDEOTOOLBOX, "h264", false, false, "", "", "format=yuv420p", "-c:v h264_videotoolbox -profile:v high -level:v 4.1 -q:v 65 -allow_sw 0 -bf 0"),
-            (BACKEND_VIDEOTOOLBOX, "hevc", false, false, "", "", "format=yuv420p", "-c:v hevc_videotoolbox -q:v 65 -allow_sw 0 -bf 0 -tag:v hvc1"),
+            (BACKEND_VIDEOTOOLBOX, "h264", false, false, "", "", "format=yuv420p", "-c:v h264_videotoolbox -profile:v high -level:v 4.1 -q:v 65 -maxrate 4000000 -bufsize 8000000 -allow_sw 0 -bf 0"),
+            (BACKEND_VIDEOTOOLBOX, "hevc", false, false, "", "", "format=yuv420p", "-c:v hevc_videotoolbox -q:v 65 -maxrate 4000000 -bufsize 8000000 -allow_sw 0 -bf 0 -tag:v hvc1"),
             (BACKEND_QSV, "h264", false, false, "", "-init_hw_device vaapi=va:/dev/dri/renderD128 -init_hw_device qsv=hw@va -filter_hw_device hw ", "format=nv12,hwupload=extra_hw_frames=64", "-c:v h264_qsv -profile:v high -level:v 4.1 -global_quality 23 -maxrate 4000000 -bufsize 8000000 -forced_idr 1 -bf 0"),
+            (BACKEND_VIDEOTOOLBOX, "hevc10", false, false, "", "", "format=p010le", "-c:v hevc_videotoolbox -profile:v main10 -q:v 65 -maxrate 4000000 -bufsize 8000000 -allow_sw 0 -bf 0 -tag:v hvc1"),
+            (BACKEND_QSV, "hevc10", false, false, "", "-init_hw_device vaapi=va:/dev/dri/renderD128 -init_hw_device qsv=hw@va -filter_hw_device hw ", "format=p010le,hwupload=extra_hw_frames=64", "-c:v hevc_qsv -profile:v main10 -global_quality 23 -maxrate 4000000 -bufsize 8000000 -forced_idr 1 -bf 0 -tag:v hvc1"),
+            (BACKEND_VAAPI, "hevc10", false, false, "", "-init_hw_device vaapi=hw:/dev/dri/renderD128 -filter_hw_device hw ", "format=p010le,hwupload", "-c:v hevc_vaapi -profile:v main10 -rc_mode CQP -global_quality 23 -bf 0 -tag:v hvc1"),
+            (BACKEND_NVENC, "hevc10", false, false, "", "", "format=p010le", "-c:v hevc_nvenc -profile:v main10 -rc vbr -cq 23 -b:v 0 -maxrate 4000000 -bufsize 8000000 -forced-idr 1 -bf 0 -tag:v hvc1"),
+            (BACKEND_AMF, "hevc10", false, false, "", "", "format=p010le", "-c:v hevc_amf -profile:v main10 -rc qvbr -qvbr_quality_level 23 -maxrate 4000000 -bf 0 -tag:v hvc1"),
             (BACKEND_QSV, "hevc", false, false, "", "-init_hw_device vaapi=va:/dev/dri/renderD128 -init_hw_device qsv=hw@va -filter_hw_device hw ", "format=nv12,hwupload=extra_hw_frames=64", "-c:v hevc_qsv -global_quality 23 -maxrate 4000000 -bufsize 8000000 -forced_idr 1 -bf 0 -tag:v hvc1"),
             (BACKEND_QSV, "av1", false, false, "", "-init_hw_device vaapi=va:/dev/dri/renderD128 -init_hw_device qsv=hw@va -filter_hw_device hw ", "format=nv12,hwupload=extra_hw_frames=64", "-c:v av1_qsv -global_quality 23 -maxrate 4000000 -bufsize 8000000 -forced_idr 1 -bf 0"),
             (BACKEND_QSV, "h264", true, false, "", "-init_hw_device d3d11va=d3d -init_hw_device qsv=hw@d3d -filter_hw_device hw ", "format=nv12,hwupload=extra_hw_frames=64", "-c:v h264_qsv -profile:v high -level:v 4.1 -global_quality 23 -maxrate 4000000 -bufsize 8000000 -forced_idr 1 -bf 0"),

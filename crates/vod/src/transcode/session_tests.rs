@@ -1516,6 +1516,38 @@ fn reaping_a_failed_hardware_stream_keeps_the_software_pin() {
     h.finish();
 }
 
+/// A codec with only a hardware encoder is offered while a session is free.
+/// The host then asks for H.264, which software encodes too.
+#[test]
+fn a_hardware_codec_is_offered_while_a_session_is_free() {
+    let h = Harness::with("memory", None, |cfg, _| {
+        cfg.policy = Some(Arc::new(policy::choose));
+        cfg.policy_base = Some(Arc::new(|| policy::Input {
+            goos: "darwin".into(),
+            mode: "smart".into(),
+            max_sessions: 1,
+            report: vec![super::hw::Status {
+                name: "videotoolbox".into(),
+                usable: true,
+                speed: 8.0,
+                profile: vt_profile(),
+                codecs: vec!["h264".into(), "hevc10".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }));
+    });
+    assert!(h.m.encodes("hevc10", 3840, 2160));
+    assert!(!h.m.encodes("av1", 3840, 2160));
+    assert!(!h.m.encodes("hevc10", 7680, 4320), "too large to encode");
+    let first = h.request(0);
+    h.run(0).emit(0);
+    h.body(first);
+    assert!(!h.m.encodes("hevc10", 3840, 2160), "the session is in use");
+    assert!(h.m.encodes("h264", 3840, 2160));
+    h.finish();
+}
+
 /// An idle HDR stream gives its hardware session back (`max_sessions`).
 #[test]
 fn reaping_an_hdr_stream_drops_its_pin() {

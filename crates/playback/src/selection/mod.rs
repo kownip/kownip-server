@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 
 use moss_platform::languagecode;
 use moss_vodengine::{
-    AudioTranscodeSpec, Capabilities, MediaInfo, Mode, Packager, Protocol, Target, Track,
-    TranscodeSpec, Verdict, MODE_REMUX, MODE_TRANSCODE, PACKAGER_FMP4, PACKAGER_MPEGTS,
-    PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS, REASON_CODEC_UNSUPPORTED_FOR_TARGET,
-    REASON_SUBTITLE_IMAGE_BASED, REASON_TRANSCODE_UNAVAILABLE, TRACK_AUDIO, TRACK_SUBTITLE,
-    TRACK_VIDEO,
+    transcode_codecs, transcode_size, AudioTranscodeSpec, Capabilities, MediaInfo, Mode, Packager,
+    Protocol, Target, Track, TranscodeSpec, Verdict, VideoInfo, MODE_REMUX, MODE_TRANSCODE,
+    PACKAGER_FMP4, PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS,
+    REASON_CODEC_UNSUPPORTED_FOR_TARGET, REASON_SUBTITLE_IMAGE_BASED, REASON_TRANSCODE_UNAVAILABLE,
+    TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO, TRANSCODE_HEVC10,
 };
 
 pub use defaults::{Defaults, DefaultsHolder};
@@ -339,6 +339,16 @@ pub struct UnavailableTrack {
     pub reason: String,
 }
 
+/// One reason a stream is converted, and the kind of track it is about.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct TrackReason {
+    /// "video" or "audio".
+    #[serde(rename = "type")]
+    pub track_type: String,
+    /// One of the transcode reasons.
+    pub reason: TranscodeReason,
+}
+
 /// The result of a selection: the target to hand to can-serve/location, the
 /// chosen per-type track numbers, the engine's verdict, how the stream is
 /// produced and tracks that were refused before or during evaluation.
@@ -360,6 +370,9 @@ pub struct Selection {
     /// Empty for a remux, set for a transcode.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub transcode_reason: TranscodeReason,
+    /// Every reason for a transcode, by track: `transcode_reason` names one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transcode_reasons: Vec<TrackReason>,
     /// Refused tracks.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unavailable: Vec<UnavailableTrack>,
@@ -579,6 +592,7 @@ pub fn select_with_defaults(
             },
             mode: MODE_DIRECT.to_string(),
             transcode_reason: String::new(),
+            transcode_reasons: Vec::new(),
             // The client reads every track from the file itself, picture
             // subtitles included, so nothing is unavailable.
             unavailable: Vec::new(),
@@ -708,6 +722,7 @@ pub fn select_with_defaults(
                 verdict,
                 mode,
                 transcode_reason: String::new(),
+                transcode_reasons: Vec::new(),
                 unavailable: unavailable.clone(),
             });
         }
@@ -829,7 +844,20 @@ impl Picker<'_> {
         if self.caps.transcode.is_none() || video == 0 {
             return None;
         }
-        for (protocol, packager) in TRANSCODE_ORDER {
+        let spec = transcode_spec(
+            preset,
+            transcode_profile(self.profile, &self.info.tracks, video),
+            burn,
+        );
+        // HDR that the client shows stays HDR when it can. H.264 follows for a
+        // refusal, which can be just an encoder without a free session.
+        let hdr_order = (PROTOCOL_HLS, PACKAGER_FMP4, TRANSCODE_HEVC10);
+        let order = self
+            .keeps_hdr(&spec, video)
+            .then_some(hdr_order)
+            .into_iter()
+            .chain(TRANSCODE_ORDER.map(|(p, k)| (p, k, TRANSCODE_VIDEO_CODEC)));
+        for (protocol, packager, codec) in order {
             if !profile_allows(self.profile, protocol, packager)
                 || !transcode_supports(self.caps, protocol, packager)
             {
@@ -837,11 +865,10 @@ impl Picker<'_> {
             }
             self.target.protocol = protocol.to_string();
             self.target.packager = packager.to_string();
-            let mut spec = transcode_spec(
-                preset,
-                transcode_profile(self.profile, &self.info.tracks, video),
-                burn,
-            );
+            let mut spec = TranscodeSpec {
+                video_codec: codec.to_string(),
+                ..spec.clone()
+            };
             self.target.audio_transcode = self
                 .copied_audio(audio, &mut spec)
                 .or_else(|| self.surround_rendition(audio, &mut spec));
@@ -873,6 +900,7 @@ impl Picker<'_> {
                     verdict,
                     mode,
                     transcode_reason: reason.to_string(),
+                    transcode_reasons: self.every_reason(reason, video, audio, false),
                     // A transcode serves only the selected video and audio, so the
                     // engine's per-track reasons for the rest are informative.
                     unavailable,
@@ -884,6 +912,66 @@ impl Picker<'_> {
         }
         (self.target.transcode, self.target.audio_transcode) = (None, None);
         None
+    }
+
+    /// Every reason for a conversion, by track. `reason` is the one selection
+    /// acted on. It can be the viewer's choice or the engine's packaging, which
+    /// the profile does not show; it then counts for the track that `audio_only`
+    /// says is converted.
+    fn every_reason(
+        &self,
+        reason: &str,
+        video: i64,
+        audio: i64,
+        audio_only: bool,
+    ) -> Vec<TrackReason> {
+        let mut found = misfits(self.info, video, audio, self.profile);
+        if !found.iter().any(|(_, known)| *known == reason) {
+            let converted = if audio_only { TRACK_AUDIO } else { TRACK_VIDEO };
+            found.insert(0, (converted, reason));
+        }
+        found
+            .into_iter()
+            .map(|(track_type, reason)| TrackReason {
+                track_type: track_type.to_string(),
+                reason: reason.to_string(),
+            })
+            .collect()
+    }
+
+    /// Whether a conversion of the video can keep its HDR format: the engine has
+    /// the encoder, nothing is drawn into the picture, and the client plays the
+    /// result. A Dolby Vision picture without an HDR10 layer has none to keep.
+    fn keeps_hdr(&self, spec: &TranscodeSpec, video: i64) -> bool {
+        let section = self.caps.transcode.as_ref();
+        if spec.burn_subtitle != 0
+            || !section.is_some_and(|t| contains_string(&t.video_codecs, TRANSCODE_HEVC10))
+        {
+            return false;
+        }
+        let source = self
+            .info
+            .tracks
+            .iter()
+            .find(|t| t.track_type == TRACK_VIDEO && t.number == video);
+        let Some((track, picture)) = source.and_then(|t| Some((t, t.video.as_ref()?))) else {
+            return false;
+        };
+        if picture.hdr.is_empty() || picture.height <= 0 || limits::needs_dolby_vision(track) {
+            return false;
+        }
+        let (width, height) = transcode_size(picture.width, picture.height, spec.max_height);
+        let output = Track {
+            codec_name: "hevc".to_string(),
+            codec: transcode_codecs(TRANSCODE_HEVC10, height, false),
+            video: Some(VideoInfo {
+                width,
+                height,
+                ..picture.clone()
+            }),
+            ..track.clone()
+        };
+        video_fits_profile(&[output], video, self.profile)
     }
 
     /// The audio beside a converted video: a copy of the source track when the
@@ -1010,6 +1098,7 @@ impl Picker<'_> {
             verdict,
             mode,
             transcode_reason: reason.to_string(),
+            transcode_reasons: self.every_reason(reason, video, audio, true),
             unavailable,
         })
     }
@@ -1754,35 +1843,51 @@ fn misfit_reason(
     audio: i64,
     profile: &ClientProfile,
 ) -> &'static str {
+    let misfits = misfits(info, video, audio, profile);
+    let codec = |(_, reason): &&(_, &str)| *reason == TRANSCODE_REASON_CODEC_UNSUPPORTED;
+    misfits
+        .iter()
+        .find(codec)
+        .or(misfits.first())
+        .map_or(TRANSCODE_REASON_CODEC_UNSUPPORTED, |(_, reason)| reason)
+}
+
+/// What of the selected tracks is outside the profile, by the kind of track:
+/// the video first, then the audio, then the bitrate of the file, which only a
+/// new video can lower.
+fn misfits(
+    info: &MediaInfo,
+    video: i64,
+    audio: i64,
+    profile: &ClientProfile,
+) -> Vec<(&'static str, &'static str)> {
     let selected = |track_type: &str, number: i64| {
         info.tracks
             .iter()
             .find(|track| track.track_type == track_type && track.number == number)
     };
-    let video_track = selected(TRACK_VIDEO, video);
-    let audio_track = selected(TRACK_AUDIO, audio);
-    if video_track.is_some_and(|track| !codec_allowed(track, &profile.video_codecs))
-        || audio_track.is_some_and(|track| !codec_allowed(track, &profile.audio_codecs))
-    {
-        return TRANSCODE_REASON_CODEC_UNSUPPORTED;
-    }
-    if let Some(track) = video_track {
+    let mut out = Vec::new();
+    if let Some(track) = selected(TRACK_VIDEO, video) {
+        if !codec_allowed(track, &profile.video_codecs) {
+            out.push((TRACK_VIDEO, TRANSCODE_REASON_CODEC_UNSUPPORTED));
+        }
         if !video_within_limits(track, profile) {
-            return TRANSCODE_REASON_RESOLUTION;
+            out.push((TRACK_VIDEO, TRANSCODE_REASON_RESOLUTION));
         }
-        if let Some(reason) = limits::video_misfit(track, &profile.video_limits) {
-            return reason;
-        }
+        let limit = limits::video_misfit(track, &profile.video_limits);
+        out.extend(limit.map(|reason| (TRACK_VIDEO, reason)));
     }
-    if let Some(reason) =
-        audio_track.and_then(|track| limits::audio_misfit(track, &profile.audio_limits))
-    {
-        return reason;
+    if let Some(track) = selected(TRACK_AUDIO, audio) {
+        if !codec_allowed(track, &profile.audio_codecs) {
+            out.push((TRACK_AUDIO, TRANSCODE_REASON_CODEC_UNSUPPORTED));
+        }
+        let limit = limits::audio_misfit(track, &profile.audio_limits);
+        out.extend(limit.map(|reason| (TRACK_AUDIO, reason)));
     }
     if bitrate_over(info, profile) {
-        return TRANSCODE_REASON_BITRATE;
+        out.push((TRACK_VIDEO, TRANSCODE_REASON_BITRATE));
     }
-    TRANSCODE_REASON_CODEC_UNSUPPORTED
+    out
 }
 
 /// Whether the selected video's codec is in the profile, whatever its size.

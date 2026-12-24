@@ -365,6 +365,7 @@ impl Engine {
     /// package-level `can_serve`.
     pub fn can_serve(&self, info: &MediaInfo, target: &Target) -> Result<Verdict> {
         self.check_codec(target)?;
+        self.check_encoder(info, target)?;
         can_serve_with(
             info,
             target,
@@ -432,6 +433,36 @@ impl Engine {
             .transcode
             .as_ref()
             .map_or(0, |t| t.manager.running())
+    }
+
+    /// Refuses a codec without a software encoder for a stream the hardware
+    /// would not take now: its sessions are in use, it failed lately, or the
+    /// picture is too large. The caller then asks for H.264, which has one.
+    fn check_encoder(&self, info: &MediaInfo, target: &Target) -> Result<()> {
+        let (Some(transcode), Some(runtime)) = (&target.transcode, &self.engine.transcode) else {
+            return Ok(());
+        };
+        let picture = info
+            .tracks
+            .iter()
+            .find(|t| t.track_type == TRACK_VIDEO && t.number == target.video)
+            .and_then(|t| t.video.as_ref());
+        let (width, height) = picture.map_or((0, 0), |v| (v.width, v.height));
+        if !spec::fmp4_only(&transcode.video_codec)
+            || runtime
+                .manager
+                .encodes(&transcode.video_codec, width, height)
+        {
+            return Ok(());
+        }
+        Err(Error::wrap(
+            format!(
+                "{}: the hardware encoder for {} is not free",
+                crate::verr::ERR_UNSUPPORTED_FORMAT.message(),
+                transcode.video_codec
+            ),
+            &crate::verr::ERR_UNSUPPORTED_FORMAT,
+        ))
     }
 
     /// checkCodec refuses a HEVC or AV1 transcode the hardware cannot encode:

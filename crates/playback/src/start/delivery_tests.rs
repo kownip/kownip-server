@@ -143,6 +143,28 @@ fn the_play_method_follows_the_session_mode() {
         (hardware.encoder_kind.as_str(), hardware.encoder.as_str()),
         ("hardware", "h264_videotoolbox")
     );
+    // An output that keeps HDR is HEVC to the viewer, and not tone-mapped.
+    let mut hdr = info("mp4");
+    hdr.tracks[0].video = Some(moss_vodengine::VideoInfo {
+        hdr: "hdr10".to_string(),
+        ..moss_vodengine::VideoInfo::default()
+    });
+    for (codec, encoder, shown, tone_mapped) in [
+        ("h264", "h264_videotoolbox", "h264", true),
+        ("hevc10", "hevc_videotoolbox", "hevc", false),
+    ] {
+        let spec = transcoding.target.transcode.as_mut().expect("transcode");
+        spec.video_codec = codec.to_string();
+        let got = delivery::delivery(&hdr, &transcoding, "videotoolbox", false);
+        assert_eq!(
+            (
+                got.encoder.as_str(),
+                got.video_codec.as_str(),
+                got.tone_mapped
+            ),
+            (encoder, shown, tone_mapped)
+        );
+    }
 }
 
 #[tokio::test]
