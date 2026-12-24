@@ -1198,7 +1198,7 @@ fn cases() -> u32 {
         .unwrap_or(if cfg!(debug_assertions) {
             1_000
         } else {
-            300_000
+            3_000_000
         })
 }
 

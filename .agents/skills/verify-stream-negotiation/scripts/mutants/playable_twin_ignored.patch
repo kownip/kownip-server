@@ -1,13 +1,13 @@
 diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
-index 14edaede..c3fbd3c3 100644
+index f7c41480..0665e686 100644
 --- a/crates/playback/src/selection/mod.rs
 +++ b/crates/playback/src/selection/mod.rs
-@@ -517,7 +517,8 @@ pub fn select_with_defaults(
-             &prefs.audio_languages,
+@@ -518,7 +518,8 @@ pub fn select_with_defaults(
              !defaults.audio_no_default_track,
          );
--        playable_twin(info, caps, profile, video, audio)
-+        let _ = playable_twin(info, caps, profile, video, audio);
+         let new_picture = burn > 0 || preset.is_some();
+-        playable_twin(info, caps, profile, (video, new_picture), audio)
++        let _ = playable_twin(info, caps, profile, (video, new_picture), audio);
 +        audio
      };
      let mut subtitle = choose_subtitle(info, audio, &prefs, false);

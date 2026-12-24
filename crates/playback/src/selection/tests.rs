@@ -1210,6 +1210,32 @@ fn language_alone_picks_the_first_track_of_it() {
     assert_eq!((got.audio, got.target.audio), (1, 1));
 }
 
+/// The track that plays as it is must do so beside the video. VP8 goes to this
+/// client in WebM only, which carries Opus and not AAC.
+#[test]
+fn the_audio_goes_where_the_video_goes() {
+    let caps = moss_vodengine::real::capability_matrix();
+    let profile = ClientProfile {
+        protocols: vec![PROTOCOL_HLS.to_string(), PROTOCOL_DASH.to_string()],
+        packagers: vec![PACKAGER_FMP4.to_string(), PACKAGER_WEBM.to_string()],
+        ..ClientProfile::default()
+    };
+    let pick = |video: &str, quality: &str| {
+        let info = test_info(vec![
+            track(0, 1, TRACK_VIDEO, video, "und"),
+            track(1, 1, TRACK_AUDIO, "aac", "eng"),
+            track(2, 2, TRACK_AUDIO, "opus", "eng"),
+        ]);
+        let prefs = Preferences::default();
+        let judge = vod_like(true, true);
+        let got = select(&info, &caps, &profile, prefs, quality, 0, &judge);
+        got.map(|selection| selection.audio)
+    };
+    assert_eq!(pick("vp8", QUALITY_ORIGINAL), Ok(2));
+    // H.264 goes into fMP4, where the first track plays.
+    assert_eq!(pick("h264", QUALITY_ORIGINAL), Ok(1));
+}
+
 /// A film with TrueHD first plays its AC-3 track of the same language as it is,
 /// and never its commentary. The languages and the request come first.
 #[test]

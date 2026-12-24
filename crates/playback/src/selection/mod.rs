@@ -517,7 +517,8 @@ pub fn select_with_defaults(
             &prefs.audio_languages,
             !defaults.audio_no_default_track,
         );
-        playable_twin(info, caps, profile, video, audio)
+        let new_picture = burn > 0 || preset.is_some();
+        playable_twin(info, caps, profile, (video, new_picture), audio)
     };
     let mut subtitle = choose_subtitle(info, audio, &prefs, false);
     if prefs.subtitle_track > 0 {
@@ -1348,17 +1349,39 @@ fn playable_twin(
     info: &MediaInfo,
     caps: &Capabilities,
     profile: &ClientProfile,
-    video: i64,
+    (video, new_picture): (i64, bool),
     audio: i64,
 ) -> i64 {
+    // The remuxes the client opens that carry a codec.
+    let remuxes = |codec: &str| {
+        let codec = codec.to_string();
+        caps.entries.iter().filter(move |entry| {
+            entry.codec == codec
+                && (entry.mode.is_empty() || entry.mode == MODE_REMUX)
+                && profile_allows(profile, &entry.target.protocol, &entry.target.packager)
+        })
+    };
+    let picture = info
+        .tracks
+        .iter()
+        .find(|t| t.track_type == TRACK_VIDEO && t.number == video);
+    let converted = new_picture
+        || bitrate_over(info, profile)
+        || !video_fits_profile(&info.tracks, video, profile)
+        || picture.is_some_and(|t| remuxes(&t.codec_name).next().is_none());
+    // The audio goes where the video goes: a converted video is HLS with fMP4,
+    // and a copied one only into the packagings that carry its codec.
+    let beside_video = |target: &Target| match picture {
+        _ if converted => target.protocol == PROTOCOL_HLS && target.packager == PACKAGER_FMP4,
+        Some(video) => remuxes(&video.codec_name).any(|entry| entry.target == *target),
+        None => true,
+    };
     let plays = |track: &Track| {
-        direct_fits(info, profile, video, track.number)
+        (!new_picture && direct_fits(info, profile, video, track.number))
             || (audio_fits_profile(&info.tracks, track.number, profile)
-                && caps.entries.iter().any(|entry| {
-                    entry.codec == track.codec_name
-                        && (entry.mode.is_empty() || entry.mode == MODE_REMUX)
-                        && profile_allows(profile, &entry.target.protocol, &entry.target.packager)
-                        && takes_packaged(track, &entry.target.packager, profile)
+                && remuxes(&track.codec_name).any(|entry| {
+                    takes_packaged(track, &entry.target.packager, profile)
+                        && beside_video(&entry.target)
                 }))
     };
     let tracks = || info.tracks.iter().filter(|t| t.track_type == TRACK_AUDIO);
