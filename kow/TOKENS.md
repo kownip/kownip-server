@@ -586,6 +586,9 @@ custom property, so the 500px is written where it is used (`HomePage.css`, `Titl
 - `--preview-h` (`188px`) and `--preview-h-tall` (`320px`): the two heights of the picture under a setting (`PreviewStage`,
   `preferences/preview/`). The stage is a `well` with `--radius-tile` corners and `--space-md` inside; `tall` is for a poster in the size it
   has in the app. `DrawnArt` takes its hues from `--accent` and the chart colours, mixed with `--ground` and `--text`.
+- The badges on posters (`badges/badges.css`) have no tokens of their own. Dark is `--ground` at 84% under `--text`, light is `--text` at 92%
+  under `--ground`, accent is `--accent` under `--ground`. The unwatched count has `--accent` in the dark and light looks, and the
+  dark pair in the accent look. The heights are 18, 22 and 26px on a poster under 150px, from 150px and from 260px.
 - `--setting-row-h`: `50px`, a row of the grouped settings list (`SettingList.tsx`: `SettingGroup`, `SettingRow`,
   `SettingValueRow`, `SettingSwitchRow`, `SettingStepperRow`, `Stepper`). Groups are `well` boxes; header and footer
   are `--fs-xs` in `--muted`.

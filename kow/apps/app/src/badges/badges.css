@@ -1,0 +1,33 @@
+/* The badges on posters (PosterBadges.tsx). The layer covers the picture and measures it, so a badge fits its poster at
+   every size. The badges are flat, without a blur or a shadow: a library draws hundreds of them. */
+.pb { position: absolute; inset: 0; container-type: inline-size; pointer-events: none; }
+/* From the corner: a line, then a second one. What does not fit in two lines is not shown, so the order says what matters. */
+.pb-line { --pb-h: 18px; position: absolute; top: 6px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; max-height: calc(2 * var(--pb-h) + 4px); overflow: hidden; }
+.pb[data-corner='top-right'] > .pb-line { justify-content: flex-end; }
+/* On the right of this line is the ⋯ menu of a library's poster. */
+.pb[data-corner='bottom-left'] > .pb-line { top: auto; bottom: 8px; right: 44px; flex-wrap: wrap-reverse; }
+.pb-badge { display: inline-flex; align-items: center; gap: 3px; box-sizing: border-box; height: var(--pb-h); padding: 0 5px; border-radius: var(--radius-key); font-size: var(--fs-2xs); font-weight: 600; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pb-badge svg { width: 0.9em; height: 0.9em; fill: currentColor; }
+@container (min-width: 150px) {
+  .pb-line { --pb-h: 22px; top: 8px; left: 8px; right: 8px; }
+  .pb-badge { padding: 0 7px; font-size: var(--fs-xs); }
+}
+@container (min-width: 260px) {
+  .pb-line { --pb-h: 26px; top: 12px; left: 12px; right: 12px; }
+  .pb-badge { padding: 0 9px; font-size: var(--fs-md); }
+}
+
+/* Each look reads on a white and on a black picture by itself. The unwatched count is the one that asks for something, so
+   it has the accent, and in the accent look the dark. */
+.pb[data-look='dark'] .pb-badge, .pb[data-look='accent'] .pb-badge[data-badge='unwatched'] { background: color-mix(in srgb, var(--ground) 84%, transparent); color: var(--text); }
+.pb[data-look='light'] .pb-badge { background: color-mix(in srgb, var(--text) 92%, transparent); color: var(--ground); }
+.pb[data-look='accent'] .pb-badge, .pb:not([data-look='accent']) .pb-badge[data-badge='unwatched'] { background: var(--accent); color: var(--ground); }
+
+/* Next to what else is on a poster: "Offline" is at the top left, "Requested" and the name of a title without a picture at
+   the bottom. The badges start after them. */
+.hm-badge ~ .pb:not([data-corner='bottom-left']) > .pb-line { top: 40px; }
+:is(.poster-art, .lp-art):has(> .poster-flag) > .pb[data-corner='bottom-left'] > .pb-line { bottom: 40px; }
+:is(.poster-art, .lp-art):has(> .pb[data-corner='bottom-left']) > :is(.hm-ph, .lp-ph) { padding-bottom: 60px; }
+.poster-art:has(> .pb[data-corner='bottom-left']) > b { bottom: 60px; }
+
+.pb-names { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -1,4 +1,5 @@
 import { ApiError, api, type components } from '@kow/shared'
+import type { BadgeFacts } from '../badges/model'
 
 /* The calls behind `titles.ts`: movies, series and episodes. They are a module of their own so that a test can replace
    them. */
@@ -64,11 +65,11 @@ export const loadLibrary = (id: string) => api.get('/api/v1/libraries/{id}', { p
 export const loadContinue = (limit?: number, priority?: RequestPriority) => api.get('/api/v1/continue-watching', { query: { limit }, priority })
 
 /** A title to offer on another title's page: its id, name, year and poster. */
-export interface MoreTitle { id: string; title: string; year?: number; poster?: string; kind: 'movie' | 'series' }
+export interface MoreTitle { id: string; title: string; year?: number; poster?: string; kind: 'movie' | 'series'; badges: BadgeFacts }
 
 export async function loadMore(libraryId: string): Promise<MoreTitle[]> {
   const { items } = await api.get('/api/v1/libraries/{id}/titles', { path: { id: libraryId }, query: { limit: 24 } })
-  return items.map((t) => ({ id: t.id, title: t.title, year: t.year, kind: t.kind, poster: t.poster_url }))
+  return items.map((t) => ({ id: t.id, title: t.title, year: t.year, kind: t.kind, poster: t.poster_url, badges: { ...t.badges, content_rating: t.content_rating } }))
 }
 
 /** The files of a movie or an episode, and which of the two the item is. */

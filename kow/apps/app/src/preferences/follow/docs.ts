@@ -1,4 +1,5 @@
 import { SCHEME, applyScheme, clearStored, normalizeLayers, normalizeOverrides, readStored, writeStored, RECENT_MAX, RECENT_SEARCHES, SUBTITLE_STYLE, type components } from '@kow/shared'
+import { BADGE_SETTINGS, CORNERS, DEFAULT_BADGES, LOOKS, parseShow } from '../../badges/model'
 import { CARD_SIZE } from '../../cardSize'
 import { DASHBOARD, PREFS, SETTINGS_ADVANCED, isRefresh, parseDashboard } from '../../portalPrefs'
 import { CALENDAR_ENABLED, CALENDAR_SPECIALS, CALENDAR_VIEW, CALENDAR_WEEK_START, PINS, SEARCH_VIEW } from '../../storageKeys'
@@ -102,7 +103,29 @@ const calendar = followDoc<Schemas['CalendarPreference']>('calendar', { version:
   scalar('specials', CALENDAR_SPECIALS, (on) => on, onOff),
 ])
 
+/** The badges on posters are one local value; moss has a field for each part. */
+const badgeParts: Part<Schemas['BadgesPreference']> = {
+  locals: [BADGE_SETTINGS],
+  read: () => {
+    if (!isStored(BADGE_SETTINGS)) return {}
+    const { enabled, show, corner, look } = readStored(BADGE_SETTINGS)
+    return { enabled, show: [...show], corner, look }
+  },
+  apply: (doc, skip) => {
+    const saved = readStored(BADGE_SETTINGS)
+    const next = {
+      enabled: skip.has('enabled') || typeof doc.enabled !== 'boolean' ? saved.enabled : doc.enabled,
+      show: (!skip.has('show') && parseShow(doc.show)) || saved.show,
+      corner: (!skip.has('corner') && CORNERS.find((corner) => corner === doc.corner)) || saved.corner,
+      look: (!skip.has('look') && LOOKS.find((look) => look === doc.look)) || saved.look,
+    }
+    if (JSON.stringify(next) !== JSON.stringify({ ...DEFAULT_BADGES, ...saved })) writeStored(BADGE_SETTINGS, next)
+  },
+  forget: () => clearStored(BADGE_SETTINGS),
+}
+const badges = followDoc<Schemas['BadgesPreference']>('badges', { version: 1 }, [badgeParts])
+
 /** Every document whose settings live in localStorage too. The documents that the client reads from moss on demand
     (`playback`, the language keys, the item and series keys) are not here, and the keyboard flags of `appearance` come
     through `help/helpButton.ts`. */
-export const FOLLOWED: readonly FollowedDoc[] = [appearance, browse, swipeActions, recentSearches, subtitleStyle, adminPortal, calendar]
+export const FOLLOWED: readonly FollowedDoc[] = [appearance, browse, swipeActions, recentSearches, subtitleStyle, adminPortal, calendar, badges]

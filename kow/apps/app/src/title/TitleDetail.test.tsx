@@ -786,8 +786,8 @@ test('wide: the collapsed header shows clear art beside the facts and falls back
 
 test("the other titles of a film's library show their posters, in Home's poster frame; one without a poster shows its name", async () => {
   vi.mocked(loadMore).mockResolvedValueOnce([
-    { id: 'm2', title: 'Heat', year: 1995, kind: 'movie', poster: '/api/v1/images/m2.jpg' },
-    { id: 'm3', title: 'Ran', year: 1985, kind: 'movie' },
+    { id: 'm2', title: 'Heat', year: 1995, kind: 'movie', poster: '/api/v1/images/m2.jpg', badges: {} },
+    { id: 'm3', title: 'Ran', year: 1985, kind: 'movie', badges: {} },
   ])
   mount(movie, null)
   const more = await screen.findByRole('region', { name: 'More from the library' })

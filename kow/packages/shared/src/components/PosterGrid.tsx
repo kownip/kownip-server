@@ -13,6 +13,10 @@ export interface PosterItem {
   posterUrl?: string
   /** A short marker on the poster, e.g. when the item cannot play yet. */
   flag?: string
+  /** Drawn on the poster over the picture: badges. Hide them from screen readers, and say them in `badgeNames`. */
+  badges?: ReactNode
+  /** What `badges` say, for a screen reader. It is read after the title and the detail. */
+  badgeNames?: ReactNode
   /** An in-app path the card opens. Without one, the card is not a link. */
   href?: string
   /** Router state handed to the page the card opens. */
@@ -23,7 +27,7 @@ export interface PosterItem {
 
 /** A poster, or the title's first letter when there is none or it fails to load: moss serves art only after a
     metadata fetch, so a library often starts with none. */
-export function Poster({ item }: { item: Pick<PosterItem, 'title' | 'posterUrl' | 'flag'> }) {
+export function Poster({ item }: { item: Pick<PosterItem, 'title' | 'posterUrl' | 'flag' | 'badges'> }) {
   const [failed, setFailed] = useState(false)
   // A provider poster (a discovery title) is a full URL; a moss path gets the API base.
   const src = item.posterUrl && !failed
@@ -37,6 +41,7 @@ export function Poster({ item }: { item: Pick<PosterItem, 'title' | 'posterUrl' 
         <span className="poster-blank" aria-hidden="true">{item.title.trim().charAt(0).toUpperCase()}</span>
       )}
       {item.flag && <span className="poster-flag">{item.flag}</span>}
+      {item.badges}
     </PosterArt>
   )
 }
@@ -52,6 +57,7 @@ export function PosterGrid({ items, label, action }: { items: PosterItem[]; labe
             <Poster item={item} />
             <span className="poster-title" title={item.title}>{item.title}</span>
             {item.detail && <span className="poster-detail" title={item.detail}>{item.detail}</span>}
+            {item.badgeNames}
           </>
         )
         return (
@@ -78,6 +84,7 @@ export function PosterStrip({ items, label, end, focusable = false }: { items: P
             <Poster item={item} />
             <span className="poster-title" title={item.title}>{item.title}</span>
             {item.detail && <span className="poster-detail" title={item.detail}>{item.detail}</span>}
+            {item.badgeNames}
           </>
         )
         if (item.href) return <li key={item.id} className="poster-card"><Link to={item.href} state={item.state} className="poster-link">{body}</Link></li>

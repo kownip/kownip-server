@@ -6,7 +6,7 @@ import { episodeQuery, itemAudioKeys, itemAudioQuery, itemSubtitleKeys, seasonQu
 import { audioPickFor, saveItemAudio, saveSubtitle, setWatched, type Progress, type SavedAudio, type SavedPick, type SubtitlePick } from '../playback'
 import { subtitleChoices, type AudioChoice, type SubtitleChoice } from '../specs'
 import { mainFile } from '../titleMore'
-import { watchChanged } from '../../changed'
+import { markedWatched } from '../../changed'
 import { type Movie, type OwnedEpisode, type Play, type Series, heldOnly, isHeldSeason, isOwned } from './model'
 
 export function useProgress(id: string | undefined) {
@@ -80,7 +80,7 @@ export function useWatchedToggle() {
   return (itemId: string, progress: Progress | null | undefined, durationMs: number, seriesId?: string) => {
     // An episode with no runtime still needs a positive duration: moss refuses a save of 0.
     setWatched(itemId, !progress?.watched, durationMs > 0 ? durationMs : progress?.duration_ms || 1)
-      .then(() => { watchChanged(client) })
+      .then(() => { markedWatched(client) })
       .then(() => Promise.all([client.invalidateQueries({ queryKey: progressKeys.item(itemId) }), ...(seriesId ? [client.invalidateQueries({ queryKey: seriesProgressKeys.series(seriesId) })] : [])]))
       .catch((err: unknown) => showError(err, "Couldn't save the watched state"))
   }
@@ -98,7 +98,7 @@ export function useSeriesWatchedToggle(seriesId: string) {
   const toggle = () => {
     const changes = watched ? episodes : episodes.filter((e) => !byId.get(e.id)?.watched)
     Promise.all(changes.map((e) => setWatched(e.id, !watched, (e.runtime_s ?? 0) * 1000 || byId.get(e.id)?.duration_ms || 1)))
-      .then(() => { watchChanged(client) })
+      .then(() => { markedWatched(client) })
       .catch((err: unknown) => showError(err, "Couldn't save the watched state"))
       .finally(() => Promise.all([client.invalidateQueries({ queryKey: seriesProgressKeys.series(seriesId) }), client.invalidateQueries({ queryKey: progressKeys.all })]))
   }
@@ -112,7 +112,7 @@ export function useEpisodesWatched() {
   return (episodes: readonly OwnedEpisode[], watched: boolean, progress: ReadonlyMap<string, Progress>) => {
     const seriesIds = new Set(episodes.map((e) => e.series_id))
     return Promise.all(episodes.map((e) => setWatched(e.id, watched, (e.runtime_s ?? 0) * 1000 || progress.get(e.id)?.duration_ms || 1)))
-      .then(() => { watchChanged(client) })
+      .then(() => { markedWatched(client) })
       .catch((err: unknown) => showError(err, "Couldn't save the watched state"))
       .finally(() => Promise.all([...[...seriesIds].map((id) => client.invalidateQueries({ queryKey: seriesProgressKeys.series(id) })), client.invalidateQueries({ queryKey: progressKeys.all })]))
   }

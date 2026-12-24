@@ -1,3 +1,5 @@
+import type { BadgeFacts } from '../badges/model'
+
 /** The fields of a movie or series that the Home hero shows. moss's detail and its Continue watching entry both have them. */
 export interface HeroDetail { backdrop_url?: string; logo_url?: string; tagline?: string; overview?: string }
 
@@ -16,6 +18,9 @@ export interface Title {
   poster?: string
   /** A movie with a file. A title that leaves it out is treated as playable. */
   playable?: boolean
+  /** What the badges on the poster can say. A continue-watching card has none: its picture is a scene, and its bar and its
+      line of text say where you are. */
+  badges?: BadgeFacts
   /** For a continue-watching card: the item to play (the movie, or the episode it is on). */
   playId?: string
   /** `pos`: the part that was watched, 0 to 1. `at`: the saved place, in ms. */

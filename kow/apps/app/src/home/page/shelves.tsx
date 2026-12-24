@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSP
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronIcon, HeroActions, Hero, PlayIcon, SkeletonBar, PosterArt, getConfig, isKeyboardInput, imageSrcSet, imageWidthFor, posterSrc, useErrorToast, useToast, scrollBehavior } from '@kow/shared'
+import { BadgeNames, PosterBadges } from '../../badges/PosterBadges'
 import { useHeroIntent } from '../heroIntent'
 import { deferredRowKey, fetchDeferredRow, DEFERRED_ROW_KEY, type DeferredRow } from '../useHomeRows'
 import { readHomeCopy } from '../homeCopy'
@@ -114,12 +115,14 @@ function Card({ t, wide, preview: hoverPreview, reveal, shelf, fade, heroCurrent
               onError={() => setImageState({ url: poster, status: 'error' })} />
           )}
           {t.offline && <span className="hm-badge">Offline</span>}
+          <PosterBadges facts={t.badges} />
           {t.resume && <i className="hm-bar-progress"><i style={{ width: `${t.resume.pos * 100}%` }} /></i>}
         </PosterArt>
         <span className="hm-cap">
           <span className="hm-t">{t.title}</span>
           <span className="hm-d">{t.resume ? `${t.resume.label ? `${t.resume.label} · ` : ''}${t.resume.left}` : sub(t)}</span>
         </span>
+        <BadgeNames facts={t.badges} />
       </button>
       {/* Over the picture, not inside the open button: only the disc plays; the rest of the card opens the title. */}
       {!t.offline && t.playable !== false && <span className="hm-disc-box"><button type="button" className="hm-disc" data-material="control" aria-label={`Play ${t.title}`} aria-busy={loading(t) || undefined} onClick={() => { if (!loading(t)) void playTitle(t) }}>
