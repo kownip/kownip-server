@@ -309,8 +309,8 @@ impl Engine {
         self.engine.handle_request(request)
     }
 
-    /// Probe reads id and returns its track list and, for Matroska and WebM,
-    /// its Extra, without going through the serving cache: it neither
+    /// Probe reads id and returns its track list and its Extra (of Matroska and
+    /// WebM, and the chapters of MP4), without going through the serving cache: it neither
     /// populates nor evicts a cached asset, and it fires no Hooks event.
     pub fn probe(&self, ctx: &crate::context::Context, id: impl AsRef<[u8]>) -> Result<MediaInfo> {
         let (asset, version, extra) = self.engine.probe_asset_extra(ctx, id, true)?;

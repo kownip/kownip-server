@@ -575,7 +575,8 @@ fn probe_meta_matches_ffprobe() {
 }
 
 /// Every other Matroska/WebM fixture probes and agrees with ffprobe on title,
-/// chapter count and attachment count; MP4 and WebVTT fixtures leave Extra None.
+/// chapter count and attachment count. An MP4 fixture has an Extra for its
+/// chapters only, a WebVTT one has none.
 fn check_other_corpus_meta(
     ffprobe: &str,
     engine: &super::engine::Engine,
@@ -603,14 +604,10 @@ fn check_other_corpus_meta(
         let info = engine
             .probe(&ctx, &name)
             .unwrap_or_else(|error| panic!("Probe({name}): {error}"));
-        if ext == "mp4" || ext == "vtt" {
+        if ext == "vtt" {
             assert!(info.extra.is_none(), "{name}: Extra for a {ext} file");
             continue;
         }
-        let extra = info
-            .extra
-            .as_ref()
-            .unwrap_or_else(|| panic!("{name}: Extra is None for Matroska/WebM"));
         let text = ffprobe_json(
             ffprobe,
             &[
@@ -625,6 +622,16 @@ fn check_other_corpus_meta(
             &dir.join(&name),
         );
         let want: FfprobeMeta = serde_json::from_str(&text).unwrap();
+        if ext == "mp4" {
+            let chapters = info.extra.as_ref().map(|extra| extra.chapters.len());
+            let count = want.chapters.len();
+            assert_eq!(chapters, (count > 0).then_some(count), "{name}: chapters");
+            continue;
+        }
+        let extra = info
+            .extra
+            .as_ref()
+            .unwrap_or_else(|| panic!("{name}: Extra is None for Matroska/WebM"));
         assert_eq!(
             extra.title,
             want.format.tags.get("title").cloned().unwrap_or_default(),
@@ -641,6 +648,61 @@ fn check_other_corpus_meta(
             .filter(|s| s.tags.contains_key("filename"))
             .count();
         assert_eq!(extra.attachments.len(), attachments, "{name}: attachments");
+    }
+}
+
+/// ffmpeg writes both forms of chapters into an MP4 file, and with
+/// `disable_chpl` the text track alone.
+#[test]
+fn mp4_chapters_match_ffprobe() {
+    let (Some(ffmpeg), Some(ffprobe)) = (find_bin("ffmpeg"), find_bin("ffprobe")) else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let titles = ["Opening", "Épisode 二", "Credits"];
+    let mut meta = ";FFMETADATA1\n".to_string();
+    for (i, title) in titles.iter().enumerate() {
+        let (start, end) = (i * 1500, (i + 1) * 1500);
+        meta += &format!("[CHAPTER]\nTIMEBASE=1/1000\nSTART={start}\nEND={end}\ntitle={title}\n");
+    }
+    let meta_path = dir.path().join("meta.txt");
+    std::fs::write(&meta_path, meta).unwrap();
+    let engine = super::engine::new(super::engine::Options {
+        root: dir.path().to_string_lossy().into_owned(),
+        ..Default::default()
+    })
+    .unwrap();
+    for (name, flags) in [("both.mp4", "+faststart"), ("track.mp4", "+disable_chpl")] {
+        let path = dir.path().join(name);
+        let done = std::process::Command::new(&ffmpeg)
+            .args(["-v", "error", "-f", "lavfi", "-i", "sine=d=4.5", "-i"])
+            .arg(&meta_path)
+            .args(["-map", "0", "-map_chapters", "1", "-c:a", "aac"])
+            .args(["-movflags", flags])
+            .arg(&path)
+            .status();
+        assert!(done.unwrap().success(), "{name}");
+        let args = ["-v", "error", "-show_chapters", "-of", "json"];
+        let want: serde_json::Value =
+            serde_json::from_str(&ffprobe_json(&ffprobe, &args, &path)).unwrap();
+        let want: Vec<_> = want["chapters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                let start: f64 = c["start_time"].as_str().unwrap().parse().unwrap();
+                let title = c["tags"]["title"].as_str().unwrap().to_string();
+                ((start * 1000.0).round() as u64, title)
+            })
+            .collect();
+        assert_eq!(want.len(), titles.len(), "{name}");
+        let info = engine.probe(&Context::background(), name).unwrap();
+        let chapters = info.extra.expect("chapters").chapters;
+        let got: Vec<_> = chapters
+            .into_iter()
+            .map(|c| (c.start_ms, c.title))
+            .collect();
+        assert_eq!(got, want, "{name}");
     }
 }
 
