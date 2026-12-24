@@ -1,7 +1,6 @@
 // Feature map: features/addresses.md. What an address opens, what Back does after a search result, and what the address of the player says.
 // Run: node <skill>/bin/verify-kownip.mjs drive addresses [--phone]   (after `launch --fresh`)
-const FILM = 'Track Test' // 20 seconds long
-const FOUND = 'Breaking Bad' // search finds only titles that have metadata, and Track Test has none
+const FILM = 'Track Test' // 20 seconds long, and without metadata
 
 export default async function addresses({ page, app, expect, step, evidence, saveJson, api, phone }) {
   const viewer = await api('viewer')
@@ -29,10 +28,10 @@ export default async function addresses({ page, app, expect, step, evidence, sav
     await expect(page.getByText('There is no such page.')).toHaveCount(0)
   }
 
-  step('adr-back: search, a card, Open; then Back goes to the results and to Home, each once')
+  step('adr-back: search finds a film without metadata; its card, Open; then Back goes to the results and to Home, each once')
   await page.goto(app('/'))
-  await page.evaluate((q) => { location.hash = `/search?q=${q}` }, encodeURIComponent(FOUND))
-  await press(page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button', { name: new RegExp(`^${FOUND}`) }).first())
+  await page.evaluate((q) => { location.hash = `/search?q=${q}` }, encodeURIComponent(FILM))
+  await press(page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button', { name: new RegExp(`^${FILM}`) }).first())
   await evidence(page, 'adr-back-card')
   await press(page.getByRole('dialog').getByRole('link', { name: 'Open', exact: true }))
   await expect(page).toHaveURL(/#\/title\//)
@@ -45,6 +44,18 @@ export default async function addresses({ page, app, expect, step, evidence, sav
   await evidence(page, 'adr-back-results')
   await page.goBack()
   await expect(page).toHaveURL(/#\/$/)
+
+  step('adr-found-plays: the page that the result opens plays the film')
+  await page.goForward()
+  await page.goForward()
+  await expect(page).toHaveURL(new RegExp(`#/title/${film.id}`))
+  await press((phone ? page.getByRole('dialog', { name: FILM }) : page.getByRole('main')).getByRole('button', { name: 'Play', exact: true }))
+  await plays()
+  await expect.poll(() => video.evaluate((v) => v.currentTime), { timeout: 30_000 }).toBeGreaterThan(1)
+  await evidence(page, 'adr-found-plays')
+  await page.goto('about:blank') // ends the player
+  await page.waitForTimeout(500)
+  await viewer.del(`/api/v1/items/${film.id}/progress`).catch(() => {})
 
   step('adr-name: a player opened by its address has the title while the stream still loads')
   const start = `**/api/v1/items/${film.id}/playback`

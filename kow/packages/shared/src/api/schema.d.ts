@@ -4969,8 +4969,9 @@ export interface paths {
         /**
          * Search titles, episodes and libraries
          * @description Type-ahead and results-page search over what the caller may see:
-         *     movies, series and episodes that have been scanned and matched to
-         *     metadata and still have a file, plus libraries. Hits from libraries
+         *     movies, series and episodes that have a file, plus libraries. A title
+         *     is found by the name its library shows as soon as it is scanned, also
+         *     without metadata. Hits from libraries
          *     the caller cannot see never appear, and neither cursors nor anything
          *     else counts them. There are no totals; page with `next_cursor`.
          *
