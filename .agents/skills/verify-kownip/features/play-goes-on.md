@@ -6,6 +6,8 @@ a series starts with the subtitles and the speed that the person chose in the ep
 ## Sub-features
 
 - `gk-pick`, `gk-next` a pick of German subtitles and 1.25x goes along to an episode where German has another track number.
+- `gk-pick`, `gk-next` and `gk-again` also check the liquid glass of the buttons: one canvas, which reads each new film frame one time, at
+  1.25x and after each step to another episode (`*.glass.json`).
 - `gk-none`, `gk-again` an episode without German uses the usual choice with no message, and the one after it (by Up Next) has German again.
 - `gk-reload` a reload of the player page keeps both.
 - `gk-off` subtitles off stay off.

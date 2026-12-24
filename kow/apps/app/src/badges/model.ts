@@ -9,7 +9,7 @@ export type BadgeCorner = NonNullable<Schemas['BadgesPreference']['corner']>
 export type BadgeLook = NonNullable<Schemas['BadgesPreference']['look']>
 
 /** The badges on posters, as the person set them. `show` holds the badges that are on, in their order. */
-export interface BadgeSettings { enabled: boolean; show: readonly BadgeId[]; corner: BadgeCorner; look: BadgeLook }
+export interface BadgeSettings { enabled: boolean; show: BadgeId[]; corner: BadgeCorner; look: BadgeLook }
 
 /** Every badge, in the order the settings list those that are off. */
 export const BADGES: readonly { id: BadgeId; name: string; about: string }[] = [
@@ -34,20 +34,19 @@ export const parseShow = (raw: unknown): BadgeId[] | undefined => (Array.isArray
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
-/** Whole settings from what is saved: a part that is missing or not valid has its default. */
-export function parseBadges(raw: unknown): BadgeSettings | undefined {
+/** The parts of stored badge choices that fit; one that does not fit is left out, and so has its default. */
+export function parseBadges(raw: unknown): Partial<BadgeSettings> | undefined {
   if (!isRecord(raw)) return undefined
-  return {
-    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_BADGES.enabled,
-    show: parseShow(raw.show) ?? DEFAULT_BADGES.show,
-    corner: CORNERS.find((corner) => corner === raw.corner) ?? DEFAULT_BADGES.corner,
-    look: LOOKS.find((look) => look === raw.look) ?? DEFAULT_BADGES.look,
-  }
+  const show = parseShow(raw.show)
+  const corner = CORNERS.find((one) => one === raw.corner)
+  const look = LOOKS.find((one) => one === raw.look)
+  return { ...(typeof raw.enabled === 'boolean' && { enabled: raw.enabled }), ...(show && { show }), ...(corner && { corner }), ...(look && { look }) }
 }
 
-/** The settings as this browser last knew them. moss holds them for the user (`preferences/follow/docs.ts`); the first
-    frame draws from this copy, so the badges never change after it. */
-export const BADGE_SETTINGS = defineKey<BadgeSettings>('kow.badges', DEFAULT_BADGES, parseBadges)
+/** What the person chose about the badges, as this browser last knew it. moss holds it for the user (`preferences/follow/docs.ts`).
+    `null` until moss has answered once: a poster then has no badge, so that it never shows one that the person turned off. Read it
+    with `useBadgeSettings`. */
+export const BADGE_CHOICES = defineKey<Partial<BadgeSettings> | null>('kow.badges', null, parseBadges)
 
 /** One badge on a poster: what it shows, and what it says to a screen reader. */
 export interface Badge { id: BadgeId; text: string; label: string }

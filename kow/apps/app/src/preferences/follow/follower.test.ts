@@ -4,7 +4,7 @@ import { RECENT_SEARCHES, SCHEME, SUBTITLE_STYLE, clearRecentSearches, installSc
 import { CARD_SIZE } from '../../cardSize'
 import { DASHBOARD, PREFS, SETTINGS_ADVANCED, type Prefs } from '../../portalPrefs'
 import { CALENDAR_ENABLED, CALENDAR_VIEW, CALENDAR_WEEK_START, HOME_LAYOUT, PINS, SEARCH_VIEW } from '../../storageKeys'
-import { BADGE_SETTINGS, DEFAULT_BADGES } from '../../badges/model'
+import { BADGE_CHOICES } from '../../badges/model'
 import { SWIPES, type SwipeSettings } from '../../title/swipeActions'
 import { FOLLOWED } from './docs'
 import { useSaveFailed } from './failedSaves'
@@ -138,8 +138,8 @@ test('each setting is sent as the field that moss names', async () => {
   moss.docs.set('calendar', { version: 1, specials: true })
   moss.docs.set('badges', { version: 1, look: 'light' })
   await signIn()
-  expect(readStored(BADGE_SETTINGS)).toEqual({ ...DEFAULT_BADGES, look: 'light' })
-  writeStored(BADGE_SETTINGS, { ...DEFAULT_BADGES, show: ['rating', 'resolution'], look: 'light' })
+  expect(readStored(BADGE_CHOICES)).toEqual({ look: 'light' })
+  writeStored(BADGE_CHOICES, { show: ['rating', 'resolution'], look: 'light' })
   writeStored(CALENDAR_ENABLED, false)
   writeStored(CALENDAR_VIEW, 'week')
   writeStored(CALENDAR_WEEK_START, 'monday')
@@ -314,7 +314,7 @@ test('a browser with no recorded owner (settings from before the record) goes to
 /* `home` is an exact document: the local key says what moss has, and nothing else. */
 const HOME = 'home'
 const failures = () => {
-  const { result } = renderHook(() => ({ order: useSaveFailed(HOME, 'rowOrder', 'customOrder'), banner: useSaveFailed(HOME, 'heroBanner') }))
+  const { result } = renderHook(() => ({ order: useSaveFailed(HOME, ['rowOrder', 'customOrder']), banner: useSaveFailed(HOME, ['heroBanner']) }))
   return result
 }
 
@@ -427,4 +427,28 @@ test('another account on this browser does not get the first account\'s Home', a
   expect(mossB.puts()).toEqual([])
   await signInAs('a', mossA)
   expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, customOrder: ['library:secret'] })
+})
+
+test('the badges are unknown until moss answers, and a person who chose nothing gets no document', async () => {
+  moss.holdReads()
+  const follower = new PreferenceFollower(FOLLOWED, 'u1', log)
+  followers.push(follower)
+  follower.start()
+  follower.pullAll()
+  expect(readStored(BADGE_CHOICES)).toBeNull()
+  moss.release()
+  await follower.idle()
+  expect(readStored(BADGE_CHOICES)).toEqual({})
+  expect(moss.puts('badges')).toEqual([])
+})
+
+test('a save of the badges that fails is taken back and reported', async () => {
+  moss.docs.set('badges', { version: 1, look: 'light' })
+  const follower = await signIn()
+  const { result } = renderHook(() => ({ badges: useSaveFailed('badges'), home: useSaveFailed(HOME) }))
+  moss.refuse.set('badges', 500)
+  writeStored(BADGE_CHOICES, { look: 'accent' })
+  await act(() => follower.idle())
+  expect(readStored(BADGE_CHOICES)).toEqual({ look: 'light' })
+  expect(result.current).toEqual({ badges: true, home: false })
 })

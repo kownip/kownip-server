@@ -5,6 +5,7 @@
 /* Solid, because the choices scroll under it on a narrow page. The page's own padding already clears the header there. */
 .bdg-stage { position: sticky; top: 0; z-index: 1; border-radius: var(--radius-tile); background: var(--ground); }
 .bdg-stage .pf-stage[data-size] > .pf-stage-art { height: 224px; }
+.bdg-stage > .pf-problem { padding: var(--space-sm) var(--space-md) var(--space-md); }
 .bdg-controls { display: grid; gap: var(--space-md); min-width: 0; }
 .bdg-controls > .pf-help { padding-inline: 0; }
 .bdg-controls > .btn, .bdg-controls .kow-segmented { justify-self: start; }

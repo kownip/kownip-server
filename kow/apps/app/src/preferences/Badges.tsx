@@ -1,9 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { ChevronIcon, PosterArt, Segmented, Switch, useStored } from '@kow/shared'
-import { BADGES, BADGE_SETTINGS, DEFAULT_BADGES, badgesOf, type BadgeCorner, type BadgeFacts, type BadgeId, type BadgeLook } from '../badges/model'
+import { ChevronIcon, PosterArt, Segmented, Switch } from '@kow/shared'
+import { BADGES, DEFAULT_BADGES, badgesOf, type BadgeCorner, type BadgeFacts, type BadgeId, type BadgeLook } from '../badges/model'
 import { PosterBadges } from '../badges/PosterBadges'
+import { useBadgeSettings } from '../badges/settings'
 import { DrawnArt } from './preview/DrawnArt'
 import { PreviewStage } from './preview/PreviewStage'
+import { SaveProblem } from './follow/SaveProblem'
 import './Badges.css'
 
 /** Two made-up titles that have a value for every badge that fits their kind. */
@@ -17,13 +19,13 @@ const SERIES: BadgeFacts = {
 const says = (facts: BadgeFacts, settings: Parameters<typeof badgesOf>[1]) => badgesOf(facts, settings).map((badge) => badge.label).join(', ') || 'no badges'
 
 export function BadgesSwitch() {
-  const [settings, set] = useStored(BADGE_SETTINGS)
-  return <Switch label="Badges" checked={settings.enabled} onChange={(enabled) => set({ ...settings, enabled })} />
+  const { settings, known, change } = useBadgeSettings()
+  return <Switch label="Badges" checked={settings.enabled} disabled={!known} onChange={(enabled) => change({ enabled })} />
 }
 
 /** A film and a series with the badges of the real cards, on a dark and on a bright picture. */
 function BadgesPreview() {
-  const [settings] = useStored(BADGE_SETTINGS)
+  const { settings } = useBadgeSettings()
   return (
     <PreviewStage size="tall" play={JSON.stringify(settings)} caption={`The poster of a film: ${says(FILM, settings)}. The poster of a series: ${says(SERIES, settings)}.`}>
       {([['Film', FILM, 0], ['Series', SERIES, 1]] as const).map(([name, facts, scene]) => (
@@ -38,15 +40,16 @@ function BadgesPreview() {
 
 /** Puts everything about the badges back as it was at first; the main switch too. */
 function BadgesReset() {
-  const [settings, set] = useStored(BADGE_SETTINGS)
+  const { settings, known, change } = useBadgeSettings()
   const same = JSON.stringify(settings) === JSON.stringify(DEFAULT_BADGES)
-  return <button type="button" className="btn" disabled={same} onClick={() => set(DEFAULT_BADGES)}>Reset badges</button>
+  return <button type="button" className="btn" disabled={!known || same} onClick={() => change(DEFAULT_BADGES)}>Reset badges</button>
 }
 
 /** Every badge with its switch: the ones that are on first, in their order, then the others. */
 function BadgeList() {
-  const [settings, set] = useStored(BADGE_SETTINGS)
+  const { settings, known, change } = useBadgeSettings()
   const { show } = settings
+  const off = !known || !settings.enabled
   const list = useRef<HTMLUListElement>(null)
   const [news, setNews] = useState('')
   // A row that moves in the page can lose the focus: it goes back to the control that moved it.
@@ -62,7 +65,7 @@ function BadgeList() {
 
   const toggle = (id: BadgeId, on: boolean) => {
     pressed.current = { id, control: '[role="switch"]' }
-    set({ ...settings, show: on ? [...show, id] : show.filter((other) => other !== id) })
+    change({ show: on ? [...show, id] : show.filter((other) => other !== id) })
     setNews('')
   }
   const move = (id: BadgeId, step: 1 | -1) => {
@@ -72,7 +75,7 @@ function BadgeList() {
     const next = show.filter((other) => other !== id)
     next.splice(to, 0, id)
     pressed.current = { id, control: `[data-step="${step}"]` }
-    set({ ...settings, show: next })
+    change({ show: next })
     setNews(`${nameOf(id)} is now ${to + 1} of ${show.length}.`)
   }
 
@@ -83,11 +86,11 @@ function BadgeList() {
           const at = show.indexOf(id)
           return (
             <li key={id} data-badge-row={id} data-on={at >= 0 || undefined}>
-              <Switch label={name} hint={about} checked={at >= 0} disabled={!settings.enabled} onChange={(on) => toggle(id, on)} />
+              <Switch label={name} hint={about} checked={at >= 0} disabled={off} onChange={(on) => toggle(id, on)} />
               {at >= 0 && (
                 <span className="bdg-move">
-                  <button type="button" className="icon-btn" data-step="-1" aria-label={`Move ${name} up`} aria-disabled={!settings.enabled || at === 0 || undefined} onClick={() => { if (settings.enabled) move(id, -1) }}><ChevronIcon /></button>
-                  <button type="button" className="icon-btn" data-step="1" aria-label={`Move ${name} down`} aria-disabled={!settings.enabled || at === show.length - 1 || undefined} onClick={() => { if (settings.enabled) move(id, 1) }}><ChevronIcon /></button>
+                  <button type="button" className="icon-btn" data-step="-1" aria-label={`Move ${name} up`} aria-disabled={off || at === 0 || undefined} onClick={() => { if (!off) move(id, -1) }}><ChevronIcon /></button>
+                  <button type="button" className="icon-btn" data-step="1" aria-label={`Move ${name} down`} aria-disabled={off || at === show.length - 1 || undefined} onClick={() => { if (!off) move(id, 1) }}><ChevronIcon /></button>
                 </span>
               )}
             </li>
@@ -101,14 +104,14 @@ function BadgeList() {
 
 const CORNER_NAMES: Record<BadgeCorner, string> = { 'top-left': 'Top left', 'top-right': 'Top right', 'bottom-left': 'Bottom left' }
 function BadgePlace() {
-  const [settings, set] = useStored(BADGE_SETTINGS)
-  return <Segmented label="Badge position" options={Object.keys(CORNER_NAMES)} labels={CORNER_NAMES} value={settings.corner} disabled={!settings.enabled} onChange={(corner) => set({ ...settings, corner: corner as BadgeCorner })} />
+  const { settings, known, change } = useBadgeSettings()
+  return <Segmented label="Badge position" options={Object.keys(CORNER_NAMES)} labels={CORNER_NAMES} value={settings.corner} disabled={!known || !settings.enabled} onChange={(corner) => change({ corner: corner as BadgeCorner })} />
 }
 
 const LOOK_NAMES: Record<BadgeLook, string> = { dark: 'Dark', light: 'Light', accent: 'Accent' }
 function BadgeStyle() {
-  const [settings, set] = useStored(BADGE_SETTINGS)
-  return <Segmented label="Badge style" options={Object.keys(LOOK_NAMES)} labels={LOOK_NAMES} value={settings.look} disabled={!settings.enabled} onChange={(look) => set({ ...settings, look: look as BadgeLook })} />
+  const { settings, known, change } = useBadgeSettings()
+  return <Segmented label="Badge style" options={Object.keys(LOOK_NAMES)} labels={LOOK_NAMES} value={settings.look} disabled={!known || !settings.enabled} onChange={(look) => change({ look: look as BadgeLook })} />
 }
 
 /** All about the badges in one place: the two posters stay in view beside the choices, or above them on a narrow page, so a
@@ -117,7 +120,7 @@ export function BadgesDesign() {
   return (
     <div className="bdg">
       <div className="bdg-body">
-        <div className="bdg-stage"><BadgesPreview /></div>
+        <div className="bdg-stage"><BadgesPreview /><SaveProblem doc="badges" /></div>
         <div className="bdg-controls">
           <p className="pf-help">Move the most important badge to the top. A small poster shows only the first badges that fit.</p>
           <div className="bdg-choices"><BadgeList /></div>

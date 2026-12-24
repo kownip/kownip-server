@@ -2,8 +2,9 @@ import type { ComponentType, ReactNode } from 'react'
 import { BadgesDesign, BadgesSwitch } from './Badges'
 import { ColorPalette } from './ColorPalette'
 import { EmbeddedStyle } from './EmbeddedStyle'
+import { SaveProblem } from './follow/SaveProblem'
 import { HomePicture } from './home/HomePicture'
-import { ContinueWatchingSwitch, HeroBannerSwitch, HomeSaveProblem, RowOrderChoice } from './home/HomeSettings'
+import { ContinueWatchingSwitch, HeroBannerSwitch, RowOrderChoice } from './home/HomeSettings'
 import { RowOrderList } from './home/RowOrderList'
 import { BlurStrengthControl, BlurStrengthNote, BlurStrengthPreview, ReduceMotionControl, ReduceTransparencyControl, SurfaceStyle } from './Effects'
 import { GlassPresetControl, GlassSlider, LiquidGlassControl, LiquidGlassNote, PlayerGlassPreview } from './PlayerGlassSettings'
@@ -51,11 +52,11 @@ export const LAYOUT: Tab[] = [
         rows: [
           {
             id: 'row-continue', name: 'Continue watching', desc: 'Titles you started and did not finish. If you hide the row, kownip keeps your place in each title.',
-            control: <ContinueWatchingSwitch />, preview: <HomePicture of="continue" />, below: <HomeSaveProblem fields={['continueWatching']} />,
+            control: <ContinueWatchingSwitch />, preview: <HomePicture of="continue" />, below: <SaveProblem doc="home" fields={['continueWatching']} />,
           },
           {
             id: 'row-order', name: 'Row order', desc: 'Choose Custom to put the rows of Home in the order you like.',
-            control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><HomeSaveProblem fields={['rowOrder', 'customOrder']} /><RowOrderList /></>,
+            control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><SaveProblem doc="home" fields={['rowOrder', 'customOrder']} /><RowOrderList /></>,
           },
         ],
       },
@@ -74,7 +75,7 @@ export const LAYOUT: Tab[] = [
           { id: 'poster-size', name: 'Poster size', desc: 'How large the posters on Home and in a library are.', control: <PosterSize /> },
           {
             id: 'hero', name: 'Hero banner', desc: 'A large featured title at the top of Home.',
-            control: <HeroBannerSwitch />, preview: <HomePicture of="banner" />, below: <HomeSaveProblem fields={['heroBanner']} />,
+            control: <HeroBannerSwitch />, preview: <HomePicture of="banner" />, below: <SaveProblem doc="home" fields={['heroBanner']} />,
           },
         ],
       },

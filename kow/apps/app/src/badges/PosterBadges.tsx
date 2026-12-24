@@ -1,12 +1,12 @@
-import { useStored } from '@kow/shared'
-import { BADGE_SETTINGS, badgesOf, type BadgeFacts } from './model'
+import { badgesOf, type BadgeFacts } from './model'
+import { useBadgeSettings } from './settings'
 import './badges.css'
 
 /** The badges on a poster: put it in the poster's frame (`.poster-art`, `.lp-art`), after the picture. A title without one
     draws nothing. They are a picture only: `BadgeNames` says them. The settings page draws the same component. */
 export function PosterBadges({ facts }: { facts: BadgeFacts | undefined }) {
-  const [settings] = useStored(BADGE_SETTINGS)
-  const badges = badgesOf(facts, settings)
+  const { settings, known } = useBadgeSettings()
+  const badges = known ? badgesOf(facts, settings) : []
   if (!badges.length) return null
   return (
     <span className="pb" data-corner={settings.corner} data-look={settings.look} aria-hidden="true">
@@ -24,7 +24,7 @@ export function PosterBadges({ facts }: { facts: BadgeFacts | undefined }) {
 
 /** What the badges of a title say, for a screen reader: put it in the card's link or button, after the title. */
 export function BadgeNames({ facts }: { facts: BadgeFacts | undefined }) {
-  const [settings] = useStored(BADGE_SETTINGS)
-  const badges = badgesOf(facts, settings)
+  const { settings, known } = useBadgeSettings()
+  const badges = known ? badgesOf(facts, settings) : []
   return badges.length ? <span className="pb-names">{badges.map((badge) => badge.label).join(', ')}</span> : null
 }

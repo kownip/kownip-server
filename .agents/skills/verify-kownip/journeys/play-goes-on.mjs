@@ -83,8 +83,28 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
     await expect(player.getByRole('button', { name: 'Playback speed' })).toHaveText(`${rate}×`)
     await expect.poll(() => v((x) => [x.playbackRate, x.defaultPlaybackRate])).toEqual([rate, rate])
   }
+  /** The liquid glass of the buttons goes on with the picture: one canvas, one read for each new film frame, whatever the speed. */
+  const glassGoesOn = async (name) => {
+    await wake()
+    await expect(player, 'the glass is drawn').toHaveAttribute('data-glass', '', { timeout: 15_000 })
+    await expect(player.locator('.pl-glass > canvas')).toHaveCount(1)
+    const count = () => v((x) => ({ read: window.__filmReads, film: x.getVideoPlaybackQuality().totalVideoFrames }))
+    const a = await count()
+    await page.waitForTimeout(1000)
+    const b = await count()
+    const second = { read: b.read - a.read, film: b.film - a.film }
+    saveJson(`${name}.glass`, second)
+    expect(second.read, 'the glass follows the film').toBeGreaterThan(10)
+    expect(second.read, 'one read for each film frame').toBeLessThanOrEqual(second.film + 2)
+  }
   const line = (n) => expect.poll(() => last(eps[n].id)?.tracks.subtitle ?? 0, { message: `the subtitle track of episode ${n + 1}` })
   const next = async (n) => { await press(/^Next episode/); await started(eps[n].id) }
+
+  await page.addInitScript(() => { // counts only: how often a canvas reads the film
+    window.__filmReads = 0
+    const { drawImage } = CanvasRenderingContext2D.prototype
+    CanvasRenderingContext2D.prototype.drawImage = function (...a) { if (a[0] instanceof HTMLVideoElement) window.__filmReads++; return drawImage.apply(this, a) }
+  })
 
   step('gk-pick: in episode 1 the viewer picks German and 1.25x')
   await page.goto(app(`/watch/${eps[0].id}?title=One&t=0`))
@@ -93,6 +113,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await press('Playback speed')
   await speedIs(1.25)
   await line(0).toBe(2)
+  await glassGoesOn('gk-pick')
   await wake()
   await evidence(page, 'gk-pick')
 
@@ -100,6 +121,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await next(1)
   await line(1).toBe(1)
   await speedIs(1.25)
+  await glassGoesOn('gk-next')
   await wake()
   await evidence(page, 'gk-next')
 
@@ -117,6 +139,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await started(eps[3].id)
   await line(3).toBe(3)
   await speedIs(1.25)
+  await glassGoesOn('gk-again')
   await evidence(page, 'gk-again')
 
   step('gk-reload: a reload of the player page keeps both')

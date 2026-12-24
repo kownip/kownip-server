@@ -116,8 +116,11 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
     browser. When the answer takes more than 300 ms, `LayoutWaits` shows rows of blocks with no names.
   - `RowOrderList` shows below the setting (`below` in `plan.tsx`). Drag a row by its handle, press the up and down buttons, or use the Up and
     Down arrow keys on the handle. A status line says the new place. A button at an end is `aria-disabled`, so it keeps the focus.
-  - A save that moss refuses is taken back, and the message shows at its own setting (`useSaveFailed`).
+  - A save that moss refuses is taken back, and the message shows at its own setting (`SaveProblem`).
   - `HomePicture` is the one drawing in the previews of all three settings.
+- **Choices that change the first frame** (the Home layout, the badges): keep them in one local key as `oneKey` in `follow/docs.ts`, an exact
+  document, and read them with `useFollowed`. Draw nothing that depends on them until `known` is true. The key holds only what the person
+  chose, so a default can change later. Put a `SaveProblem` in the setting.
 - **Drag by a handle**: use the shared `useHandleDrag` (`packages/shared/src/gesture/handleDrag.ts`). It works for mouse, pen and finger, scrolls
   the page near an edge, and gives up on Escape. The handle has `touch-action: none`, so a finger beside it scrolls the page. Always
   give a way without a drag too. The Row order list and the quality profile use it, and the admin Dashboard uses its scroll at the edge.

@@ -24,6 +24,6 @@ const subscribe = (fn: () => void) => {
   return () => { listeners.delete(fn) }
 }
 
-/** Whether the last save of one of these fields failed. */
-export const useSaveFailed = (doc: string, ...fields: string[]) =>
-  useSyncExternalStore(subscribe, () => fields.some((field) => failed.has(name(doc, field))))
+/** Whether the last save of one of these fields failed; without `fields`, of any field of the document. */
+export const useSaveFailed = (doc: string, fields?: readonly string[]) =>
+  useSyncExternalStore(subscribe, () => [...failed].some((one) => (fields ? fields.some((field) => one === name(doc, field)) : one.startsWith(name(doc, '')))))

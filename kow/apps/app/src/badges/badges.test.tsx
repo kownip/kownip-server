@@ -6,7 +6,7 @@ import { PosterGrid, writeStored } from '@kow/shared'
 import { markedWatched, watchChanged } from '../changed'
 import { LAYOUT } from '../preferences/plan'
 import { TabSection } from '../preferences/PreferenceTabs'
-import { BADGE_SETTINGS, DEFAULT_BADGES, badgesOf, parseBadges, parseFacts, type BadgeFacts, type BadgeSettings } from './model'
+import { BADGE_CHOICES, DEFAULT_BADGES, badgesOf, parseBadges, parseFacts, type BadgeFacts, type BadgeSettings } from './model'
 import { BadgeNames, PosterBadges } from './PosterBadges'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
@@ -40,16 +40,16 @@ test('what the server does not know, and what is over, has no badge', () => {
   expect(badgesOf({ rating: { source: 'letterboxd', value: 4 } }, all, NOW)[0]!.label).toBe('4.0 on letterboxd')
 })
 
-test('saved settings that are damaged fall back part by part', () => {
-  expect(parseBadges({ show: ['new', 'year', 'new'], corner: 'middle', look: 'light' })).toEqual({ enabled: true, show: ['new'], corner: 'top-right', look: 'light' })
-  expect(parseBadges({ enabled: false, show: 'all' })).toEqual({ ...DEFAULT_BADGES, enabled: false })
+test('the parts of saved choices that do not fit are left out', () => {
+  expect(parseBadges({ show: ['new', 'year', 'new'], corner: 'middle', look: 'light' })).toEqual({ show: ['new'], look: 'light' })
+  expect(parseBadges({ enabled: false, show: 'all' })).toEqual({ enabled: false })
   expect(parseBadges([])).toBeUndefined()
   expect(parseFacts({ ...FACTS })).toEqual(FACTS)
   for (const bad of [{ resolution: '8k' }, { rating: { value: 3 } }, { unwatched: '3' }, { hdr: 'toString' }, null]) expect(parseFacts(bad)).toBeUndefined()
 })
 
 test('a card is named by its title first, then by its badges, and the picture of them is not read', () => {
-  writeStored(BADGE_SETTINGS, { ...DEFAULT_BADGES, show: ['resolution', 'unwatched'], corner: 'bottom-left', look: 'light' })
+  writeStored(BADGE_CHOICES, { ...DEFAULT_BADGES, show: ['resolution', 'unwatched'], corner: 'bottom-left', look: 'light' })
   render(<MemoryRouter><PosterGrid label="Films" items={[
     { id: 'a', title: 'Dark', detail: '2017', href: '/title/a', badges: <PosterBadges facts={FACTS} />, badgeNames: <BadgeNames facts={FACTS} /> },
     { id: 'b', title: 'Plain', href: '/title/b', badges: <PosterBadges facts={{}} />, badgeNames: <BadgeNames facts={{}} /> },
@@ -81,7 +81,8 @@ test('the preview draws a film and a series with the badges of the real cards, a
     expect(layer).toHaveAttribute('data-corner', 'bottom-left')
   }
   expect(screen.getByText('The poster of a film: 4K, new, 8.4 on TMDB. The poster of a series: 1080p, 12 unwatched episodes, new, 7.9 on TMDB.')).toBeInTheDocument()
-  expect(saved()).toEqual({ enabled: true, show: ['resolution', 'unwatched', 'new', 'rating'], corner: 'bottom-left', look: 'light' })
+  // Only what the person chose is kept: the switch above the badges has its default.
+  expect(saved()).toEqual({ show: ['resolution', 'unwatched', 'new', 'rating'], corner: 'bottom-left', look: 'light' })
   // The two other settings of the group are not built.
   expect(screen.getByRole('switch', { name: 'Watched and progress overlay' })).toBeDisabled()
 })
@@ -118,7 +119,7 @@ test('off hides every badge and keeps the choice; reset puts all of it back', ()
 
 test('a change on another device shows at once', () => {
   render(<PosterBadges facts={FACTS} />)
-  act(() => writeStored(BADGE_SETTINGS, { ...DEFAULT_BADGES, show: ['hdr'] }))
+  act(() => writeStored(BADGE_CHOICES, { ...DEFAULT_BADGES, show: ['hdr'] }))
   expect([...document.querySelectorAll('.pb-badge')].map((badge) => badge.textContent)).toEqual(['DV'])
 })
 
