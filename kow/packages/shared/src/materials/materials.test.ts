@@ -120,6 +120,27 @@ test('every blur of glass follows the Blur strength preference', () => {
   expect(fixed, 'multiply the radius by --blur-scale').toEqual([])
 })
 
+test('every blur outside the recipe goes away with Reduce transparency', () => {
+  const kept: string[] = []
+  for (const file of SCAN_DIRS.flatMap(cssFiles)) {
+    if (file === RECIPE) continue
+    const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const [, value] of css.matchAll(/[;{]\s*(?:-webkit-)?backdrop-filter\s*:\s*([^;}]+)/g)) {
+      if (!/^none\b|^var\(--mat-(chrome|all)-live, .+\) var\(--mat-\1-solid, none\)$/.test(value!.trim())) kept.push(`${relative(REPO_DIR, file)}  ${value!.trim()}`)
+    }
+  }
+  expect(kept, 'write var(--mat-all-live, <blur>) var(--mat-all-solid, none), see MATERIALS.md').toEqual([])
+})
+
+test('only the shared switches ask the device for less transparency or motion', () => {
+  // The preferences can overrule the device, and a rule with a query of its own does not hear of them.
+  const owners = ['materials/materials.css', 'look.ts', 'motion/reducedMotion.ts'].map((path) => join(SRC_DIR, path))
+  const asking = SCAN_DIRS.flatMap((dir) => readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((path) => join(dir, path)))
+    .filter((path) => /\.(css|tsx?)$/.test(path) && !/\.test\.tsx?$/.test(path) && !owners.includes(path))
+    .filter((path) => /prefers-reduced-(transparency|motion)\s*[:)]/.test(readFileSync(path, 'utf8')))
+  expect(asking.map((path) => relative(REPO_DIR, path)), 'use the material flags (MATERIALS.md) or --dur-* and --reduced-animation (MOTION.md)').toEqual([])
+})
+
 test('nothing keeps a view-transition name at rest: it would cut the glass in it off from the page behind', () => {
   const named: string[] = []
   for (const file of SCAN_DIRS.flatMap(cssFiles)) {

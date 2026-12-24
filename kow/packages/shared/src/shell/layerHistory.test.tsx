@@ -6,7 +6,7 @@ import { Drawer } from '../components/Drawer'
 import { Menu } from '../components/Menu'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { TOUCH_QUERY } from '../hooks/usePhoneLayout'
-import { createLayerHistory, pageIndex } from './layerHistory'
+import { createLayerHistory, pageIndex, replaceAddress } from './layerHistory'
 
 /** A page with a panel, a dialog over the panel, and the ways out of both. */
 function Page() {
@@ -66,6 +66,19 @@ test('Back closes the panel and leaves the page; Back again leaves the page', as
   await at('/list')
   await move(-1)
   await at('/start')
+})
+
+test('an address that changes under an open panel is there when the panel closes, also for a reload', async () => {
+  replaceAddress('#/list?t=1')
+  press('Open panel')
+  await rest()
+  replaceAddress('#/list?t=2')
+  expect(layer()).toBe(1)
+  await move(-1)
+  expect(panel()).toBeNull()
+  expect(window.location.hash).toBe('#/list?t=2')
+  expect(layer()).toBe(0)
+  expect(pageIndex()).toBe(before)
 })
 
 test('Back closes the dialog over the panel first, then the panel', async () => {
@@ -264,6 +277,25 @@ test('with a mouse a menu has no entry: Back leaves the page', async () => {
   pointer(false)
   press('Open menu')
   await rest()
+  expect(layer()).toBe(0)
+  await move(-1)
+  await at('/start')
+})
+
+test('on touch, an address changed under an open menu is on the page\'s own entry when the menu goes', async () => {
+  pointer(true)
+  press('Open menu')
+  await rest()
+  replaceAddress('#/list?t=1')
+  await move(-1)
+  expect(menu()).toBeNull()
+  expect(window.location.hash).toBe('#/list?t=1')
+  press('Open menu')
+  await rest()
+  replaceAddress('#/list?t=2')
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  await rest()
+  expect(window.location.hash).toBe('#/list?t=2')
   expect(layer()).toBe(0)
   await move(-1)
   await at('/start')

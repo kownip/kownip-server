@@ -42,6 +42,15 @@ function Location() {
   return <output data-testid="location">{pathname}</output>
 }
 
+test.each(['/nope/there', '/movies/m1'])('an address that does not exist (%s) says so and links to Home', async (path) => {
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderAt(path)
+  expect(await screen.findByText('There is no such page.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('link', { name: 'Go to Home' }))
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/'))
+  expect(screen.queryByText('There is no such page.')).toBeNull()
+})
+
 test('G navigation respects typing, cancellation and admin access', async () => {
   moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
   renderAt('/search')

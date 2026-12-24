@@ -137,11 +137,11 @@
     padding: 5px 8px;
     border: 1px solid var(--glass-line);
     border-radius: var(--radius-chrome);
-    background:
+    background: var(--mat-chrome-live,
       linear-gradient(var(--glass-menu-base, rgba(0, 0, 0, 0.62)), var(--glass-menu-base, rgba(0, 0, 0, 0.62))),
-      var(--glass-menu, rgba(18, 18, 18, 0.58));
-    -webkit-backdrop-filter: var(--glass-blur); /* material-allow: floating selection group, shape differs from the toast role */
-    backdrop-filter: var(--glass-blur); /* material-allow: floating selection group, shape differs from the toast role */
+      var(--glass-menu, rgba(18, 18, 18, 0.58))) var(--mat-chrome-solid, var(--glass-bar-fallback));
+    -webkit-backdrop-filter: var(--mat-chrome-live, var(--glass-blur)) var(--mat-chrome-solid, none); /* material-allow: floating selection group, shape differs from the toast role */
+    backdrop-filter: var(--mat-chrome-live, var(--glass-blur)) var(--mat-chrome-solid, none); /* material-allow: floating selection group, shape differs from the toast role */
     box-shadow: inset 0 1px 0 var(--glass-edge), 0 16px 40px -20px rgba(0, 0, 0, 0.6);
     animation: tools-float var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade);
     transition: bottom var(--dur-slow) var(--ease-in-out);
@@ -150,9 +150,6 @@
   .page-head .toolbar .tool-group.float .icon-btn { width: 38px; height: 44px; }
   .page-head .toolbar .tool-group.float .icon-btn svg { width: 24px; height: 24px; }
   .page-head .toolbar .tool-group.float .sel-count { display: inline; padding: 0 6px 0 4px; font-size: var(--fs-md); color: var(--text); }
-}
-@media (max-width: 860px) and (prefers-reduced-transparency: reduce) {
-  .page-head .toolbar .tool-group.float { background: var(--glass-bar-fallback); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 /* Phone (760px and below): no page arrows at the top; the pager under the table is the only one. */
 @media (max-width: 760px) { .toolbar .lead-pager { display: none; } }

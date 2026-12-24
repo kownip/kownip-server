@@ -56,8 +56,6 @@ Last result: desktop passes (2026-12-23), `--phone` passes (2026-12-19).
 - On a phone the title page is itself a dialog, so a new dialog is "one more dialog than before", not "a dialog".
 - On a phone a mouse click on Open in the details bottom sheet does nothing (the sheet's drag handle is on the card
   head, `RequestCard.tsx:198`); a tap works. The journey taps.
-- Search does not find titles that have no metadata match (`Test Movie`, `Track Test` on a fresh run); `ta-details-open`
-  uses Breaking Bad.
 - File info opens a dialog with no accessible name (the ARIA shows `dialog ""`), on desktop and phone.
 - App bug fixed by PR #78 (2026-12-17): both English audio rows were checked together, and the second English track
   could not be picked (the choice was keyed by language).

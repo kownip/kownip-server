@@ -209,6 +209,7 @@ describe('the stream', () => {
   })
 
   it('each stream loads from where it begins: the saved position, then where the one before was', async () => {
+    vid.duration = 3600
     await loaded({ startMs: 900_000 })
     expect(starts()).toEqual([900])
     fetch.mockResolvedValue(answer('/b.m3u8', { mode: 'transcode' }))
@@ -548,6 +549,24 @@ describe('where the first stream starts', () => {
 
   it('at the position of the room, before the places of the person', async () => {
     expect(await opened({ startMs: 0 }, inRoom(1800))).toEqual([1800])
+  })
+
+  it.each([
+    ['the saved place', 240_000, 99_999_999_999, 240],
+    ['the start, when nothing is saved', null, 99_999_999_999, 0],
+    ['the start, when the saved place is past the end too', 900_000, 99_999_999_999, 0],
+    ['the start, when the saved place is past the end of a new file', 900_000, undefined, 0],
+    ['the saved place, for a place at the last second', 240_000, 599_500, 240],
+  ])('a place the title does not have: at %s, and nothing is saved', async (_, resume, startMs, at) => {
+    make({ startMs, fetch: async () => answer('/a.m3u8', { resume_position_ms: resume }) })
+    controller.begin({})
+    await flush()
+    vid.currentTime = 599.9 // where HLS.js goes for a place past the end
+    vid.fire('loadedmetadata')
+    expect(vid.currentTime).toBe(at)
+    vid.fire('seeked')
+    vi.advanceTimersByTime(2000)
+    expect(saves.filter(([position]) => position === 0 || position > 590_000)).toEqual([])
   })
 
   it('where the person was, while the room has no position yet', async () => {

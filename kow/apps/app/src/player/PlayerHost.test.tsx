@@ -8,7 +8,7 @@ import { loadItemAudio, loadSubtitle, reportPlayback, requestPlayback, stopPlayb
 import { useLoadingId, useRawPlay } from './context'
 import { StageSlot } from './stage'
 import { useState } from 'react'
-import { loadEpisode, loadFiles, loadSeriesEpisodes } from '../queries/titleCalls'
+import { loadEpisode, loadFiles, loadSeries, loadSeriesEpisodes, loadTitle } from '../queries/titleCalls'
 import { ApiError, Drawer, NetworkError, serverInfoKeys } from '@kow/shared'
 import { SyncContext, type RoomSync } from './transport'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
@@ -47,7 +47,7 @@ vi.mock('libpgs', () => ({
 vi.mock('./engine', async (importOriginal) => ({ ...(await importOriginal<typeof import('./engine')>()), attachPlayback: vi.fn(() => () => {}) }))
 vi.mock('../queries/titleCalls', () => ({
   loadFiles: vi.fn(async () => ({ files: [] })),
-  loadSeries: vi.fn(async () => ({ title: 'Show' })),
+  loadSeries: vi.fn(async () => ({ title: 'Show', seasons: [] })),
   loadEpisode: vi.fn(async () => ({ id: 'e1', series_id: 's1', season_id: 'z1', season_number: 1, number: 1, title: 'One', files: [] })),
   loadSeriesEpisodes: vi.fn(async () => ({ seasons: [], items: [] })),
   loadTitle: vi.fn(async () => ({ kind: 'movie', movie: { id: 'm1', title: 'Film', files: [] } })),
@@ -1419,12 +1419,41 @@ describe('where an address starts', () => {
     expect(window.location.hash).toBe('#/watch/m1?t=0&title=Movie')
   })
 
+  it('past the end of the title: at the saved place', async () => {
+    expect(await startOf('/watch/m1?t=99999999999')).toBe(240)
+  })
+
   it('leaves the address of another page alone (the corner player)', async () => {
     window.history.replaceState(null, '', '#/library/l1?t=1')
     await open()
     setTime(video(), 75)
     await fire(video(), 'pause')
     expect(window.location.hash).toBe('#/library/l1?t=1')
+  })
+})
+
+describe('the name of a player that its address opened', () => {
+  it('is the title as soon as moss has said it, while the stream still loads, and nothing before', async () => {
+    let answer: (title: never) => void = () => {}
+    vi.mocked(loadFiles).mockResolvedValueOnce({ kind: 'movie', files: [] })
+    vi.mocked(loadTitle).mockImplementationOnce(() => new Promise((done) => { answer = done as typeof answer }))
+    vi.mocked(requestPlayback).mockImplementation(() => new Promise(() => {}))
+    await open('/watch/m1')
+    expect(document.querySelector('.pl-load-name')).toBeNull()
+    expect(screen.queryByText('Playing')).toBeNull()
+    answer({ kind: 'movie', movie: { id: 'm1', title: 'Heat', files: [] } } as never)
+    await advance(0)
+    expect(document.querySelector('.pl-load-name')).toHaveTextContent('Heat')
+    expect(document.title).toBe('Heat')
+  })
+
+  it('names an episode with its series and number', async () => {
+    vi.mocked(loadFiles).mockResolvedValueOnce({ kind: 'episode', files: [], seriesId: 's1' })
+    vi.mocked(loadEpisode).mockResolvedValueOnce({ id: 'e1', series_id: 's1', season_id: 'z2', number: 3, title: 'Pilot', files: [] } as never)
+    vi.mocked(loadSeries).mockResolvedValueOnce({ id: 's1', title: 'Lost', seasons: [{ id: 'z1', number: 1 }, { id: 'z2', number: 2 }] } as never)
+    await open('/watch/e1')
+    await advance(0)
+    expect(document.title).toBe('Pilot · Lost · S2 E3')
   })
 })
 

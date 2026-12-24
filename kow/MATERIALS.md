@@ -115,7 +115,8 @@ flips. They flip in three places: the unsupported-backdrop query (chrome only),
 when the browser has no `backdrop-filter`; every role does under reduced transparency. A component
 that needs a fallback uses the same pair form and never its own media query. A test fails if any
 other CSS under `packages/shared/src` and `apps/*/src` declares a `backdrop-filter`, unless the line is `none` or carries a
-`material-allow:` comment (for example `control`'s lit state).
+`material-allow:` comment (for example `control`'s lit state). An allowed blur still uses the pair form, and nothing but
+`materials.css`, `look.ts` and `motion/reducedMotion.ts` asks the device for less transparency or motion: two more tests check that.
 
 ## Blur strength
 

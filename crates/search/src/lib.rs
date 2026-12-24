@@ -54,7 +54,7 @@ pub use tasks::{Progress, Starter, JOB_KEY, JOB_KIND, KIND_REINDEX};
 /// The shape of the index tables and of what goes into them. Bump it whenever
 /// either changes: the next start drops the index and rebuilds it from the
 /// catalog.
-pub const SCHEMA_VERSION: &str = "4";
+pub const SCHEMA_VERSION: &str = "5";
 
 /// Bounds the ids in one `IN (...)` list.
 pub const CHUNK: usize = 500;
@@ -360,6 +360,8 @@ struct Doc {
     year: i64,
     season: i64,
     episode: i64,
+    /// A title is found when it has a live file, matched to metadata or not: a person who sees it in
+    /// a library must find it by the name shown there, also before its first metadata lookup.
     searchable: bool,
     fields: Vec<Field>,
 
@@ -537,7 +539,7 @@ async fn load_chunk(
         }
         moss_catalog::OWNER_MOVIE => {
             query = format!(
-                "SELECT m.id, m.library_id, m.title, m.sort_title, m.year, m.match_status,
+                "SELECT m.id, m.library_id, m.title, m.sort_title, m.year,
 			m.original_title, m.overview, m.tagline, m.genres, m.keywords, m.production_companies,
 			m.collection_name, m.metadata_id, m.original_language,
 			{live}
@@ -549,7 +551,7 @@ async fn load_chunk(
         }
         moss_catalog::OWNER_SERIES => {
             query = format!(
-                "SELECT s.id, s.library_id, s.title, s.sort_title, s.year, s.match_status,
+                "SELECT s.id, s.library_id, s.title, s.sort_title, s.year,
 			s.original_title, s.overview, s.tagline, s.genres, s.keywords, s.production_companies,
 			s.networks, s.metadata_id, s.original_language,
 			{live}
@@ -562,7 +564,7 @@ async fn load_chunk(
         moss_catalog::OWNER_EPISODE => {
             query = format!(
                 "SELECT e.id, s.library_id, e.series_id, s.title, e.title, e.number, n.number,
-			e.air_date, e.match_status,
+			e.air_date,
 			EXISTS (SELECT 1 FROM video_files f
 				WHERE f.owner_kind = ? AND f.owner_id = e.id AND f.removed_at IS NULL)
 			FROM episodes e
@@ -671,22 +673,21 @@ fn scan_doc(kind: &str, row: &Row) -> Result<Doc> {
             d.title = row.get_index(2)?;
             let sort_title: Option<String> = row.get_index(3)?;
             let year: Option<i64> = row.get_index(4)?;
-            let matched: String = row.get_index(5)?;
-            let original: Option<String> = row.get_index(6)?;
-            let overview: Option<String> = row.get_index(7)?;
-            let tagline: Option<String> = row.get_index(8)?;
-            let genres: Option<String> = row.get_index(9)?;
-            let keywords: Option<String> = row.get_index(10)?;
-            let companies: Option<String> = row.get_index(11)?;
-            let last: Option<String> = row.get_index(12)?;
-            let metadata_id: Option<String> = row.get_index(13)?;
-            let original_language: Option<String> = row.get_index(14)?;
-            let live: bool = row.get_index(15)?;
+            let original: Option<String> = row.get_index(5)?;
+            let overview: Option<String> = row.get_index(6)?;
+            let tagline: Option<String> = row.get_index(7)?;
+            let genres: Option<String> = row.get_index(8)?;
+            let keywords: Option<String> = row.get_index(9)?;
+            let companies: Option<String> = row.get_index(10)?;
+            let last: Option<String> = row.get_index(11)?;
+            let metadata_id: Option<String> = row.get_index(12)?;
+            let original_language: Option<String> = row.get_index(13)?;
+            let live: bool = row.get_index(14)?;
             d.metadata_id = metadata_id.unwrap_or_default();
             d.original_language = original_language.unwrap_or_default();
             d.year = year.unwrap_or(0);
             d.sort_title = sort_key(&sort_title.unwrap_or_default(), &d.title.clone());
-            d.searchable = live && matched != moss_catalog::MATCH_UNMATCHED;
+            d.searchable = live; // see `Doc::searchable`
             d.add(FIELD_TITLE, &d.title.clone());
             let original = original.unwrap_or_default();
             if !equal_fold(&original, &d.title.clone()) {
@@ -714,8 +715,7 @@ fn scan_doc(kind: &str, row: &Row) -> Result<Doc> {
             let episode: Option<i64> = row.get_index(5)?;
             let season: Option<i64> = row.get_index(6)?;
             let air: Option<String> = row.get_index(7)?;
-            let matched: String = row.get_index(8)?;
-            let live: bool = row.get_index(9)?;
+            let live: bool = row.get_index(8)?;
             d.episode = episode.unwrap_or(0);
             d.season = season.unwrap_or(0);
             let air = air.unwrap_or_default();
@@ -723,7 +723,7 @@ fn scan_doc(kind: &str, row: &Row) -> Result<Doc> {
                 d.year = air[..4].parse::<i64>().unwrap_or(0);
             }
             d.sort_title = fold(&d.title);
-            d.searchable = live && matched != moss_catalog::MATCH_UNMATCHED;
+            d.searchable = live; // see `Doc::searchable`
             d.add(FIELD_TITLE, &d.title.clone());
             d.add(FIELD_SERIES, &d.parent_title.clone());
             d.add(FIELD_YEAR, &year_text(d.year));

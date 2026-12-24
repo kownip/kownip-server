@@ -10,10 +10,10 @@ test('the card stands in the bottom right corner when nothing is there, and stay
 })
 
 test('the card leaves the pinned buttons of a form, and the close button, title and actions of a title sheet', () => {
-  const footer = { x: 0, y: 610, w: 384, h: 63, main: true }
-  const close = { x: 10, y: 22, w: 42, h: 42, main: true }
-  const title = { x: 14, y: 296, w: 356, h: 34, main: true }
-  const actions = { x: 14, y: 390, w: 356, h: 130 }
+  const footer: Taken = { x: 0, y: 610, w: 384, h: 63, rank: 'main' }
+  const close: Taken = { x: 10, y: 22, w: 42, h: 42, rank: 'main' }
+  const title: Taken = { x: 14, y: 296, w: 356, h: 34, rank: 'heading' }
+  const actions: Taken = { x: 14, y: 390, w: 356, h: 130, rank: 'control' }
   const free = (taken: Taken[], from?: { x: number; y: number }) => {
     const box = spot(taken, from)
     for (const t of taken) expect(box.y >= t.y + t.h || box.y + (box.w * 9) / 16 <= t.y || box.x >= t.x + t.w || box.x + box.w <= t.x).toBe(true)
@@ -32,7 +32,17 @@ test('a phone has a large size, which is the first one, and a small one; a wide 
 })
 
 test('with controls everywhere the card covers a small one, not a main one', () => {
-  const rows = Array.from({ length: 10 }, (_, i) => ({ x: 0, y: i * 60, w: 384, h: 50 }))
-  const box = spot([...rows, { x: 0, y: 600, w: 384, h: 73, main: true }])
+  const rows = Array.from({ length: 10 }, (_, i) => ({ x: 0, y: i * 60, w: 384, h: 50, rank: 'control' as const }))
+  const box = spot([...rows, { x: 0, y: 600, w: 384, h: 73, rank: 'main' }])
   expect(box.y + (340 * 9) / 16).toBeLessThanOrEqual(601)
+})
+
+test('no place is free around a tall title picture: the card covers a part of the picture, never the close button', () => {
+  const close = { x: 10, y: 22, w: 42, h: 42, rank: 'main' } as const
+  const picture = { x: 57, y: 237, w: 268, h: 89 }
+  const actions = [{ x: 14, y: 419, w: 356, h: 44, rank: 'main' }, { x: 14, y: 480, w: 356, h: 65, rank: 'control' }, { x: 14, y: 595, w: 356, h: 32, rank: 'control' }] as const
+  // The picture is a heading, and a button (it opens the title's information).
+  const box = spot([close, { ...picture, rank: 'heading' }, { ...picture, rank: 'control' }, ...actions])
+  expect(box.y).toBeGreaterThanOrEqual(64)
+  expect(box.y).toBeLessThan(80) // the place that leaves most of the picture
 })

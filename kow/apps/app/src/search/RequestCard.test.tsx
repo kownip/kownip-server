@@ -7,7 +7,6 @@ import { MemoryRouter } from 'react-router'
 import { AuthProvider, ToastProvider, type SearchHit } from '@kow/shared'
 import { RequestCard } from './RequestCard'
 import { SearchPage } from './SearchPages'
-import { deleteTitleNow } from '../title/dropTitle'
 import { RequestDialog } from './RequestDialog'
 import { draftFrom, folderProblem, requestBody, requestStateText, useCreateRequest } from './requests'
 import type { RequestList, RequestOptions, TitleRequest } from '../queries/requests'
@@ -342,24 +341,20 @@ test('card, available: links to the title and has no request actions', async () 
   expect(card().queryByRole('button', { name: 'Request…' })).toBeNull()
 })
 
-test('search: a film deleted while its card is open leaves no card, and is then a title to request', async () => {
-  const held = { ...FILM_HIT, id: 't9', discovery: undefined, library_id: 'films', subtitle: 'Films' }
-  let gone = false
+test('Open closes the card, so that Back from the title leads to the results; a click for a new tab does not', async () => {
   server({
-    'GET /api/v1/search': () => [200, { items: [gone ? FILM_HIT : held], next_cursor: null }],
-    'GET /api/v1/search/online': () => [200, { items: [gone ? FILM_HIT : held], providers: [] }],
-    'GET /api/v1/movies/t9': [200, { id: 't9', metadata_id: 'm1', title: 'Night Train', files: [], genres: [] }],
-    'GET /api/v1/metadata/m1': () => [200, meta('m1', 'movie', gone ? [] : [{ kind: 'movie', id: 't9', library_id: 'films', playable: true }])],
-    'DELETE /api/v1/admin/movies/t9': () => { gone = true; return [200] },
+    'GET /api/v1/search': [200, { items: [{ ...FILM_HIT, id: 't9', discovery: undefined, library_id: 'films', subtitle: 'Films' }], next_cursor: null }],
+    'GET /api/v1/items/t9': [200, { kind: 'movie', movie: { id: 't9', metadata_id: 'm1', title: 'Night Train', files: [], genres: [] } }],
+    'GET /api/v1/metadata/m1': [200, meta('m1', 'movie', [{ kind: 'movie', id: 't9', library_id: 'films', playable: true }])],
   })
-  const client = mount(<SearchPage />, '/search?q=night')
+  mount(<SearchPage />, '/search?q=night') // stays mounted when the address changes, as under a title sheet
   fireEvent.click(await within(await screen.findByRole('region', { name: 'In your library' })).findByRole('button', { name: /^Night Train/ }))
-  expect(await screen.findByText('In your library.')).toBeInTheDocument()
-  await act(() => deleteTitleNow(client, { kind: 'movie', id: 't9', title: 'Night Train' }, { deleteFiles: true, exclude: false }, vi.fn()))
+  const link = await screen.findByRole('link', { name: 'Open' })
+  link.addEventListener('click', (e) => e.preventDefault(), { once: true }) // jsdom has no new tab
+  fireEvent.click(link, { metaKey: true })
+  expect(screen.getByRole('dialog', { name: 'Night Train' })).toBeInTheDocument()
+  fireEvent.click(link)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Night Train' })).toBeNull())
-  fireEvent.click(await within(screen.getByRole('region', { name: 'Not in your library' })).findByRole('button', { name: /^Night Train/ }))
-  expect(await screen.findByText('Not in your library. Not requested.')).toBeInTheDocument()
-  expect(cardButton('Quick request')).toBeEnabled()
 })
 
 test('card, requested: shows the status and has no request actions', async () => {

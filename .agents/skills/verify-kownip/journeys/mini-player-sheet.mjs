@@ -159,6 +159,19 @@ export default async function miniPlayerSheet({ page, app, expect, step, evidenc
   } else await page.locator('dialog[open]').getByRole('button', { name: 'Close', exact: true }).first().click()
   await cardOnPage('mpd-dismiss')
 
+  if (phone) {
+    step('mpd-open: a sheet opened under the card: the card leaves the X of the sheet free, and the X closes the sheet')
+    await page.evaluate((id) => { location.hash = `/title/${id}` }, film.id)
+    const sheet = page.getByRole('dialog', { name: FILM })
+    const x = sheet.getByRole('button', { name: 'Close', exact: true }).first()
+    await page.waitForTimeout(1200)
+    expect(await covered()).not.toContain('Close')
+    await evidence(page, 'mpd-open')
+    const at = await x.boundingBox()
+    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)
+    await cardOnPage('mpd-open-closed')
+  }
+
   step('mpd-close: Close on the card, over the dialog, ends the film; the title offers it again')
   if (phone) await page.goto(app(`/title/${film.id}`))
   else { await openInfo(); await card.hover() }

@@ -130,6 +130,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   picture and the choices. The picture is sticky, beside the choices or above them, so a change is always in view. An order is changed
   with a Move up and a Move down button in each line: they keep the focus, are `aria-disabled` at the ends, and one `role="status"`
   text says the new place.
+- **Where a setting is saved**: a text says it with `savedText(KEY)` (`preferences/follow/saved.ts`), which reads the list that decides
+  it. Do not write "on this device" by hand; a test fails on it.
 - Preferences: General is one area of sections (a list, so a new section is one more entry). Appearance and Player
   are tabs of sections. Shortcuts and Security are pages of panels at a reading width (`narrow`, 720px).
 
@@ -734,6 +736,9 @@ sign in, with Reset password and a `⋯` menu (Create sign-in link, Disable or E
 
 ## Errors on any page
 
+An address that names no page shows "There is no such page." with a link to Home (`NotFoundPage.tsx`; the portal has its own,
+`admin/pages/NotFound.tsx`). Home is only `/`.
+
 - A page that cannot load shows `ErrorPanel` (`@kow/shared`) with the react-query `error`, a title such as
   "Couldn't load the jobs", and `onRetry`. It shows moss's message (or "Can't reach the server" for a network
   failure, or "The server did not answer in time" after the request timeout), Retry and Details. An admin also
@@ -1327,6 +1332,11 @@ If a page needs a value that is not a token, add the token and document it in `T
   session and in its address (`keep=`), not in the preferences. Another Play starts with its own defaults at normal speed. In
   a room the subtitles go along and the speed is always normal.
 
+**The address of the player.** `t` is the place, and stays current while the film plays (`replaceAddress` in `shell/layerHistory.ts`
+also reaches the page's entry under an open dialog). A place past the end starts at the saved place, else at the start. A player
+opened by its address has no name until moss has said what it is. No layer over the player (the error, a prompt) may take the
+clicks of Back or Close.
+
 ## The calendar
 
 `#/calendar` (`apps/app/src/calendar/`) shows when the series a person follows air. `model.ts` has the data and the rules: a
@@ -1489,7 +1499,8 @@ change. The admin portal keeps its own frame.
   full player hides it. A swipe up or down on the mini player scrolls the page; a sideways drag moves the player
   and keeps its size: 340px, or the width of a small phone less its margins.
   Over a sheet or a dialog the mini player stays on top and in use (`player/host/overModal.ts`): it takes a place that covers no
-  control, and a drag in any direction moves it.
+  control, before one that covers no heading, and looks again when the panel's content changes size. A drag in any direction
+  moves it. Its Close, size and Open player work at every moment, also while the film loads and after it failed.
 - **Shell pages** (Library, Search, Shortcuts, Preferences) pass the chrome through `Shell`'s `phone` prop. The Shell then
   hides its own header and side rail at 760px and below. Home, a title, More and Watch Party render
   `WindowPhoneChrome` through `TopBar`.
@@ -1554,7 +1565,8 @@ change. The admin portal keeps its own frame.
   asked for, Request more… opens the dialog, which marks the others "Requested" or "In library". Another user's
   request is told without who made it (`others` of `GET /requests`), and its search row reads "Requested". With no
   library for the title open to the user (`GET /requests/options`), there are no request buttons and the state line
-  says why. `#/discover/:id` is a link to the card: it opens over the Search
+  says why. Open closes the card, so Back from the title goes to the results, and Back again to the page before Search.
+  `#/discover/:id` is a link to the card: it opens over the Search
   page, and closing it goes back, or to Search when there is no page to go back to. Without acquisition, an old
   `#/discover/:id` link opens Home.
 - **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Request… replaces the card with it. The dialog has

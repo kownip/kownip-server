@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { hasCustomLook, normalizeLayers, useSubtitleStyle, type SubtitleStyleStore } from './store'
 import { STORAGE_KEYS } from '../storageKeys'
+import { SUBTITLE_PRESETS } from './presets'
 import { DEFAULT_SUBTITLE_STYLE as D } from './style'
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks() })
@@ -22,6 +23,12 @@ test('hook saves changes and reads them back', async () => {
   expect(result.current.style.color).toBe(D.color)
   const again = renderHook(() => useSubtitleStyle())
   expect(again.result.current.style.size).toBe(8)
+})
+
+test.each(SUBTITLE_PRESETS.map((p) => [p.id, p.style] as const))('the preset %s is drawn as it is designed', (id, style) => {
+  const { result } = renderHook(() => useSubtitleStyle())
+  act(() => result.current.setPreset(id))
+  expect(result.current.style).toEqual(style)
 })
 
 test('a new preset or a reset keeps the file-styling choice but drops the look', () => {

@@ -223,9 +223,10 @@ html[data-reduced-motion] .pl-ring:not([data-closing]) .pl-ring-arc { stroke-das
 /* Up while closed: the panel opens above the links. */
 .pl-error-link[aria-expanded="true"] .pl-error-chev { rotate: 180deg; }
 .pl-error-details { align-self: stretch; max-height: 120px; overflow: auto; margin: 20px 0 0; padding: 10px 12px; border: 1px solid var(--surface-line); border-radius: var(--radius-nested); background: var(--well); color: var(--faint); font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
-/* Keep the bottom controls usable above the error, including when the controls had faded out. */
-.pl[data-mode="full"][data-failed] .pl-foot { z-index: 1; --pl-shown: 1; pointer-events: auto; }
-.pl[data-failed] :is(.pl-mid, .pl-times, .pl-track, .wp-clock) { visibility: hidden; }
+/* The controls that still do something stay in use above the error, also when they had faded out: the top row (Back), the bottom row, and
+   the corner card's Close, size and Open player. A layer over the whole player must never take their clicks. */
+.pl[data-failed]:not([data-mode="mini"]) :is(.pl-head, .pl-foot), .pl[data-failed][data-mode="mini"] :is(.pl-corner-top, .pl-corner-open) { z-index: 1; --pl-shown: 1; pointer-events: auto; }
+.pl[data-failed] :is(.pl-mid, .pl-corner-mid, .pl-corner-title, .pl-times, .pl-track, .wp-clock) { visibility: hidden; }
 .pl[data-mode="mini"] .pl-error { padding: 8px; }
 .pl[data-mode="mini"] .pl-error h2 { font-size: var(--fs-sm); }
 .pl[data-mode="mini"] .pl-error :is(p, .pl-error-mark, .pl-error-more, .pl-error-details) { display: none; }
@@ -248,9 +249,9 @@ html[data-reduced-motion] .pl-ring:not([data-closing]) .pl-ring-arc { stroke-das
 .pl-corner-open .pl-btn { width: 32px; height: 32px; }
 
 /* The same opening as the player page: the ring turns where the play button will be, closes, the button rises out of it,
-   and the card goes back to its hover controls once the picture starts. Everything else on the card waits until then. */
+   and the card goes back to its hover controls once the picture starts. The buttons that need no picture (Close, the size, Open player)
+   work from the start: a stream can take long to come. */
 .pl[data-mode="mini"][data-opening] .pl-corner-mid { --pl-shown: 1; }
-.pl[data-mode="mini"][data-opening] :is(.pl-corner-top, .pl-corner-title, .pl-corner-open) { --pl-shown: 0; pointer-events: none; }
 .pl[data-opening] .pl-corner-mid > .pl-more { opacity: 0; pointer-events: none; }
 .pl[data-opening] .pl-corner-mid > .pl-play[data-material="control"] { transition: --pl-scrim var(--dur-slow) var(--ease-soft), transform var(--dur-base) var(--ease-overshoot), opacity var(--dur-base) var(--ease-out), scale var(--dur-base) var(--ease-overshoot); transition-delay: 0s, calc(var(--dur-fast) * 1.2), calc(var(--dur-fast) * 1.2); }
 .pl[data-boot]:not([data-pour]) .pl-corner-mid > .pl-play { opacity: 0; transform: scale(.55); }
