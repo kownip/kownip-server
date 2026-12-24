@@ -1,7 +1,7 @@
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react'
 import {
   AngleDial, CheckIcon, ColorField, Preview, Select, Segmented, Slider, SubtitleCue, SUBTITLE_EDGES, SUBTITLE_FONTS, SUBTITLE_LIMITS,
-  SUBTITLE_PRESETS, SUBTITLE_PRESET_TABLE, hasCustomLook, localSubtitleStyleStore, useSubtitleStyle, useToast, type SubtitleEdge, type SubtitleStyleLayers,
+  SUBTITLE_PRESETS, hasCustomLook, localSubtitleStyleStore, useSubtitleStyle, useToast, type SubtitleEdge, type SubtitleStyleLayers,
   type SubtitleStyleStore, type UseSubtitleStyle,
 } from '@kow/shared'
 
@@ -21,7 +21,7 @@ export function SubtitleDesignProvider({ children }: { children: ReactNode }) {
   const [saved, setSaved] = useState<SubtitleStyleLayers>(() => localSubtitleStyleStore.get() as SubtitleStyleLayers)
   // The draft starts from what was saved when the designer opened, and a Save does not start it again.
   const [draftStore] = useState<SubtitleStyleStore>(() => ({ get: () => saved, put: () => undefined }))
-  const design = useSubtitleStyle(draftStore, SUBTITLE_PRESET_TABLE)
+  const design = useSubtitleStyle(draftStore)
   const state = useMemo<DesignState>(() => ({
     ...design,
     dirty: JSON.stringify(design.layers) !== JSON.stringify(saved),
