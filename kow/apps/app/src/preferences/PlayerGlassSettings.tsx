@@ -27,11 +27,12 @@ export function LiquidGlassControl() {
 /** Why the player does not show the glass, or what the switch takes away. */
 export function LiquidGlassNote() {
   const { settings, limit, solid } = useGlass()
-  if (solid) return 'Reduce transparency is on, so the buttons are solid.'
-  if (limit === 'unsupported') return 'This browser cannot draw liquid glass, so the player shows its plain buttons.'
-  if (!settings.on) return 'The plain buttons take only the transparency from the settings below.'
-  if (limit === 'slow') return 'Liquid glass was too slow on this device, so the player shows its plain buttons. Turn it off and on to try again.'
-  return null
+  const says = solid ? 'Reduce transparency is on, so the buttons are solid.'
+    : limit === 'unsupported' ? 'This browser cannot draw liquid glass, so the player shows its plain buttons.'
+      : !settings.on ? 'The plain buttons take only the transparency from the settings below.'
+        : limit === 'slow' ? 'Liquid glass was too slow on this device, so the player shows its plain buttons. Turn it off and on to try again.'
+          : null
+  return says && <span className="kow-set-meta">{says}</span>
 }
 
 /** The ready-made looks, and the way back to the default. No look is lit while the sliders are at values of their own. */

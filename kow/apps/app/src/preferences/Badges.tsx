@@ -6,6 +6,7 @@ import { useBadgeSettings } from '../badges/settings'
 import { DrawnArt } from './preview/DrawnArt'
 import { PreviewStage } from './preview/PreviewStage'
 import { SaveProblem } from './follow/SaveProblem'
+import { useClickRun } from './useClickRun'
 import './Badges.css'
 
 /** Two made-up titles that have a value for every badge that fits their kind. */
@@ -45,7 +46,11 @@ function BadgesReset() {
   return <button type="button" className="btn" disabled={!known || same} onClick={() => change(DEFAULT_BADGES)}>Reset badges</button>
 }
 
-/** Every badge with its switch: the ones that are on first, in their order, then the others. */
+/** The badges in the order of the list: the ones that are on first, in their order, then the others. */
+const listed = (show: BadgeId[]) => [...show, ...BADGES.map((badge) => badge.id).filter((id) => !show.includes(id))]
+
+/** Every badge with its switch. While the page is open a row keeps its place when its switch is used, so that the switch stays under the
+    finger: only the move buttons, and a change from somewhere else, move it. */
 function BadgeList() {
   const { settings, known, change } = useBadgeSettings()
   const { show } = settings
@@ -61,38 +66,45 @@ function BadgeList() {
   })
   useEffect(() => refocus(), [show])
   const nameOf = (id: BadgeId) => BADGES.find((badge) => badge.id === id)!.name
-  const rows = [...show.map((id) => BADGES.find((badge) => badge.id === id)!), ...BADGES.filter((badge) => !show.includes(badge.id))]
+  const [order, setOrder] = useState(() => listed(show))
+  if (order.filter((id) => show.includes(id)).join() !== show.join()) setOrder(listed(show))
+  const rows = order.map((id) => BADGES.find((badge) => badge.id === id)!)
 
   const toggle = (id: BadgeId, on: boolean) => {
     pressed.current = { id, control: '[role="switch"]' }
-    change({ show: on ? [...show, id] : show.filter((other) => other !== id) })
+    change({ show: order.filter((other) => (other === id ? on : show.includes(other))) })
     setNews('')
   }
   const move = (id: BadgeId, step: 1 | -1) => {
     const from = show.indexOf(id)
     const to = from + step
     if (to < 0 || to >= show.length) return
-    const next = show.filter((other) => other !== id)
-    next.splice(to, 0, id)
+    // It changes places with the next badge that is on; the ones that are off between them stay.
+    const other = show[to]!
+    const next = order.map((at) => (at === id ? other : at === other ? id : at))
+    setOrder(next)
     pressed.current = { id, control: `[data-step="${step}"]` }
-    change({ show: next })
+    change({ show: next.filter((at) => show.includes(at)) })
     setNews(`${nameOf(id)} is now ${to + 1} of ${show.length}.`)
   }
 
+  const run = useClickRun(move)
+
   return (
     <>
-      <ul ref={list} className="bdg-list" aria-label="Badges to show">
+      <ul ref={list} className="bdg-list" aria-label="Badges to show" onClickCapture={run.again}>
         {rows.map(({ id, name, about }) => {
           const at = show.indexOf(id)
           return (
             <li key={id} data-badge-row={id} data-on={at >= 0 || undefined}>
               <Switch label={name} hint={about} checked={at >= 0} disabled={off} onChange={(on) => toggle(id, on)} />
-              {at >= 0 && (
-                <span className="bdg-move">
-                  <button type="button" className="icon-btn" data-step="-1" aria-label={`Move ${name} up`} aria-disabled={off || at === 0 || undefined} onClick={() => { if (!off) move(id, -1) }}><ChevronIcon /></button>
-                  <button type="button" className="icon-btn" data-step="1" aria-label={`Move ${name} down`} aria-disabled={off || at === show.length - 1 || undefined} onClick={() => { if (!off) move(id, 1) }}><ChevronIcon /></button>
-                </span>
-              )}
+              {/* Its room is always there: the text of the row does not break in another way when the switch is used. */}
+              <span className="bdg-move">
+                {at >= 0 && <>
+                  <button type="button" className="icon-btn" data-step="-1" aria-label={`Move ${name} up`} aria-disabled={off || at === 0 || undefined} onClick={(event) => { if (!off) run.press(event, id, -1) }}><ChevronIcon /></button>
+                  <button type="button" className="icon-btn" data-step="1" aria-label={`Move ${name} down`} aria-disabled={off || at === show.length - 1 || undefined} onClick={(event) => { if (!off) run.press(event, id, 1) }}><ChevronIcon /></button>
+                </>}
+              </span>
             </li>
           )
         })}

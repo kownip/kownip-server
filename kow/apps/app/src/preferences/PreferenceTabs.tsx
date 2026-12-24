@@ -15,6 +15,7 @@ function Control({ row }: { row: Row }) {
 
 function PlanRow({ row }: { row: Row }) {
   const planned = !('control' in row)
+  const note = 'control' in row && row.note
   return (
     <SettingsRow
       id={row.id}
@@ -22,8 +23,7 @@ function PlanRow({ row }: { row: Row }) {
       desc={<MarkedText text={row.desc} />}
       tag={planned ? 'Coming soon' : undefined}
       tone={planned ? 'planned' : undefined}
-      extra={(row.preview || row.below) && <>{row.preview}{row.below}</>}
-      details={'control' in row ? row.note : undefined}
+      extra={(note || row.preview || row.below) && <>{note}{row.preview}{row.below}</>}
     >
       <Control row={row} />
     </SettingsRow>

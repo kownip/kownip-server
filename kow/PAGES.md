@@ -130,6 +130,10 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   picture and the choices. The picture is sticky, beside the choices or above them, so a change is always in view. An order is changed
   with a Move up and a Move down button in each line: they keep the focus, are `aria-disabled` at the ends, and one `role="status"`
   text says the new place.
+- **A control stays under the finger that uses it.** Nothing may appear above a control, or change the height of what is above it, because
+  the control was used. A line about the state of a setting (`note` in `plan.tsx`) and a `SaveProblem` are below the control, or lie over
+  something. A row that a switch turns on or off keeps its place and its room (`BadgeList`). In a list with move buttons, a run of clicks on
+  one spot moves one row (`useClickRun`). The journey `settings-still` checks each new setting.
 - **Where a setting is saved**: a text says it with `savedText(KEY)` (`preferences/follow/saved.ts`), which reads the list that decides
   it. Do not write "on this device" by hand; a test fails on it.
 - Preferences: General is one area of sections (a list, so a new section is one more entry). Appearance and Player
