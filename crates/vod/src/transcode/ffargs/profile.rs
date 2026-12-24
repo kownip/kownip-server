@@ -20,7 +20,10 @@ pub const BACKENDS: &[&str] = &[
 ];
 pub const CODEC_H264: &str = "h264";
 pub const CODEC_HEVC: &str = "hevc";
+pub const CODEC_HEVC10: &str = spec::HEVC10;
 pub const CODEC_AV1: &str = "av1";
+/// The output codecs beyond H.264, in the order the engine lists them.
+pub const HARDWARE_CODECS: [&str; 3] = [CODEC_HEVC, CODEC_HEVC10, CODEC_AV1];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Profile {
@@ -38,10 +41,11 @@ pub fn known(b: &str) -> bool {
 }
 pub fn supported(b: &str, c: &str) -> bool {
     match b {
-        BACKEND_VIDEOTOOLBOX | BACKEND_RKMPP => c == CODEC_H264 || c == CODEC_HEVC,
+        BACKEND_VIDEOTOOLBOX => [CODEC_H264, CODEC_HEVC, CODEC_HEVC10].contains(&c),
+        BACKEND_RKMPP => c == CODEC_H264 || c == CODEC_HEVC,
         BACKEND_V4L2M2M => c == CODEC_H264,
         BACKEND_QSV | BACKEND_VAAPI | BACKEND_NVENC | BACKEND_AMF => {
-            [CODEC_H264, CODEC_HEVC, CODEC_AV1].contains(&c)
+            [CODEC_H264, CODEC_HEVC, CODEC_HEVC10, CODEC_AV1].contains(&c)
         }
         _ => false,
     }
@@ -59,7 +63,7 @@ impl Profile {
     }
     pub fn encoder(&self) -> String {
         if self.hardware() {
-            format!("{}_{}", self.codec(), self.backend)
+            format!("{}_{}", spec::codec_name(self.codec()), self.backend)
         } else {
             String::new()
         }
@@ -120,7 +124,11 @@ impl Profile {
         if self.full && self.backend == BACKEND_VIDEOTOOLBOX {
             return "";
         }
+        let deep = self.codec() == CODEC_HEVC10;
         match self.backend.as_str() {
+            BACKEND_VAAPI if deep => "format=p010le,hwupload",
+            BACKEND_QSV if deep => "format=p010le,hwupload=extra_hw_frames=64",
+            _ if deep => "format=p010le",
             BACKEND_VAAPI => "format=nv12,hwupload",
             // A pool of 66 frames, for drivers that need a fixed size. An
             // encode holds under 16 of them: ffmpeg's queue before the encoder
@@ -188,6 +196,9 @@ impl Profile {
                 add(&mut args, &["-level:v", level]);
             }
         }
+        if self.codec() == CODEC_HEVC10 {
+            add(&mut args, &["-profile:v", "main10"]);
+        }
         match self.backend.as_str() {
             BACKEND_VIDEOTOOLBOX => add(&mut args, &["-q:v", &q, "-allow_sw", "0"]),
             BACKEND_NVENC => add(
@@ -245,7 +256,7 @@ impl Profile {
         .contains(&self.backend.as_str())
         {
             add(&mut args, &["-bf", "0"]);
-            if self.codec() == CODEC_HEVC {
+            if [CODEC_HEVC, CODEC_HEVC10].contains(&self.codec()) {
                 add(&mut args, &["-tag:v", "hvc1"]);
             }
         }
@@ -287,7 +298,12 @@ pub fn probe_args(p: &ProbeJob) -> Vec<String> {
             "-f",
             "lavfi",
             "-i",
-            "testsrc2=size=1920x1080:rate=25",
+            // The HDR probe also tells whether the encoder writes the format.
+            if spec::keeps_hdr(encoder.codec()) {
+                "testsrc2=size=1920x1080:rate=25,format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv"
+            } else {
+                "testsrc2=size=1920x1080:rate=25"
+            },
             "-t",
             &total,
             "-vf",

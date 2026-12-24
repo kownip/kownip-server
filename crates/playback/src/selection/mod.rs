@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 
 use moss_platform::languagecode;
 use moss_vodengine::{
-    AudioTranscodeSpec, Capabilities, MediaInfo, Mode, Packager, Protocol, Target, Track,
-    TranscodeSpec, Verdict, MODE_REMUX, MODE_TRANSCODE, PACKAGER_FMP4, PACKAGER_MPEGTS,
-    PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS, REASON_CODEC_UNSUPPORTED_FOR_TARGET,
-    REASON_SUBTITLE_IMAGE_BASED, REASON_TRANSCODE_UNAVAILABLE, TRACK_AUDIO, TRACK_SUBTITLE,
-    TRACK_VIDEO,
+    transcode_codecs, transcode_size, AudioTranscodeSpec, Capabilities, MediaInfo, Mode, Packager,
+    Protocol, Target, Track, TranscodeSpec, Verdict, VideoInfo, MODE_REMUX, MODE_TRANSCODE,
+    PACKAGER_FMP4, PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS,
+    REASON_CODEC_UNSUPPORTED_FOR_TARGET, REASON_SUBTITLE_IMAGE_BASED, REASON_TRANSCODE_UNAVAILABLE,
+    TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO, TRANSCODE_HEVC10,
 };
 
 pub use defaults::{Defaults, DefaultsHolder};
@@ -829,7 +829,20 @@ impl Picker<'_> {
         if self.caps.transcode.is_none() || video == 0 {
             return None;
         }
-        for (protocol, packager) in TRANSCODE_ORDER {
+        let spec = transcode_spec(
+            preset,
+            transcode_profile(self.profile, &self.info.tracks, video),
+            burn,
+        );
+        // HDR that the client shows stays HDR when it can. H.264 follows for a
+        // refusal, which can be just an encoder without a free session.
+        let hdr_order = (PROTOCOL_HLS, PACKAGER_FMP4, TRANSCODE_HEVC10);
+        let order = self
+            .keeps_hdr(&spec, video)
+            .then_some(hdr_order)
+            .into_iter()
+            .chain(TRANSCODE_ORDER.map(|(p, k)| (p, k, TRANSCODE_VIDEO_CODEC)));
+        for (protocol, packager, codec) in order {
             if !profile_allows(self.profile, protocol, packager)
                 || !transcode_supports(self.caps, protocol, packager)
             {
@@ -837,11 +850,10 @@ impl Picker<'_> {
             }
             self.target.protocol = protocol.to_string();
             self.target.packager = packager.to_string();
-            let mut spec = transcode_spec(
-                preset,
-                transcode_profile(self.profile, &self.info.tracks, video),
-                burn,
-            );
+            let mut spec = TranscodeSpec {
+                video_codec: codec.to_string(),
+                ..spec.clone()
+            };
             self.target.audio_transcode = self
                 .copied_audio(audio, &mut spec)
                 .or_else(|| self.surround_rendition(audio, &mut spec));
@@ -884,6 +896,41 @@ impl Picker<'_> {
         }
         (self.target.transcode, self.target.audio_transcode) = (None, None);
         None
+    }
+
+    /// Whether a conversion of the video can keep its HDR format: the engine has
+    /// the encoder, nothing is drawn into the picture, and the client plays the
+    /// result. A Dolby Vision picture without an HDR10 layer has none to keep.
+    fn keeps_hdr(&self, spec: &TranscodeSpec, video: i64) -> bool {
+        let section = self.caps.transcode.as_ref();
+        if spec.burn_subtitle != 0
+            || !section.is_some_and(|t| contains_string(&t.video_codecs, TRANSCODE_HEVC10))
+        {
+            return false;
+        }
+        let source = self
+            .info
+            .tracks
+            .iter()
+            .find(|t| t.track_type == TRACK_VIDEO && t.number == video);
+        let Some((track, picture)) = source.and_then(|t| Some((t, t.video.as_ref()?))) else {
+            return false;
+        };
+        if picture.hdr.is_empty() || picture.height <= 0 || limits::needs_dolby_vision(track) {
+            return false;
+        }
+        let (width, height) = transcode_size(picture.width, picture.height, spec.max_height);
+        let output = Track {
+            codec_name: "hevc".to_string(),
+            codec: transcode_codecs(TRANSCODE_HEVC10, height, false),
+            video: Some(VideoInfo {
+                width,
+                height,
+                ..picture.clone()
+            }),
+            ..track.clone()
+        };
+        video_fits_profile(&[output], video, self.profile)
     }
 
     /// The audio beside a converted video: a copy of the source track when the

@@ -27,7 +27,7 @@ use moss_vodengine::real::{
 use moss_vodengine::{
     AudioInfo, Capabilities, MediaInfo, Target, Track, Verdict, VideoInfo, PACKAGER_FMP4,
     PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS, TRACK_AUDIO, TRACK_SUBTITLE,
-    TRACK_VIDEO,
+    TRACK_VIDEO, TRANSCODE_HEVC10,
 };
 
 use crate::selection::{
@@ -48,6 +48,8 @@ struct Engine {
     /// Whether that chain applies a Dolby Vision RPU.
     dovi_ok: bool,
     eac3_encoder: bool,
+    /// Whether a hardware encoder passed the probe for 10-bit HEVC.
+    hevc10_encoder: bool,
     /// An audio decoder this ffmpeg lacks, by vod's decoder name.
     missing_decoder: Option<&'static str>,
 }
@@ -90,26 +92,40 @@ impl Engine {
         }
     }
 
-    /// `vod::api::Engine::capabilities` without hardware encoders: selection
-    /// always asks for H.264, which needs none.
+    /// `HWState::codecs`: of the codecs that need a hardware encoder, selection
+    /// asks for 10-bit HEVC only.
+    fn hardware_codecs(&self) -> Vec<String> {
+        self.hevc10_encoder
+            .then(|| TRANSCODE_HEVC10.to_string())
+            .into_iter()
+            .collect()
+    }
+
+    /// `vod::api::Engine::capabilities`.
     fn capabilities(&self) -> Capabilities {
         let mut caps = capability_matrix();
         if !self.transcode_on {
             return caps;
         }
-        caps.entries.extend(transcode_entries(&[]));
+        caps.entries
+            .extend(transcode_entries(&self.hardware_codecs()));
         sort_capability_entries(&mut caps.entries);
         let mut section = transcode_capabilities_for(&self.ffmpeg());
+        section.video_codecs.extend(self.hardware_codecs());
         section.hdr = self.hdr_ok;
         section.dolby_vision = self.dovi_ok;
         caps.transcode = Some(section);
         caps
     }
 
-    /// `vod::api::Engine::can_serve`. Its `check_codec` step refuses only a
-    /// non-H.264 transcode without a hardware encoder, which selection never
-    /// asks for.
+    /// `vod::api::Engine::can_serve`, with its `check_codec` step. The encoder
+    /// is always free here: a refusal only moves selection on to H.264.
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> moss_vodengine::Result<Verdict> {
+        if let Some(spec) = &target.transcode {
+            if spec.video_codec != "h264" && !self.hardware_codecs().contains(&spec.video_codec) {
+                return Err(moss_vodengine::Error::new("no hardware encoder"));
+            }
+        }
         let ff = self.transcode_on.then(|| self.ffmpeg());
         let tone_map = ToneMapping {
             hdr: self.hdr_ok,
@@ -364,17 +380,23 @@ fn delivered(file: &File, selection: &Selection) -> Stream {
             .replace('.', "")
             .parse::<i64>()
             .expect("level");
+        // `pixel_filter` ends the chain in yuv420p (or nv12), and a tone map
+        // ends in SDR. For 10-bit HEVC it ends in p010 and there is no tone map.
+        let deep = spec.video_codec == TRANSCODE_HEVC10;
+        let (family, profile, depth) = if deep {
+            ("hevc", "main10", 10)
+        } else {
+            ("h264", "high", 8)
+        };
         stream.video = Some(VideoOut {
-            name: spec.video_codec.clone(),
+            name: family.into(),
             codec,
             facts: VideoFacts {
-                family: "h264",
-                profile: Some("high".into()),
+                family,
+                profile: Some(profile.into()),
                 level: Some(level),
-                // `pixel_filter` ends the chain in yuv420p (or nv12), and a
-                // tone map ends in SDR.
-                depth: Some(8),
-                hdr: "",
+                depth: Some(depth),
+                hdr: if deep { source.facts.hdr } else { "" },
                 width,
                 height,
             },
@@ -935,15 +957,19 @@ fn engine() -> impl Strategy<Value = Engine> {
         any::<bool>(),
         any::<bool>(),
         any::<bool>(),
+        any::<bool>(),
         select(&[None, None, Some("truehd"), Some("dca")][..]),
     )
         .prop_map(
-            |(transcode_on, hdr_ok, dovi_ok, eac3_encoder, missing_decoder)| Engine {
-                transcode_on,
-                hdr_ok,
-                dovi_ok,
-                eac3_encoder,
-                missing_decoder,
+            |(transcode_on, hdr_ok, dovi_ok, eac3_encoder, hevc10_encoder, missing_decoder)| {
+                Engine {
+                    transcode_on,
+                    hdr_ok,
+                    dovi_ok,
+                    eac3_encoder,
+                    hevc10_encoder,
+                    missing_decoder,
+                }
             },
         )
 }
@@ -1289,6 +1315,7 @@ fn exhaustive_client_plays_what_it_is_sent() {
             hdr_ok: false,
             dovi_ok: false,
             eac3_encoder: false,
+            hevc10_encoder: false,
             missing_decoder: None,
         },
         Engine {
@@ -1296,6 +1323,7 @@ fn exhaustive_client_plays_what_it_is_sent() {
             hdr_ok: false,
             dovi_ok: false,
             eac3_encoder: false,
+            hevc10_encoder: false,
             missing_decoder: None,
         },
     ];
@@ -1406,6 +1434,7 @@ fn open_findings_still_reproduce() {
         hdr_ok: false,
         dovi_ok: false,
         eac3_encoder: false,
+        hevc10_encoder: false,
         missing_decoder: None,
     };
     let request = Request {

@@ -2,7 +2,9 @@
 //! history: the play method, the encoder, tone mapping, the subtitles and the
 //! delivered video and audio.
 
-use moss_vodengine::{MediaInfo, TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO};
+use moss_vodengine::{
+    keeps_hdr, transcode_codec_name, MediaInfo, TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO,
+};
 
 use super::facts::{find_track, output_facts, video_facts};
 use crate::selection::Selection;
@@ -54,13 +56,14 @@ pub struct Delivery {
     pub audio_channels: i64,
 }
 
-/// The ffmpeg H.264 encoder of a backend, as vod names it: `libx264` for
-/// software (an empty backend), `h264_<backend>` for a hardware one.
-pub fn encoder_name(backend: &str) -> String {
+/// The ffmpeg encoder of a backend for an output codec, as vod names it:
+/// `libx264` for software (an empty backend), `<codec>_<backend>` for a
+/// hardware one.
+pub fn encoder_name(backend: &str, codec: &str) -> String {
     if backend.is_empty() {
         "libx264".to_string()
     } else {
-        format!("h264_{backend}")
+        format!("{}_{backend}", transcode_codec_name(codec))
     }
 }
 
@@ -106,9 +109,9 @@ pub fn delivery(
             "hardware"
         }
         .to_string();
-        out.encoder = encoder_name(hwaccel);
-        out.tone_mapped = hdr;
-        out.video_codec = spec.video_codec.clone();
+        out.encoder = encoder_name(hwaccel, &spec.video_codec);
+        out.tone_mapped = hdr && !keeps_hdr(&spec.video_codec);
+        out.video_codec = transcode_codec_name(&spec.video_codec).to_string();
         let source_facts = video_facts(info, selection.video);
         if let Some(output) = output_facts(Some(spec), source_facts.as_ref()) {
             out.height = output.max_height;

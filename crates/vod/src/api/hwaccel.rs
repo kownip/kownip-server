@@ -268,7 +268,7 @@ impl HWState {
             if status.usable {
                 // The other output codecs are probed the same way (backlog B8
                 // P7); a backend lists the codecs whose probe passed.
-                for codec in [ffargs::CODEC_HEVC, ffargs::CODEC_AV1] {
+                for codec in ffargs::HARDWARE_CODECS {
                     let mut candidate = profile.clone();
                     candidate.codec = codec.into();
                     if !ffargs::supported(&profile.backend, codec)
@@ -451,14 +451,14 @@ impl HWState {
     }
 
     /// codecs lists the output codecs beyond h264 that a usable hardware
-    /// backend passed the probe for, in a fixed order (hevc, av1).
+    /// backend passed the probe for, in the order of `HARDWARE_CODECS`.
     pub fn codecs(&self) -> Vec<String> {
         let state = self.state.lock().unwrap();
         if state.off {
             return Vec::new();
         }
         let mut out = Vec::new();
-        for codec in [ffargs::CODEC_HEVC, ffargs::CODEC_AV1] {
+        for codec in ffargs::HARDWARE_CODECS {
             if state.report.iter().any(|s| {
                 s.usable
                     && s.profile.backend != ffargs::BACKEND_SOFTWARE

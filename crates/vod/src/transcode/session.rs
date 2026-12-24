@@ -1260,6 +1260,37 @@ impl Manager {
             .unwrap_or_default()
     }
 
+    /// The policy input with the state of the encoders now, for no stream yet.
+    fn policy_input(&self) -> policy::Input {
+        let (degraded, hw_in_use) = {
+            let state = self.state.lock().unwrap();
+            let hardware = |e: &&PinnedEncoder| e.profile.hardware();
+            (
+                state.health.degraded(self.now()),
+                state.pinned.values().filter(hardware).count() as i64,
+            )
+        };
+        let base = self.cfg.policy_base.as_ref();
+        policy::Input {
+            degraded,
+            hw_in_use,
+            ..base.map_or_else(policy::Input::default, |f| f())
+        }
+    }
+
+    /// Whether a new stream of this output codec and source size would get an
+    /// encoder now.
+    pub fn encodes(&self, codec: &str, width: i64, height: i64) -> bool {
+        let Some(policy) = &self.cfg.policy else {
+            return codec == ffargs::CODEC_H264;
+        };
+        let mut input = self.policy_input();
+        input.codec = codec.into();
+        input.source.width = width;
+        input.source.height = height;
+        policy(&input).reason != policy::REASON_CODEC_UNAVAILABLE
+    }
+
     fn pin(&self, mut key: StreamKey) -> Result<StreamKey> {
         if key.audio_only() || key.encoder.hardware() {
             return Ok(key);
@@ -1277,29 +1308,15 @@ impl Manager {
             }
         };
         let base = key.hash();
-        let (degraded, hw_in_use) = {
-            let state = self.state.lock().unwrap();
-            if let Some(p) = state.pinned.get(&base) {
-                key.encoder = p.profile.clone();
-                key.tone_map = p.tone_map.clone();
-                return Ok(key);
-            }
-            (
-                state.health.degraded(self.now()),
-                state
-                    .pinned
-                    .values()
-                    .filter(|e| e.profile.hardware())
-                    .count() as i64,
-            )
-        };
+        if let Some(p) = self.state.lock().unwrap().pinned.get(&base) {
+            key.encoder = p.profile.clone();
+            key.tone_map = p.tone_map.clone();
+            return Ok(key);
+        }
         // The policy and its base are caller code (the host's hardware report
         // and choice): they run without the lock, so a slow or panicking
         // policy cannot stall or poison every other stream (V-R2).
-        let mut inp = match &self.cfg.policy_base {
-            Some(f) => f(),
-            None => policy::Input::default(),
-        };
+        let mut inp = self.policy_input();
         inp.intent = key.intent.clone();
         inp.burn = key.burn_pos >= 0;
         inp.codec = key.spec.video_codec.clone();
@@ -1308,8 +1325,6 @@ impl Manager {
         inp.segment_ms = key.segment_ms;
         inp.source.width = key.src_width;
         inp.source.height = key.src_height;
-        inp.degraded = degraded;
-        inp.hw_in_use = hw_in_use;
         let d = policy(&inp);
         if d.reason == policy::REASON_CODEC_UNAVAILABLE {
             return Err(ERR_CODEC_UNAVAILABLE.clone());

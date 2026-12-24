@@ -160,8 +160,16 @@ impl Engine {
                 "the selected subtitle stream does not exist",
             ));
         }
-        let hdr = transcode_hdr(asset, &video);
+        // An output that keeps the HDR format needs no tone mapping, but it
+        // cannot carry a picture that is right only with its Dolby Vision RPU.
         let dovi = transcode_dovi(&video);
+        let keeps_hdr = spec::keeps_hdr(&sp.video_codec);
+        if keeps_hdr && dovi {
+            return Err(super::not_found(
+                "the Dolby Vision picture has no HDR10 layer to keep",
+            ));
+        }
+        let hdr = !keeps_hdr && transcode_hdr(asset, &video);
         let hdr_ok = self
             .transcode
             .as_ref()
@@ -491,7 +499,9 @@ impl Engine {
         video.key_frame_bitrate = 0;
         video.bandwidth_override = bandwidth;
         video.codecs_override = codecs;
-        video.transfer_chr = 1;
+        if !spec::keeps_hdr(&plan.spec.video_codec) {
+            video.transfer_chr = 1;
+        }
         video.is_dovi = false;
         video.transcode_token = plan.token.clone();
         let mut tracks = vec![Some(video)];

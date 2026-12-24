@@ -317,7 +317,8 @@ impl AudioTranscodeSpec {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TranscodeSpec {
-    /// "h264" is the only value this build accepts.
+    /// "h264", or a codec a hardware encoder passed its probe for: "hevc",
+    /// "hevc10" (Main 10, keeps an HDR source's format) or "av1".
     pub video_codec: String,
     /// 0 keeps the source height.
     #[serde(skip_serializing_if = "is_zero_i64")]

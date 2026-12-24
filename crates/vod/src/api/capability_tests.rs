@@ -201,6 +201,37 @@ fn dolby_vision_needs_its_own_tone_mapping() {
     }
 }
 
+/// 10-bit HEVC keeps HDR10 and HLG, so it needs no tone-map chain for them. A
+/// Dolby Vision picture alone has neither to keep.
+#[test]
+fn an_output_that_keeps_hdr_needs_no_tone_mapping() {
+    let mut info = synthetic_hdr();
+    let mut target = with_selection(
+        transcode_target(TranscodeSpec {
+            video_codec: "hevc10".into(),
+            ..Default::default()
+        }),
+        1,
+        1,
+        0,
+        true,
+    );
+    target.packager = PACKAGER_FMP4.into();
+    for (format, chains, want) in [
+        ("hdr10", false, true),
+        ("hlg", false, true),
+        ("dolby_vision", true, false),
+    ] {
+        info.tracks[0].video.as_mut().unwrap().hdr = format.into();
+        let tone_map = ToneMapping {
+            hdr: chains,
+            dolby_vision: chains,
+        };
+        let verdict = can_serve_with(&info, &target, true, tone_map, None).unwrap();
+        assert_eq!(verdict.ok, want, "{format:?}");
+    }
+}
+
 fn synthetic_video(codec: &str) -> MediaInfo {
     MediaInfo {
         container: "matroska".into(),

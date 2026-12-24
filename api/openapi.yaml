@@ -19418,7 +19418,7 @@ components:
             sessions: { type: integer, minimum: 0, description: "Sessions whose play method is transcode." }
             tone_mapped: { type: integer, minimum: 0, description: "Of those, sessions that mapped an HDR picture down to SDR." }
             encoder_kinds: { type: array, items: { $ref: "#/components/schemas/InsightsCount" }, description: "Transcodes by `hardware` or `software` video encoder." }
-            encoders: { type: array, items: { $ref: "#/components/schemas/InsightsCount" }, description: "Transcodes by video encoder name, such as `h264_videotoolbox` or `libx264`." }
+            encoders: { type: array, items: { $ref: "#/components/schemas/InsightsCount" }, description: "Transcodes by video encoder name, such as `h264_videotoolbox`, `hevc_videotoolbox` (HDR kept) or `libx264`." }
             delivered: { type: array, items: { $ref: "#/components/schemas/InsightsCount" }, description: "Transcodes by the picture size the player received: `2160p`, `1080p`, `720p`, `SD` or `Unknown`, in that order." }
             subtitles: { type: array, items: { $ref: "#/components/schemas/InsightsCount" }, description: "All sessions, not only transcodes, by how subtitles reached the player: `none`, `burned` (drawn into the picture), `stream` (a track the manifest lists) or `file` (a document beside the stream)." }
             burned_formats: { type: array, items: { $ref: "#/components/schemas/InsightsCount" }, description: "All sessions that burned a subtitle, by the format of the burned track." }

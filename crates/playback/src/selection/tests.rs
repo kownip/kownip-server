@@ -1591,3 +1591,70 @@ fn mp3_goes_in_mpegts_to_a_client_that_has_it_only_there() {
     assert_eq!(target("hevc", "mp3"), (fmp4.clone(), false));
     assert_eq!(target("h264", "mp3"), (fmp4, false));
 }
+
+/// A smaller HDR picture stays HDR for a client that shows it, when the server
+/// has the encoder. Every other case is the H.264 it was.
+#[test]
+fn a_converted_hdr_picture_stays_hdr() {
+    let mut caps = transcode_caps();
+    let section = caps.transcode.as_mut().expect("transcode");
+    section.video_codecs.push("hevc10".to_string());
+    let info = |hdr: &str| {
+        let mut video = track(0, 1, TRACK_VIDEO, "hevc", "und");
+        video.codec = "hvc1.2.4.L153.B0".to_string();
+        video.video = Some(VideoInfo {
+            width: 3840,
+            height: 2160,
+            hdr: hdr.to_string(),
+            ..VideoInfo::default()
+        });
+        test_info(vec![video, track(1, 1, TRACK_AUDIO, "aac", "eng")])
+    };
+    let choose = |caps: &Capabilities, hdr: &str, burn: i64, profile: &ClientProfile| {
+        let mut info = info(hdr);
+        let mut subtitle = track(2, 1, TRACK_SUBTITLE, "hdmv_pgs_subtitle", "eng");
+        subtitle.subtitle_format = "pgs".to_string();
+        info.tracks.push(subtitle);
+        let prefs = Preferences::default();
+        let judge = vod_like(true, true);
+        let got = select(&info, caps, profile, prefs, QUALITY_1080P, burn, &judge);
+        let target = got.expect("a stream").target;
+        let codec = target.transcode.expect("a transcode").video_codec;
+        (target.packager, codec)
+    };
+    let kept = (PACKAGER_FMP4.to_string(), "hevc10".to_string());
+    let mapped = (PACKAGER_FMP4.to_string(), "h264".to_string());
+    let limited = |limit: VideoLimit| ClientProfile {
+        video_limits: vec![limit],
+        ..uhd_profile()
+    };
+    assert_eq!(choose(&caps, "hdr10", 0, &uhd_profile()), kept);
+    assert_eq!(choose(&caps, "hlg", 0, &uhd_profile()), kept);
+    let sdr = "";
+    for hdr in [sdr, "dolby_vision"] {
+        assert_eq!(choose(&caps, hdr, 0, &uhd_profile()), mapped, "{hdr:?}");
+    }
+    assert_eq!(choose(&caps, "hdr10", 1, &uhd_profile()), mapped, "burn-in");
+    assert_eq!(
+        choose(&transcode_caps(), "hdr10", 0, &uhd_profile()),
+        mapped,
+        "no encoder"
+    );
+    // The size of the output counts, not that of the source: 1080p is level 4.1.
+    let level = |max_level| VideoLimit {
+        max_level,
+        ..hevc_limit()
+    };
+    assert_eq!(choose(&caps, "hdr10", 0, &limited(level(41))), kept);
+    assert_eq!(choose(&caps, "hdr10", 0, &limited(level(40))), mapped);
+    let sdr_only = VideoLimit {
+        hdr: Some(Vec::new()),
+        ..hevc_limit()
+    };
+    assert_eq!(choose(&caps, "hdr10", 0, &limited(sdr_only)), mapped);
+    let no_hevc = ClientProfile {
+        video_codecs: vec!["h264".to_string()],
+        ..uhd_profile()
+    };
+    assert_eq!(choose(&caps, "hdr10", 0, &no_hevc), mapped);
+}
