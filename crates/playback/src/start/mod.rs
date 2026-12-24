@@ -15,6 +15,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde::Serialize;
 
+use crate::admission::{Conversion, Limiter, Player};
 use crate::selection::{self, ClientProfile, DefaultsHolder, Preferences};
 use crate::{NextLookup, SkippedEpisode};
 use moss_catalog::probe::{probed, stale, Prober};
@@ -23,7 +24,7 @@ use moss_metadata::segments::store::PlaybackSegment;
 use moss_platform::db::{Db, DbConn, DbRef};
 use moss_platform::identity;
 use moss_platform::timestamp::{Duration, Timestamp};
-use moss_vodengine::{MediaInfo, Target, TranscodeSpec, TRACK_AUDIO, TRACK_VIDEO};
+use moss_vodengine::{MediaInfo, Target, TRACK_AUDIO, TRACK_VIDEO};
 
 pub use delivery::Delivery;
 pub use facts::{
@@ -587,20 +588,6 @@ pub trait Progress: Send + Sync {
     }
 }
 
-/// Bounds concurrent transcode viewers. A `None` admission admits every
-/// request, which is the behaviour when neither cap is configured.
-pub trait Admission: Send + Sync {
-    /// Reserves one viewer slot: `(0, true)` admitted, `(hint, false)`
-    /// refused.
-    fn admit(&self, id: &str, spec: Option<&TranscodeSpec>) -> crate::admission::Decision;
-}
-
-impl Admission for crate::admission::Limiter {
-    fn admit(&self, id: &str, spec: Option<&TranscodeSpec>) -> crate::admission::Decision {
-        crate::admission::Limiter::admit(self, id, spec)
-    }
-}
-
 /// Maps an item to the library that holds it. [`moss_catalog::Store`] implements it.
 #[async_trait]
 pub trait OwnerLibraries: Send + Sync {
@@ -657,7 +644,7 @@ pub struct Service {
     signer: Arc<dyn Signer>,
     ttl: Duration,
     progress: Option<Arc<dyn Progress>>,
-    admission: Option<Arc<dyn Admission>>,
+    admission: Option<Arc<Limiter>>,
     sessions: Option<Arc<dyn Sessions>>,
     refusals: Option<Arc<dyn Refusals>>,
     prober: Option<Arc<dyn Prober>>,
@@ -809,7 +796,7 @@ impl Service {
 
     /// Adds the transcode admission limiter. It applies only to transcode
     /// answers; a remux is never refused.
-    pub fn with_admission(mut self, admission: Arc<dyn Admission>) -> Service {
+    pub fn with_admission(mut self, admission: Arc<Limiter>) -> Service {
         self.admission = Some(admission);
         self
     }
@@ -1070,6 +1057,7 @@ impl Service {
             audio_track,
             client_name,
             client_version,
+            player_id,
             client_ip,
             watch_party,
         } = request;
@@ -1112,6 +1100,10 @@ impl Service {
         let client_version = client_version.trim().to_string();
         if client_version.chars().count() > MAX_CLIENT_VERSION {
             return Err(StartError::Invalid(InvalidRequest::ClientVersion));
+        }
+        let player_id = player_id.trim().to_string();
+        if player_id.chars().count() > MAX_PLAYER_ID {
+            return Err(StartError::Invalid(InvalidRequest::PlayerId));
         }
 
         // One connection for the reads before the engine hop (O34): the item,
@@ -1254,18 +1246,32 @@ impl Service {
             Vec::new()
         };
         drop(held);
-        // Admission runs last, once every other answer is ready, so a refusal
-        // leaves no slot behind. A remux is never refused, and neither is an
-        // audio-only conversion: the video is not re-encoded, so it is not the
-        // load the caps bound.
+        let client_ip_text = client_ip.map(|ip| ip.to_string()).unwrap_or_default();
+        // Admission runs last, once every other answer is ready. A remux is
+        // never refused, and neither is an audio-only conversion: the video is
+        // not converted, so it is not the load the limit bounds.
+        let mut slot = None;
         if selection.mode == moss_vodengine::MODE_TRANSCODE {
             if let (Some(admission), Some(spec)) =
                 (self.admission.as_ref(), selection.target.transcode.as_ref())
             {
-                let (retry_after, admitted) = admission.admit(&file.id, Some(spec));
-                if !admitted {
-                    return Err(StartError::TranscodeBusy(retry_after));
-                }
+                slot = Some(
+                    admission
+                        .admit(Conversion {
+                            file_id: file.id.clone(),
+                            spec: spec.clone(),
+                            audio_track: selection.audio,
+                            packager: selection.target.packager.clone(),
+                            player: Player {
+                                user_id: user_id.clone(),
+                                player_id,
+                                item_id: item_id.to_string(),
+                                client_name: client_name.clone(),
+                                client_ip: client_ip_text.clone(),
+                            },
+                        })
+                        .map_err(StartError::TranscodeBusy)?,
+                );
             }
         }
         // The session opens only now, for the same reason: a refused start must
@@ -1298,7 +1304,7 @@ impl Service {
                         duration_ms: info.duration_ms as i64,
                         client_name: client_name.clone(),
                         client_version,
-                        client_ip: client_ip.map(|ip| ip.to_string()).unwrap_or_default(),
+                        client_ip: client_ip_text,
                         remote: client_ip
                             .is_some_and(|ip| !moss_platform::http::address::is_refused(ip)),
                         delivery,
@@ -1313,6 +1319,9 @@ impl Service {
                 .map_err(|e| {
                     StartError::Internal(format!("open session for file {}: {e}", file.id))
                 })?;
+            if let Some(slot) = slot {
+                slot.belongs_to(&session_id);
+            }
         }
         // One token serves both URLs, so the signed-link check accepts either
         // and they share the single expires_at.
@@ -1432,6 +1441,9 @@ pub const MAX_CLIENT_NAME: usize = 64;
 /// The longest `client_version` a start takes, in characters.
 pub const MAX_CLIENT_VERSION: usize = 64;
 
+/// The longest `player_id` a start takes, in characters.
+pub const MAX_PLAYER_ID: usize = 64;
+
 /// What a playback start asks for.
 #[derive(Debug, Clone, Default)]
 pub struct StartRequest {
@@ -1455,6 +1467,10 @@ pub struct StartRequest {
     pub client_name: String,
     /// The version of the app that plays. Blank means none.
     pub client_version: String,
+    /// The id the player made up for itself, the same for every stream it asks
+    /// for. A new stream replaces its old one in the limit on conversions.
+    /// Blank means none.
+    pub player_id: String,
     /// The client's address, as the transport resolved it; `None` when
     /// unknown.
     pub client_ip: Option<std::net::IpAddr>,
@@ -1509,8 +1525,9 @@ pub enum StartError {
     /// The engine does not know the file.
     #[error("file {0} not found")]
     FileNotFound(String),
-    /// Transcoding is at capacity; the hint says when to retry.
-    #[error("transcoding is at capacity")]
+    /// The server converts as many videos as it may; the hint says when to
+    /// retry.
+    #[error("the server converts as many videos as it may")]
     TranscodeBusy(Duration),
     /// A failure the client cannot fix. The text is for the log.
     #[error("{0}")]
@@ -1546,6 +1563,8 @@ pub enum InvalidRequest {
     ClientName,
     /// `client_version` is longer than [`MAX_CLIENT_VERSION`].
     ClientVersion,
+    /// `player_id` is longer than [`MAX_PLAYER_ID`].
+    PlayerId,
 }
 
 impl StartError {

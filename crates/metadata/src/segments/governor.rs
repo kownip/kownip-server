@@ -2,14 +2,14 @@
 //! read files. Outside the quiet hours, and while any stream transcodes,
 //! its capacity is 0; tasks already running finish (a read takes 10 to 60 s).
 //! The `segments_now` lane (new files, "detect now") ignores the quiet hours
-//! and closes only while streams transcode. Other lanes pass through
-//! unchanged.
+//! and closes only while streams transcode, and so does the `reread` lane
+//! (the scanner reads old probes again). Other lanes pass through unchanged.
 
 use std::sync::Arc;
 
 use chrono::{Days, TimeZone, Timelike, Utc};
 
-use moss_jobs::tasks::{self, Hold, HoldReason, LANE_SEGMENTS, LANE_SEGMENTS_NOW};
+use moss_jobs::tasks::{self, Hold, HoldReason, LANE_REREAD, LANE_SEGMENTS, LANE_SEGMENTS_NOW};
 use moss_platform::schedule::{QuietHours, ServerZone};
 use moss_platform::timestamp::Timestamp;
 
@@ -58,7 +58,7 @@ impl Governor {
         }
     }
 
-    /// The hold of a detection lane at `now`; `None` while it may start a
+    /// The hold of a lane at `now`; `None` while it may start a
     /// read. Outside the quiet hours that is the reason, also while a stream
     /// transcodes: the end of playback would not open the lane.
     fn held(&self, quiet_hours: bool, now: Timestamp) -> Option<Hold> {
@@ -128,7 +128,7 @@ impl tasks::Governor for Governor {
     fn hold(&self, lane: &str) -> Option<Hold> {
         match lane {
             LANE_SEGMENTS => self.held(true, (self.now)()),
-            LANE_SEGMENTS_NOW => self.held(false, (self.now)()),
+            LANE_SEGMENTS_NOW | LANE_REREAD => self.held(false, (self.now)()),
             _ => None,
         }
     }

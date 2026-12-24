@@ -5,7 +5,8 @@ import { ScheduleInput } from '../../components/ScheduleInput'
 import { DurationInput } from '../../components/DurationInput'
 import { durationSeconds } from '../durationModel'
 import { plainReason } from '../otherAppsModel'
-import { KEY_HELP, PROVIDED_KEYS, optionLabels, draftOf, dotKeyOf, isSize, parseDraft, settingLabel, settingText, SOURCE_LABEL, secretState, settingsKey } from '../settingsModel'
+import { LimitInput } from './LimitInput'
+import { KEY_HELP, LIMIT_KEYS, PROVIDED_KEYS, optionLabels, draftOf, dotKeyOf, isSize, parseDraft, settingLabel, settingText, SOURCE_LABEL, secretState, settingsKey } from '../settingsModel'
 
 /** What to do before a change after which no admin could sign in. `details.fix` names it; the reason depends on the setting. */
 function lockoutText({ key, fix }: { key?: string; fix?: string }): string {
@@ -218,6 +219,20 @@ export function SettingRow({ setting, advanced, showKey, saving, saved, error, o
   } else if (SWITCH_KEYS.has(key)) {
     const on = draftOf(setting) === 'true'
     control = <Switch label={on ? 'On' : 'Off'} checked={on} disabled={saving} onChange={(next) => onSave(setting.key, String(next))} />
+  } else if (LIMIT_KEYS.has(key) && typeof setting.value === 'number') {
+    control = (
+      <LimitInput
+        value={setting.value}
+        automatic={setting.automatic}
+        label={label}
+        labelledBy={labelId}
+        describedBy={hintId}
+        invalid={!!error}
+        disabled={saving}
+        onCommit={(value) => onSave(setting.key, value)}
+        onInvalid={(message) => onInvalid(setting.key, message)}
+      />
+    )
   } else if (LIST_KEYS.has(key)) {
     control = (
       <ListInput

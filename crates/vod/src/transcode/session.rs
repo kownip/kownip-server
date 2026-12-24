@@ -477,9 +477,31 @@ pub(crate) struct RunFields {
     init_fin: Option<Arc<Done>>,
     last_used: SystemTime,
     last_mark: SystemTime,
-    /// Who asked for a segment this run covers, and when they last did.
-    viewers: Vec<(Arc<Viewer>, SystemTime)>,
+    /// Who asked for a segment this run covers.
+    viewers: Vec<RunUse>,
 }
+
+/// One viewer's use of a run.
+struct RunUse {
+    viewer: Arc<Viewer>,
+    /// The last request for a segment the run covers.
+    at: SystemTime,
+    /// The viewer started another run of the stream since: a seek.
+    moved: bool,
+}
+impl RunUse {
+    fn new(viewer: &Arc<Viewer>, at: SystemTime) -> RunUse {
+        RunUse {
+            viewer: viewer.clone(),
+            at,
+            moved: false,
+        }
+    }
+    fn over(&self) -> bool {
+        self.moved || self.viewer.stopped()
+    }
+}
+
 impl RunFields {
     /// Records that `viewer` asked for a segment this run covers.
     fn seen(&mut self, viewer: &Arc<Viewer>, now: SystemTime) {
@@ -487,18 +509,34 @@ impl RunFields {
         match self
             .viewers
             .iter_mut()
-            .find(|(v, _)| Arc::ptr_eq(v, viewer))
+            .find(|u| Arc::ptr_eq(&u.viewer, viewer))
         {
-            Some((_, at)) => *at = now,
-            None => self.viewers.push((viewer.clone(), now)),
+            Some(u) => (u.at, u.moved) = (now, false),
+            None => self.viewers.push(RunUse::new(viewer, now)),
         }
+    }
+    /// Records that `viewer` plays another place of the stream now. False when
+    /// it did not use this run.
+    fn moved_on(&mut self, viewer: &Arc<Viewer>) -> bool {
+        let used = self
+            .viewers
+            .iter_mut()
+            .find(|u| Arc::ptr_eq(&u.viewer, viewer));
+        used.map(|u| u.moved = true).is_some()
+    }
+    /// Whether a viewer still uses the run: its last request here is at most
+    /// `idle` old.
+    fn in_use(&self, now: SystemTime, idle: Duration) -> bool {
+        self.viewers
+            .iter()
+            .any(|u| !u.over() && now.duration_since(u.at).map_or(true, |d| d <= idle))
     }
     fn waited_on(&self) -> bool {
         self.waiters > 0 || self.init_waiters > 0
     }
-    /// Every viewer that used the run stopped watching.
+    /// Every viewer that used the run stopped watching, or plays another place.
     fn left_by_all(&self) -> bool {
-        !self.viewers.is_empty() && self.viewers.iter().all(|(v, _)| v.stopped())
+        !self.viewers.is_empty() && self.viewers.iter().all(RunUse::over)
     }
 }
 
@@ -507,6 +545,9 @@ impl RunFields {
 /// is still waiting when the viewer stops does not count as a new viewer.
 #[derive(Default)]
 struct Viewer {
+    /// The requests name it. All requests without a name are one `Viewer`, and
+    /// can be several people at several places.
+    named: bool,
     stopped: AtomicBool,
 }
 impl Viewer {
@@ -764,7 +805,16 @@ impl Manager {
         let mut replans = 0;
         let viewer = {
             let mut state = self.state.lock().unwrap();
-            state.viewers.entry(viewer.into()).or_default().clone()
+            state
+                .viewers
+                .entry(viewer.into())
+                .or_insert_with(|| {
+                    Arc::new(Viewer {
+                        named: !viewer.is_empty(),
+                        ..Viewer::default()
+                    })
+                })
+                .clone()
         };
         loop {
             let plan = {
@@ -909,8 +959,14 @@ impl Manager {
         if let Some(d) = state.runs.iter().find(|r| r.fields().stopping) {
             return Plan::Busy(d.done.clone());
         }
+        if let Some(viewer) = viewer.filter(|v| v.named) {
+            self.move_locked(state, viewer, s);
+        }
 
         if self.cfg.max_concurrent > 0 && state.runs.len() as i64 >= self.cfg.max_concurrent {
+            if let Some(d) = state.runs.iter().find(|r| r.fields().stopping) {
+                return Plan::Busy(d.done.clone());
+            }
             let now = self.now();
             if let Some(v) = self.victim_locked(state, |r| {
                 let f = r.fields();
@@ -992,7 +1048,7 @@ impl Manager {
                 init_fin: None,
                 last_used: now,
                 last_mark: now,
-                viewers: viewer.map(|v| (v.clone(), now)).into_iter().collect(),
+                viewers: viewer.map(|v| RunUse::new(v, now)).into_iter().collect(),
             }),
         });
         state.runs.push(r.clone());
@@ -1001,6 +1057,31 @@ impl Manager {
         // this count to its supervisor.
         self.wg_add(1);
         Plan::Start(r)
+    }
+
+    /// `viewer` is about to start a run at another place of the stream `s`: it
+    /// leaves the runs it used there, and each one that nobody else uses stops.
+    /// A run kept for the viewer's way back would hold a whole ffmpeg, more
+    /// than 1 GB for a 4K film, after each seek. What it wrote stays in the cache.
+    /// A run that a request still waits on ends with that wait (see `leave`).
+    ///
+    /// The new run does not wait for the old one to exit, so that a seek is not
+    /// slower: ffmpeg needs some 250 ms to exit.
+    fn move_locked(&self, state: &mut State, viewer: &Arc<Viewer>, s: &Arc<Stream>) {
+        let now = self.now();
+        let runs: Vec<_> = s.runs.lock().unwrap().clone();
+        for r in runs {
+            let mut f = r.fields();
+            if !f.moved_on(viewer)
+                || f.stopping
+                || f.waited_on()
+                || f.in_use(now, self.cfg.idle_timeout)
+            {
+                continue;
+            }
+            drop(f);
+            self.stop_locked(state, &r, REASON_SEEK);
+        }
     }
 
     /// Opens the source and starts ffmpeg for a run that `start_locked`
@@ -1488,14 +1569,8 @@ impl Manager {
         let mut stopped = 0;
         for r in runs {
             let f = r.fields();
-            let used = f.viewers.iter().any(|(v, _)| Arc::ptr_eq(v, &viewer));
-            let shared = f.viewers.iter().any(|(v, at)| {
-                !v.stopped()
-                    && now
-                        .duration_since(*at)
-                        .map_or(true, |idle| idle <= self.cfg.idle_timeout)
-            });
-            if !used || shared || f.stopping || f.waited_on() {
+            let used = f.viewers.iter().any(|u| Arc::ptr_eq(&u.viewer, &viewer));
+            if !used || f.in_use(now, self.cfg.idle_timeout) || f.stopping || f.waited_on() {
                 continue;
             }
             drop(f);
@@ -1624,9 +1699,9 @@ impl Manager {
         }
     }
 
-    /// Ends one wait on a run that goes on. [`Manager::release`] spares a run
-    /// that a request waits on, so the last of these requests stops it when
-    /// every viewer has stopped by then.
+    /// Ends one wait on a run that goes on. [`Manager::release`] and a seek
+    /// (`move_locked`) spare a run that a request waits on, so the last of these
+    /// requests stops it when every viewer has left it by then.
     fn leave(&self, r: &Arc<Run>) {
         let last = {
             let mut f = r.fields();

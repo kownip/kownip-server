@@ -27,7 +27,7 @@ test.each<[string, unknown, RegExp, boolean, boolean]>([
   ['the provider is down', api(503, 'source_unavailable', { reason: 'provider_unreachable' }), /can't be reached right now/, true, true],
   ['the provider was removed', api(503, 'source_unavailable', { reason: 'provider_removed' }), /no longer set up/, false, true],
   ['the torrent was removed', api(503, 'source_unavailable', { reason: 'torrent_removed' }), /no longer in kownip's torrent client/, false, true],
-  ['too many transcodes', api(503, 'transcode_busy'), /converts too many videos/, true, true],
+  ['too many transcodes', api(503, 'transcode_busy'), /busy with other videos/, true, true],
   ['still preparing after the limit', new PrepareTimeout(), /too long to prepare/, true, true],
   ['the request came too slowly', api(408, 'body_timeout'), /took too long/, true, true],
   ['an error in the server', api(500, 'internal'), /server had an error/, true, true],

@@ -171,7 +171,7 @@ function ServerName() {
 function JobResult({ job }: { job: JobRow['job'] }) {
   const result = job.result
   if (!result) {
-    return <p className="drawer-note">{jobStateKey(job.state) === 'succeeded' && job.tasks.total <= 1 ? 'Nothing to do: nothing changed since the last run.' : 'This job reported no result.'}</p>
+    return <p className="drawer-note">{resultSummary(job) ?? (jobStateKey(job.state) === 'succeeded' && job.tasks.total <= 1 ? 'Nothing to do: nothing changed since the last run.' : 'This job reported no result.')}</p>
   }
   if (job.kind === 'segments' || job.kind === 'segments.now' || job.kind === 'segments.community') {
     // Spec: a detection job's result is SegmentsJobResult.

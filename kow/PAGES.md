@@ -105,6 +105,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   at once and applies to new streams. A notice (panel glass tinted with `--notice-tint`, closable) sits under the
   label when the saved choice is not the best one for this machine. It shows once per visit to the tab: the first
   time the pointer enters the section, or on a touch screen when the section scrolls into view.
+- **A limit the server can choose itself** (Video Conversions at Once) is a `Segmented` with Automatic, No limit and
+  Number (`LimitInput`). Automatic shows the number it comes to on this server. Number opens a field beside the choice.
 - Controls come from `components/Fields` (`TextInput`, `Segmented`, `Switch`, `ChoiceList`). Read-only
   and secret rows show the value or "Configured" and have no control.
 - **Settings** has **General** and **Maintenance** (and Logs, Diagnostics and API). General holds

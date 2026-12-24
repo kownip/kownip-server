@@ -5,16 +5,17 @@
 //   node <skill>/bin/verify-kownip.mjs doctor
 //   node <skill>/bin/verify-kownip.mjs drive <journey name or path to .mjs> [--phone] [--webkit]
 //   node <skill>/bin/verify-kownip.mjs stop
+// Runs of different checkouts can be up together: each server gets a free port of its own (ports.mjs).
 // VERIFY_KOW_DIR=<worktree>/kow serves that checkout; set it on every command of the run.
 // Read SKILL.md next to this folder before you use it.
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, closeSync, cpSync, createWriteStream, openSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { assertOwnPort, freePorts, waitOwn } from './ports.mjs'
 
 const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // The kow folder to serve: the one in this skill's own checkout, or VERIFY_KOW_DIR (a worktree's kow, to verify a branch).
@@ -22,8 +23,6 @@ const KOW = process.env.VERIFY_KOW_DIR ? resolve(process.env.VERIFY_KOW_DIR) : r
 const STATE_DIR = join(KOW, 'e2e', '.state', 'verify-kownip')
 const STATE_FILE = join(STATE_DIR, 'state.json')
 const ROOT_PREFIX = 'kownip-verify-'
-// The ports of the developer's own servers (./dev, the e2e suite). Never take them.
-const RESERVED = new Set([8080, 5174, 4174, 5175, 18080, 18090, 23976])
 const ADMIN = { username: process.env.VERIFY_ADMIN_USER ?? 'admin', password: process.env.VERIFY_ADMIN_PASSWORD ?? 'password12341234' }
 // The data that moss needs to show the catalog. Not copied: backups, logs, the Usenet cache, transcode output.
 const COPIED = ['settings.toml', 'oidc', 'segments', 'images']
@@ -77,27 +76,6 @@ const dataSource = () => process.env.VERIFY_DATA_SRC ?? findUp('.data/moss.db')?
 const readState = () => (existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, 'utf8')) : null)
 const groupAlive = (pid) => { try { process.kill(-pid, 0); return true } catch { return false } }
 
-async function freePort() {
-  for (let i = 0; i < 50; i++) {
-    const port = await new Promise((ok, fail) => {
-      const s = createServer().once('error', fail)
-      s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)) })
-    })
-    if (!RESERVED.has(port)) return port
-  }
-  die('no free port')
-}
-
-async function waitOk(url, what, ms, child) {
-  const end = Date.now() + ms
-  while (Date.now() < end) {
-    if (child && child.exitCode !== null) throw new Error(`${what} exited with code ${child.exitCode}; see its log`)
-    try { if ((await fetch(url)).ok) return } catch { /* not up yet */ }
-    await sleep(300)
-  }
-  throw new Error(`${what} not ready at ${url} after ${ms / 1000} s`)
-}
-
 async function start(cmd, args, env, cwd, log) {
   const fd = openSync(log, 'a')
   // detached and unref'd, with output straight to the log file: the server outlives this command, in its own
@@ -144,7 +122,7 @@ async function restartMoss(s) {
   const moss = await spawnMoss(s)
   s.pids[0] = moss.pid
   writeFileSync(STATE_FILE, JSON.stringify(s, null, 2))
-  await waitOk(`${s.mossUrl}/healthz`, 'moss', 120_000, moss)
+  await waitOwn(`${s.mossUrl}/healthz`, 'moss', 120_000, moss)
 }
 
 /** The media of a fresh install: one movie and one episode of each of two series, 20 seconds each, that a browser can
@@ -291,15 +269,13 @@ async function launch(mode) {
     if (fresh) makeMedia(root)
     else if (usenet) seedKey(seed, data)
     else await copyData(src, data)
-    const mossPort = await freePort()
-    const appPort = await freePort()
+    const [mossPort, appPort, stubPort] = await freePorts(3)
     state.mossUrl = `http://127.0.0.1:${mossPort}`
     state.appUrl = `http://127.0.0.1:${appPort}`
     state.mossEnv = { KOWNIP_SERVER_HTTP_ADDR: `127.0.0.1:${mossPort}`, KOWNIP_SERVER_DATA_DIR: data }
     if (fresh) {
       // A fresh install has only its defaults, so no KOWNIP_ setting of this shell may reach it. `start` adds the
       // shell's environment; null takes a name out of it.
-      const stubPort = await freePort()
       const inherited = Object.keys(process.env).filter((k) => k.startsWith('KOWNIP_') && !(k in state.mossEnv))
       Object.assign(state.mossEnv, Object.fromEntries(inherited.map((k) => [k, null])),
         { KOWNIP_METADATA_TMDB_BASE_URL: `http://127.0.0.1:${stubPort}/3`, KOWNIP_METADATA_TMDB_API_KEY: 'stub' })
@@ -311,7 +287,7 @@ async function launch(mode) {
     let moss = await spawnMoss(state)
     state.pids.push(moss.pid)
     save()
-    await waitOk(`${state.mossUrl}/healthz`, 'moss', 120_000, moss)
+    await waitOwn(`${state.mossUrl}/healthz`, 'moss', 120_000, moss)
     if (usenet) {
       // The first start made the schema and the defaults. The accounts go in with moss stopped, so it never runs
       // with a client that has more than USENET_CAP connections; then the admin and the library.
@@ -322,18 +298,20 @@ async function launch(mode) {
       moss = await spawnMoss(state)
       state.pids[0] = moss.pid
       save()
-      await waitOk(`${state.mossUrl}/healthz`, 'moss', 120_000, moss)
+      await waitOwn(`${state.mossUrl}/healthz`, 'moss', 120_000, moss)
       await setUpUsenet(state)
     }
     const kow = await start(join(KOW, 'node_modules', '.bin', 'vite'), ['--host', '127.0.0.1', '--port', String(appPort), '--strictPort'],
       { KOW_API_TARGET: state.mossUrl, FORCE_COLOR: '0' }, join(KOW, 'apps', 'app'), join(evidence, 'kow.log'))
     state.pids.push(kow.pid)
     save()
-    await waitOk(`${state.appUrl}/app/`, 'kow', 60_000, kow)
+    await waitOwn(`${state.appUrl}/app/`, 'kow', 60_000, kow)
     if (fresh) {
-      const stub = await start(stubBin, ['--tmdb-addr', `127.0.0.1:${state.stubPort}`], {}, root, join(evidence, 'tmdb-stub.log'))
+      // --tmdb-only: the stub's other listener, the mock indexer, is always on 18091, and nothing here uses it.
+      const stub = await start(stubBin, ['--tmdb-only', '--tmdb-addr', `127.0.0.1:${state.stubPort}`], {}, root, join(evidence, 'tmdb-stub.log'))
       state.pids.push(stub.pid)
       save()
+      await waitOwn(`http://127.0.0.1:${state.stubPort}/3/configuration`, 'the TMDB stub', 30_000, stub)
       await setUpFresh(state)
     }
     await fetch(`${state.appUrl}/src/main.tsx`) // Vite compiles on the first request; do it now, not in the first drive.
@@ -389,14 +367,8 @@ async function doctor() {
     try { const note = await fn(); console.log(`ok    ${what}${note ? ` (${note})` : ''}`) } catch (e) { problems.push(what); console.log(`FAIL  ${what}: ${e.message}`) }
   }
   await check('processes', () => { const dead = s.pids.filter((p) => !groupAlive(p)); if (dead.length) throw new Error(`gone: ${dead.join(', ')}`) })
-  for (const [name, url, pid] of [['moss', s.mossUrl, s.pids[0]], ['kow', s.appUrl, s.pids[1]]]) {
-    await check(`${name} port belongs to this run`, () => {
-      const port = new URL(url).port
-      const owners = execFileSync('lsof', ['-tnP', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n')
-      const groups = owners.map((o) => execFileSync('ps', ['-o', 'pgid=', '-p', o], { encoding: 'utf8' }).trim())
-      if (!groups.includes(String(pid))) throw new Error(`port ${port} is held by pid ${owners.join(', ')}, not this run`)
-      return url
-    })
+  for (const [name, url, pid] of [['moss', s.mossUrl, s.pids[0]], ['kow', s.appUrl, s.pids[1]], ...(s.fresh ? [['TMDB stub', `http://127.0.0.1:${s.stubPort}`, s.pids[2]]] : [])]) {
+    await check(`${name} port belongs to this run`, () => { assertOwnPort(Number(new URL(url).port), pid); return url })
   }
   await check('moss health', async () => { if (!(await fetch(`${s.mossUrl}/healthz`)).ok) throw new Error('not ok') })
   await check('kow serves the app', async () => { if (!(await fetch(`${s.appUrl}/app/`)).ok) throw new Error('not ok') })

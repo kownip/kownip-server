@@ -28,8 +28,8 @@ fn sources() -> Sources {
     Sources {
         settings: vec![entry(
             "setting",
-            "admin.settings.transcode.max_concurrent",
-            "Concurrent transcodes",
+            "admin.settings.transcode.max_conversions",
+            "Video conversions at once",
             "Transcodes that may run at once.",
             "transcode",
         )],

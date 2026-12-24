@@ -9273,6 +9273,7 @@ export interface components {
          *     - `invalid_password` (400): The new password does not meet the rules.
          *     - `invalid_path` (400): The path is missing or invalid.
          *     - `invalid_path_mapping` (400): A path mapping of the download client is invalid; `details.field` names it.
+         *     - `invalid_player_id` (400): The player id is too long.
          *     - `invalid_player_report` (400): The player report is invalid.
          *     - `invalid_position` (400): The position is out of range.
          *     - `invalid_preference` (400): The preference value is invalid.
@@ -9421,11 +9422,11 @@ export interface components {
          *     - `preparing` (503): The file is being prepared for its first play; retry after Retry-After.
          *     - `signin_busy` (503): Too many outside sign-ins are in progress; retry in a minute.
          *     - `source_unavailable` (503): The file streams from a download source that is not available now; `details.reason` says why.
-         *     - `transcode_busy` (503): Transcoding is at capacity.
+         *     - `transcode_busy` (503): The server converts as many videos as it may. Retry after Retry-After.
          *     - `unhealthy` (503): The database is unreachable.
          * @enum {string}
          */
-        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
+        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_id" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
         User: {
             id: string;
             username: string;
@@ -9964,7 +9965,9 @@ export interface components {
              *     the files of a deleted or changed download client and searching
              *     again); `export_strm` (a pass of the `.strm` export);
              *     `segments`, `segments.now` and `segments.community` (intro and
-             *     credits detection). The timed upkeep: `tasks.prune` (deletes old
+             *     credits detection); `reread` (after an update that reads more from
+             *     a file: reads the files again, once, that an older version read).
+             *     The timed upkeep: `tasks.prune` (deletes old
              *     job history), `metadata.sweep` (deletes stored title data nothing
              *     uses), `logs.purge` (deletes old stored logs), `db.backup` (the
              *     daily database snapshot), `usenet.layouts` (keeps the Usenet post
@@ -9974,7 +9977,7 @@ export interface components {
              *     for wanted requests). `progress` and `result` follow the kind.
              * @enum {string}
              */
-            kind: "scan" | "metadata" | "reindex" | "title-search" | "title-move" | "request-search" | "wanted-missing" | "wanted-cutoff" | "rss-sync" | "usenet-health" | "download-client-redownload" | "export_strm" | "segments" | "segments.now" | "segments.community" | "tasks.prune" | "metadata.sweep" | "logs.purge" | "db.backup" | "usenet.layouts" | "downloads.refresh" | "downloads.held" | "requests.sweep";
+            kind: "scan" | "metadata" | "reindex" | "title-search" | "title-move" | "request-search" | "wanted-missing" | "wanted-cutoff" | "rss-sync" | "usenet-health" | "download-client-redownload" | "export_strm" | "segments" | "segments.now" | "segments.community" | "tasks.prune" | "metadata.sweep" | "logs.purge" | "db.backup" | "usenet.layouts" | "downloads.refresh" | "downloads.held" | "requests.sweep" | "reread";
             /**
              * @description What the job runs on: the library id for `scan` and `metadata`
              *     (`changes:<provider>` for the timed metadata refresh), `search` for
@@ -9984,20 +9987,23 @@ export interface components {
              *     `usenet-health` and `export_strm`,
              *     `<client id>:<id>` for `download-client-redownload`, the library
              *     id for `segments`, `series:<id>`, `season:<id>`, `movie:<id>` or
-             *     `file:<id>` for `segments.now`, and `community` for
-             *     `segments.community`.
+             *     `file:<id>` for `segments.now`, `community` for
+             *     `segments.community`, and the version of the file reader for
+             *     `reread`.
              */
             key: string;
             /**
              * @description What the job runs on, in words; set for `request-search`,
-             *     `title-search`, `title-move` and `segments.now`, null for the
-             *     other kinds (their `key` names a library, a provider or the kind).
+             *     `title-search`, `title-move`, `segments.now` and `reread`, null for
+             *     the other kinds (their `key` names a library, a provider or the kind).
              *     `segments.now` names its series ("Severance"), season
              *     ("Severance · Season 2", "Severance · Specials"), film, or a
              *     file's episode ("Severance · S02E04") or film. A film has its year
              *     ("Dune (2021)"); a series request adds what it asks for
              *     ("Severance · Season 2", "Severance · S02E04",
              *     "Severance · Season 2 · 3 episodes", "Severance · All seasons").
+             *     `reread` says what it reads and from how many files ("Dolby Vision
+             *     details of 56 files").
              *     A start that joins an active job keeps the job's subject.
              */
             subject: string | null;
@@ -10062,6 +10068,7 @@ export interface components {
              *     - `segments`, `segments.now` and `segments.community`:
              *       `SegmentsJobResult` (what the comparisons and lookups found so
              *       far; set while the job runs).
+             *     - `reread`: always null; `tasks` counts the files.
              */
             result?: components["schemas"]["ScanResult"] | components["schemas"]["MetadataResult"] | components["schemas"]["MetadataProgress"] | components["schemas"]["TitleSearchJobResult"] | components["schemas"]["TitleMoveJobResult"] | components["schemas"]["WantedJobResult"] | components["schemas"]["RssSyncJobResult"] | components["schemas"]["UsenetHealthJobResult"] | components["schemas"]["DownloadClientRedownloadJobResult"] | components["schemas"]["StrmExportJobResult"] | components["schemas"]["PruneJobResult"] | components["schemas"]["TitleSweepJobResult"] | components["schemas"]["LogPurgeJobResult"] | components["schemas"]["SnapshotJobResult"] | components["schemas"]["PostListsJobResult"] | components["schemas"]["DownloadRefreshJobResult"] | components["schemas"]["HeldReleasesJobResult"] | components["schemas"]["RequestSweepJobResult"] | components["schemas"]["SegmentsJobResult"];
             /** @description Things the job noticed that did not stop it. Omitted when none. */
@@ -10224,7 +10231,7 @@ export interface components {
             /** @description Every kind of work, always all of them and in the same order. */
             work: components["schemas"]["QueueWork"][];
             lanes: {
-                /** @description `workers` (every task but short upkeep holds it), `disk`, `cpu`, `tmdb`, `tmdb_details`, `segments`, `segments_now` or `health_now`. */
+                /** @description `workers` (every task but short upkeep holds it), `disk`, `cpu`, `tmdb`, `tmdb_details`, `segments`, `segments_now`, `health_now` or `reread`. */
                 name: string;
                 used: number;
                 /** @description The slots that may be used now; 0 while the lane is closed. */
@@ -10395,7 +10402,7 @@ export interface components {
              * @description Whether a settings screen should hide this key until the person
              *     asks for advanced settings. False for the few keys an operator
              *     changes in normal use (the metadata key, the transcode work folder,
-             *     the stream limit, the server name, the playback and metadata
+             *     the limit on video conversions, the server name, the playback and metadata
              *     defaults and the default scan interval); true for the rest. A client that does not
              *     know a key should still follow this flag.
              */
@@ -10406,6 +10413,8 @@ export interface components {
             minimum?: number;
             /** @description Only on `integer` rows that have a ceiling. The largest accepted value. */
             maximum?: number;
+            /** @description Only on a setting whose value 0 means automatic and whose number the server knows. The number that 0 comes to on this server. */
+            automatic?: number;
             /** @description Only on `enum` rows. The accepted values. */
             options?: string[];
             /** @description One sentence for a settings screen. */
@@ -10517,10 +10526,15 @@ export interface components {
              *     it once the time has passed. stderr keeps `KOWNIP_SERVER_LOG_LEVEL`.
              */
             KOWNIP_LOGS_DEBUG_UNTIL?: string | null;
-            /** @description Playback viewers admitted to transcoding. 0 means unlimited. */
-            KOWNIP_TRANSCODE_MAX_STREAMS?: number | null;
-            /** @description Running ffmpeg processes. 0 means unlimited. */
-            KOWNIP_TRANSCODE_MAX_CONCURRENT?: number | null;
+            /**
+             * @description How many videos the server converts at the same time. 0 is automatic:
+             *     the server chooses from its memory and CPU cores, and `automatic` of
+             *     the `ConfigSetting` says the number. -1 is no limit. People who watch
+             *     the same stream count once. Remuxes and audio-only conversions do not
+             *     count. A start over the limit is refused with `transcode_busy`, and a
+             *     stream that already plays is never stopped.
+             */
+            KOWNIP_TRANSCODE_MAX_CONVERSIONS?: number | null;
             /** @description How long a signed `/video` link stays valid, as a duration such as `6h`. Applies to links issued after the change. */
             KOWNIP_PLAYBACK_LINK_TTL?: string | null;
             /** @description ISO 639-1 language for subtitles when a request names none; `none` for no language. */
@@ -11687,6 +11701,16 @@ export interface components {
              *     `invalid_client_version`.
              */
             client_version?: string;
+            /**
+             * @description An id the player makes for itself and sends with every request for a
+             *     stream. The server then knows that a request for another quality, audio
+             *     track, subtitle or title replaces the player's earlier stream, so that
+             *     the earlier stream does not count against the limit on conversions.
+             *     Without an id, the server compares the user, the address, the app and
+             *     the title. More than 64 characters (after trimming) is rejected with
+             *     `invalid_player_id`.
+             */
+            player_id?: string;
         };
         /**
          * @description What a player reports about one playback session. `first_frame` says
@@ -24800,13 +24824,17 @@ export interface operations {
                 };
             };
             /**
-             * @description Transcoding is at capacity (`transcode_busy`), or the file is
+             * @description The server already converts as many videos as it may
+             *     (`transcode_busy`, the limit is `KOWNIP_TRANSCODE_MAX_CONVERSIONS`), or the file is
              *     being prepared for its first play (`preparing`): the on-demand
              *     probe took longer than 30 seconds and carries on in the background
              *     for up to 5 minutes. `preparing` sends `Retry-After: 5`; retry the
              *     same request. `transcode_busy` carries a suggested wait in
              *     `details.retry_after_s`, in seconds, also sent as the `Retry-After`
-             *     header; a remux is never refused for capacity.
+             *     header. A remux, an audio-only conversion and one more viewer of a
+             *     stream that is already converted are never refused for the limit.
+             *     The caller's own earlier stream does not count against them (see
+             *     `player_id`).
              *
              *     Or the file streams on demand from a source that is not
              *     available (`source_unavailable`, no `Retry-After`):

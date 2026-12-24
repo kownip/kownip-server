@@ -99,6 +99,9 @@ pub struct Session {
     pub client_name: String,
     /// Whether the player stopped the session ([`Registry::stop`]).
     pub stopped: bool,
+    /// Whether the player said that playback failed ([`Registry::failed`]), and
+    /// asked for nothing since.
+    failed: bool,
     /// Whether a history pass read the session after its grace ended, the one
     /// read after which the sweep may remove it.
     final_read: bool,
@@ -180,6 +183,19 @@ pub enum Liveness {
     /// Expired for [`GRACE_MS`]: every request has ended, so the counts are
     /// final. The pass that reads this is the last to see the session.
     Over,
+}
+
+/// Whether somebody watches a session at one instant ([`Registry::watching`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Watching {
+    /// Yes, and without another request until this time.
+    Until(Timestamp),
+    /// Not now: no request for the drop gap, or the player failed. The next
+    /// request changes that.
+    Quiet,
+    /// Never again: the session was stopped, its link expired, or the registry
+    /// does not know it.
+    Ended,
 }
 
 /// One session's progress for the playback history.
@@ -316,6 +332,32 @@ impl Registry {
             .is_some_and(|session| session.user.id == user_id && !gone(session, now, self.drop))
     }
 
+    /// The player of session `id` reported that playback failed. Nobody watches
+    /// the session until its next request.
+    pub fn failed(&self, id: &str) {
+        let mut inner = self.inner.lock().expect("sessions: lock");
+        if let Some(session) = inner.sessions.get_mut(id) {
+            session.failed = true;
+        }
+    }
+
+    /// Whether somebody watches session `id` at `now`.
+    pub fn watching(&self, id: &str, now: Timestamp) -> Watching {
+        let inner = self.inner.lock().expect("sessions: lock");
+        match inner.sessions.get(id) {
+            None => Watching::Ended,
+            Some(session) if expired(session, now) => Watching::Ended,
+            Some(session) if dropped(session, now, self.drop) || session.failed => Watching::Quiet,
+            Some(session) => Watching::Until(Timestamp(
+                session
+                    .last_seen_at
+                    .0
+                    .saturating_add(self.drop)
+                    .min(session.expires_at.0),
+            )),
+        }
+    }
+
     /// Records a request for the session at `now`. It reports false when the
     /// session is unknown or its link has expired. A session that was dropped
     /// for lack of requests is listed again by its next request, as long as the
@@ -329,6 +371,7 @@ impl Registry {
             return false;
         }
         session.last_seen_at = now;
+        session.failed = false;
         true
     }
 

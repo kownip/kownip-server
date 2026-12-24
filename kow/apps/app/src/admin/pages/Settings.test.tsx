@@ -30,7 +30,7 @@ beforeEach(() => {
     setting({ key: 'KOWNIP_METADATA_LANGUAGE', type: 'string', value: 'en-US', writable: false }),
     setting({ key: 'KOWNIP_METADATA_COUNTRY', type: 'string', value: 'US', writable: false }),
     setting({ key: 'KOWNIP_NEW_THING', type: 'string', value: 'x' }),
-    setting({ key: 'KOWNIP_TRANSCODE_MAX_STREAMS', value: 2, default: 2, minimum: 1 }),
+    setting({ key: 'KOWNIP_TRANSCODE_MAX_CONVERSIONS', value: 0, default: 0, minimum: -1, automatic: 2, advanced: false }),
     setting({ key: 'KOWNIP_TRANSCODE_SEGMENT_DURATION_MS', value: 6000 }),
     setting({ key: 'KOWNIP_PLAYBACK_LINK_TTL', type: 'duration', value: '6h' }),
     setting({ key: 'KOWNIP_PLAYBACK_AUDIO_DEFAULT_LANGUAGE', type: 'string', value: 'none' }),
@@ -259,4 +259,51 @@ test('the count of the settings that can change here is of the tab on screen', a
   mount(() => json({ items }), '/settings')
   // The General tab has these two, both set outside the portal. The page has more settings on its other tabs.
   expect(await screen.findByText(/^0 of 2 settings can be changed here\./)).toBeInTheDocument()
+})
+
+const CONVERSIONS = 'KOWNIP_TRANSCODE_MAX_CONVERSIONS'
+
+/** Mounts the Playback tab with the limit at `value`; returns what was sent. moss answers with the new value. */
+async function mountLimit(value: number) {
+  const sent: Record<string, unknown>[] = []
+  const show = (n: number) => { items = items.map((i) => (i.key === CONVERSIONS ? { ...i, value: n, source: n === 0 ? 'default' : 'file' } : i)) }
+  show(value)
+  mount((_url, init) => {
+    if (init?.method === 'PATCH') {
+      const body = JSON.parse(String(init.body)) as Record<string, number>
+      sent.push(body)
+      show(body[CONVERSIONS]!)
+    }
+    return json({ items })
+  }, '/playback/settings/playback')
+  const row = (await screen.findByText('Video Conversions at Once')).closest('.kow-set-row') as HTMLElement
+  return { row: within(row), sent }
+}
+
+test('the limit on video conversions shows what Automatic comes to, and takes no limit or a number', async () => {
+  const { row, sent } = await mountLimit(0)
+  expect((row.getByRole('radio', { name: 'Automatic (2)' }) as HTMLInputElement).checked).toBe(true)
+  expect(row.queryByRole('textbox')).toBeNull()
+
+  fireEvent.click(row.getByRole('radio', { name: 'No limit' }))
+  await waitFor(() => expect((row.getByRole('radio', { name: 'No limit' }) as HTMLInputElement).checked).toBe(true))
+
+  fireEvent.click(row.getByRole('radio', { name: 'Number' }))
+  const field = await row.findByRole('textbox') as HTMLInputElement
+  await waitFor(() => expect(field.value).toBe('2'))
+  fireEvent.change(field, { target: { value: '3' } })
+  fireEvent.blur(field)
+  await waitFor(() => expect(sent).toEqual([{ [CONVERSIONS]: -1 }, { [CONVERSIONS]: 2 }, { [CONVERSIONS]: 3 }]))
+  expect(row.getByText('Default Automatic')).toBeTruthy()
+})
+
+test('a limit that is not a number of videos is not sent', async () => {
+  const { row, sent } = await mountLimit(2)
+  const field = row.getByRole('textbox')
+  for (const wrong of ['0', '-1', 'many', '']) {
+    fireEvent.change(field, { target: { value: wrong } })
+    fireEvent.blur(field)
+    expect(await row.findByText('Enter a whole number of 1 or more.')).toBeTruthy()
+  }
+  expect(sent).toEqual([])
 })

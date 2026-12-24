@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 use super::{
     InvalidRequest, Service, StartError, StartRequest, MAX_CLIENT_NAME, MAX_CLIENT_VERSION,
+    MAX_PLAYER_ID,
 };
 use crate::selection::{self, ClientProfile, Preferences};
 use moss_platform::api::{self, Error, Failure, Level};
@@ -52,6 +53,7 @@ async fn start(
         audio_track: body.audio_track,
         client_name: body.client_name,
         client_version: body.client_version,
+        player_id: body.player_id,
         client_ip,
         watch_party: body.watch_party,
     };
@@ -213,6 +215,14 @@ fn invalid_request(invalid: InvalidRequest) -> Error {
                     format!("client_version must be at most {MAX_CLIENT_VERSION} characters"),
                 )
         }
+        InvalidRequest::PlayerId => {
+            api::Invalid::new("player_id", api::Expected::String, api::Got::TooLong)
+                .max(MAX_PLAYER_ID)
+                .error(
+                    crate::codes::INVALID_PLAYER_ID,
+                    format!("player_id must be at most {MAX_PLAYER_ID} characters"),
+                )
+        }
     }
 }
 
@@ -242,7 +252,7 @@ fn cannot_play(cannot: &selection::CannotPlayError) -> Error {
     })
 }
 
-/// The 503 for a start over an admission cap. `Retry-After` and
+/// The 503 for a start over the limit on conversions. `Retry-After` and
 /// `details.retry_after_s` carry the same whole-second hint; a sub-second wait
 /// is rounded up to 1 because `Retry-After` has no smaller unit.
 fn transcode_busy(retry_after: Duration) -> Error {
@@ -251,9 +261,12 @@ fn transcode_busy(retry_after: Duration) -> Error {
     if seconds < 1 {
         seconds = 1;
     }
-    api::error(crate::codes::TRANSCODE_BUSY, "transcoding is at capacity")
-        .with_retry_after(seconds)
-        .with_details(serde_json::json!({ "retry_after_s": seconds }))
+    api::error(
+        crate::codes::TRANSCODE_BUSY,
+        "the server converts as many videos as it may",
+    )
+    .with_retry_after(seconds)
+    .with_details(serde_json::json!({ "retry_after_s": seconds }))
 }
 
 /// The body of `POST /api/v1/items/{id}/playback`.
@@ -283,6 +296,9 @@ struct StartBody {
     /// The version of the app that plays. Blank means none.
     #[serde(default)]
     client_version: String,
+    /// The id the player made up for itself. Blank means none.
+    #[serde(default)]
+    player_id: String,
     /// A Watch Party room id: a member with a room pass may play its current item.
     #[serde(default)]
     watch_party: String,

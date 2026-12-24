@@ -38,7 +38,7 @@ pub(super) async fn run() -> Report {
         g,
         &w.batman,
         json!({"profile": profile(), "file_id": w.batman_file, "client_name": "gate",
-               "client_version": "1.2.3",
+               "client_version": "1.2.3", "player_id": "tab-1",
                "preferences": {"audio_languages": ["ger"], "subtitle_languages": ["eng"], "subtitle_mode": "on"}}),
         200,
     )

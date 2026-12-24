@@ -106,6 +106,7 @@ export function requestPlayback(itemId: string, choice: PlayChoice = {}) {
   return startPlayback(itemId, {
     profile: PROFILE,
     ...clientIdentity(),
+    player_id: player.id,
     ...preferencesOf(choice),
     ...(choice.quality && choice.quality !== 'original' ? { quality: choice.quality } : {}),
     ...(choice.room ? { watch_party: choice.room } : {}),
@@ -125,7 +126,8 @@ export async function downloadFile(fileId: string): Promise<void> {
   link.remove()
 }
 
-/** Puts this page's saves in order: they can reach moss out of order, and moss keeps the one with the highest `seq`. */
+/** This page's player. `seq` puts its saves in order: they can reach moss out of order, and moss keeps the one with the
+    highest `seq`. A stream request carries the id too, so that moss knows that the new stream replaces the old one. */
 const player = { id: randomId(), seq: 0 }
 const nextSave = () => ({ id: player.id, seq: ++player.seq })
 

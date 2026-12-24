@@ -5,7 +5,9 @@
 //! The probe (`crates/scan/src/probe.rs`, `probe_and_save`) sets both and
 //! saves them with the file row and its tracks in one transaction
 //! (`Store::save_video_file`). The scan (`crates/scan/src/walk.rs`) clears
-//! both when the file changes. These tests read the workspace's product code
+//! both when the file changes. `Store::note_probe_tried` adds one key to the
+//! stored JSON, the note that the current prober failed on the file, and
+//! leaves the probe as it is. These tests read the workspace's product code
 //! and fail when another writer appears, so that it is checked against that
 //! rule.
 use std::path::{Path, PathBuf};

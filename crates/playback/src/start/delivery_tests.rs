@@ -195,3 +195,109 @@ async fn a_client_version_that_is_too_long_is_refused() {
         "invalid_client_version"
     );
 }
+
+/// Opens each session in a registry, as the server does.
+struct InRegistry(Arc<crate::sessions::Registry>);
+
+#[async_trait]
+impl Sessions for InRegistry {
+    async fn open(&self, opened: OpenedSession, now: Timestamp) -> Result<String, String> {
+        if opened.client_name == "broken" {
+            return Err("no session".to_string());
+        }
+        let mut session = crate::sessions::Session::default();
+        session.user.id = opened.user_id;
+        session.play_method = opened.delivery.play_method;
+        session.expires_at = opened.expires_at;
+        Ok(self.0.start(session, now))
+    }
+}
+
+/// The films `m1` (file `f1`) and `m2` (`f2`) on a server that converts one video at
+/// a time, and its sessions.
+fn one_at_a_time() -> (Harness, Arc<crate::sessions::Registry>) {
+    let film = |id: &str, file: &str| (id.to_string(), vec![probed_file(file, "", "a.mp4")]);
+    let registry = Arc::new(crate::sessions::Registry::new(
+        Duration(30 * 1_000_000_000),
+        Duration(300 * 1_000_000_000),
+    ));
+    let handler = handler(
+        FakeItems {
+            files: BTreeMap::from([film("m1", "f1"), film("m2", "f2")]),
+            ..FakeItems::default()
+        },
+        engine_with_transcode(mode_aware()),
+    )
+    .with_admission(Arc::new(Limiter::new(Some(1), Arc::clone(&registry))))
+    .with_sessions(Arc::new(InRegistry(Arc::clone(&registry))));
+    (Harness::new(Arc::new(handler)), registry)
+}
+
+/// The status of a start by the player `player` at `quality`.
+async fn start(harness: &Harness, item: &str, player: &str, quality: &str) -> u16 {
+    let body = format!(
+        r#"{{"profile": {{"protocols": ["hls"], "packagers": ["fmp4"], "video_codecs": ["h264"], "audio_codecs": ["aac"]}},
+        "quality": "{quality}", "client_name": "{player}", "player_id": "{player}"}}"#
+    );
+    let (status, headers, raw) = harness.post(item, &body).await;
+    let json: serde_json::Value = serde_json::from_slice(&raw).expect("json");
+    if status == 503 {
+        assert_eq!(json["error"]["code"], "transcode_busy");
+        assert_eq!(json["error"]["details"]["retry_after_s"], 5);
+        assert_eq!(headers.get("retry-after").expect("Retry-After"), "5");
+    }
+    status
+}
+
+#[tokio::test]
+async fn a_conversion_over_the_limit_is_refused_until_one_ends() {
+    let (harness, registry) = one_at_a_time();
+    assert_eq!(start(&harness, "m1", "tv", "720p").await, 200);
+
+    assert_eq!(start(&harness, "m2", "tablet", "720p").await, 503);
+    let now = Timestamp::now();
+    assert_eq!(registry.counts(now), (1, 1), "a refusal opens no session");
+
+    assert_eq!(start(&harness, "m2", "tablet", "original").await, 200);
+    assert_eq!(start(&harness, "m1", "tablet", "720p").await, 200, "shared");
+    assert_eq!(
+        start(&harness, "m1", "tv", "480p").await,
+        503,
+        "shared by two"
+    );
+
+    for view in registry.snapshot(now) {
+        registry
+            .stop(&view.session.id, &view.session.user.id, now)
+            .expect("stopped");
+    }
+    assert_eq!(start(&harness, "m2", "tablet", "720p").await, 200);
+}
+
+#[tokio::test]
+async fn a_player_changes_its_quality_at_the_limit() {
+    let (harness, _) = one_at_a_time();
+    for quality in ["1080p", "720p", "480p"] {
+        assert_eq!(start(&harness, "m1", "tv", quality).await, 200);
+    }
+    assert_eq!(start(&harness, "m2", "tv", "720p").await, 200, "next film");
+}
+
+#[tokio::test]
+async fn a_start_that_cannot_open_its_session_takes_no_slot() {
+    let (harness, _) = one_at_a_time();
+    assert_eq!(start(&harness, "m1", "broken", "720p").await, 500);
+    assert_eq!(start(&harness, "m2", "tv", "720p").await, 200);
+}
+
+#[tokio::test]
+async fn a_player_id_that_is_too_long_is_refused() {
+    let harness = server(FakeItems::default(), engine_with_transcode(mode_aware()));
+    let body = format!(
+        r#"{{"profile": {{"protocols": ["hls"]}}, "player_id": "{}"}}"#,
+        "p".repeat(MAX_PLAYER_ID + 1)
+    );
+    let (status, _, raw) = harness.post("m1", &body).await;
+    assert_eq!(status, 400);
+    assert_eq!(decode_error(&raw)["error"]["code"], "invalid_player_id");
+}

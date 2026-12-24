@@ -84,12 +84,15 @@ test('the client identity is the app name with the browser, and the app version'
   expect(clientIdentity(UA.chrome).client_name.length).toBeLessThanOrEqual(64)
 })
 
-test('a playback request sends the client name and version', async () => {
+test('a playback request sends the client name and version, and the same player id each time', async () => {
   const fetch = vi.fn(async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }))
   vi.stubGlobal('fetch', fetch)
   try {
     await requestPlayback('item-1')
-    const body = JSON.parse((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)
+    await requestPlayback('item-2', { quality: '720p' })
+    const [body, next] = fetch.mock.calls.map((call) => JSON.parse((call as unknown as [string, RequestInit])[1].body as string))
+    expect(body.player_id).toMatch(/^.{1,64}$/)
+    expect(next.player_id).toBe(body.player_id)
     expect(body).toMatchObject({ client_name: expect.stringMatching(/^kownip Web/), client_version: pkg.version })
   } finally { vi.unstubAllGlobals() }
 })
