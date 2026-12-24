@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
 import { RECENT_SEARCHES, SCHEME, SUBTITLE_STYLE, clearRecentSearches, installScheme, readStored, writeStored } from '@kow/shared'
 import { CARD_SIZE } from '../../cardSize'
 import { DASHBOARD, PREFS, SETTINGS_ADVANCED, type Prefs } from '../../portalPrefs'
-import { CALENDAR_ENABLED, CALENDAR_VIEW, CALENDAR_WEEK_START, PINS, SEARCH_VIEW } from '../../storageKeys'
+import { CALENDAR_ENABLED, CALENDAR_VIEW, CALENDAR_WEEK_START, HOME_LAYOUT, PINS, SEARCH_VIEW } from '../../storageKeys'
 import { SWIPES, type SwipeSettings } from '../../title/swipeActions'
 import { FOLLOWED } from './docs'
+import { useSaveFailed } from './failedSaves'
 import { FakeMoss } from './fakeMoss'
 import { PreferenceFollower } from './follower'
 
@@ -170,7 +172,7 @@ test('the settings of the device are never sent, and no other key is written', a
   await followers.at(-1)!.idle()
   // Only the device layer changed, so nothing moss holds changed.
   expect(moss.puts()).toEqual([])
-  for (const request of moss.requests) expect(['appearance', 'browse', 'swipe-actions', 'recent-searches', 'subtitle-style', 'admin-portal', 'calendar']).toContain(request.key)
+  for (const request of moss.requests) expect(['appearance', 'browse', 'swipe-actions', 'recent-searches', 'subtitle-style', 'admin-portal', 'calendar', 'home']).toContain(request.key)
 })
 
 test('a value moss refuses keeps the local value, is logged, and does not stop later saves', async () => {
@@ -288,4 +290,109 @@ test('a browser with no recorded owner (settings from before the record) goes to
   const mossA = new FakeMoss()
   await signInAs('a', mossA)
   expect(mossA.docs.get('appearance')).toEqual({ version: 1, scheme: 'ocean' })
+})
+
+/* `home` is an exact document: the local key says what moss has, and nothing else. */
+const HOME = 'home'
+const failures = () => {
+  const { result } = renderHook(() => ({ order: useSaveFailed(HOME, 'rowOrder', 'customOrder'), banner: useSaveFailed(HOME, 'heroBanner') }))
+  return result
+}
+
+test('the layout of Home is unknown until moss answers, and known after an answer of any kind', async () => {
+  moss.holdReads()
+  const follower = new PreferenceFollower(FOLLOWED, 'u1', log)
+  followers.push(follower)
+  follower.start()
+  follower.pullAll()
+  expect(readStored(HOME_LAYOUT)).toBeNull()
+  moss.release()
+  await follower.idle()
+  expect(readStored(HOME_LAYOUT)).toEqual({})
+  expect(moss.puts(HOME)).toEqual([])
+
+  localStorage.clear()
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+  await signIn('u2')
+  expect(readStored(HOME_LAYOUT)).toEqual({})
+})
+
+test('the layout of Home follows the user, and a field that moss lacks goes back to its default', async () => {
+  moss.docs.set(HOME, { version: 1, heroBanner: false, rowOrder: 'custom', customOrder: ['library:l1', 'row:continue'] })
+  const follower = await signIn()
+  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, rowOrder: 'custom', customOrder: ['library:l1', 'row:continue'] })
+  moss.docs.set(HOME, { version: 1, customOrder: ['library:l1'] })
+  follower.changed([HOME])
+  await follower.idle()
+  expect(readStored(HOME_LAYOUT)).toEqual({ customOrder: ['library:l1'] })
+  expect(moss.puts(HOME)).toEqual([])
+})
+
+test('fast moves are saved in order: the last one is what moss has, with fewer saves than moves', async () => {
+  const follower = await signIn()
+  const rows = Array.from({ length: 9 }, (_, i) => `library:l${i}`)
+  for (let i = 0; i < 9; i++) writeStored(HOME_LAYOUT, { rowOrder: 'custom', customOrder: rows.toSpliced(0, 1).toSpliced(i, 0, rows[0]!) })
+  await follower.idle()
+  const last = [...rows.slice(1), rows[0]]
+  expect(moss.docs.get(HOME)).toEqual({ version: 1, rowOrder: 'custom', customOrder: last })
+  expect(readStored(HOME_LAYOUT)?.customOrder).toEqual(last)
+  expect(moss.puts(HOME).length).toBeLessThanOrEqual(2)
+})
+
+test('a save of Home that fails is taken back and reported for that setting only, until the next change', async () => {
+  moss.docs.set(HOME, { version: 1, rowOrder: 'custom', customOrder: ['library:a', 'library:b'] })
+  const follower = await signIn()
+  const failed = failures()
+  moss.refuse.set(HOME, 500)
+  writeStored(HOME_LAYOUT, { rowOrder: 'custom', customOrder: ['library:b', 'library:a'] })
+  await act(() => follower.idle())
+  expect(readStored(HOME_LAYOUT)).toEqual({ rowOrder: 'custom', customOrder: ['library:a', 'library:b'] })
+  expect(failed.current).toEqual({ order: true, banner: false })
+  moss.refuse.delete(HOME)
+  act(() => writeStored(HOME_LAYOUT, { rowOrder: 'default', customOrder: ['library:a', 'library:b'] }))
+  expect(failed.current.order).toBe(false)
+  await follower.idle()
+  expect(moss.docs.get(HOME)).toMatchObject({ rowOrder: 'default' })
+})
+
+test('a failed save with a newer change behind it is not taken back: the newer save sends both', async () => {
+  const follower = await signIn()
+  moss.refuse.set(HOME, 500)
+  const saved = moss.fetch.getMockImplementation()!
+  moss.fetch.mockImplementation(async (url, init) => {
+    const answer = await saved(url, init)
+    if (init?.method === 'PUT' && moss.refuse.delete(HOME)) writeStored(HOME_LAYOUT, { ...readStored(HOME_LAYOUT), continueWatching: false })
+    return answer
+  })
+  writeStored(HOME_LAYOUT, { heroBanner: false })
+  await follower.idle()
+  await follower.idle()
+  expect(moss.docs.get(HOME)).toEqual({ version: 1, heroBanner: false, continueWatching: false })
+  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, continueWatching: false })
+})
+
+test('an answer that is older than what another tab just wrote does not replace it', async () => {
+  moss.docs.set(HOME, { version: 1, customOrder: ['library:a'] })
+  const follower = await signIn()
+  moss.holdReads()
+  follower.changed([HOME])
+  await vi.waitFor(() => expect(moss.gets(HOME)).toHaveLength(2))
+  // The other tab wrote the shared localStorage; its storage event is not here yet.
+  localStorage.setItem(HOME_LAYOUT.key, JSON.stringify({ customOrder: ['library:b'] }))
+  moss.release()
+  await follower.idle()
+  expect(readStored(HOME_LAYOUT)).toEqual({ customOrder: ['library:b'] })
+})
+
+test('another account on this browser does not get the first account\'s Home', async () => {
+  const mossA = new FakeMoss()
+  const mossB = new FakeMoss()
+  await signInAs('a', mossA)
+  writeStored(HOME_LAYOUT, { heroBanner: false, customOrder: ['library:secret'] })
+  await followers.at(-1)!.idle()
+  await signInAs('b', mossB)
+  expect(readStored(HOME_LAYOUT)).toEqual({})
+  expect(mossB.puts()).toEqual([])
+  await signInAs('a', mossA)
+  expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, customOrder: ['library:secret'] })
 })
