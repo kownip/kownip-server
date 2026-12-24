@@ -807,7 +807,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             "admin.settings.transcode.max_conversions",
             "Video conversions at once",
             "transcode",
-            "How many videos the server converts at the same time. People who watch the same stream count once, and an audio conversion does not count. Automatic (0) chooses the number from the memory and the CPU cores of the server. With no limit (-1), the server can use up its memory.",
+            "How many videos the server converts at the same time. Automatic chooses the number from its memory and CPU cores. With no limit, the server can run out of memory.",
             |c| c.transcode_max_conversions,
         )
         .default_value("0")
