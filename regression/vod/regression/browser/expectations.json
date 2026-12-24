@@ -1,0 +1,76 @@
+{
+  "recorded_with": {
+    "date": "2026-12-23",
+    "browser": "Google Chrome 159.0.8154.113, headless, channel=\"chrome\"",
+    "platform": "macOS (arm64)",
+    "playwright": "1.64.0",
+    "players": {
+      "hls.js": "1.7.3",
+      "dash.js": "5.2.1"
+    },
+    "page": "regression/browser/page.html (served from a different origin than vod)",
+    "vod": "2a9f5d1f"
+  },
+  "hls.js": {
+    "avc_aac.mkv": "plays",
+    "avc_aac.mp4": "plays",
+    "avc_aac_2audio.mp4": "plays",
+    "avc_aac_allkey.mp4": "plays",
+    "avc_aac_faststart.mp4": "plays",
+    "avc_aac_meta.mkv": "plays",
+    "avc_aac_movtext.mp4": "plays",
+    "avc_aac_negcts.mp4": "plays",
+    "avc_aac_nocues.mkv": "plays",
+    "avc_aac_pgs.mkv": "plays",
+    "avc_aac_subs.mkv": "plays",
+    "avc_aac_vfr.mp4": "plays",
+    "avc_ac3.mp4": "refuses",
+    "avc_flac.mkv": "plays",
+    "bunny_qt.mov": "plays",
+    "hevc_aac.mp4": "plays",
+    "tiny_3s.mp4": "plays",
+    "vp9_opus.mkv": "plays",
+    "vp9_opus.mp4": "plays"
+  },
+  "dash.js": {
+    "avc_aac.mkv": "plays",
+    "avc_aac.mp4": "plays",
+    "avc_aac_2audio.mp4": "plays",
+    "avc_aac_allkey.mp4": "plays",
+    "avc_aac_faststart.mp4": "plays",
+    "avc_aac_meta.mkv": "plays",
+    "avc_aac_movtext.mp4": "plays",
+    "avc_aac_negcts.mp4": "plays",
+    "avc_aac_nocues.mkv": "plays",
+    "avc_aac_pgs.mkv": "plays",
+    "avc_aac_subs.mkv": "plays",
+    "avc_aac_vfr.mp4": "plays",
+    "avc_ac3.mp4": "video-only",
+    "avc_flac.mkv": "plays",
+    "bunny_qt.mov": "plays",
+    "hevc_aac.mp4": "plays",
+    "tiny_3s.mp4": "plays",
+    "vp9_opus.mkv": "plays",
+    "vp9_opus.mp4": "plays"
+  },
+  "hls.js+transcode": {
+    "avc_aac.mp4@qh480r1000": "plays",
+    "hevc_aac.mp4@qh480r1000": "plays",
+    "avc_ac3.mp4@qh480r1000": "plays",
+    "vp9_opus.mkv@qh480r1000": "plays",
+    "long_720p.mp4@qh720r0": "plays"
+  },
+  "notes": {
+    "hls.js/avc_ac3.mp4": "Refused: this Chrome build has no AC-3 decoder for MSE (MediaSource.isTypeSupported('audio/mp4; codecs=\"ac-3\"') is false), so hls.js fails the only variant with a fatal manifestIncompatibleCodecsError. DASH serves the same file video-only and plays (see dash.js/avc_ac3.mp4).",
+    "dash.js/avc_ac3.mp4": "Browser limitation, not vod: this Chrome build has no AC-3 decoder for MSE, dash.js drops the audio and plays video only.",
+    "dash.js/bunny_qt.mov": "J1 fixed (vod B2): the QuickTime mp4a v1/wave sample entry is replaced by the ISO v0 entry, Chrome MSE accepts the init; plays 10.069 s with audio.",
+    "hls.js/hevc_aac.mp4": "J2 fixed (vod B2): tail fragments no longer carry a zero-sample traf; hls.js reports 12.02 s, no fragParsingError.",
+    "*/tiny_3s.mp4": "The fixture is 3.0 s, shorter than H1's 5 s bar; the driver lowers the advance target to min(5 s, duration - 0.5 s) and the file plays to that point.",
+    "*/avc_aac_nocues.mkv": "G6: the pipe-written MKV (unknown Segment size, no Segment Duration, no Cues) plays on both clients. Measured 2026-10-22 on vod cc9cd8c: hls.js advance 5.04 s, dash.js 5.09 s, duration 12.03 s, readyState 4, no fatal or error events.",
+    "hls.js/avc_flac.mkv": "G1 fixed (vod A1, 2026-10-22): /hls/ AUTO now serves FLAC as fMP4; Chrome decodes the audio (audioDecodedBytes > 0).",
+    "dash.js/avc_flac.mkv": "G2 fixed (vod A1): the MPD carries the FLAC AdaptationSet; Chrome decodes the audio.",
+    "hls.js+transcode/avc_ac3.mp4@qh480r1000": "hls.js refuses avc_ac3.mp4 as a remux (no AC-3 decoder for MSE, see hls.js/avc_ac3.mp4); the on-the-fly transcode (B6) re-encodes the audio to AAC, so the same file plays with audio.",
+    "hls.js+transcode/long_720p.mp4@qh720r0": "long_720p.mp4 is not in the corpus: the test generates a 300 s 1280x720 testsrc2+sine MP4 with ffmpeg (stand-in for the missing real_world_1min.mkv). Not covered by the sha256 lock; keyed here as <fixture>@<token>.",
+    "*/avc_aac_subs.mkv, avc_aac_pgs.mkv, avc_aac_meta.mkv, avc_aac_movtext.mp4": "Embedded-subtitle fixtures: measured 2026-10-23 on Chrome 156 (H1/H2 pass with the cell recorded as plays, audio decoded) on both clients. The players ignore the text tracks for A/V playback; subtitle rendering is not asserted here."
+  }
+}

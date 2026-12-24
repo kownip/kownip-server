@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>kownip timeline probe</title>
+<style>
+  html, body { margin: 0; background: #101014; }
+  #video { width: 320px; height: 180px; background: #000; display: block; }
+</style>
+<script src="vendor/hls.min.js"></script>
+</head>
+<body>
+<video id="video" muted playsinline crossorigin="anonymous"></video>
+<canvas id="code" width="128" height="8" style="display:none"></canvas>
+<script>
+/*
+ * Timeline probe (group R, cross-engine check).
+ *
+ * window.tlRun({mode: "hls"|"native", url, targets, skip, count}) loads the
+ * stream, plays a first run of frames from the start, then for each seek target
+ * (seconds after the first presented frame) seeks, waits for `seeked`, drops
+ * `skip` frames and records `count` consecutive frames.  Every record holds the
+ * requestVideoFrameCallback mediaTime, video.currentTime and the frame index
+ * read from the pixels: 16 squares of 48 px in the top-left 768x48 of the
+ * 1920x1080 source, scaled to the video's real size; luma >= 128 is a 1 bit.
+ * The result is also left in window.__results.
+ */
+(function () {
+  "use strict";
+  var video = document.getElementById("video");
+  var canvas = document.getElementById("code");
+  var ctx = canvas.getContext("2d", { willReadFrequently: true });
+  var BITS = 16, CELL = 8;
+  var hls = null;
+  var fatalNow = null;
+  var hlsOffset = 0; // seconds: stream timeline minus element time (hls.js only)
+
+  function once(target, type, ms) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () {
+        target.removeEventListener(type, on);
+        reject(new Error("timeout waiting for " + type));
+      }, ms || 30000);
+      function on() { clearTimeout(timer); resolve(); }
+      target.addEventListener(type, on, { once: true });
+    });
+  }
+
+  function readIndex() {
+    var vw = video.videoWidth, vh = video.videoHeight;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(video, 0, 0, vw * 768 / 1920, vh * 48 / 1080, 0, 0, BITS * CELL, CELL);
+    var data = ctx.getImageData(0, 0, BITS * CELL, CELL).data;
+    var idx = 0;
+    for (var k = 0; k < BITS; k++) {
+      var p = ((CELL >> 1) * BITS * CELL + k * CELL + (CELL >> 1)) * 4;
+      if (data[p] >= 128) idx |= 1 << k;
+    }
+    return idx;
+  }
+
+  var HAS_RVFC = typeof video.requestVideoFrameCallback === "function";
+
+  // Record `skip + count` consecutive presented frames; resolve with the last `count`.
+  function collect(skip, count, ms) {
+    return new Promise(function (resolve, reject) {
+      var out = [], seen = 0, done = false;
+      var timer = setTimeout(function () {
+        // A browser may skip frames it never presents (Safari under automation); keep what was seen.
+        done = true;
+        if (out.length >= 5) { resolve(out); return; }
+        reject(new Error("timeout collecting frames, got " + out.length + " seen " + seen + " first " + JSON.stringify(out[0] || null)));
+      }, ms || 30000);
+      function on(now, meta) {
+        if (done) return;
+        seen++;
+        if (seen > skip) {
+          var idx = -1, err = null;
+          try { idx = readIndex(); } catch (e) { err = String(e); }
+          out.push({
+            idx: idx, err: err,
+            mediaTime: meta ? meta.mediaTime : null,
+            currentTime: video.currentTime,
+            presentedFrames: meta ? meta.presentedFrames : null
+          });
+        }
+        if (out.length >= count) { done = true; clearTimeout(timer); resolve(out); return; }
+        next();
+      }
+      function next() {
+        if (HAS_RVFC) video.requestVideoFrameCallback(on);
+        else requestAnimationFrame(function () { on(0, null); });
+      }
+      next();
+    });
+  }
+
+  async function run(o) {
+    var res = { mode: o.mode, url: o.url, hasRvfc: HAS_RVFC, ua: navigator.userAgent, hlsVersion: window.Hls ? Hls.version : null, runs: [] };
+    window.__results = res;
+    if (hls) { hls.destroy(); hls = null; }
+    video.removeAttribute("src");
+    video.load();
+    video.muted = true;
+    if (o.mode === "hls") {
+      if (!window.Hls || !Hls.isSupported()) throw new Error("hls.js is not supported here");
+      hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 60 });
+      fatalNow = null;
+      hls.on(Hls.Events.ERROR, function (e, d) { if (d.fatal) fatalNow = d.type + "/" + d.details; });
+      // The same rule kow applies (apps/app/src/player/timelineOffset.ts): the offset of the stream timeline
+      // from the element's time is the playlist start of a fragment minus where hls.js put its first video
+      // frame, as of the latest fragment with video that it parsed. Playlist starts are copied at load time,
+      // before hls.js moves fragment starts to the media's own times.
+      var playlistStart = {};
+      hlsOffset = 0;
+      hls.on(Hls.Events.LEVEL_LOADED, function (e, d) {
+        (d.details.fragments || []).forEach(function (f) {
+          var key = (f.level !== undefined ? f.level : d.level) + "/" + f.sn;
+          if (!(key in playlistStart) && isFinite(f.start)) playlistStart[key] = f.start;
+        });
+      });
+      hls.on(Hls.Events.FRAG_PARSED, function (e, d) {
+        var f = d.frag, v = f.elementaryStreams && f.elementaryStreams.video;
+        if ((f.type && f.type !== "main") || !v || !isFinite(v.startPTS)) return;
+        var key = f.level + "/" + f.sn;
+        if (key in playlistStart) hlsOffset = playlistStart[key] - v.startPTS;
+      });
+      hls.loadSource(o.url);
+      hls.attachMedia(video);
+    } else {
+      video.src = o.url;
+    }
+    await once(video, "loadedmetadata", 30000);
+    await video.play();
+    var first = await collect(0, o.count, 20000);
+    res.runs.push({ target: null, seekTo: null, frames: first, hlsOffset: hlsOffset });
+    var base = first[0].mediaTime !== null ? first[0].mediaTime : first[0].currentTime;
+    res.base = base;
+    res.videoSize = [video.videoWidth, video.videoHeight];
+    for (var i = 0; i < o.targets.length; i++) {
+      video.pause();
+      var to = base + o.targets[i];
+      var seeked = once(video, "seeked", 20000);
+      video.currentTime = to;
+      await seeked;
+      await video.play();
+      var frames = await collect(o.skip, o.count, 20000);
+      res.runs.push({ target: o.targets[i], seekTo: to, frames: frames, hlsOffset: hlsOffset });
+    }
+    video.pause();
+    if (hls) { hls.destroy(); hls = null; }
+    return res;
+  }
+
+  window.tlRun = function (o) {
+    return run(o).catch(function (e) {
+      var r = window.__results || {};
+      var buf = [];
+      for (var i = 0; i < video.buffered.length; i++) buf.push([video.buffered.start(i), video.buffered.end(i)]);
+      r.hlsFatal = fatalNow;
+      r.state = { readyState: video.readyState, currentTime: video.currentTime, paused: video.paused,
+                  seeking: video.seeking, buffered: buf, videoError: video.error && video.error.message };
+      r.error = String(e && e.message || e);
+      return r;
+    });
+  };
+})();
+</script>
+</body>
+</html>

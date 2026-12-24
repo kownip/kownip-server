@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MOSS_DIRS = {"src", "tests", "benches", "examples", "api"}
-NO_TESTS = {"docs", ".agents", ".claude", "scripts"}
+NO_TESTS = {"docs", ".agents", ".claude", "scripts", "regression"}
 # Lints our code while it builds, as the Makefile does.
 LINT = {
     "RUSTC_WORKSPACE_WRAPPER": str(ROOT / "scripts/lint-rustc.sh"),
