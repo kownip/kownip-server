@@ -3667,6 +3667,7 @@ dependencies = [
  "rars",
  "rcgen",
  "regex",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

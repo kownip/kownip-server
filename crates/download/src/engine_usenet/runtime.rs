@@ -374,6 +374,24 @@ impl UsenetRuntimes {
         self
     }
 
+    /// Also keeps up to `bytes` of the articles that players read in a folder of its own,
+    /// `<folder>/article-cache`, so that a second viewer does not download them again; 0
+    /// keeps none ([`set_disk_cache_limit`](Self::set_disk_cache_limit) changes it). Call
+    /// it before any downloader starts.
+    #[must_use]
+    pub fn with_disk_cache(mut self, bytes: u64) -> Self {
+        let shared = Arc::get_mut(&mut self.shared)
+            .expect("the disk cache is set up before any downloader starts");
+        let folder = shared.folder.join("article-cache");
+        shared.cache = Arc::new(Cache::new(SEGMENT_CACHE_BYTES).with_disk(folder, bytes));
+        self
+    }
+
+    /// Changes the bytes of articles kept on the disk; takes effect at once.
+    pub fn set_disk_cache_limit(&self, bytes: u64) {
+        self.shared.cache.set_disk_limit(bytes);
+    }
+
     /// Bounds the memory of decoded articles every downloader shares to `bytes`, so a
     /// test plays a small film well past it.
     #[cfg(any(test, feature = "testing"))]
@@ -529,13 +547,18 @@ impl UsenetRuntimes {
 
     /// Stops every downloader at the end of the process: as [`Self::stop`], but nothing
     /// is decided, so each starts again at the next start. Their downloads keep what
-    /// they wrote and go on from there. Returns once every job task has ended.
+    /// they wrote and go on from there. Returns once every job task has ended and the
+    /// articles on the disk are deleted.
     pub async fn close(&self) {
         let _decided = self.decided.lock().await;
         let runtimes: Vec<_> = self.runtimes.lock().await.drain().map(|(_, r)| r).collect();
         for runtime in runtimes {
             runtime.shut_down();
             runtime.engine.halt_and_wait().await;
+        }
+        let cache = Arc::clone(&self.shared.cache);
+        if let Err(error) = tokio::task::spawn_blocking(move || cache.close()).await {
+            tracing::warn!(%error, "usenet engine: the article cache did not close");
         }
     }
 
