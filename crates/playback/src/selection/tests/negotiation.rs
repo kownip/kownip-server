@@ -644,12 +644,11 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
         }
         let mut mp3 = profile.audio_codecs.iter().filter(|c| family(c) == "mp3");
         if fam == "mp3"
-            && stream.container.is_none()
-            && stream.packager == PACKAGER_FMP4
+            && stream.packager != PACKAGER_MPEGTS
             && !profile.audio_codecs.is_empty()
             && mp3.all(|c| c.ends_with(".34"))
         {
-            return Err("mp3 in fMP4 to a client that has it in MPEG-TS only".into());
+            return Err("mp3 to a client that has it in MPEG-TS only".into());
         }
         let limit = profile
             .audio_limits
