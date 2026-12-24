@@ -55,7 +55,7 @@
 .ins-about { margin: 0; max-inline-size: 90ch; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
 
 /* a card: its title and description at the left of its head, its toggles at the right; the chart or list under them */
-.ins-card { display: grid; align-content: start; gap: var(--space-md); padding: var(--pad); }
+.ins-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-md); padding: var(--pad); }
 .ins-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2xs) var(--gap); }
 /* a pin alone never takes a row of its own: it stays at the corner, beside the text */
 .ins-card-head[data-pin-only] { flex-wrap: nowrap; }
@@ -110,7 +110,7 @@
 /* Every Insights table in the card layout: the first cell (the person) has the first line, and each other value is under
    its name, as many across as fit. */
 @media (max-width: 1320px) {
-  .dt.dt-flat.ins-table tbody tr { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--gap); padding-inline: 0; }
+  .dt.dt-flat.ins-table tbody tr { grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: var(--gap); padding-inline: 0; }
   .dt.dt-flat.ins-table tbody td { padding-inline: 0; font-size: var(--fs-sm); line-height: 1.4; }
   .dt.dt-flat.ins-table tbody td:first-child { grid-column: 1 / -1; }
   .dt.dt-flat.ins-table td[data-label]::before { content: attr(data-label); display: block; color: var(--faint); font-size: var(--fs-2xs); }

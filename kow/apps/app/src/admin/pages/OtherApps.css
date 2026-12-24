@@ -25,6 +25,15 @@
   .dt.keys-table tbody td.created { text-align: left; }
   .keys-table :is(td.user, td.created, td.used)::before { content: attr(data-label) ' '; }
 }
+/* A narrow phone: two dates, or a user and a pill, do not fit beside each other, so each has a line. */
+@media (max-width: 374px) {
+  .keys-table :is(td.user, td.revoked, td.created, td.used) { grid-column: 1 / -1; justify-self: start; }
+  .keys-table tr.is-revoked td.name { grid-column: 1 / -1; }
+  .keys-table tr.is-revoked td.act { display: none; }
+  .keys-table td.revoked { grid-row: 3; }
+  .keys-table td.created { grid-row: 4; }
+  .keys-table td.used { grid-row: 5; }
+}
 
 /* The Sharing tab. */
 .settings-page .oa-loading { margin: 0; color: var(--muted); }

@@ -209,6 +209,15 @@ test('at phone width the page selector lists the pages of Requests, and the gear
   expect(screen.getByRole('button', { name: 'Requests settings' })).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('at 844px, a phone on its side, the selector lists the pages of Downloads, and the header has the labelled Settings', async () => {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: Number(/max-width: (\d+)px/.exec(query)?.[1] ?? 0) >= 844, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  renderAt('/download/history')
+  const pages = await screen.findByRole('tablist', { name: 'Queue pages' })
+  expect(within(pages).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Queue', 'History', 'Blocklist', 'Indexers', 'Clients'])
+  expect(screen.getAllByRole('tablist')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: /Settings/ })).toHaveClass('settings-toggle')
+})
+
 test('at phone width the selector opens Issues, and the gear is there too', async () => {
   phoneWidth()
   renderAt('/requests')

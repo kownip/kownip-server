@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation } from 'react-router'
-import { HelpIcon, Keycap, Preview, Spotlight, Switch, defineKeys, defineTextKey, readStored, useAuth, writeStored, reducedMotion } from '@kow/shared'
+import { HelpIcon, Keycap, Preview, Spotlight, Switch, TOUCH_QUERY, defineKeys, defineTextKey, readStored, useAuth, writeStored, reducedMotion } from '@kow/shared'
 import { APP_KEYS } from '../storageKeys'
 import { useHelpButton, useHelpButtonHidden } from './helpButton'
 import { KEYS, KeyList } from './KeyList'
@@ -13,15 +13,14 @@ const tipSeen = defineKeys((id) => defineTextKey(APP_KEYS.keyboardTipSeenPrefix 
 /** Where the keyboard help does not belong: the sign-in page, the admin portal (its own shell) and the player. */
 const ELSEWHERE = /^\/(login|admin|watch)(\/|$)/
 
-/** A phone, or a touch screen with no fine pointer (a tablet): no keyboard to need the help, so it is not drawn. */
-export const NO_KEYBOARD_QUERY = '(max-width: 760px), (hover: none) and (pointer: coarse)'
+/** A phone or a touch screen has no keyboard to need the help, so it is not drawn. */
 const watchNoKeyboard = (notify: () => void) => {
-  const list = window.matchMedia?.(NO_KEYBOARD_QUERY)
+  const list = window.matchMedia?.(TOUCH_QUERY)
   list?.addEventListener('change', notify)
   return () => list?.removeEventListener('change', notify)
 }
 function useNoKeyboard(): boolean {
-  return useSyncExternalStore(watchNoKeyboard, () => window.matchMedia?.(NO_KEYBOARD_QUERY).matches ?? false, () => false)
+  return useSyncExternalStore(watchNoKeyboard, () => window.matchMedia?.(TOUCH_QUERY).matches ?? false, () => false)
 }
 
 /** Whether a key press is going into a text field, where `?` is just a character. */

@@ -1,9 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { Link, Route, Routes, unstable_HistoryRouter as HistoryRouter, useLocation, useNavigate } from 'react-router'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Drawer } from '../components/Drawer'
+import { Menu } from '../components/Menu'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { TOUCH_QUERY } from '../hooks/usePhoneLayout'
 import { createLayerHistory, pageIndex } from './layerHistory'
 
 /** A page with a panel, a dialog over the panel, and the ways out of both. */
@@ -18,6 +20,7 @@ function Page() {
       <output>{pathname + search}</output>
       <Link to="/list">List</Link>
       <button type="button" onClick={() => setOpen(true)}>Open panel</button>
+      <Menu label="Page menu" triggerClassName="btn" items={[{ label: 'Panel from menu', onSelect: () => setOpen(true) }, { label: 'Title from menu', onSelect: () => void navigate('/title/2') }]}>Open menu</Menu>
       <button type="button" onClick={() => void navigate('?add=', { replace: true })}>Panel by address</button>
       {search === '?add=' && <Drawer title="By address" onClose={() => void navigate(pathname, { replace: true })}>Here</Drawer>}
       {open && (
@@ -52,7 +55,7 @@ beforeEach(async () => {
   await at('/list')
   before = pageIndex()!
 })
-afterEach(async () => { cleanup(); await rest() })
+afterEach(async () => { cleanup(); await rest(); vi.unstubAllGlobals() })
 
 test('Back closes the panel and leaves the page; Back again leaves the page', async () => {
   press('Open panel')
@@ -210,4 +213,58 @@ test('a panel neither takes nor loses what is noted on the entry of its page', a
   await move(-1)
   await at('/list?tab=two')
   expect(noted()).toBe('here')
+})
+
+/** A touch screen, or a wide window with a mouse. */
+const pointer = (touch: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query === TOUCH_QUERY, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+const menu = () => screen.queryByRole('menu', { hidden: true })
+
+test('on touch, Back closes an open menu and leaves the page; Back again leaves the page', async () => {
+  pointer(true)
+  press('Open menu')
+  await rest()
+  expect(layer()).toBe(1)
+  await move(-1)
+  expect(menu()).toBeNull()
+  await at('/list')
+  await move(-1)
+  await at('/start')
+})
+
+test('on touch, a menu that closes by itself, opens a panel or opens a page leaves no step behind', async () => {
+  pointer(true)
+  press('Open menu')
+  await rest()
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  await rest()
+  expect(layer()).toBe(0)
+  expect(pageIndex()).toBe(before)
+
+  press('Open menu')
+  await rest()
+  press('Panel from menu')
+  await rest()
+  expect(layer()).toBe(1)
+  await move(-1)
+  expect(panel()).toBeNull()
+  await at('/list')
+
+  press('Open menu')
+  await rest()
+  press('Title from menu')
+  await at('/title/2')
+  expect(pageIndex()).toBe(before + 1)
+  await move(-1)
+  await at('/list')
+  await move(-1)
+  await at('/start')
+})
+
+test('with a mouse a menu has no entry: Back leaves the page', async () => {
+  pointer(false)
+  press('Open menu')
+  await rest()
+  expect(layer()).toBe(0)
+  await move(-1)
+  await at('/start')
 })

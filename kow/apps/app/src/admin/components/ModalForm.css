@@ -107,7 +107,7 @@
     &[data-reduced-motion] .mform-panel[aria-hidden] * { transition-duration: 0s; }
   }
   /* The sections as a folder (a phone): the open tab names the section, so its title is not shown again. */
-  .mform-folder { display: grid; gap: var(--space-md); }
+  .mform-folder .mform-layout { padding-top: 0; }
   .mform-folder .mform-panel { padding: var(--space-md) 0; }
   .mform-title[data-in-tab] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .mform-panel .mform-title[data-in-tab] + .mform-body > .mform-lead { margin-top: 0; }
@@ -127,11 +127,11 @@
   .mform-back svg { width: 16px; height: 16px; }
 
   /* A status line: a test result, a pause, a refusal. In the dialog footer it takes the whole first row. */
-  .mform-notice { display: grid; gap: 6px; margin: 0; padding: 12px 16px; border-radius: var(--radius-nested); font-size: var(--fs-sm); line-height: 21px; overflow-wrap: anywhere; }
+  .mform-notice { margin: 0; padding: 12px 16px; border-radius: var(--radius-nested); font-size: var(--fs-sm); line-height: 21px; overflow-wrap: anywhere; }
   .mform-notice[data-tone="positive"] { background: var(--pill-positive-bg); color: var(--pill-positive-ink); }
   .mform-notice[data-tone="negative"] { background: var(--pill-negative-bg); color: var(--pill-negative-ink); }
   .mform-notice[data-tone="warning"] { background: var(--pill-warning-bg); color: var(--pill-warning-ink); }
-  .mform-notice ul { margin: 0; padding-left: 18px; }
+  .mform-notice ul { margin: 6px 0 0; padding-left: 18px; }
   .drawer-foot .mform-notice { flex: 1 0 100%; max-height: 30vh; overflow-y: auto; }
   .drawer-foot:has(.mform-notice) { flex-wrap: wrap; }
 }

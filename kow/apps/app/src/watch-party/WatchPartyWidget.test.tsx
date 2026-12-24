@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ToastProvider } from '@kow/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -631,4 +631,19 @@ test('player variant: renders member faces pill and hides now-playing card when 
   mount(<WatchPartyWidget variant="player" />)
   const iconBtn = screen.getByRole('button', { name: 'Watch Party' })
   expect(iconBtn.classList.contains('wp-player-pill')).toBe(false)
+})
+
+test('an open panel in the player keeps its shape and the typed code when the phone turns', async () => {
+  let upright = false
+  const heard = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (query: string) => ({ get matches() { return upright && query === '(max-width: 760px)' }, media: query, addEventListener: (_: string, f: () => void) => heard.add(f), removeEventListener: (_: string, f: () => void) => heard.delete(f) }))
+  api({ '/watch-party/rooms': { items: [] } })
+  mount(<WatchPartyWidget variant="player" />)
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Join with code' }))
+  const field = screen.getByRole('textbox', { name: 'Join with a code' })
+  fireEvent.change(field, { target: { value: 'ABC123' } })
+  act(() => { upright = true; heard.forEach((f) => f()) })
+  expect(screen.getByRole('textbox', { name: 'Join with a code' })).toBe(field)
+  expect(field).toHaveValue('ABC123')
 })

@@ -2,9 +2,10 @@
 /* A user's requests: the figures, then the card with the table. */
 .usr-requests { display: grid; gap: var(--space-md); min-width: 0; }
 .usr-request-links { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
-/* Below this width a table row is a small card (DataTable.css). The card around it has the side padding. */
+/* Below this width a table row is a small card (`ins-table`, Insights.css). The state, with its reason, and the links have a
+   line of their own. A request with no links has no empty line. */
 @media (max-width: 1320px) {
-  .usr-requests .dt.dt-flat tbody tr { padding-inline: 0; }
-  .usr-requests .dt.dt-flat tbody td { padding-inline: 0; }
+  .usr-requests .usr-request-wide { grid-column: 1 / -1; }
+  .usr-requests .usr-request-wide:has(> .usr-request-links:empty) { display: none; }
 }
 }

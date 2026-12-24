@@ -1,7 +1,7 @@
 /* The Downloads page: what is downloading now (the queue), and its other pages under one tab strip: History,
    Blocklist, Indexers and Clients (kownip's own downloaders and the other programs). */
 import { useSearchParams } from 'react-router'
-import { usePhoneLayout, PageHeader } from '@kow/shared'
+import { usePhone, PageHeader } from '@kow/shared'
 import { LineTabs, lineTabIds } from '../components/LineTabs'
 import { DOWNLOAD_PATH, DOWNLOAD_SETTINGS, DOWNLOAD_VIEWS } from '../components/navItems'
 import { SectionGear, SectionNav } from '../components/SectionNav'
@@ -20,9 +20,10 @@ type View = 'queue' | 'history' | 'blocklist' | 'indexers' | 'clients'
 const PANELS = { history: HistoryPanel, blocklist: BlocklistPanel, indexers: IndexersPanel, clients: ClientsPanel }
 
 /** The Downloads page (the queue, no tabs, or some downloads a link names) and its other pages, one route each under one tab strip. Its pages are in
-    the side rail, and in the selector under the title on a phone. */
+    the side rail, and in the selector under the title where the rail is a bottom bar. */
 export function Download({ view = 'queue' }: { view?: View }) {
-  const phone = usePhoneLayout()
+  // The rail is a bottom bar: SectionNav lists the pages.
+  const bar = usePhone()
   // An old link names the page in the query (`/download?tab=history`).
   const params = useSearchParams()[0]
   const old = params.get('tab')
@@ -47,10 +48,10 @@ export function Download({ view = 'queue' }: { view?: View }) {
         </section>
       ) : (
         <>
-          {!phone && (
+          {!bar && (
             <LineTabs label="Downloads pages" prefix="dl" tabs={DOWNLOAD_VIEWS.map((v) => ({ id: v.id, label: v.label }))} value={view} onChange={(id) => navigate(`${DOWNLOAD_PATH}/${id}`, { replace: true })} />
           )}
-          <div role="tabpanel" id={lineTabIds('dl', view).panel} aria-labelledby={phone ? undefined : lineTabIds('dl', view).tab} className="acq-view">
+          <div role="tabpanel" id={lineTabIds('dl', view).panel} aria-label={bar ? DOWNLOAD_VIEWS.find((v) => v.id === view)?.label : undefined} aria-labelledby={bar ? undefined : lineTabIds('dl', view).tab} className="acq-view">
             <Panel />
           </div>
         </>

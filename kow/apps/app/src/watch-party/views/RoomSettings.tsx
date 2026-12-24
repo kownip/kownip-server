@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { MoreGroup, WatchPartyIcon, PlayIcon, SettingGroup, SettingRow, SettingStepperRow, SettingSwitchRow, SettingValueRow, SyncIcon, TextInput, isCommitEnter } from '@kow/shared'
 import { isHostLike, findMe } from '../roster'
 import type { Settings } from '../protocol'
+import { useDraft } from '../draft'
 import { useWatchParty } from '../useWatchParty'
 import { setWatchPartyPrefs, useWatchPartyPrefs } from '../prefs'
 import { LeaveRoom } from './Exit'
@@ -39,11 +40,12 @@ const WAITS = [3, 5, 10, 20, 30]
 
 export const MEMBER_LIMIT = { min: 2, max: 16 }
 
-/** A number that the person steps: shown at once, sent to the room when the steps stop. */
+/** A number that the person steps: shown at once, sent to the room when the steps stop, or when the control goes (the settings close, the phone turns). */
 function useStepped(value: number, commit: (v: number) => void): [number, (v: number) => void] {
   const [own, setOwn] = useState<number>()
   const timer = useRef(0)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const flush = useEffectEvent(() => { if (own !== undefined) commit(own) })
+  useEffect(() => () => { window.clearTimeout(timer.current); flush() }, [])
   return [own ?? value, (v) => {
     setOwn(v)
     window.clearTimeout(timer.current)
@@ -87,9 +89,9 @@ function DebugSection() {
 export function SettingsFields({ section }: { section: SettingsSection }) {
   const watchParty = useWatchParty()!
   const s = watchParty.room!.settings
-  const [name, setName] = useState(s.name)
-  const [seen, setSeen] = useState(s.name)
-  if (s.name !== seen) { setSeen(s.name); setName(s.name) }
+  // The typed name, until the room has another name than the one it was typed over.
+  const [typed, setTyped] = useDraft<{ over: string; name: string } | null>('settings/name', null)
+  const name = typed?.over === s.name ? typed.name : s.name
   const set = (settings: Partial<Settings>) => watchParty.send({ t: 'set_settings', ...settings })
   const saveName = () => { const t = name.trim(); if (t && t !== s.name) set({ name: t }) }
   const [limit, stepLimit] = useStepped(s.max_members, (v) => set({ max_members: v }))
@@ -102,7 +104,7 @@ export function SettingsFields({ section }: { section: SettingsSection }) {
         <>
           <SettingGroup>
             <SettingRow label="Name">
-              <TextInput className="wp-name-input" aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (isCommitEnter(e)) saveName() }} />
+              <TextInput className="wp-name-input" aria-label="Name" value={name} maxLength={40} onChange={(e) => setTyped({ over: s.name, name: e.target.value })} onBlur={saveName} onKeyDown={(e) => { if (isCommitEnter(e)) saveName() }} />
             </SettingRow>
           </SettingGroup>
           <SettingGroup title="Joining" footer={ACCESS_NOTE[s.access]}>

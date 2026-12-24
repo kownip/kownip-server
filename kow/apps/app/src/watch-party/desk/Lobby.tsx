@@ -1,10 +1,11 @@
 // The Watch Party page outside a room: what a room is, Create room and Join with a code, and the rooms to join as tiles.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { AddIcon, Avatar, CrownIcon, JoinIcon, LockIcon, TextInput } from '@kow/shared'
 import { useRoomItem, type WatchPartyListEntry } from '../../queries/watchParty'
 import { Still } from '../roomTitle'
 import { shortTitle, sameId, titleParts } from '../roster'
+import { useClearDraft, useDraft } from '../draft'
 import { CreateRoomField } from '../StartWatchParty'
 import { Farewell, access, useJoinByCode, useRoomJoin } from '../views/Browse'
 import { useWatchPartySession } from '../session'
@@ -78,15 +79,16 @@ function Rooms() {
 function Hero() {
   const [params, setParams] = useSearchParams()
   const want = params.get('do')
-  const [creating, setCreating] = useState(want === 'create')
-  // The menu can link here while this page is open: a new `do` is a new request.
-  const [seen, setSeen] = useState(want)
-  if (want !== seen) { setSeen(want); if (want === 'create') setCreating(true) }
+  const [open, setOpen] = useDraft<'join' | 'create' | null>('browse/open', null)
+  const creating = open === 'create' || want === 'create'
+  const clear = useClearDraft()
   const code = useJoinByCode()
   const field = useRef<HTMLInputElement>(null)
+  const openCreate = useEffectEvent(() => setOpen('create'))
   useEffect(() => {
     if (!want) return
     if (want === 'join') field.current?.focus()
+    if (want === 'create') openCreate()
     setParams((p) => { p.delete('do'); return p }, { replace: true })
   }, [want, setParams])
   return (
@@ -95,8 +97,8 @@ function Hero() {
       <p>Watch a title with other people on this server. Play, pause and seek stay in step for everyone in the room.</p>
       <div className="dk-acts">
         {creating
-          ? <CreateRoomField onCancel={() => setCreating(false)} />
-          : <button type="button" className="btn primary" onClick={() => setCreating(true)}><AddIcon />Create room</button>}
+          ? <CreateRoomField onCancel={() => { setOpen(null); clear('create') }} />
+          : <button type="button" className="btn primary" onClick={() => setOpen('create')}><AddIcon />Create room</button>}
         <span className="dk-or">or</span>
         <form className="dk-code" data-material="control" onSubmit={(ev) => { ev.preventDefault(); if (code.canSubmit) void code.submit() }}>
           <TextInput ref={field} aria-label="Join with a code" placeholder="Join with a code" value={code.typed} autoComplete="off" onChange={(ev) => code.change(ev.target.value)} />

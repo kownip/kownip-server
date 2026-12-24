@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import {
   ChevronIcon, ClockIcon, ErrorIcon, ErrorPanel, PauseIcon, PulseIcon, SkeletonBar, StateDotIcon, StateRingIcon, StateTriangleIcon, Surface,
-  useAcquisition, useNow, usePhoneLayout,
+  useAcquisition, useNow, usePhone,
 } from '@kow/shared'
 import { Link } from '../../router'
 import { useSchedulerQueue, useSchedules, type Queue } from '../../api/queries/jobs'
@@ -35,13 +35,13 @@ export function Activity() {
   const queue = useSchedulerQueue()
   const { data } = queue
   const acquisition = useAcquisition()
-  const phone = usePhoneLayout()
+  const bar = usePhone()
   return (
     <div className="list-page page-head act-page">
       <div className="kow-page-title">
         <div className="title-stack">
-          {/* A phone has the pages of Jobs in a selector under the title instead. */}
-          {!phone && <Crumb to={JOBS_PATH}>Jobs</Crumb>}
+          {/* Where the side rail is a bottom bar, the pages of Jobs are in a selector under the title instead. */}
+          {!bar && <Crumb to={JOBS_PATH}>Jobs</Crumb>}
           <h1>Activity</h1>
         </div>
         <SettingsToggle open={false} page={JOBS_PATH} settings={JOBS_SETTINGS} title="Jobs settings" />

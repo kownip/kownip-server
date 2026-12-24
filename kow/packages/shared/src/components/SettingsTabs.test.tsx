@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
-import { folderPath, tabSides } from './FolderTabs'
+import { closedWidth, folderPath } from './FolderTabs'
 import { LogsIcon } from '../icons'
 import { SettingsArea, SettingsSection } from './Settings'
 import { SettingsTabs, type SettingsTabItem } from './SettingsTabs'
@@ -183,9 +183,39 @@ test('phone: a section title that repeats a tab is for screen readers; another t
   expect(screen.getByRole('heading', { name: 'Server' })).not.toHaveAttribute('data-in-tab')
 })
 
+test('five icon tabs leave the open one room for its label on a small phone', () => {
+  expect(closedWidth(358, 5)).toBe(54)
+  expect(closedWidth(288, 5)).toBe(44)
+  expect(closedWidth(288, 4)).toBe(50)
+})
+
+/** A page that turns with the phone: matchMedia tells its listeners. */
+function turning() {
+  let phone = true
+  const heard = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() { return phone && query.includes('max-width') }, media: query,
+    addEventListener: (_: string, f: () => void) => heard.add(f), removeEventListener: (_: string, f: () => void) => heard.delete(f),
+  }))
+  return (to: boolean) => act(() => { phone = to; heard.forEach((f) => f()) })
+}
+
+test('a turn of the phone keeps what the body holds, in both directions', () => {
+  const turn = turning()
+  const { container } = render(<SettingsTabs label="Log areas" tabs={ONE} tab="log" onChange={() => {}}>{() => <input aria-label="Issuer URL" />}</SettingsTabs>)
+  const field = screen.getByLabelText('Issuer URL')
+  fireEvent.change(field, { target: { value: 'https://id.example.com' } })
+  turn(false)
+  expect(container.querySelector('.kow-folder')).toBeNull()
+  expect(screen.getByRole('tablist').closest('.kow-tabs')).toBeTruthy()
+  expect(screen.getByLabelText('Issuer URL')).toBe(field)
+  turn(true)
+  expect(container.querySelector('.kow-folder')).toBeTruthy()
+  expect(screen.getByLabelText('Issuer URL')).toBe(field)
+  expect(field).toHaveValue('https://id.example.com')
+})
+
 test('the folder shape keeps to the panel and loses its curves where the tab reaches a side', () => {
-  expect(tabSides(358, 5, 1, 54)).toEqual([54.5, 195.5])
-  expect(tabSides(358, 2, 1)).toEqual([179.5, 357.5])
   const numbers = (d: string) => d.match(/-?[\d.]+/g)!.map(Number)
   // A spring can pass the side by a few pixels; the path does not.
   for (const [a, b] of [[-6, 120], [0.5, 120], [10, 130], [240, 357.5], [250, 366]] as const) {

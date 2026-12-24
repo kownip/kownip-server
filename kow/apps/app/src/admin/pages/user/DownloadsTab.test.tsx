@@ -91,6 +91,9 @@ test('the table lists each request, the newest change first, with what was asked
   expect(rows[3]).toHaveTextContent('Season 2')
   expect(rows[3]).toHaveTextContent('Downloading')
   expect(within(rows[3]!).getByRole('link', { name: 'View downloads for Severance (2022) · season 2' })).toHaveAttribute('href', '/admin/download?request=b')
+  // Each value has its name in the card layout, and the state and the links have a line of their own.
+  expect(within(rows[3]!).getAllByRole('cell').map((c) => c.dataset.label)).toEqual([undefined, 'Asked for', 'State', 'Asked', 'Last change', undefined])
+  expect(rows[3]!.querySelectorAll('.usr-request-wide')).toHaveLength(2)
   expect(rows[4]).toHaveTextContent('Movie')
   expect(rows[4]).toHaveTextContent('Added')
   expect(screen.getByRole('button', { name: '25 per page' })).toBeInTheDocument()

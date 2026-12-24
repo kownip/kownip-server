@@ -18,6 +18,7 @@ import { growFrom, usePop } from '../motion/pop'
 import { isKeyboardFocus } from '../hooks/inputModality'
 import { KeyboardShortcut } from './KeyboardShortcut'
 import { useOverlayRoot } from './ModalLayer'
+import { useMenuEntry } from '../shell/useLayerEntry'
 import './Menu.css'
 
 export type MenuEntry =
@@ -185,6 +186,8 @@ export function Menu({
     setOpen(false)
     if (returnFocus) trigger.current?.focus()
   }, [])
+
+  useMenuEntry(open, () => panel.current, () => close(true))
 
   const openWith = (target: FocusTarget) => {
     pending.current = target

@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { AddIcon, Avatar, CheckIcon, CloneIcon, ConfirmDialog, LinkIcon, SearchIcon, TextInput, copyText, useBrief } from '@kow/shared'
 import { useCurrentWatchPartyRoom, useInvitable, type WatchPartyInvitable } from '../../queries/watchParty'
 import { isHostLike, findMe } from '../roster'
+import { useDraft } from '../draft'
 import { useWatchPartySession } from '../session'
 import { useWatchParty } from '../useWatchParty'
 import { IconAct } from './NowPlaying'
@@ -16,9 +16,9 @@ export function InviteBody() {
   const id = session.entered?.id
   const room = watchParty.room!
   const like = isHostLike(room, findMe(watchParty))
-  const [find, setFind] = useState('')
-  const [sent, setSent] = useState<string[]>([])
-  const [ask, setAsk] = useState<WatchPartyInvitable | null>(null)
+  const [find, setFind] = useDraft('invite/find', '')
+  const [sent, setSent] = useDraft<string[]>('invite/sent', [])
+  const [ask, setAsk] = useDraft<WatchPartyInvitable | null>('invite/ask', null)
   // Only the host or acting host gets the people to invite.
   const people = useInvitable(like ? id : undefined)
   const shown = (people.data ?? []).filter((u) => u.name.toLowerCase().includes(find.trim().toLowerCase()))
