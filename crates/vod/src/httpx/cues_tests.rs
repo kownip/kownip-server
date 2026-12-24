@@ -683,36 +683,34 @@ fn cues_open_gop_hevc_audio_is_contiguous() {
     }
     let dir = tempfile::tempdir().unwrap();
     let name = "hevc_open_gop_flac.mkv";
-    let out = std::process::Command::new(&ffmpeg)
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc2=size=320x180:rate=24000/1001:duration=12",
-            "-f",
-            "lavfi",
-            "-i",
-            "sine=frequency=440:sample_rate=48000:duration=14",
-            "-c:v",
-            "libx265",
-            "-preset",
-            "ultrafast",
-            "-x265-params",
-            "open-gop=1:keyint=48:min-keyint=48:scenecut=0:bframes=2:b-adapt=0:log-level=error",
-            "-c:a",
-            "flac",
-        ])
-        .arg(dir.path().join(name))
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let encode = |name: &str, rate: &str| {
+        let out = std::process::Command::new(&ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg(format!("testsrc2=size=320x180:rate={rate}:duration=12"))
+            .args([
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=48000:duration=14",
+                "-c:v",
+                "libx265",
+                "-preset",
+                "ultrafast",
+                "-x265-params",
+                "open-gop=1:keyint=48:min-keyint=48:scenecut=0:bframes=2:b-adapt=0:log-level=error",
+                "-c:a",
+                "flac",
+            ])
+            .arg(dir.path().join(name))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    encode(name, "24000/1001");
     // mkvmerge laces the audio (eight FLAC frames a block), so a block can
     // start before a window's start cue and still hold frames it needs. The
     // subtitle track's cues (one every 50 ms, as the real file's subtitle
@@ -746,6 +744,46 @@ fn cues_open_gop_hevc_audio_is_contiguous() {
         audio_runs_on(&root, name);
         cues_timeline_matches_whole_file(&root, name);
     }
+    // A clip cut at the CRA at 2 s: the file itself starts on an open-GOP
+    // key. Its first window took no lead off, so it played one lead behind
+    // its audio, and the next segment repeated an audio frame.
+    let cut = "hevc_open_gop_flac_cut.mkv";
+    let cut_clip = |name: &str, cut: &str| {
+        let data = std::fs::read(dir.path().join(name)).unwrap();
+        let data = crate::mkv::repack::join_clusters(&data, 1, 1);
+        std::fs::write(dir.path().join(cut), data).unwrap();
+        cues_timeline_matches_whole_file(&root, cut);
+    };
+    cut_clip(name, cut);
+    // Such a clip has 4 s segments, not the key-frame grid. At this rate a
+    // key decodes at 3.97 s and presents at 4.05 s: the first segment holds
+    // it, and its window used to end there.
+    encode("hevc_open_gop_early_key.mkv", "24.2");
+    cut_clip(
+        "hevc_open_gop_early_key.mkv",
+        "hevc_open_gop_early_key_cut.mkv",
+    );
+    // The cut moves every track by the same time.
+    let times = |name: &str| {
+        let (whole, _) = engine(&root, u64::MAX);
+        let asset = whole.probe_asset(&Context::background(), name).unwrap().0;
+        let times = |t: &crate::media::Track| {
+            let mut dts = t.first_frame_time_offset as i64;
+            let frames = t.frames.iter().map(|f| {
+                let at = dts + f.pts_delay as i32 as i64;
+                dts += f.duration as i64;
+                at
+            });
+            frames.collect::<Vec<_>>()
+        };
+        asset.tracks.iter().map(times).collect::<Vec<_>>()
+    };
+    let moved: Vec<i64> = times(name)
+        .iter()
+        .zip(&times(cut))
+        .map(|(whole, cut)| whole[whole.len() - cut.len()] - cut[0])
+        .collect();
+    assert_eq!(moved[0], moved[1], "video and audio move apart: {moved:?}");
     // Two encodes joined in one stream, so the keys are an IDR at 0, a CRA
     // at 4 s, an IDR at 8 s and a CRA at 12 s: a key's lead is not the one of
     // the key before it. With the audio track first, the audio ends a cue
@@ -2145,6 +2183,31 @@ fn cues_timeline_matches_whole_file(root: &str, name: &str) {
             first.map(|i| want[i]),
             first.map(|i| got[i]),
         );
+    }
+}
+
+/// Key frames in the middle of clusters, and Cues that name only the cluster:
+/// a segment ends inside a cluster, further in than the planner reads. The
+/// window once ended there: the last frames were cut short or missing, and a
+/// cut laced block made the segment a 404.
+#[test]
+fn cues_keys_inside_clusters_match_whole_file() {
+    let Some(root) = corpus() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["avc_aac.mkv", "avc_flac.mkv"] {
+        let data = std::fs::read(format!("{root}/{name}")).unwrap();
+        // 3 s and 8 s clusters: in the second, a whole segment is in one
+        // cluster.
+        for n in [3, 8] {
+            let file = format!("{n}_{name}");
+            let joined = crate::mkv::repack::join_clusters(&data, 0, n);
+            std::fs::write(dir.path().join(&file), joined).unwrap();
+            let root = dir.path().to_string_lossy();
+            let (lazy, _) = engine(&root, 0);
+            let asset = lazy.probe_asset(&Context::background(), &file);
+            assert!(asset.unwrap().0.mkv_lazy.is_some(), "{file}: no Cues");
+            cues_timeline_matches_whole_file(&root, &file);
+        }
     }
 }
 

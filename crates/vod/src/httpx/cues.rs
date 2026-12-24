@@ -21,6 +21,8 @@
 //!   the first cue at or after its end, plus the planner's extra bytes, planned
 //!   through the Cues (`mkv_get_read_frames_request`). The extra bytes reach
 //!   the frames after the end, which give the last frames their durations.
+//!   They are an estimate: the read goes on until every track has its last
+//!   frame (a key frame can be far into the cluster its cue names).
 //!   The bytes the window read are kept with it (`WindowBytes`, up to
 //!   `MAX_KEPT_WINDOW_BYTES`): the end-key peek and the segment's frames come
 //!   from them, so a streamed source sends the window once.
@@ -84,9 +86,8 @@
 //!     converts them; a request waits up to the subtitle wait for that build
 //!     (then 503) and a failed read answers its error. Once built, a track
 //!     the caps drop is no longer offered.
-//! - Exactness assumes every key frame of the first track starts a cue, closed
-//!   GOPs, and the same minimum presentation delay as in the first two GOPs;
-//!   a file that breaks these still plays, with boundaries on cue times.
+//! - Exactness assumes every key frame of the first track has a cue; a file
+//!   that breaks this still plays, with boundaries on cue times.
 use super::{FrameWindowReader, ReadCounters, WindowBytes};
 use crate::{
     error::Result,
@@ -1326,14 +1327,15 @@ impl MkvLazy {
                 (ticks - min_off).max(0) as u64
             }
         };
-        let end = end.min(self.cues.duration);
+        let mut end = end.min(self.cues.duration);
         // One read of the window serves the parse, the end-key peek and the
-        // segment's frames (and the second parse of a late start).
+        // segment's frames (and the second parse of a late start or an early
+        // end).
         let mut r = FrameWindowReader {
             kept: Some(WindowBytes::new(MAX_KEPT_WINDOW_BYTES)),
             ..reader(counters, file)
         };
-        let mut read = |start| {
+        let mut read = |start, end| {
             crate::mkv::Demuxer
                 .read_cue_window(
                     self.base.as_ref(),
@@ -1347,7 +1349,7 @@ impl MkvLazy {
                 .map_err(super::map_demuxer_error)
         };
         let mut read_from = at.map_or(0, |i| times[i]);
-        let mut window = read(read_from)?;
+        let mut window = read(read_from, end)?;
         // A track other than the first whose window starts a frame or more
         // (and under a second) after the raw time the segment needs from it
         // lost frames stored before the start cue's cluster (a laced audio
@@ -1369,7 +1371,39 @@ impl MkvLazy {
         };
         if let Some(i) = at.filter(|&i| i > 0 && late(&window)) {
             read_from = times[i - 1];
-            window = read(read_from)?;
+            window = read(read_from, end)?;
+        }
+        // An open-GOP key decodes before the time its cue names, by its lead.
+        // The window ends at such a key, and the segment (not on the
+        // key-frame grid, which ends at that key too) can go on past the time
+        // the key decodes at: read on to the next key. That window holds a
+        // picture at or after `end`, so it is long enough, but for a picture
+        // whose length does not fit 32 bits: reading on would not end there.
+        let video = skeleton
+            .iter()
+            .position(|t| t.media_info.media_type == media::MediaType::Video);
+        let on_grid = |e| {
+            video.is_some_and(|i| {
+                let offset = tl.offsets.get(i).copied().unwrap_or(0);
+                let scale = skeleton[i].media_info.timescale;
+                self.grid_key(offset, scale, e).is_some()
+            })
+        };
+        if let Some(e) = end_ms.filter(|&e| !on_grid(e)) {
+            let need = (e * scale as u64).div_ceil(1000) as i64;
+            let closed_early = |window: &crate::mkv::CueWindow| {
+                let keys = window.tracks.iter().zip(&window.end_keys).enumerate();
+                keys.filter_map(|(i, (raw, key))| {
+                    let to = raw.first_frame_time_offset + raw.total_frames_duration;
+                    let offset = tl.offsets.get(i).copied().unwrap_or(0);
+                    key.filter(|_| !raw.frames.is_empty() && to as i64 + offset < need)
+                })
+                .max()
+            };
+            if let Some(key) = closed_early(&window).filter(|&k| k >= end) {
+                end = key + 1;
+                window = read(read_from, end)?;
+            }
         }
         let bytes = r.kept.take().filter(|b| !b.is_empty());
         // The planner reads every cluster up to the first cue at or after
@@ -1543,7 +1577,7 @@ impl KeyBounds {
     /// presentation time, the cluster time its cue holds, is its decode time
     /// plus its delay plus `min`, the delay the window took off every frame. A window ends just
     /// before its end key, so when that key is not in it, its decode time is
-    /// where the window's frames end (`trim_open_gop_tail`).
+    /// where the window's frames end (`place_frames`).
     /// Times that do not fit an `i64` come from a broken file: a bad-data
     /// error.
     fn of(

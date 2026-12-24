@@ -5,6 +5,14 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
+  device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
+  fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
+  kept when only the video converts, real `dac3`/`dec3`/`dOps`, `hvc1`, MP3, Dolby Vision 8, peak `BANDWIDTH`, E-AC-3
+  and HEVC as targets, MPEG-2/VC-1/MPEG-4 part 2 as inputs, fMP4 I-frame playlists). Gate: `make check`, `make
+  vod-check`, `make -C crates/vod/tests check-delivery`, `verify-stream-negotiation`, and each fixed format played in
+  AVFoundation and Chrome. Branch: fix/native-codecs, worktree: .claude/worktrees/native-codecs
+
 - [ ] **LW. Add library: more options, and a status column that fits** (owner, 2026-12-15). (1) The Options step of the
   wizard gets checkboxes: scan right away (single libraries too; now only a folder of libraries), look up metadata
   (`auto_metadata`), detect intros and outros (the library's segment scope, `off` when unchecked); applied to each library

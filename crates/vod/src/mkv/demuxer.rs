@@ -226,6 +226,9 @@ pub struct CueWindow {
     pub tracks: Vec<media::Track>,
     /// The minimum presentation delay each track's window used.
     pub min_pts_delays: Vec<i64>,
+    /// The key frame after each track's last frame (source ticks). `None`
+    /// for a track that the window holds to its end.
+    pub end_keys: Vec<Option<u64>>,
     /// Each track's DefaultDuration in its ticks; 0 when it has none.
     pub default_durs: Vec<u64>,
     /// The byte range read.
@@ -303,7 +306,7 @@ impl Demuxer {
     /// after the first cue at or after `end`.
     ///
     /// `pinned_min` replaces each track's window-local minimum presentation
-    /// delay (when it is not lower); `raw` leaves the cluster timeline
+    /// delay (`place_frames`); `raw` leaves the cluster timeline
     /// unshifted. With neither, the window is parsed exactly as the
     /// whole-file path parses its (single) window. `base` is not modified.
     pub fn read_cue_window(
@@ -333,6 +336,7 @@ impl Demuxer {
             return Ok(CueWindow {
                 tracks: md.tracks,
                 min_pts_delays: Vec::new(),
+                end_keys: Vec::new(),
                 default_durs: md.default_durs,
                 offset: req.offset,
                 size: 0,
@@ -343,16 +347,28 @@ impl Demuxer {
         md.start_time = req.start_time;
         md.end_time = req.end_time;
         md.read_offset = req.offset;
-        let (mins, late_us) = window_stream::parse_frame_window_stream_with(
-            &mut md, r, req.offset, size, 0, pinned_min, raw,
+        let segment_end = md
+            .layout
+            .position_reference
+            .saturating_add(md.layout.segment_size);
+        let times = window_stream::parse_frame_window_stream_with(
+            &mut md,
+            r,
+            req.offset,
+            size,
+            segment_end.min(file_size),
+            0,
+            pinned_min,
+            raw,
         )?;
         Ok(CueWindow {
             tracks: md.tracks,
-            min_pts_delays: mins,
+            min_pts_delays: times.min_pts_delays,
+            end_keys: times.end_keys,
             default_durs: md.default_durs,
             offset: req.offset,
             size,
-            late_us,
+            late_us: times.late_us,
         })
     }
 }

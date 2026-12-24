@@ -78,11 +78,3 @@ pub fn duration_exceeded(duration: u64, timescale: u32) -> bool {
 pub fn timeline_exceeded(time: u64, timescale: u32) -> bool {
     time as u128 * 1000 > u32::MAX as u128 * timescale as u128
 }
-
-/// Ports the MKV GOP guard `track_context->gop_frames.nelts > MAX_GOP_FRAMES`
-/// (vod/mkv/mkv_format.c:1695, MAX_GOP_FRAMES = 600, "10 sec GOP in 60 fps").
-/// It returns VOD_BAD_DATA (HTTP 404): a key-frame-less run longer than 600
-/// frames is corrupt input, not a longer GOP worth keeping.
-pub fn gop_size_exceeded(gop_frames: usize) -> bool {
-    gop_frames > 600
-}

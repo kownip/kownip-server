@@ -66,42 +66,6 @@ fn corpus(name: &str) -> Vec<u8> {
         });
     std::fs::read(root.join(name)).unwrap()
 }
-#[test]
-fn gop_size_limit() {
-    use super::frames::{FrameParser, TrackParseCtx};
-    let mut parser = FrameParser {
-        buf_base: 0,
-        contexts: vec![TrackParseCtx {
-            track_number: 1,
-            ..Default::default()
-        }],
-        av: vec![0],
-        subs: Default::default(),
-        timescale: 1000,
-        state: 0,
-        start_time: 0,
-        end_time: 0,
-        frames_left: 0,
-        max_time: u32::MAX as u64,
-        cluster_tcs: vec![],
-        cluster_start: 0,
-        pinned_min: None,
-        raw: false,
-        starts_late: false,
-        to_end: false,
-    };
-    let block = [0x81, 0, 0, 0];
-    for _ in 0..601 {
-        parser.parse_block(&block, 0, 0, 0, 0).unwrap();
-    }
-    assert!(parser
-        .parse_block(&block, 0, 0, 0, 0)
-        .unwrap_err()
-        .is(&ERR_BAD_DATA));
-    assert!(!media::gop_size_exceeded(600));
-    assert!(media::gop_size_exceeded(601));
-}
-
 // TestSubtitleCodecMapping: all text and image codecs and type contradiction.
 #[test]
 fn subtitle_codec_mapping() {
