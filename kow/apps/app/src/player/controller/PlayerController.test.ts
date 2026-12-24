@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@kow/shared'
 import { attachPlayback } from '../engine'
 import { UNAVAILABLE } from '../startFailure'
+import { Clock } from '../../watch-party/clock'
+import { Driver } from '../../watch-party/driver'
+import { makeMember, makeRoom } from '../../watch-party/testing'
 import { PlayerController, type PlayerOptions } from './PlayerController'
 
-vi.mock('../engine', () => ({ attachPlayback: vi.fn() }))
+vi.mock('../engine', async (original) => ({ ...(await original<object>()), attachPlayback: vi.fn() }))
 
 /** Counts the listeners that are on a target now, also those that a signal removes. */
 function count<T extends EventTarget>(target: T): T & { listeners: number } {
@@ -406,6 +409,56 @@ describe('the stream', () => {
       expect(notes).toEqual([])
       expect(streams()).toEqual(['/a.m3u8'])
       expect(controller.snapshot()).toMatchObject({ choice: { quality: 'auto' }, failed: undefined })
+    })
+
+    it('says so when the server refuses a pick of the viewer that came while the lower one was asked for', async () => {
+      await converting()
+      fetch.mockReturnValueOnce(new Promise(() => {})) // the lower one: no answer yet
+      stall()
+      stall()
+      fetch.mockRejectedValue(new Error('down'))
+      controller.setAudio({ track: 2, fileId: 'f1' })
+      await flush()
+      expect(below()).toEqual([undefined, 2160, 2160])
+      expect(notes).toEqual(["Couldn't change the audio"])
+    })
+
+    it('in a room, is lower for this member alone: the room gets no command, and is told that this player loads again', async () => {
+      const sent: string[] = []
+      const clock = new Clock(() => Date.now())
+      for (let i = 0; i < 5; i++) clock.sample(1000, 1000, 1000, 1000)
+      const driver = new Driver({ send: (m) => { sent.push(m.t); return true }, refreshClock: () => {} }, clock)
+      driver.warmUp = false
+      vid.buffered = { length: 1, start: () => 0, end: () => 600 }
+      fetch.mockResolvedValue(converted('/a.m3u8'))
+      make()
+      controller.configure({ saving: true, reportFailure: undefined, upNext: false, room: 'r1' })
+      const leave = controller.attachSync(driver)
+      controller.begin({})
+      await flush()
+      vid.fire('loadedmetadata')
+      vid.fire('loadeddata')
+      driver.handle({ t: 'members', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2' })] })
+      driver.handle({ t: 'welcome', member_id: 'u1:d1', user_id: 'u1', server_now: Date.now(), room: makeRoom({ item_id: 'm1', phase: 'playing', position_ms: 0, anchor: Date.now() }) })
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(vid.paused).toBe(false)
+      sent.length = 0
+      // As a browser does: a new source empties the element, which pauses it.
+      vi.mocked(attachPlayback).mockImplementation(() => { vid.paused = true; vid.fire('emptied'); vid.fire('pause'); vid.fire('loadstart'); return () => {} })
+      fetch.mockResolvedValue(converted('/b.m3u8'))
+      stall()
+      stall()
+      await flush()
+      vid.fire('loadedmetadata')
+      vid.fire('loadeddata')
+      vid.fire('canplay')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(fetch).toHaveBeenLastCalledWith(expect.objectContaining({ below: 2160, room: 'r1' }))
+      expect(streams()).toEqual(['/a.m3u8', '/b.m3u8'])
+      expect(sent).toContain('restarting')
+      expect(sent.filter((t) => ['play', 'pause', 'seek', 'set_item', 'settings'].includes(t))).toEqual([])
+      leave()
+      driver.dispose()
     })
   })
 

@@ -489,7 +489,7 @@ export class PlayerController implements EventListenerObject {
     if (was) {
       this.wantAudio = undefined
       this.set({ choice: was })
-      if (was.below !== c.below && was.quality === c.quality) return // the player asked by itself, and the picture goes on
+      if (sameChoice({ ...c, below: was.below }, was)) return // only the player asked, by itself, and the picture goes on
       this.options.notify(err instanceof ApiError && err.code === 'transcode_busy' ? startFailure(err, undefined).message : was.quality !== c.quality ? "Couldn't change the quality" : !sameAudio(was.audio, c.audio) ? "Couldn't change the audio" : "Couldn't change the subtitles")
       return
     }
