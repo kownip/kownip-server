@@ -193,7 +193,7 @@ impl Store {
             stored_on(&mut tx, &entry.user_id, &entry.owner_kind, &entry.owner_id).await?;
         // After the lock: what another save stored before it is not newer than now.
         let now = (self.now)();
-        let reached_at = Timestamp(now.0.saturating_sub(ago.0).max(0));
+        let reached_at = now.sub(ago).max(Timestamp::ZERO);
         // A stored time after now comes from a server clock that was wrong. It
         // is not newer than anything.
         let newer =
