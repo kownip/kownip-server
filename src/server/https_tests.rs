@@ -489,36 +489,39 @@ async fn accepted_connections_have_nodelay_on_the_plain_port_too() {
     serving.await.expect("ends");
 }
 
-/// How a connection to `router` ends for the client, over TCP or TLS. It reads
-/// the head and a first piece of the answer; then `then` gets the server's stop.
-async fn end_of_an_answer(
-    router: Router,
-    tls: bool,
-    then: impl FnOnce(&CancellationToken),
-) -> std::io::Result<usize> {
-    use super::listener::{http1_builder, http2_builder, serve_http1, serve_tls, Client};
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let addr = listener.local_addr().expect("addr");
-    let folder = tempfile::tempdir().expect("folder");
-    let files = TestCert::write(folder.path(), &[HOST]);
-    let certificate = crate::tls::Certificate::open(&files.cert, &files.key)
-        .await
-        .expect("certificate");
-    let config = Arc::new(certificate).server_config().expect("config");
-    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
-    let stop = CancellationToken::new();
-    let serving = tokio::spawn(super::listener::accept_loop(
-        listener,
-        stop.clone(),
-        Duration::ZERO,
-        limits(8, 8),
-        {
-            let stop = stop.clone();
+/// `router` on a real port, plain or under TLS.
+struct OnPort {
+    addr: SocketAddr,
+    files: TestCert,
+    stop: CancellationToken,
+    serving: JoinHandle<()>,
+    _folder: tempfile::TempDir,
+}
+
+impl OnPort {
+    async fn start(router: Router, tls: bool) -> OnPort {
+        use super::listener::{http1_builder, http2_builder, serve_http1, serve_tls, Client};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let folder = tempfile::tempdir().expect("folder");
+        let files = TestCert::write(folder.path(), &[HOST]);
+        let certificate = crate::tls::Certificate::open(&files.cert, &files.key)
+            .await
+            .expect("certificate");
+        let config = Arc::new(certificate).server_config().expect("config");
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        let stop = CancellationToken::new();
+        let stopped = stop.clone();
+        let serving = tokio::spawn(super::listener::accept_loop(
+            listener,
+            stop.clone(),
+            Duration::ZERO,
+            limits(1, 1),
             move |stream, peer| {
                 let side = Client::new(router.clone(), peer, None, tls);
-                let (acceptor, stop) = (acceptor.clone(), stop.clone());
+                let (acceptor, stop) = (acceptor.clone(), stopped.clone());
                 async move {
                     if tls {
                         let builders = (http1_builder(), http2_builder());
@@ -527,35 +530,64 @@ async fn end_of_an_answer(
                         serve_http1(http1_builder(), stream, side, stop).await;
                     }
                 }
-            }
-        },
-    ));
-    async fn read<I>(mut io: I, then: impl FnOnce()) -> std::io::Result<usize>
-    where
-        I: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
-    {
-        let ask = format!("GET /answer HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n");
-        io.write_all(ask.as_bytes()).await?;
-        let mut got = Vec::new();
-        while !String::from_utf8_lossy(&got).contains("first piece") {
-            assert!(io.read_buf(&mut got).await? > 0, "the answer has a start");
+            },
+        ));
+        OnPort {
+            addr,
+            files,
+            stop,
+            serving,
+            _folder: folder,
         }
-        then();
-        io.read_to_end(&mut got).await
     }
-    let tcp = TcpStream::connect(addr).await.expect("connect");
-    let then = || then(&stop);
-    let end = async {
+
+    /// A connection for HTTP/1.1.
+    async fn connect(&self, tls: bool) -> Box<dyn Both> {
+        let tcp = TcpStream::connect(self.addr).await.expect("connect");
         if tls {
-            read(tls_connect(&files, "http/1.1", tcp).await, then).await
+            Box::new(tls_connect(&self.files, "http/1.1", tcp).await)
         } else {
-            read(tcp, then).await
+            Box::new(tcp)
         }
-    };
-    let end = tokio::time::timeout(LONG, end).await.expect("it ends");
-    stop.cancel();
-    serving.await.expect("ends");
-    end
+    }
+
+    async fn finish(self) {
+        self.stop.cancel();
+        self.serving.await.expect("ends");
+    }
+}
+
+trait Both: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Both for T {}
+
+/// Sends a request with the header lines `more` and reads its answer up to
+/// `until`.
+async fn ask(io: &mut dyn Both, line: &str, more: &str, until: &str) {
+    let head = format!("{line} HTTP/1.1\r\nHost: {HOST}\r\n{more}\r\n");
+    io.write_all(head.as_bytes()).await.expect("send");
+    let mut got = Vec::new();
+    while !String::from_utf8_lossy(&got).contains(until) {
+        let n = io.read_buf(&mut got).await.expect("answer");
+        assert!(n > 0, "ended before {until:?}: {got:?}");
+    }
+}
+
+/// How the connection ends for a client that got the first piece of an answer,
+/// after `then`.
+async fn end_of_an_answer(
+    router: Router,
+    tls: bool,
+    then: impl FnOnce(&CancellationToken),
+) -> Result<usize, std::io::ErrorKind> {
+    let server = OnPort::start(router, tls).await;
+    let mut io = server.connect(tls).await;
+    let last = "Connection: close\r\n";
+    ask(&mut *io, "GET /answer", last, "first piece").await;
+    then(&server.stop);
+    let mut rest = Vec::new();
+    let end = tokio::time::timeout(LONG, io.read_to_end(&mut rest)).await;
+    server.finish().await;
+    end.expect("it ends").map_err(|e| e.kind())
 }
 
 /// A route that sends a first piece, and what `rest` gives once it is told to.
@@ -585,8 +617,7 @@ async fn an_answer_that_breaks_off_resets_the_connection() {
     for tls in [false, true] {
         let (router, go) = in_pieces(Some(Err(std::io::Error::other("the conversion failed"))));
         let end = end_of_an_answer(router, tls, |_| go.notify_one()).await;
-        let kind = end.map_err(|e| e.kind());
-        assert_eq!(kind, Err(std::io::ErrorKind::ConnectionReset), "tls: {tls}");
+        assert_eq!(end, Err(std::io::ErrorKind::ConnectionReset), "tls: {tls}");
     }
 }
 
@@ -595,18 +626,86 @@ async fn an_answer_that_the_end_of_the_server_cuts_resets_the_connection() {
     for tls in [false, true] {
         let (router, _go) = in_pieces(None);
         let end = end_of_an_answer(router, tls, CancellationToken::cancel).await;
-        let kind = end.map_err(|e| e.kind());
-        assert_eq!(kind, Err(std::io::ErrorKind::ConnectionReset), "tls: {tls}");
+        assert_eq!(end, Err(std::io::ErrorKind::ConnectionReset), "tls: {tls}");
     }
 }
 
+/// A whole answer, and an answer to HEAD that never sends its body, leave the
+/// connection as it was: it takes the next request, and it ends in order.
 #[tokio::test]
-async fn a_whole_answer_closes_the_connection_in_order() {
+async fn a_whole_answer_keeps_the_connection_and_ends_it_in_order() {
     for tls in [false, true] {
         let (router, go) = in_pieces(Some(Ok(Bytes::from("the rest"))));
-        let end = end_of_an_answer(router, tls, |_| go.notify_one()).await;
-        assert!(end.expect("closed in order") > 0, "tls: {tls}");
+        go.notify_one();
+        let server = OnPort::start(memory_router(router), tls).await;
+        let mut io = server.connect(tls).await;
+        ask(&mut *io, "GET /answer", "", "the rest\r\n0\r\n\r\n").await;
+        ask(&mut *io, "HEAD /answer", "", "\r\n\r\n").await;
+        ask(
+            &mut *io,
+            &format!("GET {OK}"),
+            "Connection: close\r\n",
+            "ok",
+        )
+        .await;
+        let end = tokio::time::timeout(LONG, io.read_to_end(&mut Vec::new())).await;
+        assert_eq!(end.expect("it ends").expect("in order"), 0, "tls: {tls}");
+        server.finish().await;
     }
+}
+
+/// The server drops the answer and the connection of a client that left, and
+/// the one place on this port goes to the next client.
+#[tokio::test]
+async fn a_client_that_leaves_in_an_answer_frees_its_connection() {
+    for tls in [false, true] {
+        let (endless, dropped) = stalls();
+        let server = OnPort::start(memory_router(endless), tls).await;
+        let mut io = server.connect(tls).await;
+        ask(&mut *io, "GET /endless", "", "\u{7}\u{7}").await;
+        drop(io);
+        tokio::time::timeout(LONG, dropped.wait())
+            .await
+            .expect("the answer is dropped");
+        let mut next = server.connect(tls).await;
+        ask(&mut *next, &format!("GET {OK}"), "", "ok").await;
+        server.finish().await;
+    }
+}
+
+/// Over HTTP/2 only the stream of the answer is reset. The others go on, on the
+/// same connection.
+#[tokio::test]
+async fn an_answer_that_breaks_off_over_http2_resets_only_its_stream() {
+    use http_body_util::BodyExt as _;
+    let (router, go) = in_pieces(Some(Err(std::io::Error::other("the conversion failed"))));
+    let server = OnPort::start(memory_router(router), true).await;
+    let tcp = TcpStream::connect(server.addr).await.expect("connect");
+    let io = TokioIo::new(tls_connect(&server.files, "h2", tcp).await);
+    let (mut client, connection) = hyper::client::conn::http2::handshake(TokioExecutor::new(), io)
+        .await
+        .expect("http2");
+    let connection = tokio::spawn(connection);
+    let request = |path: &str| {
+        Request::get(format!("https://{HOST}{path}"))
+            .body(Body::empty())
+            .expect("request")
+    };
+    let mut broken = client.send_request(request("/answer")).await.expect("head");
+    let first = broken.body_mut().frame().await.expect("a frame");
+    assert_eq!(
+        first.expect("first").into_data().expect("data"),
+        "first piece"
+    );
+    go.notify_one();
+    let end = broken.body_mut().frame().await.expect("not the end");
+    assert!(end.is_err(), "the answer broke off");
+    let next = client.send_request(request(OK)).await.expect("answer");
+    let body = next.into_body().collect().await.expect("body").to_bytes();
+    assert_eq!(body, "ok");
+    assert!(!connection.is_finished());
+    drop(client);
+    server.finish().await;
 }
 
 #[tokio::test]
