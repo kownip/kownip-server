@@ -117,7 +117,7 @@ async fn refuses_a_schema_with_unknown_migrations() {
 
     let err = db.migrate().await.unwrap_err().to_string();
     assert!(err.contains("9999_from_the_future"), "{err}");
-    assert!(err.contains("different moss build"), "{err}");
+    assert!(err.contains("different kownip build"), "{err}");
     let err = super::plan(&db).await.unwrap_err().to_string();
     assert!(err.contains("9999_from_the_future"), "{err}");
 }
@@ -148,7 +148,7 @@ async fn assert_refuses_an_old_shape(db: &Db, rows: &[&str]) {
         db.migrate().await.unwrap_err().to_string(),
         super::plan(db).await.unwrap_err().to_string(),
     ] {
-        assert!(err.contains("different moss build"), "{rows:?}: {err}");
+        assert!(err.contains("different kownip build"), "{rows:?}: {err}");
         assert!(err.contains("./dev reset"), "{rows:?}: {err}");
         for version in rows {
             assert!(err.contains(version), "{rows:?}: {err}");

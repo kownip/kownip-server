@@ -205,7 +205,7 @@ impl DownloadClient for Deluge {
             .is_some_and(|p| p.iter().any(|n| n.as_str() == Some("Label")));
         if !has_label {
             return Err(Error::Refused(
-                "enable Deluge's Label plugin: moss files its torrents under a label".into(),
+                "enable Deluge's Label plugin: kownip files its torrents under a label".into(),
             ));
         }
         let category = self.connection.category().to_ascii_lowercase();

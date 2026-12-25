@@ -239,7 +239,7 @@ mod tests {
         );
         text_line_at(
             "INFO",
-            "vod: request",
+            "video: request",
             &attrs,
             &crate::gotime::Time::from_unix(1_700_000_000, 123_456_789),
             7200,

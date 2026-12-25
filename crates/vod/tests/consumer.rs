@@ -220,9 +220,9 @@ fn panicking_request_hook_is_recovered() {
         "the recovered panic is logged: {lines:?}"
     );
     assert!(
-        lines
-            .iter()
-            .any(|(_, message)| message.contains("vod: request") && message.contains("status=200")),
+        lines.iter().any(
+            |(_, message)| message.contains("video: request") && message.contains("status=200")
+        ),
         "the request line still goes out: {lines:?}"
     );
     drop(lines);

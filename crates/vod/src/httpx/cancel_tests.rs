@@ -196,13 +196,13 @@ impl Rig {
         }
     }
 
-    /// The request lines the logger saw (Go's `vod: request`).
+    /// The request lines the logger saw (Go's `video: request`).
     fn request_lines(&self) -> Vec<(String, String)> {
         self.lines
             .lock()
             .unwrap()
             .iter()
-            .filter(|(_, line)| line.contains("vod: request"))
+            .filter(|(_, line)| line.contains("video: request"))
             .cloned()
             .collect()
     }

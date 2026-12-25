@@ -63,7 +63,9 @@ pub fn location(id: impl AsRef<[u8]>, target: &Target) -> Result<String> {
         ("subtitle", target.subtitle),
     ] {
         if n < 0 {
-            return Err(Error::new(format!("vod: negative {name} track number {n}")));
+            return Err(Error::new(format!(
+                "video: negative {name} track number {n}"
+            )));
         }
     }
     if target.transcode.is_some() {
@@ -189,7 +191,7 @@ pub fn subtitle_location(
 ) -> Result<SubtitleLocation> {
     if number <= 0 {
         return Err(Error::new(format!(
-            "vod: subtitle track number {number} is not positive"
+            "video: subtitle track number {number} is not positive"
         )));
     }
     location(id.as_ref(), target)?;

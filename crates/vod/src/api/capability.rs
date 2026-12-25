@@ -295,12 +295,12 @@ fn can_serve_transcode(
         burn_idx = pick_track(info, TRACK_SUBTITLE, burn);
         if burn_idx < 0 {
             return Err(Error::new(format!(
-                "vod: transcode burn subtitle {burn} is not a subtitle track"
+                "video: transcode burn subtitle {burn} is not a subtitle track"
             )));
         }
         if target.subtitle == burn {
             return Err(Error::new(format!(
-                "vod: transcode burns subtitle {burn} and also selects it"
+                "video: transcode burns subtitle {burn} and also selects it"
             )));
         }
     }
@@ -395,7 +395,7 @@ fn can_serve_audio_transcode(
     let audio_idx = pick_track(info, TRACK_AUDIO, target.audio);
     if audio_idx < 0 {
         return Err(Error::new(
-            "vod: audio transcode target needs an audio track to convert",
+            "video: audio transcode target needs an audio track to convert",
         ));
     }
     // Narrow the other tracks to the selection, as OnlySelected does.
@@ -485,18 +485,18 @@ pub fn check_audio_transcode_target(target: &Target) -> Result<()> {
     // The URL names the tracks, so the request must too.
     if target.video == 0 || target.audio == 0 {
         return Err(Error::new(
-            "vod: audio transcode target needs Video and Audio track numbers",
+            "video: audio transcode target needs Video and Audio track numbers",
         ));
     }
     let audio = target.audio_transcode.as_ref().unwrap().to_spec();
     if audio.is_copy() && target.transcode.is_none() {
         return Err(Error::new(
-            "vod: an audio copy goes beside a video transcode; without one it is a remux",
+            "video: an audio copy goes beside a video transcode; without one it is a remux",
         ));
     }
     if let Err(error) = audio.validate() {
         return Err(Error::wrap(
-            format!("vod: audio transcode target: {error}"),
+            format!("video: audio transcode target: {error}"),
             &error,
         ));
     }
@@ -521,13 +521,13 @@ pub fn check_transcode_target(target: &Target) -> Result<()> {
     }
     if target.video == 0 {
         return Err(Error::new(
-            "vod: transcode target needs a video track; audio 0 means no audio",
+            "video: transcode target needs a video track; audio 0 means no audio",
         ));
     }
     let spec = target.transcode.as_ref().unwrap().to_spec();
     if let Err(error) = spec.validate() {
         return Err(Error::wrap(
-            format!("vod: transcode target: {error}"),
+            format!("video: transcode target: {error}"),
             &error,
         ));
     }
@@ -632,7 +632,7 @@ pub fn subtitle_format_of(track: &Track) -> &str {
 pub fn validate_track_number(info: &MediaInfo, typ: &str, n: i64) -> Result<()> {
     if n < 0 {
         return Err(Error::new(format!(
-            "vod: target {typ} track {n} is not a valid number"
+            "video: target {typ} track {n} is not a valid number"
         )));
     }
     if n == 0 {
@@ -646,7 +646,7 @@ pub fn validate_track_number(info: &MediaInfo, typ: &str, n: i64) -> Result<()> 
         return Ok(());
     }
     Err(Error::new(format!(
-        "vod: target {typ} track {n} does not exist"
+        "video: target {typ} track {n} does not exist"
     )))
 }
 

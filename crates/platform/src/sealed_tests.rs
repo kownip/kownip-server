@@ -108,7 +108,7 @@ async fn a_damaged_key_file_gives_advice_the_user_can_follow() {
     let err = install(&db, dir.path()).await.unwrap_err();
     assert!(err.contains("is damaged (empty)"), "{err}");
     assert!(
-        err.contains("delete the file and start moss again"),
+        err.contains("delete the file and start kownip again"),
         "{err}"
     );
     std::fs::remove_file(&path).unwrap();

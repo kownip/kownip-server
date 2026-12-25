@@ -202,7 +202,7 @@ pub fn report_file_name(report: &Report) -> String {
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
         .take(64)
         .collect();
-    format!("moss-report-{safe}.txt")
+    format!("kownip-report-{safe}.txt")
 }
 
 fn text_response(text: String, attachment: Option<&str>) -> Response {
