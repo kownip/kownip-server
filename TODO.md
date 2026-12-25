@@ -5,10 +5,6 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
-- [ ] **LC. A library counts the titles its page lists** (2026-12-25). The list says 19 movies, the page shows 18: the
-  count takes every movie row. Gate: a test that compares both, for films and series, `make check`. Branch:
-  fix/library-count, worktree: .claude/worktrees/library-count
-
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
