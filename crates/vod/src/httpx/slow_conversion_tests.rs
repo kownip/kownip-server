@@ -9,6 +9,7 @@ use crate::transcode::proc::{Process, Starter};
 use crate::transcode::{initcache, loopback, session, store};
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -167,6 +168,8 @@ impl Starter for Scripted {
 }
 
 struct Server {
+    /// The pieces sent early: to whole requests, and to ranges.
+    told: Arc<[AtomicUsize; 2]>,
     engine: Arc<Engine>,
     manager: Arc<session::Manager>,
 }
@@ -206,23 +209,39 @@ impl Server {
             cache,
         });
         let engine = Arc::new(engine);
-        Some(Server { engine, manager })
+        Some(Server {
+            told: Arc::default(),
+            engine,
+            manager,
+        })
     }
 
     /// Asks as a player does. Returns the response, and the bytes that the
     /// player got before it.
     fn play(&self, path: &str) -> (Response, Vec<u8>) {
+        self.play_from(path, None)
+    }
+
+    /// `at`: the bytes that the player has already.
+    fn play_from(&self, path: &str, at: Option<usize>) -> (Response, Vec<u8>) {
         let early = Arc::new(Mutex::new(Vec::new()));
         let pieces = early.clone();
-        let response = self.engine.handle_request(&Request {
+        let told = self.told.clone();
+        let mut request = Request {
             method: "GET".into(),
             path: path.into(),
+            viewer: "anna".into(),
             on_wait: Some(Arc::new(move |piece| {
                 assert_eq!(piece.status, 200);
+                told[usize::from(at.is_some())].fetch_add(1, Ordering::SeqCst);
                 pieces.lock().unwrap().extend(piece.body);
             })),
             ..Default::default()
-        });
+        };
+        if let Some(at) = at {
+            request.headers.insert("range", format!("bytes={at}-"));
+        }
+        let response = self.engine.handle_request(&request);
         let early = std::mem::take(&mut *early.lock().unwrap());
         (response, early)
     }
@@ -260,6 +279,56 @@ fn a_slow_conversion_gives_the_segment_late() {
     for packet in early.chunks(188) {
         assert_eq!((packet.len(), &packet[..3]), (188, &[0x47, 0x1f, 0xff][..]));
     }
+    server.close();
+}
+
+/// AVPlayer counts every byte it got, also those that were sent early. When the
+/// line breaks it asks for the rest from that count on.
+#[test]
+fn a_range_continues_an_answer_that_began_early() {
+    let told: Arc<[AtomicUsize; 2]> = Arc::default();
+    let heard = |who: usize, told: &[AtomicUsize; 2]| told[who].load(Ordering::SeqCst) > 0;
+    let script_told = told.clone();
+    let server = Server::scripted(move |ffmpeg| {
+        let mut report = ffmpeg.report();
+        let mut frames = 0;
+        while !heard(1, &script_told) {
+            frames += 1;
+            report.frames(frames);
+            if !ffmpeg.script.pass(PATIENCE / 10) {
+                return;
+            }
+        }
+        ffmpeg.upload_first_segment();
+    });
+    let Some(mut server) = server else { return };
+    server.told = told.clone();
+    // Cut while nothing but these bytes had come: silence is what a player
+    // drops, so the answer begins at once again. It is whole, as a server may
+    // answer a range, and the player skips what it has.
+    let (cut, second) = std::thread::scope(|requests| {
+        let cut = requests.spawn(|| server.play(SEGMENT));
+        while !heard(0, &told) && !cut.is_finished() {
+            std::thread::yield_now();
+        }
+        let second = requests.spawn(|| server.play_from(SEGMENT, Some(188)));
+        (cut.join().unwrap(), second.join().unwrap())
+    });
+    let whole = |(response, early): (Response, Vec<u8>)| {
+        assert_eq!(response.status, 200);
+        assert!(!early.is_empty());
+        [early, response.body].concat()
+    };
+    let got = whole(cut);
+    assert_eq!(whole(second), got);
+    for at in [1, 188, got.len() - 4, got.len() - 3] {
+        let (rest, early) = server.play_from(SEGMENT, Some(at));
+        assert_eq!((rest.status, early.len()), (206, 0));
+        assert_eq!(rest.body, got[at..], "from {at}");
+    }
+    let (again, early) = server.play(SEGMENT);
+    assert_eq!((again.status, early.len()), (200, 0));
+    assert_eq!(again.body, got);
     server.close();
 }
 
@@ -362,7 +431,11 @@ fn real_ffmpeg_slower_than_the_film() {
         let (response, early) = server.play(path);
         assert_eq!(response.status, 200, "{path}: {}", text(&response));
         assert!(!early.is_empty(), "{path}");
-        [early, response.body].concat()
+        let got = [early, response.body].concat();
+        let half = got.len() / 2;
+        let (rest, _) = server.play_from(path, Some(half));
+        assert!(rest.body == got[half..], "{path}");
+        got
     };
     let (ts, init, fmp4) = std::thread::scope(|requests| {
         let [ts, init, fmp4] = [SEGMENT, INIT, FMP4].map(|path| requests.spawn(move || get(path)));

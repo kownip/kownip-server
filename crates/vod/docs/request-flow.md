@@ -711,7 +711,11 @@ OnRequest hook: Kind "segment", StartMS/EndMS from the fixed grid
 Two things differ from remux. The bytes do not exist until ffmpeg produces
 them, so the handler waits, until the conversion has made no progress for
 `SegmentTimeout` (30 s). While it waits, `Request::on_wait` gets bytes that
-players skip, every 2 s, and the transport begins the answer. And the response
+players skip, every 2 s, and the transport begins the answer. These bytes belong
+to the segment for the rest of the session (`httpx/filler.rs`), because players
+count them: every answer begins with the same ones, and after a broken line a
+range counts them too. A range over other bytes than the player has gets a 416,
+and a player that has only filler gets a 200 from the beginning. And the response
 carries no `ETag` and no `Last-Modified`, because x264 output is not guaranteed
 byte-identical across runs; segments live in a cache, so an evicted one is
 produced again on the next request.

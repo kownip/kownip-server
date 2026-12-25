@@ -244,6 +244,7 @@ pub struct Engine {
     index_writes: Pending,
     pub(super) index_writer: IndexWriter,
     pub(crate) transcode: Option<super::TranscodeRuntime>,
+    pub(super) fillers: super::filler::Fillers,
     load_hook: Option<LoadHook>,
     pub(crate) authorizer: Option<AuthorizerFn>,
     pub(crate) on_request: Option<RequestHook>,
@@ -306,6 +307,7 @@ impl Engine {
             index_writer: IndexWriter::new(index_writes.clone()),
             index_writes,
             transcode: None,
+            fillers: Default::default(),
             load_hook: None,
             authorizer: None,
             on_request: None,
@@ -402,6 +404,7 @@ impl Engine {
     /// (see `transcode::session::Manager::release`). Without transcoding there
     /// is nothing to stop. Returns how many runs it stopped.
     pub fn release(&self, viewer: &str) -> usize {
+        self.fillers.release(viewer);
         match &self.transcode {
             Some(t) => t.manager.release(viewer),
             None => 0,
@@ -1299,8 +1302,16 @@ mod tests {
         cancel_first.cancel();
         assert!(!reading.is_done());
         cancel_second.cancel();
-        // The last waiter left: the load's reads end at once.
-        assert!(reading.is_done(), "the load must stop with its last waiter");
+        // The last waiter left, so the load's reads end: here, or on the thread
+        // of a request that has joined and not yet watched its context.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !reading.is_done() {
+            assert!(
+                Instant::now() < deadline,
+                "the load must stop with its last waiter"
+            );
+            std::thread::yield_now();
+        }
         assert!(first.join().unwrap().is_err());
         assert!(second.join().unwrap().is_err());
         assert!(engine.flights.lock().unwrap().is_empty());

@@ -348,13 +348,10 @@ fn vod_request(
     }
 }
 
-/// Whether the answer to `request` can begin before its segment is converted. A
-/// range needs the length first, and HTTP/1.0 cannot show that an answer was
-/// cut off.
+/// Whether the answer to `request` can begin before its segment is converted.
+/// HTTP/1.0 cannot show that an answer was cut off. vod decides about a range.
 fn can_begin_early(request: &Request) -> bool {
-    request.method() == http::Method::GET
-        && request.version() >= http::Version::HTTP_11
-        && !request.headers().contains_key(header::RANGE)
+    request.method() == http::Method::GET && request.version() >= http::Version::HTTP_11
 }
 
 /// One GET whose answer begins while the segment is still being converted
