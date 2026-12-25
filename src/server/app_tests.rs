@@ -331,6 +331,7 @@ async fn routes() {
         "DELETE /api/v1/me/calendar/series/{id}",
         "GET /api/v1/me/calendar/suggestions",
         "GET /api/v1/libraries/{id}/genres",
+        "GET /api/v1/libraries/{id}/years",
         "GET /api/v1/libraries/{id}/titles",
         "GET /api/v1/libraries/{id}/collections",
         "GET /api/v1/collections",
