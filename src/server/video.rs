@@ -233,6 +233,10 @@ impl VideoMount {
         if download_file.is_some() != download_user.is_some() {
             return reject_page(Reject::Forbidden, request.method());
         }
+        let viewer = self
+            .sessions
+            .as_ref()
+            .and_then(|sessions| sessions.viewer(&authorized.session_id));
         // The user of the link may have lost the file since it was made.
         if let Some(gate) = &self.gate {
             let allowed = match (&download_file, download_user) {
@@ -240,27 +244,21 @@ impl VideoMount {
                     let key = format!("{}/{file_id}", authorized.session_id);
                     gate.allows(&key, user_id, file_id, false, now).await
                 }
-                _ => {
-                    let viewer = self
-                        .sessions
-                        .as_ref()
-                        .and_then(|sessions| sessions.viewer(&authorized.session_id));
-                    match viewer {
-                        Some(viewer) => {
-                            gate.allows(
-                                &authorized.session_id,
-                                &viewer.user_id,
-                                &viewer.file_id,
-                                viewer.via_pass,
-                                now,
-                            )
-                            .await
-                        }
-                        // A link with no session, or one the registry does
-                        // not know, names no user to check.
-                        None => true,
+                _ => match &viewer {
+                    Some(viewer) => {
+                        gate.allows(
+                            &authorized.session_id,
+                            &viewer.user_id,
+                            &viewer.file_id,
+                            viewer.via_pass,
+                            now,
+                        )
+                        .await
                     }
-                }
+                    // A link with no session, or one the registry does
+                    // not know, names no user to check.
+                    None => true,
+                },
             };
             if !allowed {
                 return reject_page(Reject::Forbidden, request.method());
@@ -302,11 +300,13 @@ impl VideoMount {
             }
         }
 
+        let start_ms = viewer.map_or(0, |viewer| viewer.start_ms);
         let vod = vod_request(
             &request,
             authorized.path.clone(),
             authorized.escaped_path,
             authorized.session_id,
+            start_ms.try_into().unwrap_or_default(),
         );
         let engine = Arc::clone(&self.engine);
         let response = if can_begin_early(&request) {
@@ -319,12 +319,13 @@ impl VideoMount {
 }
 
 /// Builds the vod request: method, still-escaped path, raw query, the
-/// lower-case header map and the session as the viewer.
+/// lower-case header map, the session as the viewer and where it begins.
 fn vod_request(
     request: &Request,
     path: String,
     escaped_path: String,
     session_id: String,
+    start_ms: u64,
 ) -> VodRequest {
     let _ = path;
     let mut headers = Headers::new();
@@ -342,6 +343,7 @@ fn vod_request(
             .to_vec(),
         headers,
         viewer: session_id,
+        start_ms,
         ..VodRequest::default()
     }
 }

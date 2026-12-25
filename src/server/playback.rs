@@ -138,6 +138,7 @@ impl start::Sessions for StartSessions {
         session.protocol = opened.protocol;
         session.packager = opened.packager;
         session.duration_ms = opened.duration_ms;
+        session.start_ms = opened.start_ms;
         session.client_name = opened.client_name;
         session.video = opened.video.as_ref().map(session_video);
         session.audio = opened.audio.as_ref().map(session_audio);

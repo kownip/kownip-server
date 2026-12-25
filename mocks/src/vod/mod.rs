@@ -27,7 +27,7 @@ pub struct Engine {
     probes: Mutex<BTreeMap<String, MediaInfo>>,
     invalidated: Mutex<Vec<String>>,
     released: Mutex<Vec<String>>,
-    viewers: Mutex<Vec<String>>,
+    viewers: Mutex<Vec<(String, u64)>>,
     source: Option<std::sync::Arc<dyn moss_vodengine::Source>>,
 }
 
@@ -134,8 +134,8 @@ impl Engine {
             .unwrap_or_default()
     }
 
-    /// The viewer of each request `serve` got, in order.
-    pub fn viewers(&self) -> Vec<String> {
+    /// The viewer of each request `serve` got and where it begins, in order.
+    pub fn viewers(&self) -> Vec<(String, u64)> {
         self.viewers
             .lock()
             .map(|list| list.clone())
@@ -160,7 +160,7 @@ impl Engine {
 impl moss_vodengine::Engine for Engine {
     async fn serve(&self, request: VodRequest) -> VodResponse {
         if let Ok(mut list) = self.viewers.lock() {
-            list.push(request.viewer.clone());
+            list.push((request.viewer.clone(), request.start_ms));
         }
         let not_found = || VodResponse {
             status: 404,

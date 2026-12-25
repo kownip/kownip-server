@@ -79,14 +79,17 @@ async fn a_signed_link_opens_only_its_own_file() {
     assert_eq!(*asked.0.lock().unwrap(), Vec::<String>::new());
 }
 
-/// Every media request names its session to vod, by the id a stop releases.
+/// Every media request names its session to vod, by the id a stop releases, and
+/// says where the session begins.
 #[tokio::test]
 async fn a_media_request_names_its_session() {
     use moss_platform::timestamp::{Timestamp, HOUR};
+    use moss_playback::start::{OpenedSession, Sessions as _};
     use std::sync::Arc;
     use tower::ServiceExt as _;
 
     let engine = Arc::new(kownip_mocks::vod::new(Default::default()).build());
+    let sessions = Arc::new(moss_playback::sessions::Registry::new(HOUR, HOUR));
     let key = moss_platform::secrets::Secret::new("test-signing-key-0123456789");
     let signer = Arc::new(moss_playback::signedlink::Signer::new(&key).expect("signer"));
     let mut mux = moss_platform::api::Mux::new();
@@ -94,12 +97,22 @@ async fn a_media_request_names_its_session() {
         Arc::clone(&signer),
         Arc::clone(&engine) as Arc<dyn moss_vodengine::Engine>,
         moss_playback::mediabytes::Counter::new(None),
-        None,
+        Some(Arc::clone(&sessions)),
     ))
     .routes(&mut mux);
     let router = mux.router();
     let now = Timestamp::now();
+    let opened = OpenedSession {
+        start_ms: 163_000,
+        expires_at: now.add(HOUR),
+        ..OpenedSession::default()
+    };
+    let resumed = crate::server::playback::StartSessions::new(sessions)
+        .open(opened, now)
+        .await
+        .expect("open");
     for token in [
+        signer.issue_session("f1", &resumed, HOUR, now),
         signer.issue_session("f1", "5e55", HOUR, now),
         signer.issue("f1", HOUR, now),
     ] {
@@ -109,5 +122,9 @@ async fn a_media_request_names_its_session() {
             .expect("request");
         router.clone().oneshot(request).await.expect("response");
     }
-    assert_eq!(engine.viewers(), ["5e55", ""]);
+    let of = |viewer: &str, start_ms| (viewer.to_string(), start_ms);
+    assert_eq!(
+        engine.viewers(),
+        [of(&resumed, 163_000), of("5e55", 0), of("", 0)]
+    );
 }
