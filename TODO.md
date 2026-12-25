@@ -5,10 +5,6 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
-- [ ] **BS. A server that starts on a busy machine converts video later** (coordinator, 2026-12-25). An ffmpeg that is
-  slow to answer at the start turned conversion off until the next restart. Each launch gets its own time, and "no
-  answer in time" is asked again. Branch: fix/busy-start, worktree: .claude/worktrees/busy-start
-
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
