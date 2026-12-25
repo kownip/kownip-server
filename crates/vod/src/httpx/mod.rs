@@ -55,6 +55,8 @@ pub use probe::*;
 mod transcode;
 pub use transcode::*;
 
+mod filler;
+
 #[cfg(test)]
 mod snapshot_tests;
 

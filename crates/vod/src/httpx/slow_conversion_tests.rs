@@ -9,6 +9,7 @@ use crate::transcode::proc::{Process, Starter};
 use crate::transcode::{initcache, loopback, session, store};
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -167,6 +168,8 @@ impl Starter for Scripted {
 }
 
 struct Server {
+    /// The pieces sent early: to whole requests, and to ranges.
+    told: Arc<[AtomicUsize; 2]>,
     engine: Arc<Engine>,
     manager: Arc<session::Manager>,
 }
@@ -206,7 +209,11 @@ impl Server {
             cache,
         });
         let engine = Arc::new(engine);
-        Some(Server { engine, manager })
+        Some(Server {
+            told: Arc::default(),
+            engine,
+            manager,
+        })
     }
 
     /// Asks as a player does. Returns the response, and the bytes that the
@@ -219,12 +226,14 @@ impl Server {
     fn play_from(&self, path: &str, at: Option<usize>) -> (Response, Vec<u8>) {
         let early = Arc::new(Mutex::new(Vec::new()));
         let pieces = early.clone();
+        let told = self.told.clone();
         let mut request = Request {
             method: "GET".into(),
             path: path.into(),
             viewer: "anna".into(),
             on_wait: Some(Arc::new(move |piece| {
                 assert_eq!(piece.status, 200);
+                told[usize::from(at.is_some())].fetch_add(1, Ordering::SeqCst);
                 pieces.lock().unwrap().extend(piece.body);
             })),
             ..Default::default()
@@ -277,23 +286,31 @@ fn a_slow_conversion_gives_the_segment_late() {
 /// line breaks it asks for the rest from that count on.
 #[test]
 fn a_range_continues_an_answer_that_began_early() {
-    let server = Server::scripted(|ffmpeg| {
+    let told: Arc<[AtomicUsize; 2]> = Arc::default();
+    let heard = |who: usize, told: &[AtomicUsize; 2]| told[who].load(Ordering::SeqCst) > 0;
+    let script_told = told.clone();
+    let server = Server::scripted(move |ffmpeg| {
         let mut report = ffmpeg.report();
-        for tenth in 0..25 {
-            report.frames(tenth);
+        let mut frames = 0;
+        while !heard(1, &script_told) {
+            frames += 1;
+            report.frames(frames);
             if !ffmpeg.script.pass(PATIENCE / 10) {
                 return;
             }
         }
         ffmpeg.upload_first_segment();
     });
-    let Some(server) = server else { return };
+    let Some(mut server) = server else { return };
+    server.told = told.clone();
     // Cut while nothing but these bytes had come: silence is what a player
     // drops, so the answer begins at once again. It is whole, as a server may
     // answer a range, and the player skips what it has.
     let (cut, second) = std::thread::scope(|requests| {
         let cut = requests.spawn(|| server.play(SEGMENT));
-        std::thread::sleep(PATIENCE);
+        while !heard(0, &told) && !cut.is_finished() {
+            std::thread::yield_now();
+        }
         let second = requests.spawn(|| server.play_from(SEGMENT, Some(188)));
         (cut.join().unwrap(), second.join().unwrap())
     });

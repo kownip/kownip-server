@@ -9,8 +9,6 @@ use crate::transcode::spec::{self, Spec};
 use crate::transcode::{initcache, loopback, proc, session, store};
 use std::sync::Arc;
 
-const CONTENT_TYPE_TS: &str = "video/mp2t";
-const CONTENT_TYPE_FMP4: &str = "video/mp4";
 const AUDIO_BITRATE: u64 = 160_000;
 
 /// Options for on-the-fly transcoding, from the CLI or an embedding caller.
@@ -678,7 +676,7 @@ impl Engine {
         Ok(body)
     }
 
-    /// Produces segment N-1 and returns its bytes. The third element is the
+    /// Produces segment N-1 and returns its bytes. The second element is the
     /// media window the segment covers; the init segment has none.
     ///
     /// The wait resolves with the error of the request's context when a
@@ -690,8 +688,8 @@ impl Engine {
         request: &super::Request,
         route: &Route,
         lease: &super::AssetLease,
-        init: bool,
-    ) -> Result<(Vec<u8>, &'static str, (u64, u64))> {
+        waiting: &dyn Fn(),
+    ) -> Result<(Vec<u8>, (u64, u64))> {
         let ctx = request.context();
         let rt = match &self.transcode {
             Some(rt) => rt,
@@ -713,14 +711,13 @@ impl Engine {
                 ))
             }) as session::Opener
         };
-        if init {
+        if route.kind == Kind::HlsInit {
             if !plan.fmp4 {
                 return Err(super::not_found(
                     "transcode: an MPEG-TS stream has no init segment",
                 ));
             }
-            let filler = Filler::new(request, CONTENT_TYPE_FMP4, true);
-            let mut bytes = rt
+            let bytes = rt
                 .manager
                 .init(
                     ctx,
@@ -728,13 +725,10 @@ impl Engine {
                     request.start_ms,
                     plan.key.clone(),
                     opener,
-                    &|| filler.send(),
+                    waiting,
                 )
                 .map_err(|e| transcode_http_error(&e))?;
-            if filler.sent() {
-                bytes.drain(..ftyp_len(&bytes));
-            }
-            return Ok((bytes, CONTENT_TYPE_FMP4, (0, 0)));
+            return Ok((bytes, (0, 0)));
         }
         let wanted_fmp4 = route.kind == Kind::HlsFmp4;
         if wanted_fmp4 != plan.fmp4 {
@@ -742,12 +736,6 @@ impl Engine {
                 "transcode: this is not this stream's segment kind",
             ));
         }
-        let ct = if wanted_fmp4 {
-            CONTENT_TYPE_FMP4
-        } else {
-            CONTENT_TYPE_TS
-        };
-        let filler = Filler::new(request, ct, false);
         let mut seg = rt
             .manager
             .segment(
@@ -756,7 +744,7 @@ impl Engine {
                 plan.key.clone(),
                 opener,
                 route_file as i64,
-                &|| filler.send(),
+                waiting,
             )
             .map_err(|e| transcode_http_error(&e))?;
         let mut body = Vec::with_capacity(seg.size().max(0) as usize);
@@ -768,62 +756,7 @@ impl Engine {
         // source track's own segmentation: segment k covers [k*D, (k+1)*D)
         // clamped to the stream's total.
         let window = transcode_window(plan.total_ms, plan.seg_ms, route_file).unwrap_or((0, 0));
-        Ok((body, ct, window))
-    }
-}
-
-/// What a slow conversion sends before its segment ([`super::OnWait`]): bytes
-/// that every player skips.
-struct Filler<'a> {
-    request: &'a super::Request,
-    content_type: &'static str,
-    init: bool,
-    sent: std::cell::Cell<bool>,
-}
-
-impl<'a> Filler<'a> {
-    /// An empty `free` box.
-    const FREE: &'static [u8] = b"\0\0\0\x08free";
-    /// AVPlayer refuses an init segment that does not begin with this box.
-    const FTYP: &'static [u8] = b"\0\0\0\x18ftypiso6\0\0\x02\0iso6mp41";
-
-    fn new(request: &'a super::Request, content_type: &'static str, init: bool) -> Self {
-        Filler {
-            request,
-            content_type,
-            init,
-            sent: false.into(),
-        }
-    }
-    fn sent(&self) -> bool {
-        self.sent.get()
-    }
-    fn send(&self) {
-        let Some(on_wait) = &self.request.on_wait else {
-            return;
-        };
-        let piece = if self.content_type == CONTENT_TYPE_TS {
-            // A null packet.
-            let mut packet = vec![0xff; 188];
-            packet[..4].copy_from_slice(&[0x47, 0x1f, 0xff, 0x10]);
-            packet
-        } else if self.init && !self.sent() {
-            Self::FTYP.to_vec()
-        } else {
-            Self::FREE.to_vec()
-        };
-        self.sent.set(true);
-        on_wait(super::waiting_response(self.content_type, piece));
-    }
-}
-
-/// The length of the `ftyp` box that `init` begins with.
-fn ftyp_len(init: &[u8]) -> usize {
-    match init {
-        [a, b, c, d, b'f', b't', b'y', b'p', ..] => {
-            (u32::from_be_bytes([*a, *b, *c, *d]) as usize).min(init.len())
-        }
-        _ => 0,
+        Ok((body, window))
     }
 }
 

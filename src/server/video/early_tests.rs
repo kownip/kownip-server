@@ -68,17 +68,13 @@ async fn a_client_that_leaves_ends_the_request() {
 }
 
 #[test]
-fn only_a_whole_get_over_http_1_1_can_begin_early() {
-    let request = |method: &str, version, range: bool| {
-        let mut request = http::Request::builder().method(method).version(version);
-        if range {
-            request = request.header(header::RANGE, "bytes=0-1");
-        }
+fn only_a_get_over_http_1_1_can_begin_early() {
+    let request = |method: &str, version| {
+        let request = http::Request::builder().method(method).version(version);
         can_begin_early(&request.body(Body::empty()).unwrap())
     };
-    assert!(request("GET", http::Version::HTTP_11, false));
-    assert!(request("GET", http::Version::HTTP_2, false));
-    assert!(!request("GET", http::Version::HTTP_10, false));
-    assert!(!request("HEAD", http::Version::HTTP_11, false));
-    assert!(!request("GET", http::Version::HTTP_11, true));
+    assert!(request("GET", http::Version::HTTP_11));
+    assert!(request("GET", http::Version::HTTP_2));
+    assert!(!request("GET", http::Version::HTTP_10));
+    assert!(!request("HEAD", http::Version::HTTP_11));
 }
