@@ -5,11 +5,6 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
-- [ ] **LY. The years of a library** (2026-12-25). The apps offer every year of ten decades in the year filter, and most
-  lead to an empty list. `GET /api/v1/libraries/{id}/years` lists the years that have titles with their counts, as
-  `/genres` does. The web app has no year filter and stays as it is. Gate: `make check`, kow's checks for the generated
-  types. Branch: feat/library-years, worktree: .claude/worktrees/library-years
-
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
