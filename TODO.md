@@ -5,11 +5,6 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
-- [ ] **NF. Server faults that the testers of the native apps met** (owner, 2026-12-24). (1) A save of a watch place can say how
-  long ago the place was watched, and an older one does not replace a newer one. (2) Texts that a person can see say kownip, not
-  a codename. (3) The episode to watch next: the one in Continue watching first, and Specials last. Gate: tests for each,
-  `make check`, `make vod-check`, kow checks. Branch: fix/native-server-faults, worktree: .claude/worktrees/native-server-faults
-
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
