@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { api, useErrorToast } from '@kow/shared'
 import type { CalendarEpisode, CalendarSeries, Day, DayRange } from '../calendar/model'
+import { putBack, without, type Items } from './lists'
 
 /* The user's calendar: the series in it, their episodes by air date, and what moss suggests for it. `today` is the viewer's
    date, which moss cannot know. */
@@ -12,8 +13,6 @@ export const calendarKeys = {
   series: ['calendar', 'series'] as const,
   suggestions: ['calendar', 'suggestions'] as const,
 }
-
-interface Items<T> { items: T[] }
 
 /** The episodes that air in a range of days, both ends included. */
 export const calendarRangeQuery = (range: DayRange) =>
@@ -30,16 +29,6 @@ export const calendarSuggestionsQuery = (today: Day) =>
 /** What the client knows of a series when it is added or removed. The list shows it until moss answers with the rest. */
 export type CalendarSubject = Pick<CalendarSeries, 'id' | 'title'> & Partial<CalendarSeries>
 export interface CalendarChange { series: CalendarSubject; on: boolean }
-
-const without = <T>(list: Items<T> | undefined, drop: (item: T) => boolean) => list && { ...list, items: list.items.filter((item) => !drop(item)) }
-
-/** `now` with the items of one series as they were in `before`, each in its old place. Other changes since then stay. */
-function putBack<T>(now: Items<T> | undefined, before: Items<T> | undefined, mine: (item: T) => boolean): Items<T> | undefined {
-  if (!now || !before) return now
-  const items = now.items.filter((item) => !mine(item))
-  before.items.forEach((item, at) => { if (mine(item)) items.splice(at, 0, item) })
-  return { ...now, items }
-}
 
 /** Adds a series to the calendar or takes it out. Every list shows the change at once. When moss refuses it, this series goes
     back to how it was and a toast says so. */

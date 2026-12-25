@@ -1,5 +1,6 @@
-//! The Continue Watching row: which saved positions it shows, in which order.
-//! The endpoint, the Jellyfin layer and Watch Party all use it, so they agree.
+//! The started titles of Continue watching: which saved positions count, in
+//! which order. The Jellyfin layer and Watch Party use this row; the endpoint's
+//! ([`super::Service::shelf`]) also has the next episodes.
 
 use super::http::OwnerLibraries;
 use super::items::{Items, Summary};
@@ -8,8 +9,8 @@ use super::{Entry, KIND_EPISODE, KIND_MOVIE};
 use crate::NextLookup;
 use moss_platform::identity;
 
-/// How many saved positions the row reads: entries can be hidden or grouped
-/// by series after the query, so it reads further than its limit.
+/// How many saved positions or titles a row reads: they can be hidden or
+/// grouped by series after the query, so it reads further than its limit.
 pub const MAX_CONTINUE_SCAN: i64 = 500;
 
 /// One item of the row.
@@ -72,9 +73,10 @@ pub fn listed(entry: &Entry, thresholds: &Thresholds) -> bool {
 /// [`super::Store::list_continue`] returns them): movies and episodes with a
 /// resumable position and a live file that the viewer may see, one episode per
 /// series. An item without a file keeps its position, so it comes back with its
-/// file.
+/// file. `removed`: the movies and series that the user took off the row.
 pub async fn continue_row(
     entries: Vec<Entry>,
+    removed: &std::collections::HashSet<String>,
     items: &dyn Items,
     thresholds: &Thresholds,
     limit: usize,
@@ -120,26 +122,21 @@ pub async fn continue_row(
                 continue;
             }
         };
+        let title_id = if entry.owner_kind == KIND_EPISODE {
+            &summary.series_id
+        } else {
+            &entry.owner_id
+        };
+        if removed.contains(title_id) {
+            continue;
+        }
         if entry.owner_kind == KIND_EPISODE
             && !summary.series_id.is_empty()
             && !seen_series.insert(summary.series_id.clone())
         {
             continue;
         }
-        let next = if entry.owner_kind == KIND_EPISODE {
-            match items.next_episode(&entry.owner_id).await {
-                Ok(next) => next,
-                Err(e) => {
-                    // A failed next-episode lookup must not hide the episode
-                    // the user is already watching; keep it with no
-                    // continuation.
-                    tracing::warn!(item_id = %entry.owner_id, error = %e, "progress: continue-watching: next episode");
-                    NextLookup::default()
-                }
-            }
-        } else {
-            NextLookup::default()
-        };
+        let next = next_of(items, &entry).await;
         row.push(RowItem {
             entry,
             summary,
@@ -147,4 +144,19 @@ pub async fn continue_row(
         });
     }
     Ok(row)
+}
+
+/// The episode after the one of `entry`. A failed lookup must not hide the
+/// episode the user is watching: it stays, with no continuation.
+pub(super) async fn next_of(items: &dyn Items, entry: &Entry) -> NextLookup {
+    if entry.owner_kind != KIND_EPISODE {
+        return NextLookup::default();
+    }
+    match items.next_episode(&entry.owner_id).await {
+        Ok(next) => next,
+        Err(e) => {
+            tracing::warn!(item_id = %entry.owner_id, error = %e, "progress: continue-watching: next episode");
+            NextLookup::default()
+        }
+    }
 }

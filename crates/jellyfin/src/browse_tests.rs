@@ -737,6 +737,41 @@ async fn resume_next_up_and_user_data_follow_progress() {
     assert_eq!(series["UnplayedItemCount"], json!(3));
     assert_eq!(series["Played"], json!(false));
 
+    // A title taken off Continue watching is in neither list; the show itself
+    // still says what is next.
+    let user = moss_platform::identity::User {
+        id: f.alice.clone(),
+        ..Default::default()
+    };
+    for item in [&f.dune.id, &f.episodes[0]] {
+        let removed =
+            f.h.context
+                .media
+                .progress
+                .remove_from_shelf(&user, item)
+                .await;
+        removed.expect("remove");
+    }
+    assert_eq!(
+        f.ok("/UserItems/Resume").await["TotalRecordCount"],
+        json!(0)
+    );
+    assert_eq!(f.ok("/Shows/NextUp").await["TotalRecordCount"], json!(0));
+    let next = f
+        .ok(&format!("/Shows/NextUp?SeriesId={}", dashless(&f.dark.id)))
+        .await;
+    assert_eq!(next["Items"][0]["Id"], json!(f.episodes[1]));
+    for item in [&f.dune.id, &f.episodes[0]] {
+        let back =
+            f.h.context
+                .media
+                .progress
+                .put_back_on_shelf(&user, item)
+                .await;
+        back.expect("put back");
+    }
+    assert_eq!(f.ok("/Shows/NextUp").await["TotalRecordCount"], json!(1));
+
     // Every episode watched: nothing next.
     for id in &f.episodes[1..] {
         f.save(OWNER_EPISODE, id, 7_200_000, true).await;

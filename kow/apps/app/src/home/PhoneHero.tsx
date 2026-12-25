@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeroButton, HeroIconButton, InfoIcon, PlayIcon, reducedMotion } from '@kow/shared'
-import { wash, type Title } from './model'
+import { playVerb, wash, type Title } from './model'
 import { heroBackdropSrc, heroLogoSrc, heroReadyQuery } from './heroReady'
 import { useHeroSwipe } from './heroSwipe'
 import { useBackdropScroll } from '../phone/backdropScroll'
@@ -79,7 +79,7 @@ export function PhoneHero({ row, index, sectionRef, onIndex, onPlay }: {
   }, [swipeable, held, reading, index, row.length, turn, sectionRef])
 
   return (
-    <section ref={sectionRef} className="hero ph-hero" tabIndex={-1} aria-roledescription="carousel" aria-label={`${current.resume ? 'Resume' : 'Featured'} ${current.title}`}>
+    <section ref={sectionRef} className="hero ph-hero" tabIndex={-1} aria-roledescription="carousel" aria-label={`${current.resume ? playVerb(current) : 'Featured'} ${current.title}`}>
       <div className="ph-track" style={{ '--ph-slot': slot } as CSSProperties}>
         {pages.map((p, i) => <Page key={`${p.t.kind}:${p.t.id}`} t={p.t} current={i === slot} wrap={p.wrap} onPlay={onPlay} onReading={setReading} />)}
       </div>
@@ -143,7 +143,7 @@ function Page({ t, current, wrap, onPlay, onReading }: { t: Title; current: bool
         <div className="ph-actions">
           {t.playable !== false && (
             <HeroButton primary data-hero-play tabIndex={skip} onClick={() => onPlay(t)}>
-              <PlayIcon filled />{r ? `Resume${r.label ? ` · ${r.label}` : ''}` : 'Play'}
+              <PlayIcon filled />{playVerb(t)}{r?.label ? ` · ${r.label}` : ''}
             </HeroButton>
           )}
           <HeroIconButton label="Details" data-hero-details tabIndex={skip} onClick={() => void navigate(`/title/${t.id}`)}><InfoIcon /></HeroIconButton>

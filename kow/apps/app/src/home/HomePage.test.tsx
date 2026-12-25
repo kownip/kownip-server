@@ -34,6 +34,8 @@ afterEach(() => {
 /** Whether `home()` signs in an admin (who also gets admin hits in Search). */
 let asAdmin = false
 /** The answer to a DELETE, and the query client and fetched paths of the last `home()`. */
+/** The saved place of the episode in Continue watching. 0: the next episode, not started. */
+let episodePlace = 600_000
 let deleteAnswer: Promise<Response> = Promise.resolve(new Response(null, { status: 204 }))
 let lastClient: QueryClient
 const fetched: string[] = []
@@ -78,7 +80,7 @@ async function home(withPlayer = false, continueGate?: Promise<void>, backdrop =
     if (noTitles && /\/api\/v1\/(continue-watching|collections|rows|libraries\/)/.test(path)) return json({ items: [], has_more: false })
     // Continue watching: an episode of Ashfall Tapes (S2 E4) and the movie Saltmarsh.
     if (path.includes('/api/v1/continue-watching')) { await continueGate; return json({ items: [
-      { item_id: 'e1', kind: 'episode', series_id: 't1', season_number: 2, episode_number: 4, title: 'Ashfall Tapes', year: 2024, library_id: 'l1', genres: ['Drama'], poster_url: '/api/v1/images/t1', tagline: 'Play it back.', overview: 'A box of tapes turns up in the ash.', ...(initialBackdrop ? { backdrop_url: '/api/v1/images/initial' } : {}), position_ms: 600_000, duration_ms: 2_400_000, updated_at: '2026-11-04T00:00:00Z', next_episode: null, next_missing: null },
+      { item_id: 'e1', kind: 'episode', series_id: 't1', season_number: 2, episode_number: 4, title: 'Ashfall Tapes', year: 2024, library_id: 'l1', genres: ['Drama'], poster_url: '/api/v1/images/t1', tagline: 'Play it back.', overview: 'A box of tapes turns up in the ash.', ...(initialBackdrop ? { backdrop_url: '/api/v1/images/initial' } : {}), position_ms: episodePlace, duration_ms: 2_400_000, updated_at: '2026-11-04T00:00:00Z', next_episode: null, next_missing: null },
       { item_id: 't2', kind: 'movie', series_id: null, season_number: null, episode_number: null, title: 'Saltmarsh', year: 2023, library_id: 'l1', genres: ['Thriller'], poster_url: '/api/v1/images/t2', ...(backdrop ? { backdrop_url: '/api/v1/images/backdrop' } : {}), ...(withLogo ? { logo_url: '/api/v1/images/logo' } : {}), position_ms: 1_000_000, duration_ms: 6_800_000, updated_at: '2026-11-03T00:00:00Z', next_episode: null, next_missing: null },
     ].filter((entry) => !gone.has(entry.item_id === 'e1' ? 't1' : entry.item_id)) }) }
     if (path.endsWith('/api/v1/items/t2')) { await laterCardGate; return json({ kind: 'movie', movie: { id: 't2', library_id: 'l1', title: 'Saltmarsh', year: 2023, genres: ['Thriller'], overview: 'A long synopsis.', ratings: [], files: [], keywords: [], production_companies: [], production_countries: [], spoken_languages: [], poster_url: '/api/v1/images/t2', ...(backdrop ? { backdrop_url: '/api/v1/images/backdrop' } : {}), ...(withLogo ? { logo_url: '/api/v1/images/logo' } : {}) } }) }
@@ -690,6 +692,46 @@ test('a title moss refuses to delete comes back, with a toast', async () => {
   await waitFor(() => expect(shelf('Continue watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0))
   expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't delete "Saltmarsh"\./), { lasting: true })
   deleteAnswer = Promise.resolve(new Response(null, { status: 204 }))
+})
+
+test('a series leaves Continue watching by its menu, and Undo puts it back', async () => {
+  const shelf = await home()
+  const more = await waitFor(() => shelf('Continue watching').getByRole('button', { name: 'More actions for Ashfall Tapes' }))
+  fireEvent.click(more)
+  gone.add('t1')
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Continue watching' }))
+  await waitFor(() => expect(shelf('Continue watching').queryByText('Ashfall Tapes')).toBeNull())
+  expect(shelf('Continue watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0)
+  await screen.findByRole('region', { name: 'Resume Saltmarsh' }) // the banner lets go of it too
+  await waitFor(() => expect(fetched).toContain('DELETE /api/v1/continue-watching/e1'))
+  const undo = await screen.findByRole('button', { name: 'Undo' })
+  gone.delete('t1')
+  fireEvent.click(undo)
+  await waitFor(() => expect(shelf('Continue watching').getAllByText('Ashfall Tapes').length).toBeGreaterThan(0))
+  expect(fetched).toContain('PUT /api/v1/continue-watching/e1')
+})
+
+test('a title that cannot be removed from Continue watching comes back in its place', async () => {
+  deleteAnswer = Promise.resolve(new Response(JSON.stringify({ error: { code: 'internal', message: 'no' } }), { status: 500 }))
+  const shelf = await home()
+  fireEvent.click(await waitFor(() => shelf('Continue watching').getByRole('button', { name: 'More actions for Ashfall Tapes' })))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Continue watching' }))
+  await screen.findByText(/^Couldn't remove Ashfall Tapes from Continue watching/)
+  expect(shelf('Continue watching').getAllByRole('button', { name: /^Play / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Play Ashfall Tapes', 'Play Saltmarsh'])
+  deleteAnswer = Promise.resolve(new Response(null, { status: 204 }))
+})
+
+test('the next episode of a series says so, without a bar, and Play starts it', async () => {
+  episodePlace = 0
+  try {
+    const shelf = await home()
+    const card = await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Ashfall Tapes/ }))
+    expect(card).toHaveTextContent('S2 E4 · Next episode')
+    expect(card.querySelector('.hm-bar-progress')).toBeNull()
+    const hero = await screen.findByRole('region', { name: 'Play Ashfall Tapes' })
+    expect(within(hero).getByRole('button', { name: 'Play S2 E4' })).toBeInTheDocument()
+    expect(hero.querySelector('.hm-bar-progress')).toBeNull()
+  } finally { episodePlace = 600_000 }
 })
 
 const savedHome = (scope: string, over: Record<string, unknown> = {}) => localStorage.setItem(`kow.home.copy:${scope}`, JSON.stringify({

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, Request, State};
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
 
@@ -93,6 +93,16 @@ impl Handler {
                 "GET /api/v1/continue-watching",
                 Level::User,
                 continue_watching,
+            )
+            .add(
+                "DELETE /api/v1/continue-watching/{id}",
+                Level::User,
+                remove_from_continue,
+            )
+            .add(
+                "PUT /api/v1/continue-watching/{id}",
+                Level::User,
+                put_back_on_continue,
             )
             .add(
                 "GET /api/v1/series/{id}/progress",
@@ -200,11 +210,31 @@ async fn delete(
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     h.service.clear(&user, &id).await.map_err(service_failure)?;
-    // Cannot fail: the status is a literal and no header value is set.
-    Ok(Response::builder()
-        .status(StatusCode::NO_CONTENT)
-        .body(axum::body::Body::empty())
-        .expect("valid response"))
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+async fn remove_from_continue(
+    State(h): State<Arc<Handler>>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Response, Failure> {
+    h.service
+        .remove_from_shelf(&user, &id)
+        .await
+        .map_err(service_failure)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+async fn put_back_on_continue(
+    State(h): State<Arc<Handler>>,
+    CurrentUser(user): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Response, Failure> {
+    h.service
+        .put_back_on_shelf(&user, &id)
+        .await
+        .map_err(service_failure)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 async fn get(
@@ -254,7 +284,7 @@ async fn continue_watching(
 
     let row = h
         .service
-        .continue_row(&user, limit as usize)
+        .shelf(&user, limit as usize)
         .await
         .map_err(service_failure)?;
     let summaries: Vec<&Summary> = row.iter().map(|r| &r.summary).collect();

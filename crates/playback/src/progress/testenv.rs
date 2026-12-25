@@ -17,7 +17,7 @@ use super::items::{CardArt, Items, SeriesEpisodes, Summary};
 use super::{Entry, Store, KIND_EPISODE, KIND_MOVIE};
 use crate::{NextEpisode, NextLookup, SkippedEpisode};
 use moss_platform::api;
-use moss_platform::db::dbtest;
+use moss_platform::db::{dbtest, Db};
 use moss_platform::identity;
 use moss_platform::timestamp::Timestamp;
 
@@ -105,7 +105,7 @@ impl FakeItems {
         self.episodes.lock().expect("episodes").remove(id);
     }
 
-    pub fn add_episode(&self, summary: Summary) {
+    fn add_episode(&self, summary: Summary) {
         let id = summary.id.clone();
         self.episodes.lock().expect("episodes").insert(id, summary);
     }
@@ -233,6 +233,13 @@ pub struct Env {
 impl Env {
     pub async fn new() -> Env {
         let database = dbtest::open_test_db().await;
+        for sql in [
+            "INSERT INTO users (id, username, display_name, created_at, updated_at) VALUES ('local', 'local', 'local', 1, 1)",
+            "INSERT INTO libraries (id, name, kind, root_path, created_at) VALUES ('env-films', 'Films', 'movies', '/env/films', 1)",
+            "INSERT INTO libraries (id, name, kind, root_path, created_at) VALUES ('env-shows', 'Shows', 'shows', '/env/shows', 1)",
+        ] {
+            database.execute(sql).await.expect("seed");
+        }
         let now = Arc::new(Mutex::new(Timestamp(1000)));
         let handle = Arc::clone(&now);
         let store = Arc::new(Store::new(
@@ -240,6 +247,17 @@ impl Env {
             Some(Arc::new(move || *handle.lock().expect("clock"))),
         ));
         let items = Arc::new(FakeItems::fixture());
+        for id in ["m1", "m2", "m3"] {
+            database
+                .query("INSERT INTO movies (id, library_id, title, sort_title, added_at, updated_at) VALUES (?, 'env-films', '', '', 1, 1)")
+                .bind(id)
+                .execute(&database)
+                .await
+                .expect("movie");
+        }
+        for id in ["e1", "e2", "e3"] {
+            seed_episode(&database, "s1", id).await;
+        }
         let handler = Arc::new(Handler::new(
             Arc::clone(&store),
             Arc::clone(&items) as Arc<dyn Items>,
@@ -251,6 +269,12 @@ impl Env {
             items,
             _db: database,
         }
+    }
+
+    /// Adds an episode to the fake catalog and to the database.
+    pub async fn add_episode(&self, summary: Summary) {
+        seed_episode(self.store.db(), &summary.series_id, &summary.id).await;
+        self.items.add_episode(summary);
     }
 
     pub fn advance(&self, millis: i64) {
@@ -273,6 +297,42 @@ impl Env {
     pub async fn do_request(&self, method: &str, target: &str, body: &str) -> (u16, Vec<u8>) {
         request(&self.router, method, target, body, &HeaderMap::new()).await
     }
+}
+
+/// The rows of episode `id`, which has a file, with its season and series.
+async fn seed_episode(db: &Db, series: &str, id: &str) {
+    let number: i64 = db
+        .query("SELECT COUNT(*) AS n FROM episodes WHERE series_id = ?")
+        .bind(series.to_string())
+        .fetch_one(db)
+        .await
+        .expect("count")
+        .get("n")
+        .expect("count");
+    for (sql, values) in [
+        (
+            "INSERT INTO series (id, library_id, title, sort_title, added_at, updated_at) VALUES (?, 'env-shows', '', '', 1, 1) ON CONFLICT (id) DO NOTHING",
+            vec![series.to_string()],
+        ),
+        (
+            "INSERT INTO seasons (id, series_id, number, added_at, updated_at) VALUES (?, ?, 1, 1, 1) ON CONFLICT (id) DO NOTHING",
+            vec![format!("{series}-1"), series.to_string()],
+        ),
+    ] {
+        let mut query = db.query(sql);
+        for value in values {
+            query = query.bind(value);
+        }
+        query.execute(db).await.expect("seed");
+    }
+    db.query("INSERT INTO episodes (id, season_id, series_id, number, title, has_file, added_at, updated_at) VALUES (?, ?, ?, ?, '', TRUE, 1, 1)")
+        .bind(id.to_string())
+        .bind(format!("{series}-1"))
+        .bind(series.to_string())
+        .bind(number + 1)
+        .execute(db)
+        .await
+        .expect("episode");
 }
 
 /// Builds a router over `handler`.

@@ -180,7 +180,7 @@ export function resumeCard(c: ContinueItem): Title {
     // The row is landscape and shows where the user is, so it takes the episode's still (a movie's backdrop) over the poster.
     poster: (episode ? c.still_url ?? c.backdrop_url : c.backdrop_url) ?? c.poster_url,
     playId: c.item_id,
-    resume: { label, pos, at: c.position_ms, left: `${minutes} min left` },
+    resume: { label, pos, at: c.position_ms, left: c.position_ms > 0 ? `${minutes} min left` : 'Next episode' },
     hero: { backdrop_url: c.backdrop_url, logo_url: c.logo_url, tagline: c.tagline, overview: c.overview },
   }
 }

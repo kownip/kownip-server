@@ -23,7 +23,7 @@ export interface Title {
   badges?: BadgeFacts
   /** For a continue-watching card: the item to play (the movie, or the episode it is on). */
   playId?: string
-  /** `pos`: the part that was watched, 0 to 1. `at`: the saved place, in ms. */
+  /** `pos`: the part that was watched, 0 to 1. `at`: the saved place, in ms; 0 for a next episode that was not started. */
   resume?: { label: string; pos: number; at: number; left: string }
   /** For a continue-watching card: what the hero shows, from moss's entry (the series' for an episode), so the hero reads
       no title detail for it. A title without it asks moss for its detail, which has the same fields. */
@@ -32,6 +32,9 @@ export interface Title {
       last visit: Play asks moss again before it plays. */
   saved?: boolean
 }
+
+/** What Play does with a title: it goes on with what was started, else it starts from the beginning. */
+export const playVerb = (t: Title) => (t.resume && t.resume.at > 0 ? 'Resume' : 'Play')
 
 /** How many cards a row shows before it ends in the "Browse all" card. */
 export const MAX_ROW = 8

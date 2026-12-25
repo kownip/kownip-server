@@ -124,6 +124,26 @@ SELECT c.user_id, t.keep_id, MIN(c.added_at) FROM calendar_series c
 ON CONFLICT (user_id, series_id) DO UPDATE SET added_at = excluded.added_at
     WHERE excluded.added_at < calendar_series.added_at;
 
+-- Titles taken off Continue watching: the kept title is off it too, unless the
+-- user watched something of it since. The dropped rows go with their titles.
+INSERT INTO continue_removals (user_id, movie_id, removed_at)
+SELECT c.user_id, t.keep_id, MAX(c.removed_at) FROM continue_removals c
+    JOIN title_merge t ON t.kind = 'movie' AND t.drop_id = c.movie_id
+    WHERE NOT EXISTS (SELECT 1 FROM watch_progress w
+        WHERE w.user_id = c.user_id AND w.owner_kind = 'movie' AND w.owner_id = t.keep_id
+        AND w.updated_at > c.removed_at)
+    GROUP BY c.user_id, t.keep_id
+ON CONFLICT (user_id, movie_id) DO NOTHING;
+INSERT INTO continue_removals (user_id, series_id, removed_at)
+SELECT c.user_id, t.keep_id, MAX(c.removed_at) FROM continue_removals c
+    JOIN title_merge t ON t.kind = 'series' AND t.drop_id = c.series_id
+    WHERE NOT EXISTS (SELECT 1 FROM watch_progress w
+        JOIN episodes e ON e.id = w.owner_id AND e.series_id = t.keep_id
+        WHERE w.user_id = c.user_id AND w.owner_kind = 'episode'
+        AND w.updated_at > c.removed_at)
+    GROUP BY c.user_id, t.keep_id
+ON CONFLICT (user_id, series_id) DO NOTHING;
+
 -- Keyed rows: the kept row's wins, then the smallest dropped id's.
 DELETE FROM external_ids WHERE EXISTS (
     SELECT 1 FROM title_merge t JOIN external_ids o

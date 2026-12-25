@@ -22,15 +22,16 @@ pub const PROBE_TIMEOUT: Duration = Duration(5 * moss_platform::timestamp::MINUT
 
 /// The version a probe is stored with. 1: the prober reads the Dolby Vision
 /// configuration of Matroska and MP4 files. 2: it knows MPEG-2, MPEG-4 part 2
-/// and VC-1 video. 3: it reads the chapters of MP4 files. Raise it when the
+/// and VC-1 video. 3: it reads the chapters of MP4 files. 4: it lists every
+/// attached font of a Matroska file. Raise it when the
 /// prober reads something new, say in [`stale`] which files that matters for,
 /// and in [`PROBE_READS`] what it is. The next start then reads those files
 /// again.
-pub const PROBE_VERSION: u64 = 3;
+pub const PROBE_VERSION: u64 = 4;
 
 /// What the prober of [`PROBE_VERSION`] reads that the ones before it did not,
 /// for a person: the words before "of 56 files".
-pub const PROBE_READS: &str = "Chapters, Dolby Vision, MPEG-2, MPEG-4 and VC-1 details";
+pub const PROBE_READS: &str = "Fonts, chapters, Dolby Vision, MPEG-2, MPEG-4 and VC-1 details";
 
 /// The key of the version in the stored media info.
 const VERSION_KEY: &str = "probe_version";
@@ -79,6 +80,7 @@ pub struct OldFile {
 /// Dolby Vision, which only a 10-bit HEVC or AV1 video can need a special
 /// decoder for. Version 1 left out a video track of a codec it did not know,
 /// so such a file has none. Version 2 did not see the chapters of an MP4 file.
+/// Version 3 ended the list of attached files after 16 MiB of them.
 /// Every other file is right as it is.
 pub fn stale(file: &VideoFile) -> bool {
     let version = versions(file).probe_version;
@@ -90,9 +92,19 @@ pub fn stale(file: &VideoFile) -> bool {
     };
     let mut videos = info.tracks.iter().filter(|t| t.track_type == TRACK_VIDEO);
     let no_video = videos.clone().next().is_none();
-    info.container == "mp4"
+    (version < 3 && info.container == "mp4")
+        || attached_bytes(&info) >= LISTED_BYTES
         || (version < 2 && no_video)
         || (version < 1 && videos.any(|t| may_be_dolby_vision(&t.codec)))
+}
+
+/// Prober 3 ended a list at 16 MiB of attached files, names and headers
+/// included. A shorter list is complete.
+const LISTED_BYTES: i64 = 15 << 20;
+
+fn attached_bytes(info: &MediaInfo) -> i64 {
+    let files = info.extra.iter().flat_map(|extra| &extra.attachments);
+    files.map(|file| file.size_bytes).sum()
 }
 
 /// Whether the prober of this version already failed on the file. A playback
@@ -187,7 +199,7 @@ pub trait Prober: Send + Sync {
 mod tests {
     use super::*;
     use moss_platform::timestamp::Timestamp;
-    use moss_vodengine::{DolbyVision, Track};
+    use moss_vodengine::{Attachment, DolbyVision, Extra, Track};
 
     fn file(codec: &str, version: Option<u64>) -> VideoFile {
         let info = MediaInfo {
@@ -259,6 +271,34 @@ mod tests {
     }
 
     #[test]
+    fn a_long_list_of_fonts_from_an_older_probe_is_stale() {
+        for (sizes, version, want) in [
+            (vec![23 << 20], 3, true),
+            (vec![9 << 20, 9 << 20], 3, true),
+            (vec![9 << 20, 1 << 20], 3, false),
+            (vec![], 3, false),
+            (vec![23 << 20], PROBE_VERSION, false),
+        ] {
+            let old = file("avc1.640028", Some(version));
+            let mut value: serde_json::Value = serde_json::from_str(&old.media_info).unwrap();
+            let fonts = sizes.iter().map(|&size_bytes| Attachment {
+                size_bytes,
+                ..Attachment::default()
+            });
+            let extra = Extra {
+                attachments: fonts.collect(),
+                ..Extra::default()
+            };
+            value["extra"] = serde_json::to_value(extra).unwrap();
+            let old = VideoFile {
+                media_info: value.to_string(),
+                ..old
+            };
+            assert_eq!(stale(&old), want, "{sizes:?} from {version}");
+        }
+    }
+
+    #[test]
     fn a_failed_probe_leaves_the_old_one_in_use() {
         let old = file("hvc1.2.4.H150.b0", None);
         assert!(!tried(&old));
@@ -279,7 +319,7 @@ mod tests {
             ..MediaInfo::default()
         };
         let stored = stored_media_info(&info).unwrap();
-        assert!(stored.contains("\"probe_version\":3"), "{stored}");
+        assert!(stored.contains("\"probe_version\":4"), "{stored}");
         assert_eq!(serde_json::from_str::<MediaInfo>(&stored).unwrap(), info);
     }
 

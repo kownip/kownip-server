@@ -358,6 +358,8 @@ async fn routes() {
         "GET /api/v1/items/{id}/progress",
         "DELETE /api/v1/items/{id}/progress",
         "GET /api/v1/continue-watching",
+        "DELETE /api/v1/continue-watching/{id}",
+        "PUT /api/v1/continue-watching/{id}",
         "GET /api/v1/me/preferences/{key}",
         "PUT /api/v1/me/preferences/{key}",
         "DELETE /api/v1/me/preferences/{key}",

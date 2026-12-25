@@ -97,3 +97,68 @@ async fn moving_a_title_into_a_library_that_holds_it_merges_the_rows() {
         held.id
     );
 }
+
+/// A user took a duplicate of a title off Continue watching. The merged title
+/// is off it too, unless they watched something of the kept row since.
+#[tokio::test]
+async fn a_merge_keeps_a_title_off_continue_watching() {
+    for (watched_at, off) in [(10, true), (30, false)] {
+        let (store, _db) = clock_store().await;
+        let films = library_named(&store, "Films", KIND_MOVIES).await;
+        let shows = show_library(&store).await;
+        let film = [
+            movie(&store, &films, "Film", 2000).await.id,
+            movie(&store, &films, "Film", 2000).await.id,
+        ];
+        let kept = series(&store, &shows, "Show", 2000).await;
+        let dropped = series(&store, &shows, "Show", 2000).await;
+        let first = season(&store, &kept, 1).await;
+        let episode = episode(&store, &first, 1, "Pilot").await;
+        for sql in [
+            "INSERT INTO users (id, username, display_name, created_at, updated_at) VALUES ('ann', 'ann', 'ann', 1, 1)".to_string(),
+            format!("INSERT INTO continue_removals (user_id, movie_id, removed_at) VALUES ('ann', '{}', 20)", film[1]),
+            format!("INSERT INTO continue_removals (user_id, series_id, removed_at) VALUES ('ann', '{}', 20)", dropped.id),
+            format!("INSERT INTO watch_progress (user_id, owner_kind, owner_id, position_ms, duration_ms, updated_at) VALUES ('ann', 'movie', '{}', 1, 2, {watched_at})", film[0]),
+            format!("INSERT INTO watch_progress (user_id, owner_kind, owner_id, position_ms, duration_ms, updated_at) VALUES ('ann', 'episode', '{}', 1, 2, {watched_at})", episode.id),
+        ] {
+            store.db().execute(&sql).await.expect("seed");
+        }
+        for (kind, owner, ids) in [
+            (TITLE_MOVIE, OWNER_MOVIE, film.clone()),
+            (
+                TITLE_SERIES,
+                OWNER_SERIES,
+                [kept.id.clone(), dropped.id.clone()],
+            ),
+        ] {
+            let title = title_of(&store, kind, "7").await;
+            for id in &ids {
+                store
+                    .link_metadata(owner, id, &title.id, &[])
+                    .await
+                    .expect("link");
+            }
+        }
+        let rows = store
+            .db()
+            .fetch_all("SELECT movie_id, series_id FROM continue_removals")
+            .await
+            .expect("rows");
+        let mut got: Vec<String> = rows
+            .iter()
+            .map(|r| {
+                let movie: Option<String> = r.get("movie_id").expect("movie");
+                let series: Option<String> = r.get("series_id").expect("series");
+                movie.or(series).expect("one of the two")
+            })
+            .collect();
+        got.sort();
+        let mut want = if off {
+            vec![film[0].clone(), kept.id.clone()]
+        } else {
+            Vec::new()
+        };
+        want.sort();
+        assert_eq!(got, want, "watched at {watched_at}");
+    }
+}

@@ -9,7 +9,7 @@ import { SessionContext, type WatchPartySession } from '../watch-party/session'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { expectWire, makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
 import { TitleDetail } from './TitleDetail'
-import { type LoadedTitle, loadContinue, loadEpisode, loadMore, loadSeason, loadSeriesEpisodes, loadSeriesProgress } from '../queries/titleCalls'
+import { type LoadedTitle, loadContinue, loadEpisode, loadMore, loadSeason, loadSeriesEpisodes, loadSeriesProgress, removeFromContinue } from '../queries/titleCalls'
 import { progressQuery, seriesProgressQuery } from '../queries/titles'
 import { acquisitionClient } from '../testAcquisition'
 import { StreamRefresher } from '../events/refresh'
@@ -25,6 +25,7 @@ vi.mock('../queries/titleCalls', async (importOriginal) => ({
   })),
   loadSeriesProgress: vi.fn(async () => ({ items: [], next_episode_id: 'e1' })),
   loadContinue: vi.fn(async () => ({ items: [] })),
+  removeFromContinue: vi.fn(async () => undefined),
   loadLibrary: vi.fn(async () => ({ id: 'l1', name: 'Films' })),
   loadMore: vi.fn(async () => []),
   loadEpisode: vi.fn(async () => { throw new Error('not found') }),
@@ -91,6 +92,20 @@ const openDesktopMore = async () => {
   return screen.findByRole('menu', { name: 'More actions' })
 }
 const itemLabels = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => item.textContent?.trim())
+
+test('More takes a title off Continue watching, only while it is there', async () => {
+  vi.mocked(loadContinue).mockResolvedValue({ items: [{ item_id: 'e2', kind: 'episode', series_id: 's1' }] } as Awaited<ReturnType<typeof loadContinue>>)
+  try {
+    mount(series, null)
+    const menu = await openDesktopMore()
+    const entry = await within(menu).findByRole('menuitem', { name: 'Remove from Continue watching' })
+    vi.mocked(loadContinue).mockResolvedValue({ items: [] })
+    fireEvent.click(entry)
+    expect(await screen.findByText('Ashfall is not in Continue watching now.')).toBeInTheDocument()
+    expect(removeFromContinue).toHaveBeenCalledWith('e2')
+    expect(itemLabels(await openDesktopMore())).not.toContain('Remove from Continue watching')
+  } finally { vi.mocked(loadContinue).mockResolvedValue({ items: [] }) }
+})
 
 test('the collapsed header has a More menu on the right with the same entries as the hero', async () => {
   signedInAs(true)

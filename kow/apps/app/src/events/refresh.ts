@@ -52,11 +52,12 @@ export function coveredBy(key: QueryKey): { kind: ChangeKind; id?: string; also?
     case 'home-hero-ready':
     case 'home-hero-art':
     case homeCollectionsQuery().queryKey[0]:
-    case continueKeys.all[0]:
     case progressKeys.all[0]:
     case seriesProgressKeys.all[0]:
     case episodeKeys.all[0]:
     case seriesEpisodesKeys.all[0]: return { kind: 'library' }
+    // The same list on every device of the user: another device can play a title, or take it off.
+    case continueKeys.all[0]: return { kind: 'library', also: ['progress'] }
     // A title's pages. The player reads a series' name under this key: nothing there needs to be read again.
     case titleKeys.all[0]: return b === 'series' ? null : { kind: 'library' }
     // Its series are the user's own list, and its episodes are the library's: their dates and files change there.

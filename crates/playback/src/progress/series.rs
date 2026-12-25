@@ -2,6 +2,7 @@
 //! episode of a series, in season and episode order, and the episode to watch
 //! next. Port of `internal/playback/progress/series.go`.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use axum::extract::{Path, Request, State};
@@ -170,6 +171,57 @@ pub(super) async fn series_progress(
     Ok(response)
 }
 
+/// A series as one user has watched it.
+struct Watched {
+    episodes: SeriesEpisodes,
+    entries: Vec<Entry>,
+    /// The episodes without a file.
+    missing: HashSet<String>,
+}
+
+impl Watched {
+    /// `None`: the series does not exist.
+    async fn load(
+        items: &dyn Items,
+        store: &Store,
+        user_id: &str,
+        series_id: &str,
+    ) -> Result<Option<Watched>, String> {
+        let Some(episodes) = items
+            .series_episodes(series_id)
+            .await
+            .map_err(|e| e.to_string())?
+        else {
+            return Ok(None);
+        };
+        let entries = store
+            .list_for_owners(user_id, KIND_EPISODE, &episodes.all())
+            .await
+            .map_err(|e| e.to_string())?;
+        let missing = items
+            .series_missing(series_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(Some(Watched {
+            episodes,
+            entries,
+            missing: missing.into_iter().map(|m| m.id).collect(),
+        }))
+    }
+
+    fn has_file(&self, id: &str) -> bool {
+        !self.missing.contains(id)
+    }
+
+    /// The episode to go on with; `None` when every one is watched.
+    fn go_on_with(&self, thresholds: &Thresholds) -> Option<String> {
+        let (next, _) = go_on_with(&self.episodes, &self.entries, thresholds, |id| {
+            self.has_file(id)
+        });
+        (!next.is_empty()).then_some(next)
+    }
+}
+
 /// The episode Play starts on series `series_id` for `user_id`: the one to go
 /// on with (as `next_episode_id`), else the first one with a file. `None`: the
 /// series is missing or no episode has a file.
@@ -180,28 +232,48 @@ pub async fn play_episode(
     user_id: &str,
     series_id: &str,
 ) -> Result<Option<String>, String> {
-    let Some(episodes) = items
-        .series_episodes(series_id)
-        .await
-        .map_err(|e| e.to_string())?
-    else {
+    let Some(series) = Watched::load(items, store, user_id, series_id).await? else {
         return Ok(None);
     };
-    let entries = store
-        .list_for_owners(user_id, KIND_EPISODE, &episodes.all())
-        .await
-        .map_err(|e| e.to_string())?;
-    let missing = items
-        .series_missing(series_id)
-        .await
-        .map_err(|e| e.to_string())?;
-    let has_file = |id: &str| !missing.iter().any(|m| m.id == id);
-    let (next, _) = go_on_with(&episodes, &entries, thresholds, has_file);
-    if !next.is_empty() {
+    if let Some(next) = series.go_on_with(thresholds) {
         return Ok(Some(next));
     }
-    let mut in_order = episodes.numbered.iter().chain(&episodes.specials);
-    Ok(in_order.find(|id| has_file(id)).cloned())
+    let mut in_order = series
+        .episodes
+        .numbered
+        .iter()
+        .chain(&series.episodes.specials);
+    Ok(in_order.find(|id| series.has_file(id)).cloned())
+}
+
+/// The episode of series `series_id` on Continue watching, and its place: the
+/// episode played last when it can go on, a replay too; else the one to go on
+/// with, at 0 when it was not started; else an older replay. `None`: nothing is
+/// left to watch.
+pub(super) async fn card_episode(
+    items: &dyn Items,
+    store: &Store,
+    thresholds: &Thresholds,
+    user_id: &str,
+    series_id: &str,
+) -> Result<Option<(String, Option<Entry>)>, String> {
+    let Some(mut series) = Watched::load(items, store, user_id, series_id).await? else {
+        return Ok(None);
+    };
+    // Newest first, as the row of started titles reads them.
+    series
+        .entries
+        .sort_by(|a, b| (b.updated_at, &a.owner_id).cmp(&(a.updated_at, &b.owner_id)));
+    let started = |e: &&Entry| row::listed(e, thresholds) && series.has_file(&e.owner_id);
+    let last = series.entries.first().filter(started);
+    if last.is_none() {
+        if let Some(next) = series.go_on_with(thresholds) {
+            let entry = series.entries.iter().find(|e| e.owner_id == next);
+            return Ok(Some((next, entry.filter(started).cloned())));
+        }
+    }
+    let entry = last.or_else(|| series.entries.iter().find(started));
+    Ok(entry.map(|e| (e.owner_id.clone(), Some(e.clone()))))
 }
 
 /// The episode to go on with, and the episodes without a file that it passes

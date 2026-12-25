@@ -105,13 +105,16 @@ async fn heartbeat_validation() {
 #[tokio::test]
 async fn continue_watching_groups_series_before_limit() {
     let env = Env::new().await;
-    env.items.add_episode(Summary {
+    env.add_episode(Summary {
         id: "other".to_string(),
         series_id: "s2".to_string(),
         title: "The Show".to_string(),
         year: 2010,
         ..Default::default()
-    });
+    })
+    .await;
+    env.items.set_series("s1", vec!["e1", "e2"]);
+    env.items.set_series("s2", vec!["other"]);
     for id in ["other", "e2", "e1"] {
         env.upsert(Entry {
             user_id: "local".to_string(),
@@ -138,6 +141,7 @@ async fn continue_watching_groups_series_before_limit() {
 #[tokio::test]
 async fn continue_watching_leaves_out_an_item_until_its_file_is_back() {
     let env = Env::new().await;
+    env.items.set_series("s1", vec!["e1", "e2"]);
     for (kind, id) in [
         (KIND_MOVIE, "m2"),
         (KIND_EPISODE, "e1"),
@@ -174,6 +178,41 @@ async fn continue_watching_leaves_out_an_item_until_its_file_is_back() {
             .map(|i| i["item_id"].as_str().expect("id"))
             .collect();
         assert_eq!(ids, want, "without a file: {gone:?}");
+    }
+}
+
+/// A finished episode leaves its place to the next one, which was not started.
+/// The card is the item to name in the route that takes the series off.
+#[tokio::test]
+async fn continue_watching_has_the_next_episode_until_the_series_is_removed() {
+    let env = Env::new().await;
+    env.items.set_series("s1", vec!["e1", "e2"]);
+    let done = r#"{"position_ms":100,"duration_ms":100}"#;
+    let (status, _) = env
+        .do_request("PUT", "/api/v1/items/e1/progress", done)
+        .await;
+    assert_eq!(status, 200);
+    let items = async || {
+        let (_, raw) = env.do_request("GET", "/api/v1/continue-watching", "").await;
+        decode(&raw)["items"].as_array().expect("items").clone()
+    };
+    let shown = items().await;
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0]["item_id"], "e2");
+    assert_eq!(shown[0]["position_ms"], 0);
+    assert_eq!(shown[0]["series_id"], "s1");
+
+    for (method, id, status, left) in [
+        ("DELETE", "nope", 404, 1),
+        ("DELETE", "e2", 204, 0),
+        ("DELETE", "e2", 204, 0),
+        ("PUT", "nope", 404, 0),
+        ("PUT", "e2", 204, 1),
+        ("PUT", "e2", 204, 1),
+    ] {
+        let target = format!("/api/v1/continue-watching/{id}");
+        let (got, _) = env.do_request(method, &target, "").await;
+        assert_eq!((got, items().await.len()), (status, left), "{method} {id}");
     }
 }
 
