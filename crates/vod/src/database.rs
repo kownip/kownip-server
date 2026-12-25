@@ -66,6 +66,17 @@ pub struct Database {
 fn db_error(err: impl std::fmt::Display) -> Error {
     Error::new(err.to_string())
 }
+crate::sentinel!(
+    /// Another connection held the database for too long: try again.
+    pub ERR_BUSY, "database: busy"
+);
+fn sqlite_error(err: rusqlite::Error) -> Error {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+    match err.sqlite_error_code() {
+        Some(DatabaseBusy | DatabaseLocked) => Error::wrap(err.to_string(), &ERR_BUSY),
+        _ => db_error(err),
+    }
+}
 impl Database {
     /// Accept an already configured connection, including its TLS policy.
     pub fn from_postgres(conn: postgres::Client) -> Self {
@@ -175,7 +186,7 @@ impl DbGuard<'_> {
             Connection::SQLite(conn) => conn
                 .execute(sql, rusqlite::params_from_iter(args.iter()))
                 .map(|n| n as u64)
-                .map_err(db_error),
+                .map_err(sqlite_error),
             Connection::Postgres(conn) => {
                 let vals: Vec<&(dyn postgres::types::ToSql + Sync)> = args
                     .iter()
@@ -209,7 +220,7 @@ impl DbGuard<'_> {
                         .collect::<std::result::Result<Vec<_>, _>>()
                 })
                 .optional()
-                .map_err(db_error)
+                .map_err(sqlite_error)
             }
             Connection::Postgres(conn) => {
                 let vals: Vec<&(dyn postgres::types::ToSql + Sync)> = args

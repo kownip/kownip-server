@@ -423,3 +423,13 @@ fn an_ffmpeg_that_was_killed_has_not_answered() {
     let error = ffargs::detect(&background, &path, PLENTY).expect_err("killed");
     assert!(error.is(&ffargs::ERR_NO_ANSWER), "{}", error.message());
 }
+
+#[test]
+fn a_poisoned_lock_does_not_break_close() {
+    let ffmpeg = StandIn::new(&["libx264", "aac"], "");
+    ffmpeg.hang();
+    let engine = ffmpeg.engine(soon()).expect("engine");
+    engine.break_the_lock();
+    engine.close().expect("close");
+    assert!(!engine.asks_ffmpeg());
+}

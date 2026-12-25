@@ -37,6 +37,7 @@ pub fn capability_matrix() -> Capabilities {
         version: CAPABILITIES_VERSION,
         entries: Vec::with_capacity(rows.len()),
         transcode: None,
+        transcode_pending: false,
     };
     for row in rows {
         out.entries.push(CapabilityEntry {

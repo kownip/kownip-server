@@ -14,6 +14,7 @@ use super::location::location;
 use super::probe::{media_info_from_asset_extra, ProbeStore};
 use super::types::*;
 use crate::context::{CancelFunc, Context};
+use crate::database::ERR_BUSY;
 use crate::error::{Error, Result};
 use crate::httpx;
 use crate::source::Source;
@@ -21,7 +22,7 @@ use crate::transcode::{
     ffargs, hw, initcache, initcache_sql, loopback, policy, session, spec, store,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -165,6 +166,23 @@ pub struct TranscodeOptions {
     pub hw_max_sessions: i64,
     /// ""/"efficiency"/"speed".
     pub hw_prefer: String,
+}
+
+impl TranscodeOptions {
+    fn set_hardware(&mut self, settings: &HWSettings) {
+        let HWSettings {
+            accel,
+            device,
+            decode,
+            max_sessions,
+            prefer,
+        } = settings.clone();
+        self.hw_accel = accel;
+        self.hw_device = device;
+        self.hw_decode = decode;
+        self.hw_max_sessions = max_sessions;
+        self.hw_prefer = prefer;
+    }
 }
 
 /// x264Presets are the names x264 accepts for --preset.
@@ -325,21 +343,32 @@ struct Waiting {
 }
 
 impl TranscoderSlot {
+    /// A poisoned lock keeps its content, unlike `poison::lock_or_reset`:
+    /// `close` still has to stop the thread that the content names.
     fn waiting(&self) -> MutexGuard<'_, Option<Waiting>> {
-        self.waiting.lock().unwrap()
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The transcoder, or whether one is still to come. The lock is held for
+    /// both, so a transcoder that arrives now is seen as one or the other.
+    fn now(&self) -> std::result::Result<&Transcoder, bool> {
+        let waiting = self.waiting();
+        self.ready.get().ok_or(waiting.is_some())
     }
 
     fn hw(&self) -> Option<&Arc<HWState>> {
         self.ready.get().map(|t| &t.hw)
     }
 
-    /// Whether ffmpeg still owes its answer after `pause`. The end of the wait
-    /// ends the pause.
-    fn still_waiting_after(&self, pause: Duration) -> bool {
-        let waited = self
+    /// Blocks until `until`, or until the wait for ffmpeg ends. Whether ffmpeg
+    /// still owes its answer then.
+    fn still_waiting_at(&self, until: Instant) -> bool {
+        let left = until.saturating_duration_since(Instant::now());
+        let (waiting, _) = self
             .changed
-            .wait_timeout_while(self.waiting(), pause, |waiting| waiting.is_some());
-        waited.unwrap().0.is_some()
+            .wait_timeout_while(self.waiting(), left, |waiting| waiting.is_some())
+            .unwrap_or_else(PoisonError::into_inner);
+        waiting.is_some()
     }
 
     /// Ends the wait for ffmpeg. No transcoder arrives after it.
@@ -353,6 +382,16 @@ impl TranscoderSlot {
                 let _ = thread.join();
             }
         }
+    }
+}
+
+/// Ends the wait for ffmpeg when the thread that asks ends, however it ends.
+struct WaitEnded<'a>(&'a TranscoderSlot);
+
+impl Drop for WaitEnded<'_> {
+    fn drop(&mut self) {
+        *self.0.waiting() = None;
+        self.0.changed.notify_all();
     }
 }
 
@@ -420,8 +459,12 @@ impl Engine {
     /// transcode rows and the Transcode section.
     pub fn capabilities(&self) -> Capabilities {
         let mut caps = capability_matrix();
-        let Some(Transcoder { caps: own, hw, .. }) = self.transcoder.ready.get() else {
-            return caps;
+        let Transcoder { caps: own, hw, .. } = match self.transcoder.now() {
+            Ok(transcoder) => transcoder,
+            Err(pending) => {
+                caps.transcode_pending = pending;
+                return caps;
+            }
         };
         let extra = hw.codecs();
         caps.entries.extend(transcode_entries(&extra));
@@ -469,8 +512,12 @@ impl Engine {
     }
 
     /// Waits until `part` of the ffmpeg test has finished, at most until
-    /// `until`; whether it has. An engine without ffmpeg has nothing to test.
+    /// `until`; whether it has. The test begins when ffmpeg has said what it
+    /// can do. An engine without ffmpeg has nothing to test.
     pub fn wait_tested(&self, part: FfmpegTest, until: Instant) -> bool {
+        if self.transcoder.still_waiting_at(until) {
+            return false;
+        }
         self.transcoder
             .hw()
             .is_none_or(|hw| hw.wait_tested(part, until))
@@ -582,6 +629,17 @@ impl Engine {
     #[cfg(test)]
     pub(crate) fn asks_ffmpeg(&self) -> bool {
         self.transcoder.waiting().is_some()
+    }
+
+    /// Leaves the lock of the wait poisoned.
+    #[cfg(test)]
+    pub(crate) fn break_the_lock(&self) {
+        let slot = self.transcoder.clone();
+        let broken = std::thread::spawn(move || {
+            let _held = slot.waiting();
+            panic!("while the lock is held");
+        });
+        assert!(broken.join().is_err());
     }
 
     /// The hardware mode and session limit the next conversion goes by.
@@ -801,13 +859,14 @@ pub(crate) fn new_with(opts: Options, patience: Patience) -> Result<Engine> {
             logger,
             on_event: hooks.on_transcode.clone(),
         };
-        match examine(&Context::background(), &parts.ffmpeg, patience.start) {
-            Ok(info) => {
-                let (runtime, built) = new_transcode(&parts, info)?;
+        let built = examine(&Context::background(), &parts.ffmpeg, patience.start)
+            .and_then(|info| new_transcode(&parts, info));
+        match built {
+            Ok((runtime, built)) => {
                 engine.set_transcode(runtime);
                 let _ = transcoder.ready.set(built);
             }
-            Err(error) if error.is(&ffargs::ERR_NO_ANSWER) => {
+            Err(error) if error.is(&ffargs::ERR_NO_ANSWER) || error.is(&ERR_BUSY) => {
                 ask_later(&engine, &transcoder, parts, patience, &error)?;
             }
             Err(error) => return Err(error),
@@ -889,7 +948,7 @@ fn ask_later(
     use crate::transcode::log::attr;
     if let Some(logger) = &parts.logger {
         logger.warn(
-            "ffmpeg did not answer in time; conversion starts when it does",
+            "conversion is not ready yet; kownip keeps trying",
             &attr("reason", first.message()),
         );
     }
@@ -904,14 +963,8 @@ fn ask_later(
     let thread = std::thread::Builder::new()
         .name("vod-ffmpeg-ask".into())
         .spawn(move || {
-            let logger = parts.logger.clone();
-            if let Err(error) = keep_asking(&ctx, &engine, &asking, &parts, patience) {
-                // The answer is no, or the transcoder cannot be built.
-                *asking.waiting() = None;
-                if let Some(logger) = logger {
-                    logger.warn("transcoding disabled", &attr("reason", error.message()));
-                }
-            }
+            let _ended = WaitEnded(&asking);
+            keep_asking(&ctx, &engine, &asking, parts, patience);
         })
         .map_err(|error| Error::new(format!("video: transcode: ask ffmpeg later: {error}")))?;
     if let Some(waiting) = slot.waiting().as_mut() {
@@ -920,43 +973,98 @@ fn ask_later(
     Ok(())
 }
 
-/// Asks until ffmpeg answers or the wait ends, and fills the slot. An error is
-/// a final no.
+/// How one later attempt ended.
+enum Attempt {
+    /// The transcoder is in its place, or nobody wants it any more.
+    Done,
+    /// ffmpeg cannot convert.
+    No(Error),
+    /// Something stood in the way that can pass.
+    Again(Error),
+}
+
+/// Tries until the transcoder is in its place, ffmpeg says no, or the wait
+/// ends. Each new reason for another try is logged once.
 fn keep_asking(
     ctx: &Context,
     engine: &httpx::Engine,
     slot: &TranscoderSlot,
-    parts: &TranscoderParts,
+    mut parts: TranscoderParts,
     patience: Patience,
-) -> Result<()> {
+) {
+    use crate::transcode::log::attr;
+    let logger = parts.logger.clone();
+    let warn = |message: &str, reason: &str| {
+        if let Some(logger) = &logger {
+            logger.warn(message, &attr("reason", reason));
+        }
+    };
     let mut pause = patience.pause;
-    while slot.still_waiting_after(pause) {
-        let info = match examine(ctx, &parts.ffmpeg, patience.later) {
-            Err(error) if error.is(&ffargs::ERR_NO_ANSWER) => {
-                pause = (pause * 2).min(patience.longest_pause);
-                continue;
+    let mut last = String::new();
+    while slot.still_waiting_at(Instant::now() + pause) {
+        let attempt = catch_unwind(AssertUnwindSafe(|| {
+            attempt(ctx, engine, slot, &mut parts, patience.later)
+        }));
+        let error = match attempt {
+            Ok(Attempt::Done) => return,
+            Ok(Attempt::No(error)) => {
+                return warn("transcoding disabled", error.message());
             }
-            answer => answer?,
+            Ok(Attempt::Again(error)) => error,
+            Err(payload) => Error::new(format!("panic: {}", panic_message(payload))),
         };
-        let (runtime, built) = new_transcode(parts, info)?;
+        if error.message() != last {
+            last = error.message().to_string();
+            warn("conversion is still not ready; kownip keeps trying", &last);
+        }
+        pause = (pause * 2).min(patience.longest_pause);
+    }
+}
+
+/// Asks ffmpeg once, and builds the transcoder when it can convert. The build
+/// uses the hardware settings that came in the meantime from its first step,
+/// because the hardware probe tries the backends those settings name.
+fn attempt(
+    ctx: &Context,
+    engine: &httpx::Engine,
+    slot: &TranscoderSlot,
+    parts: &mut TranscoderParts,
+    limit: Duration,
+) -> Attempt {
+    let info = match examine(ctx, &parts.ffmpeg, limit) {
+        Ok(info) => info,
+        Err(error) if error.is(&ffargs::ERR_NO_ANSWER) => return Attempt::Again(error),
+        Err(error) => return Attempt::No(error),
+    };
+    loop {
+        let settings = (slot.waiting().as_ref()).and_then(|waiting| waiting.settings.clone());
+        if let Some(settings) = &settings {
+            parts.options.set_hardware(settings);
+        }
+        let (runtime, built) = match new_transcode(parts, info.clone()) {
+            Ok(built) => built,
+            Err(error) => return Attempt::Again(error),
+        };
         // The lock makes this and `stop_waiting` exclude each other: the
         // engine either closes this transcoder or never gets it.
         let mut waiting = slot.waiting();
-        let Some(ended) = waiting.take() else {
-            drop(waiting);
-            built.hw.close();
-            let _ = runtime.close(&Context::background());
-            return Ok(());
-        };
-        if let Some(settings) = &ended.settings {
-            built.hw.configure(settings);
+        let wanted = waiting.as_ref().map(|waiting| &waiting.settings);
+        if wanted == Some(&settings) {
+            // The handler converts before the capabilities say so.
+            engine.set_transcode(runtime);
+            let _ = slot.ready.set(built);
+            *waiting = None;
+            return Attempt::Done;
         }
-        // The handler converts before the capabilities say so.
-        engine.set_transcode(runtime);
-        let _ = slot.ready.set(built);
-        return Ok(());
+        let closed = wanted.is_none();
+        drop(waiting);
+        built.hw.close();
+        let _ = runtime.close(&Context::background());
+        if closed {
+            return Attempt::Done;
+        }
+        // The settings changed during the build: build with the new ones.
     }
-    Ok(())
 }
 
 /// Builds the transcode stack for an ffmpeg that can convert: the init cache,

@@ -3,16 +3,19 @@ use crate::{
     error::{Error, Result},
     transcode::child::run_child,
 };
+use rustix::io::Errno;
 use std::{
     collections::HashSet,
+    io,
+    os::unix::process::ExitStatusExt,
     process::{Command, Stdio},
     time::Duration,
 };
 
 crate::sentinel!(
-    /// ffmpeg did not answer in time. This says how busy the machine is, not
-    /// what ffmpeg can do: ask again.
-    pub ERR_NO_ANSWER, "ffargs: ffmpeg did not answer in time"
+    /// ffmpeg did not come to an answer. This says how busy the machine is,
+    /// not what ffmpeg can do: ask again.
+    pub ERR_NO_ANSWER, "ffargs: ffmpeg did not answer"
 );
 
 #[derive(Clone, Debug, Default)]
@@ -83,8 +86,17 @@ pub fn names(listing: &str) -> HashSet<String> {
         })
         .collect()
 }
+/// Whether a program that did not start can start later: the machine is out of
+/// processes, memory or file handles.
+fn short_of_resources(err: &io::Error) -> bool {
+    let passing = [Errno::AGAIN, Errno::NOMEM, Errno::MFILE, Errno::NFILE];
+    Errno::from_io_error(err).is_some_and(|errno| passing.contains(&errno))
+}
+
 fn output(ctx: &Context, ffmpeg: &str, arg: &str, limit: Duration) -> Result<String> {
-    let fail = |msg: String| Error::new(format!("ffargs: {ffmpeg} {arg}: {msg}"));
+    let text = |msg: String| format!("ffargs: {ffmpeg} {arg}: {msg}");
+    let fail = |msg: String| Error::new(text(msg));
+    let no_answer = |msg: String| Error::wrap(text(msg), &ERR_NO_ANSWER);
     let (ctx, _cancel) = ctx.with_timeout(limit);
     let done = run_child(
         &ctx,
@@ -93,12 +105,16 @@ fn output(ctx: &Context, ffmpeg: &str, arg: &str, limit: Duration) -> Result<Str
             .stdout(Stdio::piped())
             .stderr(Stdio::null()),
     )
-    .map_err(|e| fail(e.to_string()))?;
+    .map_err(|e| match short_of_resources(&e) {
+        true => no_answer(e.to_string()),
+        false => fail(e.to_string()),
+    })?;
     if done.stopped.is_some() {
-        return Err(Error::wrap(
-            format!("ffargs: {ffmpeg} {arg}: no answer in {limit:?}"),
-            &ERR_NO_ANSWER,
-        ));
+        return Err(no_answer(format!("no answer in {limit:?}")));
+    }
+    // Killed from outside, for example because memory ran out.
+    if done.status.signal() == Some(rustix::process::Signal::KILL.as_raw()) {
+        return Err(no_answer("killed".into()));
     }
     let stdout = done.stdout.map_err(|e| fail(e.to_string()))?;
     if !done.status.success() {
@@ -125,4 +141,20 @@ pub fn detect(ctx: &Context, ffmpeg: &str, limit: Duration) -> Result<Info> {
         decoders: names(&decoders),
         filters: names(&filters),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_machine_is_not_an_answer() {
+        let from = |errno: Errno| io::Error::from_raw_os_error(errno.raw_os_error());
+        for errno in [Errno::AGAIN, Errno::NOMEM, Errno::MFILE, Errno::NFILE] {
+            assert!(short_of_resources(&from(errno)), "{errno:?}");
+        }
+        for errno in [Errno::NOENT, Errno::ACCESS, Errno::NOEXEC] {
+            assert!(!short_of_resources(&from(errno)), "{errno:?}");
+        }
+    }
 }
