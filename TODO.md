@@ -5,6 +5,11 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **OA. A place watched offline keeps its real age** (test-tv finding 99, 2026-12-25). `Store::write` subtracts
+  nanoseconds from milliseconds, so a late place is dropped or dated months back. Gate: age tests through the API and the
+  store, a check of the whole workspace for the same mix, `make check`. Branch: fix/offline-age, worktree:
+  .claude/worktrees/offline-age
+
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
