@@ -5,6 +5,12 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **SW. A slow conversion starts late, not with an error** (owner, 2026-12-24; finding 69 of the iPad test). The
+  request for a segment waits while the conversion makes progress and gives up only after 30 s without any. Gate: a slow
+  encoder that still advances (failing test first), a hung, dead and source-starved ffmpeg, a client that leaves, a seek;
+  `verify-shared-playback`, `make check`, `make vod-check`.
+  Branch: fix/slow-conversion, worktree: .claude/worktrees/slow-conversion
+
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
