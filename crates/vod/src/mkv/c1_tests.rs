@@ -124,9 +124,8 @@ fn real_fixture_offsets_and_windows() {
         a.iter().find(|f| f.offset == 56952295).unwrap().duration,
         42
     );
-    // The window ends at a cue (key) and trims the open-GOP lead off its
-    // tail (`trim_open_gop_tail`), so its last frame keeps the full parse's
-    // duration.
+    // The window ends at a cue (key), less that key's open-GOP lead
+    // (`place_frames`), so its last frame keeps the full parse's duration.
     assert_eq!(
         b.iter().find(|f| f.offset == 56952295).unwrap().duration,
         42
@@ -156,8 +155,8 @@ fn presentations(track: &media::Track) -> Vec<(u64, i64)> {
 /// timeline: same presentation time per frame, same `timeline_late`, and its
 /// video ends where the whole-file parse decodes the end key. Windows may
 /// start at a closed-GOP (IDR) or an open-GOP (CRA) key: the latter's decode
-/// origin moves back by its lead (`open_gop_lead`), and the end key's lead,
-/// read past the window, comes off the tail (`trim_open_gop_tail`). Returns
+/// origin is where its leading pictures begin, and the end key's lead, read
+/// past the window, comes off the end (`place_frames`). Returns
 /// each window's first video key lead.
 fn assert_windows_on_file_timeline(data: &[u8], windows: &[(u64, u64)]) -> Vec<i64> {
     let full = parse_all_impl(data, &params(), &SourceTags::default()).unwrap();

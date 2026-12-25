@@ -225,7 +225,7 @@ type MediaInfo struct {
     DurationMS uint64        `json:"duration_ms"`
     BitrateBPS uint64        `json:"bitrate_bps"` // 0 if unknown
     Tracks     []Track       `json:"tracks"`
-    Extra      *Extra        `json:"extra,omitempty"` // Matroska and WebM only (never nil there); nil for MP4 and WebVTT
+    Extra      *Extra        `json:"extra,omitempty"` // Matroska and WebM: never nil. MP4: only the chapters, nil without any. WebVTT: nil
 }
 
 type Track struct {

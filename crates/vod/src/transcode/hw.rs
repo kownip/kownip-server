@@ -23,6 +23,8 @@ pub const REASON_DRIVER_ERROR: &str = "driver_error";
 pub const REASON_SESSION_LIMIT: &str = "session_limit";
 pub const REASON_GRID_FAILED: &str = "grid_failed";
 pub const REASON_TONEMAP_FAILED: &str = "tonemap_failed";
+/// The encoder runs, but its stream does not say that the picture is HDR.
+pub const REASON_HDR_LOST: &str = "hdr_lost";
 pub const REASON_TIMEOUT: &str = "timeout";
 pub const REASON_UNKNOWN: &str = "unknown";
 
@@ -170,6 +172,14 @@ pub fn probe(ctx: &Context, c: &Config, p: &Profile) -> Status {
     } else {
         st.detail = "grid unchecked: ffprobe not found".into();
     }
+    if c.grid.is_none() && spec::keeps_hdr(&p.codec) {
+        if let Err(err) = check_hdr(&probe_ctx, &c.ffmpeg, dir.path()) {
+            st.reason = REASON_HDR_LOST.into();
+            st.detail = err.message().to_string();
+            cancel.cancel();
+            return st;
+        }
+    }
     st.usable = true;
     st.codecs = vec![if p.codec.is_empty() {
         ffargs::CODEC_H264.into()
@@ -266,21 +276,51 @@ fn exec_runner(ctx: &Context, argv: &[String]) -> (String, Option<Error>) {
     (text, Some(Error::new(format!("exit status {}", code))))
 }
 
-/// ffprobeGrid returns a Grid backed by the ffprobe that sits beside ffmpeg, or
-/// None when there is none.
-fn ffprobe_grid(ffmpeg: &str) -> Option<Grid> {
-    let probe = if Path::new(ffmpeg).file_name().is_some_and(|n| n == ffmpeg) {
-        which("ffprobe")?
+/// Checks that a probe's first segment says it is HDR10, as its source does.
+/// Without an ffprobe there is no check.
+fn check_hdr(ctx: &Context, ffmpeg: &str, dir: &Path) -> Result<()> {
+    let Some(probe) = ffprobe(ffmpeg) else {
+        return Ok(());
+    };
+    let done = run_child(
+        ctx,
+        std::process::Command::new(probe)
+            .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+            .args(["stream=color_transfer", "-of", "csv=p=0"])
+            .arg(dir.join("seg-0.ts"))
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null()),
+    )
+    .map_err(|e| Error::from_io(&e))?;
+    if let Some(err) = done.stopped {
+        return Err(err);
+    }
+    let out = done.stdout.unwrap_or_default();
+    let transfer = String::from_utf8_lossy(&out);
+    // A transport stream is listed twice: in its program and on its own.
+    if transfer.lines().any(|line| line.trim() == "smpte2084") {
+        return Ok(());
+    }
+    Err(Error::new(format!("transfer is {:?}", transfer.trim())))
+}
+
+/// The ffprobe that sits beside ffmpeg, or None when there is none.
+fn ffprobe(ffmpeg: &str) -> Option<std::path::PathBuf> {
+    if Path::new(ffmpeg).file_name().is_some_and(|n| n == ffmpeg) {
+        which("ffprobe")
     } else {
         let p = Path::new(ffmpeg)
             .parent()
             .unwrap_or(Path::new("."))
             .join("ffprobe");
-        if !p.exists() {
-            return None;
-        }
-        p
-    };
+        p.exists().then_some(p)
+    }
+}
+
+/// ffprobeGrid returns a Grid backed by ffmpeg's ffprobe, or None when there is
+/// none.
+fn ffprobe_grid(ffmpeg: &str) -> Option<Grid> {
+    let probe = ffprobe(ffmpeg)?;
     Some(Arc::new(
         move |ctx: &Context, dir: &str, seg_ms: u64, n: i64| {
             for k in 0..n {
@@ -345,7 +385,7 @@ pub fn check_packets(csv: &str, k: usize, seg_ms: u64) -> Result<()> {
     if !seen {
         return Err(Error::new(format!("segment {} has no video packets", k)));
     }
-    let want = spec::BASE_OFFSET_MS as f64 / 1000.0 + k as f64 * seg_ms as f64 / 1000.0;
+    let want = spec::base_offset_ms(false) as f64 / 1000.0 + k as f64 * seg_ms as f64 / 1000.0;
     if !first_key {
         return Err(Error::new(format!(
             "segment {} does not start with a keyframe",

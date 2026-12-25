@@ -8,9 +8,9 @@
 //!
 //! - **Load (probe, master and index playlists, DASH manifest, init):** the
 //!   EBML header, SeekHead, Info, Tracks and Cues only. The tracks carry no
-//!   frames; their timeline is the Info duration. A DTS track or an HEVC track
-//!   without a usable configuration also reads the first two cue intervals,
-//!   because their codec parameters come from the first frame.
+//!   frames; their timeline is the Info duration. A track whose codec
+//!   parameters are not in the container (`first_frame_need`) also reads its
+//!   first frame: block heads up to it, in the first two cue intervals.
 //! - **Timeline constants (once per asset, on the first segment, init-free
 //!   fMP4 index or transcode request):** the first two cue intervals are parsed
 //!   as the whole-file path parses its window, and the per-track constants the
@@ -21,6 +21,8 @@
 //!   the first cue at or after its end, plus the planner's extra bytes, planned
 //!   through the Cues (`mkv_get_read_frames_request`). The extra bytes reach
 //!   the frames after the end, which give the last frames their durations.
+//!   They are an estimate: the read goes on until every track has its last
+//!   frame (a key frame can be far into the cluster its cue names).
 //!   The bytes the window read are kept with it (`WindowBytes`, up to
 //!   `MAX_KEPT_WINDOW_BYTES`): the end-key peek and the segment's frames come
 //!   from them, so a streamed source sends the window once.
@@ -84,9 +86,8 @@
 //!     converts them; a request waits up to the subtitle wait for that build
 //!     (then 503) and a failed read answers its error. Once built, a track
 //!     the caps drop is no longer offered.
-//! - Exactness assumes every key frame of the first track starts a cue, closed
-//!   GOPs, and the same minimum presentation delay as in the first two GOPs;
-//!   a file that breaks these still plays, with boundaries on cue times.
+//! - Exactness assumes every key frame of the first track has a cue; a file
+//!   that breaks this still plays, with boundaries on cue times.
 use super::{FrameWindowReader, ReadCounters, WindowBytes};
 use crate::{
     error::Result,
@@ -361,6 +362,8 @@ pub struct LazyTimeline {
     pub min_pts: Vec<i64>,
     /// `presentation_origin_millis` of the whole-file tracks.
     pub origin_ms: u64,
+    /// `served_start_millis` of the whole-file tracks.
+    pub served_start_ms: u64,
     /// `timeline_late` / `start_shift` per track, for the served tracks.
     pub late: Vec<u64>,
     pub start_shift: Vec<u64>,
@@ -448,14 +451,6 @@ fn first_gap(
     (at < to).then_some(at)
 }
 
-fn needs_first_frame(track: &media::Track) -> bool {
-    let info = &track.media_info;
-    info.codec_id == media::CodecId::DTS
-        || (info.codec_id == media::CodecId::HEVC
-            && info.extra_data.len() == 23
-            && info.extra_data[22] == 0)
-}
-
 /// Build the frameless tracks of a Cues load. `tracks` are the metadata tracks.
 #[allow(clippy::too_many_arguments)]
 pub fn load_lazy(
@@ -465,7 +460,6 @@ pub fn load_lazy(
     base: Box<dyn media::BaseMetadata>,
     cues: crate::mkv::CueIndex,
     mut tracks: media::TrackArray,
-    ignore_edit_list: bool,
 ) -> Result<(media::TrackArray, MkvLazy)> {
     let lazy = MkvLazy {
         base,
@@ -479,15 +473,18 @@ pub fn load_lazy(
         window_read: Condvar::new(),
         pictures: super::PictureSpans::default(),
     };
-    if tracks.tracks.iter().any(needs_first_frame) {
-        let (timeline, mut first) = startup(counters, file, &lazy, ignore_edit_list)?;
-        super::enrich_mkv_tracks(counters, logger, file, &mut first);
-        for (out, track) in tracks.tracks.iter_mut().zip(&first) {
-            if needs_first_frame(out) {
-                out.media_info = track.media_info.clone();
-            }
+    let first = crate::mkv::Demuxer
+        .read_first_frames(
+            lazy.base.as_ref(),
+            &mut reader(counters, file),
+            file.size().max(0) as u64,
+            lazy.cues.key_times.get(2).copied().unwrap_or(u64::MAX),
+        )
+        .map_err(super::map_demuxer_error)?;
+    for (track, stored) in tracks.tracks.iter_mut().zip(first) {
+        if let Some(stored) = stored {
+            super::enrich_mkv_track(logger, track, &stored);
         }
-        let _ = lazy.timeline.set(timeline);
     }
     for track in &mut tracks.tracks {
         track.frames.clear();
@@ -576,6 +573,7 @@ fn startup(
     }
     let mut tl = LazyTimeline {
         origin_ms: super::presentation_origin_millis(&tracks),
+        served_start_ms: super::served_start_millis(&tracks),
         subtitle_late_ms: window.late_us.div_ceil(1000),
         ..Default::default()
     };
@@ -894,6 +892,37 @@ impl MkvLazy {
             docs,
             source,
         })
+    }
+
+    /// The spans between the key cues, in ms, and about how many bytes of video
+    /// a playlist has for each: the clusters there, less the nominal rate of
+    /// the other tracks, and 3 % for the container.
+    pub fn key_spans(&self, tracks: &[media::Track]) -> (Vec<u64>, Vec<u64>) {
+        let cues = &self.cues;
+        let ms = |ticks| media::rescale_time(ticks, cues.timescale.max(1), 1000);
+        let others: u64 = tracks
+            .iter()
+            .filter(|t| t.media_info.media_type == media::MediaType::Audio)
+            .map(|t| u64::from(t.media_info.bitrate))
+            .sum();
+        // A cue can name any place: one before its predecessor's or past the
+        // Segment has no bytes, so the sizes add up to the file's at most.
+        let mut last = 0;
+        let places = cues.key_positions.iter().map(|&at| {
+            last = at.min(cues.segment_size).max(last);
+            last
+        });
+        let mut keys: Vec<(u64, u64)> = cues.key_times.iter().copied().zip(places).collect();
+        keys.push((cues.duration, cues.segment_size));
+        keys.windows(2)
+            .map(|pair| {
+                let [(start, from), (end, to)] = [pair[0], pair[1]];
+                let (span, bytes) = (ms(end).saturating_sub(ms(start)), to - from);
+                let audio = others.saturating_mul(span) / 8000;
+                let video = bytes.saturating_sub(audio).max(bytes / 2);
+                (span, video * 103 / 100)
+            })
+            .unzip()
     }
 
     /// The key-frame grid (`key_frame_grid`'s shape) from the cue times of
@@ -1326,14 +1355,15 @@ impl MkvLazy {
                 (ticks - min_off).max(0) as u64
             }
         };
-        let end = end.min(self.cues.duration);
+        let mut end = end.min(self.cues.duration);
         // One read of the window serves the parse, the end-key peek and the
-        // segment's frames (and the second parse of a late start).
+        // segment's frames (and the second parse of a late start or an early
+        // end).
         let mut r = FrameWindowReader {
             kept: Some(WindowBytes::new(MAX_KEPT_WINDOW_BYTES)),
             ..reader(counters, file)
         };
-        let mut read = |start| {
+        let mut read = |start, end| {
             crate::mkv::Demuxer
                 .read_cue_window(
                     self.base.as_ref(),
@@ -1347,7 +1377,7 @@ impl MkvLazy {
                 .map_err(super::map_demuxer_error)
         };
         let mut read_from = at.map_or(0, |i| times[i]);
-        let mut window = read(read_from)?;
+        let mut window = read(read_from, end)?;
         // A track other than the first whose window starts a frame or more
         // (and under a second) after the raw time the segment needs from it
         // lost frames stored before the start cue's cluster (a laced audio
@@ -1369,7 +1399,39 @@ impl MkvLazy {
         };
         if let Some(i) = at.filter(|&i| i > 0 && late(&window)) {
             read_from = times[i - 1];
-            window = read(read_from)?;
+            window = read(read_from, end)?;
+        }
+        // An open-GOP key decodes before the time its cue names, by its lead.
+        // The window ends at such a key, and the segment (not on the
+        // key-frame grid, which ends at that key too) can go on past the time
+        // the key decodes at: read on to the next key. That window holds a
+        // picture at or after `end`, so it is long enough, but for a picture
+        // whose length does not fit 32 bits: reading on would not end there.
+        let video = skeleton
+            .iter()
+            .position(|t| t.media_info.media_type == media::MediaType::Video);
+        let on_grid = |e| {
+            video.is_some_and(|i| {
+                let offset = tl.offsets.get(i).copied().unwrap_or(0);
+                let scale = skeleton[i].media_info.timescale;
+                self.grid_key(offset, scale, e).is_some()
+            })
+        };
+        if let Some(e) = end_ms.filter(|&e| !on_grid(e)) {
+            let need = (e * scale as u64).div_ceil(1000) as i64;
+            let closed_early = |window: &crate::mkv::CueWindow| {
+                let keys = window.tracks.iter().zip(&window.end_keys).enumerate();
+                keys.filter_map(|(i, (raw, key))| {
+                    let to = raw.first_frame_time_offset + raw.total_frames_duration;
+                    let offset = tl.offsets.get(i).copied().unwrap_or(0);
+                    key.filter(|_| !raw.frames.is_empty() && to as i64 + offset < need)
+                })
+                .max()
+            };
+            if let Some(key) = closed_early(&window).filter(|&k| k >= end) {
+                end = key + 1;
+                window = read(read_from, end)?;
+            }
         }
         let bytes = r.kept.take().filter(|b| !b.is_empty());
         // The planner reads every cluster up to the first cue at or after
@@ -1543,7 +1605,7 @@ impl KeyBounds {
     /// presentation time, the cluster time its cue holds, is its decode time
     /// plus its delay plus `min`, the delay the window took off every frame. A window ends just
     /// before its end key, so when that key is not in it, its decode time is
-    /// where the window's frames end (`trim_open_gop_tail`).
+    /// where the window's frames end (`place_frames`).
     /// Times that do not fit an `i64` come from a broken file: a bad-data
     /// error.
     fn of(

@@ -1,0 +1,9 @@
+# The suite's docs and agent instructions are tracked, whatever the rules above it say.
+!*.md
+
+/results/*
+.DS_Store
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc

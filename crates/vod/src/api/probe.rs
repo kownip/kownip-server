@@ -123,8 +123,8 @@ impl httpx::StoredProbe for StoredProbes {
     }
 }
 
-/// mediaInfoFromAssetExtra is Probe's answer for a Matroska or WebM file: the
-/// DTO plus its container metadata.
+/// mediaInfoFromAssetExtra is Probe's answer for a file with container
+/// metadata: the DTO plus that.
 pub fn media_info_from_asset_extra(
     asset: &httpx::Asset,
     version: &str,
@@ -331,7 +331,7 @@ pub fn probe_layout(audio: &media::AudioInfo) -> String {
     }
 }
 
-/// extraFromMKV converts the parsed Matroska extras to the public DTO.
+/// extraFromMKV converts the parsed container extras to the public DTO.
 pub fn extra_from_mkv(extra: &mkv::Extra) -> Extra {
     Extra {
         title: text(&extra.title),

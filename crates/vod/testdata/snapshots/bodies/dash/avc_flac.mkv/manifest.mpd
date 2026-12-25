@@ -49,8 +49,7 @@
             initialization="init-$RepresentationID$.mp4"
             startNumber="1">
             <SegmentTimeline>
-                <S d="4000" r="1"/>
-                <S d="3999"/>
+                <S d="4000" r="2"/>
             </SegmentTimeline>
         </SegmentTemplate>
       <Representation

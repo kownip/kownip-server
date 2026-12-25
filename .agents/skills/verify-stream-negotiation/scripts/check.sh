@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Checks the stream negotiation promises: the client plays every stream
-# selection answers with (N1), and an explicit audio track is the one the
-# stream carries (N2), an automatic quality converts in time (N3), and nothing is
-# guessed while ffmpeg is still being tested (N4). See ../SKILL.md.
+# selection answers with (N1), an explicit audio track is the one the stream
+# carries (N2), no audio is converted while another track of its language plays
+# as it is (N3), an automatic quality converts in time (N4), nothing is guessed
+# while ffmpeg is still being tested (N5), and a conversion that is lowered for
+# speed changes in its size only (N6). See ../SKILL.md.
 #
 #   check.sh             the property, the exhaustive sweep and the open-finding replays (~2 min cold, ~30 s warm)
-#   check.sh --mutants   also each broken variant in mutants/: every one must fail N1 or N2 (~2 min each)
+#   check.sh --mutants   also each broken variant in mutants/: every one must fail one of N1 to N6 (~2 min each)
 #   check.sh --strict    fail on the open findings too (NEGOTIATION_STRICT=1)
 #
 # Exit 0: everything passed and, with --mutants, every variant was caught.
@@ -55,8 +57,8 @@ if [ $MUTANTS -eq 1 ]; then
     fi
     out=$(run_tests)
     code=$?
-    if [ $code -ne 0 ] && echo "$out" | grep -qE "N1 (prop|exhaustive)_client_plays_what_it_is_sent"; then
-      why=$(echo "$out" | grep -m1 -oE "(the client cannot play what it was sent|the request named audio track|the conversion is not in time|the answer guesses during the ffmpeg test)[^\\]*" | head -c 160)
+    if [ $code -ne 0 ] && grep -qE "N1 (prop|exhaustive)_client_plays_what_it_is_sent" <<<"$out"; then
+      why=$(echo "$out" | grep -m1 -oE "(the client cannot play what it was sent|the request named audio track|audio track [0-9]+ is converted|commentary|the conversion is not in time|the answer guesses during the ffmpeg test|the lower conversion changes)[^\\]*" | head -c 160)
       echo "ok   mutant $name caught: $why"
     elif [ $code -ne 0 ]; then
       echo "FAIL: mutant $name broke the build or another test, not N1:"

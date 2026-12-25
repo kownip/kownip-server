@@ -52,8 +52,8 @@ fn backwards_times() {
     let tracks = parse(&audio(&[(1000, 0), (500, 0), (0, 0)])).unwrap();
     let t = &tracks[0];
     let durations: Vec<_> = t.frames.iter().map(|f| f.duration).collect();
-    assert_eq!(durations, [0, 500, 500]);
-    assert_eq!(t.total_frames_duration, 1000);
+    assert_eq!(durations, [500, 500, 500]);
+    assert_eq!(t.total_frames_duration, 1500);
 }
 
 /// A tick is 1 ns, so a duration of 32 bits ends at 4.3 s.
@@ -72,7 +72,7 @@ fn durations_of_the_info() {
     for duration in [f64::NAN, -5.0, 0.0] {
         let mut file = audio(&[(0, 0), (20, 0), (40, 0)]);
         file.duration = duration;
-        assert_eq!(parse(&file).unwrap()[0].media_info.duration, 53);
+        assert_eq!(parse(&file).unwrap()[0].media_info.duration, 60);
     }
     for duration in [f64::INFINITY, 1e30] {
         let mut file = audio(&[(0, 0)]);
@@ -261,6 +261,28 @@ fn a_block_over_the_read_limit() {
         window_stream::parse_frame_window_stream(&mut md, &mut r, 0, 1 << 52, 4096).unwrap_err();
     assert!(e.is(&ERR_BAD_DATA), "{e}");
     assert_eq!(r.1, 4096);
+}
+
+/// One key frame and 700 more: a long GOP (a screen recording) is no error.
+#[test]
+fn a_long_gop_is_read_whole() {
+    let blocks: Vec<_> = (0..701)
+        .map(|i| block(1, i, if i == 0 { 0x80 } else { 0 }, b"f"))
+        .collect();
+    let file = File {
+        scale: MS,
+        duration: 701.0,
+        tracks: aac(1),
+        clusters: cluster(0, &blocks),
+        ..Default::default()
+    };
+    let params = media::ParseParams {
+        codecs_mask: u64::MAX,
+        max_frame_count: u32::MAX,
+        ..Default::default()
+    };
+    let md = frames::parse_all_impl(&file.bytes(), &params, &SourceTags::default()).unwrap();
+    assert_eq!(md.tracks[0].frames.len(), 701);
 }
 
 /// A track that is not the first has a key frame and another frame before the

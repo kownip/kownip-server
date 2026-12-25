@@ -1,7 +1,9 @@
 //! The display facts a playback session keeps about a movie or episode. Port of
 //! `internal/playback/start/facts.go`.
 
-use moss_vodengine::{MediaInfo, Track, TranscodeSpec, TRACK_AUDIO, TRACK_VIDEO};
+use moss_vodengine::{
+    transcode_codec_name, MediaInfo, Track, TranscodeSpec, TRACK_AUDIO, TRACK_VIDEO,
+};
 
 /// Describes a video track of the source.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -83,7 +85,7 @@ pub fn output_facts(
         height = spec.max_height;
     }
     Some(OutputFacts {
-        video_codec: spec.video_codec.clone(),
+        video_codec: transcode_codec_name(&spec.video_codec).to_string(),
         max_height: height,
         bitrate_bps: spec.max_bitrate_bps as i64,
     })

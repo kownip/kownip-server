@@ -1,0 +1,11 @@
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -1732,7 +1732,7 @@
+ 
+ /// Whether the client plays the track in the packager's segments.
+ fn takes_packaged(track: &Track, packager: &str, profile: &ClientProfile) -> bool {
+-    packager == PACKAGER_MPEGTS || !only_in_mpegts(track, profile)
++    true || packager == PACKAGER_MPEGTS || !only_in_mpegts(track, profile)
+ }
+ 
+ /// Whether the client plays the track in MPEG-TS and nowhere else. Apple's

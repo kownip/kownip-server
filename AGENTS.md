@@ -24,7 +24,7 @@ vars, UI strings, the website) says kownip.
 | `kownip-server/kow/` | Web UI for moss at `/app/`: viewing client and admin portal (`/app/#/admin/`). npm workspace: `apps/app` (the portal is in `apps/app/src/admin`), `packages/shared`. | React, TS, Vite |
 | `kownip-server/crates/vod/` | VOD engine: remux (no re-encode) MP4/MKV/WebM to HLS/DASH, opt-in transcode. Goldens are the gate. | Rust |
 | `kownip-site/` | Public website for kownip.com (landing, downloads, news, later user docs). Static, deployed on its own; not served by moss. | Astro 7, Starlight |
-| `vod-test/` | Black-box pytest suite for vod. | Python, uv |
+| `kownip-server/regression/vod/` | Black-box pytest suite for vod (in the server repo; `make vod-check`). | Python, uv |
 | `kownip-apple/` | kownip app for iPhone and iPad (Apple TV later). GitHub `kownip/kownip-apple` (private). NIP = Native Interface for Playback. Bundle ID `com.kownip.client`. | Swift, SwiftUI, XcodeGen |
 | `kownip-credits-cnn/` | Dataset builder for the credits-detection CNN (see its `README.md`; no `AGENTS.md`). | Python, uv |
 

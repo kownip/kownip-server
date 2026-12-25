@@ -151,14 +151,29 @@ impl moss_vodengine::SyncEngine for FakeSync<'_> {
                 ..moss_vodengine::Capabilities::default()
             };
         }
-        self.0.caps.clone()
+        let mut caps = self.0.caps.clone();
+        if self.0.still_tests(moss_vodengine::FfmpegTest::Encoders) {
+            // Only H.264 has an encoder that needs no test.
+            if let Some(transcode) = &mut caps.transcode {
+                transcode.video_codecs.retain(|codec| codec == "h264");
+            }
+        }
+        caps
     }
 
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> moss_vodengine::Result<Verdict> {
         *self.0.judgements.lock().expect("judgements") += 1;
         let converts = target.transcode.is_some();
-        if converts && self.0.still_tests(moss_vodengine::FfmpegTest::Abilities) {
-            return Err(moss_vodengine::ERR_NOT_TESTED.clone());
+        if let Some(spec) = &target.transcode {
+            use moss_vodengine::FfmpegTest::{Encoders, ToneMaps};
+            let hdr = |t: &Track| t.video.as_ref().is_some_and(|v| !v.hdr.is_empty());
+            let tone_mapped =
+                info.tracks.iter().any(hdr) && !moss_vodengine::keeps_hdr(&spec.video_codec);
+            for (part, needed) in [(Encoders, true), (ToneMaps, tone_mapped)] {
+                if needed && self.0.still_tests(part) {
+                    return Err(moss_vodengine::real::not_tested(part));
+                }
+            }
         }
         let mut verdict = match &self.0.can_serve {
             Some(can_serve) => can_serve(info, target),
@@ -927,6 +942,37 @@ async fn a_start_holds_one_connection_per_section() {
         2,
         "one connection before the engine hop and one after it"
     );
+}
+
+/// The start answers the chapters of the probe, whatever the container.
+#[tokio::test]
+async fn a_start_answers_the_files_chapters() {
+    for (chapters, want) in [
+        (
+            serde_json::json!([
+                { "start_ms": 0, "title": "Opening" },
+                { "start_ms": 1500, "title": "Credits" },
+            ]),
+            serde_json::json!([
+                { "start_ms": 0, "end_ms": 1500, "title": "Opening" },
+                { "start_ms": 1500, "end_ms": null, "title": "Credits" },
+            ]),
+        ),
+        (serde_json::json!([]), serde_json::json!([])),
+    ] {
+        let mut info: Value = serde_json::from_str(&test_media_info()).expect("json");
+        info["extra"] = serde_json::json!({ "chapters": chapters });
+        let mut file = probed_file("f1", "", "film.mp4");
+        file.media_info = info.to_string();
+        let items = FakeItems {
+            files: BTreeMap::from([("m1".to_string(), vec![file])]),
+            ..FakeItems::default()
+        };
+        let (status, raw) = post(&server(items, FakeEngine::default()), "m1").await;
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&raw));
+        let body: Value = serde_json::from_slice(&raw).expect("json");
+        assert_eq!(body["chapters"], want);
+    }
 }
 
 /// The start answers the file's skip segments of its current content, on the

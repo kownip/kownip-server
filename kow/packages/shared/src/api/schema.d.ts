@@ -11755,7 +11755,22 @@ export interface components {
             /** @description The streaming protocols the client plays. May be empty for a client that only plays files directly. */
             protocols: ("hls" | "dash")[];
             packagers: ("mpegts" | "fmp4" | "webm")[];
+            /**
+             * @description The video codecs the client decodes, as names (`h264`, `hevc`,
+             *     `av1`, `vp9`) or RFC 6381 strings (`avc1.640028`). `hvc1`, without
+             *     `hevc` or `hev1`, says that the client cannot play a file with the
+             *     `hev1` sample entry (Apple's players), so such a file is remuxed
+             *     and not played directly.
+             */
             video_codecs: string[];
+            /**
+             * @description The audio codecs the client decodes, as names (`aac`, `eac3`,
+             *     `mp3`) or RFC 6381 strings (`mp4a.40.2`). `mp4a.40.34`, without
+             *     another spelling of MP3, says that the client plays MP3 in MPEG-TS
+             *     only, and not in fMP4 or in a file (Apple's players). A file with
+             *     MP3 is then not played directly, and MP3 beside a video that needs
+             *     fMP4 is converted.
+             */
             audio_codecs: string[];
             /**
              * @description The widest picture the client can decode; 0 or absent means no
@@ -11796,8 +11811,10 @@ export interface components {
             video_limits?: components["schemas"]["VideoLimit"][];
             /**
              * @description Per audio codec, the most channels the client plays. Audio over
-             *     it is converted to AAC (`transcode_reason: audio_channels`) with
-             *     at most the AAC entry's channels, and the video stays a remux.
+             *     it is converted (`transcode_reason: audio_channels`) with at most
+             *     the channels of the entry of the codec it becomes, and the video
+             *     stays a remux. Surround audio becomes E-AC-3 for a client that
+             *     names `eac3` in `audio_codecs` and AAC for any other.
              */
             audio_limits?: components["schemas"]["AudioLimit"][];
             /**
@@ -12030,10 +12047,22 @@ export interface components {
              *     `max_bitrate_bps`. When several apply, the first in that order
              *     wins, and a codec problem on any track reports
              *     `codec_unsupported`. `burn_subtitle` wins over `quality` when both
-             *     are requested.
+             *     are requested. `transcode_reasons` lists all of them.
              * @enum {string}
              */
             transcode_reason?: "codec_unsupported" | "resolution" | "quality" | "burn_subtitle" | "codec_profile" | "codec_level" | "bit_depth" | "hdr" | "bitrate" | "audio_channels";
+            /**
+             * @description Every reason for the transcode, by the track it is about, the
+             *     video's first. Present only when `mode` is `transcode`. A file
+             *     with HDR video and DTS audio, for a client that takes neither, has
+             *     `video: hdr` and `audio: codec_unsupported`.
+             */
+            transcode_reasons?: {
+                /** @enum {string} */
+                type: "video" | "audio";
+                /** @enum {string} */
+                reason: "codec_unsupported" | "resolution" | "quality" | "burn_subtitle" | "codec_profile" | "codec_level" | "bit_depth" | "hdr" | "bitrate" | "audio_channels";
+            }[];
             /**
              * @description True when `quality: auto` converts to a lower height than the
              *     file's, so that this server keeps up with playback. Left out
@@ -12178,6 +12207,24 @@ export interface components {
              *     `GET /api/v1/items/{id}/segments`). Empty when none are known.
              */
             segments: components["schemas"]["PlaybackSegment"][];
+            /**
+             * @description The chapters in the played file (Matroska, WebM, MP4 or MOV), in
+             *     time order. Empty when it has none.
+             */
+            chapters: components["schemas"]["PlaybackChapter"][];
+        };
+        /**
+         * @description One chapter of a file. Its times are on the file's own timeline, as
+         *     those of `segments`, whatever the mode of the start. `end_ms` null
+         *     means that it runs to the end of the file. `title` is the text in the
+         *     file and can be empty: show the chapter's number then.
+         */
+        PlaybackChapter: {
+            /** Format: int64 */
+            start_ms: number;
+            /** Format: int64 */
+            end_ms: number | null;
+            title: string;
         };
         /**
          * @description A part of a file a player may offer to skip. `end_ms` null means the
@@ -13650,7 +13697,7 @@ export interface components {
                 tone_mapped: number;
                 /** @description Transcodes by `hardware` or `software` video encoder. */
                 encoder_kinds: components["schemas"]["InsightsCount"][];
-                /** @description Transcodes by video encoder name, such as `h264_videotoolbox` or `libx264`. */
+                /** @description Transcodes by video encoder name, such as `h264_videotoolbox`, `hevc_videotoolbox` (HDR kept) or `libx264`. */
                 encoders: components["schemas"]["InsightsCount"][];
                 /** @description Transcodes by the picture size the player received: `2160p`, `1080p`, `720p`, `SD` or `Unknown`, in that order. */
                 delivered: components["schemas"]["InsightsCount"][];

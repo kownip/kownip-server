@@ -67,11 +67,6 @@ pub fn location(id: impl AsRef<[u8]>, target: &Target) -> Result<String> {
         }
     }
     if target.transcode.is_some() {
-        if target.audio_transcode.is_some() {
-            return Err(Error::new(
-                "vod: a target cannot set both Transcode and AudioTranscode",
-            ));
-        }
         check_transcode_target(target)?;
     }
     if target.audio_transcode.is_some() {

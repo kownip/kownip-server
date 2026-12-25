@@ -24,6 +24,12 @@ pub struct MasterParams<'a> {
     pub has_multi_sequences: bool,
     pub default_audio: i32,
     pub default_subtitle: i32,
+    /// The parts of the stream that the tracks' `segment_sizes` are for: how
+    /// long each is, in ms.
+    pub segments_ms: &'a [u64],
+    /// The shortest run of parts that has a rate of its own, in ms: half the
+    /// target duration (RFC 8216, 4.3.4.2).
+    pub rate_window_ms: u64,
 }
 #[derive(Default)]
 struct Sets<'a> {
@@ -136,6 +142,28 @@ fn url(p: &MasterParams<'_>, prefix: &str, tracks: &[Option<&Track>]) -> String 
 const SDH_CHARACTERISTICS: &str = "CHARACTERISTICS=\"public.accessibility.describes-spoken-dialog,public.accessibility.describes-music-and-sound\",";
 fn media_tags(out: &mut Vec<u8>, p: &MasterParams<'_>, groups: &[Vec<&Track>], audio: bool) {
     out.push(b'\n');
+    let choice = if audio {
+        p.default_audio
+    } else {
+        p.default_subtitle
+    };
+    let chosen = |i: usize| {
+        let (g, t) = (&groups[i], groups[i][0]);
+        if choice > 0 {
+            g.iter().any(|t| t.index as i64 + 1 == choice as i64)
+        } else if t.default_set {
+            t.is_default
+        } else {
+            audio && i == 0
+        }
+    };
+    // An audio group is one codec. Without a default in it, Apple's players
+    // play a variant that names it without sound, so its first track is one.
+    let leads = |i: usize| {
+        let mut group =
+            (0..groups.len()).filter(|&j| groups[j][0].codec_id == groups[i][0].codec_id);
+        audio && group.clone().next() == Some(i) && !group.any(chosen)
+    };
     for (i, g) in groups.iter().enumerate() {
         let t = g[0];
         let typ = if audio { "AUDIO" } else { "SUBTITLES" };
@@ -159,18 +187,7 @@ fn media_tags(out: &mut Vec<u8>, p: &MasterParams<'_>, groups: &[Vec<&Track>], a
             out.extend_from_slice(&t.lang_str.0);
             append(out, "\",");
         }
-        let choice = if audio {
-            p.default_audio
-        } else {
-            p.default_subtitle
-        };
-        let default = if choice > 0 {
-            g.iter().any(|t| t.index as i64 + 1 == choice as i64)
-        } else if t.default_set {
-            t.is_default
-        } else {
-            audio && i == 0
-        };
+        let default = chosen(i) || leads(i);
         let auto = default || (!audio && t.forced);
         append(
             out,
@@ -187,7 +204,12 @@ fn media_tags(out: &mut Vec<u8>, p: &MasterParams<'_>, groups: &[Vec<&Track>], a
             append(out, SDH_CHARACTERISTICS);
         }
         if audio {
-            append(out, &format!("CHANNELS=\"{}\",", t.channels));
+            // Apple's players offer an Atmos rendition as one by "16/JOC".
+            let channels = match t.atmos_objects {
+                Some(objects) => format!("{objects}/JOC"),
+                None => t.channels.to_string(),
+            };
+            append(out, &format!("CHANNELS=\"{channels}\","));
         }
         append(
             out,
@@ -208,6 +230,40 @@ fn video_range(t: &Track) -> &'static str {
         }
     }
 }
+/// The peak and the average bit rate of tracks that play together, or `None`
+/// when no segment sizes are known. The peak is that of the busiest run of
+/// segments of at least `rate_window_ms`. A track without sizes counts with its
+/// bitrate and a tenth for its container.
+fn measured_rates(p: &MasterParams<'_>, tracks: &[Option<&Track>]) -> Option<(u64, u64)> {
+    let (sized, flat): (Vec<&Track>, Vec<&Track>) = tracks
+        .iter()
+        .flatten()
+        .partition(|t| t.segment_sizes.len() == p.segments_ms.len());
+    let whole: u64 = p.segments_ms.iter().sum();
+    if sized.is_empty() || whole == 0 {
+        return None;
+    }
+    let flat: u64 = flat.iter().map(|t| u64::from(t.bitrate) * 11 / 10).sum();
+    let bytes = |i: usize| sized.iter().map(|t| t.segment_sizes[i]).sum::<u64>();
+    let rate = |bytes: u64, ms: u64| flat + (bytes * 8000).div_ceil(ms);
+    let window = p.rate_window_ms.clamp(1, whole);
+    let (mut peak, mut from, mut size, mut ms) = (0, 0, 0, 0);
+    for i in 0..p.segments_ms.len() {
+        size += bytes(i);
+        ms += p.segments_ms[i];
+        // The shortest run that ends here and is long enough.
+        while ms - p.segments_ms[from] >= window {
+            size -= bytes(from);
+            ms -= p.segments_ms[from];
+            from += 1;
+        }
+        if ms >= window {
+            peak = peak.max(rate(size, ms));
+        }
+    }
+    let average = rate((0..p.segments_ms.len()).map(bytes).sum(), whole);
+    Some((peak, average))
+}
 fn stream(
     out: &mut Vec<u8>,
     p: &MasterParams<'_>,
@@ -226,6 +282,9 @@ fn stream(
                 avg += a.avg_bitrate as u64;
             }
         }
+        if let Some((peak, average)) = measured_rates(p, &[Some(v), a]) {
+            (rate, avg) = (peak, average);
+        }
         if v.bandwidth_override != 0 {
             rate = v.bandwidth_override;
             avg = 0;
@@ -243,20 +302,27 @@ fn stream(
             }
         }
         append(out, "\"");
+        // Only fMP4 carries the configuration box that goes with it.
+        if !v.supplemental_codecs.is_empty() && p.container == ContainerFormat::Fmp4 {
+            let codecs = &v.supplemental_codecs;
+            append(out, &format!(",SUPPLEMENTAL-CODECS=\"{codecs}\""));
+        }
         if avg != 0 {
             append(out, &format!(",AVERAGE-BANDWIDTH={avg}"));
         }
         append(out, video_range(v));
     } else if let Some(a) = a {
+        let (rate, avg) = measured_rates(p, &[Some(a)])
+            .unwrap_or((u64::from(a.bitrate), u64::from(a.avg_bitrate)));
         append(
             out,
             &format!(
-                "#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH={},CODECS=\"{}\"",
-                a.bitrate, a.codec_name
+                "#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH={rate},CODECS=\"{}\"",
+                a.codec_name
             ),
         );
-        if a.avg_bitrate != 0 {
-            append(out, &format!(",AVERAGE-BANDWIDTH={}", a.avg_bitrate));
+        if avg != 0 {
+            append(out, &format!(",AVERAGE-BANDWIDTH={avg}"));
         }
     }
     if !sets.audio.is_empty() && sets.total() > 1 {
@@ -311,7 +377,6 @@ pub fn build_master_playlist(p: &MasterParams<'_>) -> Result<Vec<u8>, &'static s
     let iframe = p.conf.output_iframes_playlist
         && (p.media_type_vod || p.is_live_event)
         && p.clip_count <= 1
-        && p.container != ContainerFormat::Fmp4
         && !p.audio_filtering_needed
         && (!s.muxed.is_empty() || !s.video.is_empty());
     let mut out = b"#EXTM3U\n".to_vec();
@@ -371,6 +436,8 @@ pub fn build_master_playlist(p: &MasterParams<'_>) -> Result<Vec<u8>, &'static s
         variants(&mut out, p, &s, group);
     }
     if iframe {
+        // An fMP4 I-frame playlist has the video alone.
+        let fmp4 = p.container == ContainerFormat::Fmp4;
         let rows: Vec<_> = if !s.muxed.is_empty() {
             s.muxed.clone()
         } else {
@@ -378,7 +445,10 @@ pub fn build_master_playlist(p: &MasterParams<'_>) -> Result<Vec<u8>, &'static s
         };
         for (v, a) in rows {
             if let Some(v) = v {
-                if (p.conf.container == ContainerFormat::Auto && v.codec_id != CodecId::AVC)
+                let a = a.filter(|_| !fmp4);
+                if (!fmp4
+                    && p.conf.container == ContainerFormat::Auto
+                    && v.codec_id != CodecId::AVC)
                     || v.key_frame_bitrate == 0
                 {
                     continue;

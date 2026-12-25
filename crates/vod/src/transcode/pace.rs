@@ -3,6 +3,8 @@
 //!
 //! A cost is seconds of work for one second of film. Under 1 the server keeps
 //! ahead of a viewer.
+use super::{ffargs::CODEC_H264, spec::output_size};
+use crate::api::capability::old_video_inputs;
 use std::{
     collections::{BTreeMap, HashMap},
     time::{Duration, SystemTime},
@@ -65,7 +67,10 @@ pub type Costs = HashMap<String, Rates>;
 pub struct Work {
     /// Empty for software.
     pub backend: String,
+    /// The output codec. It also says whether the output keeps HDR.
+    pub codec: String,
     pub tone_map: String,
+    pub src_codec: String,
     pub src_width: i64,
     pub src_height: i64,
     /// Zero when unknown.
@@ -84,25 +89,36 @@ impl Work {
     }
 
     /// The cost of a frame at the output height `height`, from the probe. It
-    /// measures software only: a short clip says little about a GPU at 4K.
+    /// measures H.264 made in software only: a short clip says little about a
+    /// GPU at 4K.
     fn modelled(&self, costs: &Costs, height: i64) -> Option<Cost> {
-        if !self.backend.is_empty() || self.src_height <= 0 {
+        if !self.backend.is_empty() || self.codec != CODEC_H264 || self.src_height <= 0 {
             return None;
         }
         let rates = costs.get(&self.tone_map)?;
-        let (width, height) = super::spec::output_size(self.src_width, self.src_height, height);
-        let frame = rates.source * megapixels(self.src_width, self.src_height)
-            + rates.picture * megapixels(width, height);
+        let (width, height) = output_size(self.src_width, self.src_height, height);
+        let picture = rates.picture * megapixels(width, height);
+        // The probe decodes HEVC on many threads. The decoders of these codecs
+        // cannot use as many, so what they cost is not known, only the rest.
+        let old = old_video_inputs().contains(&self.src_codec.as_str());
+        let source = if old {
+            0.0
+        } else {
+            rates.source * megapixels(self.src_width, self.src_height)
+        };
+        let frame = source + picture;
         (frame > 0.0).then_some(Cost {
             seconds: frame,
-            at_least: rates.at_least,
+            at_least: rates.at_least || old,
         })
     }
 
     fn key(&self) -> Key {
         (
             self.backend.clone(),
+            self.codec.clone(),
             self.tone_map.clone(),
+            self.src_codec.clone(),
             self.src_width,
             self.src_height,
         )
@@ -113,8 +129,8 @@ pub fn megapixels(width: i64, height: i64) -> f64 {
     (width * height) as f64 / 1e6
 }
 
-/// Backend, tone-map chain, source width and height.
-type Key = (String, String, i64, i64);
+/// Backend, output codec, tone-map chain, source codec, width and height.
+type Key = (String, String, String, String, i64, i64);
 
 #[derive(Clone, Copy, Debug)]
 struct Measured {
@@ -179,7 +195,9 @@ mod tests {
 
     fn work(height: i64) -> Work {
         Work {
+            codec: "h264".into(),
             tone_map: "zscale".into(),
+            src_codec: "hevc".into(),
             src_width: 3840,
             src_height: 2160,
             fps: 24.0,
@@ -261,6 +279,50 @@ mod tests {
         ledger.record(&work(1080), 2.0, now);
         near(ledger.cost(&work(1080), &costs, now), 2.0);
         close(ledger.cost(&work(2160), &costs, now), limit(1.2));
+    }
+
+    /// A conversion that keeps HDR has no tone map, as an SDR one, and costs
+    /// something else. Neither says what the other one costs.
+    #[test]
+    fn an_output_codec_has_its_own_cost() {
+        let (mut ledger, now) = (Ledger::default(), SystemTime::now());
+        let sdr = Costs::from([(String::new(), costs()["zscale"])]);
+        let gpu = |codec: &str| Work {
+            backend: "qsv".into(),
+            codec: codec.into(),
+            tone_map: String::new(),
+            ..work(2160)
+        };
+        ledger.record(&gpu("h264"), 0.2, now);
+        assert_eq!(ledger.cost(&gpu("hevc10"), &sdr, now), None);
+        ledger.record(&gpu("hevc10"), 0.9, now);
+        near(ledger.cost(&gpu("hevc10"), &sdr, now), 0.9);
+        near(ledger.cost(&gpu("h264"), &sdr, now), 0.2);
+        let software = Work {
+            backend: String::new(),
+            ..gpu("hevc10")
+        };
+        assert_eq!(ledger.cost(&software, &sdr, now), None);
+    }
+
+    /// The probe decodes HEVC. For an older codec only the picture is known,
+    /// until a conversion of it ran.
+    #[test]
+    fn an_old_source_costs_at_least_its_picture() {
+        let (mut ledger, now) = (Ledger::default(), SystemTime::now());
+        let old = Work {
+            src_codec: "vc1".into(),
+            ..work(2160)
+        };
+        let cost = ledger.cost(&old, &costs(), now).expect("a cost");
+        assert!(
+            cost.at_least && (cost.seconds - 0.8).abs() < 1e-6,
+            "{cost:?}"
+        );
+        ledger.record(&work(2160), 1.2, now);
+        assert_eq!(ledger.cost(&old, &costs(), now), Some(cost));
+        ledger.record(&old, 1.5, now);
+        near(ledger.cost(&old, &costs(), now), 1.5);
     }
 
     #[test]

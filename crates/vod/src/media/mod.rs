@@ -88,6 +88,12 @@ impl CodecId {
     pub const PCM: CodecId = CodecId(26); // every PCM flavour; the sample format is not modelled
     pub const ALAC: CodecId = CodecId(27);
     pub const MP2: CodecId = CodecId(28);
+
+    // Recognised-only video codecs: Probe lists them and the transcode reads
+    // them, but no target packages them.
+    pub const MPEG2: CodecId = CodecId(29);
+    pub const MPEG4: CodecId = CodecId(30); // part 2: Xvid, DivX
+    pub const VC1: CodecId = CodecId(31);
 }
 
 /// Ports VOD_CODEC_FLAG (vod/media_format.h:121).

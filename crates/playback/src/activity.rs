@@ -16,7 +16,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use moss_platform::api::{self, Failure, Level};
 use moss_platform::timestamp::{Duration, Timestamp};
-use moss_vodengine::{Hooks, LoadEvent, RequestEvent, TranscodeEvent};
+use moss_vodengine::{transcode_codec_name, Hooks, LoadEvent, RequestEvent, TranscodeEvent};
 
 /// Bounds the hook-to-consumer handoff. Events beyond it are dropped rather
 /// than slowing vod down.
@@ -323,7 +323,7 @@ impl Recorder {
             start_segment: event.start_segment,
             segments: event.segments,
             running: event.running,
-            codec: event.spec.video_codec.clone(),
+            codec: transcode_codec_name(&event.spec.video_codec).to_string(),
             max_height: event.spec.max_height,
             max_bitrate_bps: event.spec.max_bitrate_bps,
             burn_subtitle: event.spec.burn_subtitle,

@@ -1,15 +1,18 @@
 diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
-index 250e10e4..d4725951 100644
+index 14edaede..a0d14190 100644
 --- a/crates/playback/src/selection/mod.rs
 +++ b/crates/playback/src/selection/mod.rs
-@@ -926,9 +926,7 @@ fn audio_transcode_spec(tracks: &[Track], audio: i64, max_channels: i64) -> Audi
-     if channels > 6 {
-         channels = 6;
-     }
--    if max_channels > 0 && channels > max_channels {
--        channels = max_channels;
+@@ -1047,11 +1047,8 @@ fn converted_channels(tracks: &[Track], audio: i64, max_channels: i64) -> i64 {
+         .filter(|channels| *channels > 0)
+         .unwrap_or(2)
+         .min(6);
+-    if max_channels > 0 {
+-        channels.min(max_channels)
+-    } else {
+-        channels
 -    }
-+
-     let bitrate: u64 = match channels {
-         c if c >= 6 => 384_000,
-         c if c > 2 => 256_000,
++    let _ = max_channels;
++    channels
+ }
+ 
+ /// The AAC conversion of the audio track with the given number, at a bitrate

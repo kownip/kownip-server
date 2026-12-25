@@ -6,6 +6,9 @@ use crate::{error::Error, media};
 pub(super) struct MetaParse {
     pub params: media::ParseParams,
     pub info: media::MediaInfo,
+    /// The object type of the sample entry's esds, which names the codec of an
+    /// `mp4a` or `mp4v` entry.
+    pub object_type_id: u8,
 }
 
 // port of mp4_parser_parse_mvhd_atom (vod/mp4/mp4_parser.c:2652)
@@ -307,6 +310,18 @@ fn process_trak(
             b"hev1" | b"hvc1" | b"dvh1" | b"dvhe" => media::CodecId::HEVC,
             b"vp09" => media::CodecId::VP9,
             b"av01" => media::CodecId::AV1,
+            b"mp4v" => {
+                extra_required = false;
+                match mp.object_type_id {
+                    0x20 => media::CodecId::MPEG4,
+                    0x60..=0x65 => media::CodecId::MPEG2,
+                    _ => media::CodecId::Invalid,
+                }
+            }
+            b"vc-1" => {
+                extra_required = false;
+                media::CodecId::VC1
+            }
             _ => media::CodecId::Invalid,
         },
         media::MediaType::Audio => match &format {

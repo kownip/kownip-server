@@ -20,14 +20,14 @@ use proptest::sample::{select, subsequence};
 use proptest::test_runner::{Config, TestCaseError, TestRunner};
 
 use moss_vodengine::real::{
-    can_serve_with, capability_matrix, codecs_attr, default_bitrate, level, output_size,
-    pick_track, sort_capability_entries, transcode_capabilities_for, transcode_entries, FfmpegInfo,
-    ToneMapping,
+    can_serve_with, capability_matrix, codecs_attr, default_bitrate, level, not_tested,
+    output_size, pick_track, sort_capability_entries, transcode_capabilities_for,
+    transcode_entries, FfmpegInfo, ToneMapping,
 };
 use moss_vodengine::{
-    AudioInfo, Capabilities, FfmpegTest, MediaInfo, Speed, Target, Track, Verdict, VideoInfo,
-    PACKAGER_FMP4, PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS, TRACK_AUDIO,
-    TRACK_SUBTITLE, TRACK_VIDEO,
+    AudioInfo, Capabilities, FfmpegTest, MediaInfo, Speed, Target, Track, TranscodeSpec, Verdict,
+    VideoInfo, PACKAGER_FMP4, PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS,
+    TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO, TRANSCODE_HEVC10,
 };
 
 use crate::selection::{
@@ -49,6 +49,8 @@ struct Engine {
     /// Whether that chain applies a Dolby Vision RPU.
     dovi_ok: bool,
     eac3_encoder: bool,
+    /// Whether a hardware encoder passed the probe for 10-bit HEVC.
+    hevc10_encoder: bool,
     /// An audio decoder this ffmpeg lacks, by vod's decoder name.
     missing_decoder: Option<&'static str>,
     /// How fast a conversion to 1080 lines is, as a multiple of real time;
@@ -71,6 +73,7 @@ impl Engine {
             "av1",
             "vp8",
             "vp9",
+            "mpeg2video",
             "aac",
             "ac3",
             "eac3",
@@ -95,26 +98,40 @@ impl Engine {
         }
     }
 
-    /// `vod::api::Engine::capabilities` without hardware encoders: selection
-    /// always asks for H.264, which needs none.
+    /// `HWState::codecs`: of the codecs that need a hardware encoder, selection
+    /// asks for 10-bit HEVC only.
+    fn hardware_codecs(&self) -> Vec<String> {
+        self.hevc10_encoder
+            .then(|| TRANSCODE_HEVC10.to_string())
+            .into_iter()
+            .collect()
+    }
+
+    /// `vod::api::Engine::capabilities`.
     fn capabilities(&self) -> Capabilities {
         let mut caps = capability_matrix();
         if !self.transcode_on {
             return caps;
         }
-        caps.entries.extend(transcode_entries(&[]));
+        caps.entries
+            .extend(transcode_entries(&self.hardware_codecs()));
         sort_capability_entries(&mut caps.entries);
         let mut section = transcode_capabilities_for(&self.ffmpeg());
+        section.video_codecs.extend(self.hardware_codecs());
         section.hdr = self.hdr_ok;
         section.dolby_vision = self.dovi_ok;
         caps.transcode = Some(section);
         caps
     }
 
-    /// `vod::api::Engine::can_serve`. Its `check_codec` step refuses only a
-    /// non-H.264 transcode without a hardware encoder, which selection never
-    /// asks for.
+    /// `vod::api::Engine::can_serve`, with its `check_codec` step. The encoder
+    /// is always free here: a refusal only moves selection on to H.264.
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> moss_vodengine::Result<Verdict> {
+        if let Some(spec) = &target.transcode {
+            if spec.video_codec != "h264" && !self.hardware_codecs().contains(&spec.video_codec) {
+                return Err(moss_vodengine::Error::new("no hardware encoder"));
+            }
+        }
         let ff = self.transcode_on.then(|| self.ffmpeg());
         let tone_map = ToneMapping {
             hdr: self.hdr_ok,
@@ -195,7 +212,10 @@ fn video_track(index: i64, number: i64, facts: &VideoFacts, default: bool) -> (T
                 Some("rext") => 4,
                 _ => 1,
             };
-            format!("hvc1.{idc}.6.L{}.B0", facts.level.unwrap_or(41) * 3)
+            let level = facts.level.unwrap_or(41);
+            // Both names a file can have; the odd levels get the second.
+            let entry = ["hvc1", "hev1"][(level % 2) as usize];
+            format!("{entry}.{idc}.6.L{}.B0", level * 3)
         }
         "av1" => {
             let p = match facts.profile.as_deref() {
@@ -221,7 +241,7 @@ fn video_track(index: i64, number: i64, facts: &VideoFacts, default: bool) -> (T
             String::new()
         }
     };
-    let name = if facts.family == "mpeg2" {
+    let name = if facts.family == "mpeg2video" {
         "mpeg2video"
     } else {
         facts.family
@@ -363,7 +383,8 @@ fn source_audio(file: &File, number: i64) -> Option<AudioOut> {
 
 /// What vod sends for `selection`: the file itself for a direct play, the
 /// selected tracks copied for a remux, the audio converted for an audio
-/// transcode, and vod's H.264 and stereo AAC for a transcode.
+/// transcode, and for a transcode vod's H.264 with the source audio beside it
+/// or stereo AAC in it.
 fn delivered(file: &File, selection: &Selection) -> Stream {
     let target = &selection.target;
     let mut stream = Stream {
@@ -386,38 +407,60 @@ fn delivered(file: &File, selection: &Selection) -> Stream {
             .replace('.', "")
             .parse::<i64>()
             .expect("level");
+        // `pixel_filter` ends the chain in yuv420p (or nv12), and a tone map
+        // ends in SDR. For 10-bit HEVC it ends in p010 and there is no tone map.
+        let deep = spec.video_codec == TRANSCODE_HEVC10;
+        let (family, profile, depth) = if deep {
+            ("hevc", "main10", 10)
+        } else {
+            ("h264", "high", 8)
+        };
         stream.video = Some(VideoOut {
-            name: spec.video_codec.clone(),
+            name: family.into(),
             codec,
             facts: VideoFacts {
-                family: "h264",
-                profile: Some("high".into()),
+                family,
+                profile: Some(profile.into()),
                 level: Some(level),
-                // `pixel_filter` ends the chain in yuv420p (or nv12), and a
-                // tone map ends in SDR.
-                depth: Some(8),
-                hdr: "",
+                depth: Some(depth),
+                hdr: if deep { source.facts.hdr } else { "" },
                 width,
                 height,
             },
         });
-        // `ffargs::build` maps audio only when the target names a track.
-        stream.audio = (target.audio > 0).then(|| AudioOut {
-            name: "aac".into(),
-            codec: "mp4a.40.2".into(),
-            channels: 2,
-        });
+        // Without a spec for the audio, `ffargs::build` mixes it to stereo.
+        let source_bps = file
+            .info
+            .tracks
+            .iter()
+            .find(|t| t.track_type == TRACK_AUDIO && t.number == target.audio)
+            .map_or(0, |t| t.bitrate_bps);
+        let audio_bps = match &target.audio_transcode {
+            Some(audio) if audio.codec == "copy" => source_bps,
+            Some(audio) => {
+                stream.audio = Some(AudioOut {
+                    name: audio.codec.clone(),
+                    codec: audio_codec_string(&audio.codec).into(),
+                    channels: audio.channels,
+                });
+                audio.bitrate_bps
+            }
+            None => {
+                // `ffargs::build` maps audio only when the target names a track.
+                stream.audio = (target.audio > 0).then(|| AudioOut {
+                    name: "aac".into(),
+                    codec: "mp4a.40.2".into(),
+                    channels: 2,
+                });
+                TRANSCODE_AUDIO_BPS
+            }
+        };
         let video_bps = if spec.max_bitrate_bps == 0 {
             default_bitrate(height)
         } else {
             spec.max_bitrate_bps
         };
-        stream.bitrate = video_bps
-            + if stream.audio.is_some() {
-                TRANSCODE_AUDIO_BPS
-            } else {
-                0
-            };
+        stream.bitrate = video_bps + if stream.audio.is_some() { audio_bps } else { 0 };
         return stream;
     }
     if let Some(audio) = &target.audio_transcode {
@@ -442,6 +485,7 @@ fn family(spelling: &str) -> &'static str {
     let head = parts.next().unwrap_or_default();
     if head == "mp4a" {
         return match parts.next().unwrap_or_default() {
+            "40" if parts.next() == Some("34") => "mp3",
             "" | "40" => "aac",
             "69" | "6b" => "mp3",
             "a5" => "ac3",
@@ -455,6 +499,7 @@ fn family(spelling: &str) -> &'static str {
         "av1" | "av01" => "av1",
         "vp8" => "vp8",
         "vp9" | "vp09" => "vp9",
+        "mpeg2video" | "mpeg2" => "mpeg2video",
         "aac" => "aac",
         "mp3" => "mp3",
         "ac3" | "ac-3" => "ac3",
@@ -542,6 +587,20 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
                 video.name, video.codec
             ));
         }
+        // A remux is `hvc1`. A file keeps its own name, which a list that
+        // says only `hvc1` does not take.
+        let mut hevc = profile
+            .video_codecs
+            .iter()
+            .filter(|c| family(c) == "hevc")
+            .peekable();
+        if stream.container.is_some()
+            && video.codec.starts_with("hev1")
+            && hevc.peek().is_some()
+            && hevc.all(|c| c.starts_with("hvc1"))
+        {
+            return Err("direct play of an hev1 file to a client of hvc1".into());
+        }
         if (profile.max_width > 0 && f.width > profile.max_width)
             || (profile.max_height > 0 && f.height > profile.max_height)
         {
@@ -610,6 +669,14 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
                 audio.name, audio.codec
             ));
         }
+        let mut mp3 = profile.audio_codecs.iter().filter(|c| family(c) == "mp3");
+        if fam == "mp3"
+            && stream.packager != PACKAGER_MPEGTS
+            && !profile.audio_codecs.is_empty()
+            && mp3.all(|c| c.ends_with(".34"))
+        {
+            return Err("mp3 to a client that has it in MPEG-TS only".into());
+        }
         let limit = profile
             .audio_limits
             .iter()
@@ -639,7 +706,7 @@ fn fits(profile: &ClientProfile, stream: &Stream) -> Result<(), String> {
 // Generators.
 // ---------------------------------------------------------------------------
 
-const VIDEO_FAMILIES: [&str; 6] = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2"];
+const VIDEO_FAMILIES: [&str; 6] = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2video"];
 const AUDIO_FAMILIES: [&str; 12] = [
     "aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "mp3", "vorbis", "mp2", "pcm", "alac",
 ];
@@ -702,9 +769,9 @@ fn video_facts() -> impl Strategy<Value = VideoFacts> {
                 "av1" => &[30, 31, 40, 41, 50, 51, 52, 53, 60],
                 _ => &[0],
             };
-            let level = (family != "vp8" && family != "vp9" && family != "mpeg2")
+            let level = (family != "vp8" && family != "vp9" && family != "mpeg2video")
                 .then(|| levels[l % levels.len()]);
-            let deep = depth.is_none_or(|d| d >= 10) && family != "vp8" && family != "mpeg2";
+            let deep = depth.is_none_or(|d| d >= 10) && family != "vp8" && family != "mpeg2video";
             let hdr = if deep {
                 ["", "hdr10", "hlg", "dolby_vision"][h]
             } else {
@@ -742,6 +809,7 @@ fn file() -> impl Strategy<Value = File> {
                 audio_facts(),
                 select(&["en", "fr", "ja"][..]),
                 any::<bool>(),
+                select(&["", "", "Commentary"][..]),
             ),
             0..=3,
         ),
@@ -774,9 +842,10 @@ fn file() -> impl Strategy<Value = File> {
                 info.tracks.push(track);
                 index += 1;
             }
-            for (n, (facts, language, default)) in audios.iter().enumerate() {
-                info.tracks
-                    .push(audio_track(index, n as i64 + 1, facts, language, *default));
+            for (n, (facts, language, default, title)) in audios.iter().enumerate() {
+                let mut track = audio_track(index, n as i64 + 1, facts, language, *default);
+                track.title = title.to_string();
+                info.tracks.push(track);
                 file.audio.insert(index, facts.clone());
                 index += 1;
             }
@@ -811,7 +880,7 @@ fn spellings(family: &str) -> &'static [&'static str] {
         "truehd" => &["truehd"],
         "flac" => &["flac"],
         "opus" => &["opus"],
-        "mp3" => &["mp3", "mp4a.6b"],
+        "mp3" => &["mp3", "mp4a.6b", "mp4a.40.34"],
         "vorbis" => &["vorbis"],
         _ => &["h264"],
     }
@@ -914,6 +983,7 @@ fn engine() -> impl Strategy<Value = Engine> {
         any::<bool>(),
         any::<bool>(),
         any::<bool>(),
+        any::<bool>(),
         select(&[None, None, Some("truehd"), Some("dca")][..]),
         select(&[None, Some(0.1), Some(0.7), Some(1.0), Some(1.5), Some(9.0)][..]),
         any::<bool>(),
@@ -924,6 +994,7 @@ fn engine() -> impl Strategy<Value = Engine> {
                 hdr_ok,
                 dovi_ok,
                 eac3_encoder,
+                hevc10_encoder,
                 missing_decoder,
                 speed,
                 speed_is_limit,
@@ -932,6 +1003,7 @@ fn engine() -> impl Strategy<Value = Engine> {
                 hdr_ok,
                 dovi_ok,
                 eac3_encoder,
+                hevc10_encoder,
                 missing_decoder,
                 speed,
                 speed_is_limit,
@@ -996,14 +1068,31 @@ fn select_on(
     request: &Request,
     testing: Option<FfmpegTest>,
 ) -> Result<Selection, Error> {
+    // What the engine has not tested yet, it does not list.
+    let tested = |part| testing.is_none_or(|running| running > part);
+    let engine = &Engine {
+        hevc10_encoder: engine.hevc10_encoder && tested(FfmpegTest::Encoders),
+        hdr_ok: engine.hdr_ok && tested(FfmpegTest::ToneMaps),
+        dovi_ok: engine.dovi_ok && tested(FfmpegTest::ToneMaps),
+        ..engine.clone()
+    };
     let caps = engine.capabilities();
     let can_serve = |info: &MediaInfo, target: &Target| {
-        let converts = target.transcode.is_some();
-        if converts && testing == Some(FfmpegTest::Abilities) {
-            return Err(moss_vodengine::ERR_NOT_TESTED.clone());
+        if let Some(spec) = target.transcode.as_ref().filter(|_| engine.transcode_on) {
+            let hdr = (info.tracks.iter())
+                .find(|t| t.track_type == TRACK_VIDEO && t.number == target.video)
+                .and_then(|t| t.video.as_ref())
+                .is_some_and(|video| !video.hdr.is_empty());
+            let tone_mapped = hdr && spec.video_codec != TRANSCODE_HEVC10;
+            if !tested(FfmpegTest::Encoders) {
+                return Err(not_tested(FfmpegTest::Encoders));
+            }
+            if tone_mapped && !tested(FfmpegTest::ToneMaps) {
+                return Err(not_tested(FfmpegTest::ToneMaps));
+            }
         }
         let mut verdict = engine.can_serve(info, target)?;
-        if converts && testing == Some(FfmpegTest::Pace) {
+        if target.transcode.is_some() && testing == Some(FfmpegTest::Pace) {
             verdict.speed = Speed::Measuring;
         }
         Ok(verdict)
@@ -1054,7 +1143,7 @@ fn negotiate(
     }
 }
 
-/// N4: while a part of the ffmpeg test runs, selection says that it needs the
+/// N5: while a part of the ffmpeg test runs, selection says that it needs the
 /// part, or it answers what it answers once the part is over.
 fn no_guess(
     engine: &Engine,
@@ -1063,7 +1152,7 @@ fn no_guess(
     request: &Request,
 ) -> Result<(), String> {
     let settled = select_on(engine, profile, file, request, None).map(|s| s.target);
-    for part in [FfmpegTest::Abilities, FfmpegTest::Pace] {
+    for part in [FfmpegTest::Encoders, FfmpegTest::ToneMaps, FfmpegTest::Pace] {
         let early = select_on(engine, profile, file, request, Some(part)).map(|s| s.target);
         if early != Err(Error::NotTested(part)) && early != settled {
             return Err(format!("{part:?}: {early:?}, and later {settled:?}"));
@@ -1094,7 +1183,8 @@ fn open_findings(
     }
     let mut excused = profile.clone();
     let mut found = Vec::new();
-    if let Some(video) = &stream.video {
+    // Both are about H.264. Selection checks the profile before it asks for HEVC.
+    if let Some(video) = stream.video.as_ref().filter(|v| v.name == "h264") {
         if !list_admits(
             &profile.video_codecs,
             &video.name,
@@ -1146,7 +1236,63 @@ enum Outcome {
     Broken(String),
 }
 
-/// N3: a conversion of the quality `auto` is one the server makes in time, or
+/// N3: with no audio track named, the audio is not converted when the client
+/// plays another track of that language as it is. The other track is asked for
+/// by its number, so the code under test says itself that it plays. A
+/// commentary does not count, and is not picked in place of another track. Nor
+/// does a stereo track, which can be one, or one with less of the surround
+/// sound than a conversion keeps.
+fn needless_conversion(
+    engine: &Engine,
+    profile: &ClientProfile,
+    file: &File,
+    request: &Request,
+    selection: &Selection,
+) -> Option<String> {
+    if request.audio_track > 0 || selection.audio == 0 {
+        return None;
+    }
+    // With a quality or a burned subtitle that was asked for, another track
+    // plays as it is only where the server gave up on converting the picture.
+    let as_asked = ![QUALITY_AUTO, QUALITY_ORIGINAL].contains(&request.quality) || request.burn > 0;
+    if as_asked && selection.target.transcode.is_some() {
+        return None;
+    }
+    let audio = || {
+        file.info
+            .tracks
+            .iter()
+            .filter(|t| t.track_type == TRACK_AUDIO)
+    };
+    let picked = audio().find(|t| t.number == selection.audio)?;
+    let twins = || audio().filter(|t| t.language == picked.language && t.number != picked.number);
+    if !picked.title.is_empty() {
+        // The commentary may only be the track the language and default pick.
+        let first = twins().all(|t| t.number > picked.number);
+        return (!first && !picked.default)
+            .then(|| format!("commentary {} was picked over another track", picked.number));
+    }
+    selection.target.audio_transcode.as_ref()?;
+    let channels = |t: &Track| t.audio.as_ref().map_or(0, |a| a.channels);
+    let enough = channels(picked).clamp(3, 6);
+    let mut same_sound = twins().filter(|t| t.title.is_empty() && channels(t) >= enough);
+    same_sound.find_map(|twin| {
+        let named = Request {
+            audio_track: twin.number,
+            ..request.clone()
+        };
+        let (other, _) = negotiate(engine, profile, file, &named)?;
+        let as_it_is = other.target.transcode.is_none() && other.target.audio_transcode.is_none();
+        as_it_is.then(|| {
+            format!(
+                "audio track {} is converted, but track {} of the same language plays as it is",
+                picked.number, twin.number
+            )
+        })
+    })
+}
+
+/// N4: a conversion of the quality `auto` is one the server makes in time, or
 /// the lowest one, and is lower than it has to be only for that reason. A
 /// quality picked by hand is never lowered.
 fn in_time(
@@ -1183,6 +1329,54 @@ fn in_time(
     }
 }
 
+/// N6: `auto` lowers a conversion in its size only. The codec, the HDR, the
+/// audio and the packaging are those of the conversion at the full height. One
+/// that keeps HDR may stand in for one that cannot: a client can show HDR up to
+/// a level that only the smaller picture has.
+fn only_smaller(
+    engine: &Engine,
+    profile: &ClientProfile,
+    file: &File,
+    request: &Request,
+    selection: &Selection,
+) -> Result<(), String> {
+    if !selection.lowered_for_speed {
+        return Ok(());
+    }
+    let fast = Engine {
+        speed: None,
+        ..engine.clone()
+    };
+    let first = Request {
+        below_height: 0,
+        ..request.clone()
+    };
+    let hdr = |s: &Selection| {
+        let spec = s.target.transcode.as_ref();
+        spec.is_some_and(|spec| spec.video_codec == TRANSCODE_HEVC10)
+    };
+    let full = negotiate(&fast, profile, file, &first).map(|(full, _)| full);
+    if hdr(selection) && !full.as_ref().is_some_and(hdr) {
+        return Ok(());
+    }
+    let Some(full) = full else {
+        return Err("nothing plays at the full height".into());
+    };
+    let but_size = |target: &Target| Target {
+        transcode: target.transcode.as_ref().map(|spec| TranscodeSpec {
+            max_height: 0,
+            max_bitrate_bps: 0,
+            ..spec.clone()
+        }),
+        ..target.clone()
+    };
+    let (low, full) = (but_size(&selection.target), but_size(&full.target));
+    if low == full {
+        return Ok(());
+    }
+    Err(format!("{low:?} in place of {full:?}"))
+}
+
 fn outcome(engine: &Engine, profile: &ClientProfile, file: &File, request: &Request) -> Outcome {
     if let Err(why) = no_guess(engine, profile, file, request) {
         return Outcome::Broken(format!("the answer guesses during the ffmpeg test: {why}"));
@@ -1199,8 +1393,16 @@ fn outcome(engine: &Engine, profile: &ClientProfile, file: &File, request: &Requ
             request.audio_track, selection.audio, selection.target.audio,
         ));
     }
+    if let Some(why) = needless_conversion(engine, profile, file, request, &selection) {
+        return Outcome::Broken(why);
+    }
     if let Err(why) = in_time(engine, file, request, &selection, &stream) {
         return Outcome::Broken(format!("the conversion is not in time: {why}"));
+    }
+    if let Err(why) = only_smaller(engine, profile, file, request, &selection) {
+        return Outcome::Broken(format!(
+            "the lower conversion changes more than its size: {why}"
+        ));
     }
     let Err(why) = fits(profile, &stream) else {
         return Outcome::Fine;
@@ -1231,7 +1433,7 @@ fn cases() -> u32 {
         .unwrap_or(if cfg!(debug_assertions) {
             1_000
         } else {
-            300_000
+            3_000_000
         })
 }
 
@@ -1290,7 +1492,7 @@ fn prop_client_plays_what_it_is_sent() {
 #[test]
 #[ignore = "1.3 million negotiations: run by the verify-stream-negotiation skill's check.sh"]
 fn exhaustive_client_plays_what_it_is_sent() {
-    let videos = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2"];
+    let videos = ["h264", "hevc", "av1", "vp9", "vp8", "mpeg2video"];
     let audios = [
         None,
         Some("aac"),
@@ -1322,6 +1524,7 @@ fn exhaustive_client_plays_what_it_is_sent() {
             hdr_ok: false,
             dovi_ok: false,
             eac3_encoder: false,
+            hevc10_encoder: false,
             missing_decoder: None,
             speed: None,
             speed_is_limit: false,
@@ -1331,6 +1534,7 @@ fn exhaustive_client_plays_what_it_is_sent() {
             hdr_ok: false,
             dovi_ok: false,
             eac3_encoder: false,
+            hevc10_encoder: false,
             missing_decoder: None,
             speed: None,
             speed_is_limit: false,
@@ -1444,6 +1648,7 @@ fn open_findings_still_reproduce() {
         hdr_ok: false,
         dovi_ok: false,
         eac3_encoder: false,
+        hevc10_encoder: false,
         missing_decoder: None,
         speed: None,
         speed_is_limit: false,

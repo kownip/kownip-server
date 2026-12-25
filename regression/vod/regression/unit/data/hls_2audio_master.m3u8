@@ -1,0 +1,9 @@
+#EXTM3U
+
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",NAME="English",LANGUAGE="en",AUTOSELECT=YES,DEFAULT=YES,CHANNELS="1",URI="http://vod.test/local/hls/content/avc_aac_2audio.mp4/index-a1.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",NAME="Deutsch",LANGUAGE="de",AUTOSELECT=NO,DEFAULT=NO,CHANNELS="1",URI="http://vod.test/local/hls/content/avc_aac_2audio.mp4/index-a2.m3u8"
+
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=2128769,RESOLUTION=640x360,FRAME-RATE=30.000,CODECS="avc1.42c01e,mp4a.40.2",AUDIO="audio0"
+http://vod.test/local/hls/content/avc_aac_2audio.mp4/index-v1.m3u8
+
+#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=154187,RESOLUTION=640x360,CODECS="avc1.42c01e",URI="http://vod.test/local/hls/content/avc_aac_2audio.mp4/iframes-v1.m3u8"

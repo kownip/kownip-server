@@ -196,7 +196,7 @@ fn validate_refuses_what_no_client_sends() {
         (
             "unknown codec",
             vec![VideoLimit {
-                codec: "mpeg2".to_string(),
+                codec: "theora".to_string(),
                 ..VideoLimit::default()
             }],
             vec![],

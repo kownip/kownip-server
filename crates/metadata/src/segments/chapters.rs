@@ -1,9 +1,11 @@
-//! Segments from named chapter marks in the stored probe (`video_file_media.media_info`,
-//! vod's MediaInfo JSON: `extra.chapters`). Zero media reads.
+//! The chapters in the stored probe (`video_file_media.media_info`, vod's
+//! MediaInfo JSON: `extra.chapters`), and the segments the named ones give.
+//! Zero media reads.
 //!
 //! The JSON is read as plain `serde_json::Value`, so this module does not name
 //! vod types (only the moss-vodengine crate may).
 
+use serde::Serialize;
 use serde_json::Value;
 
 use super::{Candidate, Kind, Source};
@@ -12,9 +14,22 @@ use super::{Candidate, Kind, Source};
 /// exact file.
 const CHAPTER_CONFIDENCE: f64 = 0.9;
 
-/// The candidates named chapters give, from a `media_info` JSON. Unnamed or
-/// unrecognised chapters give nothing; a bad document gives nothing.
-pub fn from_media_info(media_info: &str) -> Vec<Candidate> {
+/// One chapter of a file, as a player shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Chapter {
+    /// Where it starts.
+    pub start_ms: i64,
+    /// Where it ends: its own end mark, else the start of the next chapter.
+    /// `None` when it runs to the end of the file.
+    pub end_ms: Option<i64>,
+    /// The name the file gives it; empty for none.
+    pub title: String,
+}
+
+/// The chapters in a `media_info` JSON, in time order: those of the first
+/// edition (ordered chapters can hold alternate cuts) that are not hidden and
+/// start before the end of the file. A bad document gives nothing.
+pub fn list(media_info: &str) -> Vec<Chapter> {
     let Ok(doc) = serde_json::from_str::<Value>(media_info) else {
         return Vec::new();
     };
@@ -25,37 +40,49 @@ pub fn from_media_info(media_info: &str) -> Vec<Candidate> {
     else {
         return Vec::new();
     };
-
-    // The first edition only (ordered chapters can hold alternate cuts).
     let edition_of = |c: &Value| c.get("edition").and_then(Value::as_i64).unwrap_or(0);
     let Some(edition) = list.iter().map(edition_of).min() else {
         return Vec::new();
     };
-    let mut marks: Vec<(i64, Option<i64>, String)> = list
+    let duration = doc.get("duration_ms").and_then(Value::as_i64).unwrap_or(0);
+    let mut out: Vec<Chapter> = list
         .iter()
         .filter(|c| edition_of(c) == edition)
         .filter(|c| !c.get("hidden").and_then(Value::as_bool).unwrap_or(false))
         .filter_map(|c| {
-            let start = c.get("start_ms").and_then(Value::as_i64)?;
-            let end = c
-                .get("end_ms")
-                .and_then(Value::as_i64)
-                .filter(|e| *e > start);
+            let start_ms = c.get("start_ms").and_then(Value::as_i64)?;
+            let end_ms = c.get("end_ms").and_then(Value::as_i64);
             let title = c.get("title").and_then(Value::as_str).unwrap_or("");
-            Some((start, end, title.to_string()))
+            Some(Chapter {
+                start_ms,
+                end_ms: end_ms.filter(|end| *end > start_ms),
+                title: title.to_string(),
+            })
         })
+        .filter(|c| duration <= 0 || c.start_ms < duration)
         .collect();
-    marks.sort_by_key(|m| m.0);
+    out.sort_by_key(|c| c.start_ms);
+    let starts: Vec<i64> = out.iter().map(|c| c.start_ms).collect();
+    for (chapter, next) in out.iter_mut().zip(starts.iter().skip(1)) {
+        chapter.end_ms = chapter.end_ms.or(Some(*next));
+    }
+    out
+}
 
+/// The candidates named chapters give, from a `media_info` JSON. Unnamed or
+/// unrecognised chapters give nothing; a bad document gives nothing.
+pub fn from_media_info(media_info: &str) -> Vec<Candidate> {
     let mut out: Vec<Candidate> = Vec::new();
-    for (i, (start, end, title)) in marks.iter().enumerate() {
-        let Some(kind) = kind_of(title) else {
+    for Chapter {
+        start_ms,
+        end_ms,
+        title,
+    } in list(media_info)
+    {
+        let Some(kind) = kind_of(&title) else {
             continue;
         };
-        // A chapter runs to its end mark, else to the next chapter, else to
-        // the end of the file.
-        let end = end.or_else(|| marks.get(i + 1).map(|n| n.0));
-        let mut c = Candidate::new(Source::Chapter, kind, *start, end, CHAPTER_CONFIDENCE);
+        let mut c = Candidate::new(Source::Chapter, kind, start_ms, end_ms, CHAPTER_CONFIDENCE);
         c.detail = Some(serde_json::json!({ "title": title }).to_string());
         out.push(c);
     }

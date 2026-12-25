@@ -2,6 +2,10 @@ use super::Block;
 
 pub const DEFAULT_ASS_HEADER: &str = "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
 
+/// The columns of the rows [`ass_events`] writes.
+const EVENTS_HEAD: &str =
+    "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+
 fn timestamp(ms: i64) -> String {
     let cs = ms.max(0) / 10;
     format!(
@@ -38,7 +42,9 @@ pub fn build_ass_file(codec_private: &[u8], blocks: &[Block]) -> Vec<u8> {
 
 /// The document head of an ASS/SSA track: its CodecPrivate (script info,
 /// styles, the `[Events]` format line) without trailing line breaks, plus one
-/// `\n`; [`DEFAULT_ASS_HEADER`] when CodecPrivate is blank.
+/// `\n`; [`DEFAULT_ASS_HEADER`] when CodecPrivate is blank. A CodecPrivate that
+/// does not end in an `[Events]` section with its format line (some stop after
+/// the styles) gets one: without it a client cannot read the rows.
 pub fn ass_header(codec_private: &[u8]) -> Vec<u8> {
     let blank = std::str::from_utf8(codec_private).is_ok_and(|s| s.trim().is_empty());
     if blank {
@@ -50,7 +56,26 @@ pub fn ass_header(codec_private: &[u8]) -> Vec<u8> {
         .map_or(0, |i| i + 1);
     let mut h = codec_private[..end].to_vec();
     h.push(b'\n');
+    if !ends_in_events(&h) {
+        h.push(b'\n');
+        h.extend_from_slice(EVENTS_HEAD.as_bytes());
+    }
     h
+}
+
+/// Whether the last section of a script is `[Events]` and has a format line.
+fn ends_in_events(script: &[u8]) -> bool {
+    let (mut events, mut format) = (false, false);
+    for line in script.split(|&b| b == b'\n' || b == b'\r') {
+        let line = line.trim_ascii();
+        if line.starts_with(b"[") && line.ends_with(b"]") {
+            events = line.eq_ignore_ascii_case(b"[Events]");
+            format = false;
+        } else if line.len() >= 7 && line[..7].eq_ignore_ascii_case(b"Format:") {
+            format = true;
+        }
+    }
+    events && format
 }
 
 /// The `Dialogue:` rows of `blocks` (Matroska ASS/SSA block payloads), one
@@ -120,5 +145,37 @@ mod tests {
             duration_ms,
             data: data.as_bytes().to_vec(),
         }
+    }
+
+    /// Seven Samurai's CodecPrivate stops after the styles. Players that read
+    /// the columns from the header then show no line at all.
+    #[test]
+    fn a_header_always_ends_in_the_events_format() {
+        let styles =
+            "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name\nStyle: Default";
+        let complete = format!("{styles}\n\n{EVENTS_HEAD}");
+        let head = |private: &str| String::from_utf8(ass_header(private.as_bytes())).unwrap();
+        for private in [
+            styles.to_string(),
+            format!("{styles}\r\n\r\n"),
+            complete.clone(),
+        ] {
+            assert_eq!(head(&private), complete);
+        }
+        // The section without its columns, and another section after it.
+        for tail in [
+            "[Events]",
+            "[events]\nFormat: Text\n[Fonts]\nfontname: a.ttf",
+        ] {
+            let private = format!("{styles}\n{tail}");
+            assert_eq!(head(&private), format!("{private}\n\n{EVENTS_HEAD}"));
+        }
+        // A script with its own columns keeps them.
+        let own = format!("{styles}\r\n[EVENTS]\r\nFormat: Marked, Start, End, Text\n");
+        assert_eq!(head(&own), own);
+        let blocks = [block(0, 1000, "0,0,Default,,0,0,0,,Hello")];
+        let file = String::from_utf8(build_ass_file(styles.as_bytes(), &blocks)).unwrap();
+        assert!(file.ends_with("Text\nDialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,Hello\n"));
+        assert!(DEFAULT_ASS_HEADER.ends_with(EVENTS_HEAD));
     }
 }

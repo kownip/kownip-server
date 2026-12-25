@@ -60,7 +60,7 @@ pub fn descriptor(kind: RequestKind) -> Descriptor {
             REQ_SINGLE_TRACK_PER_MEDIA_TYPE | REQ_PARSE_ALL_CLIPS,
             PARSE_FLAG_FRAMES_ALL_EXCEPT_OFFSETS | PARSE_FLAG_PARSED_EXTRA_DATA_SIZE,
             RequestClass::Other,
-            ts,
+            all,
             HLS_TIMESCALE,
         ),
         RequestKind::EncryptionKey => (

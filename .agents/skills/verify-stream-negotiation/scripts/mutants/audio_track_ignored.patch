@@ -1,24 +1,15 @@
 diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+index 14edaede..cf8563e0 100644
 --- a/crates/playback/src/selection/mod.rs
 +++ b/crates/playback/src/selection/mod.rs
-@@ -502,15 +502,11 @@
+@@ -509,9 +509,7 @@ pub fn select_with_defaults(
      validate_audio_track(&info.tracks, prefs.audio_track)?;
  
      let video = choose_video(&info.tracks, profile);
 -    let audio = if prefs.audio_track > 0 {
 -        prefs.audio_track
 -    } else {
--        choose_audio(
--            &info.tracks,
--            &prefs.audio_languages,
--            !defaults.audio_no_default_track,
--        )
--    };
-+    let audio = choose_audio(
-+        &info.tracks,
-+        &prefs.audio_languages,
-+        !defaults.audio_no_default_track,
-+    );
-     let mut subtitle = choose_subtitle(info, audio, &prefs, false);
-     if prefs.subtitle_track > 0 {
-         subtitle = prefs.subtitle_track;
++    let audio = {
+         let audio = choose_audio(
+             &info.tracks,
+             &prefs.audio_languages,

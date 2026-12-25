@@ -303,7 +303,9 @@ fn cues_segments_match_whole_file() {
                     "{name} {playlist}: {f} against {l} segments"
                 );
                 if l > 0 {
-                    let ext = if playlist == "hls" { "ts" } else { "m4s" };
+                    // MPEG-TS has no VP9, so its HLS is fMP4 on both paths.
+                    let ts = playlist == "hls" && name != "vp9_opus.mkv";
+                    let ext = if ts { "ts" } else { "m4s" };
                     let last = get(&lazy, &format!("/{playlist}/{name}/seg-{l}-v1-a1.{ext}"));
                     assert_eq!(last.status, 200, "{name} {playlist} last segment");
                 }
@@ -683,36 +685,34 @@ fn cues_open_gop_hevc_audio_is_contiguous() {
     }
     let dir = tempfile::tempdir().unwrap();
     let name = "hevc_open_gop_flac.mkv";
-    let out = std::process::Command::new(&ffmpeg)
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc2=size=320x180:rate=24000/1001:duration=12",
-            "-f",
-            "lavfi",
-            "-i",
-            "sine=frequency=440:sample_rate=48000:duration=14",
-            "-c:v",
-            "libx265",
-            "-preset",
-            "ultrafast",
-            "-x265-params",
-            "open-gop=1:keyint=48:min-keyint=48:scenecut=0:bframes=2:b-adapt=0:log-level=error",
-            "-c:a",
-            "flac",
-        ])
-        .arg(dir.path().join(name))
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let encode = |name: &str, rate: &str| {
+        let out = std::process::Command::new(&ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i"])
+            .arg(format!("testsrc2=size=320x180:rate={rate}:duration=12"))
+            .args([
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=48000:duration=14",
+                "-c:v",
+                "libx265",
+                "-preset",
+                "ultrafast",
+                "-x265-params",
+                "open-gop=1:keyint=48:min-keyint=48:scenecut=0:bframes=2:b-adapt=0:log-level=error",
+                "-c:a",
+                "flac",
+            ])
+            .arg(dir.path().join(name))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    encode(name, "24000/1001");
     // mkvmerge laces the audio (eight FLAC frames a block), so a block can
     // start before a window's start cue and still hold frames it needs. The
     // subtitle track's cues (one every 50 ms, as the real file's subtitle
@@ -746,6 +746,46 @@ fn cues_open_gop_hevc_audio_is_contiguous() {
         audio_runs_on(&root, name);
         cues_timeline_matches_whole_file(&root, name);
     }
+    // A clip cut at the CRA at 2 s: the file itself starts on an open-GOP
+    // key. Its first window took no lead off, so it played one lead behind
+    // its audio, and the next segment repeated an audio frame.
+    let cut = "hevc_open_gop_flac_cut.mkv";
+    let cut_clip = |name: &str, cut: &str| {
+        let data = std::fs::read(dir.path().join(name)).unwrap();
+        let data = crate::mkv::repack::join_clusters(&data, 1, 1);
+        std::fs::write(dir.path().join(cut), data).unwrap();
+        cues_timeline_matches_whole_file(&root, cut);
+    };
+    cut_clip(name, cut);
+    // Such a clip has 4 s segments, not the key-frame grid. At this rate a
+    // key decodes at 3.97 s and presents at 4.05 s: the first segment holds
+    // it, and its window used to end there.
+    encode("hevc_open_gop_early_key.mkv", "24.2");
+    cut_clip(
+        "hevc_open_gop_early_key.mkv",
+        "hevc_open_gop_early_key_cut.mkv",
+    );
+    // The cut moves every track by the same time.
+    let times = |name: &str| {
+        let (whole, _) = engine(&root, u64::MAX);
+        let asset = whole.probe_asset(&Context::background(), name).unwrap().0;
+        let times = |t: &crate::media::Track| {
+            let mut dts = t.first_frame_time_offset as i64;
+            let frames = t.frames.iter().map(|f| {
+                let at = dts + f.pts_delay as i32 as i64;
+                dts += f.duration as i64;
+                at
+            });
+            frames.collect::<Vec<_>>()
+        };
+        asset.tracks.iter().map(times).collect::<Vec<_>>()
+    };
+    let moved: Vec<i64> = times(name)
+        .iter()
+        .zip(&times(cut))
+        .map(|(whole, cut)| whole[whole.len() - cut.len()] - cut[0])
+        .collect();
+    assert_eq!(moved[0], moved[1], "video and audio move apart: {moved:?}");
     // Two encodes joined in one stream, so the keys are an IDR at 0, a CRA
     // at 4 s, an IDR at 8 s and a CRA at 12 s: a key's lead is not the one of
     // the key before it. With the audio track first, the audio ends a cue
@@ -2148,6 +2188,31 @@ fn cues_timeline_matches_whole_file(root: &str, name: &str) {
     }
 }
 
+/// Key frames in the middle of clusters, and Cues that name only the cluster:
+/// a segment ends inside a cluster, further in than the planner reads. The
+/// window once ended there: the last frames were cut short or missing, and a
+/// cut laced block made the segment a 404.
+#[test]
+fn cues_keys_inside_clusters_match_whole_file() {
+    let Some(root) = corpus() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["avc_aac.mkv", "avc_flac.mkv"] {
+        let data = std::fs::read(format!("{root}/{name}")).unwrap();
+        // 3 s and 8 s clusters: in the second, a whole segment is in one
+        // cluster.
+        for n in [3, 8] {
+            let file = format!("{n}_{name}");
+            let joined = crate::mkv::repack::join_clusters(&data, 0, n);
+            std::fs::write(dir.path().join(&file), joined).unwrap();
+            let root = dir.path().to_string_lossy();
+            let (lazy, _) = engine(&root, 0);
+            let asset = lazy.probe_asset(&Context::background(), &file);
+            assert!(asset.unwrap().0.mkv_lazy.is_some(), "{file}: no Cues");
+            cues_timeline_matches_whole_file(&root, &file);
+        }
+    }
+}
+
 /// The real-world open-GOP HEVC fixture (CRA keys with an 83 ms lead between
 /// IDRs; see `mkv::c1_tests`) through the Cues path.
 #[test]
@@ -2448,4 +2513,56 @@ fn cues_segment_reads_its_window_once() {
         let (_, dropped) = cues_segments_read_once(&root, &name, 1);
         assert!(dropped, "no window lost its kept bytes");
     }
+}
+
+/// The I-frame playlist of an fMP4 stream has the segments of the media
+/// playlist, each as a file with just its key frame, on both load paths.
+#[test]
+fn an_fmp4_iframe_playlist_has_the_key_frame_of_each_segment() {
+    let Some(root) = corpus() else { return };
+    let base = "/hlsfmp4/avc_aac.mkv";
+    let mdat = |body: &[u8]| {
+        let at = body.windows(4).position(|w| w == b"mdat").expect("mdat");
+        body[at + 4..].to_vec()
+    };
+    let mut bodies = Vec::new();
+    for min_size in [u64::MAX, 1] {
+        let (engine, _) = engine(&root, min_size);
+        let text = |name: &str| {
+            let response = get(&engine, &format!("{base}/{name}"));
+            assert_eq!(response.status, 200, "{name}");
+            String::from_utf8(response.body).unwrap()
+        };
+        let master = text("master-v1-a1.m3u8");
+        let line = master.lines().find(|l| l.contains("I-FRAME-STREAM-INF"));
+        let line = line.expect("an I-frame playlist");
+        assert!(line.contains("URI=\"iframes-v1.m3u8\""), "{line}");
+
+        let index = text("index-v1.m3u8");
+        let iframes = text("iframes-v1.m3u8");
+        assert!(iframes.contains("#EXT-X-I-FRAMES-ONLY\n"), "{iframes}");
+        assert_eq!(
+            iframes.replace("#EXT-X-I-FRAMES-ONLY\n", ""),
+            index.replace("seg-", "iframe-")
+        );
+
+        let key = get(&engine, &format!("{base}/iframe-2-v1.m4s"));
+        let segment = get(&engine, &format!("{base}/seg-2-v1.m4s"));
+        assert_eq!((key.status, segment.status), (200, 200));
+        let (key_data, segment_data) = (mdat(&key.body), mdat(&segment.body));
+        assert!(key_data.len() < segment_data.len() / 4);
+        assert!(segment_data.starts_with(&key_data));
+        bodies.push(key.body);
+
+        for (name, status) in [
+            ("iframes-v1-a1.m3u8", 400),
+            ("iframes-a1.m3u8", 400),
+            ("iframe-2-a1.m4s", 404),
+            ("iframe-99-v1.m4s", 404),
+        ] {
+            let got = get(&engine, &format!("{base}/{name}")).status;
+            assert_eq!(got, status, "{name}");
+        }
+    }
+    assert_eq!(bodies[0], bodies[1]);
 }

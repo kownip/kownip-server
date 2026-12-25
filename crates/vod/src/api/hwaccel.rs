@@ -286,7 +286,7 @@ impl HWState {
             if status.usable {
                 // The other output codecs are probed the same way (backlog B8
                 // P7); a backend lists the codecs whose probe passed.
-                for codec in [ffargs::CODEC_HEVC, ffargs::CODEC_AV1] {
+                for codec in ffargs::HARDWARE_CODECS {
                     let mut candidate = profile.clone();
                     candidate.codec = codec.into();
                     if !ffargs::supported(&profile.backend, codec)
@@ -311,6 +311,17 @@ impl HWState {
         // Software is measured too: "prefer speed" compares against it.
         let software = hw::probe(ctx, &self.cfg, &Profile::default());
         statuses.push(software.clone());
+        {
+            let mut state = self.state.lock().unwrap();
+            // The first report is out before the tone maps are known, for the
+            // streams that need none. A later one replaces both at once.
+            if ctx.err().is_none() && state.generation == generation && state.tested.is_none() {
+                state.report = statuses.clone();
+                state.soft_spd = software.speed;
+                state.tested = Some(FfmpegTest::Encoders);
+                self.tested.notify_all();
+            }
+        }
         // Tone-map chains are probed with hardware off too.
         let tone_maps = self.probe_tone_maps(ctx, &statuses);
         {
@@ -321,7 +332,7 @@ impl HWState {
                 state.report = statuses;
                 state.soft_spd = software.speed;
                 state.tone_maps = tone_maps;
-                state.tested = state.tested.max(Some(FfmpegTest::Abilities));
+                state.tested = state.tested.max(Some(FfmpegTest::ToneMaps));
                 self.tested.notify_all();
             }
         }
@@ -363,6 +374,7 @@ impl HWState {
         for (chain, rates) in &costs {
             let speed = |height| {
                 let work = pace::Work {
+                    codec: ffargs::CODEC_H264.into(),
                     tone_map: chain.clone(),
                     src_width: 3840,
                     src_height: 2160,
@@ -467,11 +479,14 @@ impl HWState {
         out
     }
 
-    /// Whether a conversion needs an answer the first probe has not given yet.
-    /// With hardware off only an HDR source (`hdr`) does, for its tone map.
-    pub fn untested_for(&self, hdr: bool) -> bool {
+    /// The next part of the first probe that a conversion needs and that has
+    /// not finished. With hardware off only a tone-mapped one needs any.
+    pub fn untested_for(&self, tone_mapped: bool) -> Option<FfmpegTest> {
         let state = self.state.lock().unwrap();
-        state.tested.is_none() && (hdr || !state.off)
+        let encoders = (!state.off).then_some(FfmpegTest::Encoders);
+        let tone_maps = tone_mapped.then_some(FfmpegTest::ToneMaps);
+        let mut needed = encoders.into_iter().chain(tone_maps);
+        needed.find(|part| state.tested < Some(*part))
     }
 
     /// Waits until `part` of a probe has finished, at most until `until`;
@@ -558,14 +573,14 @@ impl HWState {
     }
 
     /// codecs lists the output codecs beyond h264 that a usable hardware
-    /// backend passed the probe for, in a fixed order (hevc, av1).
+    /// backend passed the probe for, in the order of `HARDWARE_CODECS`.
     pub fn codecs(&self) -> Vec<String> {
         let state = self.state.lock().unwrap();
         if state.off {
             return Vec::new();
         }
         let mut out = Vec::new();
-        for codec in [ffargs::CODEC_HEVC, ffargs::CODEC_AV1] {
+        for codec in ffargs::HARDWARE_CODECS {
             if state.report.iter().any(|s| {
                 s.usable
                     && s.profile.backend != ffargs::BACKEND_SOFTWARE

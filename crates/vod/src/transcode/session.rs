@@ -28,17 +28,13 @@ use super::policy;
 use super::proc;
 use super::spec::{AudioSpec, Spec};
 use super::store;
-use crate::api::Speed;
+use crate::api::{FfmpegTest, Speed};
 
 sentinel!(pub ERR_BUSY, "transcode: concurrency cap reached");
 sentinel!(pub ERR_TIMEOUT, "transcode: segment not ready in time");
 sentinel!(pub ERR_ENCODER, "transcode: encoder failed");
 sentinel!(pub ERR_PAST_END, "transcode: segment past end of output");
 sentinel!(pub ERR_CLOSED, "transcode: manager closed");
-sentinel!(
-    /// What the answer depends on is not known yet: ask again.
-    pub ERR_NOT_TESTED, "transcode: ffmpeg is still being tested"
-);
 sentinel!(
     pub ERR_CODEC_UNAVAILABLE,
     "transcode: no hardware encoder for the codec"
@@ -148,9 +144,9 @@ pub struct Config {
     pub policy: Option<Arc<dyn Fn(&policy::Input) -> policy::Decision + Send + Sync>>,
     pub policy_base: Option<Arc<dyn Fn() -> policy::Input + Send + Sync>>,
     /// Waits, at most the given time, until the policy knows what this ffmpeg
-    /// can do for a stream (`true`: of an HDR source); `false` when it still
-    /// does not. `None`: it always knows.
-    pub wait_tested: Option<Arc<dyn Fn(bool, Duration) -> bool + Send + Sync>>,
+    /// can do for a stream (`true`: one that is tone-mapped). Returns the part
+    /// of the test it still needs then. `None`: it always knows.
+    pub wait_tested: Option<WaitTested>,
     pub starter: Option<Arc<dyn proc::Starter>>,
     pub loopback: Option<Arc<dyn Registrar>>,
     pub logger: Option<Logger>,
@@ -197,6 +193,20 @@ impl Default for Config {
     }
 }
 
+/// See [`Config::wait_tested`].
+pub type WaitTested = Arc<dyn Fn(bool, Duration) -> Option<FfmpegTest> + Send + Sync>;
+
+/// The error for an answer that depends on a part of the ffmpeg test that still
+/// runs: ask again.
+pub fn not_tested(part: FfmpegTest) -> Error {
+    Error::value("transcode: ffmpeg is still being tested", part)
+}
+
+/// The part of the ffmpeg test that `err` waits for, if it is [`not_tested`].
+pub fn untested_part(err: &Error) -> Option<FfmpegTest> {
+    err.downcast_ref::<FfmpegTest>().copied()
+}
+
 /// StreamKey identifies one stream: an item, its version, and every field that
 /// changes the bytes ffmpeg writes.
 #[derive(Clone, Debug, Default)]
@@ -210,13 +220,17 @@ pub struct StreamKey {
     pub burn_pos: i64,
     pub src_width: i64,
     pub src_height: i64,
-    /// For the expected cost only: it follows from `id` and `version`, so the
-    /// hash leaves it out. Zero when unknown.
+    /// This and `fps` are for the expected cost only: they follow from `id` and
+    /// `version`, so the hash leaves them out. vod's name of the source codec.
+    pub src_codec: String,
+    /// Zero when unknown.
     pub fps: f64,
     pub segment_ms: u64,
     pub duration_ms: u64,
     /// Where the presentation starts in the source (the first video frame), ms.
     pub source_start_ms: u64,
+    /// Where the output starts, ms (see `ffargs::Job::served_start_ms`).
+    pub served_start_ms: u64,
     /// The source's edit list cuts a track (see `ffargs::Job::source_cut`).
     pub source_cut: bool,
     pub fmp4: bool,
@@ -250,6 +264,9 @@ impl StreamKey {
         );
         if self.source_start_ms > 0 {
             s.push_str(&format!(" start{}", self.source_start_ms));
+        }
+        if self.served_start_ms > 0 {
+            s.push_str(&format!(" served{}", self.served_start_ms));
         }
         if self.source_cut {
             s.push_str(" cut");
@@ -310,7 +327,9 @@ impl StreamKey {
             super::spec::output_size(self.src_width, self.src_height.max(1), self.spec.max_height);
         pace::Work {
             backend: self.encoder.backend.clone(),
+            codec: self.spec.video_codec.clone(),
             tone_map: self.tone_map.clone(),
+            src_codec: self.src_codec.clone(),
             src_width: self.src_width,
             src_height: self.src_height,
             fps: self.fps,
@@ -1259,6 +1278,7 @@ impl Manager {
             input_url: input_url.into(),
             start_segment: start,
             source_start_ms: key.source_start_ms,
+            served_start_ms: key.served_start_ms,
             source_cut: key.source_cut,
             segment_ms: key.segment_ms,
             video_pos: key.video_pos,
@@ -1284,6 +1304,37 @@ impl Manager {
             .unwrap_or_default()
     }
 
+    /// The policy input with the state of the encoders now, for no stream yet.
+    fn policy_input(&self) -> policy::Input {
+        let (degraded, hw_in_use) = {
+            let state = self.state.lock().unwrap();
+            let hardware = |e: &&PinnedEncoder| e.profile.hardware();
+            (
+                state.health.degraded(self.now()),
+                state.pinned.values().filter(hardware).count() as i64,
+            )
+        };
+        let base = self.cfg.policy_base.as_ref();
+        policy::Input {
+            degraded,
+            hw_in_use,
+            ..base.map_or_else(policy::Input::default, |f| f())
+        }
+    }
+
+    /// Whether a new stream of this output codec and source size would get an
+    /// encoder now.
+    pub fn encodes(&self, codec: &str, width: i64, height: i64) -> bool {
+        let Some(policy) = &self.cfg.policy else {
+            return codec == ffargs::CODEC_H264;
+        };
+        let mut input = self.policy_input();
+        input.codec = codec.into();
+        input.source.width = width;
+        input.source.height = height;
+        policy(&input).reason != policy::REASON_CODEC_UNAVAILABLE
+    }
+
     fn pin(&self, mut key: StreamKey) -> Result<StreamKey> {
         if key.audio_only() || key.encoder.hardware() {
             return Ok(key);
@@ -1307,7 +1358,7 @@ impl Manager {
             return Ok(key);
         }
         self.wait_tested(key.hdr)?;
-        let inp = self.policy_input(&key);
+        let inp = self.stream_input(&key);
         let d = policy(&inp);
         if d.reason == policy::REASON_CODEC_UNAVAILABLE {
             return Err(ERR_CODEC_UNAVAILABLE.clone());
@@ -1332,33 +1383,20 @@ impl Manager {
     /// Waits until the policy knows what this ffmpeg can do. A decision made
     /// before that would pin software, or refuse HDR, for a host that can do
     /// better.
-    pub fn wait_tested(&self, hdr: bool) -> Result<()> {
-        match &self.cfg.wait_tested {
-            Some(wait) if !wait(hdr, self.cfg.segment_timeout) => Err(ERR_NOT_TESTED.clone()),
-            _ => Ok(()),
+    pub fn wait_tested(&self, tone_mapped: bool) -> Result<()> {
+        let wait = self.cfg.wait_tested.as_ref();
+        match wait.and_then(|wait| wait(tone_mapped, self.cfg.segment_timeout)) {
+            Some(part) => Err(not_tested(part)),
+            None => Ok(()),
         }
     }
 
     /// What the policy is asked for a new stream.
-    fn policy_input(&self, key: &StreamKey) -> policy::Input {
-        let (degraded, hw_in_use) = {
-            let state = self.state.lock().unwrap();
-            (
-                state.health.degraded(self.now()),
-                state
-                    .pinned
-                    .values()
-                    .filter(|e| e.profile.hardware())
-                    .count() as i64,
-            )
-        };
+    fn stream_input(&self, key: &StreamKey) -> policy::Input {
         // The policy and its base are caller code (the host's hardware report
         // and choice): they run without the lock, so a slow or panicking
         // policy cannot stall or poison every other stream (V-R2).
-        let mut inp = match &self.cfg.policy_base {
-            Some(f) => f(),
-            None => policy::Input::default(),
-        };
+        let mut inp = self.policy_input();
         inp.intent = key.intent.clone();
         inp.burn = key.burn_pos >= 0;
         inp.codec = key.spec.video_codec.clone();
@@ -1367,8 +1405,6 @@ impl Manager {
         inp.segment_ms = key.segment_ms;
         inp.source.width = key.src_width;
         inp.source.height = key.src_height;
-        inp.degraded = degraded;
-        inp.hw_in_use = hw_in_use;
         inp
     }
 
@@ -1380,8 +1416,11 @@ impl Manager {
         let Some(policy) = self.cfg.policy.as_ref() else {
             return Speed::Unknown;
         };
-        let inp = self.policy_input(key);
+        let inp = self.stream_input(key);
         let choice = policy(&inp);
+        if choice.reason == policy::REASON_CODEC_UNAVAILABLE {
+            return Speed::Unknown;
+        }
         let mut key = key.clone();
         key.encoder = choice.profile;
         key.tone_map = choice.tone_map;
@@ -1474,6 +1513,7 @@ impl Manager {
                 input_url: input_url.into(),
                 start_segment: start,
                 source_start_ms: key.source_start_ms,
+                served_start_ms: key.served_start_ms,
                 source_cut: key.source_cut,
                 segment_ms: key.segment_ms,
                 audio_pos: key.audio_pos,
@@ -1498,6 +1538,7 @@ impl Manager {
             return ffargs::fingerprint_audio(&ffargs::AudioJob {
                 ffmpeg: self.cfg.ffmpeg.clone(),
                 source_start_ms: key.source_start_ms,
+                served_start_ms: key.served_start_ms,
                 source_cut: key.source_cut,
                 segment_ms: key.segment_ms,
                 audio_pos: key.audio_pos,

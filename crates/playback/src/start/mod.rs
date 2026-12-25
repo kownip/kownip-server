@@ -21,6 +21,7 @@ use crate::selection::{self, ClientProfile, DefaultsHolder, Preferences};
 use crate::{NextLookup, SkippedEpisode};
 use moss_catalog::probe::{probed, stale, Prober};
 use moss_catalog::VideoFile;
+use moss_metadata::segments::chapters::{self, Chapter};
 use moss_metadata::segments::store::PlaybackSegment;
 use moss_platform::db::{Db, DbConn, DbRef};
 use moss_platform::identity;
@@ -1399,7 +1400,7 @@ impl Service {
         }
         if selection.audio != 0 && !direct {
             processing.audio = moss_vodengine::MODE_REMUX.to_string();
-            if selection.target.transcode.is_some() || selection.target.audio_transcode.is_some() {
+            if selection.target.converts_audio() {
                 processing.audio = moss_vodengine::MODE_TRANSCODE.to_string();
             }
         }
@@ -1412,6 +1413,7 @@ impl Service {
             packager: selection.target.packager.clone(),
             mode: selection.mode.clone(),
             transcode_reason: selection.transcode_reason.clone(),
+            transcode_reasons: selection.transcode_reasons.clone(),
             lowered_for_speed: selection.lowered_for_speed,
             container: if direct {
                 info.container.clone()
@@ -1430,6 +1432,7 @@ impl Service {
             next_missing: next.missing(),
             next_episode: next.next,
             segments,
+            chapters: chapters::list(&file.media_info),
         })
     }
 
@@ -1755,6 +1758,9 @@ pub struct StartResponse {
     /// Why the start transcodes; empty otherwise.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub transcode_reason: String,
+    /// Every reason for it, by track; empty when the start does not transcode.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transcode_reasons: Vec<selection::TrackReason>,
     /// The conversion is lower than the file, because this server does not make
     /// a higher one in time. Only the quality `auto` does that.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1778,6 +1784,8 @@ pub struct StartResponse {
     pub next_missing: Option<SkippedEpisode>,
     /// Skip segments of the file (intro, credits, ...), in time order.
     pub segments: Vec<PlaybackSegment>,
+    /// The chapters in the file, in time order.
+    pub chapters: Vec<Chapter>,
 }
 
 /// The skip segments of one file.

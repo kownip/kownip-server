@@ -82,6 +82,18 @@ impl DoviConfig {
         }
     }
 
+    /// The brand of profile 8's base layer, for a stream that plays as that layer
+    /// and as Dolby Vision both: `db1p` HDR10, `db2g` SDR, `db4h` HLG. `None`
+    /// for the other profiles, and for a record that does not say.
+    pub fn cross_compatible_brand(&self) -> Option<&'static str> {
+        match (self.profile, self.compatibility_id) {
+            (8, 1 | 6) => Some("db1p"),
+            (8, 2) => Some("db2g"),
+            (8, 4) => Some("db4h"),
+            _ => None,
+        }
+    }
+
     /// The transfer characteristics the compatibility id promises for the base
     /// layer, for a stream that names none itself. 0 when it promises none.
     pub fn base_transfer(&self) -> u8 {

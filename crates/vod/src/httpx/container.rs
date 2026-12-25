@@ -161,8 +161,7 @@ pub fn load_container_tracks(
                 array.track_count[t.media_info.media_type.0 as usize] += 1;
             }
             array.tracks = meta;
-            let (tracks, lazy) =
-                super::load_lazy(counters, logger, file, base, cues, array, ignore_edit_list)?;
+            let (tracks, lazy) = super::load_lazy(counters, logger, file, base, cues, array)?;
             let duration_millis = asset_total_duration(&tracks.tracks);
             return Ok(Some(ContainerTracks {
                 format,
@@ -380,60 +379,45 @@ pub(super) fn read_subtitle_blocks(
     Ok(payloads)
 }
 
-/// The largest first sample `enrich_mkv_tracks` uses.
-const MAX_FIRST_SAMPLE: u32 = 4 << 20;
-
-/// Recover DTS headers and missing HEVC configuration from the first sample.
+/// Complete the tracks from their first frames (`derive_from_first_frame`).
 pub fn enrich_mkv_tracks(
     counters: &ReadCounters,
     logger: &crate::transcode::log::Logger,
     file: &dyn File,
     tracks: &mut [media::Track],
 ) {
-    use crate::transcode::log::{attr, attr_int};
     for track in tracks {
-        let Some(first) = track.frames.first() else {
+        let need = crate::mkv::first_frame_need(&track.media_info);
+        let Some(first) = track.frames.first().filter(|_| need > 0) else {
             continue;
         };
-        let unpack = |stored| {
-            let packing = &track.media_info.packing;
-            packing.unpack(stored, MAX_FIRST_SAMPLE as usize)
-        };
-        if track.media_info.codec_id == media::CodecId::DTS {
-            // The header is in the first 64 bytes; zlib only inflates whole.
-            let size = match track.media_info.packing {
-                media::Packing::Zlib => first.size.min(MAX_FIRST_SAMPLE),
-                _ => first.size.min(64),
-            };
-            if let Ok(buf) = counters.read_at(file, first.offset, u64::from(size), false, 0) {
-                if let Ok(frame) = unpack(&buf) {
-                    crate::mkv::derive_dts(track, &frame);
-                }
-            }
-        } else if track.media_info.codec_id == media::CodecId::HEVC
-            && track.media_info.extra_data.len() == 23
-            && track.media_info.extra_data[22] == 0
-            && first.size <= MAX_FIRST_SAMPLE
-        {
-            if let Ok(buf) = counters.read_at(file, first.offset, first.size as u64, false, 0) {
-                let completed = unpack(&buf).and_then(|frame| {
-                    crate::mkv::complete_hevc_config(&track.media_info.extra_data, &frame)
-                });
-                match completed {
-                    Ok(extra) => track.media_info.extra_data = extra,
-                    // The track is served with its original (empty)
-                    // configuration.
-                    Err(error) => logger.warn(
-                        "vod: HEVC decoder configuration recovery failed",
-                        &format!(
-                            "{} {}",
-                            attr_int("track", i64::from(track.media_info.track_id)),
-                            attr("error", error.message())
-                        ),
-                    ),
-                }
-            }
+        if need == crate::mkv::MAX_FIRST_FRAME && first.size > need {
+            continue;
         }
+        let size = u64::from(first.size.min(need));
+        if let Ok(stored) = counters.read_at(file, first.offset, size, false, 0) {
+            enrich_mkv_track(logger, track, &stored);
+        }
+    }
+}
+
+/// `derive_from_first_frame`, with a warning for a track that stays as it is:
+/// it is served with its original (empty) configuration.
+pub fn enrich_mkv_track(
+    logger: &crate::transcode::log::Logger,
+    track: &mut media::Track,
+    stored: &[u8],
+) {
+    use crate::transcode::log::{attr, attr_int};
+    if let Err(error) = crate::mkv::derive_from_first_frame(track, stored) {
+        logger.warn(
+            "vod: no decoder configuration from the first frame",
+            &format!(
+                "{} {}",
+                attr_int("track", i64::from(track.media_info.track_id)),
+                attr("error", error.message())
+            ),
+        );
     }
 }
 

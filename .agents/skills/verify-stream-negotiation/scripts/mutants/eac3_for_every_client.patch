@@ -1,0 +1,16 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+index 14edaede..0fe76a39 100644
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -936,9 +936,8 @@ impl Picker<'_> {
+     fn surround_spec(&self, audio: i64) -> Option<AudioTranscodeSpec> {
+         let listed = &self.profile.audio_codecs;
+         let encodes = &self.caps.transcode.as_ref()?.audio_only;
+-        if listed.is_empty()
+-            || !codec_list_allows(listed, &[SURROUND_CODEC, "ec-3"])
+-            || !contains_string(encodes, SURROUND_CODEC)
++        let _ = listed;
++        if !contains_string(encodes, SURROUND_CODEC)
+         {
+             return None;
+         }

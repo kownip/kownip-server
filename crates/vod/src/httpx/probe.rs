@@ -249,9 +249,10 @@ impl Engine {
         Ok((asset, version))
     }
 
-    /// ProbeAssetExtra is ProbeAsset plus the Matroska extras (task B1), read
-    /// from the same open File. The extras are None for a container without
-    /// them (MP4, WebVTT); for a Matroska or WebM file they are always Some.
+    /// ProbeAssetExtra is ProbeAsset plus the container extras (task B1), read
+    /// from the same open File. They are always Some for a Matroska or WebM
+    /// file, Some with the chapters for an MP4 file that has any, and None for
+    /// everything else.
     pub fn probe_asset_extra(
         &self,
         ctx: &Context,
@@ -336,13 +337,20 @@ impl Engine {
             }
             measured?;
         }
-        let mut extra = None;
-        if with_extra && asset.format == crate::media::FormatId::MKV {
-            // ReadExtra never fails: a corrupt section just contributes nothing.
-            extra = Some(crate::mkv::read_extra(file.size(), |offset, buf| {
-                cached.read_at(buf, offset).0 == buf.len()
-            }));
-        }
+        let mut read_at = |offset: i64, buf: &mut [u8]| cached.read_at(buf, offset).0 == buf.len();
+        // Neither reader fails: a corrupt section just contributes nothing.
+        let extra = match asset.format {
+            _ if !with_extra => None,
+            crate::media::FormatId::MKV => Some(crate::mkv::read_extra(file.size(), &mut read_at)),
+            crate::media::FormatId::MP4 => {
+                let chapters = crate::mp4::read_chapters(file.size(), &mut read_at);
+                (!chapters.is_empty()).then(|| crate::mkv::Extra {
+                    chapters,
+                    ..Default::default()
+                })
+            }
+            _ => None,
+        };
         if let Some(ctx_err) = ctx.err() {
             return Err(ctx_err);
         }

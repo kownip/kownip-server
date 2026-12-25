@@ -4,10 +4,10 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use moss_vodengine::FfmpegTest::{self, Abilities, Pace};
+use moss_vodengine::FfmpegTest::{self, Encoders, Pace, ToneMaps};
 use moss_vodengine::{
     AudioInfo, MediaInfo, Speed, Target, Track, Verdict, VideoInfo, MODE_REMUX, MODE_TRANSCODE,
-    PACKAGER_FMP4, PROTOCOL_HLS, TRACK_AUDIO, TRACK_VIDEO,
+    PACKAGER_FMP4, PROTOCOL_HLS, TRACK_AUDIO, TRACK_VIDEO, TRANSCODE_HEVC10,
 };
 
 use super::tests::{engine_with_transcode, FakeEngine, Testing};
@@ -105,28 +105,52 @@ const WAIT: Duration = Duration::from_secs(1);
 #[tokio::test]
 async fn a_start_that_converts_waits_for_what_it_needs() {
     let (got, waits) = ask(
-        &engine(&[Abilities, Pace], true),
+        &engine(&[Encoders, ToneMaps, Pace], true),
         plan("h264", "auto", WAIT),
     )
     .await;
     let got = got.selection.expect("a conversion");
     assert_eq!(got.target.transcode.expect("a transcode").max_height, 1080);
-    assert_eq!(waits, [Abilities, Pace]);
+    assert_eq!(waits, [Encoders, ToneMaps, Pace]);
 
     // A quality picked by hand does not depend on the pace.
     let (got, waits) = ask(
-        &engine(&[Abilities, Pace], true),
+        &engine(&[Encoders, ToneMaps, Pace], true),
         plan("h264", "original", WAIT),
     )
     .await;
     assert_eq!(got.selection.expect("a conversion").mode, MODE_TRANSCODE);
-    assert_eq!(waits, [Abilities]);
+    assert_eq!(waits, [Encoders, ToneMaps]);
+}
+
+/// A conversion that keeps the HDR needs no tone map. That the server can make
+/// one is known once the encoders are tested, and no sooner.
+#[tokio::test]
+async fn a_film_that_keeps_its_hdr_does_not_wait_for_the_tone_maps() {
+    let hevc_engine = |running: &[FfmpegTest]| {
+        let mut engine = engine(running, true);
+        let transcode = engine.caps.transcode.as_mut().expect("transcoding");
+        transcode.video_codecs.push(TRANSCODE_HEVC10.to_string());
+        engine
+    };
+    let codec = |got: EngineAnswers| {
+        let target = got.selection.expect("a conversion").target;
+        target.transcode.expect("a transcode").video_codec
+    };
+    let testing = hevc_engine(&[Encoders, ToneMaps, Pace]);
+    let (got, waits) = ask(&testing, plan("hevc", "1080p", WAIT)).await;
+    assert_eq!(codec(got), TRANSCODE_HEVC10);
+    assert_eq!(waits, [Encoders]);
+
+    let (got, waits) = ask(&testing, plan("h264", "1080p", WAIT)).await;
+    assert_eq!(codec(got), "h264");
+    assert_eq!(waits, [Encoders, ToneMaps]);
 }
 
 #[tokio::test]
 async fn a_start_that_converts_nothing_does_not_wait() {
     let (got, waits) = ask(
-        &engine(&[Abilities, Pace], false),
+        &engine(&[Encoders, ToneMaps, Pace], false),
         plan("hevc", "auto", WAIT),
     )
     .await;
@@ -137,11 +161,11 @@ async fn a_start_that_converts_nothing_does_not_wait() {
 #[tokio::test]
 async fn a_wait_that_ran_out_is_no_refusal() {
     let (got, _) = ask(
-        &engine(&[Abilities, Pace], false),
+        &engine(&[Encoders, ToneMaps, Pace], false),
         plan("h264", "auto", WAIT),
     )
     .await;
-    assert_eq!(got.selection, Err(Error::NotTested(Abilities)));
+    assert_eq!(got.selection, Err(Error::NotTested(Encoders)));
 
     // The conversion is known to work, so an unknown pace holds nothing back.
     let (got, waits) = ask(&engine(&[Pace], false), plan("h264", "auto", WAIT)).await;
@@ -219,9 +243,10 @@ fn an_hdr_film_plays_right_after_the_engine_started() {
     };
 
     let soon = Duration::from_millis(50);
+    // With hardware encoding off, only the tone map is a question.
     assert_eq!(
         ask(plan("h264", "1080p", soon)),
-        Err(Error::NotTested(Abilities))
+        Err(Error::NotTested(ToneMaps))
     );
     let remux = ask(plan("hevc", "auto", soon)).expect("a remux");
     assert_eq!(remux.mode, MODE_REMUX);

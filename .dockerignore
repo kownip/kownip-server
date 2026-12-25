@@ -21,3 +21,5 @@ data
 .pi
 crates/vod/tests/corpus/files
 crates/vod/fuzz
+# test suites, not part of the image
+regression

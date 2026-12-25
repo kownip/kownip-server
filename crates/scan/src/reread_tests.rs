@@ -63,7 +63,7 @@ async fn old_files_are_read_again_once() {
     let job = start(&f).await.expect("a job");
     assert_eq!(
         job.subject.as_deref(),
-        Some("Dolby Vision details of 2 files")
+        Some("Chapters, Dolby Vision, MPEG-2, MPEG-4 and VC-1 details of 2 files")
     );
     assert_eq!(job.priority, Priority::Idle);
     let job = f.finish(&job.id).await;

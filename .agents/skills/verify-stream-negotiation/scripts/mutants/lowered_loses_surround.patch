@@ -1,0 +1,11 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -945,6 +945,7 @@
+                     video_codec: codec.to_string(),
+                     ..spec.clone()
+                 };
++                let cap = if cap > 0 { cap } else { spec.max_bitrate_bps };
+                 self.target.audio_transcode = self
+                     .copied_audio(audio, &mut spec, cap)
+                     .or_else(|| self.surround_rendition(audio, &mut spec, cap));
