@@ -1972,3 +1972,64 @@ async fn library_genres_count_what_the_genre_filter_lists() {
     let unknown = env.get("/api/v1/libraries/nope/genres").await;
     assert_eq!(unknown.status, 404);
 }
+
+/// Each count is the total of the list that the year filters, the newest year
+/// comes first, and a title without a year is not counted.
+#[tokio::test]
+async fn library_years_count_what_the_year_filter_lists() {
+    let access = FixedAccess::default();
+    let env = env_with(Some(Arc::new(access.clone()))).await;
+    let films = films(&env.store).await;
+    let other = library_named(&env.store, "Other films", KIND_MOVIES).await;
+    let empty = shows(&env.store).await;
+    access.0.lock().expect("access lock").insert(
+        "harness".to_string(),
+        vec![films.id.clone(), other.id.clone(), empty.id.clone()],
+    );
+    for (library, title, year, file) in [
+        (&films, "One", 1999, true),
+        (&films, "Two", 1999, true),
+        (&films, "New", 2024, true),
+        (&films, "No year", 0, true),
+        (&films, "Gone", 1950, false),
+        (&films, "Coming", 2027, false),
+        (&other, "Elsewhere", 1931, true),
+    ] {
+        let movie = super::movie(&env.store, library, title, year).await;
+        if file {
+            super::file(&env.store, library, &movie, &format!("{title}.mkv")).await;
+        }
+        if title == "Coming" {
+            env.db
+                .query("UPDATE movies SET monitored = TRUE WHERE id = ?")
+                .bind(movie.id)
+                .execute(env.db.db())
+                .await
+                .expect("monitored");
+        }
+    }
+
+    let path = format!("/api/v1/libraries/{}/years", films.id);
+    for (query, want) in [
+        ("", vec![(2024, 1), (1999, 2)]),
+        ("requested=true", vec![(2027, 1), (2024, 1), (1999, 2)]),
+    ] {
+        let reply = env.get(&format!("{path}?{query}")).await;
+        assert_eq!(reply.status, 200, "{}", reply.text());
+        let items: Vec<_> = want
+            .iter()
+            .map(|(year, count)| serde_json::json!({"year": year, "count": count}))
+            .collect();
+        assert_eq!(reply.json(), serde_json::json!({"items": items}), "{query}");
+        for (year, count) in want {
+            let list = format!("/api/v1/titles?library_id={}&year={year}&{query}", films.id);
+            assert_eq!(env.get(&list).await.titles().len(), count, "{year} {query}");
+        }
+    }
+
+    let reply = env
+        .get(&format!("/api/v1/libraries/{}/years", empty.id))
+        .await;
+    assert_eq!(reply.json(), serde_json::json!({"items": []}));
+    assert_eq!(env.get_as("stranger", &path).await.status, 404);
+}

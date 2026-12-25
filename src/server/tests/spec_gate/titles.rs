@@ -112,6 +112,22 @@ pub(super) async fn run() -> Report {
         400,
     )
     .await;
+    let years = g
+        .send(
+            get("/api/v1/libraries/{id}/years")
+                .p("id", &w.films)
+                .q("requested=true"),
+            200,
+        )
+        .await;
+    assert_ne!(years.json["items"], serde_json::json!([]));
+    g.send(
+        get("/api/v1/libraries/{id}/years")
+            .p("id", &w.films)
+            .q("requested=perhaps"),
+        400,
+    )
+    .await;
     g.send(
         get("/api/v1/libraries/{id}/collections")
             .p("id", &w.films)

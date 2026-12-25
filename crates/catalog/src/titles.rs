@@ -139,6 +139,32 @@ impl Store {
         Ok(counts)
     }
 
+    /// How many titles of `q` were released in each year: the same scope, filters
+    /// and search as [`Self::count_titles`]. A title without a year is not in it.
+    pub(crate) async fn count_years_on(
+        &self,
+        db: &mut DbRef<'_>,
+        q: &TitleQuery,
+    ) -> Result<BTreeMap<i64, i64>> {
+        check_search(q)?;
+        let mut counts = BTreeMap::new();
+        for branch in title_branches(q) {
+            let (table, filter, args) = self.title_branch_where(q, &branch)?;
+            let query = format!(
+                "SELECT year, COUNT(*) AS total FROM {} WHERE {filter} AND year > 0 GROUP BY year",
+                table.as_sql()
+            );
+            let mut builder = db.query(&query);
+            for arg in args {
+                builder = builder.bind(arg);
+            }
+            for row in builder.fetch_all_on(db).await? {
+                *counts.entry(row.get::<i64>("year")?).or_default() += row.get::<i64>("total")?;
+            }
+        }
+        Ok(counts)
+    }
+
     /// Runs one branch query on one held connection.
     async fn title_branch_rows_on(
         &self,
