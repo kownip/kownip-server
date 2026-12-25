@@ -9950,9 +9950,9 @@ export interface components {
          *     library. `files`, `unprobed` and `unmatched` apply to both.
          */
         LibraryCounts: {
-            /** @description Movies in a movies library. */
+            /** @description Movies in a movies library: as many as `listTitles` lists. */
             movies?: number;
-            /** @description Series in a shows library. */
+            /** @description Series in a shows library: as many as `listTitles` lists. */
             series?: number;
             /** @description Seasons in a shows library. */
             seasons?: number;

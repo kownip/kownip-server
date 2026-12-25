@@ -2021,7 +2021,12 @@ async fn a_library_counts_the_titles_that_its_page_lists() {
         listed.sort();
         assert_eq!(
             listed,
-            ["Coming", "File gone, monitored", "Owned", "Owned and monitored"],
+            [
+                "Coming",
+                "File gone, monitored",
+                "Owned",
+                "Owned and monitored"
+            ],
             "{}",
             library.kind
         );

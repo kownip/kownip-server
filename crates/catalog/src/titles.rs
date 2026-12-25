@@ -352,33 +352,8 @@ impl Store {
                 )))
             }
         };
-        let mut query = String::new();
+        let mut query = listed_sql(owner_table, q.filter.include_wanted);
         let mut args: Vec<db::Value> = Vec::new();
-        // A library's own list also holds monitored titles with no file yet.
-        let wanted = if q.filter.include_wanted {
-            format!(" OR {}.monitored", owner_table.as_sql())
-        } else {
-            String::new()
-        };
-        match owner_table {
-            TitleTable::Movies => {
-                query.push_str(&format!(
-                    "(EXISTS (SELECT 1 FROM video_files f \
-                         WHERE f.owner_kind = ? AND f.owner_id = movies.id AND f.removed_at IS NULL){wanted})"
-                ));
-                args.push(OWNER_MOVIE.into());
-            }
-            _ => {
-                query.push_str(&format!(
-                    "(EXISTS (SELECT 1 FROM episodes e \
-                         WHERE e.series_id = series.id \
-                           AND EXISTS (SELECT 1 FROM video_files f \
-                               WHERE f.owner_kind = ? AND f.owner_id = e.id \
-                                 AND f.removed_at IS NULL)){wanted})"
-                ));
-                args.push(OWNER_EPISODE.into());
-            }
-        }
         let mut add = |clause: String, clause_args: Vec<db::Value>| {
             query.push_str(" AND ");
             query.push_str(&clause);
@@ -480,6 +455,22 @@ impl From<TitleKey> for db::Value {
             TitleKey::Float(v) => db::Value::F64(v),
             TitleKey::Text(v) => db::Value::Text(v),
         }
+    }
+}
+
+/// SQL that is true for the rows of `table` (films or series) that a list of
+/// titles shows: those with a live file, and with `wanted` the monitored ones
+/// too. A library's own list and its count both use it.
+pub(crate) fn listed_sql(table: TitleTable, wanted: bool) -> String {
+    let id = format!("{}.id", table.as_sql());
+    let live = match table {
+        TitleTable::Movies => has_live_file_sql(&format!("'{OWNER_MOVIE}'"), &id),
+        _ => series_has_live_file_sql(&format!("'{OWNER_EPISODE}'"), &id),
+    };
+    if wanted {
+        format!("({live} OR {}.monitored)", table.as_sql())
+    } else {
+        live
     }
 }
 
