@@ -530,6 +530,291 @@ fn a_slot_given_back_is_not_a_failure() {
     );
 }
 
+/// A limiter on a clock the test moves.
+fn limiter_at(free_failures: i64) -> (Limiter, Arc<Mutex<Timestamp>>) {
+    let at = Arc::new(Mutex::new(Timestamp(1_000_000_000)));
+    let read = Arc::clone(&at);
+    let limiter = Limiter::with_free_failures(
+        Arc::new(move || *read.lock().expect("clock")),
+        free_failures,
+    );
+    (limiter, at)
+}
+
+/// Moves the clock of [`limiter_at`].
+fn pass(clock: &Mutex<Timestamp>, d: Duration) {
+    let mut at = clock.lock().expect("clock");
+    *at = at.add(d);
+}
+
+/// People behind one address sign in all day and mistype now and then. The
+/// typing errors of hours ago are forgotten, although no hour goes by without
+/// a sign-in.
+#[tokio::test]
+async fn right_sign_ins_do_not_keep_old_failures_of_an_address() {
+    let h = Harness::new(ten_hours(), thirty_hours()).await;
+    h.create_user("alice", false).await;
+    let home = ip("203.0.113.9");
+    for n in 0..ADDRESS_FREE_FAILURES + 5 {
+        let typo = h
+            .service
+            .login_from(&format!("typo{n}"), "wrong password", home)
+            .await;
+        assert!(
+            matches!(typo, Err(Error::Users(users::Error::InvalidCredentials))),
+            "typing error {n}: {typo:?}"
+        );
+        for _ in 0..2 {
+            h.advance(31 * MINUTE);
+            h.service
+                .login_from("alice", TEST_PASSWORD, home)
+                .await
+                .unwrap_or_else(|e| panic!("alice after typing error {n}: {e}"));
+        }
+    }
+}
+
+/// Once an address has waited its lock out, everyone there signs in with the
+/// right password, one after the other: none of them locks it again. The next
+/// wrong password does, for longer than the one before.
+#[tokio::test]
+async fn a_right_password_never_locks_the_address_again() {
+    let h = Harness::new(ten_hours(), thirty_hours()).await;
+    let home = ip("203.0.113.9");
+    h.create_user("alice", false).await;
+    h.create_user("bob", false).await;
+    for n in 0..ADDRESS_FREE_FAILURES {
+        let _ = h
+            .service
+            .login_from(&format!("typo{n}"), "wrong password", home)
+            .await;
+    }
+    assert!(matches!(
+        h.service.login_from("alice", TEST_PASSWORD, home).await,
+        Err(Error::TooManyAttempts(_))
+    ));
+    h.advance(MINUTE);
+    for name in ["alice", "bob", "alice"] {
+        h.service
+            .login_from(name, TEST_PASSWORD, home)
+            .await
+            .unwrap_or_else(|e| panic!("{name} after the wait: {e}"));
+    }
+    let _ = h.service.login_from("typo", "wrong password", home).await;
+    match h.service.login_from("alice", TEST_PASSWORD, home).await {
+        Err(Error::TooManyAttempts(wait)) => assert_eq!(wait, 2 * MINUTE),
+        other => panic!("not locked: {other:?}"),
+    }
+}
+
+/// A guesser who has an account of their own signs in with it between the
+/// guesses. It buys no guess: the address is locked after the same number,
+/// each lock lasts as long, and the count is kept as long.
+#[tokio::test]
+async fn an_account_of_their_own_does_not_help_a_guesser() {
+    let h = Harness::new(ten_hours(), thirty_hours()).await;
+    h.create_user("mallory", false).await;
+    let from = ip("203.0.113.9");
+    let mut victim = 0;
+    let mut guess = || {
+        victim += 1;
+        let service = &h.service;
+        async move {
+            service
+                .login_from(&format!("victim{victim}"), "wrong password", from)
+                .await
+        }
+    };
+    let wrong =
+        |r: &Result<LoginResult>| matches!(r, Err(Error::Users(users::Error::InvalidCredentials)));
+    let own = || h.service.login_from("mallory", TEST_PASSWORD, from);
+    for n in 1..ADDRESS_FREE_FAILURES {
+        assert!(wrong(&guess().await), "guess {n}");
+        own().await.expect("own account");
+    }
+    // Not yet an hour since the last guess: nothing is forgotten.
+    h.advance(30 * MINUTE);
+    own().await.expect("own account");
+    h.advance(29 * MINUTE);
+    own().await.expect("own account");
+    assert!(wrong(&guess().await), "the last free guess");
+    for minutes in [1, 2, 4, 8, 15, 15] {
+        h.advance(Duration(minutes * MINUTE.0 - 1_000_000));
+        assert!(
+            matches!(guess().await, Err(Error::TooManyAttempts(_))),
+            "1 ms before {minutes} minutes"
+        );
+        assert!(matches!(own().await, Err(Error::TooManyAttempts(_))));
+        h.advance(Duration(1_000_000));
+        own().await.expect("own account after the lock");
+        assert!(wrong(&guess().await), "after {minutes} minutes");
+    }
+}
+
+/// The owner signs in from one device after the other while strangers have the
+/// username throttled: no sign-in uses up a guess, and none gives the
+/// strangers one.
+#[tokio::test]
+async fn the_owner_signing_in_leaves_the_username_throttle_as_it_was() {
+    let h = Harness::new(ten_hours(), thirty_hours()).await;
+    h.create_user("alice", false).await;
+    let mut address = 0u32;
+    let mut login = |password: &'static str| {
+        address += 1;
+        let peer = ip(&format!("198.51.{}.{}", address / 250, address % 250 + 1));
+        let service = &h.service;
+        async move { service.login_from("alice", password, peer).await }
+    };
+    let wrong =
+        |r: &Result<LoginResult>| matches!(r, Err(Error::Users(users::Error::InvalidCredentials)));
+    for _ in 0..USERNAME_FREE_FAILURES {
+        assert!(wrong(&login("wrong password").await));
+    }
+    for round in 0..5 {
+        h.advance(Duration(USERNAME_THROTTLE_MS * 1_000_000));
+        for _ in 0..3 {
+            login(TEST_PASSWORD)
+                .await
+                .unwrap_or_else(|e| panic!("the owner, round {round}: {e}"));
+        }
+        assert!(wrong(&login("wrong password").await), "round {round}");
+        assert!(
+            matches!(
+                login("wrong password").await,
+                Err(Error::TooManyAttempts(_))
+            ),
+            "a second guess in round {round}"
+        );
+    }
+    // The owner signs in every half hour; an hour after the last guess the
+    // count starts again.
+    for _ in 0..3 {
+        h.advance(30 * MINUTE);
+        login(TEST_PASSWORD).await.expect("the owner");
+    }
+    for _ in 0..2 {
+        assert!(wrong(&login("wrong password").await), "a new count");
+    }
+}
+
+/// An attempt that one count refuses checks no password, so it leaves the
+/// other counts as they were: a locked address cannot hold the throttle of a
+/// username.
+#[tokio::test]
+async fn a_refused_attempt_does_not_hold_the_username_throttle() {
+    let h = Harness::new(ten_hours(), thirty_hours()).await;
+    h.create_user("alice", false).await;
+    for _ in 0..ADDRESS_FREE_FAILURES + 5 {
+        h.service.addresses.fail("203.0.113.9");
+    }
+    for _ in 0..USERNAME_FREE_FAILURES {
+        h.service.usernames.fail("alice");
+    }
+    h.advance(Duration(USERNAME_THROTTLE_MS * 1_000_000));
+    assert!(matches!(
+        h.service
+            .login_from("alice", "wrong password", ip("203.0.113.9"))
+            .await,
+        Err(Error::TooManyAttempts(_))
+    ));
+    h.service
+        .login_from("alice", TEST_PASSWORD, ip("198.51.100.4"))
+        .await
+        .expect("the owner on another address");
+}
+
+/// A right password clears the count of the account, but not a guess that is
+/// still being checked: that one counts when it turns out wrong.
+#[test]
+fn a_reset_keeps_the_guesses_being_checked() {
+    let (limiter, _clock) = limiter_at(3);
+    let guesses = [limiter.reserve("alice"), limiter.reserve("alice")];
+    limiter.reset("alice");
+    for guess in guesses {
+        guess.expect("open").keep();
+    }
+    limiter.reserve("alice").expect("the third").keep();
+    assert!(limiter.blocked("alice").is_some());
+}
+
+/// Slots taken at once and finished in any order: whatever happens, a right
+/// password leaves the limiter as if it had never come. Every sequence of the
+/// steps below runs twice, once without the right passwords.
+#[test]
+fn right_passwords_leave_no_trace_in_any_order_of_slots() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Step {
+        /// Take a slot for a password that is wrong, or right.
+        Take {
+            wrong: bool,
+        },
+        FinishOldest,
+        FinishNewest,
+        Wait(Duration),
+    }
+    const STEPS: [Step; 6] = [
+        Step::Take { wrong: true },
+        Step::Take { wrong: false },
+        Step::FinishOldest,
+        Step::FinishNewest,
+        Step::Wait(MINUTE),
+        Step::Wait(Duration(31 * MINUTE.0)),
+    ];
+    const LENGTH: u32 = 7;
+    let wait = |l: &Limiter| l.blocked("k").map_or(0, |d| d.0);
+
+    let mut locked_runs = 0;
+    for run in 0..STEPS.len().pow(LENGTH) {
+        let steps: Vec<Step> = (0..LENGTH)
+            .map(|n| STEPS[run / STEPS.len().pow(n) % STEPS.len()])
+            .collect();
+        let (limiter, clock) = limiter_at(2);
+        let (without, other_clock) = limiter_at(2);
+        // The slot, and for a wrong password its slot in the other limiter.
+        let mut open: Vec<(Slot<'_>, Option<Slot<'_>>)> = Vec::new();
+        let finish = |(slot, twin): (Slot<'_>, Option<Slot<'_>>)| match twin {
+            Some(twin) => {
+                slot.keep();
+                twin.keep();
+            }
+            None => {
+                let before = wait(&limiter);
+                drop(slot);
+                assert!(wait(&limiter) <= before, "a longer lock: {steps:?}");
+            }
+        };
+        for step in &steps {
+            match step {
+                Step::Take { wrong } => {
+                    if let Ok(slot) = limiter.reserve("k") {
+                        let twin = wrong.then(|| without.reserve("k").expect("not looser"));
+                        open.push((slot, twin));
+                    }
+                }
+                Step::FinishOldest if !open.is_empty() => finish(open.remove(0)),
+                Step::FinishNewest => open.pop().into_iter().for_each(finish),
+                Step::FinishOldest => {}
+                Step::Wait(d) => {
+                    pass(&clock, *d);
+                    pass(&other_clock, *d);
+                }
+            }
+            if open.is_empty() {
+                assert_eq!(wait(&limiter), wait(&without), "{steps:?}");
+            }
+        }
+        open.drain(..).for_each(finish);
+        assert_eq!(wait(&limiter), wait(&without), "{steps:?}");
+        // The counts are the same too: the next wrong password locks both
+        // for the same time, or neither.
+        limiter.fail("k");
+        without.fail("k");
+        assert_eq!(wait(&limiter), wait(&without), "{steps:?}");
+        locked_runs += usize::from(wait(&limiter) > 0);
+    }
+    assert!(locked_runs > 0, "some runs reach a lock");
+}
+
 /// A sign-in with a name no account can have (after the case is folded) is
 /// refused before it reaches the limiters: it holds no key (a request body may be a megabyte, and a
 /// limiter keeps its keys), counts nothing, and is never told to wait.
