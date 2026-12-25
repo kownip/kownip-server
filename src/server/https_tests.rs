@@ -489,6 +489,126 @@ async fn accepted_connections_have_nodelay_on_the_plain_port_too() {
     serving.await.expect("ends");
 }
 
+/// How a connection to `router` ends for the client, over TCP or TLS. It reads
+/// the head and a first piece of the answer; then `then` gets the server's stop.
+async fn end_of_an_answer(
+    router: Router,
+    tls: bool,
+    then: impl FnOnce(&CancellationToken),
+) -> std::io::Result<usize> {
+    use super::listener::{http1_builder, http2_builder, serve_http1, serve_tls, Client};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let folder = tempfile::tempdir().expect("folder");
+    let files = TestCert::write(folder.path(), &[HOST]);
+    let certificate = crate::tls::Certificate::open(&files.cert, &files.key)
+        .await
+        .expect("certificate");
+    let config = Arc::new(certificate).server_config().expect("config");
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+    let stop = CancellationToken::new();
+    let serving = tokio::spawn(super::listener::accept_loop(
+        listener,
+        stop.clone(),
+        Duration::ZERO,
+        limits(8, 8),
+        {
+            let stop = stop.clone();
+            move |stream, peer| {
+                let side = Client::new(router.clone(), peer, None, tls);
+                let (acceptor, stop) = (acceptor.clone(), stop.clone());
+                async move {
+                    if tls {
+                        let builders = (http1_builder(), http2_builder());
+                        serve_tls(acceptor, builders, stream, side, stop).await;
+                    } else {
+                        serve_http1(http1_builder(), stream, side, stop).await;
+                    }
+                }
+            }
+        },
+    ));
+    async fn read<I>(mut io: I, then: impl FnOnce()) -> std::io::Result<usize>
+    where
+        I: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    {
+        let ask = format!("GET /answer HTTP/1.1\r\nHost: {HOST}\r\nConnection: close\r\n\r\n");
+        io.write_all(ask.as_bytes()).await?;
+        let mut got = Vec::new();
+        while !String::from_utf8_lossy(&got).contains("first piece") {
+            assert!(io.read_buf(&mut got).await? > 0, "the answer has a start");
+        }
+        then();
+        io.read_to_end(&mut got).await
+    }
+    let tcp = TcpStream::connect(addr).await.expect("connect");
+    let then = || then(&stop);
+    let end = async {
+        if tls {
+            read(tls_connect(&files, "http/1.1", tcp).await, then).await
+        } else {
+            read(tcp, then).await
+        }
+    };
+    let end = tokio::time::timeout(LONG, end).await.expect("it ends");
+    stop.cancel();
+    serving.await.expect("ends");
+    end
+}
+
+/// A route that sends a first piece, and what `rest` gives once it is told to.
+fn in_pieces(rest: Option<Result<Bytes, std::io::Error>>) -> (Router, Arc<tokio::sync::Notify>) {
+    let go = Arc::new(tokio::sync::Notify::new());
+    let (told, rest) = (Arc::clone(&go), Arc::new(std::sync::Mutex::new(rest)));
+    let answer = move || {
+        let (told, rest) = (Arc::clone(&told), Arc::clone(&rest));
+        async move {
+            use futures_util::StreamExt as _;
+            let first = futures_util::stream::once(async { Ok(Bytes::from("first piece")) });
+            let rest = futures_util::stream::once(async move {
+                told.notified().await;
+                rest.lock().expect("rest").take().expect("asked once")
+            });
+            Body::from_stream(first.chain(rest))
+        }
+    };
+    (Router::new().route("/answer", get(answer)), go)
+}
+
+/// AVPlayer takes an HTTP/1.1 answer in pieces for whole when the connection
+/// closes in order, also without the last chunk. So an answer that breaks off
+/// must end in a reset.
+#[tokio::test]
+async fn an_answer_that_breaks_off_resets_the_connection() {
+    for tls in [false, true] {
+        let (router, go) = in_pieces(Some(Err(std::io::Error::other("the conversion failed"))));
+        let end = end_of_an_answer(router, tls, |_| go.notify_one()).await;
+        let kind = end.map_err(|e| e.kind());
+        assert_eq!(kind, Err(std::io::ErrorKind::ConnectionReset), "tls: {tls}");
+    }
+}
+
+#[tokio::test]
+async fn an_answer_that_the_end_of_the_server_cuts_resets_the_connection() {
+    for tls in [false, true] {
+        let (router, _go) = in_pieces(None);
+        let end = end_of_an_answer(router, tls, CancellationToken::cancel).await;
+        let kind = end.map_err(|e| e.kind());
+        assert_eq!(kind, Err(std::io::ErrorKind::ConnectionReset), "tls: {tls}");
+    }
+}
+
+#[tokio::test]
+async fn a_whole_answer_closes_the_connection_in_order() {
+    for tls in [false, true] {
+        let (router, go) = in_pieces(Some(Ok(Bytes::from("the rest"))));
+        let end = end_of_an_answer(router, tls, |_| go.notify_one()).await;
+        assert!(end.expect("closed in order") > 0, "tls: {tls}");
+    }
+}
+
 #[tokio::test]
 async fn no_more_connections_run_than_the_limit_and_the_rest_wait() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
