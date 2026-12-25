@@ -3,10 +3,12 @@ use super::*;
 use crate::media::ByteString;
 use std::collections::HashMap;
 
+/// How much of one section is read.
 const SECTION_LIMIT: i64 = 16 << 20;
 const MAX_STRING: usize = 64 << 10;
 const MAX_ELEMENTS: usize = 100_000;
 const MAX_DEPTH: usize = 8;
+const MAX_ATTACHMENTS: usize = 1000;
 #[derive(Debug, Default, Clone)]
 pub struct Extra {
     pub title: ByteString,
@@ -155,51 +157,70 @@ impl<F: FnMut(i64, &mut [u8]) -> bool> ExtraReader<F> {
         }
         Some(trim(&self.read(h.off, h.size.min(MAX_STRING as i64))?))
     }
-    fn attachments(&mut self, h: Header) -> Option<Vec<Attachment>> {
-        if h.unknown || h.end > self.scope {
-            return None;
-        }
+    /// The attached files up to the first one that is damaged. Only headers and
+    /// text are read, so the size of a file does not count: a font can be larger
+    /// than all that is read here. The text of all files together has a limit.
+    fn attachments(&mut self, h: Header) -> Vec<Attachment> {
         let mut out = Vec::new();
+        if h.unknown || h.end > self.scope {
+            return out;
+        }
+        let mut text_left = SECTION_LIMIT;
         let mut off = h.off;
-        let window = h.end.min(h.off + SECTION_LIMIT);
-        while off < window && out.len() < 1000 {
-            let ch = self.header(off, h.end, true)?;
-            if !ch.fits(h.end) {
-                return None;
-            }
+        while off < h.end && out.len() < MAX_ATTACHMENTS {
+            let Some(ch) = self.header(off, h.end, true).filter(|ch| ch.fits(h.end)) else {
+                break;
+            };
             if ch.id == ID_ATTACHED_FILE {
-                let mut a = Attachment::default();
-                let mut found = false;
-                let mut p = ch.off;
-                while p < ch.end {
-                    let c = self.header(p, ch.end, true)?;
-                    if !c.fits(ch.end) {
-                        return None;
-                    }
-                    match c.id {
-                        ID_FILE_NAME => a.name = self.text(c)?,
-                        ID_FILE_MEDIA_TYPE => a.mime_type = self.text(c)?,
-                        ID_FILE_DESCRIPTION => a.description = self.text(c)?,
-                        ID_FILE_DATA => {
-                            if c.unknown {
-                                return None;
-                            }
-                            a.offset = c.off;
-                            a.size_bytes = c.size;
-                            found = true;
-                        }
-                        _ => {}
-                    }
-                    p = c.end;
-                }
-                if found {
-                    a.index = out.len();
-                    out.push(a);
+                match self.attached_file(ch, &mut text_left) {
+                    Some(Some(a)) => out.push(Attachment {
+                        index: out.len(),
+                        ..a
+                    }),
+                    Some(None) => {}
+                    None => break,
                 }
             }
             off = ch.end;
         }
-        Some(out)
+        out
+    }
+    /// `None`: the element is damaged, or its text is over the limit.
+    /// `Some(None)`: it has no data.
+    fn attached_file(&mut self, h: Header, text_left: &mut i64) -> Option<Option<Attachment>> {
+        let mut a = Attachment::default();
+        let mut found = false;
+        let mut p = h.off;
+        while p < h.end {
+            let c = self.header(p, h.end, true)?;
+            if !c.fits(h.end) {
+                return None;
+            }
+            let text = match c.id {
+                ID_FILE_NAME => Some(&mut a.name),
+                ID_FILE_MEDIA_TYPE => Some(&mut a.mime_type),
+                ID_FILE_DESCRIPTION => Some(&mut a.description),
+                ID_FILE_DATA => {
+                    if c.unknown {
+                        return None;
+                    }
+                    a.offset = c.off;
+                    a.size_bytes = c.size;
+                    found = true;
+                    None
+                }
+                _ => None,
+            };
+            if let Some(text) = text {
+                *text_left -= c.size.min(MAX_STRING as i64);
+                if *text_left < 0 {
+                    return None;
+                }
+                *text = self.text(c)?;
+            }
+            p = c.end;
+        }
+        Some(found.then_some(a))
     }
 }
 fn trim(b: &[u8]) -> ByteString {
@@ -528,7 +549,7 @@ pub fn read_extra<F: FnMut(i64, &mut [u8]) -> bool>(size: i64, read_at: F) -> Ex
         }
     }
     if let Some(&h) = found.get(&ID_ATTACHMENTS) {
-        out.attachments = x.attachments(h).unwrap_or_default();
+        out.attachments = x.attachments(h);
     }
     out
 }
@@ -660,5 +681,118 @@ mod tests {
             }
             assert!(reads.len() < 32, "{} reads", reads.len());
         }
+    }
+
+    /// A file that is not in memory: the parts that are not zero.
+    struct Sparse {
+        parts: Vec<(i64, Vec<u8>)>,
+        size: i64,
+    }
+    impl Sparse {
+        /// The file, and the bytes that were read.
+        fn read(&self) -> (Extra, i64) {
+            let mut read = 0;
+            let x = read_extra(self.size, |off, dst| {
+                read += dst.len() as i64;
+                for (i, b) in dst.iter_mut().enumerate() {
+                    let at = off + i as i64;
+                    let part = self.parts.iter().rev().find(|(start, _)| *start <= at);
+                    *b = part
+                        .and_then(|(start, bytes)| bytes.get((at - start) as usize))
+                        .copied()
+                        .unwrap_or(0);
+                }
+                true
+            });
+            (x, read)
+        }
+    }
+    /// The header of an element of `size` bytes.
+    fn head(id: u32, size: i64) -> Vec<u8> {
+        let mut out = id
+            .to_be_bytes()
+            .into_iter()
+            .skip_while(|&b| b == 0)
+            .collect::<Vec<_>>();
+        out.extend((size as u64 | 1 << 56).to_be_bytes());
+        out
+    }
+    /// A Matroska file with these attachments: the text elements before the
+    /// data, and the size of the data.
+    fn attached(files: &[(Vec<u8>, i64)]) -> Sparse {
+        let ebml = el(IDEBML, &el(0x4282, b"matroska"));
+        let mut parts = Vec::new();
+        let mut at = ebml.len() as i64 + 2 * 12;
+        for (text, data) in files {
+            let inner = [text.clone(), head(ID_FILE_DATA, *data)].concat();
+            let start = [head(ID_ATTACHED_FILE, inner.len() as i64 + data), inner].concat();
+            let len = start.len() as i64;
+            parts.push((at, start));
+            at += len + data;
+        }
+        let section = at - ebml.len() as i64 - 2 * 12;
+        let front = [
+            ebml,
+            head(ID_SEGMENT, section + 12),
+            head(ID_ATTACHMENTS, section),
+        ];
+        parts.insert(0, (0, front.concat()));
+        Sparse { parts, size: at }
+    }
+    fn named(i: usize) -> Vec<u8> {
+        cat(&[
+            el(ID_FILE_NAME, format!("font {i}.ttf").as_bytes()),
+            el(ID_FILE_MEDIA_TYPE, b"font/ttf"),
+        ])
+    }
+
+    /// An episode with 43 fonts of which the ninth has 23 MB, and one with a
+    /// font over 4 GB: every font is listed, and their data is not read.
+    #[test]
+    fn every_attachment_is_listed_whatever_the_size_of_the_others() {
+        for big in [23_000_000, 5 << 30] {
+            let size = |i| if i == 8 { big } else { 90_000 + i as i64 };
+            let fonts: Vec<_> = (0..43).map(|i| (named(i), size(i))).collect();
+            let file = attached(&fonts);
+            let (x, read) = file.read();
+            assert_eq!(x.attachments.len(), 43, "{big}");
+            for (i, a) in x.attachments.iter().enumerate() {
+                assert_eq!(
+                    (a.index, a.name.clone(), a.size_bytes),
+                    (i, format!("font {i}.ttf").into_bytes().into(), size(i))
+                );
+            }
+            let last = &x.attachments[42];
+            assert_eq!(last.offset + last.size_bytes, file.size);
+            assert!(read < 8_000, "{read} bytes read");
+        }
+    }
+
+    /// Hostile files: too many attachments, and too much text in one or in all.
+    #[test]
+    fn attachments_have_a_limit_of_files_and_of_text() {
+        let many: Vec<_> = (0..1_100).map(|i| (named(i), 1)).collect();
+        assert_eq!(attached(&many).read().0.attachments.len(), 1_000);
+
+        let long = el(ID_FILE_NAME, &vec![b'a'; MAX_STRING]);
+        let long_names: Vec<_> = (0..300).map(|_| (long.clone(), 1)).collect();
+        let (x, read) = attached(&long_names).read();
+        assert_eq!(x.attachments.len(), 256);
+        assert!(read < SECTION_LIMIT + 100_000, "{read} bytes read");
+
+        let repeated = vec![(long.repeat(300), 1), (named(1), 1)];
+        let (x, read) = attached(&repeated).read();
+        assert!(x.attachments.is_empty());
+        assert!(read < SECTION_LIMIT + 100_000, "{read} bytes read");
+    }
+
+    /// A damaged attachment does not hide the ones before it.
+    #[test]
+    fn the_attachments_before_a_damaged_one_are_listed() {
+        let mut file = attached(&[(named(0), 20 << 20), (named(1), 10), (named(2), 10)]);
+        let (_, third) = file.parts.last_mut().expect("third");
+        third[2..10].copy_from_slice(&(1u64 << 56 | 1 << 40).to_be_bytes());
+        let (x, _) = file.read();
+        assert_eq!(x.attachments.len(), 2);
     }
 }
