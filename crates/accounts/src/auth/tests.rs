@@ -441,9 +441,9 @@ fn a_full_limiter_keeps_locked_entries() {
     );
 }
 
-/// How many failures the limiter holds for `key`.
+/// How many failures the limiter holds for `key`, open slots included.
 fn failures(limiter: &Limiter, key: &str) -> i64 {
-    limiter.entries().get(key).map_or(0, |e| e.failures)
+    limiter.entries().get(key).map_or(0, |e| e.worst().failures)
 }
 
 /// Twice the free failures, sent at once: each guess takes its failure slot

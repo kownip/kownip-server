@@ -204,11 +204,11 @@ impl Service {
         // not a new count.
         let username = &users::fold_username(username);
         // A name no account can have is refused before it becomes a limiter
-        // key. A request body may hold a megabyte, the limiters keep every
-        // key they are given, and a slot given back leaves its key behind,
-        // so without this check anyone could pin MAX_ENTRIES megabytes in
-        // each limiter. No password is checked and nothing is counted: the
-        // answer says only what the username rule already says.
+        // key. A request body may hold a megabyte and the limiters keep the
+        // key of every failure, so without this check anyone could pin
+        // MAX_ENTRIES megabytes in each limiter. No password is checked and
+        // nothing is counted: the answer says only what the username rule
+        // already says.
         if users::validate_username(username).is_err() {
             return Err(users::Error::InvalidCredentials.into());
         }
@@ -249,11 +249,11 @@ impl Service {
         }
         let username = &users::fold_username(username);
         // A name no account can have is refused before it becomes a limiter
-        // key. A request body may hold a megabyte, the limiters keep every
-        // key they are given, and a slot given back leaves its key behind,
-        // so without this check anyone could pin MAX_ENTRIES megabytes in
-        // each limiter. No password is checked and nothing is counted: the
-        // answer says only what the username rule already says.
+        // key. A request body may hold a megabyte and the limiters keep the
+        // key of every failure, so without this check anyone could pin
+        // MAX_ENTRIES megabytes in each limiter. No password is checked and
+        // nothing is counted: the answer says only what the username rule
+        // already says.
         if users::validate_username(username).is_err() {
             return Err(users::Error::InvalidCredentials.into());
         }
@@ -603,7 +603,7 @@ const ADDRESS_FREE_FAILURES: i64 = 30;
 /// it is throttled for everyone. Higher than [`FREE_FAILURES`], so one
 /// stranger on one address does not reach it.
 const USERNAME_FREE_FAILURES: i64 = 30;
-/// Past [`USERNAME_FREE_FAILURES`], one attempt per this long for the
+/// Past [`USERNAME_FREE_FAILURES`], one wrong password per this long for the
 /// username, from all addresses together, and no doubling. Anyone can reach
 /// the count (made-up addresses are cheap), so it must not become a lock
 /// that grows: a fixed short wait keeps guessing at 120 an hour. It does not
@@ -618,8 +618,8 @@ const BASE_LOCK_MS: i64 = MINUTE.0 / 1_000_000;
 const MAX_LOCK_MS: i64 = 15 * MINUTE.0 / 1_000_000;
 /// The bound on the memory the limiter may use.
 pub(crate) const MAX_ENTRIES: usize = 10_000;
-/// How long an idle entry is kept before it is pruned. A new failure after
-/// this long, with no lock in force, starts the count again.
+/// How long failures count after the last one: a failure later than this
+/// starts the count again. Longer than every lock.
 const STALE_AFTER_MS: i64 = 60 * MINUTE.0 / 1_000_000;
 
 /// Slows repeated failed sign-ins per username, in memory. State is lost on
@@ -640,11 +640,60 @@ enum LockPolicy {
     Every(i64),
 }
 
+/// Failures in a row, and when the last one was made.
 #[derive(Default, Clone, Copy)]
-struct Entry {
+struct Count {
     failures: i64,
-    locked_until: Timestamp,
     last_fail: Timestamp,
+}
+
+impl Count {
+    /// This count after one more failure, made at `at`.
+    fn and_fail(self, at: Timestamp) -> Count {
+        let failures = if self.stale(at) { 0 } else { self.failures };
+        Count {
+            failures: failures + 1,
+            // Slots finish in any order.
+            last_fail: self.last_fail.max(at),
+        }
+    }
+
+    fn stale(self, now: Timestamp) -> bool {
+        now.since_ms(self.last_fail) > STALE_AFTER_MS
+    }
+}
+
+/// What a [`Limiter`] knows of one key. Wrong passwords and passwords still
+/// being checked are apart, so a right password takes back its own slot and
+/// changes nothing else: not the count, not its age, not a lock.
+#[derive(Default)]
+struct Entry {
+    /// The attempts that were wrong, each at the time its slot was taken.
+    wrong: Count,
+    /// When each open slot was taken, oldest first. A new slot waits for the
+    /// lock these would make if all were wrong, which also bounds how many
+    /// there can be.
+    open: Vec<Timestamp>,
+}
+
+impl Entry {
+    /// The count if every password still being checked is wrong.
+    fn worst(&self) -> Count {
+        self.open
+            .iter()
+            .fold(self.wrong, |count, at| count.and_fail(*at))
+    }
+
+    /// Closes one slot taken at `at`, if it is open.
+    fn close(&mut self, at: Timestamp) {
+        if let Some(i) = self.open.iter().position(|open| *open == at) {
+            self.open.remove(i);
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.wrong.failures == 0 && self.open.is_empty()
+    }
 }
 
 impl Limiter {
@@ -665,8 +714,8 @@ impl Limiter {
         }
     }
 
-    /// A limiter that, after `free_failures` failures, lets one attempt
-    /// through per `every_ms` and never waits longer.
+    /// A limiter that, after `free_failures` failures, lets one wrong
+    /// password through per `every_ms` and never waits longer.
     pub fn throttle(now: users::Clock, free_failures: i64, every_ms: i64) -> Limiter {
         Limiter {
             lock: LockPolicy::Every(every_ms),
@@ -689,146 +738,152 @@ impl Limiter {
         }
     }
 
+    /// When the lock that `count` makes ends, if it makes one.
+    fn locked_until(&self, count: Count) -> Option<Timestamp> {
+        let over = count.failures - self.free_failures;
+        (over >= 0).then(|| Timestamp(count.last_fail.0 + self.lock_ms(over)))
+    }
+
+    /// How long `entry` is locked from `now`.
+    fn wait(&self, entry: &Entry, now: Timestamp) -> Option<Duration> {
+        let until = self.locked_until(entry.worst())?;
+        (now < until).then(|| Duration((until.0 - now.0) * 1_000_000))
+    }
+
     /// Whether `username` is locked out and how long is left.
     pub fn blocked(&self, username: &str) -> Option<Duration> {
-        let key = username.to_lowercase();
         let entries = self.entries();
-        let entry = entries.get(&key)?;
-        let now = (self.now)();
-        if now < entry.locked_until {
-            return Some(Duration((entry.locked_until.0 - now.0) * 1_000_000));
-        }
-        None
+        self.wait(entries.get(&username.to_lowercase())?, (self.now)())
     }
 
     /// Records one failed sign-in for `username` and locks it after enough
     /// consecutive failures.
     pub fn fail(&self, username: &str) {
         let mut entries = self.entries();
-        self.fail_in(&mut entries, username.to_lowercase(), (self.now)());
+        let now = (self.now)();
+        let entry = entries.entry(username.to_lowercase()).or_default();
+        entry.wrong = entry.wrong.and_fail(now);
+        self.prune(&mut entries, now);
     }
 
-    /// Takes a failure slot for `key` before a password is checked: the
-    /// check and the count are one step, so guesses sent at once cannot all
-    /// pass the check before any of them is counted. A locked key gets the
-    /// time left instead. The slot counts as a failure unless it is
-    /// released.
+    /// Takes a slot for `key` before a password is checked: the check and
+    /// the count are one step, so guesses sent at once cannot all pass the
+    /// check before any of them is counted. A locked key gets the time left
+    /// instead, and an open slot locks like a failure. [`Slot::keep`] makes
+    /// it one; dropped, it leaves no trace.
     pub fn reserve(&self, key: &str) -> std::result::Result<Slot<'_>, Duration> {
         let key = key.to_lowercase();
         let mut entries = self.entries();
         let now = (self.now)();
-        if let Some(entry) = entries.get(&key) {
-            if now < entry.locked_until {
-                return Err(Duration((entry.locked_until.0 - now.0) * 1_000_000));
-            }
+        let entry = entries.entry(key.clone()).or_default();
+        if let Some(wait) = self.wait(entry, now) {
+            return Err(wait);
         }
-        self.fail_in(&mut entries, key.clone(), now);
+        entry.open.push(now);
+        self.prune(&mut entries, now);
         Ok(Slot {
             limiter: self,
             key,
+            at: now,
             held: true,
         })
     }
 
-    /// Takes back one failure of `key`, for a reserved slot whose check was
-    /// not a wrong password.
-    fn release(&self, key: &str) {
+    /// Closes the slot of `key` taken at `at`: a failure if `wrong`, or as if
+    /// it had never been taken.
+    fn close(&self, key: &str, at: Timestamp, wrong: bool) {
         let mut entries = self.entries();
-        let Some(entry) = entries.get_mut(key) else {
+        // The entry can be gone, pushed out by other keys. A failure counts
+        // all the same.
+        let entry = entries.entry(key.to_string()).or_default();
+        entry.close(at);
+        if wrong {
+            entry.wrong = entry.wrong.and_fail(at);
+            self.prune(&mut entries, (self.now)());
+        } else if entry.is_empty() {
+            entries.remove(key);
+        }
+    }
+
+    /// Keeps `entries` within [`MAX_ENTRIES`].
+    fn prune(&self, entries: &mut std::collections::HashMap<String, Entry>, now: Timestamp) {
+        if entries.len() <= MAX_ENTRIES {
             return;
-        };
-        entry.failures = (entry.failures - 1).max(0);
-        entry.locked_until = if entry.failures >= self.free_failures {
-            Timestamp(entry.last_fail.0 + self.lock_ms(entry.failures - self.free_failures))
-        } else {
-            Timestamp::default()
-        };
-    }
-
-    fn fail_in(
-        &self,
-        entries: &mut std::collections::HashMap<String, Entry>,
-        key: String,
-        now: Timestamp,
-    ) {
-        let entry = entries.entry(key).or_default();
-        if now.since_ms(entry.last_fail) > STALE_AFTER_MS && now >= entry.locked_until {
-            *entry = Entry::default();
         }
-        entry.failures += 1;
-        entry.last_fail = now;
-        if entry.failures >= self.free_failures {
-            entry.locked_until =
-                Timestamp(now.0 + self.lock_ms(entry.failures - self.free_failures));
-        }
+        entries.retain(|_, e| !e.worst().stale(now));
         if entries.len() > MAX_ENTRIES {
-            entries.retain(|_, e| {
-                !(now.since_ms(e.last_fail) > STALE_AFTER_MS && now >= e.locked_until)
-            });
-            if entries.len() > MAX_ENTRIES {
-                // Entries below their free failures go first, fewest
-                // failures first, then oldest activity: junk keys with one
-                // failure each push out only each other. An entry at or past
-                // its free failures (blocked, or throttled and between
-                // slots) goes only when nothing below that is left, the one
-                // whose wait ends soonest first, so the map stays bounded
-                // however many made-up keys reach their count at once.
-                //
-                // What holds: to push out a counted entry, MAX_ENTRIES other
-                // keys must each be at or past their free failures at the
-                // same time, and an unblocked one stays until it is stale,
-                // so that costs at least MAX_ENTRIES times the free
-                // failures in password checks within STALE_AFTER_MS (for
-                // the username throttle, 300,000 checks within an hour).
-                // What it buys is a fresh count for that key, not an open
-                // door: the other counts still apply. A key per account and
-                // address can be skipped more cheaply with a new address
-                // anyway; the username throttle is the bound that matters.
-                let mut order: Vec<(bool, i64, Timestamp, String)> = entries
-                    .iter()
-                    .map(|(k, e)| {
-                        if e.failures < self.free_failures {
-                            (false, e.failures, e.last_fail, k.clone())
-                        } else {
-                            (true, 0, e.locked_until, k.clone())
-                        }
-                    })
-                    .collect();
-                order.sort();
-                let excess = entries.len() - MAX_ENTRIES;
-                for (_, _, _, key) in order.into_iter().take(excess) {
-                    entries.remove(&key);
-                }
+            // Entries below their free failures go first, fewest
+            // failures first, then oldest activity: junk keys with one
+            // failure each push out only each other. An entry at or past
+            // its free failures (blocked, or throttled and between
+            // slots) goes only when nothing below that is left, the one
+            // whose wait ends soonest first, so the map stays bounded
+            // however many made-up keys reach their count at once.
+            //
+            // What holds: to push out a counted entry, MAX_ENTRIES other
+            // keys must each be at or past their free failures at the
+            // same time, and an unblocked one stays until it is stale,
+            // so that costs at least MAX_ENTRIES times the free
+            // failures in password checks within STALE_AFTER_MS (for
+            // the username throttle, 300,000 checks within an hour).
+            // What it buys is a fresh count for that key, not an open
+            // door: the other counts still apply. A key per account and
+            // address can be skipped more cheaply with a new address
+            // anyway; the username throttle is the bound that matters.
+            let mut order: Vec<(Option<Timestamp>, i64, Timestamp, String)> = entries
+                .iter()
+                .map(|(k, e)| {
+                    let count = e.worst();
+                    match self.locked_until(count) {
+                        None => (None, count.failures, count.last_fail, k.clone()),
+                        until => (until, 0, Timestamp::default(), k.clone()),
+                    }
+                })
+                .collect();
+            order.sort();
+            let excess = entries.len() - MAX_ENTRIES;
+            for (_, _, _, key) in order.into_iter().take(excess) {
+                entries.remove(&key);
             }
-            entries.shrink_to(MAX_ENTRIES);
         }
+        entries.shrink_to(MAX_ENTRIES);
     }
 
-    /// Forgets the failures of `username`, so a success starts it clean.
+    /// Forgets the failures of `username`, so a success starts it clean. A
+    /// password still being checked counts when it is wrong.
     pub fn reset(&self, username: &str) {
-        self.entries().remove(&username.to_lowercase());
+        let key = username.to_lowercase();
+        let mut entries = self.entries();
+        if let Some(entry) = entries.get_mut(&key) {
+            entry.wrong = Count::default();
+            if entry.is_empty() {
+                entries.remove(&key);
+            }
+        }
     }
 }
 
-/// A failure slot taken with [`Limiter::reserve`]. Dropped, it is given
-/// back; [`Slot::keep`] leaves the failure counted.
+/// A slot taken with [`Limiter::reserve`]. Dropped, it is given back;
+/// [`Slot::keep`] turns it into a failure.
 pub struct Slot<'a> {
     limiter: &'a Limiter,
     key: String,
+    at: Timestamp,
     held: bool,
 }
 
 impl Slot<'_> {
-    /// Leaves the failure counted: the password was wrong.
+    /// Counts the failure: the password was wrong.
     pub fn keep(mut self) {
         self.held = false;
+        self.limiter.close(&self.key, self.at, true);
     }
 }
 
 impl Drop for Slot<'_> {
     fn drop(&mut self) {
         if self.held {
-            self.limiter.release(&self.key);
+            self.limiter.close(&self.key, self.at, false);
         }
     }
 }
