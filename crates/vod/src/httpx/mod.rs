@@ -76,6 +76,8 @@ mod request_tests;
 
 #[cfg(test)]
 mod cancel_tests;
+#[cfg(test)]
+mod slow_conversion_tests;
 
 #[cfg(test)]
 mod audio_transcode_tests;
