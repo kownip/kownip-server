@@ -1,6 +1,8 @@
 //! Ranking, paging and the search query itself. Port of
 //! `internal/catalog/search/query.go`.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::normalize::{
@@ -109,6 +111,17 @@ pub struct Segment {
     pub r#match: bool,
 }
 
+/// A library title that has the kind, name and year of a discovery hit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Namesake {
+    /// The library title's id.
+    pub id: String,
+    /// The library that holds it.
+    pub library_id: String,
+    /// The library's name.
+    pub library_name: String,
+}
+
 /// One search result.
 #[derive(Debug, Clone, Default)]
 pub struct Hit {
@@ -153,6 +166,8 @@ pub struct Hit {
     pub provider_id: String,
     /// The provider's image URL of a discovery hit.
     pub poster_url: String,
+    /// For a discovery hit: a library title without metadata that has its kind, name and year.
+    pub namesake: Option<Namesake>,
 
     pub(crate) cursor: Cursor,
 }
@@ -390,6 +405,7 @@ impl Index {
             page.next = Some(next);
         }
         self.mark_art(&mut hits).await?;
+        self.mark_namesakes(&mut hits, &q.scope).await?;
         page.hits = hits;
         Ok(page)
     }
@@ -701,6 +717,72 @@ impl Index {
             hits.push(h);
         }
         Ok(hits)
+    }
+
+    /// Sets [`Hit::namesake`] of the discovery hits of one page, from the libraries in `scope`. A
+    /// library title that is linked to metadata does not count: its id already says what it is.
+    pub(crate) async fn mark_namesakes(&self, hits: &mut [Hit], scope: &Scope) -> Result<()> {
+        if !scope.all && scope.libraries.is_empty() {
+            return Ok(());
+        }
+        let key = |h: &Hit| {
+            let name = fold(&h.title);
+            (h.discovery && h.year != 0 && !name.is_empty()).then(|| (h.kind.clone(), name, h.year))
+        };
+        let names: std::collections::BTreeSet<String> = hits
+            .iter()
+            .filter_map(key)
+            .map(|(_, name, _)| name)
+            .collect();
+        if names.is_empty() {
+            return Ok(());
+        }
+        let mut args: Vec<Value> = vec![Value::from(KIND_MOVIE), Value::from(KIND_SERIES)];
+        args.extend(names.iter().map(Value::from));
+        let mut visible = String::new();
+        if !scope.all {
+            visible = format!(
+                " AND d.library_id IN ({})",
+                placeholders(scope.libraries.len())
+            );
+            args.extend(scope.libraries.iter().map(Value::from));
+        }
+        // The index on the name has this collation on Postgres.
+        let collate = if self.is_postgres() {
+            " COLLATE \"C\""
+        } else {
+            ""
+        };
+        let query = format!(
+            "SELECT d.kind, d.norm_title, d.year, d.ref_id, d.library_id, l.name
+		FROM search_docs d JOIN libraries l ON l.id = d.library_id
+		WHERE d.kind IN (?, ?) AND d.norm_title{collate} IN ({}){visible}
+			AND d.discovery = 0 AND d.searchable = 1 AND d.metadata_id IS NULL AND d.year IS NOT NULL
+		ORDER BY l.name, d.ref_id",
+            placeholders(names.len())
+        );
+        let mut builder = self.db().query(&query);
+        for value in &args {
+            builder = builder.bind(value.clone());
+        }
+        let rows = builder
+            .fetch_all(self.db())
+            .await
+            .map_err(|e| super::context("namesakes", e))?;
+        let mut found: HashMap<(String, String, i64), Namesake> = HashMap::new();
+        for row in &rows {
+            let of = (row.get_index(0)?, row.get_index(1)?, row.get_index(2)?);
+            let namesake = Namesake {
+                id: row.get_index(3)?,
+                library_id: row.get_index(4)?,
+                library_name: row.get_index(5)?,
+            };
+            found.entry(of).or_insert(namesake);
+        }
+        for h in hits.iter_mut() {
+            h.namesake = key(h).and_then(|k| found.get(&k).cloned());
+        }
+        Ok(())
     }
 
     /// Sets [`Hit::poster`] and [`Hit::parent_art`] from the images table, for

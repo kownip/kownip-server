@@ -244,6 +244,13 @@ pub(crate) struct ParentJson {
     pub title: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct NamesakeJson {
+    pub id: String,
+    pub library_id: String,
+    pub library_name: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub(crate) struct HitJson {
     pub kind: String,
@@ -276,6 +283,8 @@ pub(crate) struct HitJson {
     pub provider: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub provider_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub library_namesake: Option<NamesakeJson>,
     pub tier: String,
     pub matched: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -853,12 +862,17 @@ pub(crate) fn to_hit_json(h: &Hit) -> HitJson {
         ..HitJson::default()
     };
     if h.discovery {
-        // No library holds it that the caller can see: say nothing about the
-        // server, only what the provider says.
+        // No library holds it that the caller can see: say only what the
+        // provider says, and which title they can see has the same name.
         out.discovery = true;
         out.provider = h.provider.clone();
         out.provider_id = h.provider_id.clone();
         out.poster_url = h.poster_url.clone();
+        out.library_namesake = h.namesake.as_ref().map(|n| NamesakeJson {
+            id: n.id.clone(),
+            library_id: n.library_id.clone(),
+            library_name: n.library_name.clone(),
+        });
         out.subtitle = join_non_empty(" · ", &[&super::year_text(h.year), "Not in your libraries"]);
         return out;
     }

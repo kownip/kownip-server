@@ -47,6 +47,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | Search pane on Home | [search-pane.md](./search-pane.md) | `search-pane` | passes (2026-12-17) only after a reindex of the copied search index: the copy had no library rows (app gap, see its Gotchas) |
 | Search page | [search-page.md](./search-page.md) | `search-page` | passes (2026-12-17) |
 | A title no library has: the request card | [search-request.md](./search-request.md) | `search-request` | passes (2026-12-17, after `req-cancel` was fixed) |
+| An outside result with the name and year of a library title without metadata | [search-namesake.md](./search-namesake.md) | `search-namesake`, and `search-namesake --phone`, after `launch --fresh` and `set-acquisition` | passes, desktop and `--phone` (2026-12-24) |
 | System results for an admin | [search-admin.md](./search-admin.md) | `search-admin` | passes (2026-12-17) |
 | Search at phone width | [search-phone.md](./search-phone.md) | `search-phone --phone` | passes (2026-12-17) |
 | Home on wide windows: margins, hero under the bar, scale with the window | [home-layout.md](./home-layout.md) | `home-layout` | passes (2026-12-17) |

@@ -16811,6 +16811,19 @@ components:
             It says nothing about what the server holds.
         provider: { type: string, description: "Discovery hits only, for example `tmdb`." }
         provider_id: { type: string, description: "Discovery hits only." }
+        library_namesake:
+          type: object
+          description: |
+            Discovery hits only: a library title without metadata that has the
+            same kind, name (case, accents and punctuation do not count) and
+            year. It may be the same title. The library is always one the
+            caller can see. Absent when there is none, or when a year is not
+            known. When there are more, this is the first by library name.
+          required: [id, library_id, library_name]
+          properties:
+            id: { type: string, description: The library title (`getTitle`). }
+            library_id: { type: string }
+            library_name: { type: string }
         tier:
           type: string
           enum: [exact, title_prefix, word_prefix, other]
