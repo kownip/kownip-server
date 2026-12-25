@@ -504,31 +504,30 @@ fn value_required() -> api::Error {
 }
 
 /// Removes insignificant whitespace from a JSON document, keeping key order and
-/// the escapes of the original bytes, as Go's `json.Compact` does.
+/// the escapes of the original text, as Go's `json.Compact` does.
 fn compact(input: &str) -> String {
-    let bytes = input.as_bytes();
     let mut out = String::with_capacity(input.len());
     let mut in_string = false;
     let mut escaped = false;
-    for &byte in bytes {
+    for c in input.chars() {
         if in_string {
-            out.push(byte as char);
+            out.push(c);
             if escaped {
                 escaped = false;
-            } else if byte == b'\\' {
+            } else if c == '\\' {
                 escaped = true;
-            } else if byte == b'"' {
+            } else if c == '"' {
                 in_string = false;
             }
             continue;
         }
-        match byte {
-            b'"' => {
+        match c {
+            '"' => {
                 in_string = true;
                 out.push('"');
             }
-            b' ' | b'\t' | b'\n' | b'\r' => {}
-            _ => out.push(byte as char),
+            ' ' | '\t' | '\n' | '\r' => {}
+            _ => out.push(c),
         }
     }
     out
