@@ -1949,6 +1949,23 @@ fn the_init_segment_of_a_slow_conversion_is_waited_for() {
     h.finish();
 }
 
+/// ffmpeg uploads the init segment just before the first segment, and the player
+/// asks for that segment when it has the init. A slow server must not make the
+/// segment twice.
+#[test]
+fn the_run_that_made_the_init_makes_the_first_segment() {
+    let h = new_init_harness("memory", 0, None, "", |_, _| {});
+    let init = h.init_request();
+    let run = h.run(0);
+    run.upload_init("INIT");
+    h.want_init(init, "INIT");
+    let segment = h.request(0);
+    run.emit_m4s(0);
+    assert_eq!(h.body(segment), "run1:0");
+    assert_eq!(h.starter.start_count(), 1);
+    h.finish();
+}
+
 /// ffmpeg asks a source that answers nothing again and again.
 #[test]
 fn a_conversion_that_waits_for_its_source_ends_the_wait() {
