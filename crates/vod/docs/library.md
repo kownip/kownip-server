@@ -407,8 +407,8 @@ logged.
 
 An fMP4 stream needs its init segment before any media segment, and every segment
 of the stream depends on that one init. Its lookup order is memory → index
-database → generate (a run started at segment 0, stopped once the init is
-pinned), and it is kept apart from the segment cache:
+database → generate (from a run of the stream, or a run started for it), and it
+is kept apart from the segment cache:
 
 - The first init of a stream is **pinned**: the segment cache's byte budget never
   evicts it, so a player that already holds segments cannot be handed a
@@ -425,8 +425,15 @@ pinned), and it is kept apart from the segment cache:
 - `IndexDB == nil` is memory only and never an error: the library does not
   require a database.
 
-A run started only to produce an init ends with `Reason "init"` once the init is
-pinned; a segment request that arrives meanwhile keeps it alive.
+ffmpeg writes the init only when its first segment is ready, so a run started for
+an init also makes the segment that the player asks for next. It starts at the
+last segment that this viewer asked for, else at `Request::start_ms` (where the
+viewer will begin to play), else at the beginning. When nobody asks for one of its
+segments within 5 s after the init, it ends with `Reason "init"` (at the next pass
+of the reaper, up to 5 s later).
+
+A named viewer that asks for a segment elsewhere while it waits for the init moves
+to the run of that segment, and its first run ends (AVPlayer asks for both at once).
 
 ## Close
 
