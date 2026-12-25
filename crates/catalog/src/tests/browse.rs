@@ -1973,6 +1973,65 @@ async fn library_genres_count_what_the_genre_filter_lists() {
     assert_eq!(unknown.status, 404);
 }
 
+/// The number a library shows is how many titles its own page lists: those with
+/// a live file and the monitored ones, of films and of series.
+#[tokio::test]
+async fn a_library_counts_the_titles_that_its_page_lists() {
+    let env = env().await;
+    let films = films(&env.store).await;
+    let shows = shows(&env.store).await;
+    // (title, has a file, the file was removed, monitored)
+    let titles = [
+        ("Owned", true, false, false),
+        ("Owned and monitored", true, false, true),
+        ("Coming", false, false, true),
+        ("Neither", false, false, false),
+        ("File gone", true, true, false),
+        ("File gone, monitored", true, true, true),
+    ];
+    for (title, file, removed, monitored) in titles {
+        let path = format!("{title}/{title}.mkv");
+        let movie = super::movie(&env.store, &films, title, 2000).await;
+        let series = super::series(&env.store, &shows, title, 2000).await;
+        let season = super::season(&env.store, &series, 1).await;
+        let episode = super::episode(&env.store, &season, 1, "One").await;
+        if file {
+            let film = super::file(&env.store, &films, &movie, &path).await;
+            let part = episode_file(&env.store, &shows, &episode, &path).await;
+            for id in [&film.id, &part.id].into_iter().filter(|_| removed) {
+                let gone = env.store.mark_file_removed(id, Timestamp(1)).await;
+                gone.expect("removed");
+            }
+        }
+        if monitored {
+            for (table, id) in [("movies", &movie.id), ("series", &series.id)] {
+                env.db
+                    .query(&format!("UPDATE {table} SET monitored = TRUE WHERE id = ?"))
+                    .bind(id.clone())
+                    .execute(env.db.db())
+                    .await
+                    .expect("monitored");
+            }
+        }
+    }
+
+    for library in [&films, &shows] {
+        let path = format!("/api/v1/libraries/{}/titles?limit=50", library.id);
+        let mut listed = env.get(&path).await.titles();
+        listed.sort();
+        assert_eq!(
+            listed,
+            ["Coming", "File gone, monitored", "Owned", "Owned and monitored"],
+            "{}",
+            library.kind
+        );
+        let counts = env.store.library_counts_for(&library.id).await;
+        let counts = counts.expect("counts");
+        let count = counts.movies + counts.series;
+        assert_eq!(count, listed.len() as i64, "{}", library.kind);
+    }
+}
+
 /// Each count is the total of the list that the year filters, the newest year
 /// comes first, and a title without a year is not counted.
 #[tokio::test]
