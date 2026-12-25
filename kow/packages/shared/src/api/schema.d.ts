@@ -6484,9 +6484,13 @@ export interface paths {
          *     A position past the end of the item's file is refused
          *     (`invalid_position`).
          *
-         *     Requests can arrive out of order. With `player`, a save that is not
-         *     newer than the stored one from the same player changes nothing, and the
-         *     answer is the stored progress.
+         *     An older save never replaces a newer one: it changes nothing, and the
+         *     answer is the stored progress. What counts is when the place was
+         *     watched, not how far it is. Two saves of one `player` go by `seq`, all
+         *     others by time: this save is as old as `age_ms` says, and just now
+         *     without it. Send `age_ms` with a place that was kept while the server
+         *     could not be reached. It also stays behind a newer mark and a newer
+         *     `deleteProgress`.
          */
         put: operations["putProgress"];
         post?: never;
@@ -13068,7 +13072,10 @@ export interface components {
              *     that playback. Omitted when false.
              */
             replay?: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the place was reached or the mark set, by the server's clock.
+             */
             updated_at: string;
         };
         ProgressUpdate: {
@@ -13098,6 +13105,14 @@ export interface components {
         CalendarEpisode: {
             id: string;
             series_id: string;
+            /**
+             * Format: int64
+             * @description How long before this request the place was reached, in milliseconds.
+             *     A length of time and not a date, so a device with a wrong clock
+             *     sends the right one. Measure it with a clock that does not jump
+             *     when the device sets its time, where there is one.
+             */
+            age_ms?: number;
             series_title: string;
             season_number: number;
             number: number;
@@ -25500,7 +25515,11 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
-            /** @description Unknown item (`not_found`) or file (`file_not_found`). */
+            /**
+             * @description Unknown item (`not_found`) or file (`file_not_found`), or nothing is
+             *     stored because a `deleteProgress` is newer than this save
+             *     (`no_progress`).
+             */
             404: {
                 headers: {
                     [name: string]: unknown;

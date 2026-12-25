@@ -152,6 +152,7 @@ async fn put(
         file_id: body.file_id,
         watched: body.watched,
         order: body.player,
+        age_ms: body.age_ms,
     };
     let stored = h
         .service
@@ -170,6 +171,12 @@ async fn put(
                 api::Invalid::new("position_ms", api::Expected::Integer, api::Got::OutOfRange)
                     .range(0, duration)
                     .error(moss_catalog::codes::INVALID_POSITION, POSITION_RULE)
+                    .into()
+            }
+            ServiceError::InvalidAge => {
+                api::Invalid::new("age_ms", api::Expected::Integer, api::Got::OutOfRange)
+                    .min(0)
+                    .error(moss_catalog::codes::INVALID_POSITION, e.to_string())
                     .into()
             }
             ServiceError::PastTheEnd { duration_ms } => {
@@ -291,6 +298,7 @@ fn service_failure(error: ServiceError) -> Failure {
         ServiceError::Store(e) => internal(e),
         ServiceError::InvalidDuration
         | ServiceError::InvalidPosition
+        | ServiceError::InvalidAge
         | ServiceError::PastTheEnd { .. }
         | ServiceError::Internal(_) => Failure::internal(ProgressError(error.to_string())),
     }
@@ -313,6 +321,8 @@ struct PutBody {
     watched: Option<bool>,
     #[serde(default)]
     player: Option<SaveOrder>,
+    #[serde(default)]
+    age_ms: i64,
 }
 
 #[derive(Debug, Serialize)]

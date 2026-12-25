@@ -9581,9 +9581,13 @@ paths:
         A position past the end of the item's file is refused
         (`invalid_position`).
 
-        Requests can arrive out of order. With `player`, a save that is not
-        newer than the stored one from the same player changes nothing, and the
-        answer is the stored progress.
+        An older save never replaces a newer one: it changes nothing, and the
+        answer is the stored progress. What counts is when the place was
+        watched, not how far it is. Two saves of one `player` go by `seq`, all
+        others by time: this save is as old as `age_ms` says, and just now
+        without it. Send `age_ms` with a place that was kept while the server
+        could not be reached. It also stays behind a newer mark and a newer
+        `deleteProgress`.
       tags: [user]
       security:
         - bearerAuth: []
@@ -9604,7 +9608,10 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
-          description: Unknown item (`not_found`) or file (`file_not_found`).
+          description: |
+            Unknown item (`not_found`) or file (`file_not_found`), or nothing is
+            stored because a `deleteProgress` is newer than this save
+            (`no_progress`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -18827,7 +18834,10 @@ components:
           description: |
             The item is watched and played again: `position_ms` is the place in
             that playback. Omitted when false.
-        updated_at: { type: string, format: date-time }
+        updated_at:
+          type: string
+          format: date-time
+          description: When the place was reached or the mark set, by the server's clock.
     ProgressUpdate:
       type: object
       additionalProperties: false
@@ -18866,6 +18876,15 @@ components:
       description: One episode in the calendar. The image and series fields let a client draw it without another call.
       required: [id, series_id, series_title, season_number, number, title, air_date, available, watched]
       properties:
+        age_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: |
+            How long before this request the place was reached, in milliseconds.
+            A length of time and not a date, so a device with a wrong clock
+            sends the right one. Measure it with a clock that does not jump
+            when the device sets its time, where there is one.
         id: { type: string }
         series_id: { type: string }
         series_title: { type: string }

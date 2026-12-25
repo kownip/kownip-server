@@ -257,7 +257,7 @@ async fn a_short_replay_is_not_a_completed_session() {
         ..progress::Entry::default()
     };
     env.progress
-        .save_playback(replay, None)
+        .save_playback(replay, None, moss_platform::timestamp::Duration::ZERO)
         .await
         .expect("replay");
     env.at(10 * MIN);
