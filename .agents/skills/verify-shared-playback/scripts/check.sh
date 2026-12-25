@@ -13,6 +13,7 @@
 #
 # Environment overrides:
 #   TLA2TOOLS  path to tla2tools.jar (default: ~/.local/lib/tla/tla2tools.jar)
+#   WORKERS    threads for TLC (default: 4)
 #   JAVA       path to java >= 11 (default: java on PATH)
 
 set -euo pipefail
@@ -104,7 +105,7 @@ for check in "${checks[@]}"; do
     cp "$specs/$model.tla" "$dir/"
     cfg_of "$model" ${change:+"$change"} >"$dir/$model.cfg"
     (cd "$dir" && "$java_bin" -XX:+UseParallelGC -cp "$jar" tlc2.TLC \
-        -workers auto -config "$model.cfg" "$model.tla") >"$dir/out" 2>&1 || true
+        -workers "${WORKERS:-4}" -config "$model.cfg" "$model.tla") >"$dir/out" 2>&1 || true
     if grep -q "Model checking completed. No error has been found" "$dir/out"; then
         got=pass
     else
