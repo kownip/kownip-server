@@ -39,7 +39,7 @@ The memory of decoded articles (`reader/cache.rs`) and the NNTP connections have
 
 ## Run it
 
-Needs Java 11+ and `tla2tools.jar` (at `~/.local/lib/tla/tla2tools.jar`, or set `JAVA` and `TLA2TOOLS`). Checked with TLC 1.7.4 and 1.8.0. About 10 minutes:
+Needs Java 11+ and `tla2tools.jar` (at `~/.local/lib/tla/tla2tools.jar`, or set `JAVA` and `TLA2TOOLS`). Checked with TLC 1.7.4 and 1.8.0. The head of `check.sh` says how long it takes:
 
 ```sh
 bash .agents/skills/verify-shared-playback/scripts/check.sh            # or add one model's name
