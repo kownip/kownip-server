@@ -16,6 +16,13 @@ const DEFAULT_FPS: f64 = 24.0;
 /// How long a measured cost counts: a server that was busy with something else
 /// is measured again.
 const MEMORY: Duration = Duration::from_secs(6 * 3600);
+/// A time that holds more than the conversion counts once it is the average of
+/// this many seconds of film. A logo, black frames or a quiet scene cost a
+/// fraction of the film, and seldom last a minute.
+const LIMIT_FILM: f64 = 60.0;
+/// The average is of about the last ten minutes: more than the end credits
+/// weigh, and still so little that it follows a host that got slower.
+const LIMIT_WINDOW: f64 = 600.0;
 
 /// The software cost of one tone-map chain, in seconds for each megapixel.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -26,6 +33,9 @@ pub struct Rates {
     pub picture: f64,
     /// The host was too slow to be timed to the end: it costs this or more.
     pub at_least: bool,
+    /// Something else worked on the machine meanwhile. The conversion costs
+    /// this or less then, so it is timed again when the machine is quiet.
+    pub shared: bool,
 }
 
 /// Seconds of work, for a frame or for a second of film.
@@ -53,7 +63,7 @@ impl Rates {
         Rates {
             source: ((small.1 - picture * small.0) / source).max(0.0),
             picture,
-            at_least: false,
+            ..Default::default()
         }
     }
 }
@@ -139,16 +149,50 @@ struct Measured {
     at: SystemTime,
 }
 
-/// What real conversions took, by kind and output height.
+/// What conversions cost at most.
+#[derive(Clone, Copy, Debug)]
+struct Limit {
+    /// Seconds for each frame, on average.
+    frame: f64,
+    /// The seconds of film behind the average, up to [`LIMIT_WINDOW`].
+    film: f64,
+    at: SystemTime,
+}
+
+/// The conversions of one kind, by output height.
 #[derive(Debug, Default)]
-pub struct Ledger(HashMap<Key, BTreeMap<i64, Measured>>);
+struct Kind {
+    measured: BTreeMap<i64, Measured>,
+    limits: BTreeMap<i64, Limit>,
+}
+
+/// What real conversions took.
+#[derive(Debug, Default)]
+pub struct Ledger(HashMap<Key, Kind>);
 
 impl Ledger {
+    /// Adds the time of `film` seconds of `work`, as a `cost`, that holds
+    /// something besides the conversion: a download, or other work on the
+    /// machine. The conversion costs that or less.
+    pub fn record_limit(&mut self, work: &Work, cost: f64, film: f64, now: SystemTime) {
+        let frame = cost / work.fps();
+        let limits = &mut self.0.entry(work.key()).or_default().limits;
+        limits.retain(|_, l| fresh(l.at, now));
+        let limit = limits.entry(work.height).or_insert(Limit {
+            frame,
+            film: 0.0,
+            at: now,
+        });
+        limit.film = (limit.film + film).min(LIMIT_WINDOW);
+        limit.frame += (frame - limit.frame) * (film / limit.film).min(1.0);
+        limit.at = now;
+    }
+
     /// Adds the measured `cost` of a piece of `work`.
     pub fn record(&mut self, work: &Work, cost: f64, now: SystemTime) {
         let frame = cost / work.fps();
-        let heights = self.0.entry(work.key()).or_default();
-        heights.retain(|_, m| fresh(m, now));
+        let heights = &mut self.0.entry(work.key()).or_default().measured;
+        heights.retain(|_, m| fresh(m.at, now));
         heights
             .entry(work.height)
             .and_modify(|m| {
@@ -161,22 +205,42 @@ impl Ledger {
 
     /// The expected cost of `work`; `None` when nothing was measured that says
     /// it. A conversion of the same kind at another height corrects the
-    /// probe's answer: real films cost more or less than the sample.
+    /// probe's answer: real films cost more or less than the sample. A limit
+    /// only lowers what these say, and never what was measured at the height.
     pub fn cost(&self, work: &Work, costs: &Costs, now: SystemTime) -> Option<Cost> {
         let modelled = work.modelled(costs, work.height);
-        let nearest = self.0.get(&work.key()).and_then(|heights| {
-            heights
-                .iter()
-                .filter(|(_, m)| fresh(m, now))
-                .min_by_key(|(height, _)| (*height - work.height).abs())
+        // What `frame` at another height means at this one. The ratio of two
+        // lower limits says nothing.
+        let carried = |height: i64, frame: f64| {
+            let here = modelled.filter(|cost| !cost.at_least)?;
+            Some(here.seconds * frame / work.modelled(costs, height)?.seconds)
+        };
+        let kind = self.0.get(&work.key());
+        let nearest = kind.and_then(|kind| {
+            let known = kind.measured.iter().filter(|(_, m)| fresh(m.at, now));
+            known.min_by_key(|(height, _)| (*height - work.height).abs())
         });
-        let frame = match nearest {
-            Some((height, m)) if *height == work.height => Cost::exact(m.frame),
-            Some((height, m)) if modelled.is_some_and(|cost| !cost.at_least) => {
-                Cost::exact(modelled?.seconds * m.frame / work.modelled(costs, *height)?.seconds)
+        let measured = nearest.and_then(|(height, m)| {
+            if *height == work.height {
+                return Some(m.frame);
             }
-            // The ratio of two lower limits says nothing.
-            _ => modelled?,
+            carried(*height, m.frame)
+        });
+        let expected = measured.map(Cost::exact).or(modelled)?;
+        let limit = kind.into_iter().flat_map(|kind| &kind.limits);
+        let limit = limit
+            .filter(|(_, l)| l.film >= LIMIT_FILM && fresh(l.at, now))
+            .filter_map(|(height, l)| match nearest {
+                Some((exact, _)) if *exact == work.height => None,
+                _ if *height == work.height => Some(l.frame),
+                // What was measured says more than another height's limit.
+                Some(_) => None,
+                None => carried(*height, l.frame),
+            })
+            .min_by(f64::total_cmp);
+        let frame = match limit {
+            Some(limit) if limit < expected.seconds => Cost::exact(limit),
+            _ => expected,
         };
         Some(Cost {
             seconds: frame.seconds * work.fps(),
@@ -185,8 +249,8 @@ impl Ledger {
     }
 }
 
-fn fresh(m: &Measured, now: SystemTime) -> bool {
-    now.duration_since(m.at).map_or(true, |age| age < MEMORY)
+fn fresh(at: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(at).map_or(true, |age| age < MEMORY)
 }
 
 #[cfg(test)]
@@ -335,5 +399,90 @@ mod tests {
         ledger.record(&gpu(2160), 1.5, now);
         near(ledger.cost(&gpu(2160), &costs(), now), 1.5);
         assert_eq!(ledger.cost(&gpu(1080), &costs(), now), None);
+    }
+
+    /// A minute of film at the cost `cost`, in segments of 4 s.
+    fn minute(ledger: &mut Ledger, work: &Work, cost: f64, now: SystemTime) {
+        (0..15).for_each(|_| ledger.record_limit(work, cost, 4.0, now));
+    }
+
+    #[test]
+    fn a_limit_lowers_the_cost_of_every_height_and_never_raises_it() {
+        let now = SystemTime::now();
+        let mut ledger = Ledger::default();
+        minute(&mut ledger, &work(1080), 3.0, now);
+        near(ledger.cost(&work(1080), &costs(), now), 0.6);
+        near(ledger.cost(&work(2160), &costs(), now), 1.2);
+
+        let mut ledger = Ledger::default();
+        (0..14).for_each(|_| ledger.record_limit(&work(1080), 0.3, 4.0, now));
+        near(ledger.cost(&work(1080), &costs(), now), 0.6);
+        ledger.record_limit(&work(1080), 0.3, 4.0, now);
+        near(ledger.cost(&work(1080), &costs(), now), 0.3);
+        near(ledger.cost(&work(2160), &costs(), now), 0.6);
+        // A slow download at the raised height takes nothing back.
+        minute(&mut ledger, &work(2160), 5.0, now);
+        near(ledger.cost(&work(2160), &costs(), now), 0.6);
+        // It is forgotten as a measurement is.
+        near(ledger.cost(&work(1080), &costs(), now + MEMORY), 0.6);
+        // Without any figure it says nothing: the cost stays unknown.
+        assert_eq!(ledger.cost(&work(1080), &Costs::new(), now), None);
+    }
+
+    #[test]
+    fn what_was_measured_wins_over_a_limit() {
+        let (mut ledger, now) = (Ledger::default(), SystemTime::now());
+        minute(&mut ledger, &work(1080), 0.3, now);
+        ledger.record(&work(2160), 1.8, now);
+        near(ledger.cost(&work(2160), &costs(), now), 1.8);
+        // 0.9 from the other height, but this height was seen to take less.
+        near(ledger.cost(&work(1080), &costs(), now), 0.3);
+        near(
+            ledger.cost(&work(720), &costs(), now),
+            1.5 * (0.4 + 0.8 / 9.0),
+        );
+        ledger.record(&work(1080), 0.7, now);
+        near(ledger.cost(&work(1080), &costs(), now), 0.7);
+    }
+
+    /// The host was too slow for the probe: its ratio says nothing, but the
+    /// height itself was seen to take less.
+    #[test]
+    fn a_limit_replaces_a_lower_limit_at_its_height_only() {
+        let (mut ledger, now) = (Ledger::default(), SystemTime::now());
+        let mut costs = costs();
+        costs.get_mut("zscale").unwrap().at_least = true;
+        minute(&mut ledger, &work(1080), 0.3, now);
+        near(ledger.cost(&work(1080), &costs, now), 0.3);
+        assert!(ledger.cost(&work(2160), &costs, now).unwrap().at_least);
+    }
+
+    /// The sample was timed beside a conversion and cost twice as much. The
+    /// limit is a time, not a factor: it does not count again on the figure of
+    /// the quiet machine.
+    #[test]
+    fn a_limit_is_not_applied_twice() {
+        let (mut ledger, now) = (Ledger::default(), SystemTime::now());
+        let quiet = costs();
+        let mut busy = quiet.clone();
+        let rates = busy.get_mut("zscale").unwrap();
+        (rates.source, rates.picture) = (2.0 * rates.source, 2.0 * rates.picture);
+        near(ledger.cost(&work(1080), &busy, now), 1.2);
+        minute(&mut ledger, &work(1080), 0.75, now);
+        near(ledger.cost(&work(1080), &busy, now), 0.75);
+        near(ledger.cost(&work(2160), &busy, now), 1.5);
+        near(ledger.cost(&work(1080), &quiet, now), 0.6);
+        near(ledger.cost(&work(2160), &quiet, now), 1.2);
+    }
+
+    /// The credits at the end of a film are cheap. After them the next film
+    /// is not expected to be.
+    #[test]
+    fn cheap_minutes_count_for_their_share() {
+        let (mut ledger, now) = (Ledger::default(), SystemTime::now());
+        (0..30).for_each(|_| minute(&mut ledger, &work(1080), 0.6, now));
+        (0..4).for_each(|_| minute(&mut ledger, &work(1080), 0.2, now));
+        let cost = ledger.cost(&work(1080), &costs(), now).unwrap().seconds;
+        assert!((0.4..0.6).contains(&cost), "{cost}");
     }
 }

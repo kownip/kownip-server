@@ -23,6 +23,7 @@ use crate::source::{Access, File};
 use super::ffargs;
 use super::initcache;
 use super::loopback::{self, UploadFunc};
+use super::machine::{Machine, Turn};
 use super::pace;
 use super::policy;
 use super::proc;
@@ -155,6 +156,8 @@ pub struct Config {
     pub wait_tested: Option<WaitTested>,
     pub starter: Option<Arc<dyn proc::Starter>>,
     pub loopback: Option<Arc<dyn Registrar>>,
+    /// Shared with the test of the host. `None`: nothing else uses it.
+    pub machine: Option<Arc<Machine>>,
     pub logger: Option<Logger>,
     /// Event sink. Events arrive in order and never
     /// concurrently: delivery is serialised, and a caller returns only after the
@@ -190,6 +193,7 @@ impl Default for Config {
             wait_tested: None,
             starter: None,
             loopback: None,
+            machine: None,
             logger: None,
             on_event: None,
             now: None,
@@ -529,7 +533,15 @@ pub(crate) struct RunFields {
     init_only: bool,
     init_fin: Option<Arc<Done>>,
     last_used: SystemTime,
+    /// The end of the last segment, or of the last pause.
     last_mark: SystemTime,
+    /// The time the next segment took before that pause.
+    spent: Duration,
+    /// Its use of the machine, until it stops.
+    turn: Option<Turn>,
+    /// The next segments whose time is not that of one segment: the first one
+    /// holds the start of ffmpeg.
+    unmeasured: i64,
     /// Who uses the run (see `seen`).
     viewers: Vec<RunUse>,
 }
@@ -556,6 +568,19 @@ impl RunUse {
 }
 
 impl RunFields {
+    /// Ends the time of a segment, and begins the next one: how long it took
+    /// without the pauses, and whether the run had the machine to itself.
+    fn lap(&mut self, now: SystemTime) -> (Duration, bool) {
+        self.stop_clock(now);
+        self.last_mark = now;
+        let alone = self.turn.as_mut().is_some_and(Turn::lap);
+        (std::mem::take(&mut self.spent), alone)
+    }
+    fn stop_clock(&mut self, now: SystemTime) {
+        if !self.paused {
+            self.spent += now.duration_since(self.last_mark).unwrap_or_default();
+        }
+    }
     /// Records that `viewer` asked for a segment this run covers, or waits for
     /// its init segment.
     fn seen(&mut self, viewer: &Arc<Viewer>, now: SystemTime) {
@@ -872,6 +897,7 @@ pub struct Manager {
     cache: Arc<store::Cache>,
     starter: Arc<dyn proc::Starter>,
     registrar: Arc<dyn Registrar>,
+    machine: Arc<Machine>,
     logger: Logger,
     on_event: Arc<dyn Fn(&Event) + Send + Sync>,
     now: Arc<dyn Fn() -> SystemTime + Send + Sync>,
@@ -926,6 +952,7 @@ impl Manager {
         if cfg.exit_grace.is_zero() {
             cfg.exit_grace = Duration::from_secs(2);
         }
+        let machine = cfg.machine.clone().unwrap_or_default();
         let starter = cfg.starter.clone().unwrap_or_else(proc::exec_starter);
         let logger = cfg.logger.clone().unwrap_or_default();
         let now = cfg.now.clone().unwrap_or_else(|| Arc::new(SystemTime::now));
@@ -952,6 +979,7 @@ impl Manager {
             cache,
             starter,
             registrar,
+            machine,
             logger,
             on_event,
             now,
@@ -1240,6 +1268,9 @@ impl Manager {
                 init_fin: None,
                 last_used: now,
                 last_mark: now,
+                spent: Duration::ZERO,
+                turn: Some(self.machine.run()),
+                unmeasured: 1,
                 viewers: vec![RunUse::new(viewer, now)],
             }),
         });
@@ -2226,6 +2257,10 @@ impl Manager {
             }
             f.stopping = true;
             f.stop_reason = reason.into();
+            // What is left of it is the exit of ffmpeg.
+            if let Some(turn) = &mut f.turn {
+                turn.pause();
+            }
         }
         r.s.runs.lock().unwrap().retain(|x| !Arc::ptr_eq(x, r));
         let p = r.proc.lock().unwrap().clone();
@@ -2267,7 +2302,12 @@ impl Manager {
             self.stop_locked(state, r, REASON_AHEAD);
             return;
         }
-        r.fields().paused = true;
+        let mut f = r.fields();
+        f.stop_clock(self.now());
+        f.paused = true;
+        if let Some(turn) = &mut f.turn {
+            turn.pause();
+        }
     }
 
     fn resume_locked(&self, state: &mut State, r: &Arc<Run>) {
@@ -2282,8 +2322,12 @@ impl Manager {
                 return;
             }
         }
-        r.fields().paused = false;
-        r.fields().last_mark = self.now();
+        let mut f = r.fields();
+        f.paused = false;
+        f.last_mark = self.now();
+        if let Some(turn) = &mut f.turn {
+            turn.resume();
+        }
     }
 
     fn upload_func(self: &Arc<Self>, r: &Arc<Run>) -> UploadFunc {
@@ -2491,6 +2535,8 @@ impl Manager {
         };
         if r.source.broken() {
             *r.held.lock().unwrap() = Some((k, upload));
+            // It is stored when the next one is there, and both at once.
+            r.fields().unmeasured = 2;
             return 201;
         }
         match self.store_segment(r, k, upload) {
@@ -2537,21 +2583,21 @@ impl Manager {
 
     fn segment_done_locked(&self, state: &mut State, r: &Arc<Run>, k: i64) {
         let now = self.now();
-        // Alone, a run shows what its conversion costs. The first segment also
-        // holds the start of ffmpeg, and an on-demand source its download.
-        let alone = !state.runs.iter().any(|other| {
-            !Arc::ptr_eq(other, r) && {
-                let f = other.fields();
-                !f.paused && !f.stopping
-            }
-        });
         {
             let mut f = r.fields();
-            if alone && f.have_rate && !f.on_demand && !r.s.key.audio_only() {
-                let took = now.duration_since(f.last_mark).unwrap_or_default();
-                let film = Duration::from_millis(r.s.key.segment_ms);
-                let cost = took.as_secs_f64() / film.as_secs_f64();
-                state.pace.record(&r.s.key.work(), cost, now);
+            let (took, alone) = f.lap(now);
+            if f.unmeasured > 0 {
+                f.unmeasured -= 1;
+            } else if !r.s.key.audio_only() {
+                let film = Duration::from_millis(r.s.key.segment_ms).as_secs_f64();
+                let (work, cost) = (r.s.key.work(), took.as_secs_f64() / film);
+                // Alone, a run shows what its conversion costs. The time of an
+                // on-demand source also holds its download.
+                if alone && !f.on_demand {
+                    state.pace.record(&work, cost, now);
+                } else {
+                    state.pace.record_limit(&work, cost, film, now);
+                }
             }
             if !f.first_done {
                 f.first_done = true;
@@ -2559,12 +2605,10 @@ impl Manager {
                 let old = *r.s.startup_est.lock().unwrap();
                 *r.s.startup_est.lock().unwrap() = ewma(old, sample);
             }
-            let sample = now.duration_since(f.last_mark).unwrap_or_default();
-            f.last_mark = now;
             if f.have_rate {
-                f.sec_per_seg = ewma(f.sec_per_seg, sample);
+                f.sec_per_seg = ewma(f.sec_per_seg, took);
             } else {
-                f.sec_per_seg = sample;
+                f.sec_per_seg = took;
                 f.have_rate = true;
             }
             f.finished += 1;
@@ -2723,7 +2767,9 @@ pub fn segment_index(name: &str, suffix: &str, segs: i64) -> Option<i64> {
 fn forget_locked(state: &mut State, r: &Arc<Run>) {
     state.runs.retain(|x| !Arc::ptr_eq(x, r));
     r.s.runs.lock().unwrap().retain(|x| !Arc::ptr_eq(x, r));
-    r.fields().viewers.clear();
+    let mut f = r.fields();
+    f.viewers.clear();
+    f.turn = None;
 }
 
 fn stream_locked(state: &mut State, key: &StreamKey, hash: &str) -> Arc<Stream> {

@@ -16,6 +16,7 @@ use super::types::*;
 use crate::error::{Error, Result};
 use crate::httpx;
 use crate::source::Source;
+use crate::transcode::machine::Machine;
 use crate::transcode::{
     ffargs, hw, initcache, initcache_sql, loopback, policy, session, spec, store,
 };
@@ -781,6 +782,7 @@ fn new_transcode(
         Error::wrap(format!("video: transcode: {error}"), &error)
     })?;
     let cache = Arc::new(cache);
+    let machine = Arc::new(Machine::default());
     let hw = new_hw_state(
         &options.hw_accel,
         &options.hw_prefer,
@@ -793,6 +795,7 @@ fn new_transcode(
             ..Default::default()
         },
         info.clone(),
+        machine.clone(),
         logger.clone(),
     );
     hw.set_decode(options.hw_decode == "on");
@@ -829,6 +832,7 @@ fn new_transcode(
         })),
         starter: Some(crate::transcode::proc::exec_starter()),
         loopback: Some(loop_server.clone() as Arc<dyn session::Registrar>),
+        machine: Some(machine),
         logger: logger.clone(),
         on_event,
         ..Default::default()
