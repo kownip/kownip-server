@@ -177,3 +177,29 @@ impl IntoResponseForTest for Failure {
         moss_platform::api::finish(Err(self))
     }
 }
+
+/// The clients save a whole document again for each change, so text that a save alters is altered more by every later one.
+#[tokio::test]
+async fn text_stays_as_it_was_sent() {
+    let db = dbtest::open_test_db().await;
+    let handler = Handler::new(new_store(&db));
+    let u1 = user();
+    let mut document = serde_json::json!({
+        "version": 1,
+        "items": [
+            "plain", "café", "cafe\u{301}", "Ωμέγα", "日本語", "🎬 godfather", "👩‍👩‍👧‍👦🇩🇪",
+            "שלום عالم", "a \"b\" \\ é\n\u{a0}\u{2028} c",
+        ],
+    });
+    let sent = document.clone();
+    for save in 1..=3 {
+        // With line breaks, as the Apple apps write it.
+        let put = serde_json::to_vec_pretty(&serde_json::json!({ "value": document })).unwrap();
+        let (status, answer) = body(handler.put(&u1, "recent-searches", put).await.unwrap()).await;
+        assert_eq!(status, 200);
+        assert_eq!(answer["value"], sent, "the answer to save {save}");
+        let (_, stored) = body(handler.get(&u1, "recent-searches").await.unwrap()).await;
+        assert_eq!(stored["value"], sent, "stored by save {save}");
+        document = stored["value"].clone();
+    }
+}
