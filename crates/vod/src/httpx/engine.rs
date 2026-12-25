@@ -1299,8 +1299,16 @@ mod tests {
         cancel_first.cancel();
         assert!(!reading.is_done());
         cancel_second.cancel();
-        // The last waiter left: the load's reads end at once.
-        assert!(reading.is_done(), "the load must stop with its last waiter");
+        // The last waiter left, so the load's reads end: here, or on the thread
+        // of a request that has joined and not yet watched its context.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !reading.is_done() {
+            assert!(
+                Instant::now() < deadline,
+                "the load must stop with its last waiter"
+            );
+            std::thread::yield_now();
+        }
         assert!(first.join().unwrap().is_err());
         assert!(second.join().unwrap().is_err());
         assert!(engine.flights.lock().unwrap().is_empty());
