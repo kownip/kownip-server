@@ -3348,7 +3348,10 @@ export interface paths {
          *     candidate, checks that the output sits on the segment grid, and
          *     records how fast it ran. kownip only reports it.
          *
-         *     `enabled` is false when transcoding is off (no ffmpeg). `active` is the
+         *     `enabled` is false when transcoding is off (no ffmpeg). `waiting` is
+         *     true while it is false only for now: kownip has just started and
+         *     ffmpeg has not said yet what it can do, or the setup met a problem that
+         *     can pass. kownip keeps trying by itself. `active` is the
          *     backend new streams use; it is empty when streams are encoded in
          *     software, which is the case when `KOWNIP_TRANSCODE_HWACCEL` is `none`, when no
          *     backend passed, or while the probe is still running. `backends` is empty
@@ -13988,6 +13991,8 @@ export interface components {
         TranscodeHardware: {
             /** @description Transcoding is on. */
             enabled: boolean;
+            /** @description Transcoding is not ready yet; kownip keeps trying. `enabled` is false until then. */
+            waiting: boolean;
             /** @description The backend new streams use; empty means software. */
             active: string;
             backends: components["schemas"]["TranscodeBackend"][];
@@ -25396,7 +25401,7 @@ export interface operations {
              *     probe took longer than 30 seconds and carries on in the background
              *     for up to 5 minutes. `preparing` is also the answer of a start that
              *     must convert the video while the server, which has just started,
-             *     still tests what its ffmpeg can do: the start waits up to 15
+             *     still waits for its ffmpeg or tests what it can do: the start waits up to 15
              *     seconds for that. `preparing` sends `Retry-After: 5`; retry the
              *     same request. `transcode_busy` carries a suggested wait in
              *     `details.retry_after_s`, in seconds, also sent as the `Retry-After`

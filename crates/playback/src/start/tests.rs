@@ -129,6 +129,9 @@ pub(crate) struct FakeEngine {
 
 /// The parts of an ffmpeg test that still run.
 pub(crate) struct Testing {
+    /// ffmpeg has not said yet what it can do, so nothing converts. The first
+    /// wait that sees a part finish ends this too.
+    pub(crate) silent: Mutex<bool>,
     pub(crate) running: Mutex<Vec<moss_vodengine::FfmpegTest>>,
     /// A wait sees the part finish; otherwise it runs out of time.
     pub(crate) finishes: bool,
@@ -162,6 +165,10 @@ impl moss_vodengine::SyncEngine for FakeSync<'_> {
             };
         }
         let mut caps = self.0.caps.clone();
+        if (self.0.testing.as_ref()).is_some_and(|t| *t.silent.lock().expect("silent")) {
+            caps.transcode = None;
+            caps.transcode_pending = true;
+        }
         if self.0.still_tests(moss_vodengine::FfmpegTest::Encoders) {
             // Only H.264 has an encoder that needs no test.
             if let Some(transcode) = &mut caps.transcode {
@@ -204,6 +211,7 @@ impl moss_vodengine::SyncEngine for FakeSync<'_> {
         };
         testing.waits.lock().expect("waits").push(part);
         if testing.finishes {
+            *testing.silent.lock().expect("silent") = false;
             testing
                 .running
                 .lock()

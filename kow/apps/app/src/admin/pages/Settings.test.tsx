@@ -141,6 +141,16 @@ test('the report says why each GPU cannot be used', async () => {
   expect(rows[1]).toBe('vaapi/dev/dri/renderD128no permission to use the device')
 })
 
+test('a server that still waits for ffmpeg says so, and the page shows the report when it comes', async () => {
+  let hardware: unknown = { enabled: false, waiting: true, active: '', backends: [] }
+  mount((url) => (url.includes('/transcode/hardware') ? json(hardware) : json({ items: hwItems() })), '/playback/settings/playback')
+  fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
+  expect(await screen.findByText(/still waiting for ffmpeg/)).toBeTruthy()
+  expect(screen.queryByText(/Transcoding is off/)).toBeNull()
+  hardware = { ...probe, waiting: false }
+  expect(await screen.findByRole('list', { name: 'Encoders tried' }, { timeout: 10_000 })).toBeTruthy()
+}, 15_000)
+
 test('two GPUs with one backend are listed apart, and the first is in use', async () => {
   const gpu = (device: string) => ({ ...probe.backends[1], device })
   hwMount({ enabled: true, active: 'vaapi', backends: [gpu('/dev/dri/renderD128'), gpu('/dev/dri/renderD129'), probe.backends[3]] })

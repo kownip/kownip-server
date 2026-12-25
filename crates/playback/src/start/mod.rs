@@ -263,6 +263,12 @@ pub struct EngineAnswers {
 /// [`EnginePlan::wait_until`]; every other plan goes on. Without the abilities
 /// there is no answer then ([`selection::Error::NotTested`]). Without the pace
 /// the conversion is possible all the same, so its speed counts as unknown.
+///
+/// Before that test, an engine can still wait for its ffmpeg to say what it can
+/// do ([`Capabilities::transcode_pending`]). What plays without a conversion
+/// goes on; a refusal is none yet, and waits like a missing ability.
+///
+/// [`Capabilities::transcode_pending`]: moss_vodengine::Capabilities::transcode_pending
 pub fn plan_on(sync: &dyn moss_vodengine::SyncEngine, plan: EnginePlan) -> EngineAnswers {
     let mut skip_pace = false;
     let (capabilities, selection) = loop {
@@ -284,6 +290,12 @@ pub fn plan_on(sync: &dyn moss_vodengine::SyncEngine, plan: EnginePlan) -> Engin
             &can_serve,
             &plan.defaults,
         );
+        let selection = match selection {
+            Err(selection::Error::CannotPlay(_)) if capabilities.transcode_pending => {
+                Err(selection::Error::NotTested(FfmpegTest::Encoders))
+            }
+            selection => selection,
+        };
         match selection {
             Err(selection::Error::NotTested(part)) if sync.wait_tested(part, plan.wait_until) => {}
             Err(selection::Error::NotTested(FfmpegTest::Pace)) => skip_pace = true,
