@@ -186,6 +186,11 @@ pub(super) async fn run() -> Report {
         next.json
     );
     overview().await;
+    let card = "/api/v1/continue-watching/{id}";
+    g.send(delete(card).p("id", &w.episode), 204).await;
+    g.send(put(card).p("id", &w.episode), 204).await;
+    g.send(delete(card).p("id", "nope"), 404).await;
+    g.send(put(card).p("id", "nope"), 404).await;
     g.send(
         delete("/api/v1/items/{id}/progress").p("id", &w.episode),
         204,

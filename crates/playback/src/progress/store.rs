@@ -1,7 +1,7 @@
 //! Reads and writes the `watch_progress` table. Port of
 //! `internal/playback/progress/store.go`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::{Entry, Error, Result, SaveOrder, KIND_EPISODE, KIND_MOVIE};
@@ -38,10 +38,30 @@ pub struct EpisodeCounts {
     pub seasons: i64,
 }
 
+/// A movie or a series: what Continue watching has one card for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Title {
+    /// A movie, by id.
+    Movie(String),
+    /// A series, by id.
+    Series(String),
+}
+
+/// A title that a user is in, and when they last played or marked something
+/// of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayedTitle {
+    /// The title.
+    pub title: Title,
+    /// The newest progress of the title.
+    pub last_at: Timestamp,
+}
+
 /// The stored progress that a save replaces.
 #[derive(Debug, Clone, Copy)]
 struct Replaced {
     mark: Mark,
+    position_ms: i64,
     updated_at: Timestamp,
 }
 
@@ -219,6 +239,11 @@ impl Store {
             return Ok(());
         }
         bump_revision(&mut tx, &entry.user_id).await?;
+        // A player that was paused saves the place it had once more when it
+        // closes. That is no play.
+        let played = keep_mark && replaced.is_none_or(|r| r.position_ms != entry.position_ms);
+        let came_back = played
+            && put_back_on(&mut tx, &entry.user_id, &entry.owner_id, reached_at, now).await?;
         tx.commit().await?;
         // Read after the commit. A stop before this read makes the save news,
         // and a stop after it is announced after the commit, so a device that
@@ -232,7 +257,7 @@ impl Store {
             replay: entry.replay,
         };
         let mark = replaced.map_or(saved, |r| saved.over(r.mark, keep_mark));
-        if is_news(replaced, mark, play, ago) {
+        if came_back || is_news(replaced, mark, play, ago) {
             self.conn
                 .announce(vec![Change::progress(entry.user_id, entry.owner_id)]);
         }
@@ -414,29 +439,105 @@ impl Store {
         Ok(out)
     }
 
-    /// Returns the entries of `kind` of `user` that record a playback (a
-    /// position or a finish), newest first.
-    pub async fn list_played(&self, user: &str, kind: &str, limit: i64) -> Result<Vec<Entry>> {
+    /// The titles `user` is in, newest first: movies with a place to go on
+    /// from, and series with a played or marked episode and something left to
+    /// watch. A title they took off Continue watching is left out.
+    pub async fn played_titles(&self, user: &str, limit: i64) -> Result<Vec<PlayedTitle>> {
         let rows = self
             .conn
-            .query(&format!(
-                "SELECT {COLUMNS}
-		FROM watch_progress
-		WHERE user_id = ? AND owner_kind = ? AND (position_ms > 0 OR watched = TRUE)
-		ORDER BY updated_at DESC, owner_id
-		LIMIT ?"
-            ))
+            .query(
+                "SELECT TRUE AS movie, p.owner_id AS id, p.updated_at AS last_at
+		FROM watch_progress p
+		WHERE p.user_id = ? AND p.owner_kind = 'movie'
+			AND (p.watched = FALSE OR p.replay = TRUE) AND p.position_ms > 0
+			AND NOT EXISTS (SELECT 1 FROM continue_removals r
+				WHERE r.user_id = p.user_id AND r.movie_id = p.owner_id)
+		UNION ALL
+		SELECT FALSE, s.series_id, s.last_at
+		FROM (SELECT e.series_id, MAX(p.updated_at) AS last_at
+			FROM watch_progress p JOIN episodes e ON e.id = p.owner_id
+			WHERE p.user_id = ? AND p.owner_kind = 'episode'
+				AND (p.position_ms > 0 OR p.watched = TRUE)
+			GROUP BY e.series_id) s
+		WHERE NOT EXISTS (SELECT 1 FROM continue_removals r
+				WHERE r.user_id = ? AND r.series_id = s.series_id)
+			AND EXISTS (SELECT 1 FROM episodes e
+				LEFT JOIN watch_progress p
+					ON p.user_id = ? AND p.owner_kind = 'episode' AND p.owner_id = e.id
+				WHERE e.series_id = s.series_id AND e.has_file = TRUE
+					AND (p.watched IS NULL OR p.watched = FALSE OR p.replay = TRUE))
+		ORDER BY last_at DESC, id
+		LIMIT ?",
+            )
             .bind(user.to_string())
-            .bind(kind.to_string())
+            .bind(user.to_string())
+            .bind(user.to_string())
+            .bind(user.to_string())
             .bind(limit)
             .fetch_all(&self.conn)
             .await?;
-        let mut out = Vec::with_capacity(rows.len());
-        for row in rows {
-            out.push(scan_entry(&row)?);
-        }
-        correct(&mut DbRef::Db(&self.conn), &mut out).await?;
-        Ok(out)
+        rows.iter()
+            .map(|row| {
+                let id = row.get("id")?;
+                Ok(PlayedTitle {
+                    title: if row.get("movie")? {
+                        Title::Movie(id)
+                    } else {
+                        Title::Series(id)
+                    },
+                    last_at: Timestamp(row.get("last_at")?),
+                })
+            })
+            .collect()
+    }
+
+    /// Takes `title` off Continue watching for `user`. Its progress stays. It
+    /// is off until the user plays something of it ([`Store::save_playback`])
+    /// or [`Store::put_back`]. `item`, the movie or an episode, names it in the
+    /// news to the user's other devices.
+    pub async fn remove_title(&self, user: &str, title: &Title, item: &str) -> Result<()> {
+        let (column, id) = title.column();
+        self.conn
+            .query(&format!(
+                "INSERT INTO continue_removals (user_id, {column}, removed_at) VALUES (?, ?, ?)
+		ON CONFLICT (user_id, {column}) DO UPDATE SET removed_at = excluded.removed_at"
+            ))
+            .bind(user.to_string())
+            .bind(id.to_string())
+            .bind((self.now)().0)
+            .execute(&self.conn)
+            .await?;
+        self.conn.announce(vec![Change::progress(user, item)]);
+        Ok(())
+    }
+
+    /// Undoes [`Store::remove_title`].
+    pub async fn put_back(&self, user: &str, title: &Title, item: &str) -> Result<()> {
+        let (column, id) = title.column();
+        self.conn
+            .query(&format!(
+                "DELETE FROM continue_removals WHERE user_id = ? AND {column} = ?"
+            ))
+            .bind(user.to_string())
+            .bind(id.to_string())
+            .execute(&self.conn)
+            .await?;
+        self.conn.announce(vec![Change::progress(user, item)]);
+        Ok(())
+    }
+
+    /// The ids of the movies and series that `user` took off Continue watching.
+    pub async fn removed_titles(&self, user: &str) -> Result<HashSet<String>> {
+        let rows = self
+            .conn
+            .query(
+                "SELECT COALESCE(movie_id, series_id) AS id FROM continue_removals
+		WHERE user_id = ?",
+            )
+            .bind(user.to_string())
+            .fetch_all(&self.conn)
+            .await?;
+        rows.iter().map(|row| Ok(row.get("id")?)).collect()
     }
 
     /// For each of `ids` (series or seasons, as `group` says): how many of
@@ -512,6 +613,43 @@ impl Store {
     }
 }
 
+impl Title {
+    /// The column of `continue_removals` that holds the id, and the id.
+    fn column(&self) -> (&'static str, &str) {
+        match self {
+            Title::Movie(id) => ("movie_id", id),
+            Title::Series(id) => ("series_id", id),
+        }
+    }
+}
+
+/// Puts the title of `item` back on Continue watching when it was taken off
+/// before `played_at`. A removal later than `now` comes from a server clock that
+/// was wrong. Returns whether the title was off.
+async fn put_back_on(
+    tx: &mut moss_platform::db::Tx,
+    user: &str,
+    item: &str,
+    played_at: Timestamp,
+    now: Timestamp,
+) -> Result<bool> {
+    let back = tx
+        .execute(
+            tx.query(
+                "DELETE FROM continue_removals
+		WHERE user_id = ? AND (removed_at < ? OR removed_at > ?)
+			AND (movie_id = ? OR series_id = (SELECT series_id FROM episodes WHERE id = ?))",
+            )
+            .bind(user.to_string())
+            .bind(played_at.0)
+            .bind(now.0)
+            .bind(item.to_string())
+            .bind(item.to_string()),
+        )
+        .await?;
+    Ok(back > 0)
+}
+
 /// What is stored for one item, for a write that replaces it. Two devices can
 /// write at once: each compares with what it replaces. SQLite holds the write
 /// lock from the start of the transaction.
@@ -525,7 +663,7 @@ async fn stored_on(
     let row = tx
         .fetch_optional(
             tx.query(&format!(
-                "SELECT watched, replay, updated_at FROM watch_progress
+                "SELECT watched, replay, position_ms, updated_at FROM watch_progress
 		WHERE user_id = ? AND owner_kind = ? AND owner_id = ? AND duration_ms > 0{lock}"
             ))
             .bind(user.to_string())
@@ -539,6 +677,7 @@ async fn stored_on(
                 watched: row.get("watched")?,
                 replay: row.get("replay")?,
             },
+            position_ms: row.get("position_ms")?,
             updated_at: Timestamp(row.get("updated_at")?),
         })
     })

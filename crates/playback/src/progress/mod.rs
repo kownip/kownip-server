@@ -16,7 +16,7 @@ use moss_platform::timestamp::Timestamp;
 
 pub use resume::ResumeLookup;
 pub use service::{Report, Save, Service, ServiceError};
-pub use store::{EpisodeCounts, EpisodeGroup, Store};
+pub use store::{EpisodeCounts, EpisodeGroup, PlayedTitle, Store, Title};
 pub use thresholds::{Thresholds, DEFAULT_RESUME_MAX_PERCENT};
 
 #[cfg(any(test, feature = "testing"))]

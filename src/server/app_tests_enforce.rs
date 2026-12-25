@@ -341,6 +341,16 @@ async fn exhaustive_library_access_upheld_across_all_surfaces() {
             Some(json!({"position_ms": 1000, "duration_ms": 10000})),
         ),
         (
+            Method::DELETE,
+            format!("/api/v1/continue-watching/{}", f.movie),
+            None,
+        ),
+        (
+            Method::PUT,
+            format!("/api/v1/continue-watching/{}", f.movie),
+            None,
+        ),
+        (
             Method::GET,
             format!("/api/v1/items/{}/segments", f.movie),
             None,
@@ -490,6 +500,16 @@ async fn exhaustive_library_access_upheld_across_all_surfaces() {
             Method::PUT,
             format!("/api/v1/items/{}/progress", f.episode),
             Some(json!({"position_ms": 500, "duration_ms": 5000})),
+        ),
+        (
+            Method::DELETE,
+            format!("/api/v1/continue-watching/{}", f.episode),
+            None,
+        ),
+        (
+            Method::PUT,
+            format!("/api/v1/continue-watching/{}", f.episode),
+            None,
         ),
         (
             Method::GET,

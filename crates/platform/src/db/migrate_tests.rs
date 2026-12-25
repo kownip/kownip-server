@@ -91,6 +91,10 @@ const FROZEN: &[(&str, &str)] = &[
         "0018_watch_replay",
         "dc41ef895b6706e019b6df0f1c0dcbd4112c56523b903a466b3a7c47a7c3d3bb",
     ),
+    (
+        "0019_continue_removals",
+        "38b53023bda7b05d11b7785184f6ee10063d9ce74d2698db520eab050d5d64c8",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;
@@ -1738,4 +1742,42 @@ async fn the_calendar_migration_keeps_the_series_and_episodes_it_indexes() {
         .await
         .unwrap();
     assert!(calendar.is_empty());
+}
+
+/// `0019_continue_removals` on a server where people watch: the progress
+/// stays, and nothing is off Continue watching.
+#[tokio::test]
+async fn the_continue_removals_migration_keeps_the_watch_progress() {
+    let test = dbtest::open_empty_db().await;
+    let db = test.db();
+    let at = MIGRATIONS
+        .iter()
+        .position(|(version, _)| *version == "0019_continue_removals")
+        .expect("0019_continue_removals is registered");
+    migrate_with(db, &MIGRATIONS[..at]).await.unwrap();
+    for sql in [
+        "INSERT INTO users (id, username, display_name, created_at, updated_at) VALUES ('u1', 'ann', 'Ann', 1, 1)",
+        "INSERT INTO libraries (id, name, kind, root_path, created_at) VALUES ('lib', 'Films', 'movies', '/f', 1)",
+        "INSERT INTO movies (id, library_id, title, sort_title, added_at, updated_at) VALUES ('m1', 'lib', 'Film', 'film', 1, 1)",
+        "INSERT INTO watch_progress (user_id, owner_kind, owner_id, position_ms, duration_ms, watched, replay, updated_at) VALUES ('u1', 'movie', 'm1', 40, 100, TRUE, TRUE, 7)",
+    ] {
+        exec(db, sql).await;
+    }
+
+    migrate_with(db, MIGRATIONS).await.unwrap();
+
+    let rows = db
+        .fetch_all("SELECT position_ms, watched, replay, updated_at FROM watch_progress")
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get::<i64>("position_ms").unwrap(), 40);
+    assert!(rows[0].get::<bool>("watched").unwrap());
+    assert!(rows[0].get::<bool>("replay").unwrap());
+    assert_eq!(rows[0].get::<i64>("updated_at").unwrap(), 7);
+    let removed = db
+        .fetch_all("SELECT user_id FROM continue_removals")
+        .await
+        .unwrap();
+    assert!(removed.is_empty());
 }

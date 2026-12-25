@@ -9,7 +9,7 @@ use super::http::OwnerLibraries;
 use super::items::Items;
 use super::row;
 use super::thresholds::{self, Thresholds};
-use super::{Entry, SaveOrder, Store, KIND_EPISODE};
+use super::{Entry, PlayedTitle, SaveOrder, Store, Title, KIND_EPISODE, KIND_MOVIE};
 use moss_catalog::progress_time::settle;
 use moss_platform::identity;
 use moss_platform::timestamp::{Duration, Timestamp, MILLISECOND};
@@ -254,9 +254,10 @@ impl Service {
         entry.watched && !row::listed(entry, &thresholds::or_default(self.thresholds.as_ref()))
     }
 
-    /// The first `limit` items of `user`'s Continue Watching row: movies and
-    /// episodes with a resumable position in a library the user may see, one
-    /// episode per series, newest first.
+    /// The first `limit` started items of `user`'s Continue Watching: movies
+    /// and episodes with a resumable position in a library the user may see,
+    /// one episode per series, newest first. For a client that lists the next
+    /// episodes apart ([`Service::next_up`]).
     pub async fn continue_row(
         &self,
         user: &identity::User,
@@ -271,20 +272,169 @@ impl Service {
             .store
             .list_continue(&user.id, row::MAX_CONTINUE_SCAN)
             .await?;
+        let removed = self.store.removed_titles(&user.id).await?;
         let thresholds = thresholds::or_default(self.thresholds.as_ref());
         let viewer = self.access.is_some().then_some(row::Viewer {
             visible: &visible,
             owners: self.owners.as_deref(),
         });
-        row::continue_row(entries, &*self.items, &thresholds, limit, viewer)
+        row::continue_row(entries, &removed, &*self.items, &thresholds, limit, viewer)
             .await
             .map_err(|e| ServiceError::Internal(e.to_string()))
+    }
+
+    /// The first `limit` cards of `user`'s Continue Watching, one per title,
+    /// the title played last first: the started movies, and each series at the
+    /// episode to go on with, started or not (see
+    /// [`super::series::card_episode`]). An episode that was not started has
+    /// position 0. A title the user took off is left out.
+    pub async fn shelf(
+        &self,
+        user: &identity::User,
+        limit: usize,
+    ) -> Result<Vec<row::RowItem>, ServiceError> {
+        let internal = |e: &dyn std::fmt::Display| ServiceError::Internal(e.to_string());
+        let visible = identity::visible(Some(user), self.access.as_deref())
+            .await
+            .map_err(|e| internal(&e))?;
+        let thresholds = thresholds::or_default(self.thresholds.as_ref());
+        let titles = self
+            .store
+            .played_titles(&user.id, row::MAX_CONTINUE_SCAN)
+            .await?;
+        let mut cards = Vec::new();
+        for PlayedTitle { title, last_at } in titles {
+            if cards.len() == limit {
+                break;
+            }
+            let (kind, id) = match &title {
+                Title::Movie(id) => (moss_catalog::OWNER_MOVIE, id),
+                Title::Series(id) => (moss_catalog::OWNER_SERIES, id),
+            };
+            if !self.can_see(&visible, kind, id).await? {
+                continue;
+            }
+            let entry = match &title {
+                Title::Movie(id) => self.started_movie(&user.id, id, &thresholds).await?,
+                Title::Series(id) => {
+                    let card = super::series::card_episode(
+                        &*self.items,
+                        &self.store,
+                        &thresholds,
+                        &user.id,
+                        id,
+                    )
+                    .await
+                    .map_err(ServiceError::Internal)?;
+                    match card {
+                        Some((_, Some(entry))) => Some(entry),
+                        Some((episode, None)) => {
+                            Some(self.not_started(&user.id, episode, last_at).await?)
+                        }
+                        None => None,
+                    }
+                }
+            };
+            let Some(entry) = entry else { continue };
+            let summary = match self.items.summary(&entry.owner_kind, &entry.owner_id).await {
+                Ok(summary) => summary,
+                Err(moss_catalog::Error::NotFound) => continue,
+                Err(e) => return Err(internal(&e)),
+            };
+            let next = row::next_of(&*self.items, &entry).await;
+            cards.push(row::RowItem {
+                entry,
+                summary,
+                next,
+            });
+        }
+        Ok(cards)
+    }
+
+    /// The progress of a movie that Continue Watching can show.
+    async fn started_movie(
+        &self,
+        user_id: &str,
+        id: &str,
+        thresholds: &Thresholds,
+    ) -> Result<Option<Entry>, ServiceError> {
+        let entry = match self.store.get(user_id, KIND_MOVIE, id).await {
+            Ok(entry) => entry,
+            Err(super::Error::NotFound) => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let has_file = self
+            .items
+            .has_file(KIND_MOVIE, id)
+            .await
+            .map_err(|e| ServiceError::Internal(e.to_string()))?;
+        Ok((has_file && row::listed(&entry, thresholds)).then_some(entry))
+    }
+
+    /// The card of an episode that was not started, of a series last played at
+    /// `last_at`. Its duration is 0 when its file's is not known.
+    async fn not_started(
+        &self,
+        user_id: &str,
+        episode: String,
+        last_at: Timestamp,
+    ) -> Result<Entry, ServiceError> {
+        let duration = self
+            .store
+            .file_duration(KIND_EPISODE, &episode, "", 0)
+            .await?;
+        Ok(Entry {
+            user_id: user_id.to_string(),
+            owner_kind: KIND_EPISODE.to_string(),
+            owner_id: episode,
+            duration_ms: duration.unwrap_or(0),
+            updated_at: last_at,
+            ..Entry::default()
+        })
+    }
+
+    /// Takes the title of `item_id` off `user`'s Continue Watching: the movie,
+    /// or the whole series of an episode. Every place and mark stays. The title
+    /// is back when the user plays something of it, and a place that was
+    /// watched before now and arrives later is no such play.
+    pub async fn remove_from_shelf(
+        &self,
+        user: &identity::User,
+        item_id: &str,
+    ) -> Result<(), ServiceError> {
+        let title = self.title_of(user, item_id).await?;
+        Ok(self.store.remove_title(&user.id, &title, item_id).await?)
+    }
+
+    /// Undoes [`Service::remove_from_shelf`].
+    pub async fn put_back_on_shelf(
+        &self,
+        user: &identity::User,
+        item_id: &str,
+    ) -> Result<(), ServiceError> {
+        let title = self.title_of(user, item_id).await?;
+        Ok(self.store.put_back(&user.id, &title, item_id).await?)
+    }
+
+    /// The title that `item_id` is, or is an episode of.
+    async fn title_of(&self, user: &identity::User, item_id: &str) -> Result<Title, ServiceError> {
+        if self.item_kind(user, item_id).await? == KIND_MOVIE {
+            return Ok(Title::Movie(item_id.to_string()));
+        }
+        match self.items.summary(KIND_EPISODE, item_id).await {
+            Ok(summary) => Ok(Title::Series(summary.series_id)),
+            Err(moss_catalog::Error::NotFound) => {
+                Err(ServiceError::ItemNotFound(item_id.to_string()))
+            }
+            Err(e) => Err(ServiceError::Internal(e.to_string())),
+        }
     }
 
     /// The episodes `user` watches next, at most `limit`: for each series
     /// they played, newest first, the episode Play starts on (see
     /// [`super::series::play_episode`]). A series watched to the end has
-    /// none. With `series_id`, only that series, played or not.
+    /// none, and neither has one they took off Continue Watching. With
+    /// `series_id`, only that series, played or not.
     pub async fn next_up(
         &self,
         user: &identity::User,
@@ -295,23 +445,17 @@ impl Service {
         let series_ids = match series_id {
             Some(id) => vec![id.to_string()],
             None => {
-                let entries = self
+                let titles = self
                     .store
-                    .list_played(&user.id, KIND_EPISODE, row::MAX_CONTINUE_SCAN)
+                    .played_titles(&user.id, row::MAX_CONTINUE_SCAN)
                     .await?;
-                let mut seen = std::collections::HashSet::new();
-                let mut ids = Vec::new();
-                for entry in entries {
-                    let summary = match self.items.summary(KIND_EPISODE, &entry.owner_id).await {
-                        Ok(summary) => summary,
-                        Err(moss_catalog::Error::NotFound) => continue,
-                        Err(e) => return Err(internal(&e)),
-                    };
-                    if !summary.series_id.is_empty() && seen.insert(summary.series_id.clone()) {
-                        ids.push(summary.series_id);
-                    }
-                }
-                ids
+                titles
+                    .into_iter()
+                    .filter_map(|played| match played.title {
+                        Title::Series(id) => Some(id),
+                        Title::Movie(_) => None,
+                    })
+                    .collect()
             }
         };
         let visible = identity::visible(Some(user), self.access.as_deref())

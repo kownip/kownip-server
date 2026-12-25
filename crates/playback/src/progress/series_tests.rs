@@ -173,11 +173,12 @@ async fn the_episode_to_go_on_with() {
     for (what, saves, gone, next, skipped) in cases {
         let env = Env::new().await;
         for id in ["x1", "x2"] {
-            env.items.add_episode(Summary {
+            env.add_episode(Summary {
                 id: id.to_string(),
                 series_id: "s1".to_string(),
                 ..Summary::default()
-            });
+            })
+            .await;
         }
         env.items
             .set_series_with_specials("s1", vec!["x1", "x2"], vec!["e1", "e2", "e3"]);

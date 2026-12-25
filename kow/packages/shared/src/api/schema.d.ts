@@ -4942,7 +4942,7 @@ export interface paths {
          *
          *     `next_episode_id` is the episode of the series in `listContinueWatching`,
          *     so a series page and Home go on with the same one (an episode that is
-         *     only played again does not count). Without one it is the first
+         *     only played again does not count): the one that was started, else the first
          *     unwatched episode after the last watched one, in the same order. When
          *     nothing follows the last watched episode, it is the first unwatched
          *     episode of the series, so an episode skipped earlier is not lost. With
@@ -6697,14 +6697,52 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Items the user can resume
-         * @description A watched item is in the list again when a replay is past the resume
-         *     minimum, or past 5% when that is 0.
+         * The titles the user is in
+         * @description One card per title, the title played last first. A movie is here while
+         *     it can be resumed. A series is here with the episode to go on with: the
+         *     one that was started, else the next one, which has `position_ms` 0. So a
+         *     series stays when an episode is finished, until nothing is left to
+         *     watch. `next_episode_id` of `getSeriesProgress` is the same episode,
+         *     except while an older episode is played again.
+         *
+         *     A watched item is in the list again when a replay is past the resume
+         *     minimum, or past 5% when that is 0. `removeFromContinueWatching` takes a
+         *     title off the list.
          */
         get: operations["listContinueWatching"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/continue-watching/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The movie, or any episode of the series (`item_id` of the card). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Undo removeFromContinueWatching */
+        put: operations["putBackOnContinueWatching"];
+        post?: never;
+        /**
+         * Take a title off Continue watching
+         * @description Takes the movie, or the whole series of the episode, off the user's
+         *     Continue watching. Every saved place and watched mark stays. The title
+         *     is in the list again when the user plays something of it. A place that
+         *     was watched before the removal and arrives later (`age_ms` of
+         *     `putProgress`) does not bring it back, and neither does a mark.
+         *
+         *     The user's other devices get a `progress` event with this id.
+         */
+        delete: operations["removeFromContinueWatching"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13199,11 +13237,20 @@ export interface components {
             /** @description The movie title, or the series title for an episode. */
             title: string;
             year: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The place to go on from. 0 for a next episode that was not started.
+             */
             position_ms: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The duration of the file. 0 when it is not known, for an episode that was not started.
+             */
             duration_ms: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the place was saved. For an episode that was not started, when the user last played something of the series.
+             */
             updated_at: string;
             /** @description Null for movies and when no later episode has a file. */
             next_episode: components["schemas"]["NextEpisode"];
@@ -25941,7 +25988,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Most recently watched first. */
+            /** @description The title played last first. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -25954,6 +26001,52 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    putBackOnContinueWatching: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The movie, or any episode of the series (`item_id` of the card). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The title is in the list again if there is something to go on with. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeFromContinueWatching: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The movie, or any episode of the series (`item_id` of the card). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or it was not in the list. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
         };
     };
     login: {

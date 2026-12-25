@@ -853,3 +853,285 @@ async fn a_late_place_is_announced_when_it_is_stored() {
     send(3_000, 45).await;
     assert_eq!(told(&mut changes), 0, "an older place changes nothing");
 }
+
+/// The cards of Continue watching: the item and its place.
+async fn cards(service: &Service) -> Vec<(String, i64)> {
+    let row = service.shelf(&user(), 10).await.expect("shelf");
+    row.into_iter()
+        .map(|card| (card.entry.owner_id, card.entry.position_ms))
+        .collect()
+}
+
+fn card(id: &str, position_ms: i64) -> (String, i64) {
+    (id.to_string(), position_ms)
+}
+
+/// The user began `m1`, then `e1` and `e2` of one series.
+async fn started(env: &Env) -> Service {
+    env.items.set_series("s1", vec!["e1", "e2", "e3"]);
+    let service = service(env);
+    pass(env, 1_000);
+    for (id, position) in [("m1", 1_000), ("e1", 2_000), ("e2", 3_000)] {
+        service
+            .save(&user(), id, save(position))
+            .await
+            .expect("save");
+        pass(env, 1);
+    }
+    service
+}
+
+#[tokio::test]
+async fn a_removed_title_leaves_continue_watching_and_keeps_its_places() {
+    let env = Env::new().await;
+    let service = started(&env).await;
+    assert_eq!(
+        cards(&service).await,
+        [card("e2", 3_000), card("m1", 1_000)]
+    );
+
+    service
+        .remove_from_shelf(&user(), "e2")
+        .await
+        .expect("remove");
+    assert_eq!(cards(&service).await, [card("m1", 1_000)]);
+    // The row and the next episodes of other client layers agree.
+    let row = service.continue_row(&user(), 10).await.expect("row");
+    assert_eq!(row.len(), 1);
+    assert_eq!(row[0].entry.owner_id, "m1");
+    let next = service.next_up(&user(), None, 10).await.expect("next up");
+    assert!(next.is_empty(), "{next:?}");
+    // The series' own page still goes on where the user was.
+    let next = service.next_up(&user(), Some("s1"), 1).await;
+    assert_eq!(next.expect("next up"), ["e2"]);
+    for (id, position) in [("e1", 2_000), ("e2", 3_000)] {
+        let kept = env.store.get("local", KIND_EPISODE, id).await.expect(id);
+        assert_eq!((kept.position_ms, kept.watched), (position, false), "{id}");
+    }
+
+    service
+        .remove_from_shelf(&user(), "m1")
+        .await
+        .expect("remove");
+    assert!(cards(&service).await.is_empty());
+    service
+        .put_back_on_shelf(&user(), "e1")
+        .await
+        .expect("undo");
+    assert_eq!(cards(&service).await, [card("e2", 3_000)]);
+}
+
+/// What brings a removed series back: a play of any of its episodes after the
+/// removal, and nothing else.
+#[tokio::test]
+async fn a_removed_title_is_back_when_it_is_played_again() {
+    let minutes = |position, age| watched_ago(position, age);
+    let marked = |position, watched| Save {
+        watched: Some(watched),
+        ..save(position)
+    };
+    // (what, episode, the save 60 minutes after the removal, back)
+    for (what, id, save, back) in [
+        ("the same episode", "e2", minutes(4_000, 0), true),
+        ("another episode", "e3", minutes(500, 0), true),
+        ("watched offline since", "e2", minutes(4_000, 59), true),
+        ("watched offline before", "e2", minutes(4_000, 61), false),
+        ("another, before", "e3", minutes(500, 61), false),
+        ("a paused player closes", "e2", minutes(3_000, 0), false),
+        ("marked as watched", "e2", marked(10_000, true), false),
+        ("a mark undone", "e2", marked(3_500, false), false),
+    ] {
+        let env = Env::new().await;
+        let service = started(&env).await;
+        service
+            .remove_from_shelf(&user(), "e2")
+            .await
+            .expect("remove");
+        pass(&env, 60);
+        let mut changes = env.store.db().changes().subscribe();
+        service.save(&user(), id, save).await.expect("save");
+        let series = cards(&service).await.iter().any(|(id, _)| id != "m1");
+        assert_eq!(series, back, "{what}");
+        if back {
+            let batch = changes.try_recv().expect("news");
+            assert_eq!(*batch, [Change::progress("local", id)], "{what}");
+        }
+    }
+}
+
+/// A report of a client without a session counts as a play too.
+#[tokio::test]
+async fn a_report_brings_a_removed_film_back() {
+    let env = Env::new().await;
+    let service = started(&env).await;
+    service
+        .remove_from_shelf(&user(), "m1")
+        .await
+        .expect("remove");
+    pass(&env, 1);
+    let at = async |position| {
+        service
+            .report(&user(), "m1", report(position))
+            .await
+            .expect("report");
+        cards(&service).await.contains(&card("m1", 1_500))
+    };
+    assert!(!at(None).await);
+    assert!(at(Some(1_500)).await);
+}
+
+/// A removal while the film plays on another device: the next save is a play,
+/// and the other devices hear of it although the play is not new.
+#[tokio::test]
+async fn a_title_removed_during_its_play_is_back_and_announced() {
+    let env = Env::new().await;
+    let sessions = Arc::new(Registry::new(
+        Duration(3600 * SECOND.0),
+        Duration(3600 * SECOND.0),
+    ));
+    let store = Store::new(env.store.db().clone(), {
+        let now = Arc::clone(&env.now);
+        Some(Arc::new(move || *now.lock().expect("clock")))
+    })
+    .with_sessions(Arc::clone(&sessions));
+    let service = Service::new(Arc::new(store), Arc::clone(&env.items) as Arc<dyn Items>);
+    play(&env, &sessions);
+    pass(&env, 1);
+    service
+        .save(&user(), "m1", save(1_000))
+        .await
+        .expect("save");
+    pass(&env, 1);
+    let mut changes = env.store.db().changes().subscribe();
+    service
+        .remove_from_shelf(&user(), "m1")
+        .await
+        .expect("remove");
+    assert_eq!(told(&mut changes), 1, "removed");
+    pass(&env, 1);
+    service
+        .save(&user(), "m1", save(2_000))
+        .await
+        .expect("save");
+    assert_eq!(told(&mut changes), 1, "back");
+    pass(&env, 1);
+    service
+        .save(&user(), "m1", save(3_000))
+        .await
+        .expect("save");
+    assert_eq!(told(&mut changes), 0, "a position that moves on");
+}
+
+#[tokio::test]
+async fn a_removal_is_one_users_own_and_needs_an_item() {
+    let env = Env::new().await;
+    let service = started(&env).await;
+    let other = identity::User {
+        id: "other".to_string(),
+        ..identity::User::default()
+    };
+    env.store
+        .db()
+        .execute("INSERT INTO users (id, username, display_name, created_at, updated_at) VALUES ('other', 'other', 'other', 1, 1)")
+        .await
+        .expect("user");
+    service.save(&other, "m1", save(1_000)).await.expect("save");
+    service
+        .remove_from_shelf(&other, "m1")
+        .await
+        .expect("remove");
+    assert!(service.shelf(&other, 10).await.expect("shelf").is_empty());
+    assert_eq!(cards(&service).await.len(), 2);
+    for refused in [
+        service.remove_from_shelf(&user(), "nope").await,
+        service.put_back_on_shelf(&user(), "nope").await,
+    ] {
+        assert!(matches!(refused, Err(ServiceError::ItemNotFound(_))));
+    }
+}
+
+/// A server clock that was in the future made the removal: it holds nothing
+/// back after the clock is right again.
+#[tokio::test]
+async fn a_removal_in_the_future_ends_with_the_next_play() {
+    let env = Env::new().await;
+    let service = started(&env).await;
+    pass(&env, 100_000);
+    service
+        .remove_from_shelf(&user(), "m1")
+        .await
+        .expect("remove");
+    pass(&env, -99_000);
+    service
+        .save(&user(), "m1", save(1_500))
+        .await
+        .expect("save");
+    assert!(cards(&service).await.contains(&card("m1", 1_500)));
+}
+
+/// The card of a series after each of these plays.
+#[tokio::test]
+async fn the_card_of_a_series_is_the_episode_to_go_on_with() {
+    let end = 10_000;
+    for (what, plays, want) in [
+        ("part way", vec![("e1", 2_000)], Some(card("e1", 2_000))),
+        ("finished", vec![("e1", end)], Some(card("e2", 0))),
+        (
+            "the next one was begun long ago",
+            vec![("e2", 3_000), ("e1", end)],
+            Some(card("e2", 3_000)),
+        ),
+        (
+            "an old one is played again",
+            vec![("e1", end), ("e2", end), ("e1", 4_000)],
+            Some(card("e1", 4_000)),
+        ),
+        (
+            "a later one was finished since",
+            vec![("e1", end), ("e1", 4_000), ("e2", end)],
+            Some(card("e3", 0)),
+        ),
+        (
+            "all are watched and an old one is played again",
+            vec![("e1", end), ("e1", 4_000), ("e2", end), ("e3", end)],
+            Some(card("e1", 4_000)),
+        ),
+        ("all", vec![("e1", end), ("e2", end), ("e3", end)], None),
+    ] {
+        let env = Env::new().await;
+        env.items.set_series("s1", vec!["e1", "e2", "e3"]);
+        let service = service(&env);
+        for (id, position) in plays {
+            service
+                .save(&user(), id, save(position))
+                .await
+                .expect("save");
+            pass(&env, 1);
+        }
+        let row = service.shelf(&user(), 10).await.expect("shelf");
+        let got = row
+            .first()
+            .map(|c| card(&c.entry.owner_id, c.entry.position_ms));
+        assert_eq!(got, want, "{what}");
+    }
+}
+
+/// A series stays where its last play puts it, whatever its card is.
+#[tokio::test]
+async fn cards_go_by_the_last_play_of_the_title() {
+    let env = Env::new().await;
+    let service = started(&env).await;
+    service
+        .save(&user(), "m2", save(1_000))
+        .await
+        .expect("save");
+    pass(&env, 1);
+    service
+        .save(&user(), "e1", save(10_000))
+        .await
+        .expect("save");
+    let places = [card("e2", 3_000), card("m2", 1_000), card("m1", 1_000)];
+    assert_eq!(cards(&service).await, places);
+    let row = service.shelf(&user(), 2).await.expect("shelf");
+    assert_eq!(row.len(), 2);
+}
