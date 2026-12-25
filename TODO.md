@@ -13,12 +13,6 @@ file**. Nothing here is history; `git log` is. Not-yet-important work lives in
   vod-check`, `make -C crates/vod/tests check-delivery`, `verify-stream-negotiation`, and each fixed format played in
   AVFoundation and Chrome. Branch: fix/native-codecs, worktree: .claude/worktrees/native-codecs
 
-- [ ] **SH. Continue watching: remove a title, next episodes; fonts of an MKV** (2026-12-24). (1) A route takes a whole
-  title off Continue watching for one user and keeps every place and mark; it comes back when it is played again. (2)
-  Continue watching has the next episode of a show whose episode is finished. (3) The font list of an MKV has no size limit.
-  Gate: progress, Jellyfin and vod tests, a migration test on a database with rows, `make check`, `make vod-check`, kow
-  checks, the web row in a browser. Branch: feat/shelf-and-next-up, worktree: .claude/worktrees/shelf-and-next-up
-
 - [ ] **LW. Add library: more options, and a status column that fits** (owner, 2026-12-15). (1) The Options step of the
   wizard gets checkboxes: scan right away (single libraries too; now only a folder of libraries), look up metadata
   (`auto_metadata`), detect intros and outros (the library's segment scope, `off` when unchecked); applied to each library
