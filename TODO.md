@@ -5,6 +5,12 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **BA. A broken answer looks whole** (2026-12-25). When a conversion fails after its answer began, the server closes
+  the connection, and AVPlayer takes the filler for the whole segment: 4 s of film are skipped in silence, or the film
+  ends. The connection is reset instead, so every player sees that the answer broke off. Gate: a test over a real socket
+  (HTTP/1.1, TLS), ffmpeg killed and hung with AVPlayer at segment 1 and in the middle, `make check`.
+  Branch: fix/broken-answer, worktree: .claude/worktrees/broken-answer
+
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
