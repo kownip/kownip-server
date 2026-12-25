@@ -5,6 +5,13 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **FR. A range after filler bytes** (2026-12-25). A slow segment begins with bytes that players skip. AVPlayer
+  counts them, and after a broken line it asks for the rest from that count on, but the server counts without them: the
+  segment loses bytes and playback stops. The filler belongs to the session and the segment, so every answer has the same
+  bytes; a range over other bytes than before gets a 416. Gate: tests (two requests at once, a cut in the filler, an
+  evicted segment, the end of the session), the real server with AVPlayer, `make check`, `make vod-check`. Branch:
+  fix/filler-ranges, worktree: .claude/worktrees/filler-ranges
+
 - [ ] **OW. One wait before the first picture** (owner, 2026-12-25). A slow server converts the first segment twice: the
   run that made the init segment stops as soon as the init is there, and the segment that was nearly ready is thrown
   away. The run goes on for the segment that the player asks for next, starts at the resume place, and stops soon when
