@@ -5,13 +5,6 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
-- [ ] **PS. Automatic stays too low after a speed test on a busy machine** (issue 130, 2026-12-25). The speed test after a
-  server start counts what ran beside it, and Usenet titles never correct a wrong figure. A figure that shared the machine
-  is measured again when it is quiet, and a conversion that shares its time with a download or another run gives an upper
-  limit of the cost, which can raise the quality. Gate: tests of pace, hwaccel, hw and session, `verify-shared-playback`,
-  a real run with a conversion started during the test, `make check`, `make vod-check`.
-  Branch: fix/pace-shared-machine, worktree: .claude/worktrees/agent-a9c675eb8910dce72
-
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
