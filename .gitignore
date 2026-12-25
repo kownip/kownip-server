@@ -25,6 +25,8 @@ target/
 !/.agents/**/*.md
 # the base seed's readme and credits
 !/seed/**/*.md
+# the regression suites' docs and agent instructions
+!/regression/**/*.md
 /.claude/settings.local.json
 /.claude/worktrees/
 /.taste-skill/

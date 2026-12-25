@@ -1,0 +1,93 @@
+<?xml version="1.0"?>
+<MPD
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="urn:mpeg:dash:schema:mpd:2011"
+    xsi:schemaLocation="urn:mpeg:dash:schema:mpd:2011 http://standards.iso.org/ittf/PubliclyAvailableStandards/MPEG-DASH_schema_files/DASH-MPD.xsd"
+    type="static"
+    mediaPresentationDuration="PT12.021S"
+    minBufferTime="PT4S"
+    profiles="urn:mpeg:dash:profile:isoff-main:2011">
+  <Period>
+    <AdaptationSet
+        id="1"
+        segmentAlignment="true"
+        maxWidth="640"
+        maxHeight="360"
+        maxFrameRate="30">
+        <SegmentTemplate
+            timescale="1000"
+            media="http://vod.test/local/dash/content/avc_aac_2audio.mp4/fragment-$Number$-$RepresentationID$.m4s"
+            initialization="http://vod.test/local/dash/content/avc_aac_2audio.mp4/init-$RepresentationID$.mp4"
+            startNumber="1">
+            <SegmentTimeline>
+                <S d="4000" r="2"/>
+            </SegmentTimeline>
+        </SegmentTemplate>
+      <Representation
+          id="v1-x3"
+          mimeType="video/mp4"
+          codecs="avc1.42c01e"
+          width="640"
+          height="360"
+          frameRate="30"
+          sar="1:1"
+          startWithSAP="1"
+          bandwidth="2001238">
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet
+        id="2"
+        lang="en"
+        label="English"
+        segmentAlignment="true">
+      <AudioChannelConfiguration
+          schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011"
+          value="1"/>
+        <SegmentTemplate
+            timescale="1000"
+            media="http://vod.test/local/dash/content/avc_aac_2audio.mp4/fragment-$Number$-$RepresentationID$.m4s"
+            initialization="http://vod.test/local/dash/content/avc_aac_2audio.mp4/init-$RepresentationID$.mp4"
+            startNumber="1">
+            <SegmentTimeline>
+                <S d="4000" r="2"/>
+                <S d="21"/>
+            </SegmentTimeline>
+        </SegmentTemplate>
+      <Representation
+          id="a1-x3"
+          mimeType="audio/mp4"
+          codecs="mp4a.40.2"
+          audioSamplingRate="48000"
+          startWithSAP="1"
+          bandwidth="127531">
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet
+        id="3"
+        lang="de"
+        label="Deutsch"
+        segmentAlignment="true">
+      <AudioChannelConfiguration
+          schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011"
+          value="1"/>
+        <SegmentTemplate
+            timescale="1000"
+            media="http://vod.test/local/dash/content/avc_aac_2audio.mp4/fragment-$Number$-$RepresentationID$.m4s"
+            initialization="http://vod.test/local/dash/content/avc_aac_2audio.mp4/init-$RepresentationID$.mp4"
+            startNumber="1">
+            <SegmentTimeline>
+                <S d="4000" r="2"/>
+                <S d="21"/>
+            </SegmentTimeline>
+        </SegmentTemplate>
+      <Representation
+          id="a2-x3"
+          mimeType="audio/mp4"
+          codecs="mp4a.40.2"
+          audioSamplingRate="48000"
+          startWithSAP="1"
+          bandwidth="96242">
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>

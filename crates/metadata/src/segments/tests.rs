@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::chapters::kind_of;
+use super::chapters::{self, kind_of};
 use super::eval::{self, Harness};
 use super::introdb::{self, Index};
 use super::plex::{self, Item, ItemKind, Marker, MossFile, PathMap};
@@ -22,6 +22,38 @@ fn of_kind(segs: &[Segment], kind: Kind) -> Vec<&Segment> {
 // ---- file check ----
 
 // ---- chapters ----
+
+#[test]
+fn the_chapter_list_is_what_a_player_shows() {
+    let list = |duration_ms: i64| {
+        let chapters = serde_json::json!([
+            { "edition": 1, "start_ms": 60_000, "title": "Part A" },
+            { "edition": 1, "start_ms": 0, "end_ms": 50_000, "title": "Opening" },
+            { "edition": 1, "start_ms": 30_000, "title": "Secret", "hidden": true },
+            { "edition": 1, "start_ms": 90_000, "end_ms": 90_000 },
+            { "edition": 2, "start_ms": 10_000, "title": "The other cut" },
+            { "edition": 1, "start_ms": 100_000, "title": "After the end" },
+        ]);
+        let info = serde_json::json!({
+            "duration_ms": duration_ms, "extra": { "chapters": chapters },
+        });
+        let found = chapters::list(&info.to_string()).into_iter();
+        found
+            .map(|c| (c.start_ms, c.end_ms, c.title))
+            .collect::<Vec<_>>()
+    };
+    let opening = (0, Some(50_000), "Opening".to_string());
+    let part = (60_000, Some(90_000), "Part A".to_string());
+    assert_eq!(
+        list(100_000),
+        [opening, part, (90_000, None, String::new())]
+    );
+    // Without a duration every start is possible.
+    assert_eq!(list(0).len(), 4);
+    for none in ["", "null", "{}", r#"{"extra":{"chapters":[]}}"#] {
+        assert!(chapters::list(none).is_empty(), "{none}");
+    }
+}
 
 #[test]
 fn chapter_names_map_to_kinds() {

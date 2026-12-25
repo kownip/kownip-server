@@ -11754,8 +11754,9 @@ export interface components {
              * @description The audio codecs the client decodes, as names (`aac`, `eac3`,
              *     `mp3`) or RFC 6381 strings (`mp4a.40.2`). `mp4a.40.34`, without
              *     another spelling of MP3, says that the client plays MP3 in MPEG-TS
-             *     but not in fMP4 (Apple's players), so MP3 beside a video that
-             *     needs fMP4 is converted.
+             *     only, and not in fMP4 or in a file (Apple's players). A file with
+             *     MP3 is then not played directly, and MP3 beside a video that needs
+             *     fMP4 is converted.
              */
             audio_codecs: string[];
             /**
@@ -12193,6 +12194,24 @@ export interface components {
              *     `GET /api/v1/items/{id}/segments`). Empty when none are known.
              */
             segments: components["schemas"]["PlaybackSegment"][];
+            /**
+             * @description The chapters in the played file (Matroska, WebM, MP4 or MOV), in
+             *     time order. Empty when it has none.
+             */
+            chapters: components["schemas"]["PlaybackChapter"][];
+        };
+        /**
+         * @description One chapter of a file. Its times are on the file's own timeline, as
+         *     those of `segments`, whatever the mode of the start. `end_ms` null
+         *     means that it runs to the end of the file. `title` is the text in the
+         *     file and can be empty: show the chapter's number then.
+         */
+        PlaybackChapter: {
+            /** Format: int64 */
+            start_ms: number;
+            /** Format: int64 */
+            end_ms: number | null;
+            title: string;
         };
         /**
          * @description A part of a file a player may offer to skip. `end_ms` null means the

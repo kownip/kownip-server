@@ -1,0 +1,33 @@
+[project]
+name = "vod-test"
+version = "0.1.0"
+description = "Black-box regression and performance tests for the vod video engine"
+requires-python = ">=3.11"
+dependencies = [
+    "pytest>=8",
+    "pytest-timeout>=2.3",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+browser = [
+    "playwright>=1.64.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["regression"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+timeout = 120
+markers = [
+    "regression: black-box regression check",
+    "p0: must pass for every change",
+    "p1: per-stage / pre-merge",
+    "p2: nightly / manual",
+    "needs_spawn: needs to start and stop the vod process itself",
+    "needs_ffmpeg: needs ffmpeg/ffprobe on PATH",
+    "needs_browser: needs a real browser (group H)",
+    "browser: real-browser/client playback tests (group H); skip cleanly without Playwright/Chrome",
+    "slow: takes a minute or more (transcode idle reap, pause/resume, long playback)",
+    "known_gap: documents a known server defect (strict xfail with a reason)",
+]

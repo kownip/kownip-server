@@ -21,6 +21,7 @@ use crate::selection::{self, ClientProfile, DefaultsHolder, Preferences};
 use crate::{NextLookup, SkippedEpisode};
 use moss_catalog::probe::{probed, stale, Prober};
 use moss_catalog::VideoFile;
+use moss_metadata::segments::chapters::{self, Chapter};
 use moss_metadata::segments::store::PlaybackSegment;
 use moss_platform::db::{Db, DbConn, DbRef};
 use moss_platform::identity;
@@ -1431,6 +1432,7 @@ impl Service {
             next_missing: next.missing(),
             next_episode: next.next,
             segments,
+            chapters: chapters::list(&file.media_info),
         })
     }
 
@@ -1782,6 +1784,8 @@ pub struct StartResponse {
     pub next_missing: Option<SkippedEpisode>,
     /// Skip segments of the file (intro, credits, ...), in time order.
     pub segments: Vec<PlaybackSegment>,
+    /// The chapters in the file, in time order.
+    pub chapters: Vec<Chapter>,
 }
 
 /// The skip segments of one file.

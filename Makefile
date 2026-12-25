@@ -3,8 +3,8 @@
 # vod's test media is not in git. Its tests skip or fail without this variable.
 VOD_CORPUS := $(CURDIR)/crates/vod/tests/corpus/files
 
-# The black-box vod suite, its own repository beside this one.
-VOD_TEST ?= $(CURDIR)/../vod-test
+# The black-box vod suite.
+VOD_TEST ?= $(CURDIR)/regression/vod
 
 # Makes a cargo build lint our code too, in the same pass.
 LINT := RUSTC_WORKSPACE_WRAPPER="$(CURDIR)/scripts/lint-rustc.sh" CLIPPY_ARGS=-D__CLIPPY_HACKERY__warnings__CLIPPY_HACKERY__
@@ -54,11 +54,13 @@ image-check:
 # The heavy vod gate: run it for a change under crates/vod, besides `check`.
 # With VOD_TEST_POSTGRES_DSN set, vod's database tests also run on Postgres.
 vod-check: vod-corpus
-	@test -d "$(VOD_TEST)" || { echo "vod-check: no vod-test checkout at $(VOD_TEST); pass VOD_TEST=<path>"; exit 2; }
+	@test -d "$(VOD_TEST)" || { echo "vod-check: no vod suite at $(VOD_TEST); pass VOD_TEST=<path>"; exit 2; }
 	$(MAKE) -C crates/vod test-server
 	$(MAKE) -C crates/vod/tests check-oracle check-verifier
 	BIN="$$(scripts/cargo-target-dir.sh)/release/vod-test-server" && \
 		VOD_TEST_SERVER="$$BIN" bash crates/vod/tests/with_server.sh $(MAKE) -C crates/vod/tests check-server
 	BIN="$$(scripts/cargo-target-dir.sh)/release/vod-test-server" && cd "$(VOD_TEST)" && \
-		uv run pytest regression --vod-src "$(CURDIR)/crates/vod" --vod-bin "$$BIN"
+		uv sync --locked --extra browser && \
+		uv run --locked --extra browser pytest regression \
+			--vod-src "$(CURDIR)/crates/vod" --vod-bin "$$BIN" --corpus "$(VOD_CORPUS)"
 	VOD_TEST_CORPUS="$(VOD_CORPUS)" cargo test -p vod --locked --test consumer
