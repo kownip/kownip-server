@@ -361,7 +361,7 @@ fn later() -> Instant {
 /// wait for the test of one.
 #[test]
 fn only_a_tone_mapped_stream_waits_for_the_tone_maps() {
-    let (state, open) = held_at("smart", |argv| argv.contains("zscale"));
+    let (state, open) = held_at("smart", |argv| argv.contains("vod-tmprobe-"));
     assert!(state.wait_tested(FfmpegTest::Encoders, later()));
     assert_eq!(state.untested_for(false), None);
     assert_eq!(state.untested_for(true), Some(FfmpegTest::ToneMaps));
