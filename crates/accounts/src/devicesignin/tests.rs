@@ -345,6 +345,31 @@ async fn right_codes_do_not_count() {
     }
 }
 
+/// Wrong codes of an hour ago are forgotten, also when the user looked at
+/// right ones since.
+#[tokio::test]
+async fn right_codes_do_not_keep_old_wrong_ones() {
+    let h = Harness::new().await;
+    let alice = h.user("alice").await;
+    for n in 0..20 {
+        assert!(
+            matches!(
+                h.service.find(&alice.id, "not a code").await,
+                Err(Error::NotFound)
+            ),
+            "wrong code {n}"
+        );
+        for _ in 0..2 {
+            h.advance(31 * MINUTE);
+            let started = h.start().await;
+            h.service
+                .find(&alice.id, &started.code)
+                .await
+                .unwrap_or_else(|e| panic!("a right code after wrong code {n}: {e}"));
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_user_without_a_password_signs_in_a_device() {
     let h = Harness::new().await;

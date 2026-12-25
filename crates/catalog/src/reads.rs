@@ -452,18 +452,47 @@ impl Reads {
     ) -> ReadResult<BTreeMap<String, i64>> {
         let mut conn = self.store.db().acquire().await.map_err(Error::from)?;
         let mut db = DbRef::Conn(&mut conn);
-        let set = self.library_titles_on(&mut db, user, library_id).await?;
+        let query = self
+            .library_query_on(&mut db, user, library_id, requested)
+            .await?;
+        Ok(self.store.count_genres_on(&mut db, &query).await?)
+    }
+
+    /// The release years of a library's titles, each with how many titles have
+    /// it. `requested` as in [`Self::library_genres`].
+    pub async fn library_years(
+        &self,
+        user: Option<&User>,
+        library_id: &str,
+        requested: bool,
+    ) -> ReadResult<BTreeMap<i64, i64>> {
+        let mut conn = self.store.db().acquire().await.map_err(Error::from)?;
+        let mut db = DbRef::Conn(&mut conn);
+        let query = self
+            .library_query_on(&mut db, user, library_id, requested)
+            .await?;
+        Ok(self.store.count_years_on(&mut db, &query).await?)
+    }
+
+    /// Every title of one library that `user` may see.
+    async fn library_query_on(
+        &self,
+        db: &mut DbRef<'_>,
+        user: Option<&User>,
+        library_id: &str,
+        requested: bool,
+    ) -> ReadResult<TitleQuery> {
+        let set = self.library_titles_on(db, user, library_id).await?;
         let filter = TitleFilter {
             library_ids: set.scope.libraries.clone(),
             include_wanted: requested,
             ..TitleFilter::default()
         };
-        let query = TitleQuery {
+        Ok(TitleQuery {
             scope: set.scope,
             filter,
             ..TitleQuery::default()
-        };
-        Ok(self.store.count_genres_on(&mut db, &query).await?)
+        })
     }
 
     /// The stamps of the libraries in `set`. They move on every change its

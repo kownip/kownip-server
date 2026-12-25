@@ -20,6 +20,9 @@
 //!
 //! A handler that is silent (a stream between events, a slow query) is never
 //! waiting on the socket, so none of these limits touch it.
+//!
+//! The same socket also knows how an HTTP/1.1 connection must end
+//! ([`Activity::broke_off`]).
 
 use std::collections::HashMap;
 use std::io;
@@ -76,6 +79,10 @@ struct State {
     /// the next one yet, by id and since when.
     handed: HashMap<u64, Instant>,
     next_body: u64,
+    /// Response bodies that hyper still holds.
+    bodies: usize,
+    /// A response body ended with an error.
+    failed: bool,
     upgraded: bool,
 }
 
@@ -100,6 +107,8 @@ impl Activity {
                 write_taken: 0,
                 handed: HashMap::new(),
                 next_body: 0,
+                bodies: 0,
+                failed: false,
                 upgraded: false,
             }),
             changed: Notify::new(),
@@ -159,7 +168,7 @@ impl Activity {
         self.changed.notify_one();
     }
 
-    /// Hyper asks a response body for a frame, or drops it.
+    /// Hyper asks a response body for a frame.
     fn body_asked(&self, id: u64) {
         self.state().handed.remove(&id);
     }
@@ -167,7 +176,24 @@ impl Activity {
     fn new_body(&self) -> u64 {
         let mut s = self.state();
         s.next_body += 1;
+        s.bodies += 1;
         s.next_body
+    }
+
+    /// Hyper drops a response body, at its end or before.
+    fn body_dropped(&self, id: u64) {
+        let mut s = self.state();
+        s.handed.remove(&id);
+        s.bodies -= 1;
+    }
+
+    /// Whether an HTTP/1.1 connection that ends now cuts an answer off. An
+    /// answer without a length then lacks its last chunk, but AVPlayer takes it
+    /// for whole when the connection closes in order. Such a connection must
+    /// end in a reset. Over HTTP/2 hyper resets the stream.
+    fn broke_off(&self) -> bool {
+        let s = self.state();
+        !s.http2 && !s.upgraded && (s.failed || s.bodies > 0)
     }
 
     /// Whether the connection is HTTP/2.
@@ -243,15 +269,29 @@ impl Drop for Flight {
     }
 }
 
-/// A connection's socket that reports its traffic to an [`Activity`].
+/// A connection's socket that reports its traffic to an [`Activity`]. When it
+/// is dropped in the middle of an answer, `reset` makes its close a reset.
 pub struct Tracked<I> {
     inner: I,
     activity: Arc<Activity>,
+    reset: fn(&I),
 }
 
 impl<I> Tracked<I> {
-    pub fn new(inner: I, activity: Arc<Activity>) -> Self {
-        Tracked { inner, activity }
+    pub fn new(inner: I, activity: Arc<Activity>, reset: fn(&I)) -> Self {
+        Tracked {
+            inner,
+            activity,
+            reset,
+        }
+    }
+}
+
+impl<I> Drop for Tracked<I> {
+    fn drop(&mut self) {
+        if self.activity.broke_off() {
+            (self.reset)(&self.inner);
+        }
     }
 }
 
@@ -355,6 +395,9 @@ impl http_body::Body for Watched {
         {
             self.activity.body_handed(self.id);
         }
+        if matches!(polled, Poll::Ready(Some(Err(_)))) {
+            self.activity.state().failed = true;
+        }
         polled
     }
 
@@ -369,7 +412,7 @@ impl http_body::Body for Watched {
 
 impl Drop for Watched {
     fn drop(&mut self) {
-        self.activity.body_asked(self.id);
+        self.activity.body_dropped(self.id);
     }
 }
 

@@ -33,7 +33,7 @@ check_tlc() {
   local cfg="$1" want="$2" model="$3"
   local out="$WORK_DIR/$cfg.log"
   "$JAVA_BIN" -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
-    -workers 4 -nowarning -noGenerateSpecTE -metadir "$WORK_DIR/meta_$cfg" \
+    -workers 3 -nowarning -noGenerateSpecTE -metadir "$WORK_DIR/meta_$cfg" \
     "$ROOT/docs/tla/$model.tla" -config "$ROOT/docs/tla/$cfg.cfg" > "$out" 2>&1
   local broke
   broke="$(sed -n 's/^Error: Invariant \([A-Za-z]*\) is violated.*/\1/p' "$out" | head -n 1)"
@@ -71,9 +71,9 @@ run() {
 }
 
 if [ "$MODE" != "--tla-only" ]; then
-  echo "== Sessions, sign-in, limiter, passkeys, login codes (moss-accounts) =="
+  echo "== Sessions, sign-in, limiter, device codes, passkeys, login codes (moss-accounts) =="
   run cargo test --locked --manifest-path "$ROOT/Cargo.toml" -p moss-accounts --lib -- \
-    users::tests auth::tests passkeys::tests logincodes::tests \
+    users::tests auth::tests devicesignin::tests passkeys::tests logincodes::tests \
     external::links::tests oidc::logout::tests \
     ways_in::tests signin::tests external::store::tests
   echo "== An administrator keeps a way in: the settings and the passkey hosts (moss-admin, moss-platform) =="

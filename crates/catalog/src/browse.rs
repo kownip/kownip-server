@@ -75,6 +75,11 @@ impl Handler {
                 Level::User,
                 list_library_genres,
             )
+            .add(
+                "GET /api/v1/libraries/{id}/years",
+                Level::User,
+                list_library_years,
+            )
             .add("GET /api/v1/movies/{id}", Level::User, get_movie)
             .add("GET /api/v1/series/{id}", Level::User, get_series)
             .add(
@@ -609,6 +614,27 @@ async fn list_library_genres(
         StatusCode::OK,
         &GenreListResponse { items },
     ))
+}
+
+/// GET `/api/v1/libraries/{id}/years`: the newest first.
+async fn list_library_years(
+    State(h): State<Arc<Handler>>,
+    CurrentUser(user): CurrentUser,
+    Path(library_id): Path<String>,
+    request: Request,
+) -> R<Response> {
+    let query = Query::parse(request.uri().query().unwrap_or(""))?;
+    let years = h
+        .reads
+        .library_years(Some(&user), &library_id, parse_requested(&query)?)
+        .await
+        .map_err(read_failure)?;
+    let items = years
+        .into_iter()
+        .rev()
+        .map(|(year, count)| YearCountJson { year, count })
+        .collect();
+    Ok(api::write_json(StatusCode::OK, &YearListResponse { items }))
 }
 
 /// GET `/api/v1/movies/{id}`.
@@ -1258,6 +1284,18 @@ struct GenreCountJson {
 #[derive(Serialize)]
 struct GenreListResponse {
     items: Vec<GenreCountJson>,
+}
+
+/// One release year of a library, as the API answers it.
+#[derive(Serialize)]
+struct YearCountJson {
+    year: i64,
+    count: i64,
+}
+
+#[derive(Serialize)]
+struct YearListResponse {
+    items: Vec<YearCountJson>,
 }
 
 #[derive(Serialize)]

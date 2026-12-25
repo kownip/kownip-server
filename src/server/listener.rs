@@ -430,7 +430,7 @@ pub(super) async fn serve_tls<I>(
     client: Client,
     stop: CancellationToken,
 ) where
-    I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    I: Socket,
 {
     let peer = client.peer;
     let opened = tokio::select! {
@@ -612,6 +612,33 @@ pub(super) async fn watch<C: Future>(
     }
 }
 
+/// A connection's socket, plain or under TLS.
+pub(super) trait Socket: AsyncRead + AsyncWrite + Unpin + Send + 'static {
+    /// Makes the close of this socket a reset, not an end in order.
+    fn reset_on_close(&self);
+}
+
+impl Socket for TcpStream {
+    fn reset_on_close(&self) {
+        // Fails when the client has already ended the connection.
+        if let Err(e) = self.set_zero_linger() {
+            tracing::debug!("reset: {e}");
+        }
+    }
+}
+
+impl<I: Socket> Socket for TlsStream<I> {
+    fn reset_on_close(&self) {
+        self.get_ref().0.reset_on_close();
+    }
+}
+
+/// A connection over memory has no reset.
+#[cfg(test)]
+impl Socket for tokio::io::DuplexStream {
+    fn reset_on_close(&self) {}
+}
+
 /// `io` is the connection's socket.
 pub(super) async fn serve_http1<I>(
     builder: http1::Builder,
@@ -619,11 +646,11 @@ pub(super) async fn serve_http1<I>(
     mut client: Client,
     stop: CancellationToken,
 ) where
-    I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    I: Socket,
 {
     let activity = Activity::new(false);
     client.activity = Some(Arc::clone(&activity));
-    let io = TokioIo::new(Tracked::new(io, Arc::clone(&activity)));
+    let io = TokioIo::new(Tracked::new(io, Arc::clone(&activity), I::reset_on_close));
     let service = service_fn(move |request| client.clone().call(request));
     // `with_upgrades` lets the Watch Party room socket take over the stream.
     let mut connection = std::pin::pin!(builder.serve_connection(io, service).with_upgrades());
@@ -643,11 +670,11 @@ pub(super) async fn serve_http2<I>(
     mut client: Client,
     stop: CancellationToken,
 ) where
-    I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    I: Socket,
 {
     let activity = Activity::new(true);
     client.activity = Some(Arc::clone(&activity));
-    let io = TokioIo::new(Tracked::new(io, Arc::clone(&activity)));
+    let io = TokioIo::new(Tracked::new(io, Arc::clone(&activity), I::reset_on_close));
     let service = service_fn(move |request| client.clone().call(request));
     let mut connection = std::pin::pin!(builder.serve_connection(io, service));
     watch(

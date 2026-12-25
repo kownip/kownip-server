@@ -7622,6 +7622,43 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/libraries/{id}/years:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listLibraryYears
+      summary: List the release years of a library
+      description: |
+        Every year in which a title of the library was released, the newest
+        first, with how many titles it has. A title with no known year is not
+        counted. Pass a year as `year` and the library as `library_id` to
+        `listAllTitles` to list those titles: with the same `requested`, the
+        list holds `count` titles. A library that the user may not see answers
+        404.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FilterRequested"
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "200":
+          description: The years. Empty when no title has one.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/YearCount" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/libraries/{id}/collections:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -16971,6 +17008,15 @@ components:
           type: integer
           minimum: 1
           description: The titles of the library that have the genre.
+    YearCount:
+      type: object
+      required: [year, count]
+      properties:
+        year: { type: integer, minimum: 1, maximum: 9999 }
+        count:
+          type: integer
+          minimum: 1
+          description: The titles of the library that were released in the year.
     TitlePage:
       type: object
       required: [items, has_more, next_cursor]
