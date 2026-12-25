@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Check the shared-playback TLA+ models with TLC (about ten minutes in all).
+# Check the shared-playback TLA+ models with TLC. The fault-free passes of
+# SharedTranscode are long: with 3 workers at background priority on a busy Mac
+# the default took 28 minutes, and with Inits 69 and 12.
 #
 # Usage, from anywhere:
 #   check.sh                      every model, each fault, each open finding
@@ -67,6 +69,10 @@ checks=(
     'SharedTranscode|Seeker = {v1, v2}|pass'
     'SharedTranscode|Seeker = {v1, v2}; Bug = "seekkeeps"|NobodysRunStops'
     'SharedTranscode|Viewers = {v1, v2, v3}; Seeker = {v1, v2}; Segs = 2; MaxRuns = 2; Bug = "seekshared"|SeekSparesWaiters'
+    'SharedTranscode|Inits = {v1}; Segs = 2; MaxRuns = 2|pass'
+    'SharedTranscode|Inits = {v1}; Bug = "initstops"|InitRunServes'
+    'SharedTranscode|Seeker = {v1, v2}; Inits = {v1}; Segs = 2; MaxRuns = 2|pass'
+    'SharedTranscode|Seeker = {v1, v2}; Inits = {v1}; Bug = "initholds"|InitWaitMoves'
     'EncoderPin||pass'
     'EncoderPin|Bug = "reapany"|SegmentsMatchInit'
     'EncoderPin|AllowIdle = TRUE|SegmentsMatchInit|open finding 1'

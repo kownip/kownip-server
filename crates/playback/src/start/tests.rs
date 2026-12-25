@@ -55,6 +55,16 @@ impl Sessions for FakeSessions {
     }
 }
 
+/// Every item has this saved position.
+struct SavedAt(i64);
+
+#[async_trait]
+impl Progress for SavedAt {
+    async fn resume_position(&self, _: &str, _: &str, _: &str) -> (i64, bool) {
+        (self.0, true)
+    }
+}
+
 /// The item catalog the handler reads, hand-built.
 #[derive(Default)]
 pub(crate) struct FakeItems {
@@ -710,7 +720,8 @@ async fn session_facts_for_transcode() {
         },
         engine_with_transcode(mode_aware()),
     )
-    .with_sessions(sessions.clone());
+    .with_sessions(sessions.clone())
+    .with_progress(Arc::new(SavedAt(163_000)));
     let harness = Harness::new(Arc::new(handler));
     let body = r#"{
 		"profile": {"protocols": ["hls"], "packagers": ["fmp4"], "video_codecs": ["h264"], "audio_codecs": ["aac"]},
@@ -726,6 +737,7 @@ async fn session_facts_for_transcode() {
     assert_eq!(got.protocol, "hls");
     assert_eq!(got.packager, "fmp4");
     assert_eq!(got.duration_ms, 5_400_000);
+    assert_eq!(got.start_ms, 163_000);
     assert_eq!(
         got.video,
         Some(VideoFacts {

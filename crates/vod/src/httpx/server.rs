@@ -19,6 +19,10 @@ pub struct Request {
     /// empty when unknown. It never decides what is served, only which
     /// transcode runs [`Engine::release`] stops when that viewer leaves.
     pub viewer: String,
+    /// Where that viewer will begin to play, as far as the media server knows;
+    /// 0 when it does not. A conversion that starts for the init segment starts
+    /// there, so that it also makes the first segment.
+    pub start_ms: u64,
     /// The request's own lifetime, not the work it starts.
     ///
     /// A transport fills this with a cancelable child

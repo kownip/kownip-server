@@ -561,6 +561,8 @@ pub struct OpenedSession {
     pub packager: String,
     /// The item's duration.
     pub duration_ms: i64,
+    /// The saved position in the answer; 0 for the beginning.
+    pub start_ms: i64,
     /// Empty when the client sent none.
     pub client_name: String,
     /// The client's version; empty when it sent none.
@@ -1348,6 +1350,7 @@ impl Service {
                         protocol: selection.target.protocol.clone(),
                         packager: selection.target.packager.clone(),
                         duration_ms: info.duration_ms as i64,
+                        start_ms: resume_ms.unwrap_or_default(),
                         client_name: client_name.clone(),
                         client_version,
                         client_ip: client_ip_text,

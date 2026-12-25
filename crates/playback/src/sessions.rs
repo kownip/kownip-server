@@ -90,6 +90,9 @@ pub struct Session {
     pub packager: String,
     /// The item's duration, 0 when unknown.
     pub duration_ms: i64,
+    /// The saved position that the player got, where it most likely begins; 0
+    /// for the beginning.
+    pub start_ms: i64,
     /// The source video stream; `None` when unknown.
     pub video: Option<Video>,
     /// The chosen audio stream; `None` when unknown.
@@ -221,8 +224,9 @@ pub struct Stopped {
     pub session: Session,
 }
 
-/// The user and the file of a session, for the check that the user may still
-/// have the file ([`Registry::viewer`]).
+/// What a media request needs of its session ([`Registry::viewer`]): the user
+/// and the file, for the check that the user may still have the file, and the
+/// place where the stream begins.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Viewer {
     /// The user.
@@ -231,6 +235,8 @@ pub struct Viewer {
     pub file_id: String,
     /// Whether only a Watch Party room pass covers the file.
     pub via_pass: bool,
+    /// [`Session::start_ms`].
+    pub start_ms: i64,
 }
 
 /// The newest play of one item by one user.
@@ -358,6 +364,7 @@ impl Registry {
             user_id: session.user.id.clone(),
             file_id: session.file_id.clone(),
             via_pass: session.via_pass,
+            start_ms: session.start_ms,
         })
     }
 
