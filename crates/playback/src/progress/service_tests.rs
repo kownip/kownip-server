@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::progress::testenv::Env;
+use crate::progress::testenv::{Env, START};
 use crate::progress::{KIND_EPISODE, KIND_MOVIE};
 use crate::sessions::{Registry, Session};
 use moss_platform::changes::Change;
-use moss_platform::timestamp::{Duration, MILLISECOND, SECOND};
+use moss_platform::timestamp::{Duration, MINUTE, SECOND};
 
 fn service(env: &Env) -> Service {
     Service::new(
@@ -116,7 +116,7 @@ async fn a_report_without_a_position_keeps_the_bookmark() {
         .save(&user(), "m1", save(4_000))
         .await
         .expect("save");
-    env.advance(1_000);
+    env.advance(SECOND);
 
     for position in [Some(0), None] {
         let stored = service
@@ -125,7 +125,7 @@ async fn a_report_without_a_position_keeps_the_bookmark() {
             .expect("report")
             .expect("stored");
         assert_eq!(stored.position_ms, 4_000, "{position:?}");
-        assert_eq!(stored.updated_at.0, 1_000, "{position:?}: nothing written");
+        assert_eq!(stored.updated_at, START, "{position:?}: nothing written");
     }
     let kept = env
         .store
@@ -234,7 +234,7 @@ async fn a_replayed_episode_does_not_change_next_up() {
     let user = user();
     for id in ["e1", "e2"] {
         service.save(&user, id, save(10_000)).await.expect("save");
-        env.advance(1_000);
+        env.advance(SECOND);
     }
     let next = || async { service.next_up(&user, None, 10).await.expect("next up") };
     let watched = || async {
@@ -570,7 +570,7 @@ async fn a_save_is_announced_when_it_changes_more_than_the_position() {
             .await
             .expect("save");
         assert_eq!(told(&mut changes), news, "{what}");
-        env.advance(1_000);
+        env.advance(SECOND);
     }
     service.clear(&user(), "m1").await.expect("clear");
     assert_eq!(told(&mut changes), 1, "a clear");
@@ -605,7 +605,7 @@ async fn a_replay_is_announced_when_it_begins_and_ends() {
             "{saved:?}"
         );
         assert_eq!(told(&mut changes), news, "at {position}");
-        env.advance(1_000);
+        env.advance(SECOND);
     }
 }
 
@@ -627,7 +627,7 @@ async fn a_play_is_announced_when_it_starts_and_ends() {
     .with_sessions(Arc::clone(&sessions));
     let service = Service::new(Arc::new(store), Arc::clone(&env.items) as Arc<dyn Items>);
     let put = async |position: i64| {
-        env.advance(1_000);
+        env.advance(SECOND);
         service
             .save(&user(), "m1", save(position))
             .await
@@ -636,7 +636,7 @@ async fn a_play_is_announced_when_it_starts_and_ends() {
     put(1_000).await;
     assert_eq!(told(&mut changes), 1, "the first progress");
 
-    env.advance(1_000);
+    env.advance(SECOND);
     let id = play(&env, &sessions);
     assert_eq!(told(&mut changes), 0, "nothing is stored yet");
     put(2_000).await;
@@ -649,7 +649,7 @@ async fn a_play_is_announced_when_it_starts_and_ends() {
     assert_eq!(told(&mut changes), 1, "the last save, after the stop");
 
     // The next play of the item is the one that counts.
-    env.advance(1_000);
+    env.advance(SECOND);
     play(&env, &sessions);
     put(5_000).await;
     assert_eq!(told(&mut changes), 1, "the first save of the next play");
@@ -661,7 +661,7 @@ const MINUTE_MS: i64 = 60_000;
 
 /// Lets `minutes` pass on the fixture's clock.
 fn pass(env: &Env, minutes: i64) {
-    env.advance(minutes * MINUTE_MS * MILLISECOND.0);
+    env.advance(minutes * MINUTE);
 }
 
 /// A place that was watched `minutes` ago.

@@ -19,7 +19,10 @@ use crate::{NextEpisode, NextLookup, SkippedEpisode};
 use moss_platform::api;
 use moss_platform::db::{dbtest, Db};
 use moss_platform::identity;
-use moss_platform::timestamp::Timestamp;
+use moss_platform::timestamp::{Duration, Timestamp, SECOND};
+
+/// The time at which the fixture's clock starts: 2027-01-15T08:00:00Z.
+pub const START: Timestamp = Timestamp(1_800_000_000_000);
 
 /// The catalog answers the handler needs, hand-built so the tests need no
 /// database for their items.
@@ -240,7 +243,7 @@ impl Env {
         ] {
             database.execute(sql).await.expect("seed");
         }
-        let now = Arc::new(Mutex::new(Timestamp(1000)));
+        let now = Arc::new(Mutex::new(START));
         let handle = Arc::clone(&now);
         let store = Arc::new(Store::new(
             (*database).clone(),
@@ -277,9 +280,10 @@ impl Env {
         self.items.add_episode(summary);
     }
 
-    pub fn advance(&self, millis: i64) {
+    /// Lets `d` pass on the fixture's clock.
+    pub fn advance(&self, d: Duration) {
         let mut now = self.now.lock().expect("clock");
-        *now = Timestamp(now.0 + millis);
+        *now = now.add(d);
     }
 
     /// The fixture's time now.
@@ -289,7 +293,7 @@ impl Env {
 
     pub async fn upsert(&self, entry: Entry) {
         self.store.upsert(entry).await.expect("upsert");
-        self.advance(1000);
+        self.advance(SECOND);
     }
 
     /// Serves `method target` as the signed-in user "local", as the server's

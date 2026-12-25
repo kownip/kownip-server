@@ -6,7 +6,7 @@ use http::HeaderMap;
 use crate::progress::items::Summary;
 use crate::progress::testenv::{decode, request_full, Env};
 use crate::progress::{Entry, KIND_EPISODE};
-use moss_platform::timestamp::Duration;
+use moss_platform::timestamp::{Duration, SECOND};
 
 async fn series_env() -> Env {
     let env = Env::new().await;
@@ -195,7 +195,7 @@ async fn the_episode_to_go_on_with() {
             };
             let saved = env.store.save_playback(entry, None, Duration::ZERO).await;
             saved.expect("save");
-            env.advance(1_000);
+            env.advance(SECOND);
         }
         let (status, raw) = env
             .do_request("GET", "/api/v1/series/s1/progress", "")

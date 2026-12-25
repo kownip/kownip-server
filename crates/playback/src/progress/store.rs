@@ -741,3 +741,7 @@ fn null_string(value: String) -> Option<String> {
         Some(value)
     }
 }
+
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod store_tests;

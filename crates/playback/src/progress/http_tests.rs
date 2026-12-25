@@ -1,9 +1,9 @@
 use http::HeaderMap;
 
 use super::super::items::Summary;
-use super::super::testenv::{decode, error_code, request_as, Env};
+use super::super::testenv::{decode, error_code, request_as, Env, START};
 use super::super::{Entry, KIND_EPISODE, KIND_MOVIE};
-use moss_platform::timestamp::{Timestamp, SECOND};
+use moss_platform::timestamp::{MILLISECOND, MINUTE};
 
 #[tokio::test]
 async fn heartbeat_validation() {
@@ -283,7 +283,6 @@ async fn a_save_with_half_an_order_or_a_bad_player_id_is_rejected() {
 #[tokio::test]
 async fn a_place_with_an_age_does_not_replace_a_newer_one() {
     let env = Env::new().await;
-    *env.now.lock().expect("clock") = Timestamp(3_600 * SECOND.0);
     let target = "/api/v1/items/m1/progress";
     for (position, age, stored) in [
         (2_000, "", 2_000),
@@ -295,6 +294,114 @@ async fn a_place_with_an_age_does_not_replace_a_newer_one() {
         assert_eq!(status, 200, "{body}");
         assert_eq!(decode(&raw)["position_ms"], stored, "{body}");
     }
+}
+
+const HOUR_MS: i64 = 3_600_000;
+const DAY_MS: i64 = 24 * HOUR_MS;
+
+/// The ages a place can have, and one from before 1970, in milliseconds.
+const AGES: [i64; 5] = [0, 2_000, HOUR_MS, 3 * DAY_MS, START.0 + DAY_MS];
+
+#[tokio::test]
+async fn a_place_has_the_time_at_which_it_was_watched() {
+    for (age, watched_at) in AGES.into_iter().zip([
+        "2027-01-15T08:00:00Z",
+        "2027-01-15T07:59:58Z",
+        "2027-01-15T07:00:00Z",
+        "2027-01-12T08:00:00Z",
+        "1970-01-01T00:00:00Z",
+    ]) {
+        let env = Env::new().await;
+        let body = format!(r#"{{"position_ms":2000,"duration_ms":10000,"age_ms":{age}}}"#);
+        let target = "/api/v1/items/m1/progress";
+        for (method, body) in [("PUT", body.as_str()), ("GET", "")] {
+            let (status, raw) = env.do_request(method, target, body).await;
+            assert_eq!(status, 200, "{method}, age {age}");
+            let got = decode(&raw);
+            assert_eq!(got["updated_at"], watched_at, "{method}, age {age}");
+        }
+    }
+}
+
+/// Two players of one user come back online at the same time. The place that was
+/// watched last stays, whichever save arrives last.
+#[tokio::test]
+async fn the_place_watched_last_stays_whatever_the_order_of_two_players() {
+    let target = "/api/v1/items/m1/progress";
+    // Watched 3 s apart: the earlier place at 6 s, the later one at 2 s.
+    for age in [0, 2_000, HOUR_MS, 3 * DAY_MS] {
+        let earlier = ("tv", 6_000, age + 3_000);
+        let later = ("phone", 2_000, age);
+        for order in [[earlier, later], [later, earlier]] {
+            let env = Env::new().await;
+            for (player, position, age) in order {
+                let body = format!(
+                    r#"{{"position_ms":{position},"duration_ms":10000,"age_ms":{age},"player":{{"id":"{player}","seq":1}}}}"#
+                );
+                let (status, _) = env.do_request("PUT", target, &body).await;
+                assert_eq!(status, 200, "{body}");
+            }
+            let (_, raw) = env.do_request("GET", target, "").await;
+            assert_eq!(decode(&raw)["position_ms"], 2_000, "{order:?}");
+        }
+    }
+}
+
+/// A TV that lost the network sends its place late: the phone's save was
+/// stored while the TV was offline, before or after the TV's place was watched.
+#[tokio::test]
+async fn a_late_place_wins_over_a_save_from_before_it_was_watched() {
+    let target = "/api/v1/items/m1/progress";
+    // (time since the phone's save, age of the TV's place, stored position)
+    for (since, age, stored) in [
+        (5_000, 2_000, 8_000),
+        (2_000, 5_000, 4_000),
+        (2 * HOUR_MS, HOUR_MS, 8_000),
+        (HOUR_MS, 2 * HOUR_MS, 4_000),
+        (4 * DAY_MS, 3 * DAY_MS, 8_000),
+        (3 * DAY_MS, 4 * DAY_MS, 4_000),
+        (3 * DAY_MS, START.0 + DAY_MS, 4_000),
+    ] {
+        let env = Env::new().await;
+        let phone = r#"{"position_ms":4000,"duration_ms":10000,"player":{"id":"phone","seq":1}}"#;
+        env.do_request("PUT", target, phone).await;
+        env.advance(since * MILLISECOND);
+        let tv = format!(
+            r#"{{"position_ms":8000,"duration_ms":10000,"age_ms":{age},"player":{{"id":"tv","seq":1}}}}"#
+        );
+        for (method, body) in [("PUT", tv.as_str()), ("GET", "")] {
+            let (status, raw) = env.do_request(method, target, body).await;
+            assert_eq!(status, 200, "{method}, {since} {age}");
+            let position = &decode(&raw)["position_ms"];
+            assert_eq!(*position, stored, "{method}, {since} {age}");
+        }
+    }
+}
+
+/// What was watched last comes first in Continue watching, when its save came
+/// late too.
+#[tokio::test]
+async fn continue_watching_goes_by_when_a_late_place_was_watched() {
+    let env = Env::new().await;
+    let put = async |id: &str, age: i64| {
+        let body = format!(r#"{{"position_ms":2000,"duration_ms":10000,"age_ms":{age}}}"#);
+        let target = format!("/api/v1/items/{id}/progress");
+        let (status, _) = env.do_request("PUT", &target, &body).await;
+        assert_eq!(status, 200, "{id}");
+    };
+    put("m1", 0).await;
+    env.advance(MINUTE);
+    put("m2", 14_388).await;
+    put("m3", 2 * HOUR_MS).await;
+    let (_, raw) = env.do_request("GET", "/api/v1/continue-watching", "").await;
+    let answer = decode(&raw);
+    let ids: Vec<&str> = answer["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|card| card["item_id"].as_str().expect("id"))
+        .collect();
+    assert_eq!(ids, ["m2", "m1", "m3"]);
 }
 
 /// The sign-in comes before the parameter and the body, and the body before the
