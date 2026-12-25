@@ -722,7 +722,14 @@ impl Engine {
             let filler = Filler::new(request, CONTENT_TYPE_FMP4, true);
             let mut bytes = rt
                 .manager
-                .init(ctx, plan.key.clone(), opener, &|| filler.send())
+                .init(
+                    ctx,
+                    &request.viewer,
+                    request.start_ms,
+                    plan.key.clone(),
+                    opener,
+                    &|| filler.send(),
+                )
                 .map_err(|e| transcode_http_error(&e))?;
             if filler.sent() {
                 bytes.drain(..ftyp_len(&bytes));

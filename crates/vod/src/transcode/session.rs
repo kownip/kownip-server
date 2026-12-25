@@ -64,6 +64,10 @@ pub const REASON_RELEASED: &str = "released";
 /// before it ran. Internal: such a run has no start event, so no end event.
 const START_FAILED: &str = "start_failed";
 
+/// How long a run that only the init segment was asked of goes on after that.
+/// ffmpeg uploads the init just before its first segment, and a player asks for
+/// that segment as soon as it has the init.
+pub const INIT_GRACE: Duration = Duration::from_secs(5);
 pub const STOP_GRACE: Duration = Duration::from_secs(2);
 pub const FAILURE_MEMO: Duration = Duration::from_secs(10);
 pub const MAX_REPLANS: usize = 3;
@@ -526,14 +530,14 @@ pub(crate) struct RunFields {
     init_fin: Option<Arc<Done>>,
     last_used: SystemTime,
     last_mark: SystemTime,
-    /// Who asked for a segment this run covers.
+    /// Who uses the run (see `seen`).
     viewers: Vec<RunUse>,
 }
 
 /// One viewer's use of a run.
 struct RunUse {
     viewer: Arc<Viewer>,
-    /// The last request for a segment the run covers.
+    /// The last request that the run answers.
     at: SystemTime,
     /// The viewer started another run of the stream since: a seek.
     moved: bool,
@@ -552,7 +556,8 @@ impl RunUse {
 }
 
 impl RunFields {
-    /// Records that `viewer` asked for a segment this run covers.
+    /// Records that `viewer` asked for a segment this run covers, or waits for
+    /// its init segment.
     fn seen(&mut self, viewer: &Arc<Viewer>, now: SystemTime) {
         self.last_used = now;
         match self
@@ -563,6 +568,11 @@ impl RunFields {
             Some(u) => (u.at, u.moved) = (now, false),
             None => self.viewers.push(RunUse::new(viewer, now)),
         }
+    }
+    fn used_by(&self, viewer: &Arc<Viewer>) -> bool {
+        self.viewers
+            .iter()
+            .any(|u| Arc::ptr_eq(&u.viewer, viewer) && !u.over())
     }
     /// Records that `viewer` plays another place of the stream now. False when
     /// it did not use this run.
@@ -591,6 +601,10 @@ impl RunFields {
         self.init_waiters -= 1;
         self.last_used = now;
     }
+    /// An init request started the run, and nobody asked for a segment of it.
+    fn only_made_init(&self) -> bool {
+        self.init_only && self.waiters == 0 && self.used == 0
+    }
     fn waited_on(&self) -> bool {
         self.waiters > 0 || self.init_waiters > 0
     }
@@ -609,6 +623,8 @@ struct Viewer {
     /// can be several people at several places.
     named: bool,
     stopped: AtomicBool,
+    /// The last segment that a named viewer asked for.
+    asked: Mutex<Option<i64>>,
 }
 impl Viewer {
     fn stopped(&self) -> bool {
@@ -974,19 +990,10 @@ impl Manager {
         let mut patience = Patience::new(self.cfg.segment_timeout, waiting);
         let mut hash = key.hash();
         let mut replans = 0;
-        let viewer = {
-            let mut state = self.state.lock().unwrap();
-            state
-                .viewers
-                .entry(viewer.into())
-                .or_insert_with(|| {
-                    Arc::new(Viewer {
-                        named: !viewer.is_empty(),
-                        ..Viewer::default()
-                    })
-                })
-                .clone()
-        };
+        let viewer = self.viewer(viewer);
+        if viewer.named {
+            *viewer.asked.lock().unwrap() = Some(k);
+        }
         loop {
             let plan = {
                 let mut state = self.state.lock().unwrap();
@@ -1044,6 +1051,17 @@ impl Manager {
         }
     }
 
+    fn viewer(&self, name: &str) -> Arc<Viewer> {
+        let mut state = self.state.lock().unwrap();
+        let viewer = state.viewers.entry(name.into()).or_insert_with(|| {
+            Arc::new(Viewer {
+                named: !name.is_empty(),
+                ..Viewer::default()
+            })
+        });
+        viewer.clone()
+    }
+
     fn plan_locked(
         self: &Arc<Self>,
         state: &mut State,
@@ -1095,14 +1113,14 @@ impl Manager {
             }
         }
 
-        self.start_locked(state, Some(viewer), key, hash, &s, k, false)
+        self.start_locked(state, viewer, key, hash, &s, k, false)
     }
 
     #[allow(clippy::too_many_arguments)]
     fn start_locked(
         self: &Arc<Self>,
         state: &mut State,
-        viewer: Option<&Arc<Viewer>>,
+        viewer: &Arc<Viewer>,
         key: &StreamKey,
         hash: &str,
         s: &Arc<Stream>,
@@ -1130,7 +1148,7 @@ impl Manager {
         if let Some(d) = state.runs.iter().find(|r| r.fields().stopping) {
             return Plan::Busy(d.done.clone());
         }
-        if let Some(viewer) = viewer.filter(|v| v.named) {
+        if viewer.named {
             self.move_locked(state, viewer, s);
         }
 
@@ -1141,7 +1159,9 @@ impl Manager {
             let now = self.now();
             if let Some(v) = self.victim_locked(state, |r| {
                 let f = r.fields();
-                f.waiters == 0 && f.used == 0
+                // A run of this stream makes the same init.
+                let init_wanted = f.init_waiters > 0 && !Arc::ptr_eq(&r.s, s);
+                f.waiters == 0 && f.used == 0 && !init_wanted
             }) {
                 self.stop_locked(state, &v, REASON_SEEK);
                 return Plan::Busy(v.done.clone());
@@ -1220,7 +1240,7 @@ impl Manager {
                 init_fin: None,
                 last_used: now,
                 last_mark: now,
-                viewers: viewer.map(|v| RunUse::new(v, now)).into_iter().collect(),
+                viewers: vec![RunUse::new(viewer, now)],
             }),
         });
         state.runs.push(r.clone());
@@ -1235,7 +1255,10 @@ impl Manager {
     /// leaves the runs it used there, and each one that nobody else uses stops.
     /// A run kept for the viewer's way back would hold a whole ffmpeg, more
     /// than 1 GB for a 4K film, after each seek. What it wrote stays in the cache.
-    /// A run that a request still waits on ends with that wait (see `leave`).
+    /// A run that a request still waits on ends with that wait (see `leave`), but
+    /// a wait of `viewer` for the init segment goes on with the new run: every
+    /// run makes the same init, and on a slow server two runs of one viewer take
+    /// twice as long. AVPlayer asks for the init and a segment at once.
     ///
     /// The new run does not wait for the old one to exit, so that a seek is not
     /// slower: ffmpeg needs some 250 ms to exit.
@@ -1246,7 +1269,8 @@ impl Manager {
             let mut f = r.fields();
             if !f.moved_on(viewer)
                 || f.stopping
-                || f.waited_on()
+                || f.waiters > 0
+                || (f.init_waiters > 0 && !f.left_by_all())
                 || f.in_use(now, self.cfg.idle_timeout)
             {
                 continue;
@@ -1972,9 +1996,18 @@ impl Manager {
     /// (`move_locked`) spare a run that a request waits on, so the last of these
     /// requests stops it when every viewer has left it by then.
     fn leave(&self, r: &Arc<Run>) {
+        self.end_wait(r, RunFields::leave);
+    }
+
+    /// [`Manager::leave`] for a wait on the init segment.
+    fn leave_init(&self, r: &Arc<Run>) {
+        self.end_wait(r, RunFields::leave_init);
+    }
+
+    fn end_wait(&self, r: &Arc<Run>, end: fn(&mut RunFields, SystemTime)) {
         let last = {
             let mut f = r.fields();
-            f.leave(self.now());
+            end(&mut f, self.now());
             !f.waited_on() && f.left_by_all()
         };
         if last {
@@ -2376,13 +2409,6 @@ impl Manager {
             let mut f = r.fields();
             f.init_ok = true;
             f.init_bytes = init;
-        }
-        let (init_only, waiters, used) = {
-            let f = r.fields();
-            (f.init_only, f.waiters, f.used)
-        };
-        if init_only && waiters == 0 && used == 0 {
-            self.stop_locked(&mut state, r, REASON_INIT);
         }
         drop(state);
         r.s.signal();
@@ -2830,15 +2856,17 @@ impl Manager {
         let runs: Vec<_> = state.runs.clone();
         for r in runs {
             let f = r.fields();
+            let (idle, reason) = if f.init_ok && f.only_made_init() {
+                (INIT_GRACE, REASON_INIT)
+            } else {
+                (self.cfg.idle_timeout, REASON_IDLE)
+            };
             if !f.stopping
-                && f.waiters == 0
-                && f.init_waiters == 0
-                && now
-                    .duration_since(f.last_used)
-                    .is_ok_and(|d| d > self.cfg.idle_timeout)
+                && !f.waited_on()
+                && now.duration_since(f.last_used).is_ok_and(|d| d > idle)
             {
                 drop(f);
-                self.stop_locked(&mut state, &r, REASON_IDLE);
+                self.stop_locked(&mut state, &r, reason);
             }
         }
         let mut drop_streams = Vec::new();
@@ -2871,10 +2899,15 @@ impl Manager {
 
 impl Manager {
     /// Init returns the fMP4 init segment of the stream: from the init cache, or
-    /// from the first run that uploads one. `waiting` as in [`Manager::segment`].
+    /// from the first run that uploads one. A run that starts for it starts at
+    /// `start_ms`, where the viewer will begin to play as far as the caller knows,
+    /// so that it makes the segment that is asked for next. `viewer` and `waiting`
+    /// as in [`Manager::segment`].
     pub fn init(
         self: &Arc<Self>,
         ctx: &Context,
+        viewer: &str,
+        start_ms: u64,
         key: StreamKey,
         open: Opener,
         waiting: &dyn Fn(),
@@ -2887,6 +2920,7 @@ impl Manager {
         let mut hash = key.hash();
         let mut ik = self.init_key(&key, &hash);
         let mut replans = 0;
+        let viewer = self.viewer(viewer);
         loop {
             if self.is_closed() {
                 return Err(ERR_CLOSED.clone());
@@ -2897,7 +2931,7 @@ impl Manager {
             let plan = {
                 let mut state = self.state.lock().unwrap();
                 let s = stream_locked(&mut state, &key, &hash);
-                match self.init_plan_locked(&mut state, &key, &hash, &s) {
+                match self.init_plan_locked(&mut state, &viewer, start_ms, &key, &hash, &s) {
                     Plan::Error(err) => PlanDone::Error(err),
                     Plan::Busy(done) => PlanDone::Busy(done),
                     Plan::Start(r) => PlanDone::Start(r),
@@ -2960,17 +2994,24 @@ impl Manager {
     fn init_plan_locked(
         self: &Arc<Self>,
         state: &mut State,
+        viewer: &Arc<Viewer>,
+        start_ms: u64,
         key: &StreamKey,
         hash: &str,
         s: &Arc<Stream>,
     ) -> Plan {
-        if !s.runs.lock().unwrap().is_empty() {
-            let r = s.runs.lock().unwrap()[0].clone();
-            r.fields().init_waiters += 1;
-            r.fields().last_used = self.now();
-            return Plan::Run(r);
+        let runs = s.runs.lock().unwrap().clone();
+        let own = runs.iter().find(|r| r.fields().used_by(viewer));
+        if let Some(r) = own.or(runs.first()) {
+            let mut f = r.fields();
+            f.init_waiters += 1;
+            f.seen(viewer, self.now());
+            return Plan::Run(r.clone());
         }
-        self.start_locked(state, None, key, hash, s, 0, true)
+        let start = (start_ms / key.segment_ms.max(1)) as i64;
+        let k = viewer.asked.lock().unwrap().unwrap_or(start);
+        let last = (key.segments() - 1).max(0);
+        self.start_locked(state, viewer, key, hash, s, k.min(last), true)
     }
 
     fn await_init(
@@ -2984,7 +3025,7 @@ impl Manager {
             // Snapshot before the predicate; see `wait_changed`.
             let gen = r.s.generation();
             if let Some(init) = self.get_init(ik) {
-                r.fields().leave_init(self.now());
+                self.leave_init(r);
                 return InitAwait::Init(init);
             }
             {
@@ -2992,7 +3033,7 @@ impl Manager {
                 if f.init_ok {
                     let init = f.init_bytes.clone();
                     drop(f);
-                    r.fields().leave_init(self.now());
+                    self.leave_init(r);
                     return InitAwait::Init(init);
                 }
             }
@@ -3001,7 +3042,7 @@ impl Manager {
                 (f.ended, f.end_reason.clone(), f.err.clone())
             };
             if ended {
-                r.fields().leave_init(self.now());
+                self.leave_init(r);
                 match reason.as_str() {
                     START_FAILED => {
                         return InitAwait::StartFailed(err.unwrap_or_else(|| ERR_ENCODER.clone()))
@@ -3019,7 +3060,7 @@ impl Manager {
             }
             wait_hook(WaitPoint::Init);
             if let Err(err) = patience.wait_changed(r, gen, ctx) {
-                r.fields().leave_init(self.now());
+                self.leave_init(r);
                 return InitAwait::Error(err);
             }
         }

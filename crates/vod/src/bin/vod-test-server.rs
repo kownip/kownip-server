@@ -179,6 +179,7 @@ fn engine_request(request: &hyper::Request<Incoming>, context: Context) -> Reque
         context,
         // The test clients have no sessions.
         viewer: String::new(),
+        start_ms: 0,
         // It sends whole answers only.
         on_wait: None,
     }

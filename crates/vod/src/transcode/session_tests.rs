@@ -884,12 +884,22 @@ impl FakeInits {
 
 impl Harness {
     fn init_request(&self) -> std::sync::mpsc::Receiver<VodResult<Vec<u8>>> {
+        self.init_request_by("", Context::background(), 0)
+    }
+    /// A request of `viewer`, who will begin to play at `start_ms`.
+    fn init_request_by(
+        &self,
+        viewer: &str,
+        ctx: Context,
+        start_ms: u64,
+    ) -> std::sync::mpsc::Receiver<VodResult<Vec<u8>>> {
         let (tx, rx) = std::sync::mpsc::channel();
         let m = self.m.clone();
         let key = self.key.clone();
         let opener = self.simple_opener();
+        let viewer = viewer.to_string();
         std::thread::spawn(move || {
-            let _ = tx.send(m.init(&Context::background(), key, opener, &|| {}));
+            let _ = tx.send(m.init(&ctx, &viewer, start_ms, key, opener, &|| {}));
         });
         rx
     }
@@ -1963,6 +1973,174 @@ fn the_run_that_made_the_init_makes_the_first_segment() {
     run.emit_m4s(0);
     assert_eq!(h.body(segment), "run1:0");
     assert_eq!(h.starter.start_count(), 1);
+    h.finish();
+}
+
+/// A film that goes on in the middle: the player asks for the init segment, and
+/// then for the segment at its place.
+#[test]
+fn an_init_run_starts_where_the_viewer_begins() {
+    let h = new_init_harness("memory", 0, None, "", |_, _| {});
+    let init = h.init_request_by("viewer", Context::background(), 163_000);
+    let run = h.run(0);
+    run.upload_init("INIT");
+    h.want_init(init, "INIT");
+    let segment = h.request_by("viewer", Context::background(), h.key.clone(), 40);
+    run.emit_m4s(40);
+    assert_eq!(h.body(segment), "run1:40");
+    assert_eq!(h.starter.start_count(), 1);
+    h.finish();
+}
+
+#[test]
+fn a_start_past_the_end_makes_the_last_segment() {
+    let h = new_init_harness("memory", 0, None, "", |_, _| {});
+    let init = h.init_request_by("viewer", Context::background(), u64::MAX);
+    let run = h.run(0);
+    assert_eq!(h.m.test_run_states()[0].start, 99);
+    run.upload_init("INIT");
+    h.want_init(init, "INIT");
+    h.finish();
+}
+
+#[test]
+fn an_init_run_ends_soon_when_nobody_asks_for_a_segment() {
+    let h = new_init_harness("memory", 0, None, "", |_, _| {});
+    let init = h.init_request_by("viewer", Context::background(), 0);
+    let run = h.run(0);
+    run.upload_init("INIT");
+    h.want_init(init, "INIT");
+    run.emit_m4s(0);
+    h.clock.add(INIT_GRACE);
+    h.m.reap();
+    assert!(!h.stopping(0), "the player may still ask");
+    h.clock.add(Duration::from_secs(1));
+    h.m.reap();
+    assert_eq!(h.wait_end_id(1).reason, REASON_INIT);
+    assert_eq!(h.body(h.request(0)), "run1:0", "what it made stays");
+    h.finish();
+}
+
+/// The short grace is only for a run that made nothing but the init.
+#[test]
+fn a_run_with_a_viewer_keeps_the_idle_timeout() {
+    for key in [test_key("item-1"), fmp4_key("item-1")] {
+        let h = Harness::with_full("memory", 0, None, "", key.clone(), |_, _| {});
+        let init = key.fmp4.then(|| h.init_request());
+        if init.is_some() {
+            h.wait_runs(1);
+        }
+        let segment = h.request(0);
+        let run = h.run(0);
+        h.seg_waiter(&run);
+        if let Some(init) = init {
+            run.upload_init("INIT");
+            h.want_init(init, "INIT");
+            run.emit_m4s(0);
+        } else {
+            run.emit(0);
+        }
+        h.body(segment);
+        h.clock.add(Duration::from_secs(59));
+        h.m.reap();
+        assert!(!h.stopping(0));
+        assert_eq!(h.reg.count(), 1);
+        h.finish();
+    }
+}
+
+#[test]
+fn a_seek_right_after_the_init_ends_the_init_run() {
+    let h = new_init_harness("memory", 0, None, "", |_, _| {});
+    let init = h.init_request_by("viewer", Context::background(), 0);
+    let run = h.run(0);
+    run.upload_init("INIT");
+    h.want_init(init, "INIT");
+    let segment = h.request_by("viewer", Context::background(), h.key.clone(), 40);
+    let there = h.run(1);
+    assert_eq!(h.wait_end_id(1).reason, REASON_SEEK);
+    there.upload_init("INIT");
+    there.emit_m4s(40);
+    assert_eq!(h.body(segment), "run2:40");
+    h.finish();
+}
+
+/// AVPlayer asks for the init and its first segment at once. When the init run
+/// started at another place, it would take half of a slow server's time.
+#[test]
+fn a_waiting_init_moves_to_the_run_of_its_viewers_segment() {
+    for cap in [0, 1] {
+        let h = new_init_harness("memory", 0, None, "", |cfg, _| cfg.max_concurrent = cap);
+        let init = h.init_request_by("viewer", Context::background(), 0);
+        let run = h.run(0);
+        h.wait_for("the init to wait", || h.init_waiters_of(&run) == 1);
+        let segment = h.request_by("viewer", Context::background(), h.key.clone(), 40);
+        let there = h.run(1);
+        assert_eq!(h.wait_end_id(1).reason, REASON_SEEK);
+        h.wait_for("the init to wait there", || {
+            h.init_waiters_of(&there) == 1 && h.waiters_of(&there) == 1
+        });
+        there.upload_init("INIT");
+        h.want_init(init, "INIT");
+        there.emit_m4s(40);
+        assert_eq!(h.body(segment), "run2:40");
+        assert_eq!(h.starter.start_count(), 2, "cap {cap}");
+        h.finish();
+    }
+}
+
+#[test]
+fn a_seek_keeps_the_run_that_another_viewers_init_waits_on() {
+    let h = new_init_harness("memory", 0, None, "", |_, _| {});
+    let first = h.init_request_by("seeks", Context::background(), 0);
+    let run = h.run(0);
+    let second = h.init_request_by("stays", Context::background(), 0);
+    h.wait_for("both to wait", || h.init_waiters_of(&run) == 2);
+    // Longer than a viewer may be silent.
+    h.clock.add(Duration::from_secs(90));
+    let segment = h.request_by("seeks", Context::background(), h.key.clone(), 40);
+    let there = h.run(1);
+    assert!(!h.stopping(0));
+    run.upload_init("INIT");
+    h.want_init(first, "INIT");
+    h.want_init(second, "INIT");
+    there.upload_init("INIT");
+    there.emit_m4s(40);
+    h.body(segment);
+    h.finish();
+}
+
+/// The viewer closes the player before the init is there.
+#[test]
+fn release_ends_an_init_run_with_its_last_wait() {
+    let h = new_init_harness("memory", 0, None, "", |_, _| {});
+    let (ctx, cancel) = Context::background().with_cancel();
+    let init = h.init_request_by("viewer", ctx, 0);
+    let run = h.run(0);
+    h.wait_for("the init to wait", || h.init_waiters_of(&run) == 1);
+    assert_eq!(h.m.release("viewer"), 0);
+    cancel.cancel();
+    h.want_init_err(init, &crate::error::CONTEXT_CANCELED);
+    assert_eq!(h.wait_end_id(1).reason, REASON_RELEASED);
+    h.finish();
+}
+
+/// At the cap, a run that nobody asked for a segment gives its place to another
+/// film. One whose init a viewer waits for does not.
+#[test]
+fn an_init_run_at_the_process_cap() {
+    let h = new_init_harness("memory", 0, None, "", |cfg, _| cfg.max_concurrent = 1);
+    let init = h.init_request_by("one", Context::background(), 0);
+    let run = h.run(0);
+    h.wait_for("the init to wait", || h.init_waiters_of(&run) == 1);
+    let other = || h.request_by("two", Context::background(), test_key("other"), 0);
+    h.want_err(other(), &ERR_BUSY);
+    run.upload_init("INIT");
+    h.want_init(init, "INIT");
+    let segment = other();
+    h.run(1).emit(0);
+    assert_eq!(h.body(segment), "run2:0");
+    assert_eq!(h.wait_end_id(1).reason, REASON_SEEK);
     h.finish();
 }
 
