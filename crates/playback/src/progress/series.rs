@@ -10,9 +10,10 @@ use http::StatusCode;
 use serde::Serialize;
 
 use super::http::Handler;
-use super::items::Items;
+use super::items::{Items, SeriesEpisodes};
 use super::row;
-use super::{Store, Thresholds, KIND_EPISODE};
+use super::thresholds;
+use super::{Entry, Store, Thresholds, KIND_EPISODE};
 use crate::SkippedEpisode;
 use moss_platform::api::{self, Failure, Revalidate};
 use moss_platform::identity::{self, CurrentUser};
@@ -76,15 +77,13 @@ pub(super) async fn series_progress(
     Path(id): Path<String>,
     request: Request,
 ) -> Result<Response, Failure> {
-    let (episodes, ok) = h
+    let episodes = h
         .service
         .items
         .series_episodes(&id)
         .await
-        .map_err(|e| failure("episodes", e))?;
-    if !ok {
-        return Err(api::not_found("series", &id, format!("series {id:?} not found")).into());
-    }
+        .map_err(|e| failure("episodes", e))?
+        .ok_or_else(|| api::not_found("series", &id, format!("series {id:?} not found")))?;
     h.guard_series(&user, &id).await?;
     let missing = h
         .service
@@ -114,15 +113,19 @@ pub(super) async fn series_progress(
         format: &'static str,
         user: &'a str,
         revision: i64,
-        episodes: &'a [String],
+        episodes: &'a SeriesEpisodes,
         missing: Vec<&'a str>,
+        /// The place from which a started episode is the one to go on with.
+        resume_percent: i64,
     }
+    let thresholds = thresholds::or_default(h.service.thresholds.as_ref());
     let version = Version {
-        format: "series-progress-v2",
+        format: "series-progress-v3",
         user: &user.id,
         revision,
         episodes: &episodes,
         missing: missing.iter().map(|m| m.id.as_str()).collect(),
+        resume_percent: thresholds.min(),
     };
     let headers = match api::revalidate_version(&request, &version)? {
         Revalidate::NotModified(response) => return Ok(response),
@@ -131,37 +134,26 @@ pub(super) async fn series_progress(
     let entries = h
         .service
         .store
-        .list_for_owners_on(&mut db, &user.id, KIND_EPISODE, &episodes)
+        .list_for_owners_on(&mut db, &user.id, KIND_EPISODE, &episodes.all())
         .await
         .map_err(|e| failure("stored progress", e))?;
-    let mut by_episode = std::collections::HashMap::new();
-    for entry in entries {
-        by_episode.insert(entry.owner_id.clone(), entry);
-    }
-
-    let mut items = Vec::with_capacity(by_episode.len());
-    for episode_id in &episodes {
-        let Some(entry) = by_episode.get(episode_id) else {
-            continue;
-        };
-        items.push(SeriesProgressItem {
+    let (next, skipped) = go_on_with(&episodes, &entries, &thresholds, |id| {
+        !missing.iter().any(|m| m.id == id)
+    });
+    let by_episode: std::collections::HashMap<&str, &Entry> =
+        entries.iter().map(|e| (e.owner_id.as_str(), e)).collect();
+    let items = episodes
+        .all()
+        .iter()
+        .filter_map(|id| by_episode.get(id.as_str()))
+        .map(|entry| SeriesProgressItem {
             episode_id: entry.owner_id.clone(),
             position_ms: entry.position_ms,
             duration_ms: entry.duration_ms,
             watched: entry.watched,
             replay: entry.replay,
-        });
-    }
-    let (next, skipped) = pick_next_episode(
-        &episodes,
-        |episode_id: &str| {
-            by_episode
-                .get(episode_id)
-                .map(|entry| entry.watched)
-                .unwrap_or(false)
-        },
-        |episode_id: &str| !missing.iter().any(|m| m.id == episode_id),
-    );
+        })
+        .collect();
     let skipped = skipped
         .iter()
         .filter_map(|id| missing.iter().find(|m| &m.id == id).cloned())
@@ -178,11 +170,9 @@ pub(super) async fn series_progress(
     Ok(response)
 }
 
-/// The episode Play starts on series `series_id` for `user_id`: its
-/// Continue Watching episode (not one that is played again: that does not move
-/// the place in the series), else the episode to watch next (as
-/// `next_episode_id`), else the first one with a file. `None`: the series
-/// is missing or no episode has a file.
+/// The episode Play starts on series `series_id` for `user_id`: the one to go
+/// on with (as `next_episode_id`), else the first one with a file. `None`: the
+/// series is missing or no episode has a file.
 pub async fn play_episode(
     items: &dyn Items,
     store: &Store,
@@ -190,55 +180,71 @@ pub async fn play_episode(
     user_id: &str,
     series_id: &str,
 ) -> Result<Option<String>, String> {
-    let (episodes, ok) = items
+    let Some(episodes) = items
         .series_episodes(series_id)
         .await
-        .map_err(|e| e.to_string())?;
-    if !ok {
+        .map_err(|e| e.to_string())?
+    else {
         return Ok(None);
-    }
-    let mut entries = store
-        .list_for_owners(user_id, KIND_EPISODE, &episodes)
+    };
+    let entries = store
+        .list_for_owners(user_id, KIND_EPISODE, &episodes.all())
         .await
         .map_err(|e| e.to_string())?;
-    // Newest first, as the row reads them.
-    entries.sort_by(|a, b| {
-        b.updated_at
-            .cmp(&a.updated_at)
-            .then_with(|| a.owner_id.cmp(&b.owner_id))
-    });
     let missing = items
         .series_missing(series_id)
         .await
         .map_err(|e| e.to_string())?;
     let has_file = |id: &str| !missing.iter().any(|m| m.id == id);
-    if let Some(entry) = entries
+    let (next, _) = go_on_with(&episodes, &entries, thresholds, has_file);
+    if !next.is_empty() {
+        return Ok(Some(next));
+    }
+    let mut in_order = episodes.numbered.iter().chain(&episodes.specials);
+    Ok(in_order.find(|id| has_file(id)).cloned())
+}
+
+/// The episode to go on with, and the episodes without a file that it passes
+/// over (see [`pick_next_episode`]): the series' episode in Continue Watching
+/// (not one that is played again: that does not move the place in the series),
+/// else the one to watch next. Specials come when no numbered season has one.
+fn go_on_with(
+    episodes: &SeriesEpisodes,
+    entries: &[Entry],
+    thresholds: &Thresholds,
+    has_file: impl Fn(&str) -> bool,
+) -> (String, Vec<String>) {
+    let started = entries
         .iter()
-        .find(|e| !e.watched && row::listed(e, thresholds) && has_file(&e.owner_id))
-    {
-        return Ok(Some(entry.owner_id.clone()));
+        .filter(|e| !e.watched && row::listed(e, thresholds) && has_file(&e.owner_id))
+        // Newest first, as the row reads them.
+        .min_by_key(|e| (std::cmp::Reverse(e.updated_at), &e.owner_id));
+    if let Some(entry) = started {
+        return (entry.owner_id.clone(), Vec::new());
     }
     let watched: std::collections::HashSet<&str> = entries
         .iter()
         .filter(|e| e.watched)
         .map(|e| e.owner_id.as_str())
         .collect();
-    let (next, _) = pick_next_episode(&episodes, |id| watched.contains(id), has_file);
-    if !next.is_empty() {
-        return Ok(Some(next));
+    let pick = |ids: &[String]| pick_next_episode(ids, |id| watched.contains(id), &has_file);
+    let numbered = pick(&episodes.numbered);
+    if !numbered.0.is_empty() {
+        return numbered;
     }
-    Ok(episodes.iter().find(|id| has_file(id)).cloned())
+    let special = pick(&episodes.specials);
+    if special.0.is_empty() {
+        numbered
+    } else {
+        special
+    }
 }
 
-/// As [`next_episode_id`], but only an episode with a file can be picked. The
-/// second value is the ids of the episodes without a file that were passed over
-/// before the pick; with no pick it is the first such episode after the last
-/// watched one.
-pub(crate) fn pick_next_episode<F, H>(
-    episodes: &[String],
-    watched: F,
-    has_file: H,
-) -> (String, Vec<String>)
+/// The first unwatched episode after the last watched one, else the first
+/// unwatched one. Only an episode with a file can be picked. The second value
+/// is the ids of the episodes without a file that were passed over before the
+/// pick; with no pick it is the first such episode after the last watched one.
+fn pick_next_episode<F, H>(episodes: &[String], watched: F, has_file: H) -> (String, Vec<String>)
 where
     F: Fn(&str) -> bool,
     H: Fn(&str) -> bool,

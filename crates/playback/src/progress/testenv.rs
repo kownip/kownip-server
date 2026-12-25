@@ -13,7 +13,7 @@ use serde_json::Value;
 use tower::ServiceExt as _;
 
 use super::http::Handler;
-use super::items::{CardArt, Items, Summary};
+use super::items::{CardArt, Items, SeriesEpisodes, Summary};
 use super::{Entry, Store, KIND_EPISODE, KIND_MOVIE};
 use crate::{NextEpisode, NextLookup, SkippedEpisode};
 use moss_platform::api;
@@ -32,8 +32,8 @@ pub struct FakeItems {
     /// The items that have no file to play.
     pub gone: Mutex<std::collections::BTreeSet<String>>,
     next: Mutex<BTreeMap<String, NextEpisode>>,
-    /// series id -> episode ids in watch order.
-    pub series: Mutex<BTreeMap<String, Vec<String>>>,
+    /// series id -> its episode ids.
+    pub series: Mutex<BTreeMap<String, SeriesEpisodes>>,
     /// item id -> its card art.
     pub art: Mutex<BTreeMap<String, CardArt>>,
     /// The item ids of each `card_art` call, to show which items had art read.
@@ -111,9 +111,17 @@ impl FakeItems {
     }
 
     pub fn set_series(&self, id: &str, episodes: Vec<&str>) {
+        self.set_series_with_specials(id, Vec::new(), episodes);
+    }
+
+    pub fn set_series_with_specials(&self, id: &str, specials: Vec<&str>, numbered: Vec<&str>) {
+        let ids = |ids: Vec<&str>| ids.into_iter().map(str::to_string).collect();
         self.series.lock().expect("series").insert(
             id.to_string(),
-            episodes.into_iter().map(str::to_string).collect(),
+            SeriesEpisodes {
+                specials: ids(specials),
+                numbered: ids(numbered),
+            },
         );
     }
 }
@@ -188,17 +196,18 @@ impl Items for FakeItems {
             .into())
     }
 
-    async fn series_episodes(&self, series_id: &str) -> moss_catalog::Result<(Vec<String>, bool)> {
-        match self.series.lock().expect("series").get(series_id) {
-            Some(ids) => Ok((ids.clone(), true)),
-            None => Ok((Vec::new(), false)),
-        }
+    async fn series_episodes(
+        &self,
+        series_id: &str,
+    ) -> moss_catalog::Result<Option<SeriesEpisodes>> {
+        Ok(self.series.lock().expect("series").get(series_id).cloned())
     }
 
     async fn series_missing(&self, series_id: &str) -> moss_catalog::Result<Vec<SkippedEpisode>> {
-        let (ids, _) = self.series_episodes(series_id).await?;
+        let ids = self.series_episodes(series_id).await?.unwrap_or_default();
         let gone = self.gone.lock().expect("gone");
         Ok(ids
+            .all()
             .into_iter()
             .filter(|id| gone.contains(id))
             .map(|id| SkippedEpisode {

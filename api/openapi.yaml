@@ -7873,13 +7873,17 @@ paths:
         to watch next (`next_episode_id`). Episodes with no progress are left
         out of `items`, so an empty list means nothing has been watched.
 
-        `next_episode_id` is the first unwatched episode after the last watched
-        one, in the same order. When nothing follows the last watched episode,
-        it is the first unwatched episode of the series, so an episode skipped
-        earlier is not lost. With nothing watched it is the first episode. The
-        key is absent when every episode is watched or the series has no
-        episodes. Only an episode with a file is picked; the episodes without a
-        file that were passed over are in `skipped`. "Watched" is the stored flag, set by the watched threshold
+        `next_episode_id` is the episode of the series in `listContinueWatching`,
+        so a series page and Home go on with the same one (an episode that is
+        only played again does not count). Without one it is the first
+        unwatched episode after the last watched one, in the same order. When
+        nothing follows the last watched episode, it is the first unwatched
+        episode of the series, so an episode skipped earlier is not lost. With
+        nothing watched it is the first episode. Specials (season 0) come when
+        no other season has an episode to watch. The key is absent when every
+        episode is watched or the series has no episodes. Only an episode with
+        a file is picked; the episodes without a file that were passed over are
+        in `skipped`. "Watched" is the stored flag, set by the watched threshold
         (`items/{id}/progress`) or explicitly.
 
         A series in a library the user may not see answers 404 `not_found`, as
@@ -13857,7 +13861,8 @@ components:
         skipped:
           type: array
           description: |
-            Episodes without a file that lie before `next_episode_id`. When
+            Episodes without a file that lie before `next_episode_id`. Empty
+            when that is a started episode. When
             `next_episode_id` is absent it holds the first episode without a
             file after the last watched one, if any.
           items: { $ref: "#/components/schemas/SkippedEpisode" }
