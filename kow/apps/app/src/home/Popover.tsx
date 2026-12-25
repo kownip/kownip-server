@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { growFrom, usePop } from '@kow/shared'
+import { growFrom, useMenuEntry, usePop } from '@kow/shared'
 
 interface PopoverProps {
   /** Renders the trigger; call `toggle` from its click. */
@@ -66,6 +66,13 @@ export function Popover({ trigger, children, align = 'start', anchor = 'trigger'
   // A floating panel grows out of its trigger and goes back to it: its glass has the class `kow-pop`.
   const { present } = usePop(open && floats, () => panel.current?.firstElementChild)
 
+  const leave = () => {
+    setOpen(false)
+    if (floats) wrap.current?.querySelector('button')?.focus()
+  }
+  useMenuEntry(open, () => panel.current, leave)
+  const escape = useEffectEvent(leave)
+
   useLayoutEffect(() => {
     const el = panel.current
     const from = wrap.current
@@ -81,11 +88,7 @@ export function Popover({ trigger, children, align = 'start', anchor = 'trigger'
   useEffect(() => {
     if (!open) return
     const away = (e: PointerEvent) => { const at = e.target as Element; if (!wrap.current?.contains(at) && !panel.current?.contains(at) && !at.closest?.('[data-spotlight], [role="menu"]')) dismiss() } // a spotlight over the panel, or a menu opened from it, is part of it
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      dismiss()
-      if (floats) wrap.current?.querySelector('button')?.focus()
-    }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') escape() }
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', esc)
     return () => {

@@ -7,8 +7,8 @@ import { acquisitionClient } from '../../../testAcquisition'
 import { adminPath } from '../../router'
 import { PagesMount } from '../../testMount'
 import { runningWords, taskKindName, waitingTitle } from '../taskWords'
-import { hm } from '../librariesModel'
 import { finishedChart, holdText, runningRows, stateSentence, stateText } from './activityModel'
+import { clock } from '../../dates'
 
 type Queue = components['schemas']['Queue']
 type Work = Queue['work'][number]
@@ -107,7 +107,7 @@ test('a busy server: the state, the running work with its progress, the kinds of
     'Library files1 running, up to 428 waitingWorking',
     'Posters and details1 running, up to 26 waitingWorking',
     'New download checks1 running, up to 20 waitingWorking',
-    `Intros and credits0 running, up to 212 waitingOn hold until quiet hours, ${hm(new Date(UNTIL))}`,
+    `Intros and credits0 running, up to 212 waitingOn hold until quiet hours, ${clock(new Date(UNTIL))}`,
     'Heavy processing0 running, up to 20 waitingNothing to do',
     'Searches and upkeep0 running0 waitingNothing to do',
   ])
@@ -130,7 +130,7 @@ test('the chart has the finished work by kind, marks the failures and reads as a
   open(busy)
   const card = within(await region('Finished in the last 24 hours'))
   expect(await card.findByText(/46 tasks finished/)).toBeInTheDocument()
-  expect(card.getByRole('link', { name: '3 failed' })).toHaveAttribute('href', '/admin/jobs')
+  expect(card.getByRole('link', { name: '3 failed' })).toHaveAttribute('href', '/admin/jobs?show=failed')
   const legend = within(card.getByRole('list', { name: 'Legend' })).getAllByRole('listitem').map((li) => li.textContent)
   expect(legend).toEqual(['Library files', 'Posters and details', 'Searches and upkeep', 'Failed'])
   expect(document.querySelectorAll('.act-page .chart-failed')).toHaveLength(2)
@@ -180,7 +180,7 @@ test('while it loads the page has its cards, and an error can be retried', async
 })
 
 describe('Downloads', () => {
-  const live = { status: 'downloading', total_bytes: 4e9, remaining_bytes: 2e9, eta_seconds: 60, message: null, seeding: false, step: null, step_percent: null }
+  const live = { status: 'downloading', total_bytes: 4 * 1024 ** 3, remaining_bytes: 2 * 1024 ** 3, eta_seconds: 60, message: null, seeding: false, step: null, step_percent: null }
   const items = [
     { id: 'g1', state: 'downloading', live, client_error: null },
     { id: 'g2', state: 'importing', live: null, client_error: null },
@@ -217,7 +217,7 @@ test('the live log is folded; its stream opens with it and closes with it', asyn
 
 describe('the words', () => {
   test('each reason for a hold, with the time when moss knows it', () => {
-    const at = hm(new Date(UNTIL))
+    const at = clock(new Date(UNTIL))
     expect(holdText({ reason: 'quiet_hours', until: UNTIL })).toBe(`On hold until quiet hours, ${at}`)
     expect(holdText({ reason: 'transcoding' })).toBe('On hold while a stream is transcoded')
     expect(holdText({ reason: 'unavailable', until: UNTIL })).toBe(`On hold until ${at}, a service did not answer`)

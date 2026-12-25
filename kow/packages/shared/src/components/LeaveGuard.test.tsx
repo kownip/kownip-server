@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { HashRouter, useLocation } from 'react-router'
+import { HashRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { LeaveGuard } from './LeaveGuard'
 
@@ -73,4 +73,18 @@ it('a reload gets the question of the browser, until the changes are gone', () =
   unmount()
   expect(leave()).toBe(true)
   expect(navigation.go('#/admin/jobs')).toBe(true)
+})
+
+it('two forms with changes ask one question, not one each', () => {
+  const Forms = () => <><LeaveGuard what="One." onDiscard={onDiscard} /><LeaveGuard what="Two." onDiscard={() => undefined} /></>
+  render(<HashRouter><Where /><Routes><Route path="/admin/jobs" /><Route path="*" element={<Forms />} /></Routes></HashRouter>)
+  // The router moves with history.pushState: the browser tells the guards of it, as here.
+  const push = window.history.pushState.bind(window.history)
+  vi.spyOn(window.history, 'pushState').mockImplementation((data, unused, url) => { if (navigation.go(String(url))) push(data, unused, url) })
+  navigation.go('#/admin/jobs')
+  expect(screen.getAllByText('Discard your changes?')).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+  expect(question()).not.toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('/admin/jobs')
+  vi.restoreAllMocks()
 })

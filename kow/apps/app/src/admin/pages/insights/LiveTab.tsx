@@ -4,14 +4,15 @@ import { useMetricsHistory, useStreams, type MetricsHistory, type StreamSession 
 import { CHART_COLOR, ColumnChart, LineChart, byteTicks } from '../../components/charts'
 import { DataTable, type DataTableColumn } from '../../components/DataTable'
 import { localStorageTablePrefs, useTablePrefs } from '../../components/tablePrefs'
-import { formatBytes, when } from '../librariesModel'
 import { Card, CardEmpty, Kpis, Pair, TabSkeleton } from './InsightsParts'
 import { ClientCell, Lines, PersonCell } from './SessionCells'
-import { count, momentText, plural } from './insightsModel'
+import { count, plural } from './insightsModel'
 import {
   GROUP_LABEL, agoText, audioText, deliveryText, formatBitrate, groupSessions, outputText, playbackText, searchSessions, sessionLines, sessionTitle, summarize,
   videoText, type LiveGroup, type LiveSort, type LiveSortId,
 } from './liveModel'
+import { clock, momentText, shortMoment, when } from '../../dates'
+import { formatBytes } from '../../../bytes'
 
 const TABLE_STORE = localStorageTablePrefs('kow.admin.insights.live.table')
 
@@ -97,7 +98,7 @@ export function LiveTab() {
 
   return (
     <div className="ins-tab" data-stale={streams.isPlaceholderData || undefined}>
-      <Kpis about={`The open playback sessions, read every 5 seconds. Streams counts every open session, idle ones included. Send speed adds up the rates of the listed sessions over the last 10 seconds${total.capped ? `; moss lists at most ${items.length} of the ${count(active)} open sessions, so it is a lower figure` : ''}.`}>
+      <Kpis about={`The open playback sessions, read every 5 seconds. Streams counts every open session, idle ones included. Send speed adds up the rates of the listed sessions over the last 10 seconds${total.capped ? `; kownip lists at most ${items.length} of the ${count(active)} open sessions, so it is a lower figure` : ''}.`}>
         <Tile label="Send speed" value={total.bitrate > 0 ? formatBitrate(total.bitrate) : '0 kb/s'} note="Media sent to players now" />
         <Tile label="Streams" value={count(total.streams)} note="Open sessions" />
         <Tile label="Not transcoding" value={count(total.direct)} note="The video is sent as it is" />
@@ -172,8 +173,6 @@ function History({ query }: { query: ReturnType<typeof useMetricsHistory> }) {
   const anchor = data.samples.findIndex((x) => x)
   const first = anchor < 0 ? 0 : Date.parse(data.samples[anchor]!.time)
   const points = data.samples.map((sample, i) => ({ sample, time: new Date(first + (i - anchor) * data.step_s * 1000) }))
-  const hhmm = (d: Date) => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-  const long = (d: Date) => `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${hhmm(d)}`
   const speed = (v: number) => `${formatBytes(v)}/s`
   return (
     <Pair>
@@ -182,7 +181,7 @@ function History({ query }: { query: ReturnType<typeof useMetricsHistory> }) {
           label="Media send speed over the last 24 hours"
           category="Time"
           series={[{ id: 'speed', name: 'Send speed', color: 'accent' }]}
-          points={points.map((p, i) => ({ key: String(i), label: hhmm(p.time), long: long(p.time), values: [p.sample?.net.out_bytes_per_s ?? 0] }))}
+          points={points.map((p, i) => ({ key: String(i), label: clock(p.time), long: shortMoment(p.time), values: [p.sample?.net.out_bytes_per_s ?? 0] }))}
           format={speed}
           tick={(v) => (v === 0 ? '0' : speed(v)).replace('.0 ', ' ')}
           ticks={byteTicks}
@@ -197,7 +196,7 @@ function History({ query }: { query: ReturnType<typeof useMetricsHistory> }) {
           columns={points.map((p, i) => {
             const streams = p.sample?.streams ?? 0
             const transcodes = Math.min(streams, p.sample?.transcodes ?? 0)
-            return { key: String(i), label: hhmm(p.time), long: long(p.time), values: [streams - transcodes, transcodes] }
+            return { key: String(i), label: clock(p.time), long: shortMoment(p.time), values: [streams - transcodes, transcodes] }
           })}
           format={count}
           tick={count}

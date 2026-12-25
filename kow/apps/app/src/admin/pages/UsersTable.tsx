@@ -3,8 +3,8 @@
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { Menu, type MenuEntry, DotsIcon } from '@kow/shared'
 import type { TablePrefsController } from '../components/tablePrefs'
-import { when } from './librariesModel'
-import { DEFAULT_SORT, day, userSortValue, type SortKey, type UserRow } from './usersModel'
+import { DEFAULT_SORT, userSortValue, type SortKey, type UserRow } from './usersModel'
+import { dateText, when } from '../dates'
 
 export type UserColumnId = SortKey | 'act'
 type UserColumn = DataTableColumn<UserRow, UserColumnId>
@@ -90,7 +90,7 @@ const CELLS: Record<UserColumnId, (ctx: ColumnContext) => Pick<UserColumn, 'rend
   }),
   created: () => ({
     sortValue: (row) => userSortValue(row, 'created'),
-    render: ({ user }) => day(user.created_at),
+    render: ({ user }) => dateText(user.created_at),
   }),
   act: ({ actions }) => ({
     render: ({ user }) => {

@@ -695,6 +695,46 @@ impl Store {
         }
     }
 
+    /// Whether the movie or episode has a live file.
+    pub async fn has_live_file(&self, owner_kind: &str, owner_id: &str) -> Result<bool> {
+        let row = self
+            .db
+            .query(&format!(
+                "SELECT {} AS live",
+                super::has_live_file_sql("?", "?")
+            ))
+            .bind(owner_kind.to_string())
+            .bind(owner_id.to_string())
+            .fetch_one(&self.db)
+            .await?;
+        Ok(row.get("live")?)
+    }
+
+    /// Which kind of item `id` names: [`OWNER_MOVIE`], [`OWNER_SERIES`] or
+    /// [`OWNER_EPISODE`]. `None`: none of them.
+    pub async fn item_kind(&self, id: &str) -> Result<Option<&'static str>> {
+        let row = self
+            .db
+            .query(
+                "SELECT CASE \
+                 WHEN EXISTS (SELECT 1 FROM movies WHERE id = ?) THEN 1 \
+                 WHEN EXISTS (SELECT 1 FROM series WHERE id = ?) THEN 2 \
+                 WHEN EXISTS (SELECT 1 FROM episodes WHERE id = ?) THEN 3 \
+                 ELSE 0 END AS kind",
+            )
+            .bind(id.to_string())
+            .bind(id.to_string())
+            .bind(id.to_string())
+            .fetch_one(&self.db)
+            .await?;
+        Ok(match row.get::<i64>("kind")? {
+            1 => Some(OWNER_MOVIE),
+            2 => Some(OWNER_SERIES),
+            3 => Some(OWNER_EPISODE),
+            _ => None,
+        })
+    }
+
     /// One keyset page of movies that still have a live file.
     pub async fn list_movies_page(&self, q: &MovieQuery) -> Result<Vec<MovieListing>> {
         if q.limit <= 0 {
@@ -2897,7 +2937,7 @@ const LIBRARY_COUNTS_SQL: &str = "SELECT l.id, \
     (SELECT COUNT(*) FROM series sr WHERE sr.library_id = l.id \
         AND (EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = sr.id AND e.has_file) OR sr.monitored)) AS series, \
     (SELECT COUNT(*) FROM seasons se JOIN series sr ON sr.id = se.series_id \
-        WHERE sr.library_id = l.id \
+        WHERE sr.library_id = l.id AND se.number > 0 \
         AND EXISTS (SELECT 1 FROM episodes e WHERE e.season_id = se.id AND e.has_file)) AS seasons, \
     (SELECT COUNT(*) FROM episodes e JOIN series sr ON sr.id = e.series_id \
         WHERE sr.library_id = l.id AND e.has_file) AS episodes, \

@@ -8,7 +8,7 @@ import { loadItemAudio, loadSubtitle, reportPlayback, requestPlayback, stopPlayb
 import { useLoadingId, useRawPlay } from './context'
 import { StageSlot } from './stage'
 import { useState } from 'react'
-import { loadEpisode, loadFiles, loadSeriesEpisodes } from '../queries/titleCalls'
+import { loadEpisode, loadFiles, loadSeries, loadSeriesEpisodes, loadTitle } from '../queries/titleCalls'
 import { ApiError, Drawer, NetworkError, serverInfoKeys } from '@kow/shared'
 import { SyncContext, type RoomSync } from './transport'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
@@ -47,7 +47,7 @@ vi.mock('libpgs', () => ({
 vi.mock('./engine', async (importOriginal) => ({ ...(await importOriginal<typeof import('./engine')>()), attachPlayback: vi.fn(() => () => {}) }))
 vi.mock('../queries/titleCalls', () => ({
   loadFiles: vi.fn(async () => ({ files: [] })),
-  loadSeries: vi.fn(async () => ({ title: 'Show' })),
+  loadSeries: vi.fn(async () => ({ title: 'Show', seasons: [] })),
   loadEpisode: vi.fn(async () => ({ id: 'e1', series_id: 's1', season_id: 'z1', season_number: 1, number: 1, title: 'One', files: [] })),
   loadSeriesEpisodes: vi.fn(async () => ({ seasons: [], items: [] })),
   loadTitle: vi.fn(async () => ({ kind: 'movie', movie: { id: 'm1', title: 'Film', files: [] } })),
@@ -404,6 +404,43 @@ describe('PlayerHost', () => {
     } finally { farewellState.text = null }
   })
 
+  it.each(['playing', 'paused'])('opened from the corner and minimised again during the loading screen, the opening ends there and the film is %s as before', async (was) => {
+    reduce(false)
+    await opened()
+    fake(video()).readyState = 4
+    if (was === 'paused') key('k')
+    key('i')
+    await advance(1000)
+    fireEvent.click(screen.getByRole('button', { name: 'Open player' }))
+    await advance(100)
+    key('i')
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    expect(root()).toHaveAttribute('data-locked')
+    expect(video().paused).toBe(true) // held behind the loading screen
+    await advance(OPENING_MS)
+    expect(root()).not.toHaveAttribute('data-opening')
+    expect(root()).not.toHaveAttribute('data-locked')
+    expect(video().paused).toBe(was === 'paused')
+    fireEvent.click(screen.getByRole('button', { name: was === 'paused' ? 'Play' : 'Pause' }))
+    expect(video().paused).toBe(was !== 'paused')
+  })
+
+  it('opened from the corner while the film still loads there, the loading screen ends', async () => {
+    reduce(false)
+    await open()
+    key('i')
+    await advance(TURN_MS + 10) // the corner has had the least time of a loading screen
+    expect(root()).toHaveAttribute('data-mode', 'mini')
+    fireEvent.click(screen.getByRole('button', { name: 'Open player' }))
+    await fire(video(), 'loadeddata')
+    await advance(TURN_MS - 10)
+    expect(root()).toHaveAttribute('data-boot') // the page's own screen has its time too
+    await advance(OPENING_MS)
+    expect(root()).not.toHaveAttribute('data-boot')
+    expect(root()).not.toHaveAttribute('data-opening')
+    expect(video().paused).toBe(false)
+  })
+
   it('toggles with Space and K once the opening is gone, and not before', async () => {
     reduce(false) // with reduced motion the opening ends at once
     await open()
@@ -758,7 +795,7 @@ describe('PlayerHost', () => {
       answerWith({ file_id: 'f2', tracks: { audio: 1, subtitle: 3 } })
       await open()
       await advance(50)
-      expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c)).toEqual([{ quality: 'original', fileId: 'f2', subtitle: { track: 3, fileId: 'f2' }, audio: undefined }])
+      expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c)).toEqual([{ quality: 'auto', fileId: 'f2', subtitle: { track: 3, fileId: 'f2' }, audio: undefined }])
     })
 
     it('the file and the audio track in the address are asked for', async () => {
@@ -1141,7 +1178,7 @@ describe('the playback preference', () => {
       withFile('aac')
       await opened()
       fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-      expect(options()).toEqual([['4K', 'Original', 'true'], ['1080p', null, 'false'], ['720p', null, 'false'], ['480p', null, 'false']])
+      expect(options()).toEqual([['Automatic', null, 'true'], ['4K', 'Original', 'false'], ['1080p', null, 'false'], ['720p', null, 'false'], ['480p', null, 'false']])
     })
 
     it('keeps 4K Original when only the audio is converted', async () => {
@@ -1150,7 +1187,7 @@ describe('the playback preference', () => {
       answerWith({ mode: 'transcode', transcode_reason: 'codec_unsupported', processing: { video: 'remux', audio: 'transcode' } })
       await opened()
       fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-      expect(options()[0]).toEqual(['4K', 'Original', 'true'])
+      expect(options()[1]).toEqual(['4K', 'Original', 'false'])
     })
 
     it('drops the Original tag when moss converts the video at its own height', async () => {
@@ -1159,7 +1196,17 @@ describe('the playback preference', () => {
       answerWith({ mode: 'transcode', transcode_reason: 'codec_unsupported', processing: { video: 'transcode', audio: 'remux' } })
       await opened()
       fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-      expect(options()[0]).toEqual(['4K', null, 'true'])
+      expect(options()[1]).toEqual(['4K', null, 'false'])
+    })
+
+    it('says that a conversion is lower because the server would not keep up', async () => {
+      prefs({})
+      withFile('aac')
+      answerWith({ mode: 'transcode', transcode_reason: 'hdr', lowered_for_speed: true, processing: { video: 'transcode', audio: 'remux' } })
+      await opened()
+      fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+      expect(options()[0]).toEqual(['Automatic', null, 'true'])
+      expect(screen.getByText(/lower resolution so the server keeps up/)).toBeInTheDocument()
     })
 
     it('tags a subtitle with its format, not brackets', async () => {
@@ -1248,9 +1295,9 @@ describe('the playback preference', () => {
     prefs({ quality: '1080p' })
     vi.mocked(loadFiles).mockResolvedValue({ kind: 'movie', files: [{ id: 'f1', playable: true, tracks: [{ type: 'video', number: 1, codec: 'h264', width: 1920, height: 800, default: true, forced: false }] }] } as never)
     await opened()
-    expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c?.quality)).toEqual(['original'])
+    expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c?.quality)).toEqual(['auto'])
     fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-    expect(screen.getAllByRole('menuitemradio').map((o) => o.querySelector('.pm-opt-label')!.textContent)).toEqual(['1080p', '720p', '480p'])
+    expect(screen.getAllByRole('menuitemradio').map((o) => o.querySelector('.pm-opt-label')!.textContent)).toEqual(['Automatic', '1080p', '720p', '480p'])
     vi.mocked(loadFiles).mockResolvedValue({ files: [] } as never)
   })
 
@@ -1322,13 +1369,13 @@ describe('a file that moss is still preparing', () => {
   it('shows that it prepares, sends the same request after Retry-After, then plays', async () => {
     vi.mocked(requestPlayback).mockRejectedValueOnce(preparing()).mockResolvedValueOnce(ok)
     await open()
-    expect(screen.getByText('Preparing this file for its first play…')).toBeInTheDocument()
+    expect(screen.getByText('Getting ready to play this file…')).toBeInTheDocument()
     expect(requestPlayback).toHaveBeenCalledTimes(1)
     await run(5000)
     expect(requestPlayback).toHaveBeenCalledTimes(2)
     expect(vi.mocked(requestPlayback).mock.calls[1]).toEqual(vi.mocked(requestPlayback).mock.calls[0])
     expect(attachPlayback).toHaveBeenCalledWith(video(), '/stream/a.m3u8', 0, expect.any(Function))
-    expect(screen.queryByText('Preparing this file for its first play…')).toBeNull()
+    expect(screen.queryByText('Getting ready to play this file…')).toBeNull()
   })
 
   it('sends no more requests after the player closes', async () => {
@@ -1419,12 +1466,41 @@ describe('where an address starts', () => {
     expect(window.location.hash).toBe('#/watch/m1?t=0&title=Movie')
   })
 
+  it('past the end of the title: at the saved place', async () => {
+    expect(await startOf('/watch/m1?t=99999999999')).toBe(240)
+  })
+
   it('leaves the address of another page alone (the corner player)', async () => {
     window.history.replaceState(null, '', '#/library/l1?t=1')
     await open()
     setTime(video(), 75)
     await fire(video(), 'pause')
     expect(window.location.hash).toBe('#/library/l1?t=1')
+  })
+})
+
+describe('the name of a player that its address opened', () => {
+  it('is the title as soon as moss has said it, while the stream still loads, and nothing before', async () => {
+    let answer: (title: never) => void = () => {}
+    vi.mocked(loadFiles).mockResolvedValueOnce({ kind: 'movie', files: [] })
+    vi.mocked(loadTitle).mockImplementationOnce(() => new Promise((done) => { answer = done as typeof answer }))
+    vi.mocked(requestPlayback).mockImplementation(() => new Promise(() => {}))
+    await open('/watch/m1')
+    expect(document.querySelector('.pl-load-name')).toBeNull()
+    expect(screen.queryByText('Playing')).toBeNull()
+    answer({ kind: 'movie', movie: { id: 'm1', title: 'Heat', files: [] } } as never)
+    await advance(0)
+    expect(document.querySelector('.pl-load-name')).toHaveTextContent('Heat')
+    expect(document.title).toBe('Heat')
+  })
+
+  it('names an episode with its series and number', async () => {
+    vi.mocked(loadFiles).mockResolvedValueOnce({ kind: 'episode', files: [], seriesId: 's1' })
+    vi.mocked(loadEpisode).mockResolvedValueOnce({ id: 'e1', series_id: 's1', season_id: 'z2', number: 3, title: 'Pilot', files: [] } as never)
+    vi.mocked(loadSeries).mockResolvedValueOnce({ id: 's1', title: 'Lost', seasons: [{ id: 'z1', number: 1 }, { id: 'z2', number: 2 }] } as never)
+    await open('/watch/e1')
+    await advance(0)
+    expect(document.title).toBe('Pilot · Lost · S2 E3')
   })
 })
 
@@ -2195,7 +2271,7 @@ describe('what the next episode of the series keeps', () => {
   it('without a choice, the settings decide in the next episode too, at normal speed', async () => {
     await opened('/watch/e1?title=One')
     await next()
-    expect(vi.mocked(requestPlayback).mock.calls.at(-1)).toEqual(['e2', { quality: 'original', subtitle: undefined, audio: undefined, fileId: undefined }])
+    expect(vi.mocked(requestPlayback).mock.calls.at(-1)).toEqual(['e2', { quality: 'auto', subtitle: undefined, audio: undefined, fileId: undefined }])
     expect(video().playbackRate).toBe(1)
   })
 

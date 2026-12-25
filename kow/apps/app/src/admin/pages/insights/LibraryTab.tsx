@@ -2,10 +2,11 @@ import { Tile } from '@kow/shared'
 import { useInsightsLibrary } from '../../api/queries/insights'
 import { CHART_COLOR, ColumnChart } from '../../components/charts'
 import { Rows } from '../../components/Rows'
-import { formatBytes } from '../librariesModel'
 import { CARD_ABOUT, CoverageBody, DecadesBody, FirstPlayBody, GenresBody, RatingsBody } from './cardBodies'
 import { Card, CardEmpty, Item, Kpis, Pair, TabBody, TitleLink, type TabProps } from './InsightsParts'
-import { BUCKET_WORD, bucketNames, count, countTick, dateText, formatDuration, shareOf } from './insightsModel'
+import { BUCKET_WORD, bucketNames, count, countTick, formatDuration, shareOf } from './insightsModel'
+import { dateText } from '../../dates'
+import { formatBytes } from '../../../bytes'
 
 /** How the library grows and how much of it people watch. */
 export function LibraryTab({ filters, all }: TabProps) {

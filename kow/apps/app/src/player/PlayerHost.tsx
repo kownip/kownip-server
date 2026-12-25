@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { matchPath, useLocation, useNavigate } from 'react-router'
 import { ApiError, type ErrorDescription } from '@kow/shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, goBack, topModal, useTopModal } from '@kow/shared'
+import { readStored, writeStored, useStored, AudioIcon, BackIcon, FullscreenIcon, MiniPlayerIcon, MutedIcon, OpenPlayerIcon, PauseIcon, PlayIcon, ResizeIcon, SkipBackIcon, SkipForwardIcon, CloseIcon, ConfirmDialog, DisclosureChevronIcon, ErrorDialog, Preview, WarningIcon, QualityIcon, SettingsIcon, SubtitlesIcon, VolumeIcon, serverInfoQuery, reducedMotion, ToastProvider, HAS_POPOVER, goBack, replaceAddress, topModal, useTopModal } from '@kow/shared'
 import { KeyList } from '../help/KeyList'
 import { PROFILE, QUALITIES, audioPickFor, fileOfPick, reportPlayback, requestPlayback, saveProgress, stopPlayback, saveSubtitle, saveItemAudio, type AudioPick, type Quality, type SavedPick, type SubtitlePick } from '../title/playback'
 import { audioChoices, heightClass, resolution, subtitleChoices, type AudioChoice } from '../title/specs'
@@ -37,7 +37,7 @@ import { episodeQuery, filesQuery, itemAudioKeys, itemAudioQuery, itemSubtitleKe
 import { DEFAULT_HIDE_CONTROLS, PLAYBACK_DEFAULTS, playbackDocQuery } from '../preferences/playbackDoc'
 import { PLAYER_DEBUG_INFO, PLAYER_VOLUME } from '../storageKeys'
 import './PlayerHost.css'
-import { enterFullscreen, useCast, useNativeFullscreen, useNowPlaying, useNowPlayingArt, useStreamSubtitles, useZoomCompensation } from './host/hooks'
+import { enterFullscreen, useCast, useNativeFullscreen, useNowPlaying, useNowPlayingItem, useStreamSubtitles, useZoomCompensation } from './host/hooks'
 import { CLOSE_MS, FADE_MS, HOLD_MS, LATE_MS, ROOM_HOLD_MAX, SHORTCUTS, SKIP, TALLY_FADE_MS, TALLY_MS, TURN_MS, isTextEntry, playerKeys } from './host/constants'
 import { useMiniBox } from './host/useMiniBox'
 import { useOverModal } from './host/overModal'
@@ -96,9 +96,11 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const root = useRef<HTMLDivElement>(null)
   const playbackMenu = useRef<PlaybackMenuHandle>(null)
   const idle = useRef<number>(0)
-  // Before the effect that loads the stream, so the stream starts with its name.
-  const nowPlayingArt = useNowPlayingArt(session.id)
-  useNowPlaying(session.title, session.sub, nowPlayingArt)
+  // Before the effect that loads the stream, so the stream starts with its name. A player opened by its address has no name until moss
+  // says what the item is.
+  const item = useNowPlayingItem(session.id)
+  const { title, sub } = session.title ? session : { title: item?.title ?? '', sub: session.sub || (item?.sub ?? '') }
+  useNowPlaying(title, sub, item?.art)
   const menuUp = useRef(false) // a menu is open: the controls stay, or the button it hangs from would vanish under it
   const cast = useCast(video)
   const roomSync = useContext(SyncContext)
@@ -144,8 +146,6 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const detailsOpen = !!failed && detailsFor === failed
   const canRetry = failed?.retry !== false
   const canReport = full && failed?.report !== false
-  // A player opened by its address has no title to show before the picture is there.
-  const name = session.title || (started && !failed ? 'Playing' : '')
   // After a reload the player can ask before the room is known. The room's pass can open what was not available without it.
   const askWithPass = useEffectEvent(() => { if (failed?.message === UNAVAILABLE.message) controller.retry() })
   useEffect(() => { if (partyRoom) askWithPass() }, [partyRoom])
@@ -203,10 +203,10 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   // warm-up and the seeks that bring it there. After ROOM_HOLD_MAX it ends anyway.
   const roomHold = driven && !!watchParty?.room && !watchParty.inPlace
   useEffect(() => {
-    if (!roomHold || !started || !intro) return
+    if (!roomHold || !started || !intro || holdOver) return
     const t = window.setTimeout(() => setHoldOver(true), ROOM_HOLD_MAX)
     return () => window.clearTimeout(t)
-  }, [roomHold, started, intro])
+  }, [roomHold, started, intro, holdOver, full])
   const holding = roomHold && !holdOver
   const pouring = intro && started && settled && !holding
   // Until the picture shows, the controls that need a loaded stream are off. Quality, audio and subtitles stay on: they
@@ -267,7 +267,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
     const cap = QUALITIES.find((q) => q.id === pref)?.height
     const heights = (fileId ? [fileOf(fileId)] : all).map((f) => heightClass(f?.tracks.find((t) => t.type === 'video')))
     const asIs = !!cap && heights.length > 0 && heights.every((h) => h !== undefined && cap >= h)
-    setInitial({ quality: asIs ? 'original' : pref, fileId, audio, subtitle })
+    setInitial({ quality: asIs ? 'auto' : pref, fileId, audio, subtitle })
   }
   // With Remember volume on, the first stream starts at the volume last used on this device.
   const startVolume = useEffectEvent(() => { if (rememberVolume) controller.setVolume(readStored(PLAYER_VOLUME)) })
@@ -310,21 +310,23 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const audioCodec = file?.tracks.find((t) => t.type === 'audio' && t.number === activeAudio)?.codec
   const videoWhy = stream?.reason === 'quality' ? 'lower quality chosen' : stream?.reason === 'burn_subtitle' ? 'subtitles burned in' : stream?.reason === 'codec_unsupported' && !fits(videoCodec, PROFILE.video_codecs) ? `${videoCodec!.toUpperCase()} isn't supported` : undefined
   const audioWhy = stream?.reason === 'codec_unsupported' && !fits(audioCodec, PROFILE.audio_codecs) ? `${audioCodec!.toUpperCase()} isn't supported` : undefined
-  const videoNote = trackNote(stream, 'video', videoWhy)
-  // The top entry is the file's own picture, named by its resolution ("4K"). Without a preset moss keeps the file's height,
-  // also when it converts the file. The tag "Original" shows only while the video plays as is. A preset at or above the
+  const videoNote = trackNote(stream, 'video', [videoWhy, stream?.lowered && 'lower resolution so the server keeps up'].filter(Boolean).join(', ') || undefined)
+  // The first entry leaves the height of a conversion to moss. The next is the file's own picture, named by its resolution
+  // ("4K"): moss keeps that height, also when it converts the file. The tag "Original" shows only while the video plays as is. A preset at or above the
   // file's height would change nothing, so it is left out. When moss refused the file as it is, only the presets stay.
   const videoTrack = file?.tracks.find((t) => t.type === 'video')
   const sourceHeight = heightClass(videoTrack)
-  const videoAsIs = quality === 'original' && stream
+  const forced = quality !== 'auto' && quality !== 'original'
+  const videoAsIs = !forced && stream
     ? (stream.processing?.video ?? stream.mode) === 'remux'
     : fits(videoCodec, PROFILE.video_codecs)
   const presets = QUALITIES.filter((q) => q.height && (snap.noOriginal || !sourceHeight || q.height < sourceHeight))
   const qualities: { id: Quality; label: string; badge?: string }[] = snap.noOriginal ? presets : [
+    { id: 'auto', label: 'Automatic' },
     { id: 'original', label: resolution(videoTrack) ?? 'Original', badge: sourceHeight && videoAsIs ? 'Original' : undefined },
     ...presets,
   ]
-  const shownQuality = snap.noOriginal && quality === 'original' ? qualities[0]?.id : quality
+  const shownQuality = snap.noOriginal && !forced ? qualities[0]?.id : quality
   const audioNote = trackNote(stream, 'audio', audioWhy)
   /** The PGS track that could not be shown, by its URL, while the person has not answered the prompt. */
   const [unshown, setUnshown] = useState<string>()
@@ -359,10 +361,10 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   const textSubs = useMemo(() => subtitleChoices(file).filter((c) => !c.picture), [file])
   useStreamSubtitles(video, away, textSubs, subtitle ? activeSub : 0)
   useEffect(() => {
-    if (!intro) return
+    if (!intro || settled) return
     const t = window.setTimeout(() => setSettled(true), TURN_MS)
     return () => window.clearTimeout(t)
-  }, [intro])
+  }, [intro, settled, full]) // the player page starts a screen of its own, also while the corner's still runs
   // The ring's pour ends the screen (onTransitionEnd on the full ring); this is the way out when no transition runs
   // (reduced motion) or one is cut short.
   useEffect(() => {
@@ -571,7 +573,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
   }
   // moss can burn a PGS track that the player cannot show into the video. This is the one place that decides if it does so by
   // itself: never when that converts the video in 4K, which can slow down the whole server. Then the person chooses.
-  const burnsIn4k = sourceHeight === 2160 && quality === 'original' && !snap.noOriginal
+  const burnsIn4k = sourceHeight === 2160 && !forced && !snap.noOriginal
   const burnIn = () => { if (file && activeSub) controller.setSubtitle({ burn: activeSub, fileId: file.id }) }
   const pgsFailed = (why: FeedFailure) => {
     if (why === 'refused' || !file) { setToast("Couldn't load the subtitles"); return }
@@ -726,7 +728,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
         <Btn label={showPause ? 'Pause' : 'Play'} onClick={toggle} className="pl-play">{showPause ? <PauseIcon /> : <PlayIcon />}</Btn>
         <Btn label={`Forward ${skipSeconds} seconds`} onClick={() => skip(skipSeconds)} className="pl-more"><SkipForwardIcon seconds={skipSeconds} /></Btn>
       </div>
-      <div className="pl-corner-title">{session.title}</div>
+      <div className="pl-corner-title">{title}</div>
       <div className="pl-corner-open"><Btn label="Open player" onClick={openPage}><OpenPlayerIcon /></Btn></div>
       <CornerLine controller={controller} />
     </div>
@@ -749,7 +751,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
                 Technical details<DisclosureChevronIcon className="pl-error-chev" />
               </button>
             )}
-            {canReport && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, session, controller.diagnostics()))}>Report problem</button>}
+            {canReport && <button type="button" className="pl-error-link" onClick={() => setReport(playbackError(failed, { id: session.id, title, sub }, controller.diagnostics()))}>Report problem</button>}
           </div>
         )}
       </div>
@@ -793,7 +795,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
           </svg>
           {full && (intro || !started) && (
             <div className="pl-load-text">
-              {(name || session.sub) && <div className="pl-load-name">{session.sub && <span>{session.sub}</span>}{name && <b>{name}</b>}</div>}
+              {(title || sub) && <div className="pl-load-name">{sub && <span>{sub}</span>}{title && <b>{title}</b>}</div>}
               {!started && <p className="pl-load-note">{preparing ? PREPARING_TEXT : snap.phase !== 'idle' ? 'Buffering…' : 'Starting the stream…'}</p>}
               {started && settled && holding && <p className="pl-load-note">Getting in sync with the room…</p>}
             </div>
@@ -821,7 +823,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
 
           <div className="pl-head">
             <Btn label="Back" tip onClick={back}><BackIcon /></Btn>
-            <div className="pl-name">{name && <b>{name}</b>}{session.sub && <span>{session.sub}</span>}</div>
+            <div className="pl-name">{title && <b>{title}</b>}{sub && <span>{sub}</span>}</div>
             <WatchPartyWidget variant="player" onOpenChange={menuOpen} />
             {castEl}
           </div>
@@ -918,7 +920,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
 }
 
 /** A playback failure as an error the viewer can send to the admin: what failed, the title, and what the player knows. */
-function playbackError(failed: PlaybackFailure, session: Session, player: string[]): ErrorDescription {
+function playbackError(failed: PlaybackFailure, session: Pick<Session, 'id' | 'title' | 'sub'>, player: string[]): ErrorDescription {
   return {
     title: "Can't play this",
     message: failed.message,
@@ -948,7 +950,7 @@ function editAddress(id: string, edit: (q: URLSearchParams) => void) {
   if (matchPath('/watch/:id', path!)?.params.id !== id) return
   const q = new URLSearchParams(search)
   edit(q)
-  window.history.replaceState(window.history.state, '', `#${path}?${q}`)
+  replaceAddress(`#${path}?${q}`)
 }
 
 type Choices = Pick<Session, 'fileId' | 'audio' | 'subtitle' | 'keep'>

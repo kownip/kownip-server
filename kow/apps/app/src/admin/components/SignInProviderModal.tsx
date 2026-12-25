@@ -160,7 +160,7 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
         </FormGroup>
 
         <FormGroup title="New accounts" columns={1} lead="What happens when someone signs in with an account at this provider that no kownip account uses. kownip never matches accounts by email." error={errorOf('unknown_users')}>
-          <ChoiceList label="New accounts" choices={UNKNOWN_CHOICES} value={draft.unknownUsers} onChange={(value) => set({ unknownUsers: value as Draft['unknownUsers'] })} />
+          <ChoiceList stacked label="New accounts" choices={UNKNOWN_CHOICES} value={draft.unknownUsers} onChange={(value) => set({ unknownUsers: value as Draft['unknownUsers'] })} />
         </FormGroup>
 
         <FormGroup title="Connection security" columns={1}>

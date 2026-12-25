@@ -58,7 +58,7 @@ function progress(id: string): Progress | null {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
 export function seriesFixtureAnswer(path: string): Response | undefined {
-  if (path.includes(`/api/v1/movies/${SERIES_ID}`)) return json({ error: { code: 'not_found', message: 'no such movie' } }, 404)
+  if (path.endsWith(`/api/v1/items/${SERIES_ID}`)) return json({ kind: 'series', series: seriesAnswer() })
   if (path.endsWith(`/api/v1/series/${SERIES_ID}`)) return json(seriesAnswer())
   if (path.includes(`/api/v1/series/${SERIES_ID}/episodes`)) {
     const seasons = Array.from({ length: SEASONS }, (_, i) => ({ id: `${SERIES_ID}-s${i + 1}`, number: i + 1, title: '', episode_count: 10, available_count: 10 }))
@@ -73,8 +73,11 @@ export function seriesFixtureAnswer(path: string): Response | undefined {
   }
   if (path.includes(`/api/v1/series/${SERIES_ID}/languages`)) return json({ audio: ['en'], subtitle: ['en', 'es'] })
   if (/\/api\/v1\/me\/preferences\/[^/?]*t1/.test(path)) return json({ error: { code: 'not_found', message: 'no saved choice' } }, 404)
-  const ep = /\/api\/v1\/episodes\/(t1-s(\d+)-e(\d+))(?:\?|$)/.exec(path)
-  if (ep) return json({ ...episodeFields(Number(ep[2]), Number(ep[3])), library_id: 'l1', absolute_number: 1, cast: [], crew: [], external_ids: {}, metadata_updated_at: '' } satisfies Episode)
+  const ep = /\/api\/v1\/(episodes|items)\/t1-s(\d+)-e(\d+)(?:\?|$)/.exec(path)
+  if (ep) {
+    const episode = { ...episodeFields(Number(ep[2]), Number(ep[3])), library_id: 'l1', absolute_number: 1, cast: [], crew: [], external_ids: {}, metadata_updated_at: '' } satisfies Episode
+    return json(ep[1] === 'items' ? { kind: 'episode', episode } : episode)
+  }
   const item = /\/api\/v1\/items\/(t1-s\d+-e\d+)\/progress/.exec(path)
   if (item) { const p = progress(item[1]!); return p ? json(p) : json({ error: { code: 'not_found', message: 'no progress' } }, 404) }
   return undefined

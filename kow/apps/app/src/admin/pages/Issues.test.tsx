@@ -37,7 +37,7 @@ function fakeServer() {
         issues = issues.filter((i) => i.id !== found.id)
         return new Response(null, { status: 204 })
       }
-      return json(200, { ...found, report: '# moss troubleshooting report\n## Sent by\nuser: Ann' })
+      return json(200, { ...found, report: '# kownip troubleshooting report\n## Sent by\nuser: Ann' })
     }
     return json(404, { error: { code: 'not_found', message: 'x' } })
   })
@@ -69,7 +69,7 @@ test('an issue opens with its note, report and links, and can be resolved', asyn
   fireEvent.click(await screen.findByText('internal on GET /api/v1/items/42'))
   const drawer = await screen.findByRole('dialog', { name: 'internal on GET /api/v1/items/42' })
   expect(await within(drawer).findByText('It broke when I pressed play')).toBeInTheDocument()
-  expect(within(drawer).getByText(/moss troubleshooting report/)).toBeInTheDocument()
+  expect(within(drawer).getByText(/kownip troubleshooting report/)).toBeInTheDocument()
   expect(within(drawer).getByRole('link', { name: 'View in Logs' })).toHaveAttribute('href', '/admin/logs?request_id=req-i1')
   expect(within(drawer).getByRole('link', { name: 'Open job' })).toHaveAttribute('href', '/admin/jobs/job-7')
   fireEvent.click(within(drawer).getByRole('button', { name: 'Resolve' }))

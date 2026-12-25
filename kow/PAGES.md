@@ -67,9 +67,11 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
     and its body are one outlined shape, a folder (`FolderTabs`): up to three tabs show labels; four or five show icons,
     with a label on the open one only (each tab needs an `icon`, in admin `AREA_ICONS`). Panels in a folder have no box
     of their own, and a section title that repeats a tab's label is hidden. The tabs scroll with the page. The open tab
-    slides along the panel to a new choice. More tabs, or
-    tabs without icons, are the sticky chips. Folders are for settings on a phone only: pages of data (Insights) keep
-    `LineTabs`.
+    slides along the panel to a new choice. A label that needs more than its equal share gets it, and closed icon tabs
+    shrink to 44px on a small phone, so a label is not cut at 320px. More tabs, or tabs without icons, are the sticky chips. Folders are
+    for settings on a phone only: pages of data (Insights) keep `LineTabs`.
+  - The body has one place in the tree at every width (`FolderTabs` with `off` on a wide screen, also in `FormSections`), so a
+    turn of the phone keeps typed text and open dialogs. Do not return two trees by a width hook around content with state.
   - Keys (`Tabs` and `Chips`, everywhere): arrow keys, Home and End move the focus and do not choose; Enter or Space
     chooses. At the ends there is no wrap: Arrow Left at the first tab goes to the current side rail item, Arrow Right
     at the last main tab goes on to the sub tabs, and Arrow Down goes to the nearest control in the tab panel.
@@ -128,6 +130,12 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
   picture and the choices. The picture is sticky, beside the choices or above them, so a change is always in view. An order is changed
   with a Move up and a Move down button in each line: they keep the focus, are `aria-disabled` at the ends, and one `role="status"`
   text says the new place.
+- **A control stays under the finger that uses it.** Nothing may appear above a control, or change the height of what is above it, because
+  the control was used. A line about the state of a setting (`note` in `plan.tsx`) and a `SaveProblem` are below the control, or lie over
+  something. A row that a switch turns on or off keeps its place and its room (`BadgeList`). In a list with move buttons, a run of clicks on
+  one spot moves one row (`useClickRun`). The journey `settings-still` checks each new setting.
+- **Where a setting is saved**: a text says it with `savedText(KEY)` (`preferences/follow/saved.ts`), which reads the list that decides
+  it. Do not write "on this device" by hand; a test fails on it.
 - Preferences: General is one area of sections (a list, so a new section is one more entry). Appearance and Player
   are tabs of sections. Shortcuts and Security are pages of panels at a reading width (`narrow`, 720px).
 
@@ -199,7 +207,8 @@ for approval, and the last check failure in plain words. With no public URL a wa
   duration (`6h`), a 5-field cron line or an alias (`@daily`).
 - `ScheduleInput` sends each text to `POST /api/v1/admin/schedules/check`. A bad text shows moss's
   message under the field and is not saved; a good cron text shows the next runs in the server time
-  zone. Pass `allowManual` where `manual` (no automatic run) is an answer.
+  zone. Pass `allowManual` where `manual` (no automatic run) is an answer. In a settings row it is 280px wide (the whole
+  row under 860px), so a long note does not take the room of the name.
 
 ### Settings that need a restart
 
@@ -234,8 +243,8 @@ the end) and each settings tab (General `SettingsIcon`, Metadata `MetadataIcon`,
 opens the settings view, and its tabs unfold under it (a chevron turns down, `Collapse`) while the view is open; a page
 tab folds them again. A settings view's tabs (`settingsPrefixes`, Security's tabs too) and the pages that share a tab strip (History ·
 Blocklist · Indexers · Clients, and Profiles · Formats · Quality, `tabGroups`) count as one page in `SystemShell`, so the strip stays and its glass fades
-from tab to tab. At phone width the tab strip is hidden and the page selector
-under the title (`SectionNav`) lists every page of the section.
+from tab to tab. At 860px and below, where the side rail is a bottom bar with no sub pages, the tab strip is hidden and the
+page selector under the title (`SectionNav`) lists every page of the section. Both read `usePhone()` (`RAIL_BAR_QUERY`).
 The old `/acquisition?area=…` links open the page that has the tab now, and the old `/download/settings/<tab>` links
 open the matching page. The Releases page is gone (its release search too; a title page has its own): `/releases`
 opens Profiles, and `/releases/profiles|formats|sizes`, `/releases/settings/<tab>` and the older `/requests/settings/profiles|formats|sizes`
@@ -249,7 +258,7 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   Downloads and Job. **Recently added**: a `PosterStrip`. **Closed** (declined, cancelled): one line that unfolds the
   newest. An empty In progress (or Waiting) is one quiet line; with both empty, one "All caught up" panel takes their
   place; with no request at all, the page's empty state. See all opens the full table for those states at
-  `/requests?state=…` (the chip × goes back); the old `?tab=all` opens the sections. The side rail shows the waiting
+  `/requests?state=…` (the chip × goes back); **Asked for** (`requestScope`) is a column of its own there, so a long title never hides the season; the old `?tab=all` opens the sections. The side rail shows the waiting
   count as a badge (the same query as Waiting). Its other page is **Issues** (`/requests/issues`, see Issues).
   A request's cells that more than one place shows are in `pages/acquisition/RequestCells.tsx`: the stage pill
   (`RequestStatePill`, tone from `requestTone`), the title linked to its page when a library holds it
@@ -261,7 +270,7 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   none) and Library profiles (a profile for each library). The choices are `Select` menus; each row saves at once and
   shows "Saved" or moss's refusal.
 - **Profiles**, **Formats** and **Quality** (`pages/ReleaseRules.tsx`, `/requests/profiles|formats|quality`): the rules
-  moss uses to pick a release (below), three pages of Requests under one tab strip (`LineTabs`; on a phone the page
+  moss uses to pick a release (below), three pages of Requests under one tab strip (`LineTabs`; at 860px and below the page
   selector). Their titles are Sonarr's: "Quality Profiles", "Custom Formats" and "Quality Definitions". Each has the
   Settings button of Requests, a toolbar, then its cards or its table.
 - **Built-in downloaders** (`pages/downloader/`, `/download/clients/<id>`): each of kownip's own downloaders has a
@@ -315,7 +324,7 @@ open the matching page (`/requests/profiles|formats|quality`) with their query; 
   Grabbed (a short date; the client is its hover text), under a summary line of the loaded rows; "Show older downloads" loads the
   next page), **Blocklist** (`/download/blocklist`: the same one-line rows, newest first: Release (the title as the indexer
   sent it), Reason (why, without the file name), Added, and a Remove icon button; a toolbar over the table has the summary
-  line and select mode as on Jobs: the floating group removes the selected entries in one call, after a `ConfirmDialog`), **Indexers** (`/download/indexers`) and
+  line and select mode as on Jobs. Every removal, of one entry or of the selected ones, asks first with one `ConfirmDialog`), **Indexers** (`/download/indexers`) and
   **Clients** (`/download/clients`) are pages of their own, under one tab strip. Clients is one list
   (`pages/acquisition/ClientList.tsx`, `Download clients`) with no headings: kownip's own downloaders first, then the
   other programs, each group by name. Every row has the same shape (a `well`): the name, the engine under it
@@ -453,7 +462,7 @@ both views; Quality exports its whole table. Import is a page button.
   in its field with the reason, and nothing is sent. The table follows its own width (a container query on
   `.acq-sizes-panel`, not the window): under 1000px the slider moves to its own line under the name and fields, and the
   slider column leaves the header; under 720px the header goes and each field shows its own label.
-- **Naming** is a tab of the Library settings view (`/library/settings/naming`; Sonarr and Radarr keep it under Settings → Media Management): the moss file naming settings (`GET` and `PUT /admin/naming`) as one form with Save and "Discard changes" (both off until something changes). `components/NamingPanel.tsx`. Four `FormSection`s, each a `Surface` panel of
+- **Naming** is a tab of the Library settings view (`/library/settings/naming`; Sonarr and Radarr keep it under Settings → Media Management): the moss file naming settings (`GET` and `PUT /admin/naming`) as one form with a `SaveBar` (its buttons are off until something changes). `components/NamingPanel.tsx`. Four `FormSection`s, each a `Surface` panel of
   `FormRow`s: Characters (Replace illegal characters; Colon replacement, a `Select` with Sonarr's six choices, Custom adds
   a text field), Movies (Standard movie format, Movie folder format), Episodes (standard, daily and anime episode formats,
   Multi-episode style with an example, series, season and specials folder formats) and Release group (the text a bare
@@ -640,7 +649,7 @@ Its cards are the Insights `Card` (the `data` surface), in this order:
   hold says why and until when. The state is an icon and words, never a colour alone. Under 600px the column heads are
   for screen readers only, the figures name their units, and the state has its own line.
 - **Finished in the last 24 hours**: a `ColumnChart` per hour, stacked by kind, failures marked over the column. It reads
-  the job history, so a job counts in the hour it ended, and a task without a job (the first check of a download) is not in it.
+  the job history: tasks, in the hour their job ended. "3 failed" opens Jobs at `?show=failed`. So a job counts in the hour it ended, and a task without a job (the first check of a download) is not in it.
 - **Up next**: the next five tasks with "Asked for", "Automatic" or "When idle" (`PRIORITY_LABEL`). With nothing
   waiting it shows the next timers.
 - **Downloads** (acquisition only): downloading and what is left, waiting to import, needs attention; a link to the queue.
@@ -655,7 +664,7 @@ The Jobs page shows the running jobs, the Activity card and the jobs table, noth
 (`pages/ScheduledJobs.tsx`, `/jobs/scheduled`): the Jobs title, its lead (`jobs.scheduled`) and the timers kownip runs
 by itself, as a flat list with column names (what, how often, last and next run, and a Run now icon button for a timer
 that makes a job, with a link to the job). On a phone a row is three short lines (name, how often, times) with the button beside them. How
-often is in words for every form moss sends ("Every day" for `24h0m0s`, "Every day at 03:00", "Manual only";
+often is in words for every form moss sends ("Every day" for `24h0m0s`, "Every day at 3:00 AM", "Manual only";
 `describeSchedule` in `scheduleModel.ts`). Where moss names the setting that holds a schedule (`setting` on the
 schedule), or the schedule is a library's own scan, the interval is a button (its words and a pencil). It opens a centred
 "Change schedule" dialog (`ScheduledJobsEdit.tsx`, with `ScheduleInput`) that saves the same setting as the settings
@@ -686,7 +695,7 @@ The same people carry a warning "No access" pill (`.pill.warn`, in `ListPage.css
   mode: no bulk action is defined yet, and a select mode with nothing to do is noise. Add it with the first one.
 - **Columns:** User (display name over `@username` in mono; "You" marks the signed-in row), Access (Admin, up
   to two library names then +n, or No access), Status (a Disabled pill, nothing when active), Last seen,
-  Created (ISO day), then the pinned row menu. Disabled rows stay but read as switched off (muted name).
+  Created (a date), then the pinned row menu. Disabled rows stay but read as switched off (muted name).
 - **Opening a user:** a click on a row, and Open in the row menu, go to the user's page (below). The row menu also has
   Reset password (`ResetPasswordDialog`), Make or Remove admin, Disable or Enable. Disabling asks first and names the
   consequence; so does removing your own admin access. Enabling and making someone admin do not ask.
@@ -730,6 +739,9 @@ sign in, with Reset password and a `⋯` menu (Create sign-in link, Disable or E
   feature that does not exist.
 
 ## Errors on any page
+
+An address that names no page shows "There is no such page." with a link to Home (`NotFoundPage.tsx`; the portal has its own,
+`admin/pages/NotFound.tsx`). Home is only `/`.
 
 - A page that cannot load shows `ErrorPanel` (`@kow/shared`) with the react-query `error`, a title such as
   "Couldn't load the jobs", and `onRetry`. It shows moss's message (or "Can't reach the server" for a network
@@ -871,7 +883,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
   pointer does not matter, and the order on screen has a small lead, so a pointer on a border does not make it flicker. Escape puts
   the widget back. A new size is laid out at once and uncovered, so its text is never stretched. The portal is zoomed in a very
   wide window: distances of the pointer are divided by that zoom. A widget body is drawn again only for its own data or size.
-- **Leaving with changes** (`LeaveGuard`, shared; a dialog does it itself, see Forms): a page renders it only while there are changes that are not saved. It asks
+- **Leaving with changes** (`LeaveGuard`, shared; a dialog does it itself, see Forms, and so does the `SaveBar` of a page's form): a page renders it only while there are changes that are not saved. Two at once ask one question. It asks
   "Discard your changes?" for links, shortcuts and the Back button; a reload or a closed tab gets the browser's own question. It
   needs the Navigation API: Firefox before 147 and Safari before 26.2 leave without the question.
 - **Add widget** (`Gallery.tsx`) is one dialog with two steps, a centred modal and a bottom sheet on a phone. First the widgets in
@@ -892,7 +904,7 @@ arranges. Under the page header is an optional "Needs attention" band, then the 
   again), **Edit** and **Scan all libraries**.
 - **Needs attention** (`AttentionBand`, over the grid, only with problems): one row per problem, linking to where it is
   fixed, with a Failed or Check pill. Rows come from `attentionOf` (failed jobs and scan files, unprobed and unmatched
-  items, unreadable roots, unconfigured providers, an unhealthy database, each section moss could not build).
+  items, unreadable roots, providers that the chosen metadata server uses and that have no key (to the Metadata tab of the Library settings), an unhealthy database, each section moss could not build).
 - A widget (`Widget`) is a `data` surface. Its head has a small bold title with the range in it ("Playback
   activity · last 24 h"); at the right the figures, a link to its page and the range picker (`PresetGroup`). Where the
   picker shows, the range is in the title for a screen reader only, and the figures need a cell wider than 640px. Its body
@@ -1029,7 +1041,8 @@ follow the page's width.
     converted) | Remote and local players (sessions and bytes); Data per person. moss does not record which sessions
     are downloads, so there is no playback-versus-downloads split.
   - Problems (`ProblemsTab.tsx`): four figures (Issues reported, Open issues, Failed starts, Refused starts); Over
-    time; How sessions ended (`end_reasons`, in words: "No request for 5 minutes") | Why streams transcoded;
+    time; How sessions ended (`end_reasons`, in words: "No request for 5 minutes") | Why streams transcoded. The words of every reason are in
+    `deliveryModel.ts`; its test fails for a code of the spec without words;
     **Refused starts** (a Group by toggle: Reason, Client, Person; a `MiniTable` of the groups, then the 10 newest
     refusals; the toggle sends `group_by`); **Player reports** (reports received, reports that never showed a picture,
     the median time to the first picture, stalls; the error codes; the 10 newest reports); Issues by code; Recent
@@ -1149,6 +1162,8 @@ Dashboard all use it:
 
 - Title: `KIND_WORD · jobTarget`. The target is moss's `subject` (a title, a request, a detect-now target), the
   library, or for a kind without either what it works on (`KIND_TARGET`: "Enabled indexers", "Usenet streams").
+- `jobState`: a job that finished with failed tasks is "Partly failed", never "Succeeded". The filter "Failed or partly failed"
+  (`?show=failed`) has it too, and `jobResult` adds "2 tasks failed", so the counts of Activity can be found on Jobs.
 - `resultSummary`: every kind's `result` in words ("12 files checked · 9 with segments · 21 segments found").
 - `jobDescription`: progress while it runs, the error when it failed, the result, else `KIND_ABOUT` (what this kind
   of job does), prefixed "Nothing to do." when it finished without a result.
@@ -1230,7 +1245,9 @@ fixed tip beside the list (`RailTip.tsx`, `data-rail-tip` on the item), because 
 - Back closes the top layer first: a dialog, a sheet or a panel, then the page. `ModalLayer` does it for all of them
   (`shared/src/shell/layerHistory.ts`): each open layer has a history entry with the address of its page. Give `addressed` to a
   `Drawer` that a link opens by its address (`?title=` in Insights), because it has an entry already. For a layer that is not
-  a `ModalLayer`, call `useLayerEntry`. Go back with `navigate(-1)`, never with `history.back()`: the router steps over the
+  a `ModalLayer`, call `useLayerEntry`. A menu or popover calls `useMenuEntry`: on a phone and on a touch screen (`TOUCH_QUERY`)
+  Back closes it first. With a mouse it has no entry and Back leaves the page: each entry would delete the pages that Forward
+  leads to, and a press outside or Escape closes a menu there. Go back with `navigate(-1)`, never with `history.back()`: the router steps over the
   layers' entries. Read `pageIndex()`, not `history.state.idx`.
 - Drawers and confirmations: `Drawer` (`variant="modal"` makes it a wide centred dialog; `description` is a line under the `h1` title; `footer` pins buttons under the body; `back` puts a back arrow before the title in place of the close button). Admin forms use the centred dialog, not the side drawer, on the Requests, Downloads and Libraries (Edit library) pages, The Edit library dialog (`LibraryEditModal.tsx`) is a `FormSections` form like silo's: General (name, scan schedule), Folders (kind and root folder, read-only), Metadata and Sharing. Each tab has an icon, and Folders shows its count; a name or schedule error opens General. `ConfirmDialog` (page- or drawer-level; `tone="danger"` for a destructive confirm).
 - Changes that need a recent sign-in: moss answers 403 `recent_sign_in_required` and writes nothing. In admin, make
@@ -1238,6 +1255,12 @@ fixed tip beside the list (`RailTip.tsx`, `data-rail-tip` on the item), because 
   `ConfirmItsYou` dialog, and after a confirm it sends the same request once more. If the person cancels, the mutation
   goes back to idle and no callback runs, so the form keeps its values. Users, sign-in links, access keys, settings,
   apps and their secrets, sign-in providers, approving and refusing a waiting account, and an admin unlink use it.
+- **Dates and times:** only `admin/dates.ts` writes them (eslint refuses another formatter): in the time zone of the browser, with
+  the 12 or 24-hour clock of its language. `when` near now ("Today 8:20 PM"), `momentText` for the whole moment, `dateText` for a day.
+  Insights gives its chosen zone. The download tables keep Sonarr's order (`rowDate`), with the same clock.
+- **Sizes and speeds:** `formatBytes` (`apps/app/src/bytes.ts`), in units of 1024 as the settings and moss, in every app page.
+- **Forms of a page:** `SaveBar` (`components/`) has Discard, Save, the refusal and the question on leaving.
+- **Names:** a text that people read says kownip, never moss or vod.
 - A list page's root takes `list-page`; its shared rules (states, banner, drawer facts and
   stats, pills, progress cells) live in `components/ListPage.css`, so a new page imports
   nothing from `Libraries.css`.
@@ -1298,12 +1321,25 @@ If a page needs a value that is not a token, add the token and document it in `T
   partly watched. A series card plays the next episode to watch, at its own saved place. The title page has "Play from
   beginning" next to Play while there is a saved place (a film's, or that of the series' next episode): an icon button on a wide
   page, "From start" in the phone's icon row. Only it and the step to another episode in the player give 0. In a Watch Party the host's Play sends the place to the room.
+- **A replay keeps the watched mark.** moss has the one rule for every client: only Set Unwatched takes the mark away. While a
+  watched title is played again its progress has `replay`, and it counts as partly watched (Resume, From start, the bar). It is in
+  Continue watching from 5% on (or the resume minimum of the settings). The episode to watch next stays where it was.
+- **A series opens on the season that Play goes on in** (`SeasonList`): the season in the address, else that of the episode in
+  Continue watching, else of the next one to watch, else the first season with a file. Only a series with no file opens on
+  its first season. When the season in the address has no file, Play still starts the episode to go on with.
+- **No Play has a reason.** A film without a file, and a series with no episode to play, say so where Play is (`.td-noplay`).
+  Continue watching leaves out what has no file, and the saved place stays.
 - **The next episode keeps the subtitles and the speed** (`player/keep.ts`), by Up Next, the buttons and the keys. The
   subtitles go along by language and kind (forced or not, then for people who cannot hear, title, format), never by track
   number. "Off" stays off. An episode without such a track uses the usual choice, and the one after it gets the wish again.
   Only what the viewer chose goes along: a pick in the player, or a pick saved for that episode. It lives in the player's
   session and in its address (`keep=`), not in the preferences. Another Play starts with its own defaults at normal speed. In
   a room the subtitles go along and the speed is always normal.
+
+**The address of the player.** `t` is the place, and stays current while the film plays (`replaceAddress` in `shell/layerHistory.ts`
+also reaches the page's entry under an open dialog). A place past the end starts at the saved place, else at the start. A player
+opened by its address has no name until moss has said what it is. No layer over the player (the error, a prompt) may take the
+clicks of Back or Close.
 
 ## The calendar
 
@@ -1467,7 +1503,8 @@ change. The admin portal keeps its own frame.
   full player hides it. A swipe up or down on the mini player scrolls the page; a sideways drag moves the player
   and keeps its size: 340px, or the width of a small phone less its margins.
   Over a sheet or a dialog the mini player stays on top and in use (`player/host/overModal.ts`): it takes a place that covers no
-  control, and a drag in any direction moves it.
+  control, before one that covers no heading, and looks again when the panel's content changes size. A drag in any direction
+  moves it. Its Close, size and Open player work at every moment, also while the film loads and after it failed.
 - **Shell pages** (Library, Search, Shortcuts, Preferences) pass the chrome through `Shell`'s `phone` prop. The Shell then
   hides its own header and side rail at 760px and below. Home, a title, More and Watch Party render
   `WindowPhoneChrome` through `TopBar`.
@@ -1502,6 +1539,9 @@ change. The admin portal keeps its own frame.
   clear art, facts, the Play row and the labelled actions, the overview cut to three lines), then the season chips and
   the episodes. An episode opens a tall bottom sheet (`EpisodeSheet`) over it, with every action of the wide screen's
   episode menu (`episodeMenu`). A host's Play still goes through `useRoomPlay`.
+- **Title not found:** the full page keeps the app frame. In the sheet it is the text alone, under the sheet's own X: a frame there would
+  be a second top bar and tab bar. The text also names the other reason, a library that the account cannot open.
+- **"N seasons"** (`seasonsText` in `title/detail/model.ts`) never counts Specials. The title page and the search card both use it.
 - **Labelled actions** (`title/LabelledActions.tsx`, the title header and the episode sheet): the Play row (Play or
   Resume across the width; for Resume a round Play from beginning beside it, as tall), then round 44px actions in equal
   columns, each with a short muted label under it (Watchlist, Watched, Subtitles, Audio, More). 16px above the Play
@@ -1519,7 +1559,7 @@ change. The admin portal keeps its own frame.
   the header's search, with no change of page. It has the layout of the episode details (art, title, facts and actions
   at the top, then the overview, cast, key crew, seasons, facts with the links, and the whole crew folded) in a narrower
   panel: a modal, or a bottom sheet on a phone. The order is the same at every width; a wide panel puts the facts beside
-  the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a series in the library, its poster, how much of it is here and its cast. A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
+  the first four. The cast and the guest stars are one row that scrolls sideways: the cast first, then the guest stars under their own label (the episode and season details have the same row). A season unfolds to its first air date and overview and, for a season that the library has files of, its poster, how much of it is here and its cast (moss is not asked about another season). A skeleton as tall as the cast's row holds its place. The stored row (`GET /metadata/{id}`) shows at once. The backdrop, cast and seasons come from
   `GET /metadata/{id}/details`, which asks the provider; when that fails the card says so and stays usable. The
   actions follow the state of the title (one model in `search/requests.ts`, shared with the Request dialog and the
   search rows). "In your library." means that a library has something to play (`playable`); a row with no file yet
@@ -1529,7 +1569,8 @@ change. The admin portal keeps its own frame.
   asked for, Request more… opens the dialog, which marks the others "Requested" or "In library". Another user's
   request is told without who made it (`others` of `GET /requests`), and its search row reads "Requested". With no
   library for the title open to the user (`GET /requests/options`), there are no request buttons and the state line
-  says why. `#/discover/:id` is a link to the card: it opens over the Search
+  says why. Open closes the card, so Back from the title goes to the results, and Back again to the page before Search.
+  `#/discover/:id` is a link to the card: it opens over the Search
   page, and closing it goes back, or to Search when there is no page to go back to. Without acquisition, an old
   `#/discover/:id` link opens Home.
 - **Request dialog** (`search/RequestDialog.tsx`, in `TitleDialog`): Request… replaces the card with it. The dialog has
@@ -1561,6 +1602,7 @@ change. The admin portal keeps its own frame.
   wide screen's status dialog): the stages, the release, then the actions.
 - **Library tab**: the libraries as a grouped list (the servers first when there are several). A library page has a
   three-column poster grid and one Sort and filter chip that opens a bottom sheet.
+  Above 760px its posters fill the row with even gaps, at 7/8 to 7/6 of the chosen poster size, three a row at least.
 - **Bottom sheets**: `Drawer variant="bottom"`, which always opens to just under the top safe area (every bottom sheet is as tall as the title sheet). A grab bar, then a header
   with the X (or `back`) on the left, the title in the middle and `actions` on the right (`head="float"`: no grab bar
   and no header row, only a round X over the content; once a bottom sheet's body is scrolled, the ground fades in across
@@ -1574,6 +1616,8 @@ change. The admin portal keeps its own frame.
 - **Watch Party** (`#/watch-party`): the page form of the Watch Party drawer, from the same parts (`views/RoomHome.tsx`,
   `SettingsList`). In a room: the room's name with Settings at the right end of its row, the members with the
   "+ Invite" chip centred under their panel, then the queue at the foot (one row of small cards, what plays first). Invite and Room Settings (a list, a page for each section, then Leave Room) are pages of their own.
+  What is typed or opened on this page is a draft above the phone's page and the wide window's desk (`useDraft`,
+  `watch-party/draft.tsx`), so a turn of the phone keeps it; Cancel or Close forgets it (`useClearDraft`).
 - **Player at phone width**: the Watch Party button opens the same bottom sheet as elsewhere, over the player. The cast
   button (AirPlay on Safari, else Cast) sits at the top right on the row of Back and the title, only when a screen is
   found, and shows and hides with the other controls; the bottom row does not have it. Full screen uses the element
@@ -1591,7 +1635,7 @@ change. The admin portal keeps its own frame.
   middle tab until the portal is left. More is the shared More list built from `NAV_GROUPS`.
 - **Admin page headers at phone width**: header controls sit on the title row at the right; the section's settings
   button (`SectionGear`, the same `SlidersIcon` as the wide Settings button) is last. A section's other pages are one
-  selector under the description (`SectionNav`), from `SECTION_PAGES` in `navItems.ts`, where `settings: true` marks
+  selector under the description (`SectionNav`, up to 860px), from `SECTION_PAGES` in `navItems.ts`, where `settings: true` marks
   the settings view. The selector is `LineTabs`, as on Insights: line tabs switch pages,
   and the folder (`FolderTabs`) switches settings, so the two look different.
   A page's lead is `PageHeader`'s (or `PageLead`'s where a page has its own title row): the full description on a wide

@@ -34,7 +34,7 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
     await expect(player).toHaveCount(0)
   }
 
-  // A saved Preferred quality (a preset) would start the film on it, and then `4K` is not the checked row: start from none.
+  // A saved Preferred quality (a preset) would start the film on it, and then `Automatic` is not the checked row: start from none.
   await viewer.del('/api/v1/me/preferences/playback').catch(() => {})
 
   step('pq-4k: a 4K film names its own picture "4K", tagged Original only while its video plays as it is')
@@ -54,13 +54,13 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   saveJson('pq-4k.options', filmOptions)
   await evidence(page, 'pq-4k')
   const videoAsIs = (film.processing?.video ?? film.mode) === 'remux'
-  expect(filmOptions, 'the file at 4K first, then each preset under it').toEqual([
-    ['4K', videoAsIs ? 'Original' : null, true], ['1080p', null, false], ['720p', null, false], ['480p', null, false],
+  expect(filmOptions, 'Automatic first, then the file at 4K and each preset under it').toEqual([
+    ['Automatic', null, true], ['4K', videoAsIs ? 'Original' : null, false], ['1080p', null, false], ['720p', null, false], ['480p', null, false],
   ])
   await page.getByRole('tabpanel', { name: 'Video quality' }).getByRole('menuitemradio').first().click() // closes the menu, no change
   await closePlayer()
 
-  step('pq-1080: a 1080p episode starts at "1080p" and offers no 1080p preset under it')
+  step('pq-1080: a 1080p episode names its own picture "1080p" and offers no 1080p preset under it')
   const { items: hits } = await viewer.get(`/api/v1/search?q=${encodeURIComponent(SERIES)}&kind=series`)
   const series = hits.find((h) => h.kind === 'series' && h.title.startsWith(SERIES))
   if (!series) throw new Error(`precondition: no series ${SERIES} in the data (features/player-quality-pgs.md)`)
@@ -86,8 +86,9 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   const epOptions = await options('Video quality')
   saveJson('pq-1080.options', epOptions)
   await evidence(page, 'pq-1080')
-  expect(epOptions.map(([label]) => label)).toEqual(['1080p', '720p', '480p'])
-  expect(epOptions[0][2], 'the file\'s own picture is the one playing').toBe(true)
+  expect(epOptions, 'Automatic first, then the file at 1080p as it is, and each preset under it').toEqual([
+    ['Automatic', null, true], ['1080p', 'Original', false], ['720p', null, false], ['480p', null, false],
+  ])
 
   step('pgs-menu: the Subtitles tab shows each format as a tag; the PGS track is not "burned in"')
   await page.getByRole('tab', { name: 'Subtitles' }).click()

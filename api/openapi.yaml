@@ -7727,6 +7727,30 @@ paths:
               schema: { $ref: "#/components/schemas/CollectionDetail" }
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/items/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getItem
+      summary: Get a movie, a series or an episode by its id alone
+      description: >
+        For a client that does not know the kind of the id, for example from a
+        link. `kind` says which one it is. The item is the answer of `getMovie`,
+        `getSeries` or `getEpisode`.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "200":
+          description: The item and its kind.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/v1/movies/{id}:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -7935,8 +7959,9 @@ paths:
       summary: Search titles, episodes and libraries
       description: |
         Type-ahead and results-page search over what the caller may see:
-        movies, series and episodes that have been scanned and matched to
-        metadata and still have a file, plus libraries. Hits from libraries
+        movies, series and episodes that have a file, plus libraries. A title
+        is found by the name its library shows as soon as it is scanned, also
+        without metadata. Hits from libraries
         the caller cannot see never appear, and neither cursors nor anything
         else counts them. There are no totals; page with `next_cursor`.
 
@@ -8606,8 +8631,9 @@ paths:
           is the movie or the episode, also when a play belongs to a series.
           It comes when the item gets its first progress, when a play makes
           its first save, when a play ends (the player stopped it, or no
-          request came for some minutes), when the watched mark changes and
-          when the progress is cleared. The saves in between, while the
+          request came for some minutes), when the watched mark changes, when
+          a replay of a watched item begins or ends (`replay`) and when the
+          progress is cleared. The saves in between, while the
           position only moves on, send no event. Refetch
           `listContinueWatching`, `getProgress` and `getSeriesProgress`, and
           what shows a watched mark.
@@ -9329,7 +9355,10 @@ paths:
             (`transcode_busy`, the limit is `KOWNIP_TRANSCODE_MAX_CONVERSIONS`), or the file is
             being prepared for its first play (`preparing`): the on-demand
             probe took longer than 30 seconds and carries on in the background
-            for up to 5 minutes. `preparing` sends `Retry-After: 5`; retry the
+            for up to 5 minutes. `preparing` is also the answer of a start that
+            must convert the video while the server, which has just started,
+            still tests what its ffmpeg can do: the start waits up to 15
+            seconds for that. `preparing` sends `Retry-After: 5`; retry the
             same request. `transcode_busy` carries a suggested wait in
             `details.retry_after_s`, in seconds, also sent as the `Retry-After`
             header. A remux, an audio-only conversion and one more viewer of a
@@ -9544,6 +9573,10 @@ paths:
       description: |
         Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
         duration marks the item watched.
+
+        A watched item stays watched when it is played again: a position before
+        the 90% is the place in the replay (`replay`). Only `watched: false` or
+        `deleteProgress` takes the mark away.
 
         A position past the end of the item's file is refused
         (`invalid_position`).
@@ -9881,6 +9914,9 @@ paths:
     get:
       operationId: listContinueWatching
       summary: Items the user can resume
+      description: |
+        A watched item is in the list again when a replay is past the resume
+        minimum, or past 5% when that is 0.
       tags: [user]
       security:
         - bearerAuth: []
@@ -13805,6 +13841,9 @@ components:
               position_ms: { type: integer, format: int64 }
               duration_ms: { type: integer, format: int64 }
               watched: { type: boolean }
+              replay:
+                type: boolean
+                description: As in `Progress`. Omitted when false.
         next_episode_id:
           type: string
           description: The episode to watch next. Absent when there is none (see the operation).
@@ -14605,7 +14644,7 @@ components:
         - `provider_error` (502): No metadata provider answered.
         - `signin_provider_unreachable` (502): The sign-in provider could not be used; `details.class` says why.
         - `no_providers` (503): No metadata provider is configured.
-        - `preparing` (503): The file is being prepared for its first play; retry after Retry-After.
+        - `preparing` (503): The file is being prepared for its first play, or the server has just started and still tests its ffmpeg; retry after Retry-After.
         - `signin_busy` (503): Too many outside sign-ins are in progress; retry in a minute.
         - `source_unavailable` (503): The file streams from a download source that is not available now; `details.reason` says why.
         - `transcode_busy` (503): The server converts as many videos as it may. Retry after Retry-After.
@@ -16899,6 +16938,9 @@ components:
         watched:
           type: boolean
           description: A movie the caller watched. A series of which they watched every episode that has a file.
+        replay:
+          type: boolean
+          description: Movies only, as in `Progress`. Omitted when false.
         position_ms:
           type: integer
           format: int64
@@ -17041,6 +17083,27 @@ components:
         job: { type: string }
         order: { type: [integer, 'null'] }
         episode_count: { type: integer }
+    Item:
+      description: An item and its kind.
+      oneOf:
+        - type: object
+          required: [kind, movie]
+          additionalProperties: false
+          properties:
+            kind: { type: string, enum: [movie] }
+            movie: { $ref: "#/components/schemas/Movie" }
+        - type: object
+          required: [kind, series]
+          additionalProperties: false
+          properties:
+            kind: { type: string, enum: [series] }
+            series: { $ref: "#/components/schemas/Series" }
+        - type: object
+          required: [kind, episode]
+          additionalProperties: false
+          properties:
+            kind: { type: string, enum: [episode] }
+            episode: { $ref: "#/components/schemas/Episode" }
     Movie:
       type: object
       required:
@@ -17513,15 +17576,28 @@ components:
           description: A Watch Party room id. Lets a member without library access play the room's current item with a room pass.
         quality:
           type: string
-          enum: [original, 1080p, 720p, 480p]
-          default: original
+          enum: [auto, original, 1080p, 720p, 480p]
+          default: auto
           description: |
-            `original` plays the file as it is (remux) and transcodes only when
-            the client cannot play it. A preset forces a transcode capped at
-            that height and a matching bitrate. Unknown values, including
-            `auto`, are rejected with `invalid_quality`. When the server has
+            `auto` and `original` play the file as it is (remux) and transcode
+            only when the client cannot play it. Then `original` keeps the
+            file's height, and `auto` takes the largest of it, 1080p, 720p and
+            480p that kownip expects to convert faster than real time, from
+            what this server measured. When nothing was measured yet, `auto`
+            keeps the file's height. A preset forces a transcode capped at
+            that height and a matching bitrate. Unknown values are
+            rejected with `invalid_quality`. When the server has
             transcoding disabled, selection behaves as it did before this
             field existed.
+        below_height:
+          type: integer
+          minimum: 1
+          description: |
+            For `quality: auto`, when a conversion stopped to buffer again and
+            again: the height of its picture. The new conversion is lower, or
+            the lowest there is. Ignored with another quality and for a file
+            that needs no conversion. A value below 1 is rejected with
+            `invalid_quality`.
         subtitle_track:
           type: integer
           minimum: 1
@@ -17706,6 +17782,12 @@ components:
               reason:
                 type: string
                 enum: [codec_unsupported, resolution, quality, burn_subtitle, codec_profile, codec_level, bit_depth, hdr, bitrate, audio_channels]
+        lowered_for_speed:
+          type: boolean
+          description: |
+            True when `quality: auto` converts to a lower height than the
+            file's, so that this server keeps up with playback. Left out
+            otherwise.
         session_id:
           type: string
           description: |
@@ -18240,7 +18322,7 @@ components:
             language: { $ref: "#/components/schemas/PreferenceLanguage" }
         autoplay_next_episode: { type: boolean }
         seek_seconds: { type: integer, enum: [5, 10, 15, 30] }
-        quality: { type: string, enum: [original, 1080p, 720p, 480p], description: The quality a stream starts at. }
+        quality: { type: string, enum: [auto, original, 1080p, 720p, 480p], description: The quality a stream starts at. }
         hide_controls_seconds: { type: integer, enum: [0, 2, 3, 5], description: Seconds the player's controls stay up when nothing moves; 0 keeps them up. }
         skip_buttons: { type: boolean, description: "The player offers a button to skip an intro, recap, credits or preview." }
         remember_volume: { type: boolean, description: Each stream starts at the volume last used on the device. }
@@ -18740,6 +18822,11 @@ components:
         position_ms: { type: integer, format: int64 }
         duration_ms: { type: integer, format: int64 }
         watched: { type: boolean }
+        replay:
+          type: boolean
+          description: |
+            The item is watched and played again: `position_ms` is the place in
+            that playback. Omitted when false.
         updated_at: { type: string, format: date-time }
     ProgressUpdate:
       type: object
@@ -18757,7 +18844,7 @@ components:
         file_id: { type: string }
         watched:
           type: boolean
-          description: Overrides the 90% rule.
+          description: The mark that the person sets. Overrides the 90% rule.
         player:
           type: object
           description: Where this save stands among the saves of one player.
@@ -19097,7 +19184,7 @@ components:
           type: object
           required: [titles_played, added, added_played, median_first_play_ms, never_started]
           properties:
-            titles_played: { type: integer, minimum: 0, description: "Movies and shows with a play in the range." }
+            titles_played: { type: integer, minimum: 0, description: "Movies and shows with a play in the range, also those that were deleted since." }
             added: { type: integer, minimum: 0, description: "Movies and shows added in the range." }
             added_played: { type: integer, minimum: 0, description: "Of those, how many have a play since." }
             median_first_play_ms: { type: [integer, "null"], minimum: 0, description: "For titles added in the range that were played: the median time from added to first play. Null when none was." }
@@ -19115,7 +19202,7 @@ components:
               episodes: { type: integer, minimum: 0 }
               bytes: { type: integer, minimum: 0, description: "Size of the video files added." }
         coverage:
-          description: Per library, how many of its movies or shows had a play in the range. A show counts when any episode was played.
+          description: Per library, how many of the movies or shows it holds now had a play in the range, so `played` is never more than `titles`. A show counts when any episode was played.
           type: array
           items:
             type: object
@@ -19557,7 +19644,10 @@ components:
                   user: { type: string }
                   title: { type: string, description: "\"Show S1E2\" for an episode, \"Title (Year)\" for a movie, \"Unknown title\" when it no longer exists." }
                   client_name: { type: string, description: "Empty when the client sent none." }
-                  reason: { type: string, description: "The error code of the refusal, such as `cannot_play`." }
+                  reason:
+                    type: string
+                    enum: [cannot_play, no_playable_file, file_not_found, not_probed, probe_failed, source_unavailable, invalid_stream_layout, transcode_busy]
+                    description: The error code of the refusal.
                   refused_at: { type: string, format: date-time }
         player_reports:
           description: What players reported about their own sessions, in the range of the report's arrival. Follows `user_id`, not `library_id`. A session has one report; a newer one replaces the older.
@@ -22635,7 +22725,7 @@ components:
             `last_success_at` and `last_error` are not reported yet.
           items:
             type: object
-            required: [name, configured]
+            required: [name, configured, in_use]
             properties:
               name:
                 type: string
@@ -22643,6 +22733,9 @@ components:
               configured:
                 type: boolean
                 description: The provider has what it needs to work, for example an API key.
+              in_use:
+                type: boolean
+                description: The metadata server setting uses this provider. One that is not used needs no key.
               last_success_at:
                 type: string
                 format: date-time

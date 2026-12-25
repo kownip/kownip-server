@@ -10,7 +10,7 @@ import { ticketImageUrl, useBugReport, useChangeBugReport, useDeleteBugReport, u
 import { browserName } from '../../title/playback'
 import { Crumb } from '../components/Crumb'
 import { AppLink, Link, useNavigate } from '../router'
-import { when } from './librariesModel'
+import { momentSeconds, when } from '../dates'
 import '../components/ListPage.css'
 import './pages.css'
 import './BugReports.css'
@@ -66,7 +66,7 @@ function Message({ message, ticket, now }: { message: BugMessage; ticket: string
   return (
     <li className="bug-message">
       <Avatar name={message.author.name} />
-      <p className="bug-by"><b>{message.author.name}</b><time dateTime={message.at} title={new Date(message.at).toLocaleString()}>{when(message.at, now)}</time></p>
+      <p className="bug-by"><b>{message.author.name}</b><time dateTime={message.at} title={momentSeconds(message.at)}>{when(message.at, now)}</time></p>
       <Surface variant="tile" className="bug-said">
         {message.text && <p>{message.text}</p>}
         <Shots shots={message.images.map((name) => ({ key: name, name, url: ticketImageUrl(ticket, name) }))} />
@@ -116,7 +116,7 @@ export default function BugReport() {
         <div className="title-stack">
           <Crumb to={LIST}>Bug reports</Crumb>
           {ticket ? <Title ticket={ticket} /> : <h1>Bug report</h1>}
-          {ticket && <p className="bug-where">#{ticket.number} · {ticket.reporter.name} · {new Date(ticket.created_at).toLocaleString()}</p>}
+          {ticket && <p className="bug-where">#{ticket.number} · {ticket.reporter.name} · {momentSeconds(ticket.created_at)}</p>}
           {ticket && <Where context={ticket.context} />}
         </div>
         {ticket && (

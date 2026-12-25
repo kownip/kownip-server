@@ -113,6 +113,7 @@ fn cases() -> Vec<Case> {
                 json!({"version": 1, "seek_seconds": 30}),
                 json!({"version": 1, "quality": "720p", "hide_controls_seconds": 0, "skip_buttons": false, "remember_volume": true}),
                 json!({"version": 1, "quality": "original", "hide_controls_seconds": 5}),
+                json!({"version": 1, "quality": "auto"}),
                 json!({"version": 1, "audio": {"language": "original"}, "subtitles": {"mode": "off", "language": "none"}}),
                 json!({"version": 1, "subtitles": {"mode": "always", "language": "pt-BR"}}),
             ],

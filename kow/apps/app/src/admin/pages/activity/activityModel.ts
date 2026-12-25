@@ -3,8 +3,8 @@ import type { QueueEntry } from '../../api/queries/downloads'
 import type { Queue } from '../../api/queries/jobs'
 import type { ChartColor, ChartSeries, Column } from '../../components/charts'
 import { statusWord } from '../acquisition/queueModel'
-import { hm, when } from '../librariesModel'
 import { runningJobTitle, runningWords, type QueueTask } from '../taskWords'
+import { clock, when } from '../../dates'
 
 export type Work = Queue['work'][number]
 export type WorkId = Work['id']
@@ -41,7 +41,7 @@ export function slots(queue: Queue): { used: number; capacity: number; text: str
 
 /** Why a kind of work does nothing now, and until when. */
 export function holdText(hold: Work['hold']): string {
-  const until = hold?.until ? hm(new Date(hold.until)) : undefined
+  const until = hold?.until ? clock(hold.until) : undefined
   switch (hold?.reason) {
     case 'quiet_hours': return until ? `On hold until quiet hours, ${until}` : 'On hold until quiet hours'
     case 'transcoding': return 'On hold while a stream is transcoded'
@@ -122,8 +122,8 @@ export function finishedChart(queue: Queue, now: Date): Finished {
     const from = new Date(start)
     return {
       key: start,
-      label: hm(from),
-      long: `${when(start, now)} to ${hm(new Date(from.getTime() + HOUR_MS))}`,
+      label: clock(from),
+      long: `${when(start, now)} to ${clock(new Date(from.getTime() + HOUR_MS))}`,
       values: kinds.map((kind) => work.find((w) => w.id === kind.id)?.done ?? 0),
       failed: work.reduce((sum, w) => sum + w.failed, 0),
     }

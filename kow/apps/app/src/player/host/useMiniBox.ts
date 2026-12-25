@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { DEFAULT, clampBox, freeSpot, heightOf, sizeIndex, sizes, type Box } from '../mini'
-import { takenIn } from './overModal'
+import { takenIn, watchTaken } from './overModal'
 
 /** Where the corner card sits and how big it is; remembered for the rest of the visit. `null` is the default corner. */
 let remembered: Box | null = null
@@ -12,7 +12,7 @@ let chosen = DEFAULT
     goes up or down scrolls the page (`touch-action: pan-y`), and one that goes sideways first takes the card, then moves it anywhere.
     The same holds for a pen, because `touch-action` applies to it too.
     Over a modal dialog (`over`) nothing scrolls under the card, so a finger takes it in any direction. There it starts where it
-    covers no control of the dialog, and it finds a new place when the dialog's content comes in. After the person has moved it or
+    covers no control of the dialog, and it finds a new place when the dialog's content comes in or changes its size. After the person has moved it or
     scrolled the dialog, it stays. */
 export function useMiniBox(root: RefObject<HTMLDivElement | null>, on: boolean, over: HTMLElement | null = null) {
   const [box, setBoxState] = useState<Box | null>(remembered)
@@ -41,13 +41,12 @@ export function useMiniBox(root: RefObject<HTMLDivElement | null>, on: boolean, 
     }
     place()
     const stay = () => { settled.current = true }
-    const content = new MutationObserver(() => { if (!settled.current) place() })
-    content.observe(over, { subtree: true, childList: true })
+    const unwatch = watchTaken(over, () => { if (!settled.current) place() })
     over.addEventListener('scroll', stay, { capture: true, passive: true })
     const resized = () => { last = null; place() }
     window.addEventListener('resize', resized)
     return () => {
-      content.disconnect()
+      unwatch()
       over.removeEventListener('scroll', stay, { capture: true })
       window.removeEventListener('resize', resized)
     }

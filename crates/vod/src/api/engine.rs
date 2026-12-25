@@ -6,8 +6,8 @@
 //! same URL grammar and the same bytes as the vod binary.
 use super::capability::{
     can_serve_with, capability_matrix, check_transcode_target, missing_transcode_decoders,
-    sort_capability_entries, transcode_capabilities_for, transcode_entries, ToneMapping,
-    CAPABILITIES_VERSION,
+    pick_track, sort_capability_entries, transcode_capabilities_for, transcode_entries,
+    ToneMapping, CAPABILITIES_VERSION,
 };
 use super::hwaccel::{new_hw_state, validate_hw_settings, HWState};
 use super::location::location;
@@ -16,10 +16,14 @@ use super::types::*;
 use crate::error::{Error, Result};
 use crate::httpx;
 use crate::source::Source;
-use crate::transcode::{ffargs, initcache, initcache_sql, loopback, policy, session, spec, store};
+use crate::transcode::{
+    ffargs, hw, initcache, initcache_sql, loopback, policy, session, spec, store,
+};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+pub use crate::transcode::session::untested_part;
 
 sentinel!(
     /// ErrTranscodeOff is returned by SetHardware when the engine was built
@@ -362,17 +366,75 @@ impl Engine {
     }
 
     /// CanServe reports whether t can serve info, the same answer as the
-    /// package-level `can_serve`.
+    /// package-level `can_serve`. While the answer depends on what this ffmpeg
+    /// can do and the test of that still runs, it is an error that
+    /// [`untested_part`] knows: see [`Engine::wait_tested`].
     pub fn can_serve(&self, info: &MediaInfo, target: &Target) -> Result<Verdict> {
+        if let Some(part) = self.untested_for(info, target) {
+            return Err(session::not_tested(part));
+        }
         self.check_codec(target)?;
         self.check_encoder(info, target)?;
-        can_serve_with(
+        let mut verdict = can_serve_with(
             info,
             target,
             self.transcode_on,
             self.tone_mapping(),
             self.ffmpeg.as_ref(),
-        )
+        )?;
+        if verdict.ok {
+            verdict.speed = self.expected_speed(info, target);
+        }
+        Ok(verdict)
+    }
+
+    /// Waits until `part` of the ffmpeg test has finished, at most until
+    /// `until`; whether it has. An engine without ffmpeg has nothing to test.
+    pub fn wait_tested(&self, part: FfmpegTest, until: Instant) -> bool {
+        self.hw
+            .as_ref()
+            .is_none_or(|hw| hw.wait_tested(part, until))
+    }
+
+    /// The part of the ffmpeg test that the verdict on `target` still needs.
+    fn untested_for(&self, info: &MediaInfo, target: &Target) -> Option<FfmpegTest> {
+        let (Some(hw), Some(wanted)) = (&self.hw, &target.transcode) else {
+            return None;
+        };
+        hw.untested_for(source_track(info, target).is_some_and(|t| tone_mapped(t, wanted)))
+    }
+
+    /// How fast the video conversion `target` asks for is expected to run now.
+    fn expected_speed(&self, info: &MediaInfo, target: &Target) -> Speed {
+        let (Some(wanted), Some(track), Some(transcode)) = (
+            &target.transcode,
+            source_track(info, target),
+            &self.engine.transcode,
+        ) else {
+            return Speed::Unknown;
+        };
+        let Some(video) = &track.video else {
+            return Speed::Unknown;
+        };
+        let key = session::StreamKey {
+            id: info.id.clone(),
+            spec: spec::Spec {
+                video_codec: wanted.video_codec.clone(),
+                max_height: wanted.max_height,
+                max_bitrate_bps: wanted.max_bitrate_bps,
+                burn_subtitle: wanted.burn_subtitle,
+            },
+            burn_pos: if wanted.burn_subtitle > 0 { 0 } else { -1 },
+            src_width: video.width,
+            src_height: video.height,
+            src_codec: track.codec_name.clone(),
+            fps: video.frame_rate,
+            segment_ms: self.engine.segment_conf.segment_duration,
+            hdr: tone_mapped(track, wanted),
+            dovi: video.hdr == "dolby_vision",
+            ..Default::default()
+        };
+        transcode.manager.expected_speed(&key)
     }
 
     /// Location returns the relative path of the manifest for id and t, the
@@ -442,11 +504,7 @@ impl Engine {
         let (Some(transcode), Some(runtime)) = (&target.transcode, &self.engine.transcode) else {
             return Ok(());
         };
-        let picture = info
-            .tracks
-            .iter()
-            .find(|t| t.track_type == TRACK_VIDEO && t.number == target.video)
-            .and_then(|t| t.video.as_ref());
+        let picture = source_track(info, target).and_then(|t| t.video.as_ref());
         let (width, height) = picture.map_or((0, 0), |v| (v.width, v.height));
         if !spec::fmp4_only(&transcode.video_codec)
             || runtime
@@ -487,6 +545,18 @@ impl Engine {
             &crate::verr::ERR_UNSUPPORTED_FORMAT,
         ))
     }
+}
+
+/// The video track `target` selects.
+fn source_track<'a>(info: &'a MediaInfo, target: &Target) -> Option<&'a Track> {
+    let index = pick_track(info, TRACK_VIDEO, target.video);
+    info.tracks.get(usize::try_from(index).ok()?)
+}
+
+/// Whether the conversion `wanted` of `track` turns HDR into SDR.
+fn tone_mapped(track: &Track, wanted: &TranscodeSpec) -> bool {
+    let hdr = track.video.as_ref().is_some_and(|v| !v.hdr.is_empty());
+    hdr && !spec::keeps_hdr(&wanted.video_codec)
 }
 
 /// New builds an Engine over the configured Source (or a DirSource over the
@@ -715,7 +785,12 @@ fn new_transcode(
         &options.hw_prefer,
         &options.hw_device,
         options.hw_max_sessions,
-        &path,
+        hw::Config {
+            ffmpeg: path.clone(),
+            preset: options.preset.clone(),
+            threads: options.threads,
+            ..Default::default()
+        },
         info.clone(),
         logger.clone(),
     );
@@ -728,6 +803,7 @@ fn new_transcode(
         }) as Arc<dyn Fn(&session::Event) + Send + Sync>
     });
     let hw_for_policy = hw.clone();
+    let hw_for_wait = hw.clone();
     let manager = session::Manager::new(session::Config {
         ffmpeg: path,
         cache: Some(cache.clone()),
@@ -741,6 +817,15 @@ fn new_transcode(
         preset: options.preset.clone(),
         policy: Some(Arc::new(policy::choose)),
         policy_base: Some(Arc::new(move || hw_for_policy.policy_base())),
+        wait_tested: Some(Arc::new(move |tone_mapped, max| {
+            let until = Instant::now() + max;
+            while let Some(part) = hw_for_wait.untested_for(tone_mapped) {
+                if !hw_for_wait.wait_tested(part, until) {
+                    return Some(part);
+                }
+            }
+            None
+        })),
         starter: Some(crate::transcode::proc::exec_starter()),
         loopback: Some(loop_server.clone() as Arc<dyn session::Registrar>),
         logger: logger.clone(),

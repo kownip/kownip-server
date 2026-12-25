@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getConfig, imageWidthFor, posterSrc } from '@kow/shared'
-import { episodeQuery, filesQuery, titleQuery } from '../../queries/titles'
+import { episodeQuery, filesQuery, seriesQuery, titleQuery } from '../../queries/titles'
 import { isStreamSubtitle, streamTrackIndex } from '../subtitles/streamTrack'
+import { episodeLine } from '../upNext'
 import { CONTROLS_SCALE } from './constants'
 
 /** How much a picture of this size enlarges its controls (CONTROLS_SCALE). */
@@ -120,26 +121,29 @@ export function enterFullscreen(root: HTMLElement | null, video: HTMLVideoElemen
   if (v && typeof v.webkitEnterFullscreen === 'function') v.webkitEnterFullscreen()
 }
 
-/** The pictures of item `id` for the system's Now Playing, best first: an episode's still and then its show's backdrop and
-    poster; a film's backdrop and then its poster. Empty until the item has loaded. The queries are the player's own. */
-export function useNowPlayingArt(id: string): string[] {
+/** What moss says item `id` is, or null until it has loaded: its name, for an episode the line with its series, and its pictures for the
+    system's Now Playing, best first (an episode's still and then its show's backdrop and poster; a film's backdrop and then its
+    poster). The queries are the player's own. */
+export function useNowPlayingItem(id: string): { title: string; sub: string; art: string[] } | null {
   const files = useQuery(filesQuery(id))
   const kind = files.data?.kind
   const episode = useQuery({ ...episodeQuery(kind === 'episode' ? id : undefined), retry: false })
   const movie = useQuery({ ...titleQuery(id), enabled: kind === 'movie', retry: false })
+  const series = useQuery({ ...seriesQuery(episode.data?.series_id), retry: false }).data
   return useMemo(() => {
     const base = getConfig().apiBase
     const width = imageWidthFor(480) // about the widest the system draws it (the AirPlay picker, the lock screen)
     const pics = (urls: (string | undefined)[]) => urls.map((u) => posterSrc(u, base, width)).filter((u): u is string => !!u)
     const e = episode.data
     if (kind === 'episode' && e) {
-      const series = `/images/series/${encodeURIComponent(e.series_id)}`
-      return pics([e.still_url ?? e.thumb_url, `${series}/backdrop`, `${series}/poster`])
+      const images = `/images/series/${encodeURIComponent(e.series_id)}`
+      const season = series?.seasons.find((s) => s.id === e.season_id)?.number
+      return { title: e.title || `Episode ${e.number}`, sub: series && season !== undefined ? episodeLine(series.title, { season_number: season, number: e.number }) : '', art: pics([e.still_url ?? e.thumb_url, `${images}/backdrop`, `${images}/poster`]) }
     }
     const m = movie.data?.kind === 'movie' ? movie.data.movie : undefined
-    if (kind === 'movie' && m) return pics([m.backdrop_url, m.poster_url])
-    return []
-  }, [kind, episode.data, movie.data])
+    if (kind === 'movie' && m) return { title: m.title, sub: '', art: pics([m.backdrop_url, m.poster_url]) }
+    return null
+  }, [kind, episode.data, movie.data, series])
 }
 
 /** Names what plays to the system: the media session (lock screen, media keys, Now Playing, the AirPlay picker) and the

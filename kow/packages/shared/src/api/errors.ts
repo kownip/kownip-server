@@ -51,7 +51,7 @@ const CODE_MESSAGES: Partial<Record<string, string>> = {
   forbidden: 'You do not have permission to do this.',
   not_implemented: 'This server does not have this feature.',
   transcode_busy: 'The server is busy. Try again in a moment.',
-  preparing: 'The server is preparing this file for its first play.',
+  preparing: 'The server is getting ready to play this file.',
   unsupported_media_type: 'The server could not read the request. Reload the page and try again.',
   forbidden_origin: 'The server refused a request from this address. Open kownip at its usual address and try again.',
 }

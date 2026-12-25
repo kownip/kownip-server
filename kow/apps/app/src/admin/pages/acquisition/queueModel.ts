@@ -1,17 +1,7 @@
 import { type Grab, type QueueEntry } from '../../api/queries/downloads'
+import { clock, daysAgo } from '../../dates'
 import { PROVIDER_WAIT_STEP, TURN_WAIT_STEPS, WORK_STEPS } from '../../../title/acquisition'
-
-/** `1.4 GB`, `700 MB`; empty when unknown. */
-export function bytes(n?: number | null): string {
-  if (n == null) return ''
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let value = n
-  let unit = 0
-  while (value >= 1000 && unit < units.length - 1) { value /= 1000; unit++ }
-  return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
-}
-
-export const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString() : '')
+import { formatBytes, formatBytesOf } from '../../../bytes'
 
 // --- download: queue, history, blocklist -------------------------------------------------
 
@@ -88,7 +78,7 @@ export function progress(entry: QueueEntry): string {
   const live = entry.live
   if (!live?.total_bytes || live.status === 'checking' || turnWait(live)) return ''
   const done = live.total_bytes - (live.remaining_bytes ?? 0)
-  return `${Math.floor((done / live.total_bytes) * 100)}% of ${bytes(live.total_bytes)}`
+  return `${Math.floor((done / live.total_bytes) * 100)}% of ${formatBytes(live.total_bytes)}`
 }
 
 // --- download rows: the cells the queue, the history and one request's downloads share -------------------
@@ -172,16 +162,6 @@ export function progressPercent(entry: QueueEntry): number | null {
   return Math.floor(((live.total_bytes - (live.remaining_bytes ?? 0)) / live.total_bytes) * 100)
 }
 
-/** `1.4 of 2.2 GB`: the part done, in the unit of the whole. */
-export function bytesOf(done: number, total: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let unit = 0
-  while (total / 1000 ** unit >= 1000 && unit < units.length - 1) unit++
-  const whole = unit === 0 || total / 1000 ** unit >= 100
-  const show = (n: number) => { const v = n / 1000 ** unit; return whole ? String(Math.round(v)) : v.toFixed(1) }
-  return `${show(done)} of ${show(total)} ${units[unit]}`
-}
-
 /** What joins the parts of a status detail. The status cell breaks the line between parts, never inside one. */
 export const DETAIL_SEP = ' · '
 
@@ -198,8 +178,8 @@ export function statusDetail(entry: QueueEntry): { text: string; error: boolean 
     const retry = providerWait(live) && live.eta_seconds ? `retrying in ${duration(live.eta_seconds)}` : ''
     return { text: [(live.step && WORK_STEPS[live.step]) || live.step, retry].filter(Boolean).join(DETAIL_SEP), error: false }
   }
-  if (live.status === 'queued') return { text: [entry.client_name, bytes(live.total_bytes)].filter(Boolean).join(DETAIL_SEP), error: false }
-  const size = live.total_bytes ? bytesOf(live.total_bytes - (live.remaining_bytes ?? 0), live.total_bytes) : ''
+  if (live.status === 'queued') return { text: [entry.client_name, live.total_bytes ? formatBytes(live.total_bytes) : ''].filter(Boolean).join(DETAIL_SEP), error: false }
+  const size = live.total_bytes ? formatBytesOf(live.total_bytes - (live.remaining_bytes ?? 0), live.total_bytes) : ''
   const why = live.status === 'warning' ? live.message ?? '' : ''
   return { text: [size, why || timeLeft(secondsLeft(live))].filter(Boolean).join(DETAIL_SEP), error: false }
 }
@@ -223,27 +203,14 @@ export function historySummary(items: Grab[]): { total: number; imported: number
   return { total: items.length, imported: count('imported'), failed: count('failed', 'import_failed'), removed: count('removed'), lost: count('lost') }
 }
 
-/** `Today, 14:02`, `Yesterday, 09:10`, `1 Dec, 22:15`, `1 Dec 2025`: when a grab was made, short. */
-export function shortDate(iso: string, now = new Date()): string {
-  const d = new Date(iso)
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-  const dayStart = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
-  const days = Math.round((dayStart(now) - dayStart(d)) / 86_400_000)
-  if (days === 0) return `Today, ${time}`
-  if (days === 1) return `Yesterday, ${time}`
-  if (d.getFullYear() === now.getFullYear()) return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** The Date of a download table row, as Sonarr shows it: `11:11AM` today, `Yesterday`, else `Dec 12 2021`. The
-    cell's hover text has the whole date and time. */
+/** The Date of a download table row, in Sonarr's order: `11:11 AM` today, `Yesterday`, else `Dec 12 2021`. The clock is
+    the browser's. The cell's hover text has the whole date and time. */
 export function rowDate(iso: string, now = new Date()): string {
   const d = new Date(iso)
-  const dayStart = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
-  const days = Math.round((dayStart(now) - dayStart(d)) / 86_400_000)
-  if (days === 0) return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${d.getHours() < 12 ? 'AM' : 'PM'}`
+  const days = daysAgo(d, now)
+  if (days === 0) return clock(d)
   if (days === 1) return 'Yesterday'
   return `${MONTHS[d.getMonth()]} ${d.getDate()} ${d.getFullYear()}`
 }

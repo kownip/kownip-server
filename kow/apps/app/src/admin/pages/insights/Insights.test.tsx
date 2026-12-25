@@ -5,7 +5,8 @@ import { MemoryRouter } from 'react-router'
 import type { components } from '@kow/shared'
 import { PagesMount } from '../../testMount'
 import { adminPath } from '../../router'
-import { browserZone, dayText, rangeStart } from './insightsModel'
+import { dayText, rangeStart } from './insightsModel'
+import { browserZone } from '../../dates'
 
 type S = components['schemas']
 
@@ -685,8 +686,8 @@ test('the playback tab draws viewing time from by_hour and by_weekday, as moss s
   expect(screen.getByRole('region', { name: 'Viewing time' })).toHaveTextContent('in the UTC time zone')
   const byHour = screen.getByRole('region', { name: 'Plays by hour of the day, as a table' })
   expect(within(byHour).getAllByRole('row')).toHaveLength(25)
-  expect(within(within(byHour).getByRole('row', { name: /^20:00–21:00/ })).getAllByRole('cell')[0]).toHaveTextContent('9')
-  expect(within(within(byHour).getByRole('row', { name: /^03:00–04:00/ })).getAllByRole('cell')[0]).toHaveTextContent('1')
+  expect(within(within(byHour).getByRole('row', { name: /^8:00 PM–9:00 PM/ })).getAllByRole('cell')[0]).toHaveTextContent('9')
+  expect(within(within(byHour).getByRole('row', { name: /^3:00 AM–4:00 AM/ })).getAllByRole('cell')[0]).toHaveTextContent('1')
   const byDay = screen.getByRole('region', { name: 'Plays by day of the week, as a table' })
   expect(within(byDay).getAllByRole('row')).toHaveLength(8)
   expect(within(within(byDay).getByRole('row', { name: /^Monday/ })).getAllByRole('cell')[0]).toHaveTextContent('5')

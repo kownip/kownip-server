@@ -51,6 +51,9 @@ use tokio_util::sync::CancellationToken;
 /// `serve` used 15 seconds.
 pub const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(15);
 
+/// A GB in a setting. Every size a person types counts in 1024, as kow shows it.
+const BYTES_PER_GB: i64 = 1 << 30;
+
 /// Why [`App::new`] failed. The messages carry Go's wrapping texts
 /// (`app: data dir: ...`).
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -153,6 +156,8 @@ pub struct MetadataProviderInfo {
     pub name: String,
     /// Whether it has the credentials it needs.
     pub configured: bool,
+    /// Whether the chosen metadata server uses it.
+    pub in_use: bool,
 }
 
 /// The running services. [`close`](App::close) releases them.
@@ -669,15 +674,18 @@ impl App {
         let provider_infos: Arc<dyn Fn() -> Vec<MetadataProviderInfo> + Send + Sync> = {
             let tmdb = Arc::clone(&provider);
             let tvdb = Arc::clone(&tvdb_client);
+            let routing = Arc::clone(&routing);
             Arc::new(move || {
                 vec![
                     MetadataProviderInfo {
                         name: tmdb.name().to_string(),
                         configured: tmdb.is_configured(),
+                        in_use: routing.uses(tmdb.name()),
                     },
                     MetadataProviderInfo {
                         name: "tvdb".to_string(),
                         configured: tvdb.is_configured(),
+                        in_use: routing.uses("tvdb"),
                     },
                 ]
             })
@@ -686,7 +694,7 @@ impl App {
         // 19. the metadata service.
         let still_policy = Arc::new(Live::new(moss_metadata::StillPolicy {
             off: cfg.metadata_stills == "off",
-            max_bytes: cfg.metadata_stills_max_size.saturating_mul(1_000_000_000),
+            max_bytes: cfg.metadata_stills_max_size.saturating_mul(BYTES_PER_GB),
             max_age: cfg.metadata_stills_max_age,
         }));
         let keep_missing = Arc::new(Live::new(cfg.metadata_episodes_without_files != "off"));
@@ -2016,7 +2024,7 @@ impl live_settings::Components for SettingsApplier {
                 match key {
                     "KOWNIP_METADATA_STILLS" => policy.off = value.text() == "off",
                     "KOWNIP_METADATA_STILLS_MAX_SIZE" => {
-                        policy.max_bytes = value.integer().saturating_mul(1_000_000_000)
+                        policy.max_bytes = value.integer().saturating_mul(BYTES_PER_GB)
                     }
                     _ => policy.max_age = Duration::parse(value.text()).unwrap_or_default(),
                 }
@@ -2061,7 +2069,7 @@ impl live_settings::Components for SettingsApplier {
                 let service = Arc::clone(&self.metadata_service);
                 self.background.spawn("settings.cache_size", async move {
                     if let Err(error) = service
-                        .sweep_cache_size(gigabytes.saturating_mul(1_000_000_000))
+                        .sweep_cache_size(gigabytes.saturating_mul(BYTES_PER_GB))
                         .await
                     {
                         tracing::warn!(%error, "metadata: cache size cleanup failed");

@@ -243,7 +243,7 @@ describe('the Segments tab of the Library settings', () => {
     fireEvent.change(budget, { target: { value: '20' } })
     fireEvent.blur(budget)
     await waitFor(() => expect(puts).toHaveLength(2))
-    expect(puts.map((p) => p.body)).toEqual([{ mode: 'new', budget_bytes: null }, { mode: 'new', budget_bytes: 20_000_000_000 }])
+    expect(puts.map((p) => p.body)).toEqual([{ mode: 'new', budget_bytes: null }, { mode: 'new', budget_bytes: 20 * 1024 ** 3 }])
   })
 
   it.each(['/segments', '/segments/settings'])('an old %s link opens the tab, with the title search and the series rules', async (path) => {

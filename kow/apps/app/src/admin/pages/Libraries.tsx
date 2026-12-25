@@ -31,13 +31,9 @@ import { LibraryEditModal } from './LibraryEditModal'
 import { LibraryCards } from './LibraryCards'
 import { RenameDialog } from '../components/RenameDialog'
 import {
-  hms,
-  lastFinishedScan,
-  runningJob,
-  statusOf,
-  type LibraryRow,
-  type StatusKind,
+  lastFinishedScan, runningJob, statusOf, type LibraryRow, type StatusKind,
 } from './librariesModel'
+import { clockSeconds } from '../dates'
 import './pages.css'
 import './Libraries.css'
 
@@ -277,7 +273,7 @@ export function Libraries() {
         <div className="banner" role="alert">
           <ErrorIcon />
           <span>
-            Can't reach kownip.{lastGood ? ` Last success ${hms(lastGood)}.` : ''} Showing that data, which is now stale.
+            Can't reach kownip.{lastGood ? ` Last success ${clockSeconds(lastGood)}.` : ''} Showing that data, which is now stale.
           </span>
           <button className="btn" type="button" onClick={retry}>Retry</button>
         </div>

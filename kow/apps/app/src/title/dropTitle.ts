@@ -7,7 +7,7 @@ import { dropCachedTitle } from '../home/homeCopy'
 import { filesNotDeleted, refusalText } from './titleAdmin'
 import { deleteTitle, type TitleRef } from '../queries/titleAdmin'
 
-/** Titles deleted here whose delete moss has not refused. Home's hero and the search page's card skip them. */
+/** Titles deleted here whose delete moss has not refused. Home's hero skips them. */
 const dropped = new Set<string>()
 export const isDropped = (titleId: string) => dropped.has(titleId)
 

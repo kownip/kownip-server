@@ -2,6 +2,7 @@
 use super::{
     ffargs::{self, Profile},
     hw::{self, Status},
+    pace,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -41,6 +42,10 @@ pub struct Input {
     pub intent: String,
     pub report: Vec<Status>,
     pub software_spd: f64,
+    /// What a software conversion costs; empty until it is measured.
+    pub software_costs: pace::Costs,
+    /// The measurement of `software_costs` still runs.
+    pub measuring_costs: bool,
     pub hw_in_use: i64,
     pub max_sessions: i64,
     pub degraded: HashSet<String>,

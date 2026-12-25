@@ -35,17 +35,19 @@ function player(shown = true) {
   document.body.innerHTML = `<div class="pl"><video></video><div class="glass"></div><div class="group"><button class="pl-btn" data-material="control" style="opacity:${shown ? 1 : 0}"></button></div></div>`
   const root = document.querySelector<HTMLElement>('.pl')!, place = document.querySelector<HTMLElement>('.glass')!, button = document.querySelector<HTMLElement>('button')!
   let fresh: (() => void) | undefined, changed = () => {}
+  const counts = { total: 0, dropped: 0 }
   const source: GlassSource = {
     element: document.querySelector('video')!,
     picture: () => ({ image: document.querySelector('video')!, w: 1920, h: 1080 }),
     watch: (fn) => { fresh = fn; return () => { fresh = undefined } },
-    onNew: (fn) => { changed = fn; return () => {} },
+    frames: () => ({ ...counts, steady: { total: 0, dropped: 0 } }),
+    follow: (fn) => { changed = fn; return () => {} },
   }
   const on = { live: vi.fn(), limit: vi.fn() }
   const glass = startGlass(place, source, { hosts: [root], fades: null }, BALANCED, on)
   const canvas = place.querySelector('canvas')!
   const show = (opacity: string) => { button.style.opacity = opacity; root.dispatchEvent(Object.assign(new Event('transitionrun'), { propertyName: 'opacity' })) }
-  return { root, place, source, canvas, glass, on, show, film: () => { fresh?.(); frames(1) }, watched: () => !!fresh, newVideo: () => changed() }
+  return { counts, root, place, source, canvas, glass, on, show, film: () => { fresh?.(); frames(1) }, watched: () => !!fresh, newVideo: () => changed() }
 }
 
 test('draws one time for each frame of the film, and marks the player only from the first drawing on', () => {
@@ -111,6 +113,25 @@ test('without WebGL, and when drawing is too slow, it gives up and says why', ()
   expect(p.on.limit).toHaveBeenCalledExactlyOnceWith('slow')
   expect(p.root).not.toHaveAttribute('data-glass')
   expect(gl.dispose).toHaveBeenCalled()
+})
+
+test('the frames that the film loses are laid to the glass only when it was drawn', () => {
+  for (const [hidden, shown, verdict] of [[0, 0.3, true], [0.3, 0, false], [0.3, 0.3, false]] as const) {
+    const p = player()
+    const film = (n: number, share: number) => { for (let i = 0; i < n; i++) { p.counts.total++; p.counts.dropped += share; p.film() } }
+    frames(3)
+    // Each showing is shorter than the two windows that a verdict needs.
+    for (let i = 0; i < 4; i++) {
+      film(60, shown)
+      p.show('0')
+      frames(12)
+      film(60, hidden)
+      p.show('1')
+      frames(12)
+    }
+    expect(p.on.limit.mock.calls, `${hidden} hidden, ${shown} shown`).toEqual(verdict ? [['slow']] : [])
+    p.glass.stop()
+  }
 })
 
 test('a lost context gives the plain buttons until it is back, and the third loss is the last', () => {

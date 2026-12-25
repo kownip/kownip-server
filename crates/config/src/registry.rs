@@ -452,7 +452,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             "admin.settings.transcode.segment_duration_ms",
             "Segment length",
             "transcode",
-            "The transcoded segment length in milliseconds; 0 uses vod's default.",
+            "The transcoded segment length in milliseconds; 0 uses kownip's default.",
             |c| c.segment_duration_ms as i64,
         )
         .startup()
@@ -719,7 +719,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             "Transcode work directory",
             "transcode",
             SettingType::Path,
-            "Where vod keeps transcoded segments; defaults to <data dir>/transcode. vod owns the contents. Applies at the next restart.",
+            "Where kownip keeps transcoded segments; defaults to <data dir>/transcode. kownip owns the contents and deletes them. Applies at the next restart.",
             |c| c.transcode_work_dir.clone(),
         )
         .writable(|c, v| c.transcode_work_dir = v),
@@ -740,7 +740,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             "Hardware encoding",
             "transcode",
             SettingType::Enum,
-            "The GPU backend streams are encoded with; none turns hardware encoding off. The admin portal offers the backends vod's startup probe found usable (nvenc, amf, rkmpp and v4l2m2m are experimental). Applies to streams that start afterwards.",
+            "The GPU backend streams are encoded with; none turns hardware encoding off. The admin portal offers the backends kownip found usable at the start (nvenc, amf, rkmpp and v4l2m2m are experimental). Applies to streams that start afterwards.",
             |c| if c.hw_accel.is_empty() { "none".to_string() } else { c.hw_accel.clone() },
         )
         .default_value("none")
@@ -783,7 +783,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             "admin.settings.transcode.hwaccel_max_sessions",
             "Hardware sessions",
             "transcode",
-            "Concurrent hardware encodes before vod falls back to software; 0 means no limit. Applies to streams that start afterwards.",
+            "Concurrent hardware encodes before kownip falls back to software; 0 means no limit. Applies to streams that start afterwards.",
             |c| c.hw_accel_max_sessions,
         )
         .default_value("0")
@@ -1637,6 +1637,21 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// People read these texts, so they name the product, not its codenames.
+    /// The two files with a codename in their name are the exception.
+    #[test]
+    fn setting_texts_have_no_codenames() {
+        for s in settings() {
+            for text in [&s.label, &s.description] {
+                let plain = text.replace("moss.log", "").replace("moss.db", "");
+                let found = plain
+                    .split(|c: char| !c.is_ascii_alphanumeric())
+                    .find(|w| ["moss", "vod", "kow"].contains(&w.to_lowercase().as_str()));
+                assert_eq!(found, None, "{}: {text}", s.key);
+            }
+        }
+    }
 
     /// A value of the setting that is neither its default nor what an empty
     /// [`Config`] shows.

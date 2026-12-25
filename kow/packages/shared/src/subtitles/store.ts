@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { defineKey, readStored, subscribeStored, writeStored } from '../storage'
 import { STORAGE_KEYS } from '../storageKeys'
+import { SUBTITLE_PRESET_TABLE } from './presets'
 import { DEFAULT_SUBTITLE_STYLE, normalizeOverrides, resolveStyle, type SubtitleOverrides, type SubtitleStyle } from './style'
 
 /** What is stored: the preset and overrides of the account default, and an optional layer for this device. */
@@ -48,13 +49,10 @@ export const localSubtitleStyleStore: SubtitleStyleStore = {
   subscribe: (fn) => subscribeStored(SUBTITLE_STYLE, fn),
 }
 
-/** The presets by id. Presets are designed later (plan part 8); until then only the default exists. */
-export type PresetTable = Readonly<Record<string, SubtitleStyle>>
-const DEFAULT_PRESETS: PresetTable = { [DEFAULT_SUBTITLE_STYLE.preset]: DEFAULT_SUBTITLE_STYLE }
-
-/** resolve = merge(preset, account overrides, device overrides). */
-export function resolveLayers(layers: SubtitleStyleLayers, presets: PresetTable = DEFAULT_PRESETS): SubtitleStyle {
-  const base = presets[layers.preset] ?? DEFAULT_SUBTITLE_STYLE
+/** resolve = merge(preset, account overrides, device overrides). A preset this version does not know (a newer app saved it) reads as
+    the default. */
+export function resolveLayers(layers: SubtitleStyleLayers): SubtitleStyle {
+  const base = SUBTITLE_PRESET_TABLE[layers.preset] ?? DEFAULT_SUBTITLE_STYLE
   return { ...resolveStyle(base, layers.account, layers.device), preset: base.preset }
 }
 
@@ -86,7 +84,7 @@ const mergeOverrides = (a: SubtitleOverrides, b: SubtitleOverrides): SubtitleOve
   ...a, ...b, ...(a.background || b.background ? { background: { ...a.background, ...b.background } } : {}),
 })
 
-export function useSubtitleStyle(store: SubtitleStyleStore = localSubtitleStyleStore, presets: PresetTable = DEFAULT_PRESETS): UseSubtitleStyle {
+export function useSubtitleStyle(store: SubtitleStyleStore = localSubtitleStyleStore): UseSubtitleStyle {
   const [state, setState] = useState<{ layers: SubtitleStyleLayers; ready: boolean }>(() => {
     const first = store.get()
     return isPromise(first) ? { layers: EMPTY_LAYERS, ready: false } : { layers: normalizeLayers(first), ready: true }
@@ -120,7 +118,7 @@ export function useSubtitleStyle(store: SubtitleStyleStore = localSubtitleStyleS
   }, [store])
 
   return useMemo(() => ({
-    style: resolveLayers(state.layers, presets),
+    style: resolveLayers(state.layers),
     layers: state.layers,
     ready: state.ready,
     // Choosing a preset replaces the tweaks made on the one before; changes made after it sit on top.
@@ -128,5 +126,5 @@ export function useSubtitleStyle(store: SubtitleStyleStore = localSubtitleStyleS
     setAccount: (patch) => update((l) => ({ ...l, account: mergeOverrides(l.account, patch) })),
     setDevice: (patch) => update((l) => ({ ...l, device: patch === null ? null : mergeOverrides(l.device ?? {}, patch) })),
     reset: () => update((l) => ({ ...EMPTY_LAYERS, account: keepFileChoice(l.account) })),
-  }), [state, presets, update])
+  }), [state, update])
 }

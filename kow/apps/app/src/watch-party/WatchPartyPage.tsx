@@ -16,6 +16,7 @@ import { InviteBody } from './views/Invite'
 import { RoomHome } from './views/RoomHome'
 import { SettingsFields, SettingsList, useSettingsTabs } from './views/RoomSettings'
 import { useWatchPartyPlace } from './enabled'
+import { DraftProvider } from './draft'
 import { WatchPartyDesk } from './desk/WatchPartyDesk'
 import { useWatchPartySession } from './session'
 import { useWatchParty } from './useWatchParty'
@@ -72,7 +73,10 @@ function OutOfRoom() {
 
 /** `#/watch-party`: the phone's page below, or the wide window's desk (desk/WatchPartyDesk.tsx). */
 export function WatchPartyPage() {
-  return usePhoneLayout() ? <PhonePage /> : <WatchPartyDesk />
+  const phone = usePhoneLayout()
+  const inRoom = !!useWatchParty()?.room
+  const { entered } = useWatchPartySession()
+  return <DraftProvider scope={inRoom && entered ? String(entered.id) : undefined}>{phone ? <PhonePage /> : <WatchPartyDesk />}</DraftProvider>
 }
 
 function PhonePage() {

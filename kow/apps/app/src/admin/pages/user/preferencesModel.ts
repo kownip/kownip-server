@@ -66,7 +66,7 @@ interface Field { area: Area; label: string; show: Show }
 const FIELDS: Record<string, Field> = {
   'playback.autoplay_next_episode': { area: 'Playback', label: 'Play next episode automatically', show: onOff },
   'playback.seek_seconds': { area: 'Playback', label: 'Seek interval', show: seconds },
-  'playback.quality': { area: 'Playback', label: 'Preferred quality', show: words({ original: 'Original', '1080p': '1080p', '720p': '720p', '480p': '480p' }) },
+  'playback.quality': { area: 'Playback', label: 'Preferred quality', show: words({ auto: 'Automatic', original: 'Original', '1080p': '1080p', '720p': '720p', '480p': '480p' }) },
   'playback.hide_controls_seconds': { area: 'Playback', label: 'Hide controls after', show: (v) => (v === 0 ? 'Never' : seconds(v)) },
   'playback.skip_buttons': { area: 'Playback', label: 'Skip intro button', show: onOff },
   'playback.remember_volume': { area: 'Playback', label: 'Remember volume', show: onOff },

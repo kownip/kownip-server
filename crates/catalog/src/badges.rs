@@ -39,6 +39,9 @@ pub struct UserState {
     /// A film: the user watched it. A series: they watched every episode that
     /// has a file, and there is one.
     pub watched: bool,
+    /// A film they watched and play again: `progress` is the place in that
+    /// playback.
+    pub replay: bool,
     /// How far the user is in a film they started: the position and the
     /// duration in milliseconds, as its progress says them.
     pub progress: Option<(i64, i64)>,
@@ -263,7 +266,7 @@ impl Store {
              {rank} AS file_rank, \
              EXISTS (SELECT 1 FROM video_files f WHERE f.owner_kind = '{OWNER_MOVIE}' \
                  AND f.owner_id = m.id AND f.removed_at IS NULL) AS available, \
-             p.watched, p.position_ms, p.duration_ms, p.video_file_id \
+             p.watched, p.replay, p.position_ms, p.duration_ms, p.video_file_id \
              FROM movies m JOIN libraries l ON l.id = m.library_id \
              LEFT JOIN watch_progress p \
                  ON p.user_id = ? AND p.owner_kind = '{OWNER_MOVIE}' AND p.owner_id = m.id \
@@ -315,7 +318,8 @@ impl Store {
                 let id: String = row.get("id")?;
                 let duration_ms = row.get::<Option<i64>>("duration_ms")?.unwrap_or_default();
                 let file_id = nullable(row, "video_file_id")?;
-                started.insert(id, (file_id, position_ms, duration_ms, watched));
+                let replay = row.get::<Option<bool>>("replay")?.unwrap_or_default();
+                started.insert(id, (file_id, position_ms, duration_ms, watched, replay));
             }
         }
         let ids: Vec<String> = started.keys().cloned().collect();
@@ -324,15 +328,16 @@ impl Store {
             let id: String = row.get("id")?;
             let progress = started.get(&id);
             let state = match progress {
-                Some((file_id, position_ms, duration_ms, watched)) => {
+                Some((file_id, position_ms, duration_ms, watched, replay)) => {
                     let stored = Stored {
                         file_id,
                         position_ms: *position_ms,
                         duration_ms: *duration_ms,
-                        watched: *watched,
+                        finished: *watched && !*replay,
                     };
                     UserState {
                         watched: *watched,
+                        replay: *replay,
                         progress: Some(stored.on_files(files.get(&id))),
                     }
                 }
@@ -401,6 +406,7 @@ impl Store {
                 unwatched: user.map(|_| one.unwatched),
                 user_state: user.map(|_| UserState {
                     watched: !one.rows.is_empty() && one.unwatched == 0,
+                    replay: false,
                     progress: None,
                 }),
                 new_until: self.new_until(user, row, !one.rows.is_empty(), one.started)?,

@@ -38,7 +38,8 @@ pub struct Save {
     pub duration_ms: i64,
     /// The file played; empty when not known.
     pub file_id: String,
-    /// Overrides the watched threshold.
+    /// The mark the person sets. Without it the watched threshold can set the
+    /// mark and nothing takes it away.
     pub watched: Option<bool>,
     /// Where this save stands among the saves of one player.
     pub order: Option<SaveOrder>,
@@ -55,10 +56,6 @@ pub struct Report {
     pub duration_ms: i64,
     /// The file played; empty when not known.
     pub file_id: String,
-    /// Keeps a stored watched mark: a later position below the watched
-    /// threshold moves the bookmark but leaves the item watched. Without it
-    /// the threshold decides alone.
-    pub keep_watched: bool,
 }
 
 /// Why a progress write or check was refused.
@@ -172,9 +169,11 @@ impl Service {
                 position_ms,
                 duration_ms,
                 watched,
+                replay: false,
                 updated_at: Timestamp::ZERO,
             },
             save.order.as_ref(),
+            save.watched.is_none(),
         )
         .await
     }
@@ -212,14 +211,7 @@ impl Service {
         let end = file.unwrap_or(report.duration_ms);
         let (position, duration_ms) =
             settle(position, report.duration_ms, file).unwrap_or((end, end));
-        let mut watched = self.watched(position, duration_ms);
-        if report.keep_watched && !watched {
-            watched = match self.store.get(&user.id, &kind, item_id).await {
-                Ok(stored) => stored.watched,
-                Err(super::Error::NotFound) => false,
-                Err(e) => return Err(e.into()),
-            };
-        }
+        let watched = self.watched(position, duration_ms);
         self.write(
             Entry {
                 user_id: user.id.clone(),
@@ -229,9 +221,11 @@ impl Service {
                 position_ms: position,
                 duration_ms,
                 watched,
+                replay: false,
                 updated_at: Timestamp::ZERO,
             },
             None,
+            true,
         )
         .await
         .map(Some)
@@ -243,6 +237,12 @@ impl Service {
         let kind = self.item_kind(user, item_id).await?;
         self.store.delete(&user.id, &kind, item_id).await?;
         Ok(())
+    }
+
+    /// Whether the user is done with an item: watched, and not in a replay that
+    /// Continue Watching shows.
+    pub fn done(&self, entry: &Entry) -> bool {
+        entry.watched && !row::listed(entry, &thresholds::or_default(self.thresholds.as_ref()))
     }
 
     /// The first `limit` items of `user`'s Continue Watching row: movies and
@@ -403,14 +403,24 @@ impl Service {
         Ok(())
     }
 
-    /// Saves `entry` and reads back what is stored.
-    async fn write(&self, entry: Entry, order: Option<&SaveOrder>) -> Result<Entry, ServiceError> {
+    /// Saves `entry`, of a playback or with the mark the person set, and reads
+    /// back what is stored.
+    async fn write(
+        &self,
+        entry: Entry,
+        order: Option<&SaveOrder>,
+        playback: bool,
+    ) -> Result<Entry, ServiceError> {
         let (user, kind, id) = (
             entry.user_id.clone(),
             entry.owner_kind.clone(),
             entry.owner_id.clone(),
         );
-        self.store.save(entry, order).await?;
+        if playback {
+            self.store.save_playback(entry, order).await?;
+        } else {
+            self.store.save_mark(entry, order).await?;
+        }
         Ok(self.store.get(&user, &kind, &id).await?)
     }
 }

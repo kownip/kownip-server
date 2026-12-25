@@ -191,7 +191,7 @@ test('the page of jobs is in the address, with its size and the filter', async (
   expect(lead()).toBe('3 / 3')
   // Another filter starts at its first page.
   fireEvent.click(bulkButton('Filter jobs'))
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Failed (12)' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Failed or partly failed (12)' }))
   await waitFor(() => expect(lead()).toBe('1 / 2'))
   cleanup()
   renderJobs('/jobs?show=failed&page=2')

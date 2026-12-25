@@ -19,6 +19,7 @@ pub mod storage;
 mod tests;
 
 use std::any::Any;
+use std::time::Instant;
 
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
@@ -44,14 +45,15 @@ pub mod real {
         transcode_capabilities_for, transcode_entries, ToneMapping,
     };
     pub use vod::transcode::ffargs::Info as FfmpegInfo;
+    pub use vod::transcode::session::not_tested;
     pub use vod::transcode::spec::{codecs_attr, default_bitrate, level, output_size};
 }
 pub use vod::api::{subtitle_location, SubtitleLocation, SUBTITLE_SEGMENT_INDEX};
 pub use vod::api::{
-    Attachment, AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities, CapabilityEntry,
-    DolbyVision, Extra, HWBackendStatus, HWSettings, Hooks, IndexDialect, LoadEvent, MediaInfo,
-    RequestEvent, Target, Track, TrackVerdict, TranscodeCapabilities, TranscodeEvent,
-    TranscodeOptions, TranscodeSpec, Verdict, VideoInfo,
+    untested_part, Attachment, AudioInfo, AudioTranscodeSpec, Authorizer, Capabilities,
+    CapabilityEntry, DolbyVision, Extra, FfmpegTest, HWBackendStatus, HWSettings, Hooks,
+    IndexDialect, LoadEvent, MediaInfo, RequestEvent, Speed, Target, Track, TrackVerdict,
+    TranscodeCapabilities, TranscodeEvent, TranscodeOptions, TranscodeSpec, Verdict, VideoInfo,
 };
 pub use vod::context::Context;
 pub use vod::error::{Error, Result};
@@ -210,7 +212,15 @@ pub trait SyncEngine: Send + Sync {
     fn capabilities(&self) -> Capabilities;
 
     /// Whether `target` can serve `info`, and which tracks would appear.
+    /// An error that [`untested_part`] knows when that is not known yet.
     fn can_serve(&self, info: &MediaInfo, target: &Target) -> Result<Verdict>;
+
+    /// Waits until `part` of the test the engine runs on its ffmpeg has
+    /// finished, at most until `until`; whether it has. An engine that tests
+    /// nothing knows every answer.
+    fn wait_tested(&self, _part: FfmpegTest, _until: Instant) -> bool {
+        true
+    }
 
     /// The relative path of the manifest for `id`.
     fn location(&self, id: &str, target: &Target) -> Result<String>;

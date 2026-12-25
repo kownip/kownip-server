@@ -1,6 +1,7 @@
 import Hls from 'hls.js'
+import { afterSilence } from '@kow/shared'
 import type { PlaybackFailure } from './mediaError'
-import { registerTimelineOffset, trackHlsOffset } from './timelineOffset'
+import { registerTimelineOffset, stepForward, trackHlsOffset } from './timelineOffset'
 
 export type PlaybackEngine = 'hlsjs' | 'native'
 
@@ -58,10 +59,48 @@ export function hlsStats(video: HTMLVideoElement): HlsStats | undefined {
   }
 }
 
+const HOLE_MS = 300 // the time hls.js has to fill the hole itself
+const HOLE_S = 2 // a longer one is not the start of a segment
+
+/** Where the buffer begins when the video waits right before it, in seconds. */
+function bufferAhead({ buffered, currentTime }: HTMLVideoElement): number | undefined {
+  for (let i = 0; i < buffered.length; i++) {
+    if (buffered.end(i) <= currentTime) continue
+    const start = buffered.start(i)
+    return start > currentTime && start - currentTime <= HOLE_S ? start : undefined
+  }
+  return undefined
+}
+
+/** Steps over a hole in front of the picture while the video is paused. HLS.js does it only while the video plays, and kow plays only
+    when there is a picture: the film would load for ever.
+    Such a hole is normal in a film with open GOPs (x265 makes them by default, and Blu-ray discs have them). A segment begins with
+    frames that need the segment before it. The browser drops them when it starts there, so the first tenths of a second are missing. */
+function stepOverHoles(video: HTMLVideoElement, player: Hls): () => void {
+  let wait: (() => void) | undefined
+  const stop = () => { wait?.(); wait = undefined }
+  /** A fragment at or before the picture is on its way: it can fill the hole. */
+  const coming = () => [player.inFlightFragments.main, player.inFlightFragments.audio]
+    .some((one) => one?.frag && one.frag.start <= video.currentTime && !['IDLE', 'STOPPED', 'ENDED', 'ERROR'].includes(one.state))
+  const look = () => {
+    if (wait || !video.paused || !video.seeking || bufferAhead(video) === undefined) return
+    wait = afterSilence(HOLE_MS, () => {
+      wait = undefined
+      if (coming()) { look(); return }
+      const to = bufferAhead(video)
+      if (video.paused && video.seeking && to !== undefined) stepForward(video, to)
+    })
+  }
+  player.on(Hls.Events.FRAG_BUFFERED, look)
+  video.addEventListener('seeking', look)
+  return () => { stop(); video.removeEventListener('seeking', look) }
+}
+
 /** Own the transport for one source; disposing also aborts its requests/workers. `startAt` (seconds) is where playback
     begins: HLS.js loads from there. Native HLS has no such option and starts at 0, so the caller still seeks to it. */
 export function attachPlayback(video: HTMLVideoElement, src: string, startAt: number, onFailure: (failure: PlaybackFailure) => void): () => void {
   let player: Hls | undefined
+  let endHoles: (() => void) | undefined
   const abort = new AbortController()
   const start = (engine: PlaybackEngine) => {
     if (abort.signal.aborted) return
@@ -89,6 +128,7 @@ export function attachPlayback(video: HTMLVideoElement, src: string, startAt: nu
     })
     registerTimelineOffset(video, trackHlsOffset(player, Hls.Events))
     hlsPlayers.set(video, player)
+    endHoles = stepOverHoles(video, player)
     player.attachMedia(video)
     player.loadSource(src)
   }
@@ -105,6 +145,7 @@ export function attachPlayback(video: HTMLVideoElement, src: string, startAt: nu
     abort.abort()
     registerTimelineOffset(video, null)
     hlsPlayers.delete(video)
+    endHoles?.()
     player?.destroy()
     video.pause()
     video.removeAttribute('src')

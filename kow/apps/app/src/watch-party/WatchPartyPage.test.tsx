@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { AuthProvider, ToastProvider } from '@kow/shared'
@@ -12,12 +12,19 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-function mountPage(initial: string, watchParty: WatchParty | null, phone = true) {
+/** Turns the phone after `mountPage`: upright has the phone's page, sideways the wide window's desk. */
+let turn: (upright: boolean) => void
+
+function mountPage(initial: string, watchParty: WatchParty | null, phone = true, rooms: unknown[] = []) {
+  let upright = phone
+  const heard = new Set<() => void>()
+  turn = (to) => act(() => { upright = to; heard.forEach((f) => f()) })
   // The phone keeps the page of sections; a wide window has the desk (desk/WatchPartyDesk.test.tsx).
-  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: phone && query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ get matches() { return upright && query.includes('max-width') }, media: query, addEventListener: (_: string, f: () => void) => heard.add(f), removeEventListener: (_: string, f: () => void) => heard.delete(f) })))
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input).replace(/^.*\/api\/v1/, '')
     if (path === '/watch-party/rooms/current') return json({ id: 'r1', code: 'CODE99', name: 'Treble', item: null })
+    if (path === '/watch-party/rooms') return json({ items: rooms })
     if (path === '/watch-party/rooms/r1/invitable') return json({ items: [] })
     if (path === '/auth/me') return json({ id: 'u1', username: 'admin', display_name: 'Admin', is_admin: true })
     return json({ items: [] })
@@ -123,4 +130,70 @@ test('the phone page out of a room has no Settings button', () => {
   mountPage('/watch-party', null)
   expect(screen.getByRole('heading', { level: 1, name: 'Watch Party' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull()
+})
+
+const upright = () => !document.querySelector('.dk')
+const field = (name: string) => screen.getByRole('textbox', { name })
+const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
+
+test('a turn of the phone keeps the typed code and the room name, in both directions; Cancel forgets them', () => {
+  mountPage('/watch-party', null)
+  fireEvent.click(screen.getByRole('button', { name: 'Join with code' }))
+  type('Join with a code', 'ABC123')
+  turn(false)
+  expect(upright()).toBe(false)
+  expect(field('Join with a code')).toHaveValue('ABC123')
+  fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
+  type('Room name (optional)', 'Film night')
+  turn(true)
+  expect(upright()).toBe(true)
+  expect(field('Room name (optional)')).toHaveValue('Film night')
+  // The name goes, and the code that was typed first is there again.
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(field('Join with a code')).toHaveValue('ABC123')
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
+  expect(field('Room name (optional)')).toHaveValue('')
+})
+
+test('a turn of the phone keeps the code typed for a locked room', async () => {
+  mountPage('/watch-party', null, true, [{ id: 'r5', name: 'Movie night', host: { id: 'u5', name: 'Alex' }, member_count: 1, members: [], join: 'locked', full: false, item: null }])
+  fireEvent.click(await screen.findByRole('button', { name: /^Join Movie night/ }))
+  type('Code for Movie night', 'XYZ')
+  for (const to of [false, true]) {
+    turn(to)
+    expect(field('Code for Movie night')).toHaveValue('XYZ')
+  }
+})
+
+const hosted = (send = vi.fn()) => makeWatchParty({ room: makeRoom({ name: 'Treble' }), memberId: 'u1:d1', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })], send })
+
+test('in a room, the settings and the invite search of the wide window are there again after a turn and back', () => {
+  mountPage('/watch-party', hosted(), false)
+  fireEvent.click(screen.getByRole('button', { name: 'Invite' }))
+  type('Find people to invite', 'sa')
+  turn(true)
+  turn(false)
+  expect(field('Find people to invite')).toHaveValue('sa')
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Invite' })).getByRole('button', { name: 'Close' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  type('Name', 'Bass')
+  turn(true)
+  expect(screen.getByRole('heading', { level: 1, name: 'Treble' })).toBeTruthy()
+  turn(false)
+  expect(field('Name')).toHaveValue('Bass')
+  // Closing the settings forgets a name that was not saved.
+  fireEvent.click(screen.getByRole('button', { name: 'Close Room Settings' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  expect(field('Name')).toHaveValue('Movie night')
+})
+
+test('a new member limit is sent when the phone turns before the steps are sent', () => {
+  const send = vi.fn()
+  mountPage('/watch-party', hosted(send), false)
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  fireEvent.click(within(screen.getByRole('group', { name: 'Member Limit' })).getAllByRole('button').at(-1)!)
+  expect(send).not.toHaveBeenCalled()
+  turn(true)
+  expect(send).toHaveBeenCalledExactlyOnceWith({ t: 'set_settings', max_members: expect.any(Number) })
 })

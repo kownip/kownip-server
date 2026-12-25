@@ -2,7 +2,7 @@
    the same data, so a pinned card never differs from its original. */
 import type { InsightsCount, InsightsLibrary, InsightsPlayback } from '../../api/queries/insights'
 import { BarList, ColumnChart } from '../../components/charts'
-import { HOURS, WEEKDAYS, WEEKDAYS_SHORT, count, countTick, formatShare, plural, zonePlace } from './insightsModel'
+import { HOURS, WEEKDAYS, WEEKDAYS_SHORT, count, countTick, formatShare, hourSpan, plural, zonePlace } from './insightsModel'
 
 const PLAYS = [{ id: 'plays', name: 'Plays', color: 'accent' }] as const
 
@@ -25,7 +25,7 @@ export function ViewingTimeBody({ data }: { data: Pick<InsightsPlayback, 'by_hou
         label="Plays by hour of the day"
         category="Hour"
         series={[...PLAYS]}
-        columns={data.by_hour.map((n, h) => ({ key: HOURS[h]!, label: HOURS[h]!, long: `${HOURS[h]}:00–${HOURS[(h + 1) % 24]}:00`, values: [n] }))}
+        columns={data.by_hour.map((n, h) => ({ key: HOURS[h]!, label: HOURS[h]!, long: hourSpan(h), values: [n] }))}
         format={count}
         tick={countTick}
         empty="No plays started in this range."

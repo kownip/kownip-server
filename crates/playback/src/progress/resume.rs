@@ -33,7 +33,7 @@ impl ResumeLookup {
 #[async_trait]
 impl crate::start::Progress for ResumeLookup {
     /// Returns the saved position of an item when it exists, has a non-zero
-    /// position, was not watched and is past the resume minimum. `owner_kind` is
+    /// position, was not finished and is past the resume minimum. `owner_kind` is
     /// the owner kind of the item, so movies and episodes with unrelated ids
     /// never collide. Any error is logged and reported as no saved position,
     /// because failing to resume must not block playback.
@@ -75,7 +75,7 @@ impl ResumeLookup {
                 return (0, false);
             }
         };
-        if entry.watched
+        if entry.finished()
             || entry.position_ms <= 0
             || !thresholds::or_default(self.thresholds.as_ref())
                 .resumable(entry.position_ms, entry.duration_ms)

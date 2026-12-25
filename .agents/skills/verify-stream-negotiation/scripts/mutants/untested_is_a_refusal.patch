@@ -1,0 +1,13 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -954,7 +954,8 @@
+                     Ok(verdict) => verdict,
+                     Err(e) => {
+                         if let Some(part) = untested_part(&e) {
+-                            return Err(Error::NotTested(part));
++                            self.last_err = Some(format!("{part:?}"));
++                            break;
+                         }
+                         self.last_err = Some(e.message().to_string());
+                         break;

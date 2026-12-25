@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { ConfirmDialog, Panel, useErrorToast, useToast } from '@kow/shared'
 import { useApproveSignIn, useRefuseSignIn, useSignInApprovals, type SignInApproval } from '../api/queries/signInProviders'
+import { momentText } from '../dates'
 
-const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 /** The accounts that an outside sign-in made and that wait for approval, oldest first. Absent when there are none.
     Approve turns the account on. Refuse deletes it, after a confirm: it was never used. */
@@ -43,7 +43,7 @@ export function SignInApprovals() {
               <strong>{item.display_name}</strong>
               <span className="approval-sub">@{item.username}</span>
               {item.email && <span className="approval-sub">{item.email}</span>}
-              <span className="approval-sub">{item.provider_label} · {when(item.requested_at)}</span>
+              <span className="approval-sub">{item.provider_label} · {momentText(item.requested_at)}</span>
             </div>
             <div className="approval-actions">
               <button type="button" className="btn" aria-label={`Refuse ${item.display_name}`} disabled={busy === item.user_id} onClick={() => setAsking(item)}>Refuse</button>

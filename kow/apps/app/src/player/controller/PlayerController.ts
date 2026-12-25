@@ -19,14 +19,26 @@ import type { Origin, RoomSync } from '../transport'
 const SAVE_EVERY = 10 // seconds of played time between two saves
 const SEEK_SAVE_MS = 400 // a seek is saved once no other follows it for this long (a held arrow key, a drag)
 const WATCHED = 1 // seconds of play that a room's warm-up of the element never reaches
+const TAIL = 1 // seconds; a place this near the end, or past it, is no place to start from
 const MAX_STEP = 5 // seconds; a larger move between two timeupdates is not play
+const STALLS = 2 // a conversion that stops to buffer this often within STALL_WINDOW does not keep up
+const STALL_WINDOW = 60_000 // ms
+const STALL_AFTER = 1 // seconds of play before a stop counts: a new place or stream fills its buffer first
+const LOWEST = 480 // the smallest height moss converts to by itself
 
 export type Phase = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'upnext' | 'missing'
 
 /** What a stream is asked for: a new file, quality, audio or burned-in track is a new stream; a text track only swaps the
     subtitle. `fileId` is the file to play. It is unset until a choice or moss's answer names one; after the first
     answer it is the file that plays. */
-export interface Choice { quality: Quality; subtitle: SubtitlePick | undefined; audio: AudioPick | undefined; fileId?: string }
+export interface Choice {
+  quality: Quality
+  /** With the quality `auto`: the height of a conversion that did not keep up. The stream is lower. */
+  below?: number
+  subtitle: SubtitlePick | undefined
+  audio: AudioPick | undefined
+  fileId?: string
+}
 
 /** The subtitle moss chose, in segments: words (ass, vtt) or pictures (pgs). */
 export interface ShownSubtitle { format: 'ass' | 'pgs' | 'vtt'; segments?: SubtitleSegments }
@@ -35,6 +47,8 @@ type Processing = 'direct' | 'remux' | 'transcode'
 export interface StreamMode {
   mode: Processing
   reason?: string
+  /** The conversion is lower than the file, so that the server keeps up. */
+  lowered?: boolean
   processing?: { video?: Processing; audio?: Processing }
   /** The file moss chose, and the form it sends it in. */
   fileId?: string
@@ -46,7 +60,9 @@ type Answer = Awaited<ReturnType<typeof requestPlayback>>
 
 const burnOf = (p: SubtitlePick | undefined) => (p && 'burn' in p ? p.burn : undefined)
 const sameAudio = (a: AudioPick | undefined, b: AudioPick | undefined) => JSON.stringify(a) === JSON.stringify(b)
-const sameChoice = (a: Choice, b: Choice) => a.fileId === b.fileId && a.quality === b.quality && sameAudio(a.audio, b.audio) && JSON.stringify(a.subtitle) === JSON.stringify(b.subtitle)
+const sameChoice = (a: Choice, b: Choice) => a.fileId === b.fileId && a.quality === b.quality && a.below === b.below && sameAudio(a.audio, b.audio) && JSON.stringify(a.subtitle) === JSON.stringify(b.subtitle)
+/** Forces a conversion: `auto` and `original` play the file as it is when they can. */
+const isPreset = (q: Quality) => q !== undefined && q !== 'auto' && q !== 'original'
 /** One file per choice: the file named, else the file of a track pick. A track pick of another file is removed, because
     a track number belongs to its file. */
 const oneFile = (c: Choice): Choice => {
@@ -154,7 +170,11 @@ export class PlayerController implements EventListenerObject {
   private played = 0 // seconds played since the last save
   private watched = 0 // seconds played in all
   private untouched = false // a room moved the element, and the viewer has not watched or sought yet: their saved place stays
+  private toStart = false // the player itself seeks to the beginning
   private lastTime: number | undefined
+  private startMs: number | undefined // where the player was opened; unset: at the saved place
+  private steady = 0 // seconds played since the last stop, seek or new stream
+  private stalls: number[] = [] // when the conversion stopped to buffer
   private savedMs = 0 // the saved place, from the first answer
   private begun = false // the saved choices are in: streams may be asked for
   private applied: Choice | null = null // what the loaded stream was asked for
@@ -171,9 +191,10 @@ export class PlayerController implements EventListenerObject {
   private stopScrim: (() => void) | null = null
 
   constructor(private readonly options: PlayerOptions) {
+    this.startMs = options.startMs
     this.state = {
       phase: 'idle', playing: false, waiting: true, seeking: false, started: false, rolls: 0, ended: false, next: null, nextMissing: null, nextDeclined: false, volume: 1, muted: false, failed: undefined,
-      preparing: false, choice: { quality: 'original', subtitle: undefined, audio: undefined }, noOriginal: false, stream: undefined, activeAudio: 0, subtitle: null, activeSub: 0,
+      preparing: false, choice: { quality: 'auto', subtitle: undefined, audio: undefined }, noOriginal: false, stream: undefined, activeAudio: 0, subtitle: null, activeSub: 0,
       segments: [], segment: null,
     }
   }
@@ -278,10 +299,12 @@ export class PlayerController implements EventListenerObject {
         this.placed = true
         this.setLine({ length: el.duration })
         this.findSegment()
+        const lost = this.dropLostStart(el.duration)
         const at = this.startsAt()
         const h = this.handoff
         this.handoff = null
-        if (at > 0) this.seek(at, 'auto')
+        // HLS.js still goes to a place that was dropped, unless a seek tells it another one: also to 0.
+        if (at > 0 || lost) this.seek(at, 'auto')
         if (h?.play) void this.play('auto').catch(() => {})
         break
       }
@@ -294,6 +317,7 @@ export class PlayerController implements EventListenerObject {
           if (step > 0 && step < MAX_STEP) {
             this.played += step
             this.watched += step
+            this.steady += step
             if (this.watched >= WATCHED) this.untouched = false
           }
         }
@@ -309,18 +333,35 @@ export class PlayerController implements EventListenerObject {
       case 'pause': this.set({ playing: false }); this.save(); break
       case 'ended': this.set({ ended: true }); break
       case 'volumechange': this.set({ volume: el.volume }); break
-      case 'waiting': this.set({ waiting: true }); break
-      case 'seeking': this.lastTime = undefined; this.set({ seeking: true }); break
+      case 'waiting': this.set({ waiting: true }); this.stalled(el); break
+      case 'seeking': this.lastTime = undefined; this.steady = 0; this.set({ seeking: true }); break
       case 'seeked':
         this.lastTime = el.currentTime
         this.set({ seeking: false })
         clearTimeout(this.seekSave)
-        this.seekSave = setTimeout(() => this.save(), SEEK_SAVE_MS)
+        this.seekSave = undefined
+        // The player's own way to the beginning is no news: it must not take the place that is saved, or the watched mark.
+        if (el.currentTime || !this.toStart) this.seekSave = setTimeout(() => this.save(), SEEK_SAVE_MS)
+        this.toStart = false
         break
       case 'playing': this.set({ waiting: false, seeking: false, started: true, rolls: this.state.rolls + 1 }); break
       case 'canplay': this.set({ waiting: false }); break
       case 'error': this.fail(mediaFailure(el.error)); break
     }
+  }
+
+  /** The picture ran out. A conversion of the quality `auto` that does this again and again is slower than the film, so
+      the player asks for a lower one. It never goes back up in the same play: the server did not get faster. */
+  private stalled(el: HTMLVideoElement): void {
+    const { choice, stream } = this.state
+    const counts = !el.paused && !el.seeking && this.steady >= STALL_AFTER
+    this.steady = 0
+    if (!counts || choice.quality !== 'auto' || stream?.processing?.video !== 'transcode') return
+    const now = Date.now()
+    this.stalls = [...this.stalls.filter((at) => now - at < STALL_WINDOW), now]
+    if (this.stalls.length < STALLS || el.videoHeight <= LOWEST) return
+    this.stalls = []
+    this.choose({ below: el.videoHeight })
   }
 
   // The stream
@@ -341,7 +382,7 @@ export class PlayerController implements EventListenerObject {
   }
 
   setQuality(quality: Quality): void {
-    this.choose({ quality })
+    this.choose({ quality, below: undefined })
   }
 
   /** `want`: the track number the viewer picked, to say so when moss shows another one. */
@@ -357,8 +398,10 @@ export class PlayerController implements EventListenerObject {
   }
 
   private choose(patch: Partial<Choice>): void {
-    const choice = oneFile({ ...this.state.choice, ...patch })
-    if (sameChoice(choice, this.state.choice)) return
+    const was = this.state.choice
+    const choice = oneFile({ ...was, ...patch })
+    if (was.fileId !== undefined && choice.fileId !== was.fileId) choice.below = undefined // it was another file's
+    if (sameChoice(choice, was)) return
     this.set({ choice })
     this.request()
   }
@@ -390,13 +433,13 @@ export class PlayerController implements EventListenerObject {
     if (!was) this.savedMs = res.resume_position_ms ?? 0
     let c = asked
     // A first stream at a saved preset that comes back as the file itself: the server has transcoding off. Show Original.
-    if (!was && !this.state.noOriginal && c.quality !== 'original' && res.mode === 'remux') {
+    if (!was && !this.state.noOriginal && isPreset(c.quality) && res.mode === 'remux') {
       c = { ...c, quality: 'original' }
       this.set({ choice: { ...this.state.choice, quality: 'original' } })
     }
-    const restream = !was || was.fileId !== (c.fileId ?? was.fileId) || was.quality !== c.quality || !sameAudio(was.audio, c.audio) || burnOf(was.subtitle) !== burnOf(c.subtitle)
+    const restream = !was || was.fileId !== (c.fileId ?? was.fileId) || was.quality !== c.quality || was.below !== c.below || !sameAudio(was.audio, c.audio) || burnOf(was.subtitle) !== burnOf(c.subtitle)
     // With transcoding off the server plays the file as it is whatever was asked; keep the stream that is loaded.
-    if (was && was.quality !== c.quality && c.quality !== 'original' && res.mode === 'remux') {
+    if (was && was.quality !== c.quality && isPreset(c.quality) && res.mode === 'remux') {
       this.endSession(res.session_id) // the new stream is not used
       this.set({ choice: { ...this.state.choice, quality: was.quality } })
       this.options.notify("This server can't change the quality")
@@ -417,7 +460,7 @@ export class PlayerController implements EventListenerObject {
     this.wantSub = undefined
     this.set({
       activeAudio: res.tracks.audio,
-      stream: { mode: res.mode, reason: res.transcode_reason, processing: res.processing, fileId: res.file_id, protocol: res.protocol, packager: res.packager },
+      stream: { mode: res.mode, reason: res.transcode_reason, lowered: res.lowered_for_speed, processing: res.processing, fileId: res.file_id, protocol: res.protocol, packager: res.packager },
       subtitle: !s ? null : { format: s.format, segments: s.segments && absoluteSegments(s.segments, base) },
       activeSub: shown,
       next: res.next_episode,
@@ -446,13 +489,14 @@ export class PlayerController implements EventListenerObject {
     if (was) {
       this.wantAudio = undefined
       this.set({ choice: was })
+      if (sameChoice({ ...c, below: was.below }, was)) return // only the player asked, by itself, and the picture goes on
       this.options.notify(err instanceof ApiError && err.code === 'transcode_busy' ? startFailure(err, undefined).message : was.quality !== c.quality ? "Couldn't change the quality" : !sameAudio(was.audio, c.audio) ? "Couldn't change the audio" : "Couldn't change the subtitles")
       return
     }
     const code = err instanceof ApiError ? err.code : undefined
     // Moss declined the file as it is: start a converted stream instead, and stop offering Original. If that is declined
     // too, the failure says why.
-    if (code === 'cannot_play' && c.quality === 'original') {
+    if (code === 'cannot_play' && !isPreset(c.quality)) {
       this.set({ noOriginal: true })
       this.choose({ quality: '1080p' })
       return
@@ -499,13 +543,26 @@ export class PlayerController implements EventListenerObject {
 
   private attach(src: string): void {
     this.placed = false
+    this.steady = 0
+    this.stalls = []
     this.detachEngine?.()
     this.detachEngine = attachPlayback(this.el!, src, this.startsAt(), (failed) => this.fail(failed))
   }
 
   /** Where the stream that loads begins, in seconds: where the one before it was, else where the player was opened. */
   private startsAt(): number {
-    return this.handoff?.at ?? this.sync?.startsAt() ?? (this.options.startMs ?? this.savedMs) / 1000
+    return this.handoff?.at ?? this.sync?.startsAt() ?? (this.startMs ?? this.savedMs) / 1000
+  }
+
+  /** An address can name a place that the title does not have (`?t=` past the end). The stream then starts at the saved place, else at the
+      beginning: at the last picture it would end at once, and the title would count as watched. Returns true when that is so. */
+  private dropLostStart(duration: number): boolean {
+    if (this.handoff || this.sync?.startsAt() !== undefined) return false
+    const lost = (ms: number) => ms > 0 && ms / 1000 > duration - TAIL
+    if (!lost(this.startMs ?? this.savedMs)) return false
+    this.startMs = lost(this.savedMs) ? 0 : undefined
+    this.toStart = this.startsAt() === 0
+    return true
   }
 
   /** What the player knows about the stream and the element, as lines of text for an issue sent to the admin. No
@@ -520,11 +577,12 @@ export class PlayerController implements EventListenerObject {
     }
     const c = s.choice
     const sub = !c.subtitle ? 'default' : JSON.stringify(c.subtitle)
-    lines.push(`asked: quality ${c.quality}, audio ${!c.audio ? 'default' : 'track' in c.audio ? `track ${c.audio.track}` : c.audio.language}, subtitle ${sub}${s.noOriginal ? ', original declined' : ''}`)
+    lines.push(`asked: quality ${c.quality}${c.below ? ` below ${c.below}` : ''}, audio ${!c.audio ? 'default' : 'track' in c.audio ? `track ${c.audio.track}` : c.audio.language}, subtitle ${sub}${s.noOriginal ? ', original declined' : ''}`)
     if (s.stream) {
       const p = s.stream.processing
       const parts = [`mode ${s.stream.mode}`]
       if (s.stream.reason) parts.push(`reason ${s.stream.reason}`)
+      if (s.stream.lowered) parts.push('lowered for speed')
       if (p?.video) parts.push(`video ${p.video}`)
       if (p?.audio) parts.push(`audio ${p.audio}`)
       lines.push(`stream: ${parts.join(', ')}`)

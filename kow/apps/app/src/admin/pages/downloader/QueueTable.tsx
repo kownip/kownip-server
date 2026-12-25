@@ -5,11 +5,13 @@ import { DataTable, type DataTableColumn } from '../../components/DataTable'
 import { useTablePrefs } from '../../components/tablePrefs'
 import { grabDownloadsPath } from '../../components/navItems'
 import { Link } from '../../router'
-import { bytes, duration, shortDate } from '../acquisition/queueModel'
+import { duration } from '../acquisition/queueModel'
 import { DOWNLOADER_TABLE } from '../acquisition/tables'
 import { useJobLink } from './useJobLink'
 import { useJobRemove } from './useJobRemove'
 import { count, isActive, jobEta, jobPercent, jobStatePercent, jobWord, orderedJobs, rate } from './downloaderModel'
+import { when } from '../../dates'
+import { formatBytes } from '../../../bytes'
 
 type Column = 'name' | 'state' | 'progress' | 'speed' | 'missing' | 'left'
 
@@ -132,11 +134,11 @@ function JobDetail({ job: j, onRemove }: { job: UsenetJob; onRemove: (job: Usene
     <div className="dlr-detail">
       <dl>
         <div><dt>Category</dt><dd>{j.category || <Dash />}</dd></div>
-        <div><dt>Size</dt><dd>{j.total_bytes != null ? bytes(j.total_bytes) : <Dash />}</dd></div>
-        <div><dt>Downloaded</dt><dd>{done != null ? bytes(done) : <Dash />}</dd></div>
+        <div><dt>Size</dt><dd>{j.total_bytes != null ? formatBytes(j.total_bytes) : <Dash />}</dd></div>
+        <div><dt>Downloaded</dt><dd>{done != null ? formatBytes(done) : <Dash />}</dd></div>
         <div><dt>Articles</dt><dd>{count(j.articles.done)} done{j.articles.missing > 0 && <span className="dlr-sub tone-warning">{count(j.articles.missing)} missing</span>}</dd></div>
-        <div><dt>Added</dt><dd>{shortDate(j.added_at)}{j.outside && <span className="dlr-sub">by another app</span>}</dd></div>
-        {j.finished_at && <div><dt>Finished</dt><dd>{shortDate(j.finished_at)}</dd></div>}
+        <div><dt>Added</dt><dd>{when(j.added_at)}{j.outside && <span className="dlr-sub">by another app</span>}</dd></div>
+        {j.finished_at && <div><dt>Finished</dt><dd>{when(j.finished_at)}</dd></div>}
       </dl>
       {j.message && <p className={j.state === 'failed' ? 'dlr-message tone-negative' : 'dlr-message'}>{j.message}</p>}
       {j.grab_id && <Link className="dlr-detail-link" to={grabDownloadsPath(j.grab_id)}>Show in Downloads</Link>}

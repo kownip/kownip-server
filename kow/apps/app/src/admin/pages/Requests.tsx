@@ -259,7 +259,7 @@ function addedItem(r: TitleRequest, now: number, onOpen: (r: TitleRequest) => vo
   return {
     id: r.id,
     title: nameOf(r),
-    detail: [r.requested_by, ago(r.updated_at, now)].filter(Boolean).join(' · '),
+    detail: [requestScope(r), r.requested_by, ago(r.updated_at, now)].filter(Boolean).join(' · '),
     posterUrl: withImageWidth(r.poster_url ?? undefined, imageWidthFor(110)),
     ...(r.title_id ? { href: titlePath(r.title_id) } : { onOpen: () => onOpen(r) }),
   }

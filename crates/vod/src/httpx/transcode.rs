@@ -1,6 +1,7 @@
 //! Transcode routes (B6, plan §7.7 and §8; B6c for fMP4): the HLS master, the
 //! media playlist, the init segment and the media segment of a -q URL.
 use super::{Engine, Kind, Route};
+use crate::codec;
 use crate::error::{Error, Result};
 use crate::media::{self, MediaType};
 use crate::segment;
@@ -170,10 +171,14 @@ impl Engine {
             ));
         }
         let hdr = !keeps_hdr && transcode_hdr(asset, &video);
-        let hdr_ok = self
-            .transcode
-            .as_ref()
-            .is_some_and(|runtime| runtime.manager.hdr_ok(dovi));
+        let mut hdr_ok = false;
+        if let (true, Some(runtime)) = (hdr, &self.transcode) {
+            let manager = &runtime.manager;
+            manager
+                .wait_tested(true)
+                .map_err(|e| transcode_http_error(&e))?;
+            hdr_ok = manager.hdr_ok(dovi);
+        }
         if hdr_refused(hdr, hdr_ok) {
             return Err(super::not_found(
                 "the video stream is HDR and no tone-mapping chain passed the probe",
@@ -208,6 +213,8 @@ impl Engine {
             burn_pos,
             src_width: video.media_info.video.as_ref().unwrap().width as i64,
             src_height: video.media_info.video.as_ref().unwrap().height as i64,
+            src_codec: codec::track_name(video.media_info.codec_id).into(),
+            fps: frame_rate(&video),
             segment_ms: seg_ms,
             duration_ms: total_ms,
             source_start_ms,
@@ -780,6 +787,17 @@ pub struct TranscodePlan {
     container: crate::hls::ContainerFormat,
 }
 
+/// The mean frame rate, or the nominal one when the frame table is not loaded.
+fn frame_rate(video: &media::Track) -> f64 {
+    let info = &video.media_info;
+    if !video.frames.is_empty() && video.total_frames_duration > 0 {
+        return video.frames.len() as f64 * f64::from(info.timescale)
+            / video.total_frames_duration as f64;
+    }
+    let (scale, frame) = (info.timescale, info.min_frame_duration);
+    media::frame_rate_milli(scale, frame, info.frame_duration_ns) as f64 / 1000.0
+}
+
 /// AudioTranscodePlan is everything one -qa audio rendition request needs:
 /// the one selected audio track, the fixed segment grid and the session key
 /// every runner shares. The video of the master is the ordinary remux.
@@ -1003,6 +1021,9 @@ fn transcode_http_error(err: &Error) -> Error {
     }
     if err.is(&session::ERR_TIMEOUT) {
         return super::retryable(503, 2, "transcode: segment not ready in time");
+    }
+    if session::untested_part(err).is_some() {
+        return super::retryable(503, 2, "transcode: ffmpeg is still being tested");
     }
     if err.is(&session::ERR_ENCODER) {
         return super::bad_gateway(format!("transcode: encoder failed: {}", err.message()));

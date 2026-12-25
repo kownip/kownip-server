@@ -6,12 +6,13 @@ import { REQUESTS_PATH } from '../../components/navItems'
 import { PageSizeMenu, rowsPerPage, usePageSize } from '../../components/PageSizeMenu'
 import { localStorageTablePrefs, useTablePrefs } from '../../components/tablePrefs'
 import { Link } from '../../router'
-import { rowDate, when } from '../acquisition/queueModel'
+import { rowDate } from '../acquisition/queueModel'
 import { RequestLinks, RequestStatePill, RequestTitleLink } from '../acquisition/RequestCells'
 import { requestCounts, requestLabel, requestScope, requestTitle } from '../acquisition/requestModel'
 import { Card, Kpis } from '../insights/InsightsParts'
 import { count } from '../insights/insightsModel'
 import type { UserTabProps } from './userTabs'
+import { momentText } from '../../dates'
 import './DownloadsTab.css'
 
 const TABLE_STORE = localStorageTablePrefs('kow.admin.user.requests.table')
@@ -70,14 +71,14 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
 
   const columns = useMemo<DataTableColumn<TitleRequest, RequestColumn>[]>(() => [
     {
-      id: 'title', header: 'Title', hideable: false, minWidth: 180,
+      id: 'title', header: 'Title', hideable: false, label: false, minWidth: 180,
       render: (r) => <RequestTitleLink r={r} />,
       cellTitle: requestTitle,
       sortValue: (r) => (r.title ?? r.metadata_id).toLowerCase(),
     },
     { id: 'asked', header: 'Asked for', defaultWidth: 180, minWidth: 120, render: requestScope, sortValue: requestScope },
     {
-      id: 'state', header: 'State', defaultWidth: 240, minWidth: 160,
+      id: 'state', header: 'State', cellClassName: 'usr-request-wide', defaultWidth: 240, minWidth: 160,
       render: (r) => (
         <span className="ins-live-playback">
           <span><RequestStatePill r={r} /></span>
@@ -89,17 +90,17 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
     {
       id: 'created', header: 'Asked', defaultWidth: 130, minWidth: 112,
       render: (r) => <time dateTime={r.created_at}>{rowDate(r.created_at)}</time>,
-      cellTitle: (r) => when(r.created_at),
+      cellTitle: (r) => momentText(r.created_at),
       sortValue: (r) => r.created_at,
     },
     {
       id: 'changed', header: 'Last change', defaultWidth: 130, minWidth: 112,
       render: (r) => <time dateTime={r.updated_at}>{rowDate(r.updated_at)}</time>,
-      cellTitle: (r) => when(r.updated_at),
+      cellTitle: (r) => momentText(r.updated_at),
       sortValue: (r) => r.updated_at,
     },
     {
-      id: 'actions', header: 'Actions', headerHidden: true, hideable: false, resizable: false, defaultWidth: 270,
+      id: 'actions', header: 'Actions', headerHidden: true, label: false, cellClassName: 'usr-request-wide', hideable: false, resizable: false, defaultWidth: 270,
       render: (r) => <span className="usr-request-links"><RequestLinks r={r} /></span>,
     },
   ], [])
@@ -118,7 +119,7 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
         actions={<Link className="btn" to={REQUESTS_PATH}>Open Requests</Link>}
       >
         <DataTable
-          className="dt-flat"
+          className="ins-table dt-flat"
           label={`Requests of ${user.display_name}`}
           rows={items}
           columns={columns}

@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@kow/shared'
 import { attachPlayback } from '../engine'
 import { UNAVAILABLE } from '../startFailure'
+import { Clock } from '../../watch-party/clock'
+import { Driver } from '../../watch-party/driver'
+import { makeMember, makeRoom } from '../../watch-party/testing'
 import { PlayerController, type PlayerOptions } from './PlayerController'
 
-vi.mock('../engine', () => ({ attachPlayback: vi.fn() }))
+vi.mock('../engine', async (original) => ({ ...(await original<object>()), attachPlayback: vi.fn() }))
 
 /** Counts the listeners that are on a target now, also those that a signal removes. */
 function count<T extends EventTarget>(target: T): T & { listeners: number } {
@@ -27,6 +30,7 @@ class FakeVideo extends EventTarget {
   currentTime = 0
   duration = 600
   readyState = 4
+  videoHeight = 2160
   seeking = false
   muted = false
   volume = 1
@@ -209,6 +213,7 @@ describe('the stream', () => {
   })
 
   it('each stream loads from where it begins: the saved position, then where the one before was', async () => {
+    vid.duration = 3600
     await loaded({ startMs: 900_000 })
     expect(starts()).toEqual([900])
     fetch.mockResolvedValue(answer('/b.m3u8', { mode: 'transcode' }))
@@ -274,7 +279,7 @@ describe('the stream', () => {
     controller.setSubtitle({ track: 3, fileId: 'f2' })
     controller.begin({ audio: { track: 2, fileId: 'f1' } })
     await flush()
-    expect(fetch).toHaveBeenLastCalledWith({ quality: 'original', subtitle: { track: 3, fileId: 'f2' }, audio: undefined, fileId: 'f2' })
+    expect(fetch).toHaveBeenLastCalledWith({ quality: 'auto', subtitle: { track: 3, fileId: 'f2' }, audio: undefined, fileId: 'f2' })
   })
 
   it('another file is a new stream, and the track picks of the old file go', async () => {
@@ -285,7 +290,7 @@ describe('the stream', () => {
     fetch.mockResolvedValue(answer('/b.m3u8', { file_id: 'f2' }))
     controller.setFile('f2', { subtitle: { off: true } })
     await flush()
-    expect(fetch).toHaveBeenLastCalledWith({ quality: 'original', subtitle: { off: true }, audio: undefined, fileId: 'f2' })
+    expect(fetch).toHaveBeenLastCalledWith({ quality: 'auto', subtitle: { off: true }, audio: undefined, fileId: 'f2' })
     expect(streams()).toEqual(['/a.m3u8', '/a2.m3u8', '/b.m3u8'])
     expect(controller.snapshot().stream?.fileId).toBe('f2')
   })
@@ -294,7 +299,7 @@ describe('the stream', () => {
     await loaded()
     controller.setQuality('720p') // the server plays only the file as it is
     await flush()
-    expect(controller.snapshot().choice.quality).toBe('original')
+    expect(controller.snapshot().choice.quality).toBe('auto')
     fetch.mockRejectedValue(new Error('down'))
     controller.setAudio({ track: 2, fileId: 'f1' })
     await flush()
@@ -335,6 +340,128 @@ describe('the stream', () => {
     expect(fetch).toHaveBeenCalledTimes(2) // no second request for Original
   })
 
+  describe('a conversion that stops to buffer', () => {
+    const converted = (url: string) => answer(url, { mode: 'transcode', processing: { video: 'transcode', audio: 'transcode' } })
+    /** Plays 4 seconds, then the picture runs out for a moment. */
+    const stall = () => { vid.advance(4); vid.fire('waiting'); vid.fire('playing') }
+    const converting = async (first = converted('/a.m3u8')) => {
+      fetch.mockResolvedValue(first)
+      await loaded()
+      vid.fire('loadedmetadata')
+      vid.fire('loadeddata')
+      void controller.play('user')
+      fetch.mockResolvedValue(converted('/b.m3u8'))
+    }
+    const below = () => fetch.mock.calls.map(([c]) => c.below)
+
+    it('goes lower at the second stop, stays there, and goes on at the same place', async () => {
+      await converting()
+      stall()
+      await flush()
+      expect(below()).toEqual([undefined])
+      stall()
+      await flush()
+      expect(below()).toEqual([undefined, 2160])
+      expect(streams()).toEqual(['/a.m3u8', '/b.m3u8'])
+      expect(starts().at(-1)).toBe(8)
+      vid.videoHeight = 1080
+      vid.fire('loadedmetadata')
+      vid.advance(300)
+      controller.setAudio({ track: 1, fileId: 'f1' })
+      await flush()
+      expect(below()).toEqual([undefined, 2160, 2160])
+      // Another pick is the viewer's, and moss chooses again.
+      controller.setQuality('original')
+      await flush()
+      expect(below().at(-1)).toBeUndefined()
+      expect(notes).toEqual([])
+    })
+
+    it.each<[string, () => Promise<void>, () => void]>([
+      ['a stop now and then', () => converting(), () => { stall(); vid.advance(61); stall() }],
+      ['a seek, which fills the buffer first', () => converting(), () => { for (const t of [50, 90, 130]) { vid.seekTo(t); vid.fire('waiting'); vid.fire('playing') } }],
+      ['the lowest height', () => converting(), () => { vid.videoHeight = 480; stall(); stall() }],
+      ['a file sent as it is', () => converting(answer('/a.m3u8')), () => { stall(); stall(); stall() }],
+    ])('keeps the stream after %s', async (_, open, happens) => {
+      await open()
+      happens()
+      await flush()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the quality that the viewer picked', async () => {
+      await converting()
+      controller.setQuality('original')
+      await flush()
+      vid.fire('loadedmetadata')
+      stall()
+      stall()
+      await flush()
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('says nothing when the server refuses the lower one: the picture goes on', async () => {
+      await converting()
+      fetch.mockRejectedValue(new ApiError(503, 'transcode_busy', 'busy'))
+      stall()
+      stall()
+      await flush()
+      expect(notes).toEqual([])
+      expect(streams()).toEqual(['/a.m3u8'])
+      expect(controller.snapshot()).toMatchObject({ choice: { quality: 'auto' }, failed: undefined })
+    })
+
+    it('says so when the server refuses a pick of the viewer that came while the lower one was asked for', async () => {
+      await converting()
+      fetch.mockReturnValueOnce(new Promise(() => {})) // the lower one: no answer yet
+      stall()
+      stall()
+      fetch.mockRejectedValue(new Error('down'))
+      controller.setAudio({ track: 2, fileId: 'f1' })
+      await flush()
+      expect(below()).toEqual([undefined, 2160, 2160])
+      expect(notes).toEqual(["Couldn't change the audio"])
+    })
+
+    it('in a room, is lower for this member alone: the room gets no command, and is told that this player loads again', async () => {
+      const sent: string[] = []
+      const clock = new Clock(() => Date.now())
+      for (let i = 0; i < 5; i++) clock.sample(1000, 1000, 1000, 1000)
+      const driver = new Driver({ send: (m) => { sent.push(m.t); return true }, refreshClock: () => {} }, clock)
+      driver.warmUp = false
+      vid.buffered = { length: 1, start: () => 0, end: () => 600 }
+      fetch.mockResolvedValue(converted('/a.m3u8'))
+      make()
+      controller.configure({ saving: true, reportFailure: undefined, upNext: false, room: 'r1' })
+      const leave = controller.attachSync(driver)
+      controller.begin({})
+      await flush()
+      vid.fire('loadedmetadata')
+      vid.fire('loadeddata')
+      driver.handle({ t: 'members', members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2' })] })
+      driver.handle({ t: 'welcome', member_id: 'u1:d1', user_id: 'u1', server_now: Date.now(), room: makeRoom({ item_id: 'm1', phase: 'playing', position_ms: 0, anchor: Date.now() }) })
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(vid.paused).toBe(false)
+      sent.length = 0
+      // As a browser does: a new source empties the element, which pauses it.
+      vi.mocked(attachPlayback).mockImplementation(() => { vid.paused = true; vid.fire('emptied'); vid.fire('pause'); vid.fire('loadstart'); return () => {} })
+      fetch.mockResolvedValue(converted('/b.m3u8'))
+      stall()
+      stall()
+      await flush()
+      vid.fire('loadedmetadata')
+      vid.fire('loadeddata')
+      vid.fire('canplay')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(fetch).toHaveBeenLastCalledWith(expect.objectContaining({ below: 2160, room: 'r1' }))
+      expect(streams()).toEqual(['/a.m3u8', '/b.m3u8'])
+      expect(sent).toContain('restarting')
+      expect(sent.filter((t) => ['play', 'pause', 'seek', 'set_item', 'settings'].includes(t))).toEqual([])
+      leave()
+      driver.dispose()
+    })
+  })
+
   it('a volume change is in the state at once, before the element tells', () => {
     make()
     controller.setVolume(0.35)
@@ -346,7 +473,7 @@ describe('the stream', () => {
   it('a file moss declines as it is plays converted, and Original is no longer offered', async () => {
     fetch.mockRejectedValueOnce(new ApiError(400, 'cannot_play', 'no'))
     await loaded()
-    expect(fetch.mock.calls.map(([c]) => c.quality)).toEqual(['original', '1080p'])
+    expect(fetch.mock.calls.map(([c]) => c.quality)).toEqual(['auto', '1080p'])
     expect(controller.snapshot()).toMatchObject({ noOriginal: true, choice: { quality: '1080p' } })
     expect(streams()).toEqual(['/a.m3u8'])
   })
@@ -548,6 +675,24 @@ describe('where the first stream starts', () => {
 
   it('at the position of the room, before the places of the person', async () => {
     expect(await opened({ startMs: 0 }, inRoom(1800))).toEqual([1800])
+  })
+
+  it.each([
+    ['the saved place', 240_000, 99_999_999_999, 240],
+    ['the start, when nothing is saved', null, 99_999_999_999, 0],
+    ['the start, when the saved place is past the end too', 900_000, 99_999_999_999, 0],
+    ['the start, when the saved place is past the end of a new file', 900_000, undefined, 0],
+    ['the saved place, for a place at the last second', 240_000, 599_500, 240],
+  ])('a place the title does not have: at %s, and nothing is saved', async (_, resume, startMs, at) => {
+    make({ startMs, fetch: async () => answer('/a.m3u8', { resume_position_ms: resume }) })
+    controller.begin({})
+    await flush()
+    vid.currentTime = 599.9 // where HLS.js goes for a place past the end
+    vid.fire('loadedmetadata')
+    expect(vid.currentTime).toBe(at)
+    vid.fire('seeked')
+    vi.advanceTimersByTime(2000)
+    expect(saves.filter(([position]) => position === 0 || position > 590_000)).toEqual([])
   })
 
   it('where the person was, while the room has no position yet', async () => {

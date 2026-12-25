@@ -91,7 +91,7 @@ export function outputText(s: StreamSession): string {
   if (s.mode === 'remux') return 'The video and audio are copied into a new container. Nothing is converted.'
   if (s.play_method === 'direct_stream') return 'The video is copied into a new container. The audio is converted.'
   const o = s.output
-  if (!o) return 'Converted on the server. moss did not report the output.'
+  if (!o) return 'Converted on the server. kownip did not report the output.'
   const parts = [
     codecName(o.video_codec),
     o.max_height ? `up to ${o.max_height}p` : undefined,

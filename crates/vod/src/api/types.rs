@@ -344,7 +344,7 @@ impl TranscodeSpec {
 }
 
 /// Verdict answers whether (and how) a Target can serve an item.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Verdict {
     pub ok: bool,
@@ -352,6 +352,42 @@ pub struct Verdict {
     pub mode: String,
     /// One per MediaInfo track.
     pub tracks: Vec<TrackVerdict>,
+    /// For a video transcode: how fast it is expected to run now.
+    #[serde(skip_serializing_if = "Speed::is_unknown")]
+    pub speed: Speed,
+}
+
+/// How fast a video transcode is expected to run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Speed {
+    /// Nothing measured says it, and no test that would say it runs.
+    #[default]
+    Unknown,
+    /// The test that says it still runs ([`FfmpegTest::Pace`]).
+    Measuring,
+    /// This many times faster than real time.
+    Times(f64),
+    /// No faster than this: the host was too slow to be measured to the end.
+    AtMost(f64),
+}
+
+impl Speed {
+    fn is_unknown(&self) -> bool {
+        *self == Speed::Unknown
+    }
+}
+
+/// The parts of the test an engine runs on its ffmpeg in the background after
+/// it was built, in the order they finish.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FfmpegTest {
+    /// Which encoders work, and for which codecs.
+    Encoders,
+    /// Which chains convert HDR to SDR.
+    ToneMaps,
+    /// What a software conversion costs.
+    Pace,
 }
 
 /// TrackVerdict says whether one track would appear in the manifest.

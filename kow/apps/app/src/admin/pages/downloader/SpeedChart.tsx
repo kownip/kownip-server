@@ -1,5 +1,6 @@
 import { LineChart, type ChartSeries } from '../../components/charts'
-import { MB, rate, speedPoints } from './downloaderModel'
+import { rate, speedPoints } from './downloaderModel'
+import { MB } from '../../../bytes'
 
 const SPEED: ChartSeries[] = [{ id: 'speed', name: 'Speed', color: 'accent' }]
 

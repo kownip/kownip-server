@@ -12,9 +12,10 @@ import { choice } from '../insights/InsightsFilterBar'
 import { Card, CardEmpty, Item, Pair } from '../insights/InsightsParts'
 import { historyColumns } from '../insights/SessionCells'
 import {
-  RANGE_MENU_LABEL, browserZone, filtersOf, formatShare, momentText, plural, type RangeId,
+  RANGE_MENU_LABEL, filtersOf, formatShare, plural, type RangeId,
 } from '../insights/insightsModel'
 import type { UserTabProps } from './userTabs'
+import { browserZone, momentText } from '../../dates'
 import './ActivityTab.css'
 
 const TABLE_STORE = localStorageTablePrefs('kow.admin.user.activity.table')

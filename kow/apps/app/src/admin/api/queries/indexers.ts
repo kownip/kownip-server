@@ -5,6 +5,7 @@ import { markOld } from '../../../changed'
 import { titleAcquisitionKeys } from '../../../queries/downloads'
 import { useSaving } from '../useSaving'
 import { acquisitionKeys } from './acquisitionKeys'
+import { clock, daysAgo, weekdayClock } from '../../dates'
 
 type S = components['schemas']
 export type Indexer = S['Indexer']
@@ -28,12 +29,7 @@ export const useSaveIndexer = () =>
 export const useDeleteIndexer = () => useSaving(deleteIndexer, [acquisitionKeys.indexers])
 export const useTestIndexer = () => useSaving(testIndexer, [acquisitionKeys.indexers])
 export const useResumeIndexer = () => useSaving(resumeIndexer, [acquisitionKeys.indexers])
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-
-const at = (iso: string) => {
-  const date = new Date(iso)
-  return date.toDateString() === new Date().toDateString() ? time(iso) : date.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
-}
+const at = (iso: string) => (daysAgo(iso, new Date()) === 0 ? clock : weekdayClock)(iso)
 
 /** The indexer's state in a few words, `undefined` when it is fine. */
 export function indexerPause(status: IndexerStatus): string | undefined {

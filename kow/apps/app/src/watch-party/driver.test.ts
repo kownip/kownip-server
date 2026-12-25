@@ -5,7 +5,7 @@ import { BUFFERED_LEAD, RELAND_CONFIRM } from './controller'
 import { HLSJS_PLAY_DELAY, NATIVE_PLAY_DELAY, RESIDUAL_WAIT, STEP_MS } from './driverTiming'
 import { PlayerController } from '../player/controller/PlayerController'
 import type { ClientMsg, Member, Room } from './protocol'
-import { registerTimelineOffset } from '../player/timelineOffset'
+import { registerTimelineOffset, stepForward } from '../player/timelineOffset'
 import { expectWire } from './testing'
 import { setWatchPartyPrefs } from './prefs'
 
@@ -92,6 +92,33 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks() // a spy on document.visibilityState must not leave the tests after it in a hidden tab
+})
+
+describe('Driver at a place with no picture of its own', () => {
+  /** The room waits at 10 s, and the engine moved the element to the first picture after it. */
+  const waits = () => {
+    setup([member(), member({ id: 2 })])
+    vid.currentTime = 10
+    stepForward(vid, 10.29)
+    welcome(room({ phase: 'waiting', waiting_on: [1] }))
+    vi.advanceTimersByTime(3000)
+  }
+
+  it('is ready there, and does not seek back', () => {
+    waits()
+    expect(vid.currentTime).toBe(10.29)
+    expect(sock.of('ready')).toHaveLength(1)
+  })
+
+  it('starts when the room is at its picture', () => {
+    waits()
+    const anchor = Date.now() + 2000
+    state(room({ phase: 'playing', anchor, rev: 4 }))
+    vi.advanceTimersByTime(4000)
+    expect(vid.playCalls).toHaveLength(1)
+    const late = vid.playCalls[0]! - (anchor + 290 - driver.playDelayMs)
+    expect(Math.abs(late)).toBeLessThanOrEqual(25)
+  })
 })
 
 describe('Driver with no title', () => {

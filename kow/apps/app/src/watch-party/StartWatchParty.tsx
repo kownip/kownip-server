@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { AddIcon, ApiError } from '@kow/shared'
 import { FieldRow } from './FieldRow'
 import { useCreateWatchPartyRoom } from '../queries/watchParty'
+import { useDraft } from './draft'
 import { useWatchPartySession } from './session'
 
 function problemText(err: unknown): string {
@@ -17,7 +18,7 @@ function problemText(err: unknown): string {
 export function CreateRoomField({ onCancel }: { onCancel: () => void }) {
   const session = useWatchPartySession()
   const create = useCreateWatchPartyRoom()
-  const [name, setName] = useState('')
+  const [name, setName] = useDraft('create/name', '')
   const [problem, setProblem] = useState<string>()
   const start = () => {
     const trimmed = name.trim()

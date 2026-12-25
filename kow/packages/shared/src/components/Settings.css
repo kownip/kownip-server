@@ -23,7 +23,12 @@ html[data-reduced-motion] .kow-set-fade { translate: none; }
 .kow-set-group-title { margin: 0; font-size: var(--fs-md); font-weight: 600; }
 
 .kow-set-rows { list-style: none; margin: 0; padding: 0; }
-.kow-set-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 28px; padding: 18px 22px; }
+/* The control sits beside the text when both fit. A control so wide that the text would get less than a readable line
+   drops under it, at any width of the row. */
+.kow-set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 18px 22px; }
+.kow-set-row > * { flex: 1 1 100%; min-width: 0; }
+.kow-set-row > .kow-set-text { flex: 1 1 min(100%, 280px); }
+.kow-set-row > .kow-set-control { flex: 0 1 auto; }
 .kow-set-row + .kow-set-row { border-top: 1px solid var(--surface-line); }
 .kow-set-text { display: grid; gap: 3px; min-width: 0; }
 .kow-set-namerow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
@@ -41,9 +46,11 @@ html[data-reduced-motion] .kow-set-fade { translate: none; }
 
 .kow-set-control { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
 .kow-set-control .kow-input { width: 168px; text-align: right; }
-.kow-set-extra { grid-column: 1 / -1; display: grid; gap: var(--space-md); min-width: 0; }
+.kow-set-extra { display: grid; gap: var(--space-md); min-width: 0; }
+.kow-set-extra:empty { display: none; } /* what it holds has nothing to say now: no gap for it */
+.kow-set-extra > .kow-set-meta { margin-top: 0; }
 /* A row with an icon: the icon, the text, the control; what spans the row starts under the text. */
-.kow-set-row[data-icon] { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 14px; }
+.kow-set-row[data-icon] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 14px; }
 .kow-set-row[data-icon] > .kow-set-control { margin-left: 14px; }
 .kow-set-row[data-icon] > .kow-set-extra { grid-column: 2 / -1; }
 .kow-set-icon { display: flex; }
@@ -59,7 +66,8 @@ html[data-reduced-motion] .kow-set-fade { translate: none; }
 
 /* Narrow: the control drops under its text and takes the row. */
 @media (max-width: 860px) {
-  .kow-set-row { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+  .kow-set-row { gap: 12px; padding: 16px; }
+  .kow-set-row > :is(.kow-set-text, .kow-set-control) { flex-basis: 100%; }
   .kow-set-control { justify-content: flex-start; flex-wrap: wrap; }
   .kow-set-control .kow-input { flex: 1 1 140px; width: auto; text-align: left; }
   .kow-set-stamp { right: auto; left: 0; }
@@ -68,6 +76,8 @@ html[data-reduced-motion] .kow-set-fade { translate: none; }
   .kow-set-control .kow-segmented { max-width: 100%; }
   .kow-set-control .kow-segmented:not(.kow-segmented-icons) label { display: flex; }
   .kow-set-control .kow-segmented:not(.kow-segmented-icons) span { justify-content: center; height: auto; min-height: calc(var(--control-height) - 8px); padding: 2px 10px; line-height: 1.25; text-align: center; }
+  /* Five or more options (Preferred quality) need the room of the padding on a phone. */
+  .kow-set-control .kow-segmented:not(.kow-segmented-icons):has(label:nth-of-type(5)) span { padding-inline: clamp(4px, 4vw - 9.6px, 10px); }
 }
 /* Phone: the stamp sits on the setting's name row, at the right, inside the card; it takes no height. */
 @media (max-width: 760px) {

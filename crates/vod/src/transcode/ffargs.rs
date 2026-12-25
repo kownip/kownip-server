@@ -4,9 +4,11 @@ use sha2::{Digest, Sha256};
 use super::spec::{self, AudioSpec, Spec};
 
 mod detect;
+mod pace;
 mod profile;
 mod tonemap;
 pub use detect::*;
+pub use pace::*;
 pub use profile::*;
 pub use tonemap::*;
 

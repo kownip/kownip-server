@@ -103,7 +103,7 @@ export default async function issues({ page, open, app, expect, step, evidence, 
     await details.getByRole('button', { name: 'View report' }).click()
     const reportView = page.getByRole('alertdialog', { name: 'Error report' })
     await expect(reportView.locator('pre')).toContainText(`item: ${movieId}`)
-    await expect(reportView.locator('pre')).toContainText('## What kow knows')
+    await expect(reportView.locator('pre')).toContainText('## What kownip knows')
     await evidence(page, 'iss-player.report')
     await reportView.getByRole('button', { name: 'Back' }).click()
     await details.getByRole('button', { name: 'Send to admin' }).click()

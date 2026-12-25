@@ -1,0 +1,13 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+index e755d8d..72d78a8 100644
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -851,7 +851,7 @@ impl Picker<'_> {
+         );
+         let slow = if self.below_height > 0 {
+             // The lowest one stays: there is nothing under it.
+-            let slow = rungs.iter().filter(|(h, _)| *h >= self.below_height);
++            let slow = rungs.iter().filter(|(h, _)| *h > self.below_height);
+             slow.count().min(rungs.len() - 1)
+         } else {
+             0

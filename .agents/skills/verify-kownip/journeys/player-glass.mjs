@@ -1,17 +1,23 @@
 // Feature map: features/player-glass.md. The liquid glass of the player's buttons: it shows the film, it draws only while the buttons
 // show, it follows its settings, and the plain buttons come back where it cannot run.
 // Run after `launch --fresh`: node <skill>/bin/verify-kownip.mjs drive player-glass (and --phone)
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
 const FILM = 'Track Test' // 20 seconds of a moving test picture
+const LONG = 'Slow Link' // 150 seconds at about 8 Mbit/s: too much to load ahead, and too much for a slow network
+const LATE = 42 // the frames that a 4K film lost in each stop at 2.5 Mbit/s, with the glass and without
 const KEY = 'kow.player.glass'
 
-export default async function playerGlass({ open, app, expect, step, evidence, saveJson, api, phone }) {
+export default async function playerGlass({ open, app, expect, step, evidence, saveJson, api, state, phone }) {
   const admin = await api('admin')
   const films = (await admin.get('/api/v1/libraries')).items.find((l) => l.name === 'Films')
   const film = films && (await admin.get(`/api/v1/libraries/${films.id}/titles`)).items.find((t) => t.title === FILM)
   if (!film) throw new Error(`precondition: no movie ${FILM}; use launch --fresh`)
 
   /** A player page. `prepare` runs in the page before the app, to take something away from the browser. */
-  const player = async (prepare) => {
+  const player = async (prepare, title = film) => {
     const page = await open('viewer', phone ? { phone: true } : { viewport: { width: 1400, height: 788 } })
     // Only counts: what the glass draws and reads. It changes nothing.
     await page.addInitScript(() => {
@@ -21,8 +27,8 @@ export default async function playerGlass({ open, app, expect, step, evidence, s
       CanvasRenderingContext2D.prototype.drawImage = function (...a) { if (a[0] instanceof HTMLVideoElement) window.__glass.frames++; return drawImage.apply(this, a) }
     })
     if (prepare) await page.addInitScript(prepare)
-    await page.goto(app(`/title/${film.id}`))
-    await page.getByRole(phone ? 'dialog' : 'region', { name: FILM, exact: true }).getByRole('button', { name: /^(Play|Resume)\b/ }).first().click()
+    await page.goto(app(`/title/${title.id}`))
+    await page.getByRole(phone ? 'dialog' : 'region', { name: title.title, exact: true }).getByRole('button', { name: /^(Play|Resume)\b/ }).first().click()
     const pl = page.locator('.pl[aria-label="Player"]')
     await expect(pl).not.toHaveAttribute('data-boot', /.*/, { timeout: 60_000 })
     await expect(pl).not.toHaveAttribute('data-opening', /.*/, { timeout: 30_000 })
@@ -163,6 +169,95 @@ export default async function playerGlass({ open, app, expect, step, evidence, s
     await expect(slow.canvas).toHaveCount(0, { timeout: 10_000 })
     await plain(slow.pl)
   } else step('pg-slow: not verified, this browser does not time the GPU')
+
+  step('pg-stall: a slow network that stops the film again and again leaves the glass, and it still reads each frame one time')
+  const file = join(state.root, 'films', `${LONG} (2020)`, `${LONG} (2020).mkv`)
+  mkdirSync(dirname(file), { recursive: true })
+  const made = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=150,noise=alls=30:allf=t', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=150',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '8M', '-maxrate', '8M', '-bufsize', '8M', '-g', '48', '-pix_fmt', 'yuv420p', '-c:a', 'aac', file], { encoding: 'utf8' })
+  if (made.status !== 0) throw new Error(`precondition: ffmpeg could not make ${LONG}: ${made.error?.message ?? made.stderr}`)
+  await admin.post(`/api/v1/libraries/${films.id}/scan`)
+  let long
+  await expect.poll(async () => (long = (await admin.get(`/api/v1/libraries/${films.id}/titles`)).items.find((t) => t.title === LONG)) !== undefined, { timeout: 30_000 }).toBe(true)
+
+  /** `window.__late`: frames that the video lost and that this small film does not lose by itself. They come on top of the real counts. */
+  const losing = () => {
+    window.__late = 0
+    const { getVideoPlaybackQuality } = HTMLVideoElement.prototype
+    HTMLVideoElement.prototype.getVideoPlaybackQuality = function () {
+      const q = getVideoPlaybackQuality.call(this)
+      window.__lose?.(q.totalVideoFrames)
+      return { totalVideoFrames: q.totalVideoFrames + window.__late, droppedVideoFrames: q.droppedVideoFrames + window.__late }
+    }
+  }
+  /** Plays with the controls hidden: what the video loses without the glass. */
+  const bare = async (p) => {
+    await p.from(5)
+    await expect(p.pl).not.toHaveAttribute('data-up', /.*/, { timeout: 15_000 })
+    await p.page.waitForTimeout(7000)
+  }
+  const stall = await player(losing, long)
+  await bare(stall)
+  await stall.page.evaluate((late) => {
+    const v = document.querySelector('.pl video')
+    window.__stops = 0
+    let waits = false
+    v.addEventListener('waiting', () => { waits = !v.seeking })
+    // At the document, before the app hears it: those frames are lost before the film goes on.
+    document.addEventListener('canplay', () => { if (waits) { window.__stops++; window.__late += late } waits = false }, true)
+  }, LATE)
+  const net = await stall.page.context().newCDPSession(stall.page)
+  const speed = (kbit) => net.send('Network.emulateNetworkConditions', { offline: false, latency: kbit ? 80 : 0, downloadThroughput: kbit ? kbit * 125 : -1, uploadThroughput: -1 })
+  await net.send('Network.enable')
+  await speed(5000)
+  await stall.from(105) // not loaded yet
+  for (const until = Date.now() + 90_000; Date.now() < until && await stall.page.evaluate(() => window.__stops) < 5;) {
+    await stall.wake()
+    await expect(stall.canvas, 'the glass stays through a stop').toHaveCount(1)
+    await stall.page.waitForTimeout(700)
+  }
+  const { stops, at } = await stall.page.evaluate(() => ({ stops: window.__stops, at: document.querySelector('.pl video').currentTime }))
+  saveJson('pg-stall', { stops, at })
+  expect(stops, 'the film stopped for data').toBeGreaterThanOrEqual(5)
+  await speed(0)
+  await stall.page.waitForTimeout(4000)
+  await stall.wake()
+  await glazed(stall.pl)
+  const after = await stall.second()
+  expect(after.film).toBeGreaterThan(10)
+  expect(after.frames, 'one read for each film frame, also after a slow jump').toBeLessThanOrEqual(after.film + 3)
+  saveJson('pg-stall', { stops, at, lost: await stall.page.evaluate(() => window.__late), after })
+  await evidence(stall.page, 'pg-stall')
+  await stall.page.context().close()
+
+  step('pg-lost-frames: a film that loses a third of its frames only under the glass gives the plain buttons, and the next film tries again')
+  const heavy = await player(() => {
+    // As in a browser that does not tell the GPU's time: only the lost frames show that the glass is too slow.
+    const { getExtension } = WebGL2RenderingContext.prototype
+    WebGL2RenderingContext.prototype.getExtension = function (name) { return name.startsWith('EXT_disjoint_timer') ? null : getExtension.call(this, name) }
+  }, long)
+  await heavy.page.evaluate(losing)
+  await heavy.page.evaluate(() => {
+    let last = 0, draws = 0
+    window.__lose = (total) => {
+      if (window.__glass.draws > draws) window.__late += Math.round((total - last) / 2) // on top of the real ones: a third of all
+      last = total
+      draws = window.__glass.draws
+    }
+  })
+  await bare(heavy)
+  const begin = Date.now()
+  while (await heavy.canvas.count() && Date.now() - begin < 30_000) { await heavy.wake(); await heavy.page.waitForTimeout(300) }
+  await plain(heavy.pl)
+  saveJson('pg-lost-frames', { ms: Date.now() - begin })
+  await heavy.page.evaluate((hash) => { window.__lose = undefined; window.location.hash = hash }, `#/watch/${film.id}`)
+  await expect.poll(() => heavy.video.evaluate((v) => v.duration)).toBeLessThan(30)
+  await expect(heavy.pl).not.toHaveAttribute('data-opening', /.*/, { timeout: 30_000 })
+  await heavy.wake()
+  await glazed(heavy.pl)
+  await heavy.page.context().close()
+  rmSync(dirname(file), { recursive: true })
+  await admin.post(`/api/v1/libraries/${films.id}/scan`)
 
   step('pg-prefs: the preview has the glass, and the page fits its window')
   const prefs = await open('viewer', phone ? { phone: true } : { viewport: { width: 1400, height: 1000 } })

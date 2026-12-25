@@ -14,6 +14,7 @@ when it comes. A finger or a mouse drags it in any direction. The title that pla
 - `mpd-escape` Escape with focus on the card closes the dialog. The card is on the page.
 - `mpd-minimise` `Minimise to a small window` in place of Back gives the same result.
 - `mpd-dismiss` the sheet is dragged down (desktop: closed by its X). The card stays all the time.
+- `mpd-open` (phone) a sheet opened while the card is on the page: the card does not lie on the sheet's X, and the X closes the sheet.
 - `mpd-close` Close on the card ends the film. The dialog stays.
 
 ## How to get to it (user POV)

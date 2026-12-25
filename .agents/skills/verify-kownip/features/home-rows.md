@@ -39,6 +39,7 @@ node --no-warnings $V drive home-rows --phone
 ```
 
 - The journey adds 12 libraries, `Extra 01` to `Extra 12`, and a second user `onlyfilms`. They stay for a second drive of the same launch.
+  Drive this journey last: `play-goes-on` and `portal-phone` look for the cards and libraries of a new install.
 - The metadata of the new films comes from the TMDB stub. The journey waits a maximum of 4 minutes for it.
 - **Proof.** `frames-*.json` (what Home drew in each frame of a load), `requests-*.json`, `stored-after-drag-*.json`, a screenshot of each
   step, and `PASS` in `steps.log` for both sizes.

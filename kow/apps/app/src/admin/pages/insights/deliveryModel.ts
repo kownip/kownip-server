@@ -1,6 +1,6 @@
 /* The words for how a session was delivered and how it ended: the three play methods, the reasons a session closed, the
-   refusal codes, and what a transcode did. moss sends these as codes; a code that is not listed is shown as it is. */
-import type { InsightsCount, InsightsDevices, InsightsHistoryItem } from '../../api/queries/insights'
+   refusal codes, and what a transcode did. moss sends these as codes; every code the spec lists has words (deliveryModel.test.ts). */
+import type { InsightsCount, InsightsDevices, InsightsHistoryItem, InsightsProblems } from '../../api/queries/insights'
 import type { StreamSession } from '../../api/queries/liveActivity'
 import { count, shareOf } from './insightsModel'
 
@@ -68,13 +68,21 @@ const TRANSCODE_REASON_LABEL: Record<TranscodeReason, string> = {
     player does not support. Live and the play history use the same words. A code that is not listed is shown as it is. */
 export const transcodeReasonText = (code: string) => TRANSCODE_REASON_LABEL[code as TranscodeReason] ?? code
 
-const REFUSAL_LABEL: Record<string, string> = {
+export type RefusalReason = InsightsProblems['refusals']['recent'][number]['reason']
+
+const REFUSAL_LABEL: Record<RefusalReason, string> = {
   cannot_play: 'The client cannot play the file',
   no_playable_file: 'The title has no playable file',
+  file_not_found: 'The chosen file is gone',
+  not_probed: 'The file was not read yet',
+  probe_failed: 'The file could not be read',
+  source_unavailable: 'The download source was not available',
+  invalid_stream_layout: "The file's download data could not be read",
+  transcode_busy: 'Too many videos were converted at once',
 }
 
 /** A refusal code in words; a code that is not listed is shown as it is. */
-export const refusalText = (code: string) => REFUSAL_LABEL[code] ?? code
+export const refusalText = (code: string) => REFUSAL_LABEL[code as RefusalReason] ?? code
 
 export const ENCODER_KIND_LABEL: Record<string, string> = { hardware: 'Hardware encoder', software: 'Software (CPU) encoder' }
 export const SUBTITLE_LABEL: Record<string, string> = {

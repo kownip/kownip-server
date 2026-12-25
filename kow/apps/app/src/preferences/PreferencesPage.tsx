@@ -20,6 +20,9 @@ import { CalendarSpecialsSwitch, CalendarSwitch, CalendarViewSetting, CalendarWe
 import { useCalendarEnabled } from '../calendar/settings'
 import { useWatchPartyEnabled } from '../watch-party/enabled'
 import { useHelpButton } from '../help/helpButton'
+import { CALENDAR_ENABLED } from '../storageKeys'
+import { SWIPES } from '../title/swipeActions'
+import { SAVED_HERE, SAVED_TO_ACCOUNT, savedText } from './follow/saved'
 import './Preferences.css'
 
 /** A preference page. `lead` says what the page is for on a wide screen; `summary` is the one short sentence a phone
@@ -31,7 +34,7 @@ interface Section {
 const SECTIONS: Section[] = [
   {
     key: 'general', label: 'General', icon: <GearIcon />, body: () => <General />,
-    lead: 'Everyday behaviour on this device: whether keyboard tips appear, and what a short or long swipe on a list row does.', summary: 'Everyday behaviour on this device.',
+    lead: 'Everyday behaviour: whether keyboard tips appear, and what a short or long swipe on a list row does.', summary: 'Keyboard tips and swipe actions.',
   },
   {
     key: 'layout', label: 'Layout', icon: <LayoutIcon />, body: () => <Layout />,
@@ -39,7 +42,7 @@ const SECTIONS: Section[] = [
   },
   {
     key: 'appearance', label: 'Appearance', icon: <AppearanceIcon />, body: () => <Appearance />,
-    lead: 'How kownip looks on this device: color palette and theme, surface style, poster size, and glass and transparency effects.', summary: 'How kownip looks on this device.',
+    lead: 'How kownip looks: color palette and theme, surface style, and glass and transparency effects.', summary: 'Colors, glass and motion.',
   },
   {
     key: 'player', label: 'Player', icon: <PlayIcon />, body: () => <Player />,
@@ -47,11 +50,11 @@ const SECTIONS: Section[] = [
   },
   {
     key: 'watch-party', label: 'Watch Party', icon: <WatchPartyIcon />, body: () => <WatchParty />,
-    lead: 'Watch titles in sync with other people. Turn Watch Party on or off, and choose which bar it sits in on a phone. Saved on this device, for you.', summary: 'Watch titles in sync with other people.',
+    lead: 'Watch titles in sync with other people. Turn Watch Party on or off, and choose which bar it sits in on a phone. ' + SAVED_HERE, summary: 'Watch titles in sync with other people.',
   },
   {
     key: 'calendar', label: 'Calendar', icon: <CalendarIcon />, body: () => <Calendar />,
-    lead: 'See when the next episodes of the series you follow air. Saved for you, on every device.', summary: 'When the next episodes of your series air.',
+    lead: 'See when the next episodes of the series you follow air. ' + savedText(CALENDAR_ENABLED), summary: 'When the next episodes of your series air.',
   },
   {
     key: 'security', label: 'Sign-in & security', short: 'Security', icon: <LockIcon />, narrow: true, body: () => <Security />,
@@ -81,7 +84,7 @@ function General() {
       groups: [{ rows: [{
         id: 'show-keyboard-tips',
         name: 'Show keyboard tips',
-        desc: 'Show tips for keyboard shortcuts on all your devices.',
+        desc: 'Show tips for keyboard shortcuts. ' + SAVED_TO_ACCOUNT,
         control: <div className="pf-tip-control">
           <Switch label="Show keyboard tips" checked={!help.tipsDisabled} disabled={!help.tipsReady || help.savingTips} onChange={help.setTipsShown} />
           <SettingPreview label="Preview keyboard tip" onClick={() => document.dispatchEvent(new Event('kow:preview-keyboard-tip'))} />
@@ -93,7 +96,7 @@ function General() {
     {
       id: 'swipe-actions',
       label: 'Swipe actions',
-      about: 'What a swipe across an episode does on a touch screen. A short swipe runs one action; pull further for the second. Saved on this device.',
+      about: 'What a swipe across an episode does on a touch screen. A short swipe runs one action; pull further for the second. ' + savedText(SWIPES),
       groups: [
         { title: 'Swipe left', demo: <SwipeDemo dir="left" />, rows: [
           { id: 'swipe-left-short', name: 'Short swipe', desc: 'Pull an episode a little to the left.', control: <SwipeSetting slot="left-short" name="Short swipe left" /> },

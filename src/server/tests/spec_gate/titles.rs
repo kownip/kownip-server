@@ -145,6 +145,16 @@ pub(super) async fn run() -> Report {
     g.send(get("/api/v1/search"), 400).await;
     g.send(get("/api/v1/search/areas"), 200).await;
 
+    for (id, kind) in [
+        (&w.batman, "movie"),
+        (&w.series, "series"),
+        (&w.episode, "episode"),
+    ] {
+        let item = g.send(get("/api/v1/items/{id}").p("id", id), 200).await;
+        assert_eq!(item.json["kind"], kind);
+        assert_eq!(item.json[kind]["id"], **id);
+    }
+    g.send(get("/api/v1/items/{id}").p("id", "nope"), 404).await;
     g.send(get("/api/v1/movies/{id}").p("id", &w.batman), 200)
         .await;
     g.send(get("/api/v1/series/{id}").p("id", &w.series), 200)

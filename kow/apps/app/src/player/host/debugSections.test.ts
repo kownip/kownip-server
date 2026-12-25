@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { debugSections, type DebugSource } from './debugSections'
+import { GB } from '../../bytes'
 
 const track = (type: string, number: number, more: object) => ({ type, number, default: false, forced: false, ...more })
 const source: DebugSource = {
   stats: { playerWidth: 1280, playerHeight: 720, videoWidth: 1920, videoHeight: 1080, bufferAhead: 12.34, frames: { dropped: 3, total: 1200 } },
   file: {
-    id: 'f1', container: 'matroska', playable: true, size: 10_000_000_000, duration_ms: 8_000_000,
+    id: 'f1', container: 'matroska', playable: true, size: 10 * GB, duration_ms: 8_000_000,
     tracks: [track('video', 1, { codec: 'hevc', width: 3840, height: 2160, hdr_format: 'hdr10' }), track('audio', 1, { codec: 'aac', channels: 2 }), track('audio', 2, { codec: 'eac3', channels: 6, language: 'en' })],
   },
   stream: { mode: 'transcode', processing: { video: 'transcode', audio: 'remux' }, protocol: 'hls', packager: 'fmp4' },
@@ -21,7 +22,7 @@ describe('debugSections', () => {
     expect(rows({ ...source, stats })).toEqual({
       Player: { Engine: 'HLS.js 1.6.0', 'Player size': '1280 × 720', 'Dropped frames': '3 of 1200', Buffer: '12.3 s', 'Download speed': '25.4 Mbps' },
       Stream: { Format: 'HLS · fMP4', Resolution: '1920 × 1080', Video: 'H.264 · Transcoding video · lower quality chosen', Audio: 'E-AC-3 · Direct play' },
-      'Source file': { Container: 'matroska', Size: '10.0 GB', 'Average bitrate': '10.0 Mbps', Resolution: '3840 × 2160', Video: 'HEVC · HDR10', Audio: 'E-AC-3 5.1 · en' },
+      'Source file': { Container: 'matroska', Size: '10.0 GB', 'Average bitrate': '10.7 Mbps', Resolution: '3840 × 2160', Video: 'HEVC · HDR10', Audio: 'E-AC-3 5.1 · en' },
     })
   })
 

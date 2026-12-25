@@ -80,17 +80,9 @@ export function SettingsTabs({ label, tabs, tab, sub, onChange, end, children }:
   const chooseTab = (id: string) => onChange(id)
   const chooseSub = (id: string) => onChange(open.id, id)
   const main = { label, tabs: tabs.map((t) => ({ id: t.id, label: t.label, icon: t.icon, count: t.count })), value: open.id }
-
   // One tab with no sub tabs and no `end`: nothing to choose, so no bar.
-  if (tabs.length === 1 && !open.sub && !end) return <div className="kow-set-tabs">{children?.(tabs[0]!.id)}</div>
-
-  if (phone && !twoLevels && !end && children && folderFits(tabs)) {
-    return (
-      <div className="kow-set-tabs">
-        <FolderTabs {...main} onChange={chooseTab} onKeyDown={navigateFromTabs}>{children(open.id)}</FolderTabs>
-      </div>
-    )
-  }
+  const single = tabs.length === 1 && !open.sub && !end
+  const folder = phone && !single && !twoLevels && !end && !!children && folderFits(tabs)
 
   let bar: ReactNode
   if (phone && !twoLevels) {
@@ -121,18 +113,22 @@ export function SettingsTabs({ label, tabs, tab, sub, onChange, end, children }:
   }
 
   const body = children?.((openSub ?? open).id)
+  // The body has one place in the tree at every width (FolderTabs with `off`): a page keeps its open dialogs and typed text
+  // when the phone turns.
   // The bar and the body are one block: on a phone the bar steps aside so its chips can stick (Chips), and in a page laid out
   // as a grid its parts would otherwise each be a grid item, with the grid's gap between them and the chips' width
   // setting the column's.
   return (
     <div className="kow-set-tabs">
-      <div className="kow-set-tabbar" role="presentation" data-phone={phone || undefined} data-levels={twoLevels ? 2 : 1} onKeyDown={navigateFromTabs}>
+      {!folder && !single && <div className="kow-set-tabbar" role="presentation" data-phone={phone || undefined} data-levels={twoLevels ? 2 : 1} onKeyDown={navigateFromTabs}>
         {bar}
         {end && <div className="kow-set-tabbar-end">{end}</div>}
-      </div>
-      {children && (open.sub ? (
-        <div role="tabpanel" id={tabPanelId(open.id)} aria-labelledby={`tab-${open.id}`}>{body}</div>
-      ) : body)}
+      </div>}
+      {children && (
+        <FolderTabs {...main} off={!folder} onChange={chooseTab} onKeyDown={navigateFromTabs}>
+          {open.sub ? <div role="tabpanel" id={tabPanelId(open.id)} aria-labelledby={`tab-${open.id}`}>{body}</div> : body}
+        </FolderTabs>
+      )}
     </div>
   )
 }

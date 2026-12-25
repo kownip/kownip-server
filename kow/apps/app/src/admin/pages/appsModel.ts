@@ -141,8 +141,6 @@ export function secretRefusal(error: unknown): string {
   return describeError(error, '').message
 }
 
-export const day = (iso: string) => iso.slice(0, 10)
-
 /** Claims as rows: a value that is not text is written as JSON. */
 export function claimRows(claims: Record<string, unknown>): { key: string; value: string }[] {
   return Object.entries(claims).map(([key, value]) => ({ key, value: typeof value === 'string' ? value : JSON.stringify(value) }))

@@ -6,9 +6,9 @@ import { CARD_ABOUT, ViewingTimeBody } from './cardBodies'
 import { PLAY_METHOD_ABOUT } from './deliveryModel'
 import { Card, Kpis, Pair, TabBody, type TabProps } from './InsightsParts'
 import {
-  BUCKET_WORD, HOURS, WEEKDAYS_SHORT, bucketNames, count, countTick, directPeak, durationTick, everyUtcDay, formatDuration, hourName, momentText,
-  plural, shareOf, sinceHistory, utcDay, zonePlace,
+  BUCKET_WORD, HOURS, WEEKDAYS_SHORT, bucketNames, count, countTick, directPeak, durationTick, everyUtcDay, formatDuration, hourName, plural, shareOf, sinceHistory, utcDay, zonePlace,
 } from './insightsModel'
+import { momentText } from '../../dates'
 
 type Metric = 'plays' | 'watch'
 type Split = 'type' | 'method'

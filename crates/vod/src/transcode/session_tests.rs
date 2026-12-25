@@ -8,7 +8,7 @@ use crate::gotime::Time;
 use crate::source;
 use crate::transcode::loopback::UploadFunc;
 use crate::transcode::spec::Spec;
-use crate::transcode::{ffargs, initcache, loopback, policy, proc, store};
+use crate::transcode::{ffargs, initcache, loopback, pace, policy, proc, store};
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
@@ -1910,5 +1910,130 @@ fn a_seek_at_the_process_cap_replaces_the_viewers_run() {
     h.watch("viewer", h.key.clone(), 0);
     h.watch("viewer", h.key.clone(), 40);
     assert_eq!(h.wait_end_id(1).reason, REASON_SEEK);
+    h.finish();
+}
+
+/// A manager with a probed software cost: 4K HDR takes 1.2 s of work for a
+/// second of film at its own height and 0.6 s at 1080p.
+fn paced() -> Harness {
+    Harness::with("memory", None, |cfg, _| {
+        let mp = 24.0 * pace::megapixels(3840, 2160);
+        let rates = pace::Rates::fit(mp, (mp, 1.2), (mp / 4.0, 0.6));
+        cfg.policy_base = Some(Arc::new(move || policy::Input {
+            software_costs: pace::Costs::from([("zscale".to_string(), rates)]),
+            ..Default::default()
+        }));
+        cfg.policy = Some(Arc::new(|input: &policy::Input| policy::Decision {
+            tone_map: if input.source.hdr { "zscale" } else { "" }.into(),
+            ..Default::default()
+        }));
+    })
+}
+
+fn film(id: &str, height: i64) -> StreamKey {
+    let mut key = test_key(id);
+    key.spec.max_height = height;
+    key.hdr = true;
+    key.src_width = 3840;
+    key.src_height = 2160;
+    key.fps = 24.0;
+    key
+}
+
+fn assert_speed(h: &Harness, key: &StreamKey, want: f64) {
+    let crate::api::Speed::Times(got) = h.m.expected_speed(key) else {
+        panic!("no speed");
+    };
+    assert!((got - want).abs() < 1e-3, "got {got}, want {want}");
+}
+
+#[test]
+fn the_expected_speed_follows_the_conversions_that_run() {
+    let h = paced();
+    assert_speed(&h, &film("A", 0), 1.0 / 1.2);
+    assert_speed(&h, &film("A", 1080), 1.0 / 0.6);
+    // A source the probe did not measure has no answer.
+    assert_eq!(
+        h.m.expected_speed(&test_key("sdr")),
+        crate::api::Speed::Unknown
+    );
+
+    let run = h.watch("one", film("A", 1080), 0);
+    // Another film gets what the first conversion leaves; the same film is a
+    // viewer who changes the quality, and its old conversion ends.
+    assert_speed(&h, &film("B", 1080), 0.4 / 0.6);
+    assert_speed(&h, &film("A", 1080), 1.0 / 0.6);
+
+    // This film takes 3 s for a segment of 4 s, not the 2.4 s of the sample.
+    h.clock.add(Duration::from_secs(3));
+    run.emit(1);
+    assert_speed(&h, &film("A", 1080), 4.0 / 3.0);
+    assert_speed(&h, &film("A", 0), 1.0 / 1.5);
+    h.finish();
+}
+
+/// Two conversions at once slow each other, and an on-demand source waits for
+/// its download: neither shows what a conversion costs.
+#[test]
+fn only_a_conversion_alone_on_a_local_file_is_measured() {
+    let h = paced();
+    let one = h.watch("one", film("A", 1080), 0);
+    h.watch("two", film("B", 1080), 0);
+    h.clock.add(Duration::from_secs(8));
+    one.emit(1);
+    assert_speed(&h, &film("A", 1080), 0.4 / 0.6);
+    h.finish();
+
+    let h = paced();
+    h.on_demand.store(true, Ordering::SeqCst);
+    let run = h.watch("one", film("A", 1080), 0);
+    h.clock.add(Duration::from_secs(8));
+    run.emit(1);
+    assert_speed(&h, &film("A", 1080), 1.0 / 0.6);
+    h.finish();
+}
+
+/// An encoder is pinned for the life of a stream, so none is chosen before the
+/// policy knows what the host can do: a player that outlived a restart asks for
+/// segments before that.
+#[test]
+fn no_encoder_is_pinned_before_the_host_is_tested() {
+    let tested = Arc::new(AtomicBool::new(false));
+    let answer = tested.clone();
+    let h = Harness::with("memory", None, move |cfg, _| {
+        cfg.wait_tested = Some(Arc::new(move |_, _| {
+            (!answer.load(Ordering::SeqCst)).then_some(crate::api::FfmpegTest::Encoders)
+        }));
+        cfg.policy_base = Some(Arc::new(policy::Input::default));
+        cfg.policy = Some(Arc::new(|_: &policy::Input| policy::Decision::default()));
+    });
+    let key = test_key("A");
+    let err = h.m.test_pin(key.clone()).expect_err("not known yet");
+    assert_eq!(untested_part(&err), Some(crate::api::FfmpegTest::Encoders));
+    tested.store(true, Ordering::SeqCst);
+    h.m.test_pin(key).expect("a pin");
+    h.finish();
+}
+
+/// A lower limit of the cost is an upper limit of the speed, also when it is
+/// the cost of the conversion beside this one.
+#[test]
+fn a_host_too_slow_to_measure_has_a_top_speed() {
+    let h = Harness::with("memory", None, |cfg, _| {
+        let mp = 24.0 * pace::megapixels(3840, 2160);
+        let rates = pace::Rates {
+            at_least: true,
+            ..pace::Rates::fit(mp, (mp, 5.0), (mp / 4.0, 2.0))
+        };
+        cfg.policy_base = Some(Arc::new(move || policy::Input {
+            software_costs: pace::Costs::from([(String::new(), rates)]),
+            ..Default::default()
+        }));
+        cfg.policy = Some(Arc::new(|_: &policy::Input| policy::Decision::default()));
+    });
+    let crate::api::Speed::AtMost(speed) = h.m.expected_speed(&film("A", 0)) else {
+        panic!("no limit");
+    };
+    assert!((speed - 0.2).abs() < 1e-3, "{speed}");
     h.finish();
 }

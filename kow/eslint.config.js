@@ -57,6 +57,18 @@ export default tseslint.config(
     files: ['apps/app/src/admin/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { paths: [appCalls], patterns: [sharedBarrel] }] },
   },
+  // One look for dates in the portal. insightsModel works out the days of any zone with Intl; it shows none itself.
+  {
+    files: ['apps/app/src/admin/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', 'apps/app/src/admin/dates.ts', 'apps/app/src/admin/pages/insights/insightsModel.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...[
+        'CallExpression[callee.property.name=/^toLocale(Date|Time)String$/]',
+        "CallExpression[callee.property.name='toLocaleString'][callee.object.type='NewExpression'][callee.object.callee.name='Date']",
+        "MemberExpression[object.name='Intl'][property.name='DateTimeFormat']",
+      ].map((selector) => ({ selector, message: 'Write a date or a time with admin/dates.ts.' }))],
+    },
+  },
   // Only the queries/ folders call moss. A later block replaces the rule of an earlier one, so these two repeat the rest.
   {
     files: ['apps/app/src/queries/**/*.{ts,tsx}'],

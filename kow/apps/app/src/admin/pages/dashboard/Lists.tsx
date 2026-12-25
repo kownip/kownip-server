@@ -6,15 +6,16 @@ import { useUsers } from '../../api/queries/users'
 import { ItemLink, PersonAvatarLink, PersonNameLink } from '../../components/PersonTitleLinks'
 import { ProgressBar } from '../../components/ProgressBar'
 import { Rows } from '../../components/Rows'
-import { jobDescription, jobStateLabel } from '../jobsModel'
-import { formatBytes } from '../librariesModel'
+import { jobDescription, jobState, jobStateLabel } from '../jobsModel'
 import { methodText } from '../insights/deliveryModel'
 import { Item } from '../insights/InsightsParts'
 import { plural } from '../insights/insightsModel'
 import { userPath } from '../user/userTabs'
-import { ago, jobName, pillClass, progressOf, sum, when } from './model'
+import { ago, jobName, pillClass, progressOf, sum } from './model'
 import { clock, countsLine, episodeTitle, streamTitle, type Watch } from './series'
 import { QueryBody, Widget } from './Widget'
+import { momentText } from '../../dates'
+import { formatBytes } from '../../../bytes'
 
 /** How many rows a list shows on the dashboard; the rest is one link to its full page. */
 const STREAM_ROWS = 6
@@ -92,7 +93,7 @@ export function LibrariesWidget({ data }: { data: DashboardData }) {
                 key={l.id}
                 name={<AppLink className="ins-link" to={libraryPath(l.id)}>{l.name}</AppLink>}
                 desc={c ? countsLine(l.kind, c) : 'Counts unavailable'}
-                meta={l.last_scan_at ? <>Last scan <time dateTime={l.last_scan_at} title={when(l.last_scan_at)}>{ago(l.last_scan_at, now)}</time></> : 'Never scanned'}
+                meta={l.last_scan_at ? <>Last scan <time dateTime={l.last_scan_at} title={momentText(l.last_scan_at)}>{ago(l.last_scan_at, now)}</time></> : 'Never scanned'}
                 end={c ? (
                   <span className="dash-pills">
                     <span className="ins-value">{formatBytes(c.size_bytes)}</span>
@@ -130,7 +131,7 @@ export function UsersWidget() {
                 icon={<Avatar name={u.display_name || u.username} />}
                 name={<Link className="ins-link" to={userPath(u.id)}>{u.display_name || u.username}</Link>}
                 badge={u.disabled ? <Pill tone="warning">Disabled</Pill> : u.is_admin ? <Pill tone="neutral">Administrator</Pill> : undefined}
-                meta={u.last_seen_at ? <>Last seen <time dateTime={u.last_seen_at} title={when(u.last_seen_at)}>{ago(u.last_seen_at, now)}</time></> : 'Never signed in'}
+                meta={u.last_seen_at ? <>Last seen <time dateTime={u.last_seen_at} title={momentText(u.last_seen_at)}>{ago(u.last_seen_at, now)}</time></> : 'Never signed in'}
               />
             ))}
           </Rows>
@@ -146,7 +147,7 @@ function WatchItem({ w, now }: { w: Watch; now: Date }) {
       className="ins-person"
       icon={<PersonAvatarLink user={w.user} />}
       name={<ItemLink item={w.item}>{episodeTitle(w.item)}</ItemLink>}
-      desc={<><PersonNameLink user={w.user} /> · <time dateTime={w.updated_at} title={when(w.updated_at)}>{ago(w.updated_at, now)}</time></>}
+      desc={<><PersonNameLink user={w.user} /> · <time dateTime={w.updated_at} title={momentText(w.updated_at)}>{ago(w.updated_at, now)}</time></>}
       end={w.watched ? <span className="pill positive">Finished</span> : <span className="ins-muted ins-value">Watched to {clock(w.position_ms)}</span>}
     />
   )
@@ -189,7 +190,7 @@ export function RecentActivityWidget({ data }: { data: DashboardData }) {
                     name={<Link className="ins-link" to={`/jobs/${j.id}`}>{jobName(j, data.libraries)}</Link>}
                     desc={p ? undefined : what}
                     details={p ? <ProgressBar key={j.id} done={p.done} total={p.total} text={<span>{what}</span>} label={`${jobName(j, data.libraries)} progress`} /> : undefined}
-                    end={<span className={pillClass(j.state)}>{jobStateLabel(j.state)}</span>}
+                    end={<span className={pillClass(j)}>{jobStateLabel(jobState(j))}</span>}
                   />
                 )
               })}

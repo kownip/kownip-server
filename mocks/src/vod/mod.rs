@@ -14,7 +14,7 @@ use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use tokio_util::sync::CancellationToken;
 
 use moss_vodengine::{
-    Capabilities, CapabilityEntry, Error, MediaInfo, Result, Target, TrackVerdict, Verdict,
+    Capabilities, CapabilityEntry, Error, MediaInfo, Result, Speed, Target, TrackVerdict, Verdict,
     VideoInfo, VodRequest, VodResponse, MODE_REMUX, MODE_TRANSCODE, PACKAGER_FMP4, PACKAGER_MPEGTS,
     PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS, REASON_BURN_IN_UNSUPPORTED,
     REASON_CODEC_UNSUPPORTED_FOR_TARGET, REASON_HDR_UNSUPPORTED, REASON_NOT_SELECTED,
@@ -473,6 +473,7 @@ fn can_serve(info: &MediaInfo, target: &Target) -> Result<Verdict> {
         ok: true,
         mode: MODE_REMUX.into(),
         tracks: Vec::new(),
+        speed: Speed::Unknown,
     };
     let (mut av_tracks, mut served_av) = (0, 0);
     for track in &info.tracks {
@@ -578,6 +579,7 @@ fn transcode_verdict(info: &MediaInfo, target: &Target) -> Verdict {
         ok: true,
         mode: MODE_TRANSCODE.into(),
         tracks: Vec::new(),
+        speed: Speed::Unknown,
     };
     for (i, track) in info.tracks.iter().enumerate() {
         let mut tv = TrackVerdict {

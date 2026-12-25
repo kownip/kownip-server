@@ -4,8 +4,8 @@ import { useUnlinkUser, useUserSignInLinks, type SignInLink } from '../api/queri
 import type { User } from '../api/queries/users'
 import { CardEmpty } from './insights/InsightsParts'
 import { removalText } from './signInProvidersModel'
+import { dateText } from '../dates'
 
-const day = (at: string) => new Date(at).toLocaleDateString(undefined, { dateStyle: 'medium' })
 
 /** The name of the outside account: what the provider gave at linking, for display only. */
 export const accountName = (link: SignInLink) => link.username || link.email || 'An account'
@@ -37,7 +37,7 @@ export function UserSignInLinks({ user }: { user: User }) {
               <div>
                 <strong>{link.provider_label || 'A deleted provider'}</strong>
                 <span className="drawer-note">{accountName(link)}{link.email && link.username ? ` · ${link.email}` : ''}</span>
-                <span className="drawer-note">Linked {day(link.created_at)} · {link.last_used_at ? `Last used ${day(link.last_used_at)}` : 'Never used'}</span>
+                <span className="drawer-note">Linked {dateText(link.created_at)} · {link.last_used_at ? `Last used ${dateText(link.last_used_at)}` : 'Never used'}</span>
               </div>
               <button type="button" className="btn" aria-label={`Unlink ${link.provider_label} account ${accountName(link)}`} onClick={() => setAsking(link)}>Unlink</button>
             </li>

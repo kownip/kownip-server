@@ -321,6 +321,8 @@ struct StateResponse {
     position_ms: i64,
     duration_ms: i64,
     watched: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    replay: bool,
     updated_at: Timestamp,
 }
 
@@ -330,6 +332,7 @@ fn state_from(entry: &super::Entry) -> StateResponse {
         position_ms: entry.position_ms,
         duration_ms: entry.duration_ms,
         watched: entry.watched,
+        replay: entry.replay,
         updated_at: entry.updated_at,
     }
 }

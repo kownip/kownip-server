@@ -4,6 +4,7 @@ import type { BadgeFacts } from '../badges/model'
 import { useLibraries } from '../home/useHomeRows'
 import { recentTitlesQuery, type Library } from '../queries/libraries'
 import { PINS } from '../storageKeys'
+import { formatBytes } from '../bytes'
 
 export type { Library }
 
@@ -72,10 +73,6 @@ export function countText(lib: Library): string {
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`
-const sizeText = (bytes: number) => {
-  const gb = bytes / 1e9
-  return gb >= 1000 ? `${(gb / 1000).toFixed(1)} TB` : gb >= 1 ? `${Math.round(gb).toLocaleString('en-US')} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`
-}
 
 /** What a library holds beyond its title count: seasons and episodes, and the bytes on disk. Empty when moss counted nothing. */
 export function detailText(lib: Library): string {
@@ -83,7 +80,7 @@ export function detailText(lib: Library): string {
   const parts = [
     lib.kind === 'shows' && c?.seasons !== undefined ? plural(c.seasons, 'season') : '',
     lib.kind === 'shows' && c?.episodes !== undefined ? plural(c.episodes, 'episode') : '',
-    lib.size_bytes !== undefined ? sizeText(lib.size_bytes) : '',
+    lib.size_bytes !== undefined ? formatBytes(lib.size_bytes) : '',
   ]
   return parts.filter(Boolean).join(' · ')
 }

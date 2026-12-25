@@ -5,9 +5,11 @@ import { useLibraryNextScan } from '../api/queries/jobs'
 import { ChevronIcon, Drawer, isActiveState, LibraryIcon, PencilIcon, RefreshIcon, ScanIcon, StateRingIcon, StateTriangleIcon, Chips, tabPanelId } from '@kow/shared'
 import { Dash, ProgressNote, StatusPill } from './LibraryStatus'
 import { KIND_WORD } from './jobsModel'
-import { KIND_LABEL, formatBytes, isScanResult, libraryProgress, progressPercent, scheduleOf, when, type LibraryRow } from './librariesModel'
+import { KIND_LABEL, isScanResult, libraryProgress, progressPercent, scheduleOf, type LibraryRow } from './librariesModel'
 import { describeSchedule } from './scheduleModel'
 import { Link } from '../router'
+import { when } from '../dates'
+import { formatBytes } from '../../bytes'
 import './LibraryDetails.css'
 
 const num = (n: number) => n.toLocaleString('en-GB')

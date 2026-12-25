@@ -35,28 +35,33 @@ export function clampWidth(w: number, vw: number, vh: number): number {
 /** How far apart the places are that `freeSpot` tries along a side of the window. */
 const STEP = 16
 
-/** A control that the card must not cover. A `main` one (a close button, the pinned buttons, the first action) counts more. */
-export interface Taken { x: number; y: number; w: number; h: number; main?: boolean }
+/** What the card must not cover, the one that matters most first: a button that a person must be able to press (a close button, the
+    pinned buttons, the first action), any other control, a heading. */
+export const RANKS = ['main', 'control', 'heading'] as const
+export interface Taken { x: number; y: number; w: number; h: number; rank: (typeof RANKS)[number] }
 
-/** Where a card `width` wide covers no control of a dialog: where it is (`from`) when that is free, else a corner, else a place along
-    the right or left side. When no place is free, the one that covers least. `safe`: the notch and the home bar. */
+/** Where a card `width` wide covers nothing of a dialog: where it is (`from`) when that is free, else a corner, else a place along
+    the right or left side. When no place is free, the one that covers least of the first rank, then of the next. `safe`: the notch
+    and the home bar. */
 export function freeSpot(width: number, from: { x: number; y: number } | null, vw: number, vh: number, taken: readonly Taken[], safe = { top: 0, bottom: 0 }): Box {
   const w = clampWidth(width, vw, vh)
   const h = heightOf(w)
   const right = vw - w - EDGE, top = safe.top + EDGE, bottom = vh - safe.bottom - h - EDGE
   const spots = [...(from ? [from] : []), { x: right, y: bottom }, { x: right, y: top }, { x: EDGE, y: bottom }, { x: EDGE, y: top }]
   for (let y = bottom - STEP; y > top; y -= STEP) spots.push({ x: right, y }, { x: EDGE, y })
-  const covered = (b: Box) => taken.reduce((sum, t) => {
+  /** The area that the card covers of each rank. */
+  const covered = (b: Box) => RANKS.map((rank) => taken.reduce((sum, t) => {
     const across = Math.min(b.x + b.w, t.x + t.w) - Math.max(b.x, t.x)
     const down = Math.min(b.y + h, t.y + t.h) - Math.max(b.y, t.y)
-    return across > 0 && down > 0 ? sum + across * down * (t.main ? 10 : 1) : sum
-  }, 0)
-  let best: { box: Box; cost: number } | undefined
+    return t.rank === rank && across > 0 && down > 0 ? sum + across * down : sum
+  }, 0))
+  let best: { box: Box; cost: number[] } | undefined
   for (const spot of spots) {
     const box = clampBox({ ...spot, w }, vw, vh)
     const cost = covered(box)
-    if (!best || cost < best.cost) best = { box, cost }
-    if (cost === 0) break
+    const differs = best ? cost.findIndex((c, i) => c !== best!.cost[i]) : 0
+    if (!best || (differs >= 0 && cost[differs]! < best.cost[differs]!)) best = { box, cost }
+    if (cost.every((c) => c === 0)) break
   }
   return best!.box
 }

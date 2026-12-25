@@ -40,6 +40,77 @@ describe('attachPlayback with HLS.js', () => {
   })
 })
 
+describe('a hole in front of a paused video', () => {
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  /** A film with open GOPs, opened at 20 s: the segment there can be shown from 20.104 s on. */
+  function open(state: { paused?: boolean; seeking?: boolean; ranges?: [number, number][] } = {}) {
+    vi.useFakeTimers()
+    vi.spyOn(Hls, 'isSupported').mockReturnValue(true)
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    const loadSource = vi.spyOn(Hls.prototype, 'loadSource').mockImplementation(() => {})
+    vi.spyOn(Hls.prototype, 'attachMedia').mockImplementation(() => {})
+    const flight = { state: 'IDLE', frag: { start: 19.811 } }
+    vi.spyOn(Hls.prototype, 'inFlightFragments', 'get').mockImplementation(() => ({ main: flight }) as never)
+    const ranges = state.ranges ?? [[20.104, 115.9]]
+    const video = document.createElement('video')
+    for (const [name, value] of Object.entries({ paused: state.paused ?? true, seeking: state.seeking ?? true, buffered: { length: ranges.length, start: (i: number) => ranges[i]![0], end: (i: number) => ranges[i]![1] } })) Object.defineProperty(video, name, { value })
+    let at = 20
+    Object.defineProperty(video, 'currentTime', { get: () => at, set: (to: number) => { at = to } })
+    const detach = attachPlayback(video, '/hls/master.m3u8', 20, () => {})
+    const hls = loadSource.mock.contexts[0] as Hls
+    return { video, flight, detach, buffered: () => hls.emit(Hls.Events.FRAG_BUFFERED, Hls.Events.FRAG_BUFFERED, { frag: { type: 'subtitle', stats: { aborted: true }, elementaryStreams: {} } } as never) }
+  }
+
+  it('is stepped over, so that the film can start', () => {
+    const { video, buffered } = open()
+    buffered()
+    expect(video.currentTime).toBe(20)
+    vi.advanceTimersByTime(300)
+    expect(video.currentTime).toBe(20.104)
+  })
+
+  it('is stepped over after a jump too, when nothing more has to load', () => {
+    const { video } = open()
+    video.dispatchEvent(new Event('seeking'))
+    vi.advanceTimersByTime(300)
+    expect(video.currentTime).toBe(20.104)
+  })
+
+  it('waits for a fragment that can fill it', () => {
+    const { video, flight, buffered } = open()
+    flight.state = 'FRAG_LOADING'
+    buffered()
+    vi.advanceTimersByTime(3000)
+    expect(video.currentTime).toBe(20)
+    flight.state = 'IDLE'
+    vi.advanceTimersByTime(300)
+    expect(video.currentTime).toBe(20.104)
+  })
+
+  it.each([
+    ['a video that plays: HLS.js does it', { paused: false }],
+    ['a video that has its picture', { seeking: false }],
+    ['a picture that is in the buffer', { ranges: [[16, 40]] }],
+    ['a buffer that is far away', { ranges: [[0, 12], [90, 120]] }],
+  ] as [string, Parameters<typeof open>[0]][])('leaves %s', (_what, state) => {
+    const { video, buffered } = open(state)
+    buffered()
+    vi.advanceTimersByTime(3000)
+    expect(video.currentTime).toBe(20)
+  })
+
+  it('ends with the player', () => {
+    const { video, buffered, detach } = open()
+    buffered()
+    detach()
+    video.dispatchEvent(new Event('seeking'))
+    vi.advanceTimersByTime(3000)
+    expect(video.currentTime).toBe(20)
+  })
+})
+
 describe('attachPlayback in Safari', () => {
   const safari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15'
 

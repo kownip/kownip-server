@@ -264,9 +264,9 @@ async fn visibility() {
     let e = new_env().await;
     let films = e.library("Films", KIND_MOVIES).await;
 
-    // Unmatched titles stay out of search (decision Q3).
+    // A title without metadata is found by the name its library shows, and stays when its status changes.
     let movie = e.unmatched_movie(&films, "Heat", 1995).await;
-    e.want_titles("heat", &[]).await;
+    e.want_titles("heat", &["Heat"]).await;
     e.store
         .set_match_status(&movie.id, MATCH_MANUAL)
         .await
@@ -323,6 +323,89 @@ async fn visibility() {
         0,
         "movie entries after purge"
     );
+}
+
+/// Series and episodes without metadata are found too. The scanner gives a new episode no title, so
+/// its number and its series find it.
+#[tokio::test]
+async fn a_series_without_metadata_is_found() {
+    let e = new_env().await;
+    let shows = e.library("Shows", KIND_SHOWS).await;
+    let mut series = Series {
+        library_id: shows.id.clone(),
+        title: "Home Videos".to_string(),
+        sort_title: "home videos".to_string(),
+        ..Series::default()
+    };
+    e.store.create_series(&mut series).await.expect("series");
+    let mut season = Season {
+        series_id: series.id.clone(),
+        number: 1,
+        ..Season::default()
+    };
+    e.store.create_season(&mut season).await.expect("season");
+    let mut episode = Episode {
+        season_id: season.id.clone(),
+        series_id: series.id.clone(),
+        number: 2,
+        ..Episode::default()
+    };
+    e.store.save_episode(&mut episode).await.expect("episode");
+    e.want_titles("home videos", &[]).await; // no file yet
+    let file = e
+        .file(&shows, OWNER_EPISODE, &episode.id, "Home Videos/S01E02.mkv")
+        .await;
+    e.want_titles("home videos", &["Home Videos"]).await;
+    let page = e.search(Query::text("home videos s01e02")).await;
+    let found: Vec<&str> = page.hits.iter().map(|h| h.id.as_str()).collect();
+    assert_eq!(found, vec![episode.id.as_str()]);
+    e.store
+        .mark_file_removed(&file.id, Timestamp::now())
+        .await
+        .expect("removed");
+    e.want_titles("home videos", &[]).await;
+    e.want_titles("home videos s01e02", &[]).await;
+}
+
+/// A title without metadata is found only by a user who may see its library.
+#[tokio::test]
+async fn a_title_without_metadata_keeps_to_its_library() {
+    let e = new_env().await;
+    let kids = e.library("Kids", KIND_MOVIES).await;
+    let adults = e.library("Adults", KIND_MOVIES).await;
+    e.unmatched_movie(&adults, "Track Test", 2021).await;
+    for (library, want) in [(&adults, vec!["Track Test@Adults"]), (&kids, vec![])] {
+        let page = e
+            .search(Query {
+                scope: Scope {
+                    all: false,
+                    libraries: vec![library.id.clone()],
+                },
+                ..Query::text("track test")
+            })
+            .await;
+        assert_eq!(described(&page), want, "a user of {}", library.name);
+    }
+}
+
+/// An index of version 4, which hid titles without metadata, is built again from the catalog.
+#[tokio::test]
+async fn an_older_index_is_rebuilt() {
+    let e = new_env().await;
+    let films = e.library("Films", KIND_MOVIES).await;
+    e.unmatched_movie(&films, "Track Test", 2021).await;
+    e.movie(&films, "Heat", 1995, MovieUpdate::default()).await;
+    for statement in [
+        "UPDATE search_docs SET searchable = 0 WHERE title = 'Track Test'",
+        "UPDATE search_meta SET value = '4' WHERE key = 'schema_version'",
+    ] {
+        e.db.db().execute(statement).await.expect("old index");
+    }
+    e.want_titles("track test", &[]).await;
+    assert!(e.index.ensure_schema().await.expect("schema"), "rebuilt");
+    e.want_titles("track test", &["Track Test"]).await;
+    e.want_titles("heat", &["Heat"]).await;
+    assert!(!e.index.ensure_schema().await.expect("schema"), "once only");
 }
 
 /// Covers the per-library `?q=` on the index (task 13.6): alphabetical pages,

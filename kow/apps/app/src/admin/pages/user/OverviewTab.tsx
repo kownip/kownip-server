@@ -11,9 +11,10 @@ import { streamTitle } from '../dashboard/series'
 import { Card, CardEmpty, Item, Kpis, TitleLink } from '../insights/InsightsParts'
 import { methodText } from '../insights/deliveryModel'
 import { playedText } from '../insights/historyModel'
-import { count, filtersOf, formatDuration, momentText, plural } from '../insights/insightsModel'
+import { count, filtersOf, formatDuration, plural } from '../insights/insightsModel'
 import { accessOf } from '../usersModel'
 import { userPath, type UserTabProps } from './userTabs'
+import { momentText } from '../../dates'
 import './OverviewTab.css'
 
 const RECENT = 5

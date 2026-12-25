@@ -16,6 +16,15 @@ A client starts playback with `POST /api/v1/playback/...` and sends a `ClientPro
 **The third promise (N3):** when the request names no audio track, selection does not convert the audio while the client plays another track of the same language as it is, with the same surround sound (up to 5.1). A commentary never stands in for the film's sound, and a stereo track can be one, whatever its title says.
 **The harm when it breaks:** a film whose first track is TrueHD plays as converted AAC, although its AC-3 track plays untouched. Or the viewer hears the commentary.
 
+**The fourth promise (N4):** a full transcode of the quality `auto` has a height that the server is expected to convert in time (`Verdict.speed` of at least 1.2, or not known; a top speed (`Speed::AtMost`) under 1.2 is too slow, and above that it says nothing) and that is below `below_height`, or it is the lowest height there is. It is lower than the file only for one of those reasons, and `lowered_for_speed` says so. No other quality is lowered.
+**The harm when it breaks:** the picture stops every few seconds, or the viewer gets a small picture that the server did not need, or not the quality they picked.
+
+**The fifth promise (N5):** while the engine still tests its ffmpeg after a start (which encoders work, then which tone maps, then what a conversion costs), selection answers `Error::NotTested` with the part it needs, or the same target as after the test. It never takes "not known yet" for "no".
+**The harm when it breaks:** an HDR film is refused in the first seconds after the server started, and plays a moment later.
+
+**The sixth promise (N6):** a conversion that `auto` lowers so that the server keeps up is the conversion at the full height, only smaller: the same video codec (so HDR stays HDR), the same audio and the same packaging. It may keep HDR where the full height cannot, for a client that shows HDR only up to a level. The lower bitrate of the smaller picture is not a cap that the client asked for, so it takes no surround sound away.
+**The harm when it breaks:** a server that is a little too slow costs the viewer the HDR or the 5.1 sound, which cost it nothing.
+
 This skill checks N1 on the real code, not on a model:
 
 - `select_with_defaults` runs against vod's real `capability_matrix`, `transcode_entries`, `transcode_capabilities_for` and `can_serve_with` (re-exported for tests as `moss_vodengine::real`).
@@ -34,10 +43,10 @@ Run `git diff --name-only d901958a..HEAD` and `git status --short`. If a file in
 
 | Check | Covered files and symbols | What it verifies |
 | --- | --- | --- |
-| proptest `prop_client_plays_what_it_is_sent` in [negotiation.rs](../../../crates/playback/src/selection/tests/negotiation.rs) | `crates/playback/src/selection/mod.rs`: `select_with_defaults`, `Picker::{try_transcode, keeps_hdr, copied_audio, surround_rendition, surround_spec, try_audio_transcode}`, `leave_room`, `playable_twin`, `direct_fits`, `takes_hevc_entry`, `takes_packaged`, `only_in_mpegts`, `audio_takes`, `tracks_fit_profile`, `codec_allowed`, `codec_family`, `codec_detailed`, `same_codec_family`, `codec_list_allows`, `video_within_limits`, `bitrate_over`, `profile_allows`, `caps_supports`, `transcode_supports`, `transcode_spec`, `transcode_profile`, `transcode_height`, `video_bitrate_cap`, `converted_channels`, `audio_transcode_spec`, `choose_video`, `choose_audio`, `misfit_reason`<br>`crates/playback/src/selection/limits.rs`: `video_detail`, `video_misfit`, `audio_misfit`, `max_channels`<br>`crates/vod/src/api/capability.rs`: `can_serve_with`, `can_serve_transcode`, `can_serve_audio_transcode`, `track_verdict`, `pick_track`, `selected_indexes`, `transcode_capabilities_for`, `transcode_entries`, `audio_only_codecs`, `transcode_video_inputs`, `old_video_inputs`<br>`crates/vod/src/capability/mod.rs`: `table`, `serves`<br>`crates/vod/src/transcode/spec.rs`: `output_size`, `level`, `codecs_attr`, `default_bitrate`, `keeps_hdr`<br>`crates/vod/src/transcode/ffargs.rs` (`build`: the audio of a transcode) and `ffargs/profile.rs` (`encoder_args`, `pixel_filter`: H.264 High, 8-bit, and HEVC Main 10) | N1 on 3,000,000 random negotiations in a release build (about 35 s; 300,000 missed a case that one in some million hits; 1,000 under `make check`, which builds without optimisation). Each varies the engine (transcode on or off, HDR tone mapping, an E-AC-3 encoder, a 10-bit HEVC encoder, a missing decoder), the profile (protocols, packagers, codec lists in several spellings, sizes, video and audio limits, direct containers, a bitrate cap), the file (0–2 video tracks of 6 codecs with profile, level, depth, HDR and size, 0–3 audio tracks of 12 codecs, text and picture subtitles, 5 containers, a bitrate) and the request (quality preset, burn-in, subtitle mode, audio language, an explicit audio track that can be past the file's last one). N2 and N3 on the same cases. |
+| proptest `prop_client_plays_what_it_is_sent` in [negotiation.rs](../../../crates/playback/src/selection/tests/negotiation.rs) | `crates/playback/src/selection/mod.rs`: `select_with_defaults`, `Picker::{rungs, try_transcode, keeps_hdr, copied_audio, surround_rendition, surround_spec, try_audio_transcode}`, `leave_room`, `playable_twin`, `direct_fits`, `takes_hevc_entry`, `takes_packaged`, `only_in_mpegts`, `audio_takes`, `tracks_fit_profile`, `codec_allowed`, `codec_family`, `codec_detailed`, `same_codec_family`, `codec_list_allows`, `video_within_limits`, `bitrate_over`, `profile_allows`, `caps_supports`, `transcode_supports`, `transcode_spec`, `transcode_profile`, `transcode_height`, `video_bitrate_cap`, `converted_channels`, `audio_transcode_spec`, `choose_video`, `choose_audio`, `misfit_reason`<br>`crates/playback/src/selection/limits.rs`: `video_detail`, `video_misfit`, `audio_misfit`, `max_channels`<br>`crates/vod/src/api/capability.rs`: `can_serve_with`, `can_serve_transcode`, `can_serve_audio_transcode`, `track_verdict`, `pick_track`, `selected_indexes`, `transcode_capabilities_for`, `transcode_entries`, `audio_only_codecs`, `transcode_video_inputs`, `old_video_inputs`<br>`crates/vod/src/capability/mod.rs`: `table`, `serves`<br>`crates/vod/src/transcode/spec.rs`: `output_size`, `level`, `codecs_attr`, `default_bitrate`, `keeps_hdr`<br>`crates/vod/src/transcode/ffargs.rs` (`build`: the audio of a transcode) and `ffargs/profile.rs` (`encoder_args`, `pixel_filter`: H.264 High, 8-bit, and HEVC Main 10) | N1 on 3,000,000 random negotiations in a release build (about 35 s; 300,000 missed a case that one in some million hits; 1,000 under `make check`, which builds without optimisation). Each varies the engine (transcode on or off, HDR tone mapping, an E-AC-3 encoder, a 10-bit HEVC encoder, a missing decoder), the profile (protocols, packagers, codec lists in several spellings, sizes, video and audio limits, direct containers, a bitrate cap), the file (0–2 video tracks of 6 codecs with profile, level, depth, HDR and size, 0–3 audio tracks of 12 codecs, text and picture subtitles, 5 containers, a bitrate) and the request (quality preset, burn-in, subtitle mode, audio language, an explicit audio track that can be past the file's last one, the height of a conversion that did not keep up) and how fast the engine converts (not known, or 0.1 to 9 times real time at 1080 lines, measured or as a top speed). N2 to N6 on the same cases. |
 | `exhaustive_client_plays_what_it_is_sent` (ignored under `make check`) | as above | N1 for every combination, within bounds, of file video codec (6) × audio codec (11 or none) × container (3) × every subset of the bare video names {h264, hevc, av1, vp9} × every subset of the audio names {aac, ac3, eac3, flac, opus, mp3} × 3 transports (kow's HLS, HLS with direct play, DASH with WebM direct play) × transcoding on or off: 1,327,104 negotiations. Every profile kow can send is among them. |
 | `open_findings_still_reproduce` | `Picker::try_transcode`, `transcode_spec` | F1 and F2 below still happen. It fails when one is fixed, so that its exemption is removed. |
-| mutants in `scripts/mutants/*.patch` | `crates/playback/src/selection/mod.rs`, `crates/playback/src/selection/limits.rs` | Each is a broken copy of the real code, and N1, N2 or N3 must catch each one. See "Broken variants". |
+| mutants in `scripts/mutants/*.patch` | `crates/playback/src/selection/mod.rs`, `crates/playback/src/selection/limits.rs` | Each is a broken copy of the real code, and one of N1 to N6 must catch each one. See "Broken variants". |
 
 **Not covered:**
 
@@ -47,6 +56,8 @@ Run `git diff --name-only d901958a..HEAD` and `git status --short`. If a file in
 - The sample entry a remux writes: vod names HEVC `hvc1` for every client. What a direct play sends is checked: an `hev1` file does not go to a client that lists `hvc1` alone.
 - Whether a hardware encoder is free. Selection asks for 10-bit HEVC (`hevc10`) to keep an HDR picture, and vod refuses it when no encoder takes a new stream (`Engine::check_encoder`). Selection then asks for H.264. The test's engine has the encoder or does not have it.
 - Which file of an item `start::choose_file` picks, quality names in the player, and the start endpoint's HTTP layer. `start::plan_on` hands the selection to `location` unchanged, and `start_item` uses that selection as it is.
+- How long a start waits for the ffmpeg test, and what it answers after that: `start::plan_on`, tested in `start/engine_test_tests.rs`.
+- How true `Verdict.speed` is: `transcode/pace.rs` and `Manager::expected_speed` in vod have their own tests.
 - The probe itself: track facts are generated, not read from media.
 
 ## How to run the check
@@ -100,7 +111,7 @@ A fix for each belongs in selection: before a transcode, check that the profile 
 
 ## Broken variants
 
-Each patch in `scripts/mutants/` breaks one rule in `crates/playback/src/selection/mod.rs` or `limits.rs`. `check.sh --mutants` applies each one, and N1, N2 or N3 must fail as a new violation (not as F1 or F2):
+Each patch in `scripts/mutants/` breaks one rule in `crates/playback/src/selection/mod.rs` or `limits.rs`. `check.sh --mutants` applies each one, and one of N1 to N6 must fail as a new violation (not as F1 or F2):
 
 | Mutant | The broken rule | Caught by |
 | --- | --- | --- |
@@ -124,6 +135,14 @@ Each patch in `scripts/mutants/` breaks one rule in `crates/playback/src/selecti
 | `hev1_file_to_hvc1_client` | `takes_hevc_entry` is always true | prop: `direct play of an hev1 file to a client of hvc1` |
 | `mp3_in_fmp4_to_ts_client` | `takes_packaged` is always true | prop: `mp3 to a client that has it in MPEG-TS only` |
 | `mp3_file_to_ts_client` | `direct_fits` does not ask `only_in_mpegts` | prop: `mp3 to a client that has it in MPEG-TS only` |
+| `auto_ignores_speed` | `auto` takes the file's height whatever the expected speed is | prop (N4): `… lines are too slow, and 480 are left` |
+| `auto_ignores_below` | `auto` may answer with the height that did not keep up | prop (N4): `… lines are too slow, and 480 are left` |
+| `original_is_lowered` | `original` goes down like `auto` | prop (N4): `lowered without a conversion of the quality auto` |
+| `top_speed_is_unknown` | a host that was too slow to be timed counts as fast enough | prop (N4): `… lines are too slow, and 480 are left` |
+| `untested_is_a_refusal` | an ability that is not tested yet refuses the transcode | prop (N5): `the answer guesses during the ffmpeg test: Encoders` |
+| `measuring_is_unknown` | a speed that is still being measured holds nothing back | prop (N5): `the answer guesses during the ffmpeg test: Pace` |
+| `lowered_loses_surround` | a lower height of `auto` counts its bitrate as the client's cap | prop (N6): `the lower conversion changes more than its size` |
+| `lowered_loses_hdr` | the HDR goes when `below_height` rules out the full height | prop (N6): `the lower conversion changes more than its size` |
 
 ## Workflow when code changes
 

@@ -23,10 +23,12 @@ use crate::source::{Access, File};
 use super::ffargs;
 use super::initcache;
 use super::loopback::{self, UploadFunc};
+use super::pace;
 use super::policy;
 use super::proc;
 use super::spec::{AudioSpec, Spec};
 use super::store;
+use crate::api::{FfmpegTest, Speed};
 
 sentinel!(pub ERR_BUSY, "transcode: concurrency cap reached");
 sentinel!(pub ERR_TIMEOUT, "transcode: segment not ready in time");
@@ -141,6 +143,10 @@ pub struct Config {
     pub preset: String,
     pub policy: Option<Arc<dyn Fn(&policy::Input) -> policy::Decision + Send + Sync>>,
     pub policy_base: Option<Arc<dyn Fn() -> policy::Input + Send + Sync>>,
+    /// Waits, at most the given time, until the policy knows what this ffmpeg
+    /// can do for a stream (`true`: one that is tone-mapped). Returns the part
+    /// of the test it still needs then. `None`: it always knows.
+    pub wait_tested: Option<WaitTested>,
     pub starter: Option<Arc<dyn proc::Starter>>,
     pub loopback: Option<Arc<dyn Registrar>>,
     pub logger: Option<Logger>,
@@ -175,6 +181,7 @@ impl Default for Config {
             preset: String::new(),
             policy: None,
             policy_base: None,
+            wait_tested: None,
             starter: None,
             loopback: None,
             logger: None,
@@ -184,6 +191,20 @@ impl Default for Config {
             exit_grace: Duration::ZERO,
         }
     }
+}
+
+/// See [`Config::wait_tested`].
+pub type WaitTested = Arc<dyn Fn(bool, Duration) -> Option<FfmpegTest> + Send + Sync>;
+
+/// The error for an answer that depends on a part of the ffmpeg test that still
+/// runs: ask again.
+pub fn not_tested(part: FfmpegTest) -> Error {
+    Error::value("transcode: ffmpeg is still being tested", part)
+}
+
+/// The part of the ffmpeg test that `err` waits for, if it is [`not_tested`].
+pub fn untested_part(err: &Error) -> Option<FfmpegTest> {
+    err.downcast_ref::<FfmpegTest>().copied()
 }
 
 /// StreamKey identifies one stream: an item, its version, and every field that
@@ -199,6 +220,11 @@ pub struct StreamKey {
     pub burn_pos: i64,
     pub src_width: i64,
     pub src_height: i64,
+    /// This and `fps` are for the expected cost only: they follow from `id` and
+    /// `version`, so the hash leaves them out. vod's name of the source codec.
+    pub src_codec: String,
+    /// Zero when unknown.
+    pub fps: f64,
     pub segment_ms: u64,
     pub duration_ms: u64,
     /// Where the presentation starts in the source (the first video frame), ms.
@@ -293,6 +319,22 @@ impl StreamKey {
 
     pub fn audio_only(&self) -> bool {
         !self.audio.codec.is_empty()
+    }
+
+    /// The video conversion, for its expected cost.
+    fn work(&self) -> pace::Work {
+        let (_, height) =
+            super::spec::output_size(self.src_width, self.src_height.max(1), self.spec.max_height);
+        pace::Work {
+            backend: self.encoder.backend.clone(),
+            codec: self.spec.video_codec.clone(),
+            tone_map: self.tone_map.clone(),
+            src_codec: self.src_codec.clone(),
+            src_width: self.src_width,
+            src_height: self.src_height,
+            fps: self.fps,
+            height,
+        }
     }
 
     /// Segments is the number of segments on the fixed grid.
@@ -668,6 +710,7 @@ struct State {
     streams: HashMap<String, Arc<Stream>>,
     pinned: HashMap<String, PinnedEncoder>,
     health: policy::Health,
+    pace: pace::Ledger,
     runs: Vec<Arc<Run>>,
     /// The viewers that did not stop, by the name their requests carry. The
     /// reaper drops one that no run and no request holds.
@@ -761,6 +804,7 @@ impl Manager {
                 streams: HashMap::new(),
                 pinned: HashMap::new(),
                 health: policy::Health::default(),
+                pace: pace::Ledger::default(),
                 runs: Vec::new(),
                 viewers: HashMap::new(),
                 closed: false,
@@ -1313,18 +1357,8 @@ impl Manager {
             key.tone_map = p.tone_map.clone();
             return Ok(key);
         }
-        // The policy and its base are caller code (the host's hardware report
-        // and choice): they run without the lock, so a slow or panicking
-        // policy cannot stall or poison every other stream (V-R2).
-        let mut inp = self.policy_input();
-        inp.intent = key.intent.clone();
-        inp.burn = key.burn_pos >= 0;
-        inp.codec = key.spec.video_codec.clone();
-        inp.source.hdr = key.hdr;
-        inp.source.dovi = key.dovi;
-        inp.segment_ms = key.segment_ms;
-        inp.source.width = key.src_width;
-        inp.source.height = key.src_height;
+        self.wait_tested(key.hdr)?;
+        let inp = self.stream_input(&key);
         let d = policy(&inp);
         if d.reason == policy::REASON_CODEC_UNAVAILABLE {
             return Err(ERR_CODEC_UNAVAILABLE.clone());
@@ -1344,6 +1378,90 @@ impl Manager {
         key.encoder = p.profile.clone();
         key.tone_map = p.tone_map.clone();
         Ok(key)
+    }
+
+    /// Waits until the policy knows what this ffmpeg can do. A decision made
+    /// before that would pin software, or refuse HDR, for a host that can do
+    /// better.
+    pub fn wait_tested(&self, tone_mapped: bool) -> Result<()> {
+        let wait = self.cfg.wait_tested.as_ref();
+        match wait.and_then(|wait| wait(tone_mapped, self.cfg.segment_timeout)) {
+            Some(part) => Err(not_tested(part)),
+            None => Ok(()),
+        }
+    }
+
+    /// What the policy is asked for a new stream.
+    fn stream_input(&self, key: &StreamKey) -> policy::Input {
+        // The policy and its base are caller code (the host's hardware report
+        // and choice): they run without the lock, so a slow or panicking
+        // policy cannot stall or poison every other stream (V-R2).
+        let mut inp = self.policy_input();
+        inp.intent = key.intent.clone();
+        inp.burn = key.burn_pos >= 0;
+        inp.codec = key.spec.video_codec.clone();
+        inp.source.hdr = key.hdr;
+        inp.source.dovi = key.dovi;
+        inp.segment_ms = key.segment_ms;
+        inp.source.width = key.src_width;
+        inp.source.height = key.src_height;
+        inp
+    }
+
+    /// How many times faster than real time a new conversion of `key` is
+    /// expected to run now, next to the software conversions of other files.
+    /// Runs of the same file are left out: a viewer who changes the quality
+    /// leaves one.
+    pub fn expected_speed(&self, key: &StreamKey) -> Speed {
+        let Some(policy) = self.cfg.policy.as_ref() else {
+            return Speed::Unknown;
+        };
+        let inp = self.stream_input(key);
+        let choice = policy(&inp);
+        if choice.reason == policy::REASON_CODEC_UNAVAILABLE {
+            return Speed::Unknown;
+        }
+        let mut key = key.clone();
+        key.encoder = choice.profile;
+        key.tone_map = choice.tone_map;
+        let now = self.now();
+        let state = self.state.lock().unwrap();
+        let cost = |key: &StreamKey| state.pace.cost(&key.work(), &inp.software_costs, now);
+        let Some(own) = cost(&key) else {
+            // The measurement is of software conversions only.
+            return if inp.measuring_costs && !key.encoder.hardware() {
+                Speed::Measuring
+            } else {
+                Speed::Unknown
+            };
+        };
+        if key.encoder.hardware() {
+            return Speed::Times(1.0 / own.seconds);
+        }
+        let mut at_most = own.at_least;
+        let taken: f64 = state
+            .runs
+            .iter()
+            .filter(|r| {
+                let other = &r.s.key;
+                other.id != key.id
+                    && !other.audio_only()
+                    && !other.encoder.hardware()
+                    && !r.fields().stopping
+            })
+            // One that keeps ahead pauses, so it takes its cost and no more.
+            .filter_map(|r| cost(&r.s.key))
+            .map(|other| {
+                at_most |= other.at_least && other.seconds < 1.0;
+                other.seconds.min(1.0)
+            })
+            .sum();
+        let speed = (1.0 - taken).max(0.0) / own.seconds;
+        if at_most {
+            Speed::AtMost(speed)
+        } else {
+            Speed::Times(speed)
+        }
     }
 
     fn downgrade(&self, key: &StreamKey, hash: &str) -> Option<StreamKey> {
@@ -2258,8 +2376,22 @@ impl Manager {
 
     fn segment_done_locked(&self, state: &mut State, r: &Arc<Run>, k: i64) {
         let now = self.now();
+        // Alone, a run shows what its conversion costs. The first segment also
+        // holds the start of ffmpeg, and an on-demand source its download.
+        let alone = !state.runs.iter().any(|other| {
+            !Arc::ptr_eq(other, r) && {
+                let f = other.fields();
+                !f.paused && !f.stopping
+            }
+        });
         {
             let mut f = r.fields();
+            if alone && f.have_rate && !f.on_demand && !r.s.key.audio_only() {
+                let took = now.duration_since(f.last_mark).unwrap_or_default();
+                let film = Duration::from_millis(r.s.key.segment_ms);
+                let cost = took.as_secs_f64() / film.as_secs_f64();
+                state.pace.record(&r.s.key.work(), cost, now);
+            }
             if !f.first_done {
                 f.first_done = true;
                 let sample = now.duration_since(r.started_at).unwrap_or_default();

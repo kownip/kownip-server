@@ -55,8 +55,8 @@ pub struct Stored<'a> {
     pub position_ms: i64,
     /// The stored duration.
     pub duration_ms: i64,
-    /// Whether the item is watched.
-    pub watched: bool,
+    /// Watched to the end, and not being played again.
+    pub finished: bool,
 }
 
 impl Stored<'_> {
@@ -68,7 +68,7 @@ impl Stored<'_> {
         else {
             return (self.position_ms, self.duration_ms);
         };
-        let unknown = if self.watched { file } else { 0 };
+        let unknown = if self.finished { file } else { 0 };
         settle(self.position_ms, self.duration_ms, Some(file)).unwrap_or((unknown, file))
     }
 }

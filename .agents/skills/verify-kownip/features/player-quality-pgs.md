@@ -1,6 +1,7 @@
 # Player quality names and PGS subtitles
 
-In the player, Playback settings → **Video quality** names the file's own picture by its resolution (`4K`, `1080p`) and
+In the player, Playback settings → **Video quality** starts with **Automatic** (the default: moss picks the height of a
+conversion so that it keeps up). The next entry names the file's own picture by its resolution (`4K`, `1080p`) and
 tags it **Original** while its video plays as it is. moss can convert only the audio (TrueHD, DTS) and keep the video;
 the tag stays then. Presets at or above the file's height are not offered. The **Subtitles** tab shows each track's
 format as a tag (`PGS`, `ASS`) beside the language, not in brackets. A PGS track in a Matroska or WebM file is drawn by
@@ -9,9 +10,9 @@ and the menu showed a 4K file as "1080p".
 
 ## Sub-features
 
-- `pq-4k` a 4K film: the options are `4K` (tag `Original` exactly when the playback answer's video is `remux`), `1080p`,
+- `pq-4k` a 4K film: the options are `Automatic`, `4K` (tag `Original` exactly when the playback answer's video is `remux`), `1080p`,
   `720p`, `480p`; the first is checked.
-- `pq-1080` a 1080p episode: `1080p` (checked), `720p`, `480p`. No second 1080p.
+- `pq-1080` a 1080p episode: `Automatic` (checked), `1080p`, `720p`, `480p`. No second 1080p.
 - `pgs-menu` the Subtitles tab: no label has brackets, no Matroska PGS row says "burned in", and the English PGS track is
   the row `English` with the tag `PGS`, not picked yet.
 - `pgs-pick` the pick sends `subtitle_track: 6` and no `burn_subtitle`; moss answers `subtitle.format: pgs` with
@@ -61,7 +62,7 @@ Evidence: `pq-4k.playback.json` (the answer that decides the tag), `pq-*.options
 - The seek bar is about 1.2 s per pixel on a 24-minute file, so the journey picks spans of 2 s or more and seeks to their
   middle. The `.sup` of this clip has 32 display sets; the first subtitle is at 2.2 s.
 - In Chrome on a Mac, The Biggest Little Farm plays its HEVC video as it is and converts only the TrueHD audio, so the
-  first row is `4K` + `Original`. Playwright's Chromium has no HEVC: there the video is converted and the row is `4K`
+  second row is `4K` + `Original`. Playwright's Chromium has no HEVC: there the video is converted and the row is `4K`
   with no tag. The journey takes the tag from the playback answer, so it checks both.
 - The movie `Avengers: Endgame` (4K, PGS) is a `.kownip-stream` file: it plays only from Usenet, which a run on a copy has
   no client for.

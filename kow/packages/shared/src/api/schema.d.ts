@@ -4815,6 +4815,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a movie, a series or an episode by its id alone
+         * @description For a client that does not know the kind of the id, for example from a link. `kind` says which one it is. The item is the answer of `getMovie`, `getSeries` or `getEpisode`.
+         */
+        get: operations["getItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/movies/{id}": {
         parameters: {
             query?: never;
@@ -4995,8 +5017,9 @@ export interface paths {
         /**
          * Search titles, episodes and libraries
          * @description Type-ahead and results-page search over what the caller may see:
-         *     movies, series and episodes that have been scanned and matched to
-         *     metadata and still have a file, plus libraries. Hits from libraries
+         *     movies, series and episodes that have a file, plus libraries. A title
+         *     is found by the name its library shows as soon as it is scanned, also
+         *     without metadata. Hits from libraries
          *     the caller cannot see never appear, and neither cursors nor anything
          *     else counts them. There are no totals; page with `next_cursor`.
          *
@@ -5448,8 +5471,9 @@ export interface paths {
          *       is the movie or the episode, also when a play belongs to a series.
          *       It comes when the item gets its first progress, when a play makes
          *       its first save, when a play ends (the player stopped it, or no
-         *       request came for some minutes), when the watched mark changes and
-         *       when the progress is cleared. The saves in between, while the
+         *       request came for some minutes), when the watched mark changes, when
+         *       a replay of a watched item begins or ends (`replay`) and when the
+         *       progress is cleared. The saves in between, while the
          *       position only moves on, send no event. Refetch
          *       `listContinueWatching`, `getProgress` and `getSeriesProgress`, and
          *       what shows a watched mark.
@@ -6453,6 +6477,10 @@ export interface paths {
          * @description Idempotent heartbeat. Unless `watched` is given, reaching 90% of the
          *     duration marks the item watched.
          *
+         *     A watched item stays watched when it is played again: a position before
+         *     the 90% is the place in the replay (`replay`). Only `watched: false` or
+         *     `deleteProgress` takes the mark away.
+         *
          *     A position past the end of the item's file is refused
          *     (`invalid_position`).
          *
@@ -6660,7 +6688,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Items the user can resume */
+        /**
+         * Items the user can resume
+         * @description A watched item is in the list again when a replay is past the resume
+         *     minimum, or past 5% when that is 0.
+         */
         get: operations["listContinueWatching"];
         put?: never;
         post?: never;
@@ -8792,6 +8824,8 @@ export interface components {
                 /** Format: int64 */
                 duration_ms: number;
                 watched: boolean;
+                /** @description As in `Progress`. Omitted when false. */
+                replay?: boolean;
             }[];
             /** @description The episode to watch next. Absent when there is none (see the operation). */
             next_episode_id?: string;
@@ -9457,7 +9491,7 @@ export interface components {
          *     - `provider_error` (502): No metadata provider answered.
          *     - `signin_provider_unreachable` (502): The sign-in provider could not be used; `details.class` says why.
          *     - `no_providers` (503): No metadata provider is configured.
-         *     - `preparing` (503): The file is being prepared for its first play; retry after Retry-After.
+         *     - `preparing` (503): The file is being prepared for its first play, or the server has just started and still tests its ffmpeg; retry after Retry-After.
          *     - `signin_busy` (503): Too many outside sign-ins are in progress; retry in a minute.
          *     - `source_unavailable` (503): The file streams from a download source that is not available now; `details.reason` says why.
          *     - `transcode_busy` (503): The server converts as many videos as it may. Retry after Retry-After.
@@ -11334,6 +11368,8 @@ export interface components {
         TitleUserState: {
             /** @description A movie the caller watched. A series of which they watched every episode that has a file. */
             watched: boolean;
+            /** @description Movies only, as in `Progress`. Omitted when false. */
+            replay?: boolean;
             /**
              * Format: int64
              * @description Movies only, as `getProgress` answers it. Absent until the caller starts the movie.
@@ -11469,6 +11505,20 @@ export interface components {
             job: string;
             order: number | null;
             episode_count: number;
+        };
+        /** @description An item and its kind. */
+        Item: {
+            /** @enum {string} */
+            kind: "movie";
+            movie: components["schemas"]["Movie"];
+        } | {
+            /** @enum {string} */
+            kind: "series";
+            series: components["schemas"]["Series"];
+        } | {
+            /** @enum {string} */
+            kind: "episode";
+            episode: components["schemas"]["Episode"];
         };
         Movie: {
             /** @description The linked guide row (`getTitleMetadata`). Absent when the title is unmatched. */
@@ -11816,16 +11866,28 @@ export interface components {
             /** @description A Watch Party room id. Lets a member without library access play the room's current item with a room pass. */
             watch_party?: string;
             /**
-             * @description `original` plays the file as it is (remux) and transcodes only when
-             *     the client cannot play it. A preset forces a transcode capped at
-             *     that height and a matching bitrate. Unknown values, including
-             *     `auto`, are rejected with `invalid_quality`. When the server has
+             * @description `auto` and `original` play the file as it is (remux) and transcode
+             *     only when the client cannot play it. Then `original` keeps the
+             *     file's height, and `auto` takes the largest of it, 1080p, 720p and
+             *     480p that kownip expects to convert faster than real time, from
+             *     what this server measured. When nothing was measured yet, `auto`
+             *     keeps the file's height. A preset forces a transcode capped at
+             *     that height and a matching bitrate. Unknown values are
+             *     rejected with `invalid_quality`. When the server has
              *     transcoding disabled, selection behaves as it did before this
              *     field existed.
-             * @default original
+             * @default auto
              * @enum {string}
              */
-            quality?: "original" | "1080p" | "720p" | "480p";
+            quality?: "auto" | "original" | "1080p" | "720p" | "480p";
+            /**
+             * @description For `quality: auto`, when a conversion stopped to buffer again and
+             *     again: the height of its picture. The new conversion is lower, or
+             *     the lowest there is. Ignored with another quality and for a file
+             *     that needs no conversion. A value below 1 is rejected with
+             *     `invalid_quality`.
+             */
+            below_height?: number;
             /**
              * @description Select a specific subtitle track by its per-file `Track.number`,
              *     overriding subtitle language and mode preferences. An unknown track
@@ -11988,6 +12050,12 @@ export interface components {
                 /** @enum {string} */
                 reason: "codec_unsupported" | "resolution" | "quality" | "burn_subtitle" | "codec_profile" | "codec_level" | "bit_depth" | "hdr" | "bitrate" | "audio_channels";
             }[];
+            /**
+             * @description True when `quality: auto` converts to a lower height than the
+             *     file's, so that this server keeps up with playback. Left out
+             *     otherwise.
+             */
+            lowered_for_speed?: boolean;
             /**
              * @description The playback session this start opened: the same id the signed
              *     link in `url` carries as its `session` claim. Pass it as `{id}` to
@@ -12466,7 +12534,7 @@ export interface components {
              * @description The quality a stream starts at.
              * @enum {string}
              */
-            quality?: "original" | "1080p" | "720p" | "480p";
+            quality?: "auto" | "original" | "1080p" | "720p" | "480p";
             /**
              * @description Seconds the player's controls stay up when nothing moves; 0 keeps them up.
              * @enum {integer}
@@ -12995,6 +13063,11 @@ export interface components {
             /** Format: int64 */
             duration_ms: number;
             watched: boolean;
+            /**
+             * @description The item is watched and played again: `position_ms` is the place in
+             *     that playback. Omitted when false.
+             */
+            replay?: boolean;
             /** Format: date-time */
             updated_at: string;
         };
@@ -13008,7 +13081,7 @@ export interface components {
              */
             duration_ms: number;
             file_id?: string;
-            /** @description Overrides the 90% rule. */
+            /** @description The mark that the person sets. Overrides the 90% rule. */
             watched?: boolean;
             /** @description Where this save stands among the saves of one player. */
             player?: {
@@ -13295,7 +13368,7 @@ export interface components {
         InsightsLibrary: {
             range: components["schemas"]["InsightsRange"];
             summary: {
-                /** @description Movies and shows with a play in the range. */
+                /** @description Movies and shows with a play in the range, also those that were deleted since. */
                 titles_played: number;
                 /** @description Movies and shows added in the range. */
                 added: number;
@@ -13316,7 +13389,7 @@ export interface components {
                 /** @description Size of the video files added. */
                 bytes: number;
             }[];
-            /** @description Per library, how many of its movies or shows had a play in the range. A show counts when any episode was played. */
+            /** @description Per library, how many of the movies or shows it holds now had a play in the range, so `played` is never more than `titles`. A show counts when any episode was played. */
             coverage: {
                 id: string;
                 name: string;
@@ -13707,8 +13780,11 @@ export interface components {
                     title: string;
                     /** @description Empty when the client sent none. */
                     client_name: string;
-                    /** @description The error code of the refusal, such as `cannot_play`. */
-                    reason: string;
+                    /**
+                     * @description The error code of the refusal.
+                     * @enum {string}
+                     */
+                    reason: "cannot_play" | "no_playable_file" | "file_not_found" | "not_probed" | "probe_failed" | "source_unavailable" | "invalid_stream_layout" | "transcode_busy";
                     /** Format: date-time */
                     refused_at: string;
                 }[];
@@ -16612,6 +16688,8 @@ export interface components {
                 name: string;
                 /** @description The provider has what it needs to work, for example an API key. */
                 configured: boolean;
+                /** @description The metadata server setting uses this provider. One that is not used needs no key. */
+                in_use: boolean;
                 /**
                  * Format: date-time
                  * @description Not reported yet: kownip tracks refresh jobs per library, not outcomes per provider.
@@ -23744,6 +23822,30 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item and its kind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getMovie: {
         parameters: {
             query?: never;
@@ -25150,7 +25252,10 @@ export interface operations {
              *     (`transcode_busy`, the limit is `KOWNIP_TRANSCODE_MAX_CONVERSIONS`), or the file is
              *     being prepared for its first play (`preparing`): the on-demand
              *     probe took longer than 30 seconds and carries on in the background
-             *     for up to 5 minutes. `preparing` sends `Retry-After: 5`; retry the
+             *     for up to 5 minutes. `preparing` is also the answer of a start that
+             *     must convert the video while the server, which has just started,
+             *     still tests what its ffmpeg can do: the start waits up to 15
+             *     seconds for that. `preparing` sends `Retry-After: 5`; retry the
              *     same request. `transcode_busy` carries a suggested wait in
              *     `details.retry_after_s`, in seconds, also sent as the `Retry-After`
              *     header. A remux, an audio-only conversion and one more viewer of a

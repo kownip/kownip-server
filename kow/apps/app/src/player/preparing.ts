@@ -5,7 +5,7 @@ export const PREPARE_LIMIT_MS = 5 * 60_000
 /** The wait in seconds when a `preparing` answer has no `Retry-After` header. */
 export const PREPARE_WAIT_S = 5
 
-export const PREPARING_TEXT = 'Preparing this file for its first play…'
+export const PREPARING_TEXT = 'Getting ready to play this file…'
 export const PREPARE_TIMEOUT_TEXT = 'This file is taking too long to prepare. Try again later.'
 
 /** The error when the file is still `preparing` after `PREPARE_LIMIT_MS`. */

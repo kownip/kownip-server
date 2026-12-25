@@ -13,7 +13,7 @@ film and a series.
 - `bd-new-browser` a new browser shows no badge until moss answers, and then the person's own. The answer about Home or the answer
   about the badges can come 2 s late.
 - `bd-off` with the switch off, no frame of a new browser has a badge.
-- `bd-refused` a save that moss refuses is taken back, with a message under the picture.
+- `bd-refused` a save that moss refuses is taken back, with a message over the foot of the picture.
 - `bd-blur` Blur strength does not change the badges. The tip of the collapsed side rail follows it: Low has no blur and a solid fill.
 - `bd-user` another user in the same browser has their own badges in every frame, and moss gets no document for them.
 

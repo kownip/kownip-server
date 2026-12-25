@@ -1,6 +1,6 @@
 /* The rules kownip uses to pick a release: Profiles, Formats and Quality, three pages of Requests (`/requests/<page>`)
    under one tab strip. */
-import { PageHeader, usePhoneLayout } from '@kow/shared'
+import { PageHeader, usePhone } from '@kow/shared'
 import { LineTabs, lineTabIds } from '../components/LineTabs'
 import { REQUESTS_PATH, REQUESTS_SETTINGS, RULE_VIEWS, rulePath, type RuleView } from '../components/navItems'
 import { pageLead } from '../components/PageLead'
@@ -23,7 +23,8 @@ const PAGES = {
 const TABS = RULE_VIEWS.map(({ id, label }) => ({ id, label }))
 
 export function ReleaseRules({ view }: { view: RuleView }) {
-  const phone = usePhoneLayout()
+  // The rail is a bottom bar: SectionNav lists the pages.
+  const bar = usePhone()
   const navigate = useNavigate()
   const { title, Panel } = PAGES[view]
   const ids = lineTabIds('rules', view)
@@ -36,8 +37,8 @@ export function ReleaseRules({ view }: { view: RuleView }) {
         phoneActions={<SectionGear page={REQUESTS_PATH} />}
       />
       <SectionNav page={REQUESTS_PATH} />
-      {!phone && <LineTabs label="Release rules" prefix="rules" tabs={TABS} value={view} onChange={(id) => navigate(rulePath(id as RuleView), { replace: true })} />}
-      <div key={view} role="tabpanel" id={ids.panel} aria-labelledby={phone ? undefined : ids.tab} aria-label={phone ? title : undefined} className="acq-view">
+      {!bar && <LineTabs label="Release rules" prefix="rules" tabs={TABS} value={view} onChange={(id) => navigate(rulePath(id as RuleView), { replace: true })} />}
+      <div key={view} role="tabpanel" id={ids.panel} aria-labelledby={bar ? undefined : ids.tab} aria-label={bar ? title : undefined} className="acq-view">
         <Panel />
       </div>
     </div>

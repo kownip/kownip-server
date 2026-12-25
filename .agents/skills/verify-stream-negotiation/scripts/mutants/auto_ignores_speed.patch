@@ -1,0 +1,12 @@
+diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
+--- a/crates/playback/src/selection/mod.rs
++++ b/crates/playback/src/selection/mod.rs
+@@ -969,7 +969,7 @@
+                 }
+                 if step + 1 < specs.len() {
+                     match verdict.speed {
+-                        Speed::Times(speed) | Speed::AtMost(speed) if speed < MIN_SPEED => {
++                        Speed::Times(speed) | Speed::AtMost(speed) if speed < 0.0 => {
+                             continue;
+                         }
+                         Speed::Measuring => return Err(Error::NotTested(FfmpegTest::Pace)),

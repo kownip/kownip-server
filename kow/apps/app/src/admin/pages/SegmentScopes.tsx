@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { ApiError, ErrorPanel, Segmented, TextInput, isCommitEnter, useErrorToast } from '@kow/shared'
 import { useLibraries } from '../api/queries/libraries'
 import { useSegmentScope, useSetLibraryScope, type SegmentLibraryScope } from '../../queries/segments'
-import { formatBytes } from './librariesModel'
 import { MODE_LABEL, budgetBytes, budgetText } from './segmentsModel'
+import { formatBytes } from '../../bytes'
 import './Segments.css'
 
 export function SegmentLibraryScopes() {

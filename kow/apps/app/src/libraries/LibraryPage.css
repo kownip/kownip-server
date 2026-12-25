@@ -51,12 +51,12 @@ html[data-reduced-motion] .lp-item :is(.lp-art, .lp-card-more) { transform: none
 .lp-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
 .lp-find input { height: var(--control-height); width: 200px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--mat-control-edge); background: transparent; color: var(--text); font: inherit; }
 .lp-layout { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; }
-/* A poster is as wide as on Home (.hm-row in HomePage.css): 168px, times the window's --card-px and the chosen poster
-   size --cs (set by LibraryPage.tsx). The columns do not stretch; what is left of a row goes between them. The page is
-   already zoomed by --hero-scale (Shell.css), so the width is divided by it: the posters are not enlarged twice. Where
-   three posters of that width do not fit (beside the side rail, from 861px), each takes a third of the grid: two with
-   a wide hole between them look as if one is missing. */
-.lp-grid { display: grid; grid-template-columns: repeat(auto-fill, min(168 * var(--card-px) * var(--cs, 1) / var(--hero-scale, 1), (100% - 2 * 16px) / 3)); justify-content: space-between; gap: 22px 16px; }
+/* A poster is about as wide as on Home (.hm-row in HomePage.css): 168px, times the window's --card-px and the chosen
+   poster size --cs (set by LibraryPage.tsx). The columns share the whole row, so the gaps are the same at every width: a
+   row takes one more poster as soon as each is at least 7/8 of that size, and a poster grows to 7/6 of it at most
+   (POSTER_GROW in LibraryPage.tsx asks for an image that is wide enough). The page is already zoomed by --hero-scale
+   (Shell.css), so the width is divided by it: the posters are not enlarged twice. A row has three posters at least. */
+.lp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(168 * 7 / 8 * var(--card-px) * var(--cs, 1) / var(--hero-scale, 1), (100% - 2 * 16px) / 3), 1fr)); gap: 22px 16px; }
 /* Titles of an earlier search, sort or filter fade while moss is slow to answer; a quick answer never shows it. */
 .lp-grid { transition: opacity var(--dur-fast) var(--ease-soft); }
 .lp-layout[aria-busy] .lp-grid { opacity: 0.65; transition-delay: var(--dur-slow); }
@@ -69,7 +69,6 @@ html[data-reduced-motion] .lp-item :is(.lp-art, .lp-card-more) { transform: none
 @media (max-width: 860px) {
   .lp-layout { grid-template-columns: minmax(0, 1fr); }
   .lp-az { display: none; }
-  .lp-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 12px; }
   .lp-find input { width: 100%; }
 }
 

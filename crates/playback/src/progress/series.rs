@@ -25,6 +25,8 @@ pub(crate) struct SeriesProgressItem {
     position_ms: i64,
     duration_ms: i64,
     watched: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    replay: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -147,6 +149,7 @@ pub(super) async fn series_progress(
             position_ms: entry.position_ms,
             duration_ms: entry.duration_ms,
             watched: entry.watched,
+            replay: entry.replay,
         });
     }
     let (next, skipped) = pick_next_episode(
@@ -176,7 +179,8 @@ pub(super) async fn series_progress(
 }
 
 /// The episode Play starts on series `series_id` for `user_id`: its
-/// Continue Watching episode, else the episode to watch next (as
+/// Continue Watching episode (not one that is played again: that does not move
+/// the place in the series), else the episode to watch next (as
 /// `next_episode_id`), else the first one with a file. `None`: the series
 /// is missing or no episode has a file.
 pub async fn play_episode(
@@ -203,14 +207,17 @@ pub async fn play_episode(
             .cmp(&a.updated_at)
             .then_with(|| a.owner_id.cmp(&b.owner_id))
     });
-    if let Some(entry) = entries.iter().find(|e| row::listed(e, thresholds)) {
-        return Ok(Some(entry.owner_id.clone()));
-    }
     let missing = items
         .series_missing(series_id)
         .await
         .map_err(|e| e.to_string())?;
     let has_file = |id: &str| !missing.iter().any(|m| m.id == id);
+    if let Some(entry) = entries
+        .iter()
+        .find(|e| !e.watched && row::listed(e, thresholds) && has_file(&e.owner_id))
+    {
+        return Ok(Some(entry.owner_id.clone()));
+    }
     let watched: std::collections::HashSet<&str> = entries
         .iter()
         .filter(|e| e.watched)

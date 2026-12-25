@@ -3,6 +3,7 @@ import { copyText, DownloadIcon, describeError, getConfig, Segmented, SettingsGr
 import { useLogStatus } from '../api/queries/logs'
 import { usePatchSettings, useSettings, type SettingsPatch } from '../api/queries/settings'
 import { Link } from '../router'
+import { clock } from '../dates'
 import './SettingsDeveloper.css'
 
 /** The API and Diagnostics tabs of Settings, for the person who runs the server: the way to its API reference, and what
@@ -42,7 +43,7 @@ function DiagnosticsRows() {
   const options = setting?.options ?? ['debug', 'info', 'warn', 'error']
   const value = String(setting?.value ?? setting?.default ?? 'info')
   return (
-    <Row name="Log level" desc="How much moss writes to its log. Debug is detailed and noisy; go back to Info when you are done.">
+    <Row name="Log level" desc="How much kownip writes to its log. Debug is detailed and noisy; go back to Info when you are done.">
       {setting && !setting.writable && <span className="dev-needs">kownip does not allow changing this here.</span>}
       {error && <span className="dev-error" role="alert">{error}</span>}
       <Segmented
@@ -80,7 +81,7 @@ function DebugRows() {
       <Row
         name="Debug logging"
         desc="Stores debug lines for a limited time, to find a problem. It stops by itself when the time is up."
-        meta={until ? `On until ${new Date(until).toLocaleTimeString()}` : 'Off'}
+        meta={until ? `On until ${clock(until)}` : 'Off'}
       >
         {error && <span className="dev-error" role="alert">{error}</span>}
         {until ? (

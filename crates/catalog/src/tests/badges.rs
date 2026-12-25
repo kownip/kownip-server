@@ -464,6 +464,7 @@ async fn a_title_says_what_the_user_watched_of_it() {
     let started = |position, duration| {
         Some(UserState {
             watched: false,
+            replay: false,
             progress: Some((position, duration)),
         })
     };
@@ -481,10 +482,26 @@ async fn a_title_says_what_the_user_watched_of_it() {
     let watched = |progress| {
         Some(UserState {
             watched: true,
+            replay: false,
             progress,
         })
     };
     assert_eq!(state("ann", &film.id).await, watched(Some((7000, 7000))));
+    // Watched, and played again: the place to go on from. A place that the
+    // file does not have is no place, and not the end.
+    for (position, place) in [(3000, 3000), (90_000, 0)] {
+        db.query("UPDATE watch_progress SET replay = TRUE, position_ms = ?, duration_ms = 100000")
+            .bind(position)
+            .execute(db.db())
+            .await
+            .expect("replay");
+        let again = UserState {
+            watched: true,
+            replay: true,
+            progress: Some((place, 7000)),
+        };
+        assert_eq!(state("ann", &film.id).await, Some(again));
+    }
 
     let shows = show_library(&store).await;
     let series = series(&store, &shows, "Dark", 0).await;

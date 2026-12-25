@@ -41,6 +41,7 @@ webauthn-authenticator-rs = { workspace = true, optional = true }
 http-body-util.workspace = true
 kownip-mocks.workspace = true
 moss-platform = { workspace = true, features = ["testing"] }
+proptest.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 webauthn-authenticator-rs.workspace = true

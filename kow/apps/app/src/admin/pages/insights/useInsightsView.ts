@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router'
 import { useNow } from '@kow/shared'
 import type { InsightsFilters } from '../../api/queries/insights'
 import {
-  DEFAULT_RANGE, browserZone, customDefaults, dayText, filtersOf, isRange, isZone, parseDay, type RangeId,
+  DEFAULT_RANGE, customDefaults, dayText, filtersOf, isRange, isZone, parseDay, type RangeId,
 } from './insightsModel'
+import { browserZone } from '../../dates'
 
 /** The parameters Reset clears on every page that has the range controls: the range, its days, the time zone and the
     library and user filters. */

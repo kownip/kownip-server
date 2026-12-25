@@ -254,8 +254,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
 
   step('ta-details-open: from search, a held film opens the details dialog; its Open link opens the title page')
   currentPage = page
-  // Breaking Bad: the TMDB stub matches it. Search finds a title by its metadata; Test Movie and Track Test stay
-  // unmatched on a fresh install and are no search hits (features/title-actions.md, Gotchas).
+  // Breaking Bad: the TMDB stub matches it, so the dialog has metadata to show.
   const matched = await titleOf('Shows', 'Breaking Bad')
   await soft('ta-details-open', async () => {
     await page.goto(app('/search?q=Breaking'))

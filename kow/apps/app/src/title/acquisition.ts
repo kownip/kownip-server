@@ -8,6 +8,7 @@ import { downloadsChanged, titleFilesChanged } from '../changed'
 import { titleAcquisitionKeys, titleAcquisitionQuery, pauseGrab, removeGrab, resumeGrab, retryGrabImport, type GrabRemoval, type TitleAcquisitionList } from '../queries/downloads'
 import { continueKeys, seriesEpisodesKeys, seriesProgressKeys, titleKeys } from '../queries/titles'
 import { cancelRequest, approveRequest, declineRequest, searchRequest } from '../queries/requests'
+import { formatBytes } from '../bytes'
 
 type Schemas = components['schemas']
 /** What the download client says about a grab now. `checking`: the built-in Usenet engine checks the release
@@ -191,15 +192,6 @@ export function barMode(a: EpisodeActivity): BarMode {
 
 /* ---- words ---- */
 
-const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
-/** "590 MB", "3.4 MB", "1.4 GB". */
-export function bytes(n: number): string {
-  let v = n
-  let u = 0
-  while (v >= 1000 && u < UNITS.length - 1) { v /= 1000; u++ }
-  const decimal = (u >= 3 && v < 100) || (u === 2 && v < 10)
-  return `${decimal ? v.toFixed(1) : Math.round(v)} ${UNITS[u]}`
-}
 /** "4 min", "1 h 5 min", "under 1 min". */
 export function duration(seconds: number): string {
   const min = Math.round(seconds / 60)
@@ -306,12 +298,12 @@ export function requestedLine(a: EpisodeActivity, now = Date.now()): string {
 
 /** "590 MB of 1.4 GB", or the size alone. */
 export function downloadedLine(a: EpisodeActivity): string {
-  if (a.downloadedBytes !== undefined && a.totalBytes !== undefined) return `${bytes(a.downloadedBytes)} of ${bytes(a.totalBytes)}`
+  if (a.downloadedBytes !== undefined && a.totalBytes !== undefined) return `${formatBytes(a.downloadedBytes)} of ${formatBytes(a.totalBytes)}`
   const size = a.totalBytes ?? a.grab?.size ?? undefined
-  return size ? bytes(size) : '—'
+  return size ? formatBytes(size) : '—'
 }
 
-export const speedLine = (a: EpisodeActivity) => (a.speed !== undefined ? `${bytes(a.speed)}/s` : '—')
+export const speedLine = (a: EpisodeActivity) => (a.speed !== undefined ? `${formatBytes(a.speed)}/s` : '—')
 /** "4 min left", or "retrying in 2 min" while the engine waits for the Usenet provider. */
 export function etaLine(a: EpisodeActivity): string {
   if (a.etaSeconds === undefined || a.etaSeconds <= 0) return ''

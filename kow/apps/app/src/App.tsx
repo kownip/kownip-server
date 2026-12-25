@@ -4,6 +4,7 @@ import { Route, Routes, matchPath, useLocation, useNavigate, unstable_HistoryRou
 import { AuthPending, AuthProvider, Backdrop, createLayerHistory, createQueryClient, ErrorBoundary, Login, onSessionEnd, PhoneBarActions, RequireAuth, ShellBar, ToastProvider, useAuth, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
 import { AppLayout, SYSTEM_BAR } from './AppShell'
 import { HomePage } from './home/HomePage'
+import { NotFoundPage } from './NotFoundPage'
 import { RouteScroll } from './routeScroll'
 import { DevicePage } from './preferences/DevicePage'
 import { PreferencesPage } from './preferences/PreferencesPage'
@@ -171,7 +172,9 @@ export function AppRoutes() {
         <Route path="requests" element={<MyRequestsPage />} />
         <Route path="library" element={<LibrariesPage />} />
         <Route path="library/:id" element={<LibraryPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
+      <Route path="/" element={<RequireAuth><ToastProvider><HomePage chrome={tokensChrome} /></ToastProvider></RequireAuth>} />
       <Route path="title/:id" element={<RequireAuth><ToastProvider><TitlePage /></ToastProvider></RequireAuth>} />
       <Route path="calendar" element={<RequireAuth><ToastProvider><CalendarGate><CalendarPage /></CalendarGate></ToastProvider></RequireAuth>} />
       <Route path="watch-party" element={<RequireAuth><ToastProvider><WatchPartyGate><WatchPartyPage /></WatchPartyGate></ToastProvider></RequireAuth>} />
@@ -183,7 +186,6 @@ export function AppRoutes() {
       <Route path="more/system" element={<RequireAuth><MoreSystemPage /></RequireAuth>} />
       <Route path="watch-party/:code" element={<RequireAuth><ToastProvider><WatchPartyGate><JoinPage /></WatchPartyGate></ToastProvider></RequireAuth>} />
       <Route path="watch/:id" element={<RequireAuth><div /></RequireAuth>} />
-      <Route path="*" element={<RequireAuth><ToastProvider><HomePage chrome={tokensChrome} /></ToastProvider></RequireAuth>} />
     </Routes>
     {sheet && <Routes><Route path="title/:id" element={<RequireAuth><ToastProvider><TitleSheet onClose={closeSheet} /></ToastProvider></RequireAuth>} /></Routes>}
     </ErrorBoundary>

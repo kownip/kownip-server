@@ -156,7 +156,7 @@ test('Player Video settings work: each saves its field of the playback document 
   }))
   renderAt('/preferences/player')
   const quality = screen.getByRole('radiogroup', { name: 'Preferred quality' })
-  await waitFor(() => expect(within(quality).getByRole('radio', { name: 'Original' })).toBeChecked())
+  await waitFor(() => expect(within(quality).getByRole('radio', { name: 'Automatic' })).toBeChecked())
   expect(within(quality).getByRole('radio', { name: 'Original' })).toBeEnabled()
   fireEvent.click(within(quality).getByRole('radio', { name: '720p' }))
   await waitFor(() => expect(stored).toEqual({ version: 1, seek_seconds: 15, quality: '720p' }))

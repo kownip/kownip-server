@@ -14,7 +14,7 @@ import { useInTitleSheet, useTitlePhone } from '../TitleSheet'
 import { loadSeriesProgress } from '../../queries/titleCalls'
 import { moreTitlesQuery } from '../../queries/titles'
 import { useBackdropScroll } from '../../phone/backdropScroll'
-import { type Movie, type Series, airDate, art, hue, language, minutes } from './model'
+import { type Movie, type Series, airDate, art, hue, language, minutes, seasonsText } from './model'
 import { useListedSeasons } from './hooks'
 
 /** What moss knows about the film, as a quiet two-column list. Rows with nothing to say are left out. */
@@ -142,8 +142,7 @@ export function TitleHero({ info, kind, library, collapsed, onToggle, more, onIn
     watch?.observe(el)
     return () => { watch?.disconnect(); hero?.style.removeProperty('--lede-extra-height') }
   }, [info.overview, collapsed])
-  const seasonCount = useListedSeasons(kind === 'series' ? (info as Series) : undefined).length
-  const seasons = `${seasonCount} ${seasonCount === 1 ? 'season' : 'seasons'}`
+  const seasons = seasonsText(useListedSeasons(kind === 'series' ? (info as Series) : undefined))
   const toggleLabel = collapsed ? 'Expand hero' : 'Collapse hero'
   const toggle = kind === 'series' && (
     <button ref={disclosure} type="button" className="td-hero-toggle" data-hero-ink={!collapsed || undefined}
@@ -159,7 +158,7 @@ export function TitleHero({ info, kind, library, collapsed, onToggle, more, onIn
   if (collapsed) return (
     <CompactTitleHeader action={toggle} trailing={more.length > 0 || viewSwitch ? <div className="td-hero-summary-more">{viewSwitch}{more.length > 0 && <Menu label="More actions" items={more} triggerClassName="btn td-hero-summary-more-btn" triggerMaterial="control" triggerLabel="More actions"><DotsIcon /></Menu>}</div> : undefined}>
       <HeroTitle key={logo ?? info.title} title={info.title} src={logo} onOpen={onInfo} />
-      <p className="td-facts">{library ? <span><LibraryLink info={info} library={library} /></span> : null}{info.year ? <span>{info.year}</span> : null}<span>{seasons}</span></p>
+      <p className="td-facts">{library ? <span><LibraryLink info={info} library={library} /></span> : null}{info.year ? <span>{info.year}</span> : null}{seasons ? <span>{seasons}</span> : null}</p>
     </CompactTitleHeader>
   )
   const facts: Array<[ReactNode, string?]> = [
@@ -216,11 +215,11 @@ export function PhoneTitleHeader({ info, kind, onInfo, children }: { info: Movie
   const peekPoster = titlePeek(info.id)?.poster
   const backdropReady = useDecoded(peekPoster ? backdrop : undefined)
   const [peekDone, setPeekDone] = useState(false)
-  const seasonCount = useListedSeasons(kind === 'series' ? (info as Series) : undefined).length
+  const seasons = seasonsText(useListedSeasons(kind === 'series' ? (info as Series) : undefined))
   const facts = [
     info.year ? String(info.year) : undefined,
     info.content_rating || undefined,
-    kind === 'series' ? `${seasonCount} ${seasonCount === 1 ? 'season' : 'seasons'}` : minutes((info as Movie).runtime_s) || undefined,
+    kind === 'series' ? seasons : minutes((info as Movie).runtime_s) || undefined,
     rating,
   ].filter(Boolean)
   return (

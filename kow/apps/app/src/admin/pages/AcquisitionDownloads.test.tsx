@@ -7,6 +7,7 @@ import { PagesMount } from '../testMount'
 import { adminPath } from '../router'
 import { acquisitionClient } from '../../testAcquisition'
 import type { HeldRelease } from '../api/queries/downloads'
+import { GB, MB } from '../../bytes'
 
 const T = '2026-01-01T00:00:00Z'
 
@@ -52,11 +53,11 @@ function fakeServer(extraClients: Record<string, unknown>[] = [], extraQueue: un
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
   const grab = (id: string, title: string, state: string, message: string | null) => ({
     id, client_id: 'c1', client_name: 'SAB', client_item_id: `nzo_${id}`, protocol: 'usenet', indexer_id: 'i1', release_title: title, guid: id,
-    info_hash: null, info_url: null as string | null, size: 1_000_000_000, quality: 'webdl-1080p', quality_name: 'WEBDL-1080p', custom_formats: [], languages: [], target: null, state, message, created_at: T, updated_at: T,
+    info_hash: null, info_url: null as string | null, size: 1 * GB, quality: 'webdl-1080p', quality_name: 'WEBDL-1080p', custom_formats: [], languages: [], target: null, state, message, created_at: T, updated_at: T,
   })
   let queue = [{
     ...grab('q1', 'Busy.Release', 'downloading', null),
-    live: { status: 'downloading', total_bytes: 2_000_000_000, remaining_bytes: 500_000_000, eta_seconds: 3900, message: null, seeding: false },
+    live: { status: 'downloading', total_bytes: 2 * GB, remaining_bytes: 500 * MB, eta_seconds: 3900, message: null, seeding: false },
     client_error: null,
   }]
   if (extraQueue.length) queue = [...queue, ...(extraQueue as typeof queue)]
@@ -106,7 +107,7 @@ function fakeServer(extraClients: Record<string, unknown>[] = [], extraQueue: un
       if (saved && body.secret) saved.secret_problem = null
       return json(200, { ...saved, ...body })
     }
-    if (path === '/api/v1/admin/download-clients/c1/items') return json(200, { items: [{ id: 'n1', title: 'Some.Download', category: 'kownip', status: 'downloading', total_bytes: 2_000_000_000, remaining_bytes: 1_000_000_000, eta_seconds: 60, output_path: null, local_path: null, message: null, seeding: false }] })
+    if (path === '/api/v1/admin/download-clients/c1/items') return json(200, { items: [{ id: 'n1', title: 'Some.Download', category: 'kownip', status: 'downloading', total_bytes: 2 * GB, remaining_bytes: 1 * GB, eta_seconds: 60, output_path: null, local_path: null, message: null, seeding: false }] })
     if (path === '/api/v1/admin/download-client-tests') {
       return json(200, { ok: true, version: '4.3.0', output_dirs: [{ remote: '/downloads/complete', local: '/downloads/complete', readable: false }] })
     }
@@ -212,7 +213,7 @@ const sent = (method: string, path: string) => server.calls.filter((c) => c.meth
 
 /** A film's release that waits for the delay. */
 const waiting: HeldRelease = {
-  id: 'h1', target: { kind: 'movie', library_id: 'l1', title: 'The Film', year: 2021, imdb_id: null, tmdb_id: null }, release_title: 'Waiting.Release', protocol: 'usenet', indexer_id: 'i1', indexer_name: 'Feed', size: 1_000_000_000,
+  id: 'h1', target: { kind: 'movie', library_id: 'l1', title: 'The Film', year: 2021, imdb_id: null, tmdb_id: null }, release_title: 'Waiting.Release', protocol: 'usenet', indexer_id: 'i1', indexer_name: 'Feed', size: 1 * GB,
   quality: 'webdl-1080p', quality_name: 'WEBDL-1080p', custom_formats: [], languages: [], info_url: null, releases: 2,
   due_at: new Date(Date.now() + 3 * 86_400_000).toISOString(), reason: 'delay', message: null, request_id: null, by_hand: false, created_at: T, updated_at: T,
 }
@@ -589,10 +590,30 @@ describe('on a phone', () => {
     fireEvent.click(row)
     const details = await screen.findByRole('dialog', { name: 'Blocked Release' })
     fireEvent.click(within(details).getByRole('button', { name: 'Remove from blocklist' }))
+    const question = await screen.findByRole('alertdialog', { name: 'Remove 1 entry from the blocklist?' })
+    expect(sent('POST', '/api/v1/admin/blocklist/delete')).toHaveLength(0)
+    fireEvent.click(within(question).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(sent('DELETE', '/api/v1/admin/blocklist/b1')).toHaveLength(1)
+    expect(sent('POST', '/api/v1/admin/blocklist/delete')[0]!.body).toEqual({ ids: ['b1'] })
     await waitFor(() => expect(within(table).queryByText('Bad.Release')).toBeNull())
   })
+})
+
+test('the button of a Blocklist row asks before it removes the entry', async () => {
+  renderPage('/download/blocklist')
+  const table = await screen.findByRole('table', { name: 'Blocklist' })
+  await within(table).findByText('Bad.Release')
+  const button = screen.getByRole('button', { name: 'Remove Bad.Release from the blocklist' })
+  fireEvent.click(button)
+  const first = await screen.findByRole('alertdialog', { name: 'Remove 1 entry from the blocklist?' })
+  expect(first).toHaveTextContent('Bad.Release')
+  fireEvent.click(within(first).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(sent('POST', '/api/v1/admin/blocklist/delete')).toHaveLength(0)
+  fireEvent.click(button)
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
+  await waitFor(() => expect(within(table).queryByText('Bad.Release')).toBeNull())
+  expect(sent('POST', '/api/v1/admin/blocklist/delete')[0]!.body).toEqual({ ids: ['b1'] })
 })
 
 test('the Blocklist removes the selected entries in one call, after a confirm', async () => {
@@ -784,7 +805,7 @@ test('the request settings change approval, the defaults and a library default p
 test('queueStatus: the stage names of the title page, moss\'s import state first', async () => {
   const { queueStatus, progress } = await import('./acquisition/queueModel')
   type Entry = Parameters<typeof queueStatus>[0]
-  const live = { status: 'downloading', total_bytes: 2_000_000_000, remaining_bytes: 500_000_000, eta_seconds: 60, message: null, seeding: false }
+  const live = { status: 'downloading', total_bytes: 2 * GB, remaining_bytes: 500 * MB, eta_seconds: 60, message: null, seeding: false }
   const e = (over: Record<string, unknown>) => ({ state: 'downloading', client_name: 'SAB', client_error: null, live, ...over }) as unknown as Entry
   expect(queueStatus(e({}))).toBe('Downloading')
   expect(queueStatus(e({ live: { ...live, status: 'queued' } }))).toBe('Sent to SAB')
@@ -805,7 +826,7 @@ test('queueStatus: the stage names of the title page, moss\'s import state first
 })
 
 describe('download row helpers', () => {
-  const live = { status: 'downloading', total_bytes: 2_200_000_000, remaining_bytes: 800_000_000, eta_seconds: 240, message: null, seeding: false, step: null, step_percent: null }
+  const live = { status: 'downloading', total_bytes: 2.2 * GB, remaining_bytes: 0.8 * GB, eta_seconds: 240, message: null, seeding: false, step: null, step_percent: null }
   const entry = async () => {
     const mod = await import('./acquisition/queueModel')
     type Entry = Parameters<typeof mod.statusTone>[0]
@@ -919,15 +940,6 @@ describe('download row helpers', () => {
     expect(actionsWidth([engine], new Set(['sab']))).toBe(102)
     expect(actionsWidth([engine, { ...downloading, client_id: 'usenet' }], new Set(['usenet']))).toBe(140)
   })
-
-  test('shortDate: today, yesterday, this year, another year', async () => {
-    const { shortDate } = await import('./acquisition/queueModel')
-    const now = new Date(2026, 11, 3, 15, 0)
-    expect(shortDate(new Date(2026, 11, 3, 14, 2).toISOString(), now)).toMatch(/^Today, /)
-    expect(shortDate(new Date(2026, 11, 2, 9, 10).toISOString(), now)).toMatch(/^Yesterday, /)
-    expect(shortDate(new Date(2026, 10, 29, 9, 47).toISOString(), now)).toContain('29')
-    expect(shortDate(new Date(2025, 0, 5).toISOString(), now)).toContain('2025')
-  })
 })
 
 test('queueStatus: a wait for the Usenet provider says when the engine tries again, with no percent and no time left', async () => {
@@ -935,7 +947,7 @@ test('queueStatus: a wait for the Usenet provider says when the engine tries aga
   type Entry = Parameters<typeof queueStatus>[0]
   const e = {
     state: 'downloading', client_name: 'kownip', client_error: null,
-    live: { status: 'checking', total_bytes: 1_000_000_000, remaining_bytes: 0, eta_seconds: 120, message: null, seeding: false, step: 'Waiting for the Usenet provider', step_percent: 0 },
+    live: { status: 'checking', total_bytes: 1 * GB, remaining_bytes: 0, eta_seconds: 120, message: null, seeding: false, step: 'Waiting for the Usenet provider', step_percent: 0 },
   } as unknown as Entry
   expect(queueStatus(e)).toBe('Verifying · Waiting for the Usenet provider · retrying in 2 min')
   expect(progress(e)).toBe('')
@@ -947,7 +959,7 @@ test('queueStatus: a release that waits for its turn says so, with no percent an
   type Entry = Parameters<typeof queueStatus>[0]
   const at = (status: string, step: string) => ({
     state: 'downloading', client_name: 'kownip', client_error: null,
-    live: { status, total_bytes: 1_000_000_000, remaining_bytes: 600_000_000, eta_seconds: null, message: null, seeding: false, step, step_percent: null },
+    live: { status, total_bytes: 1 * GB, remaining_bytes: 600 * MB, eta_seconds: null, message: null, seeding: false, step, step_percent: null },
   } as unknown as Entry)
   for (const [status, step] of [['checking', 'Waiting to verify'], ['queued', 'Waiting to download']] as const) {
     const e = at(status, step)

@@ -74,7 +74,7 @@ const FONTS: &[&str] = &["sans", "serif", "rounded", "mono", "dyslexia"];
 const EDGES: &[&str] = &["none", "outline", "outline-shadow", "shadow", "raised"];
 const REFRESH_SECONDS: &[i64] = &[0, 5, 15, 60];
 const SEEK_SECONDS: &[i64] = &[5, 10, 15, 30];
-const QUALITIES: &[&str] = &["original", "1080p", "720p", "480p"];
+const QUALITIES: &[&str] = &["auto", "original", "1080p", "720p", "480p"];
 const HIDE_CONTROLS_SECONDS: &[i64] = &[0, 2, 3, 5];
 
 impl Shape {

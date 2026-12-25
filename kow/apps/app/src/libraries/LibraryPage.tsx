@@ -100,6 +100,9 @@ function SheetChoices({ label, items }: { label: string; items: MenuEntry[] }) {
   )
 }
 
+/** How much a poster grows at most to fill its row above the phone layout (`.lp-grid` in LibraryPage.css). */
+const POSTER_GROW = 7 / 6
+
 /** The titles of the library, sorted and narrowed by genre, collection or a search, a page at a time. */
 function Titles({ lib, collections, params, setParams }: { lib: Library; collections: Collection[]; params: URLSearchParams; setParams: (next: URLSearchParams) => void }) {
   const options = sortsFor(lib.kind)
@@ -110,7 +113,7 @@ function Titles({ lib, collections, params, setParams }: { lib: Library; collect
   const phone = usePhoneLayout()
   const [sheet, setSheet] = useState(false)
   const size = useCardSize()
-  const posterWidth = cardCssWidth(size, false, phone, useWindowCardScale())
+  const posterWidth = cardCssWidth(size, false, phone, useWindowCardScale()) * (phone ? 1 : POSTER_GROW)
   const requested = useAcquisition()
   // moss searches the whole library, not only the pages that are loaded. An empty box asks for every title at once.
   const wanted = find.trim()

@@ -2,10 +2,11 @@ import { useMemo } from 'react'
 import { useNow } from '@kow/shared'
 import { useInsightsLibrary, useInsightsPlayback } from '../../api/queries/insights'
 import { CoverageBody, DecadesBody, FirstPlayBody, GenresBody, RatingsBody, ViewingTimeBody } from '../insights/cardBodies'
-import { DEFAULT_RANGE, browserZone, filtersOf } from '../insights/insightsModel'
+import { DEFAULT_RANGE, filtersOf } from '../insights/insightsModel'
 import { PIN_CARDS, type PinId } from '../insights/pins'
 import { RANK_TITLE } from './series'
 import { QueryBody, Widget } from './Widget'
+import { browserZone } from '../../dates'
 
 /** The filters of a card from Insights: the default range of that page, cut in the browser's time zone. */
 function useCardFilters() {

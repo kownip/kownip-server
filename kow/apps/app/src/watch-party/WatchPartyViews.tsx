@@ -1,6 +1,5 @@
 // The Watch Party widget's panel and the room view. The other views (rooms to join, members, settings, invite) are in views/.
 import { useEffect, useRef, useState } from 'react'
-import { usePhone } from '@kow/shared'
 import { useWatchPartySession } from './session'
 import { useWatchParty } from './useWatchParty'
 import { SettingsFields, SettingsList, useSettingsTabs, type SettingsSection } from './views/RoomSettings'
@@ -14,9 +13,8 @@ import { Launcher } from './views/Launcher'
 export function WatchPartyPanel({ onClose, variant, sheet }: { onClose: () => void; variant: 'header' | 'player'; sheet: boolean }) {
   const watchParty = useWatchParty()
   const session = useWatchPartySession()
-  const phone = usePhone()
   // The header menu on a wide window is the launcher; the phone drawer and the player's dropdown are the room itself.
-  if (variant === 'header' && !phone) return <Launcher onClose={onClose} />
+  if (variant === 'header' && !sheet) return <Launcher onClose={onClose} />
   if (watchParty?.room) return <RoomSheet onClose={onClose} place={variant === 'header' ? 'drawer' : sheet ? 'player' : 'menu'} />
   if (session.entered) return <Joining />
   return <Browse />

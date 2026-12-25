@@ -202,6 +202,7 @@ impl Fixture {
                 position_ms,
                 duration_ms: 7_200_000,
                 watched,
+                replay: false,
                 updated_at: Timestamp::ZERO,
             })
             .await

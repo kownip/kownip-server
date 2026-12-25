@@ -48,6 +48,7 @@ async fn start(
         preferences: body.preferences,
         file_id: body.file_id,
         quality: body.quality,
+        below_height: body.below_height,
         burn_subtitle: body.burn_subtitle,
         subtitle_track: body.subtitle_track,
         audio_track: body.audio_track,
@@ -280,6 +281,9 @@ struct StartBody {
     file_id: String,
     #[serde(default)]
     quality: String,
+    /// The height of an `auto` conversion that did not keep up.
+    #[serde(default)]
+    below_height: Option<i64>,
     /// The subtitle track number drawn into the picture; absent leaves the
     /// stream unburned.
     #[serde(default)]

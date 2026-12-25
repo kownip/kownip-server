@@ -7,7 +7,6 @@ import { MemoryRouter } from 'react-router'
 import { AuthProvider, ToastProvider, type SearchHit } from '@kow/shared'
 import { RequestCard } from './RequestCard'
 import { SearchPage } from './SearchPages'
-import { deleteTitleNow } from '../title/dropTitle'
 import { RequestDialog } from './RequestDialog'
 import { draftFrom, folderProblem, requestBody, requestStateText, useCreateRequest } from './requests'
 import type { RequestList, RequestOptions, TitleRequest } from '../queries/requests'
@@ -199,14 +198,24 @@ test('card: a season of a series in the library also shows how much of it is her
   const row = meta('s1', 'series', [{ id: 'lib1', kind: 'series', library_id: 'tv' }])
   const read = vi.fn()
   const stored = { id: 'se1', series_id: 'lib1', number: 1, title: 'Season 1', overview: '', air_date: '', episode_count: 10, available_count: 4, added_at: '', updated_at: '', cast: [person('Sia Season', { order: 0 })], crew: [] }
-  server({ 'GET /api/v1/metadata/s1': [200, row], 'GET /api/v1/metadata/s1/details': [200, details(row, { seasons: GUIDE_SEASONS })],
-    'GET /api/v1/series/lib1/seasons/1': () => { read(); return [200, stored] } })
+  const options = SERIES_OPTIONS(false)
+  options.libraries[0]!.seasons = GUIDE_SEASONS.map((s) => (s.number === 1 ? { ...s, available_count: 4 } : s))
+  const sent = server({ 'GET /api/v1/metadata/s1': [200, row], 'GET /api/v1/metadata/s1/details': [200, details(row, { seasons: GUIDE_SEASONS })],
+    'GET /api/v1/requests/options': [200, options], 'GET /api/v1/series/lib1/seasons/1': () => { read(); return [200, stored] } })
   mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
   const toggle = await screen.findByRole('button', { name: 'Show Season 1' })
   expect(read).not.toHaveBeenCalled()
   fireEvent.click(toggle)
   expect((await screen.findByText('In your library')).nextElementSibling).toHaveTextContent('4 of 10')
   expect(within(toggle.closest('li')!).getByText('Sia Season')).toBeInTheDocument()
+  // moss has no details of a season that the library has no file of: the card shows what the guide says, and does not ask.
+  fireEvent.click(screen.getByRole('button', { name: 'Show Season 2' }))
+  const second = screen.getByRole('button', { name: 'Hide Season 2' }).closest('li')!
+  expect(within(second).getByText('April 1, 2021')).toBeInTheDocument()
+  expect(within(second).queryByText('In your library')).toBeNull()
+  await act(async () => {})
+  expect(read).toHaveBeenCalledOnce()
+  expect(sent.gets('/api/v1/series/lib1/seasons/2')).toBe(0)
 })
 
 test('card on a phone: the cast is right after the overview, then the key crew, seasons, facts and links, and the crew fold', async () => {
@@ -332,24 +341,20 @@ test('card, available: links to the title and has no request actions', async () 
   expect(card().queryByRole('button', { name: 'Request…' })).toBeNull()
 })
 
-test('search: a film deleted while its card is open leaves no card, and is then a title to request', async () => {
-  const held = { ...FILM_HIT, id: 't9', discovery: undefined, library_id: 'films', subtitle: 'Films' }
-  let gone = false
+test('Open closes the card, so that Back from the title leads to the results; a click for a new tab does not', async () => {
   server({
-    'GET /api/v1/search': () => [200, { items: [gone ? FILM_HIT : held], next_cursor: null }],
-    'GET /api/v1/search/online': () => [200, { items: [gone ? FILM_HIT : held], providers: [] }],
-    'GET /api/v1/movies/t9': [200, { id: 't9', metadata_id: 'm1', title: 'Night Train', files: [], genres: [] }],
-    'GET /api/v1/metadata/m1': () => [200, meta('m1', 'movie', gone ? [] : [{ kind: 'movie', id: 't9', library_id: 'films', playable: true }])],
-    'DELETE /api/v1/admin/movies/t9': () => { gone = true; return [200] },
+    'GET /api/v1/search': [200, { items: [{ ...FILM_HIT, id: 't9', discovery: undefined, library_id: 'films', subtitle: 'Films' }], next_cursor: null }],
+    'GET /api/v1/items/t9': [200, { kind: 'movie', movie: { id: 't9', metadata_id: 'm1', title: 'Night Train', files: [], genres: [] } }],
+    'GET /api/v1/metadata/m1': [200, meta('m1', 'movie', [{ kind: 'movie', id: 't9', library_id: 'films', playable: true }])],
   })
-  const client = mount(<SearchPage />, '/search?q=night')
+  mount(<SearchPage />, '/search?q=night') // stays mounted when the address changes, as under a title sheet
   fireEvent.click(await within(await screen.findByRole('region', { name: 'In your library' })).findByRole('button', { name: /^Night Train/ }))
-  expect(await screen.findByText('In your library.')).toBeInTheDocument()
-  await act(() => deleteTitleNow(client, { kind: 'movie', id: 't9', title: 'Night Train' }, { deleteFiles: true, exclude: false }, vi.fn()))
+  const link = await screen.findByRole('link', { name: 'Open' })
+  link.addEventListener('click', (e) => e.preventDefault(), { once: true }) // jsdom has no new tab
+  fireEvent.click(link, { metaKey: true })
+  expect(screen.getByRole('dialog', { name: 'Night Train' })).toBeInTheDocument()
+  fireEvent.click(link)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Night Train' })).toBeNull())
-  fireEvent.click(await within(screen.getByRole('region', { name: 'Not in your library' })).findByRole('button', { name: /^Night Train/ }))
-  expect(await screen.findByText('Not in your library. Not requested.')).toBeInTheDocument()
-  expect(cardButton('Quick request')).toBeEnabled()
 })
 
 test('card, requested: shows the status and has no request actions', async () => {

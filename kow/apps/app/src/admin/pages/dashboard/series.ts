@@ -3,6 +3,7 @@
 import type { Dashboard as DashboardData, LibraryCounts } from '../../api/queries/jobs'
 import type { Library } from '../../api/queries/libraries'
 import type { MetricsHistory, MetricsSample } from '../../api/queries/metrics'
+import { clock as clockOf, hourLabel, weekday } from '../../dates'
 
 /** The ranges of the playback and egress widgets. The first two read the metrics history (the last 24 hours at most); the
     others read the daily record of the insights. */
@@ -97,12 +98,11 @@ export function egressOf(history: MetricsHistory): { bytes: number; peak: number
 /** The send speed now: the newest sample taken, in bytes per second, or undefined when none was taken. */
 export const egressNow = (history: MetricsHistory): number | undefined => history.samples.findLast((s) => s !== null)?.net.out_bytes_per_s
 
-const clockText = (d: Date, minutes: boolean) => d.toLocaleTimeString([], minutes ? { hour: 'numeric', minute: '2-digit' } : { hour: 'numeric' })
 /** The label under a column: "2 PM", or "2:30 PM" for slots shorter than an hour. */
-export const slotLabel = (slot: Slot, minutes: boolean) => clockText(slot.start, minutes)
+export const slotLabel = (slot: Slot, minutes: boolean) => (minutes ? clockOf : hourLabel)(slot.start)
 /** The slot in the tooltip and the table: "Mon 2:00 PM – 3:00 PM". */
 export const slotName = (slot: Slot) =>
-  `${slot.start.toLocaleDateString([], { weekday: 'short' })} ${clockText(slot.start, true)} – ${clockText(slot.end, true)}`
+  `${weekday(slot.start)} ${clockOf(slot.start)} – ${clockOf(slot.end)}`
 
 /** "Heat (1995)" or "Lost S1E1". */
 export function streamTitle(item: NonNullable<DashboardData['streams']>['items'][number]['item']): string {

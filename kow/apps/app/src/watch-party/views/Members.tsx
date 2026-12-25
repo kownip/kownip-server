@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { AddIcon, Avatar, ConfirmDialog, CrownIcon, Menu } from '@kow/shared'
 import { isActing, isHost, isHostLike, findMe, MARK_LABEL, sameId, shownMark, type MarkKind } from '../roster'
 import type { Member } from '../protocol'
+import { useDraft } from '../draft'
 import { useWatchParty } from '../useWatchParty'
 
 /* ---- in a room ---- */
@@ -47,7 +48,7 @@ export function MemberRow({ m, children, plain, actions }: { m: Member; children
 export function useMemberMenu(): { actionsFor: (m: Member) => MemberAction[]; confirm: ReactNode } {
   const watchParty = useWatchParty()!
   const actionsFor = useMemberActions()
-  const [removing, setRemoving] = useState<Member | null>(null)
+  const [removing, setRemoving] = useDraft<Member | null>('people/removing', null)
   const confirm = removing && (
     <ConfirmDialog layer="page" title={`Remove ${removing.name}?`} confirmLabel="Remove from room" tone="danger"
       onCancel={() => setRemoving(null)} onConfirm={() => { watchParty.send({ t: 'kick', user_id: removing.user_id }); setRemoving(null) }}>

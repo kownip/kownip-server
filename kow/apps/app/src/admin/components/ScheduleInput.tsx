@@ -5,10 +5,8 @@ import { checkSchedule, type ScheduleCheck } from '../api/queries/settings'
 import {
   CUSTOM, MANUAL_PRESET, SCHEDULE_PRESETS, presetFor,
 } from '../pages/scheduleModel'
+import { shortMoment } from '../dates'
 import './ScheduleInput.css'
-
-/** A run time, short: no seconds or year ("Dec 4, 1:10 AM"). */
-const RUN_TIME = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 /** How long typing pauses before the text goes to moss to be checked. */
 const CHECK_DELAY_MS = 400
@@ -103,7 +101,7 @@ export function ScheduleInput({ value, label, allowManual = false, disabled, onC
         {check.state === 'bad' && <p className="schedule-error" role="alert">{check.message}</p>}
         {check.state === 'ok' && check.result.next_runs.length > 0 && (
           <p>
-            Next: {check.result.next_runs.map((r) => RUN_TIME.format(new Date(r))).join(' · ')}
+            Next: {check.result.next_runs.map((r) => shortMoment(r)).join(' · ')}
             {check.result.kind === 'cron' ? ` (${check.result.time_zone})` : ''}
           </p>
         )}

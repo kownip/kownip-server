@@ -1,9 +1,9 @@
 // The people in the room, in the rail beside the screen: one row each (name and status), then Invite. The host or acting host
 // opens a member's actions from the row.
-import { useState } from 'react'
 import { Avatar, CrownIcon, Drawer, InviteIcon, Menu } from '@kow/shared'
 import { isHost, MARK_LABEL, sameId, shownMark } from '../roster'
 import type { Member } from '../protocol'
+import { useClearDraft, useDraft } from '../draft'
 import { useWatchParty } from '../useWatchParty'
 import { InviteBody } from '../views/Invite'
 import { dotOf, useMemberMenu } from '../views/Members'
@@ -18,7 +18,8 @@ function Status({ m }: { m: Member }) {
 export function People() {
   const watchParty = useWatchParty()!
   const { actionsFor, confirm } = useMemberMenu()
-  const [inviting, setInviting] = useState(false)
+  const [inviting, setInviting] = useDraft('invite/open', false)
+  const clear = useClearDraft()
   const room = watchParty.room!
   const people = watchParty.members
   return (
@@ -50,7 +51,7 @@ export function People() {
       </ul>
       <button type="button" className="btn dk-invite-btn" data-material="control" onClick={() => setInviting(true)}><InviteIcon />Invite</button>
       {confirm}
-      {inviting && <Drawer title="Invite" onClose={() => setInviting(false)}><div className="dk-invite"><InviteBody /></div></Drawer>}
+      {inviting && <Drawer title="Invite" onClose={() => clear('invite')}><div className="dk-invite"><InviteBody /></div></Drawer>}
     </section>
   )
 }

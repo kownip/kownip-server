@@ -9,7 +9,7 @@ import { writeStored } from '@kow/shared'
 import { watchPartyPrefs } from './prefs'
 import { canControl, findMe, sameId } from './roster'
 import { seekTo } from '../player/time'
-import { elementMs, hasTimelineOffset, roomMs, timelineOffsetMs } from '../player/timelineOffset'
+import { elementMs, hasTimelineOffset, roomMs, steppedMs, timelineOffsetMs } from '../player/timelineOffset'
 import { Average, EVENTS, type FrameMeta, type Probe, type StreamKind, type VideoFrameElement, hidden, nativeFullscreen, seekAverage, seekKey, takesRate } from './driverSupport'
 import { EARLY_MS, EXPECT_MS, FIRST_START_TOL, HAVE_CURRENT_DATA, HAVE_FUTURE_DATA, HAVE_METADATA, HLSJS_PLAY_DELAY, HOLD_MS, IDLE_MS, LEARNED_START_TOL, MAX_DISPLAY_LEAD, MAX_PLAY_DELAY, MEDIAN, MIN_PLAY_DELAY, NATIVE_PLAY_DELAY, PERSON_FROZEN, PERSON_SEEK_WAIT, PERSON_SETTLE, PROBE_PLAY, PROBE_SETTLE, PROBE_TIMEOUT, PROBE_VOLUME, RATE_JUMP_MS, RATE_JUMP_WAIT_MS, REPORT_MS, RESIDUAL_WAIT, SAMPLE_STALE_MS, SOLO_REPORT_COOLDOWN_MS, SOLO_REPORT_DRIFT_MS, STALL_MS, STEP_MS, STUCK_MS, STUCK_PROBE_TIMEOUT } from './driverTiming'
 
@@ -436,9 +436,12 @@ export class Driver implements EventListenerObject {
 
   // Median of the last samples, each carried forward at the current playback rate to now.
   // A paused, seeking, or stalled element reports its own time directly instead of extrapolating.
+  // Paused at the first picture after the asked place (a place with no picture of its own), it is where it was asked
+  // to be: a seek back would find no picture again.
   position(el: HTMLVideoElement): number {
     const off = timelineOffsetMs(el)
-    if (el.paused || el.seeking || el.readyState < HAVE_FUTURE_DATA) return roomMs(el.currentTime * 1000, off)
+    if (el.paused) return roomMs(el.currentTime * 1000, off) - steppedMs(el)
+    if (el.seeking || el.readyState < HAVE_FUTURE_DATA) return roomMs(el.currentTime * 1000, off)
     const now = this.clock.now()
     const hasRvfc = !!this.el?.requestVideoFrameCallback && !hidden()
     if (!hasRvfc) this.sample(el.currentTime * 1000, now) // no frame callbacks in a hidden tab
@@ -990,8 +993,12 @@ export class Driver implements EventListenerObject {
   }
 
   // Calls play() playDelayMs before the server instant: a timeout gets close, a frame callback does the rest.
-  private schedulePlay(serverMs: number, positionMs: number): void {
+  // An element whose picture begins later than the asked place starts that much later, together with the room.
+  private schedulePlay(askedServerMs: number, askedPositionMs: number): void {
     this.cancelPlay()
+    const later = this.el ? steppedMs(this.el) : 0
+    const serverMs = askedServerMs + later
+    const positionMs = askedPositionMs + later
     // The engine registers its offset after the element exists, so the seed is chosen here, not when it binds.
     if (!this.delayLearned) this.playDelay = new Average(hasTimelineOffset(this.el) ? HLSJS_PLAY_DELAY : NATIVE_PLAY_DELAY, 5, true)
     this.startCheck = { serverMs, positionMs, leadMs: 0, frameDelay: null, frameAt: null, timed: true }

@@ -1,8 +1,14 @@
 import type { ComponentType, ReactNode } from 'react'
+import { LOOK, SCHEME, SUBTITLE_STYLE } from '@kow/shared'
+import { BADGE_CHOICES } from '../badges/model'
+import { CARD_SIZE } from '../cardSize'
+import { PLAYER_GLASS } from '../player/glass/settings'
+import { HOME_LAYOUT } from '../storageKeys'
 import { BadgesDesign, BadgesSwitch } from './Badges'
 import { ColorPalette } from './ColorPalette'
 import { EmbeddedStyle } from './EmbeddedStyle'
 import { SaveProblem } from './follow/SaveProblem'
+import { SAVED_TO_ACCOUNT, savedText } from './follow/saved'
 import { HomePicture } from './home/HomePicture'
 import { ContinueWatchingSwitch, HeroBannerSwitch, RowOrderChoice } from './home/HomeSettings'
 import { RowOrderList } from './home/RowOrderList'
@@ -20,7 +26,8 @@ import { SubtitleStyleControl } from './SubtitleDesign'
     `below` spans the row under the preview: more of a built row that needs the width, such as a list. */
 /** `desc` may hold line breaks (`\n`), `**bold**` for a choice and `_italic_` for a side note. */
 export type Row = { id: string; name: string; desc: string; preview?: ReactNode; below?: ReactNode } & (
-  | { control: ReactNode; /** A line under the description, for a state that the setting depends on. */ note?: ReactNode }
+  | { control: ReactNode; /** A line for a state that the setting depends on. It is under the control: one above it would push the control away from the finger
+    that uses it. */ note?: ReactNode }
   | { kind: 'choice'; options: string[]; value: string }
   | { kind: 'switch'; value: boolean }
 )
@@ -45,7 +52,7 @@ export const LAYOUT: Tab[] = [
   {
     id: 'home',
     label: 'Home',
-    about: 'What the Home screen shows and how its rows behave.',
+    about: 'What the Home screen shows and how its rows behave. ' + savedText(HOME_LAYOUT),
     groups: [
       {
         title: 'Rows',
@@ -56,7 +63,7 @@ export const LAYOUT: Tab[] = [
           },
           {
             id: 'row-order', name: 'Row order', desc: 'Choose Custom to put the rows of Home in the order you like.',
-            control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><SaveProblem doc="home" fields={['rowOrder', 'customOrder']} /><RowOrderList /></>,
+            control: <RowOrderChoice />, preview: <HomePicture of="order" />, below: <><RowOrderList /><SaveProblem doc="home" fields={['rowOrder', 'customOrder']} /></>,
           },
         ],
       },
@@ -72,7 +79,7 @@ export const LAYOUT: Tab[] = [
       {
         title: 'Style',
         rows: [
-          { id: 'poster-size', name: 'Poster size', desc: 'How large the posters on Home and in a library are.', control: <PosterSize /> },
+          { id: 'poster-size', name: 'Poster size', desc: 'How large the posters on Home and in a library are. ' + savedText(CARD_SIZE), control: <PosterSize /> },
           {
             id: 'hero', name: 'Hero banner', desc: 'A large featured title at the top of Home.',
             control: <HeroBannerSwitch />, preview: <HomePicture of="banner" />, below: <SaveProblem doc="home" fields={['heroBanner']} />,
@@ -98,7 +105,7 @@ export const LAYOUT: Tab[] = [
       {
         title: 'Overlays and hover',
         rows: [
-          { id: 'badges', name: 'Badges', desc: 'Short facts on the posters of films and series, for example 4K or New.', control: <BadgesSwitch />, preview: <BadgesDesign /> },
+          { id: 'badges', name: 'Badges', desc: 'Short facts on the posters of films and series, for example 4K or New. ' + savedText(BADGE_CHOICES), control: <BadgesSwitch />, preview: <BadgesDesign /> },
           toggle('progress', 'Watched and progress overlay', 'Mark finished titles and draw a bar on ones you have started.', true),
           choice('hover', 'Hover effect', 'What a poster does when you point at it.', ['None', 'Lift', 'Zoom', 'Preview'], 'Lift'),
         ],
@@ -141,7 +148,7 @@ export const APPEARANCE: Tab[] = [
   {
     id: 'theme',
     label: 'Theme',
-    about: 'Colors, text and the overall look of kownip on this device.',
+    about: 'Colors, text and the overall look of kownip. ' + savedText(SCHEME),
     groups: [
       {
         title: 'Color',
@@ -164,7 +171,7 @@ export const APPEARANCE: Tab[] = [
   {
     id: 'effects',
     label: 'Effects',
-    about: 'Glass and motion effects on this device.',
+    about: 'Glass and motion effects. ' + savedText(LOOK),
     groups: [{ rows: [
       { id: 'surface-style', name: 'Surface style', desc: 'How panels and menus look: **Glass** lets the backdrop show through. _Flat black and Original are coming._', control: <SurfaceStyle /> },
       { id: 'reduce-transparency', name: 'Reduce transparency', desc: 'Swap glass for solid surfaces. **Follow system** uses your device setting.', control: <ReduceTransparencyControl /> },
@@ -184,7 +191,7 @@ export const PLAYBACK: Tab[] = [
       {
         title: 'Playback',
         rows: [
-          { id: 'quality', name: 'Preferred quality', desc: 'The quality a title starts at. **Original** plays the file as it is when this device can. The player’s menu changes it for one title.', control: <PreferredQualityControl /> },
+          { id: 'quality', name: 'Preferred quality', desc: 'The quality a title starts at. **Automatic** and **Original** play the file as it is when this device can. When the server must convert it, Automatic picks a resolution that the server keeps up with. The player’s menu changes it for one title.', control: <PreferredQualityControl /> },
           { id: 'autoplay-next', name: 'Play next episode', desc: 'Start the next episode by itself when one ends. When off, the player offers it and waits for you.', control: <AutoplayNextControl /> },
         ],
       },
@@ -200,7 +207,7 @@ export const PLAYBACK: Tab[] = [
       },
       {
         title: 'Glass buttons',
-        about: 'How much of the film shows through the player’s buttons, on this device.',
+        about: 'How much of the film shows through the player’s buttons. ' + savedText(PLAYER_GLASS),
         demo: <PlayerGlassPreview />,
         rows: [
           { id: 'liquid-glass', name: 'Liquid glass', desc: 'The buttons bend and blur the film behind them. When off, they are plain glass.', control: <LiquidGlassControl />, note: <LiquidGlassNote /> },
@@ -235,13 +242,13 @@ export const PLAYBACK: Tab[] = [
       {
         title: 'Style',
         rows: [
-          { id: 'sub-style', name: 'Subtitle style', desc: 'Font, size, color, edge and position. Pick a ready-made look or design your own, with a live preview.', control: <SubtitleStyleControl /> },
+          { id: 'sub-style', name: 'Subtitle style', desc: 'Font, size, color, edge and position. Pick a ready-made look or design your own, with a live preview. ' + savedText(SUBTITLE_STYLE), control: <SubtitleStyleControl /> },
         ],
       },
       {
         title: 'Choosing',
         rows: [
-          { id: 'sub-mode', name: 'Show subtitles', desc: 'When subtitles turn on by themselves. Saved to your account; until you choose, the server decides.', control: <SubtitleMode /> },
+          { id: 'sub-mode', name: 'Show subtitles', desc: 'When subtitles turn on by themselves. Until you choose, the server decides. ' + SAVED_TO_ACCOUNT, control: <SubtitleMode /> },
           { id: 'sub-lang', name: 'Preferred language', desc: 'The subtitle language to prefer. Requires **Show subtitles** to be set to Foreign audio or Always.', control: <SubtitleLanguage /> },
         ],
       },

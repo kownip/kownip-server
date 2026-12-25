@@ -32,12 +32,12 @@ import {
   type JobFilter,
   type JobRow,
 } from './jobsModel'
-import { hms } from './librariesModel'
 import './pages.css'
 import './Libraries.css'
 import { SettingsToggle } from '../components/SettingsToggle'
 import { SectionGear, SectionNav } from '../components/SectionNav'
 import { JOBS_PATH, JOBS_SETTINGS } from '../components/navItems'
+import { clockSeconds } from '../dates'
 import './Jobs.css'
 
 const TABLE_STORE = localStorageTablePrefs(ADMIN_TABLES.jobs)
@@ -169,7 +169,7 @@ export function Jobs() {
         <div className="banner" role="alert">
           <ErrorIcon />
           <span>
-            Can't reach kownip.{lastGood ? ` Last success ${hms(lastGood)}.` : ''} Showing that data, which is now stale.
+            Can't reach kownip.{lastGood ? ` Last success ${clockSeconds(lastGood)}.` : ''} Showing that data, which is now stale.
           </span>
           <button className="btn" type="button" onClick={retry}>Retry</button>
         </div>

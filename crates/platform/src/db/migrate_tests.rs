@@ -87,6 +87,10 @@ const FROZEN: &[(&str, &str)] = &[
         "0017_calendar_series",
         "215fbaf9063f8dc26be43f9e98ba47f5b1a7f6bed4ee1f06b94706ada063d37f",
     ),
+    (
+        "0018_watch_replay",
+        "dc41ef895b6706e019b6df0f1c0dcbd4112c56523b903a466b3a7c47a7c3d3bb",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;

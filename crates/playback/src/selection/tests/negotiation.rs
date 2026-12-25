@@ -20,19 +20,20 @@ use proptest::sample::{select, subsequence};
 use proptest::test_runner::{Config, TestCaseError, TestRunner};
 
 use moss_vodengine::real::{
-    can_serve_with, capability_matrix, codecs_attr, default_bitrate, level, output_size,
-    pick_track, sort_capability_entries, transcode_capabilities_for, transcode_entries, FfmpegInfo,
-    ToneMapping,
+    can_serve_with, capability_matrix, codecs_attr, default_bitrate, level, not_tested,
+    output_size, pick_track, sort_capability_entries, transcode_capabilities_for,
+    transcode_entries, FfmpegInfo, ToneMapping,
 };
 use moss_vodengine::{
-    AudioInfo, Capabilities, MediaInfo, Target, Track, Verdict, VideoInfo, PACKAGER_FMP4,
-    PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS, TRACK_AUDIO, TRACK_SUBTITLE,
-    TRACK_VIDEO, TRANSCODE_HEVC10,
+    AudioInfo, Capabilities, FfmpegTest, MediaInfo, Speed, Target, Track, TranscodeSpec, Verdict,
+    VideoInfo, PACKAGER_FMP4, PACKAGER_MPEGTS, PACKAGER_WEBM, PROTOCOL_DASH, PROTOCOL_HLS,
+    TRACK_AUDIO, TRACK_SUBTITLE, TRACK_VIDEO, TRANSCODE_HEVC10,
 };
 
 use crate::selection::{
     select_with_defaults, AudioLimit, ClientProfile, Defaults, Error, Preferences, Selection,
-    VideoLimit, MODE_DIRECT, QUALITY_1080P, QUALITY_480P, QUALITY_720P, QUALITY_ORIGINAL,
+    VideoLimit, MODE_DIRECT, QUALITY_1080P, QUALITY_480P, QUALITY_720P, QUALITY_AUTO,
+    QUALITY_ORIGINAL,
 };
 
 // ---------------------------------------------------------------------------
@@ -52,6 +53,11 @@ struct Engine {
     hevc10_encoder: bool,
     /// An audio decoder this ffmpeg lacks, by vod's decoder name.
     missing_decoder: Option<&'static str>,
+    /// How fast a conversion to 1080 lines is, as a multiple of real time;
+    /// `None` is a server that has not measured it.
+    speed: Option<f64>,
+    /// The speed is only the most it can be: the host was too slow to be timed.
+    speed_is_limit: bool,
 }
 
 impl Engine {
@@ -131,7 +137,28 @@ impl Engine {
             hdr: self.hdr_ok,
             dolby_vision: self.dovi_ok,
         };
-        can_serve_with(info, target, self.transcode_on, tone_map, ff.as_ref())
+        let mut verdict = can_serve_with(info, target, self.transcode_on, tone_map, ff.as_ref())?;
+        if let (true, Some(spec)) = (verdict.ok, &target.transcode) {
+            let source = (info.tracks.iter())
+                .find(|t| t.track_type == "video" && t.number == target.video)
+                .and_then(|t| t.video.as_ref())
+                .expect("a video track");
+            let (_, height) = output_size(source.width, source.height, spec.max_height);
+            verdict.speed = self.speed_at(height);
+        }
+        Ok(verdict)
+    }
+
+    /// The expected speed of a conversion to `height` lines.
+    fn speed_at(&self, height: i64) -> Speed {
+        self.speed.map_or(Speed::Unknown, |speed| {
+            let speed = speed * 1080.0 / height as f64;
+            if self.speed_is_limit {
+                Speed::AtMost(speed)
+            } else {
+                Speed::Times(speed)
+            }
+        })
     }
 }
 
@@ -958,24 +985,36 @@ fn engine() -> impl Strategy<Value = Engine> {
         any::<bool>(),
         any::<bool>(),
         select(&[None, None, Some("truehd"), Some("dca")][..]),
+        select(&[None, Some(0.1), Some(0.7), Some(1.0), Some(1.5), Some(9.0)][..]),
+        any::<bool>(),
     )
         .prop_map(
-            |(transcode_on, hdr_ok, dovi_ok, eac3_encoder, hevc10_encoder, missing_decoder)| {
-                Engine {
-                    transcode_on,
-                    hdr_ok,
-                    dovi_ok,
-                    eac3_encoder,
-                    hevc10_encoder,
-                    missing_decoder,
-                }
+            |(
+                transcode_on,
+                hdr_ok,
+                dovi_ok,
+                eac3_encoder,
+                hevc10_encoder,
+                missing_decoder,
+                speed,
+                speed_is_limit,
+            )| Engine {
+                transcode_on,
+                hdr_ok,
+                dovi_ok,
+                eac3_encoder,
+                hevc10_encoder,
+                missing_decoder,
+                speed,
+                speed_is_limit,
             },
         )
 }
 
 /// A request: the quality, the burn-in track, the subtitle mode, the audio
 /// language and an explicit audio track (0 for none; a number past the file's
-/// audio tracks is a request error).
+/// audio tracks is a request error), and the height of a conversion that did
+/// not keep up (0 for none).
 #[derive(Debug, Clone)]
 struct Request {
     quality: &'static str,
@@ -983,13 +1022,15 @@ struct Request {
     subtitle_mode: &'static str,
     audio_language: Option<&'static str>,
     audio_track: i64,
+    below_height: i64,
 }
 
 fn request() -> impl Strategy<Value = Request> {
     (
         select(
             &[
-                QUALITY_ORIGINAL,
+                QUALITY_AUTO,
+                QUALITY_AUTO,
                 QUALITY_ORIGINAL,
                 QUALITY_1080P,
                 QUALITY_720P,
@@ -1000,14 +1041,16 @@ fn request() -> impl Strategy<Value = Request> {
         select(&["off", "on", "forced"][..]),
         select(&[None, Some("en"), Some("ja")][..]),
         select(&[0i64, 0, 0, 1, 2, 3][..]),
+        select(&[0i64, 0, 0, 480, 720, 1080, 2160][..]),
     )
         .prop_map(
-            |(quality, burn, subtitle_mode, audio_language, audio_track)| Request {
+            |(quality, burn, subtitle_mode, audio_language, audio_track, below_height)| Request {
                 quality,
                 burn,
                 subtitle_mode,
                 audio_language,
                 audio_track,
+                below_height,
             },
         )
 }
@@ -1016,16 +1059,44 @@ fn request() -> impl Strategy<Value = Request> {
 // The check.
 // ---------------------------------------------------------------------------
 
-/// Runs selection as `start::plan_on` does and returns the stream it chose,
-/// or `None` for a refusal or a request error.
-fn negotiate(
+/// Runs selection as `start::plan_on` does, on an engine whose ffmpeg test
+/// still runs the part `testing`.
+fn select_on(
     engine: &Engine,
     profile: &ClientProfile,
     file: &File,
     request: &Request,
-) -> Option<(Selection, Stream)> {
+    testing: Option<FfmpegTest>,
+) -> Result<Selection, Error> {
+    // What the engine has not tested yet, it does not list.
+    let tested = |part| testing.is_none_or(|running| running > part);
+    let engine = &Engine {
+        hevc10_encoder: engine.hevc10_encoder && tested(FfmpegTest::Encoders),
+        hdr_ok: engine.hdr_ok && tested(FfmpegTest::ToneMaps),
+        dovi_ok: engine.dovi_ok && tested(FfmpegTest::ToneMaps),
+        ..engine.clone()
+    };
     let caps = engine.capabilities();
-    let can_serve = |info: &MediaInfo, target: &Target| engine.can_serve(info, target);
+    let can_serve = |info: &MediaInfo, target: &Target| {
+        if let Some(spec) = target.transcode.as_ref().filter(|_| engine.transcode_on) {
+            let hdr = (info.tracks.iter())
+                .find(|t| t.track_type == TRACK_VIDEO && t.number == target.video)
+                .and_then(|t| t.video.as_ref())
+                .is_some_and(|video| !video.hdr.is_empty());
+            let tone_mapped = hdr && spec.video_codec != TRANSCODE_HEVC10;
+            if !tested(FfmpegTest::Encoders) {
+                return Err(not_tested(FfmpegTest::Encoders));
+            }
+            if tone_mapped && !tested(FfmpegTest::ToneMaps) {
+                return Err(not_tested(FfmpegTest::ToneMaps));
+            }
+        }
+        let mut verdict = engine.can_serve(info, target)?;
+        if target.transcode.is_some() && testing == Some(FfmpegTest::Pace) {
+            verdict.speed = Speed::Measuring;
+        }
+        Ok(verdict)
+    };
     let prefs = Preferences {
         audio_languages: request
             .audio_language
@@ -1035,8 +1106,9 @@ fn negotiate(
         subtitle_mode: request.subtitle_mode.into(),
         subtitle_track: 0,
         audio_track: request.audio_track,
+        below_height: request.below_height,
     };
-    match select_with_defaults(
+    select_with_defaults(
         &file.info,
         &caps,
         profile,
@@ -1045,7 +1117,18 @@ fn negotiate(
         request.burn,
         &can_serve,
         &Defaults::default(),
-    ) {
+    )
+}
+
+/// The stream selection chose on an engine that has tested its ffmpeg, or
+/// `None` for a refusal or a request error.
+fn negotiate(
+    engine: &Engine,
+    profile: &ClientProfile,
+    file: &File,
+    request: &Request,
+) -> Option<(Selection, Stream)> {
+    match select_on(engine, profile, file, request, None) {
         Ok(selection) => {
             let stream = delivered(file, &selection);
             Some((selection, stream))
@@ -1056,7 +1139,26 @@ fn negotiate(
             | Error::InvalidAudio(_)
             | Error::Invalid(_),
         ) => None,
+        Err(Error::NotTested(part)) => panic!("not tested: {part:?}"),
     }
+}
+
+/// N5: while a part of the ffmpeg test runs, selection says that it needs the
+/// part, or it answers what it answers once the part is over.
+fn no_guess(
+    engine: &Engine,
+    profile: &ClientProfile,
+    file: &File,
+    request: &Request,
+) -> Result<(), String> {
+    let settled = select_on(engine, profile, file, request, None).map(|s| s.target);
+    for part in [FfmpegTest::Encoders, FfmpegTest::ToneMaps, FfmpegTest::Pace] {
+        let early = select_on(engine, profile, file, request, Some(part)).map(|s| s.target);
+        if early != Err(Error::NotTested(part)) && early != settled {
+            return Err(format!("{part:?}: {early:?}, and later {settled:?}"));
+        }
+    }
+    Ok(())
 }
 
 /// The open findings: violations of N1 the current code is known to make.
@@ -1150,6 +1252,12 @@ fn needless_conversion(
     if request.audio_track > 0 || selection.audio == 0 {
         return None;
     }
+    // With a quality or a burned subtitle that was asked for, another track
+    // plays as it is only where the server gave up on converting the picture.
+    let as_asked = ![QUALITY_AUTO, QUALITY_ORIGINAL].contains(&request.quality) || request.burn > 0;
+    if as_asked && selection.target.transcode.is_some() {
+        return None;
+    }
     let audio = || {
         file.info
             .tracks
@@ -1184,7 +1292,95 @@ fn needless_conversion(
     })
 }
 
+/// N4: a conversion of the quality `auto` is one the server makes in time, or
+/// the lowest one, and is lower than it has to be only for that reason. A
+/// quality picked by hand is never lowered.
+fn in_time(
+    engine: &Engine,
+    file: &File,
+    request: &Request,
+    selection: &Selection,
+    stream: &Stream,
+) -> Result<(), String> {
+    if selection.target.transcode.is_none() || request.quality != QUALITY_AUTO {
+        return match selection.lowered_for_speed {
+            true => Err("lowered without a conversion of the quality auto".into()),
+            false => Ok(()),
+        };
+    }
+    let height = |video: &Option<VideoOut>| video.as_ref().map_or(0, |v| v.facts.height);
+    let source = height(&source_video(file, selection.target.video));
+    let height = height(&stream.video);
+    // The definition of "in time": a fifth faster than the film plays.
+    let slow = |height: i64| {
+        matches!(engine.speed_at(height), Speed::Times(speed) | Speed::AtMost(speed) if speed < 1.2)
+            || (request.below_height > 0 && height >= request.below_height)
+    };
+    if slow(height) && height > 480 {
+        return Err(format!("{height} lines are too slow, and 480 are left"));
+    }
+    if !selection.lowered_for_speed {
+        return Ok(());
+    }
+    let above = [480, 720, 1080, source].into_iter().find(|h| *h > height);
+    match above {
+        Some(above) if slow(above) => Ok(()),
+        _ => Err(format!("lowered to {height}, and {above:?} is in time")),
+    }
+}
+
+/// N6: `auto` lowers a conversion in its size only. The codec, the HDR, the
+/// audio and the packaging are those of the conversion at the full height. One
+/// that keeps HDR may stand in for one that cannot: a client can show HDR up to
+/// a level that only the smaller picture has.
+fn only_smaller(
+    engine: &Engine,
+    profile: &ClientProfile,
+    file: &File,
+    request: &Request,
+    selection: &Selection,
+) -> Result<(), String> {
+    if !selection.lowered_for_speed {
+        return Ok(());
+    }
+    let fast = Engine {
+        speed: None,
+        ..engine.clone()
+    };
+    let first = Request {
+        below_height: 0,
+        ..request.clone()
+    };
+    let hdr = |s: &Selection| {
+        let spec = s.target.transcode.as_ref();
+        spec.is_some_and(|spec| spec.video_codec == TRANSCODE_HEVC10)
+    };
+    let full = negotiate(&fast, profile, file, &first).map(|(full, _)| full);
+    if hdr(selection) && !full.as_ref().is_some_and(hdr) {
+        return Ok(());
+    }
+    let Some(full) = full else {
+        return Err("nothing plays at the full height".into());
+    };
+    let but_size = |target: &Target| Target {
+        transcode: target.transcode.as_ref().map(|spec| TranscodeSpec {
+            max_height: 0,
+            max_bitrate_bps: 0,
+            ..spec.clone()
+        }),
+        ..target.clone()
+    };
+    let (low, full) = (but_size(&selection.target), but_size(&full.target));
+    if low == full {
+        return Ok(());
+    }
+    Err(format!("{low:?} in place of {full:?}"))
+}
+
 fn outcome(engine: &Engine, profile: &ClientProfile, file: &File, request: &Request) -> Outcome {
+    if let Err(why) = no_guess(engine, profile, file, request) {
+        return Outcome::Broken(format!("the answer guesses during the ffmpeg test: {why}"));
+    }
     let Some((selection, stream)) = negotiate(engine, profile, file, request) else {
         return Outcome::Fine;
     };
@@ -1199,6 +1395,14 @@ fn outcome(engine: &Engine, profile: &ClientProfile, file: &File, request: &Requ
     }
     if let Some(why) = needless_conversion(engine, profile, file, request, &selection) {
         return Outcome::Broken(why);
+    }
+    if let Err(why) = in_time(engine, file, request, &selection, &stream) {
+        return Outcome::Broken(format!("the conversion is not in time: {why}"));
+    }
+    if let Err(why) = only_smaller(engine, profile, file, request, &selection) {
+        return Outcome::Broken(format!(
+            "the lower conversion changes more than its size: {why}"
+        ));
     }
     let Err(why) = fits(profile, &stream) else {
         return Outcome::Fine;
@@ -1322,6 +1526,8 @@ fn exhaustive_client_plays_what_it_is_sent() {
             eac3_encoder: false,
             hevc10_encoder: false,
             missing_decoder: None,
+            speed: None,
+            speed_is_limit: false,
         },
         Engine {
             transcode_on: false,
@@ -1330,6 +1536,8 @@ fn exhaustive_client_plays_what_it_is_sent() {
             eac3_encoder: false,
             hevc10_encoder: false,
             missing_decoder: None,
+            speed: None,
+            speed_is_limit: false,
         },
     ];
     let request = Request {
@@ -1338,6 +1546,7 @@ fn exhaustive_client_plays_what_it_is_sent() {
         subtitle_mode: "off",
         audio_language: None,
         audio_track: 0,
+        below_height: 0,
     };
     let subset = |names: &[&'static str], mask: u32| -> Vec<String> {
         names
@@ -1441,6 +1650,8 @@ fn open_findings_still_reproduce() {
         eac3_encoder: false,
         hevc10_encoder: false,
         missing_decoder: None,
+        speed: None,
+        speed_is_limit: false,
     };
     let request = Request {
         quality: QUALITY_ORIGINAL,
@@ -1448,6 +1659,7 @@ fn open_findings_still_reproduce() {
         subtitle_mode: "off",
         audio_language: None,
         audio_track: 0,
+        below_height: 0,
     };
     let one_file = |video: VideoFacts, audio: Option<AudioFacts>| {
         let (track, shown) = video_track(0, 1, &video, true);

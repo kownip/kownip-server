@@ -41,6 +41,8 @@ models=(
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionIdle.cfg"
     # A second viewer further behind than the memory holds.
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionFollow.cfg"
+    # A seek: the second reader comes to the new place later than the first.
+    "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionSeek.cfg"
     "UsenetDownloaderJobs:docs/tla/UsenetDownloaderJobs.tla:docs/tla/UsenetDownloaderJobs.cfg"
     "UsenetRuntimeSync:docs/tla/UsenetRuntimeSync.tla:docs/tla/UsenetRuntimeSync.cfg"
     "UsenetHealthFirstCheck:docs/tla/UsenetHealthFirstCheck.tla:docs/tla/UsenetHealthFirstCheck.cfg"
@@ -103,6 +105,8 @@ must_fail=(
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionNoOpening.cfg:FetchedOnce"
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionHeadFirst.cfg:FetchedOnce"
     "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionNoFollow.cfg:Shared"
+    # The place a seek left kept before what was just read at the new one (finding 21).
+    "SegmentCacheEviction:docs/tla/SegmentCacheEviction.tla:docs/tla/SegmentCacheEvictionNewFirst.cfg:FetchedOnce"
     # `halt_and_wait` before 72ae7bd6 (finding 10): waited on the job map, refused nothing.
     "UsenetDownloaderJobs:docs/tla/UsenetDownloaderJobs.tla:docs/tla/UsenetDownloaderJobsHaltJobMap.cfg:RemovedJobNeverResurrectsOnDisk"
     # `stop` before 4c41ca01 (finding 8): returned without waiting for the engine's tasks.

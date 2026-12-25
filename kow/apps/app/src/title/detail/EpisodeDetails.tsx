@@ -96,10 +96,11 @@ export function EpisodeDetails({ items, current, onStep, series, season, progres
   )
 }
 
-/** The episode to watch in a season: one part way through, else the first not yet watched, else the first held. */
+/** The episode to watch in a season: one part way through, else the first not yet watched, else the first held. An
+    episode that is watched again does not move the place in the season. */
 export function seasonCurrent(items: EpisodeListItem[], progress: Map<string, Progress>): OwnedEpisode | undefined {
   const there = items.filter(isOwned)
-  return there.find((e) => isPartial(progress.get(e.id))) ?? there.find((e) => !progress.get(e.id)?.watched) ?? there[0]
+  return there.find((e) => isPartial(progress.get(e.id)) && !progress.get(e.id)?.watched) ?? there.find((e) => !progress.get(e.id)?.watched) ?? there[0]
 }
 
 /** A season's details, opened from the info button on its chip. It is laid out as the episode details are, but marked
@@ -141,7 +142,7 @@ export function SeasonDetails({ series, seasons, number, episodes, progress, pla
   const backdrop = heroSrc(season.poster_url ?? series.backdrop_url ?? series.poster_url)
   const tint = usePosterTint(backdrop)
   // The season route has the season's own credits. A season only the guide lists has none (null): show the series'.
-  const stored = useSeason(series.id, number)
+  const stored = useSeason(series, number)
   const credits = stored.data ?? (stored.data === null ? series : undefined)
   // Watched so far, of the aired episodes, and the time the rest take (less what is already seen of a part-watched one).
   const watched = aired.filter((e) => e.id && progress.get(e.id)?.watched).length

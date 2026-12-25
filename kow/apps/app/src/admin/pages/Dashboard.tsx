@@ -13,11 +13,12 @@ import {
   DEFAULT_LAYOUT, addWidget, canAdd, chooseOption, removeWidget, reorder, resizeWidget, sameLayout, shownList, withKeys, type Placed, type Shown,
 } from './dashboard/layout'
 import { ShareLayout, UseLayout } from './dashboard/LayoutTransfer'
-import { ago, attentionOf, when } from './dashboard/model'
+import { ago, attentionOf } from './dashboard/model'
 import { useLayout } from './dashboard/useLayout'
 import { usePageGrid } from './dashboard/usePageGrid'
 import { AttentionBand } from './dashboard/Widget'
 import { WidgetGrid, cellData, focusOnMount, nameOf } from './dashboard/WidgetGrid'
+import { momentText } from '../dates'
 import './insights/Insights.css'
 import './pages.css'
 import './Dashboard.css'
@@ -211,7 +212,7 @@ export function Dashboard() {
         actions={
           <div className="kow-page-actions dash-actions">
             {data && (
-              <time className="dash-muted dash-updated" dateTime={data.generated_at} title={when(data.generated_at)}>
+              <time className="dash-muted dash-updated" dateTime={data.generated_at} title={momentText(data.generated_at)}>
                 Updated {ago(data.generated_at, now)}
               </time>
             )}

@@ -4,9 +4,7 @@
 //! A report saves the position through moss's progress service by the item
 //! and the caller alone: no session needs to be known, because Infuse plays
 //! files without `PlaybackInfo` and names sessions of its own. A report at
-//! position 0 or without one keeps the bookmark, and a watched item stays
-//! watched when a later report is below the watched threshold, as in
-//! Jellyfin. A report always answers 204: a player does not stop for it.
+//! position 0 or without one keeps the bookmark. A report always answers 204: a player does not stop for it.
 
 use axum::body::Bytes;
 use axum::extract::{Path, State};
@@ -151,7 +149,6 @@ async fn save_report(
                 position_ms: position_ms.filter(|p| *p >= 0),
                 duration_ms,
                 file_id: found.named.clone().unwrap_or_default(),
-                keep_watched: true,
             },
         )
         .await;
@@ -335,7 +332,8 @@ async fn update(
                         position_ms
                     },
                     duration_ms,
-                    watched: Some(watched),
+                    // A place alone is a playback: the service decides about the mark.
+                    watched: played,
                     ..Save::default()
                 },
             )

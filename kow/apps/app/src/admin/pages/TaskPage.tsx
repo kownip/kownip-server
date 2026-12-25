@@ -8,9 +8,9 @@ import { useJob, useRetryTask, useTask } from '../api/queries/jobs'
 import { useLibraries } from '../api/queries/libraries'
 import { LiveLogPanel } from '../components/LiveLog'
 import { StatePill } from './LibraryStatus'
-import { when } from './librariesModel'
 import { PRIORITY_LABEL, jobTitle } from './jobsModel'
 import { taskKindName } from './taskWords'
+import { momentSeconds, when } from '../dates'
 import '../components/ListPage.css'
 import './pages.css'
 import './JobPage.css'
@@ -38,7 +38,7 @@ export function errorParts(text: string): { summary: string; path?: string; deta
 }
 
 function Time({ iso, now }: { iso: string; now: Date }) {
-  return <time dateTime={iso} title={new Date(iso).toLocaleString()}>{when(iso, now)}</time>
+  return <time dateTime={iso} title={momentSeconds(iso)}>{when(iso, now)}</time>
 }
 
 export function TaskPage() {

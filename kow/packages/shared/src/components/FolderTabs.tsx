@@ -1,4 +1,4 @@
-import { createContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { reducedMotion } from '../motion/reducedMotion'
 import { glide, glideAt, SPRING, springAt, springTime } from '../motion/spring'
@@ -12,8 +12,13 @@ const RADIUS = 16
 /** The inward curves where the open tab meets the panel. */
 const FLARE = 12
 
-/** The width of a closed tab that shows only its icon (`--folder-closed-w`). */
+/** The width of a closed tab that shows only its icon (`--folder-closed-w`): the usual one, and the least a finger needs. */
 const CLOSED_W = 54
+const CLOSED_MIN = 44
+/** The width the open tab asks for beside its icon-only neighbours, so its label is whole. */
+const OPEN_W = 136
+/** On a small phone the closed tabs give up width to the open one. */
+export const closedWidth = (w: number, count: number) => (w ? Math.min(CLOSED_W, Math.max(CLOSED_MIN, Math.floor((w - OPEN_W) / (count - 1)))) : CLOSED_W)
 /** Up to this many tabs share the width and show their labels. */
 const LABELLED = 3
 /** The most tabs a folder holds, when each has an icon. With more, a closed tab is too small for a finger. */
@@ -22,15 +27,16 @@ const MOST = 5
 /** Whether a phone can draw these tabs as a folder: up to three by their labels, up to five when each has an icon. */
 export const folderFits = (tabs: TabItem[]) => tabs.length <= LABELLED || (tabs.length <= MOST && tabs.every((t) => t.icon))
 
+const NO_LABELS: readonly string[] = []
 /** The labels of the folder around the content, so a section that repeats one can hide its title (SettingsSection). */
-export const FolderLabels = createContext<readonly string[]>([])
+export const FolderLabels = createContext(NO_LABELS)
 
-/** The two sides of tab `index` of `count` on a folder `w` wide. The tabs are equal, or with `closed` each tab but the open
-    one has that width. The sides are on half pixels, so a 1px line is sharp. */
-export function tabSides(w: number, count: number, index: number, closed?: number): [number, number] {
-  const start = closed ? closed * index : Math.round((w * index) / count)
-  const end = closed ? w - closed * (count - 1 - index) : Math.round((w * (index + 1)) / count)
-  return [index === 0 ? 0.5 : start + 0.5, end - 0.5]
+/** Where the tabs of a row begin, in its own pixels. The layout decides their widths (FolderTabs.css). */
+const starts = (row: HTMLElement) => Array.from(row.children, (tab) => (tab as HTMLElement).offsetLeft)
+/** The two sides of tab `index`, on half pixels, so a 1px line is sharp. */
+function tabSides(row: HTMLElement, index: number): [number, number] {
+  const at = starts(row)
+  return [at[index]! + 0.5, (at[index + 1] ?? row.offsetWidth) - 0.5]
 }
 
 /** The outline of a panel `w` by `h` with a tab on it from `x0` to `x1`, as one closed path. The tab can stand anywhere: near
@@ -64,39 +70,48 @@ const slideAt = ({ start, from, speed }: Slide) => {
     outline. The shape is an SVG path, so its curves are smooth at every pixel density, and it has the colours of the
     `panel` material. A new choice slides the tab along the panel on the `travel` spring
     (MOTION.md), and the icons glide with it; a script draws each frame, because Safari cannot animate a path in CSS.
-    More than three tabs show their icons, and only the open one shows its label too (see folderFits).
+    Up to three tabs share the width, and a label that needs more than its share gets it. More than three tabs show
+    their icons, and only the open one shows its label too (see folderFits).
     The page renders the panel in `children`, with `role="tabpanel"` and `id={tabPanelId(id)}`. Keys are those of `Tabs`:
-    arrows, Home and End move the focus; Enter or Space chooses. `onKeyDown` hears the keys that this row does not use. */
-export function FolderTabs({ label, tabs, value, onChange, onKeyDown, children }: {
+    arrows, Home and End move the focus; Enter or Space chooses. `onKeyDown` hears the keys that this row does not use.
+    With `off` (a wide screen, where the page has other tabs) only the content is drawn, in the same place of the tree: a turn of
+    the phone then keeps what the content holds (typed text, an open dialog). Do not leave the component out instead. */
+export function FolderTabs({ label, tabs, value, onChange, onKeyDown, off = false, children }: {
   label: string
   tabs: TabItem[]
   value: string
   onChange: (id: string) => void
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
+  off?: boolean
   children: ReactNode
 }) {
   const lit = useId()
   const icons = tabs.length > LABELLED
   const block = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const [box, setBox] = useState({ w: 0, h: 0 })
+  const [box, setBox] = useState({ w: 0, h: 0, tabs: '' })
   useLayoutEffect(() => {
+    if (off) return
     const el = block.current!
-    const measure = () => setBox((old) => (old.w === el.offsetWidth && old.h === el.offsetHeight ? old : { w: el.offsetWidth, h: el.offsetHeight }))
+    const measure = () => {
+      const now = { w: el.offsetWidth, h: el.offsetHeight, tabs: starts(list.current!).join() }
+      setBox((old) => (old.w === now.w && old.h === now.h && old.tabs === now.tabs ? old : now))
+    }
     measure()
     // The observer runs before the paint. Flushing there keeps the outline on the panel while its height changes.
     const watcher = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => flushSync(measure))
-    watcher?.observe(el)
+    for (const part of [el, ...list.current!.children]) watcher?.observe(part) // a tab's width changes with its font and its label
     return () => watcher?.disconnect()
-  }, [])
+  }, [off, tabs.length])
 
   const shape = useRef<SVGSVGElement>(null)
   const index = Math.max(0, tabs.findIndex((t) => t.id === value))
-  const [x0, x1] = tabSides(box.w, tabs.length, index, icons ? CLOSED_W : undefined)
   /** What the last drawing showed: the open tab, its place, and a slide that still runs. */
   const drawn = useRef<{ value: string; sides: [number, number]; slide?: Slide }>(undefined)
   useLayoutEffect(() => {
-    if (!box.w) return
+    if (off) drawn.current = undefined
+    if (off || !box.w) return
+    const [x0, x1] = tabSides(list.current!, index)
     const before = drawn.current
     let slide = before?.slide
     if (before && before.value !== value) {
@@ -122,13 +137,13 @@ export function FolderTabs({ label, tabs, value, onChange, onKeyDown, children }
     }
     draw()
     return () => cancelAnimationFrame(frame)
-  }, [box, value, x0, x1])
+  }, [off, box, value, index])
 
   // With icons the open tab is the wide one, so a choice moves the other tabs: each icon glides from where it was.
   const places = useRef(new Map<string, number>())
   useLayoutEffect(() => {
     const row = list.current
-    if (!row || !icons) return
+    if (!row || !icons) { places.current.clear(); return }
     const left = row.getBoundingClientRect().left
     for (const tab of row.querySelectorAll<HTMLElement>('[role="tab"]')) {
       const id = tab.dataset.tab!
@@ -138,7 +153,7 @@ export function FolderTabs({ label, tabs, value, onChange, onKeyDown, children }
       places.current.set(id, place)
       if (old !== undefined && old !== place) glide(tab, { from: [old + off - place], speed, spring: SPRING.travel, frame: ([x]) => ({ translate: `${x}px` }) })
     }
-  }, [value, icons, tabs.length])
+  }, [off, value, icons, tabs.length])
 
   const move = (event: KeyboardEvent<HTMLButtonElement>, at: number) => {
     const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[event.key]
@@ -149,8 +164,8 @@ export function FolderTabs({ label, tabs, value, onChange, onKeyDown, children }
   }
 
   return (
-    <div className="kow-folder" data-icons={icons || undefined} ref={block}>
-      {box.w > 0 && (
+    <div className={off ? 'kow-folder-off' : 'kow-folder'} data-icons={(!off && icons) || undefined} style={off || !icons ? undefined : { '--folder-closed-w': `${closedWidth(box.w, tabs.length)}px` } as CSSProperties} ref={block}>
+      {!off && box.w > 0 && (
         <svg className="kow-folder-shape" aria-hidden="true" ref={shape}>
           {/* The line is lit at the top of the open tab, as a panel's top edge is. */}
           <linearGradient id={lit} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={TAB_H}>
@@ -161,7 +176,7 @@ export function FolderTabs({ label, tabs, value, onChange, onKeyDown, children }
           <path className="kow-folder-fill" stroke={`url(#${lit})`} />
         </svg>
       )}
-      <div role="presentation" onKeyDown={onKeyDown}>
+      {!off && <div role="presentation" onKeyDown={onKeyDown}>
         <div className="kow-folder-tabs" role="tablist" aria-label={label} ref={list}>
           {tabs.map((tab, i) => (
             <button key={tab.id} type="button" role="tab" id={`tab-${tab.id}`} data-tab={tab.id} aria-controls={tabPanelId(tab.id)}
@@ -172,8 +187,8 @@ export function FolderTabs({ label, tabs, value, onChange, onKeyDown, children }
             </button>
           ))}
         </div>
-      </div>
-      <div className="kow-folder-body"><FolderLabels value={tabs.map((t) => t.label)}>{children}</FolderLabels></div>
+      </div>}
+      <div className={off ? undefined : 'kow-folder-body'}><FolderLabels value={off ? NO_LABELS : tabs.map((t) => t.label)}>{children}</FolderLabels></div>
     </div>
   )
 }

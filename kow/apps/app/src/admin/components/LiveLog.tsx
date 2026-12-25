@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CloseIcon, Panel, Select } from '@kow/shared'
 import { useLogStream, type LogStreamStatus, type LogTarget, type LiveLine } from '../api/queries/logStream'
-import { hms } from '../pages/librariesModel'
+import { clockSeconds } from '../dates'
 import { taskKindName } from '../pages/taskWords'
 import './LiveLog.css'
 
@@ -27,7 +27,7 @@ function Line({ line, showTask }: { line: LiveLine; showTask: boolean }) {
   const fields = line.fields && Object.keys(line.fields).length > 0 ? Object.entries(line.fields) : []
   return (
     <li data-level={line.level}>
-      <time dateTime={line.time}>{line.time ? hms(new Date(line.time)) : ''}</time>
+      <time dateTime={line.time}>{line.time ? clockSeconds(line.time) : ''}</time>
       <span className="lvl">{LEVEL_WORD[line.level] ?? line.level}</span>
       <span className="msg">
         {showTask && line.kind && <><span className="task">{taskKindName(line.kind)}</span>{' '}</>}

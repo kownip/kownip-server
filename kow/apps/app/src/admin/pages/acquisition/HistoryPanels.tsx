@@ -3,7 +3,7 @@ import '../AcquisitionDownloads.css'
 import { ConfirmDialog, ErrorPanel, useErrorToast, useToast, EmptyState, InfoIcon, TrashIcon, usePhoneLayout } from '@kow/shared'
 import { BlockedDetails, type Blocked } from './BlockedDetails'
 import { GrabDetails } from './GrabDetails'
-import { useHistory, useBlocklist, useDeleteBlocked, useDeleteBlocklistEntries, type Grab } from '../../api/queries/downloads'
+import { useHistory, useBlocklist, useDeleteBlocklistEntries, type Grab } from '../../api/queries/downloads'
 import { useIndexers } from '../../api/queries/indexers'
 import { useRowSelection } from '../../hooks/useRowSelection'
 import { Tip, Toolbar } from '../../components/Toolbar'
@@ -11,9 +11,10 @@ import { SelectTools } from '../../components/SelectTools'
 import { DataTable, PhoneCell, type DataTableColumn } from '../../components/DataTable'
 import { useTablePrefs } from '../../components/tablePrefs'
 import { PageSizeMenu, rowsPerPage, usePageSize } from '../../components/PageSizeMenu'
-import { episodeLabel, episodeSort, historySummary, rowDate, targetTitle, when } from './queueModel'
+import { episodeLabel, episodeSort, historySummary, rowDate, targetTitle } from './queueModel'
 import { BLOCKED_TABLE, HISTORY_TABLE } from './tables'
 import { ACT_COLUMN, EPISODE_COLUMN, EpisodeCell, FORMATS_COLUMN, FormatsCell, Part, QUALITY_COLUMN, QualityCell, ReleaseCell, Summary, TITLE_COLUMN, TitleCell, formatScore, formatsTitle } from './DownloadCells'
+import { momentText } from '../../dates'
 
 const RESULT_LABEL: Record<string, string> = {
   imported: 'Imported',
@@ -50,7 +51,7 @@ export const GRABBED_COLUMN: DataTableColumn<Grab, 'when'> = {
       <span className="dl-t2">{g.client_name}</span>
     </>
   ),
-  cellTitle: (g) => `${when(g.created_at)} · ${g.client_name}`,
+  cellTitle: (g) => `${momentText(g.created_at)} · ${g.client_name}`,
   sortValue: (g) => g.created_at,
 }
 
@@ -186,13 +187,12 @@ const entryWord = (n: number) => `${n} ${n === 1 ? 'entry' : 'entries'}`
 
 /** The releases kownip does not grab again: one line each, the release as the indexer named it (a link to its indexer
     page, if known), why, and when. A cell cut short shows whole on hover. Select mode works as on Jobs: the toolbar's
-    select button or a long press enters it, and the floating group removes the selected entries after a confirm. On a phone a tap opens the entry. */
+    select button or a long press enters it, and the floating group removes the selected entries. Every removal asks first. On a phone a tap opens the entry. */
 export function BlocklistPanel() {
   const toast = useToast()
   const showError = useErrorToast()
   const phone = usePhoneLayout()
   const blockedQ = useBlocklist()
-  const unblock = useDeleteBlocked()
   const unblockMany = useDeleteBlocklistEntries()
   const indexerName = useIndexerName()
   const blockPrefs = useTablePrefs(BLOCKED_TABLE, [])
@@ -204,16 +204,19 @@ export function BlocklistPanel() {
   const [details, setDetails] = useState<Blocked | null>(null)
   const [removing, setRemoving] = useState<string[]>([])
   const selectButton = useRef<HTMLButtonElement>(null)
+  /** The button that asked for the removal: focus goes back to it. */
+  const asker = useRef<HTMLButtonElement>(null)
+  const askRemove = (ids: string[], from: HTMLButtonElement | null) => {
+    asker.current = from
+    setRemoving(ids)
+  }
   const removeLabel = `Remove ${entryWord(selectedCount)} from the blocklist`
   const removingItems = removing.map((id) => blocked.find((b) => b.id === id)?.release_title ?? id)
-  const removeOne = (id: string) => unblock.mutate(id, {
-    onSuccess: () => { setDetails(null); toast('The release can be grabbed again.') },
-    onError: (e) => showError(e, "Couldn't remove the entry"),
-  })
   const confirmRemove = () => {
     unblockMany.mutate(removing, {
       onSuccess: ({ deleted }) => {
         setRemoving([])
+        setDetails(null)
         select.leave()
         toast(deleted.length === 1 ? 'The release can be grabbed again.' : `${deleted.length} releases can be grabbed again.`)
       },
@@ -251,7 +254,7 @@ export function BlocklistPanel() {
       cellClassName: 'dl-when',
       label: false,
       render: (b) => <span className="dl-t1 dl-date">{rowDate(b.created_at)}</span>,
-      cellTitle: (b) => when(b.created_at),
+      cellTitle: (b) => momentText(b.created_at),
       sortValue: (b) => b.created_at,
     },
     {
@@ -264,7 +267,7 @@ export function BlocklistPanel() {
             className="icon-btn dl-ib"
             aria-label={`Remove ${b.release_title} from the blocklist`}
             title="Remove from the blocklist"
-            onClick={() => removeOne(b.id)}
+            onClick={(e) => askRemove([b.id], e.currentTarget)}
           >
             <TrashIcon />
           </button>
@@ -283,7 +286,7 @@ export function BlocklistPanel() {
         lead={blocked.length > 0 && <Summary><Part n={blocked.length}>{blocked.length === 1 ? ' release blocked' : ' releases blocked'}</Part></Summary>}
       >
         <SelectTools select={select} count={entryWord} all="entries" buttonRef={selectButton} tipEnd>
-          <button type="button" className="icon-btn" aria-label={removeLabel} disabled={selectedCount === 0} onClick={() => setRemoving(select.selectedIds())}>
+          <button type="button" className="icon-btn" aria-label={removeLabel} disabled={selectedCount === 0} onClick={() => askRemove(select.selectedIds(), selectButton.current)}>
             <TrashIcon />
             <Tip>{removeLabel}</Tip>
           </button>
@@ -292,7 +295,7 @@ export function BlocklistPanel() {
       <DataTable className="dl-table dt-flat" rows={blocked} columns={blockColumns} phoneColumns={BLOCKED_PHONE} rowKey={(b) => b.id} label="Blocklist" prefs={blockPrefs}
         selectedIds={select.selection} onRowSelect={select.selectRow} onRowLongPress={select.longPressRow} selecting={select.selecting} plainClickOpens onRowOpen={phone ? (id) => setDetails(blocked.find((b) => b.id === id) ?? null) : undefined} onOrderChange={select.rememberOrder}
         pageSize={rowsPerPage(size)} pagerExtra={<PageSizeMenu noun="Entries" size={size} onChange={setSize} />} loading={blockedQ.isPending} initialSort={{ id: 'when', dir: 'desc' }} />
-      {details && <BlockedDetails entry={details} removing={unblock.isPending} onRemove={() => removeOne(details.id)} onClose={() => setDetails(null)} />}
+      {details && <BlockedDetails entry={details} onRemove={(from) => askRemove([details.id], from)} onClose={() => setDetails(null)} />}
       {removing.length > 0 && (
         <ConfirmDialog
           layer="page"
@@ -303,7 +306,7 @@ export function BlocklistPanel() {
           pending={unblockMany.isPending}
           onConfirm={confirmRemove}
           onCancel={() => setRemoving([])}
-          returnFocus={selectButton}
+          returnFocus={asker}
         >
           <ul className="confirm-names">
             {removingItems.map((name, i) => <li key={removing[i]}>{name}</li>)}

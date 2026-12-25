@@ -311,6 +311,32 @@ async fn step_2_suggests_the_hosts_continue_watching_when_there_is_no_next_episo
     );
 }
 
+/// The host watches a finished film again: it is in their row, so it is suggested.
+#[tokio::test]
+async fn step_2_suggests_a_title_that_is_watched_again() {
+    let mut w = World::new().await;
+    let films = cat::library(&w.fx.store).await;
+    let now = w.movie(&films, "Now", &[]).await;
+    let seen = w.movie(&films, "Seen", &[]).await;
+    w.progress(OWNER_MOVIE, &seen.id, 5_000, true).await;
+    let again = progress::Entry {
+        user_id: w.host.clone(),
+        owner_kind: OWNER_MOVIE.to_string(),
+        owner_id: seen.id.clone(),
+        position_ms: 2_500,
+        duration_ms: 5_000,
+        ..progress::Entry::default()
+    };
+    w.fx.progress
+        .save_playback(again, None)
+        .await
+        .expect("replay");
+    assert_eq!(
+        w.suggest(&now.id, &[], 1).await,
+        [pair(&seen.id, SuggestReason::ContinueWatching)]
+    );
+}
+
 #[tokio::test]
 async fn step_3_suggests_the_next_episode_of_a_show_the_room_played() {
     let mut w = World::new().await;

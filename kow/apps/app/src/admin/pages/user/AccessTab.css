@@ -1,6 +1,5 @@
 :where(html[data-app="admin"]) {
 .acc-form { display: grid; gap: var(--space-md); min-width: 0; }
-.acc-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2xs); }
 .acc-text { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; max-inline-size: 60ch; }
 .acc-text a { color: var(--text); text-decoration: underline; text-underline-offset: 0.2em; }
 }

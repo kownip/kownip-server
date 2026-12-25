@@ -13,7 +13,7 @@ use moss_platform::timestamp::Timestamp;
 
 /// One stored progress row's columns, in the order every query selects them.
 const COLUMNS: &str =
-    "user_id, owner_kind, owner_id, video_file_id, position_ms, duration_ms, watched, updated_at";
+    "user_id, owner_kind, owner_id, video_file_id, position_ms, duration_ms, watched, replay, updated_at";
 
 /// Bounds the ids sent in one IN list.
 const OWNER_BATCH: usize = 500;
@@ -41,21 +41,42 @@ pub struct EpisodeCounts {
 /// The stored progress that a save replaces.
 #[derive(Debug, Clone, Copy)]
 struct Replaced {
-    watched: bool,
+    mark: Mark,
     updated_at: Timestamp,
+}
+
+/// What a row says besides the place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Mark {
+    watched: bool,
+    replay: bool,
+}
+
+impl Mark {
+    /// The mark that a save of `self` leaves, as the statement in
+    /// [`Store::write`] decides it.
+    fn over(self, replaced: Mark, keep_mark: bool) -> Mark {
+        if !keep_mark {
+            return self;
+        }
+        Mark {
+            watched: self.watched || replaced.watched,
+            replay: replaced.watched && !self.watched,
+        }
+    }
 }
 
 /// Whether a save changes what the user's other devices show of the item. A
 /// player saves every few seconds, and a position that only moves on is not
-/// news. News is the item's first progress, a change of `watched`, the first
-/// save of a play (the item moves to the top of Continue watching) and a save
+/// news, in a replay neither. News is the item's first progress, a change of
+/// the mark (`watched`, or a replay that begins or ends), the first save of a play (the item moves to the top of Continue watching) and a save
 /// that comes after the play stopped (the place it ended at: a player sends
 /// its last save and its stop at the same time, in no set order).
-fn is_news(replaced: Option<Replaced>, watched: bool, play: Option<Play>) -> bool {
+fn is_news(replaced: Option<Replaced>, mark: Mark, play: Option<Play>) -> bool {
     let Some(replaced) = replaced else {
         return true;
     };
-    replaced.watched != watched
+    replaced.mark != mark
         || play.is_some_and(|play| play.stopped || replaced.updated_at < play.started_at)
 }
 
@@ -105,12 +126,26 @@ impl Store {
     /// Stores `entry`, replacing any progress already saved for the same user,
     /// kind and item. `updated_at` is stamped from the store clock.
     pub async fn upsert(&self, entry: Entry) -> Result<()> {
-        self.save(entry, None).await
+        self.write(entry, None, false).await
     }
 
-    /// As [`Store::upsert`], but changes nothing when the stored progress is from the
-    /// same player and not older than `order`: requests can arrive out of order.
-    pub async fn save(&self, entry: Entry, order: Option<&SaveOrder>) -> Result<()> {
+    /// Stores the position of a playback. As [`Store::upsert`], with two
+    /// differences. A stored watched mark stays when `entry` is not watched, and
+    /// the position is then a replay's. Nothing changes when the stored progress
+    /// is from the same player and not older than `order`: requests can arrive
+    /// out of order.
+    pub async fn save_playback(&self, entry: Entry, order: Option<&SaveOrder>) -> Result<()> {
+        self.write(entry, order, true).await
+    }
+
+    /// Stores a mark that the person set, in the order of [`Store::save_playback`].
+    pub async fn save_mark(&self, entry: Entry, order: Option<&SaveOrder>) -> Result<()> {
+        self.write(entry, order, false).await
+    }
+
+    /// One statement decides about the mark, so a mark that is cleared while
+    /// the player saves does not come back.
+    async fn write(&self, entry: Entry, order: Option<&SaveOrder>, keep_mark: bool) -> Result<()> {
         let updated_at = (self.now)();
         let mut tx = self.conn.begin().await?;
         // Two devices can save at once: each compares with what it replaces.
@@ -119,7 +154,7 @@ impl Store {
         let replaced = tx
             .fetch_optional(
                 tx.query(&format!(
-                    "SELECT watched, updated_at FROM watch_progress
+                    "SELECT watched, replay, updated_at FROM watch_progress
 		WHERE user_id = ? AND owner_kind = ? AND owner_id = ?{lock}"
                 ))
                 .bind(entry.user_id.clone())
@@ -129,7 +164,10 @@ impl Store {
             .await?
             .map(|row| -> Result<Replaced> {
                 Ok(Replaced {
-                    watched: row.get("watched")?,
+                    mark: Mark {
+                        watched: row.get("watched")?,
+                        replay: row.get("replay")?,
+                    },
                     updated_at: Timestamp(row.get("updated_at")?),
                 })
             })
@@ -138,14 +176,15 @@ impl Store {
             .execute(
                 tx.query(
                     "INSERT INTO watch_progress
-		(user_id, owner_kind, owner_id, video_file_id, position_ms, duration_ms, watched, updated_at,
+		(user_id, owner_kind, owner_id, video_file_id, position_ms, duration_ms, watched, replay, updated_at,
 			player_id, player_seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, owner_kind, owner_id) DO UPDATE SET
 			video_file_id = excluded.video_file_id,
 			position_ms = excluded.position_ms,
 			duration_ms = excluded.duration_ms,
-			watched = excluded.watched,
+			watched = CASE WHEN ? THEN (excluded.watched OR watch_progress.watched) ELSE excluded.watched END,
+			replay = CASE WHEN ? THEN (watch_progress.watched AND NOT excluded.watched) ELSE excluded.replay END,
 			updated_at = excluded.updated_at,
 			player_id = excluded.player_id,
 			player_seq = excluded.player_seq
@@ -161,9 +200,12 @@ impl Store {
                 .bind(entry.position_ms)
                 .bind(entry.duration_ms)
                 .bind(entry.watched)
+                .bind(entry.replay)
                 .bind(updated_at.0)
                 .bind(order.map(|o| o.player.as_str().to_string()))
-                .bind(order.map(|o| o.seq)),
+                .bind(order.map(|o| o.seq))
+                .bind(keep_mark)
+                .bind(keep_mark),
             )
             .await?;
         if saved == 0 {
@@ -178,7 +220,12 @@ impl Store {
             .sessions
             .as_ref()
             .and_then(|sessions| sessions.play(&entry.user_id, &entry.owner_id));
-        if is_news(replaced, entry.watched, play) {
+        let saved = Mark {
+            watched: entry.watched,
+            replay: entry.replay,
+        };
+        let mark = replaced.map_or(saved, |r| saved.over(r.mark, keep_mark));
+        if is_news(replaced, mark, play) {
             self.conn
                 .announce(vec![Change::progress(entry.user_id, entry.owner_id)]);
         }
@@ -419,14 +466,15 @@ impl Store {
         Ok(out)
     }
 
-    /// Returns unwatched entries with a non-zero position, newest first.
+    /// Returns the entries with a place to go on from, unwatched or a replay,
+    /// newest first.
     pub async fn list_continue(&self, user: &str, limit: i64) -> Result<Vec<Entry>> {
         let rows = self
             .conn
             .query(&format!(
                 "SELECT {COLUMNS}
 		FROM watch_progress
-		WHERE user_id = ? AND watched = FALSE AND position_ms > 0
+		WHERE user_id = ? AND (watched = FALSE OR replay = TRUE) AND position_ms > 0
 		ORDER BY updated_at DESC, owner_id
 		LIMIT ?"
             ))
@@ -457,7 +505,7 @@ async fn correct(db: &mut DbRef<'_>, entries: &mut [Entry]) -> Result<()> {
                 file_id: &entry.video_file_id,
                 position_ms: entry.position_ms,
                 duration_ms: entry.duration_ms,
-                watched: entry.watched,
+                finished: entry.finished(),
             };
             (entry.position_ms, entry.duration_ms) = stored.on_files(files.get(&entry.owner_id));
         }
@@ -488,6 +536,7 @@ fn scan_entry(row: &Row) -> Result<Entry> {
         position_ms: row.get("position_ms")?,
         duration_ms: row.get("duration_ms")?,
         watched: row.get("watched")?,
+        replay: row.get("replay")?,
         updated_at: Timestamp(updated_at),
     })
 }

@@ -9,8 +9,8 @@ import { SessionContext, type WatchPartySession } from '../watch-party/session'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
 import { expectWire, makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
 import { TitleDetail } from './TitleDetail'
-import { type LoadedTitle, loadEpisode, loadMore, loadSeason, loadSeriesEpisodes, loadSeriesProgress } from '../queries/titleCalls'
-import { progressQuery } from '../queries/titles'
+import { type LoadedTitle, loadContinue, loadEpisode, loadMore, loadSeason, loadSeriesEpisodes, loadSeriesProgress } from '../queries/titleCalls'
+import { progressQuery, seriesProgressQuery } from '../queries/titles'
 import { acquisitionClient } from '../testAcquisition'
 import { StreamRefresher } from '../events/refresh'
 
@@ -127,6 +127,62 @@ const guide = {
     { id: 'e3', series_id: 's1', season_number: 2, number: 1, title: 'Return', availability: 'available', playable: true, files: [] },
   ],
 }
+
+/** What the server holds: the numbers of the seasons with a file, in a guide of Specials and three seasons. */
+function holds(...held: number[]) {
+  const seasons = [1, 2, 3, 0].map((n) => ({ number: n, title: n ? `Season ${n}` : 'Specials', episode_count: 2, available_count: held.includes(n) ? 2 : 0 }))
+  vi.mocked(loadSeriesEpisodes).mockResolvedValue({
+    seasons,
+    items: seasons.flatMap((s) => [1, 2].map((n) => ({ id: `s${s.number}e${n}`, series_id: 's1', season_number: s.number, number: n, title: `Part ${s.number}.${n}`,
+      availability: s.available_count ? 'available' : 'missing', playable: s.available_count > 0, files: [] }))),
+  } as never)
+  return { kind: 'series', series: { ...(series as { series: object }).series, seasons: seasons.map((s) => ({ ...s, id: `se${s.number}` })) } } as unknown as LoadedTitle
+}
+const chosenSeason = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}\\b`), pressed: true })
+
+test.each([
+  ['a later season', [2, 3], 'Season 2', 'Play S2·E1'],
+  ['only Specials', [0], 'Specials', 'Play S0·E1'],
+])('a series that holds %s opens on it, with its Play', async (_, held, season, label) => {
+  vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [], skipped: [] })
+  mount(holds(...held), null)
+  expect(await screen.findByRole('button', { name: label })).toBeInTheDocument()
+  expect(await chosenSeason(season)).toBeInTheDocument()
+})
+
+test('a series without any file opens on its first season and says why there is no Play', async () => {
+  vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [], skipped: [] })
+  mount(holds(), null)
+  expect(await screen.findByText('No episode of this series is on the server, so there is nothing to play.')).toBeInTheDocument()
+  expect(await chosenSeason('Season 1')).toBeInTheDocument()
+})
+
+test('a series opens on the season of the episode to watch next, and a change of that does not move the page', async () => {
+  vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [], next_episode_id: 's2e1', skipped: [] })
+  const client = acquisitionClient(noRetry)
+  mount(holds(1, 2, 3), null, undefined, { client })
+  expect(await screen.findByRole('button', { name: 'Play S2·E1' })).toBeInTheDocument()
+  expect(await chosenSeason('Season 2')).toBeInTheDocument()
+  vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [], next_episode_id: 's3e1', skipped: [] })
+  await act(() => client.invalidateQueries({ queryKey: seriesProgressQuery('s1').queryKey }))
+  expect(await chosenSeason('Season 2')).toBeInTheDocument()
+})
+
+test('a series opens on the season of its episode in Continue watching, not on that of the episode after it', async () => {
+  vi.mocked(loadContinue).mockResolvedValueOnce({ items: [{ item_id: 's1e2', kind: 'episode', series_id: 's1', season_number: 1, episode_number: 2, next_episode: { id: 's2e1', series_id: 's1', season_id: 'se2' } }] } as never)
+  vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [{ episode_id: 's1e2', position_ms: 600_000, duration_ms: 2_000_000, watched: false }], next_episode_id: 's1e2', skipped: [] })
+  mount(holds(1, 2), null)
+  expect(await screen.findByRole('button', { name: 'Resume S1·E2' })).toBeInTheDocument()
+  expect(await chosenSeason('Season 1')).toBeInTheDocument()
+})
+
+test('the season of the episode in the address wins; when it has no file, Play starts the episode to go on with', async () => {
+  vi.mocked(loadSeriesProgress).mockResolvedValueOnce({ items: [], next_episode_id: 's2e1', skipped: [] })
+  vi.mocked(loadEpisode).mockResolvedValueOnce({ id: 's3e1', series_id: 's1', season_id: 'se3', number: 1, title: 'Part 3.1' } as never)
+  mount(holds(2), null, undefined, { path: '/title/s1?episode=s3e1' })
+  expect(await chosenSeason('Season 3')).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Play S2·E1' })).toBeInTheDocument()
+})
 
 test('phone: tapping the chosen season chip again opens the season details', async () => {
   phoneWidth()
@@ -1016,4 +1072,41 @@ test("wide: a series' next episode that is partly watched has Play from beginnin
   expect(fromStart).toHaveAccessibleName('Play from beginning')
   fireEvent.click(fromStart)
   expect(play).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'e1', startMs: 0 }))
+})
+
+/* ---- no Play, and why ---- */
+
+const noFilm = { kind: 'movie', movie: { ...(movie as { movie: object }).movie, files: [] } } as unknown as LoadedTitle
+const NO_FILM = 'This film has no file on the server, so it cannot be played.'
+const NO_SERIES = 'No episode of this series is on the server, so there is nothing to play.'
+
+test.each([['desktop', false], ['phone', true]])('%s: a film without a file says why it has no Play', async (_, phone) => {
+  if (phone) phoneWidth()
+  mount(noFilm, null, undefined, { acquisition: false })
+  expect(await screen.findByText(NO_FILM)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^(Play|Resume)/ })).toBeNull()
+  cleanup()
+  mount(movie, null, undefined, { acquisition: false })
+  expect(await screen.findByRole('button', { name: /^Play/ })).toBeInTheDocument()
+  expect(screen.queryByText(NO_FILM)).toBeNull()
+})
+
+test('a series says why it has no Play only when the server holds none of its episodes', async () => {
+  vi.mocked(loadSeriesEpisodes).mockResolvedValueOnce({ seasons: guide.seasons, items: guide.items.map((e) => ({ ...e, availability: 'missing', playable: false })) } as never)
+  mount(series, null)
+  expect(await screen.findByText(NO_SERIES)).toBeInTheDocument()
+  cleanup()
+  mount(series, null)
+  await screen.findByRole('button', { name: /^Play S1/ })
+  expect(screen.queryByText(NO_SERIES)).toBeNull()
+})
+
+/* ---- the number of seasons ---- */
+
+test.each([['desktop', false], ['phone', true]])('%s: the specials are not counted as a season', async (_, phone) => {
+  if (phone) phoneWidth()
+  const withSpecials = { kind: 'series', series: { ...(series as { series: object }).series, seasons: [0, 1, 2].map((number) => ({ id: `se${number}`, number })) } } as unknown as LoadedTitle
+  mount(withSpecials, null)
+  await waitFor(() => expect(document.body).toHaveTextContent('2 seasons'))
+  expect(document.body).not.toHaveTextContent('3 seasons')
 })
