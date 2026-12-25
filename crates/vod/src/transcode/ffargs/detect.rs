@@ -9,6 +9,12 @@ use std::{
     time::Duration,
 };
 
+crate::sentinel!(
+    /// ffmpeg did not answer in time. This says how busy the machine is, not
+    /// what ffmpeg can do: ask again.
+    pub ERR_NO_ANSWER, "ffargs: ffmpeg did not answer in time"
+);
+
 #[derive(Clone, Debug, Default)]
 pub struct Info {
     pub version: String,
@@ -77,21 +83,22 @@ pub fn names(listing: &str) -> HashSet<String> {
         })
         .collect()
 }
-fn output(ctx: &Context, ffmpeg: &str, arg: &str) -> Result<String> {
+fn output(ctx: &Context, ffmpeg: &str, arg: &str, limit: Duration) -> Result<String> {
     let fail = |msg: String| Error::new(format!("ffargs: {ffmpeg} {arg}: {msg}"));
-    if let Some(e) = ctx.err() {
-        return Err(fail(e.to_string()));
-    }
+    let (ctx, _cancel) = ctx.with_timeout(limit);
     let done = run_child(
-        ctx,
+        &ctx,
         Command::new(ffmpeg)
             .args(["-hide_banner", arg])
             .stdout(Stdio::piped())
             .stderr(Stdio::null()),
     )
     .map_err(|e| fail(e.to_string()))?;
-    if let Some(e) = done.stopped {
-        return Err(fail(e.to_string()));
+    if done.stopped.is_some() {
+        return Err(Error::wrap(
+            format!("ffargs: {ffmpeg} {arg}: no answer in {limit:?}"),
+            &ERR_NO_ANSWER,
+        ));
     }
     let stdout = done.stdout.map_err(|e| fail(e.to_string()))?;
     if !done.status.success() {
@@ -102,26 +109,20 @@ fn output(ctx: &Context, ffmpeg: &str, arg: &str) -> Result<String> {
     }
     Ok(String::from_utf8_lossy(&stdout).into_owned())
 }
-pub fn detect(ctx: &Context, ffmpeg: &str) -> Result<Info> {
-    let (ctx, _cancel) = ctx.with_timeout(Duration::from_secs(5));
-    let version = output(&ctx, ffmpeg, "-version")?;
-    let encoders = output(&ctx, ffmpeg, "-encoders")?;
-    let decoders = output(&ctx, ffmpeg, "-decoders")?;
-    let filters = output(&ctx, ffmpeg, "-filters")?;
+
+/// Asks `ffmpeg` what it can do. Each of the four launches gets `limit` for
+/// itself. An error that is [`ERR_NO_ANSWER`] leaves the question open; every
+/// other one is the answer that this ffmpeg does not work.
+pub fn detect(ctx: &Context, ffmpeg: &str, limit: Duration) -> Result<Info> {
+    let ask = |arg| output(ctx, ffmpeg, arg, limit);
+    let version = ask("-version")?;
+    let encoders = ask("-encoders")?;
+    let decoders = ask("-decoders")?;
+    let filters = ask("-filters")?;
     Ok(Info {
         version: version.lines().next().unwrap_or("").trim().into(),
         encoders: names(&encoders),
         decoders: names(&decoders),
         filters: names(&filters),
     })
-}
-
-#[cfg(test)]
-mod tests {
-
-    fn fake_ffmpeg(dir: &std::path::Path, script: &str) -> String {
-        let path = dir.join("ffmpeg");
-        crate::transcode::child::write_program(&path, script);
-        path.to_string_lossy().into_owned()
-    }
 }

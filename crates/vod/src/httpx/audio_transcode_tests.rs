@@ -35,7 +35,7 @@ struct Rig {
 impl Drop for Rig {
     fn drop(&mut self) {
         self.engine.close(Some(std::time::Duration::from_secs(5)));
-        if let Some(rt) = &self.engine.transcode {
+        if let Some(rt) = self.engine.transcode.get() {
             rt.close(&crate::context::Context::background());
         }
     }

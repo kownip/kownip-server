@@ -52,6 +52,9 @@ mod capability_tests;
 mod codec_honesty_tests;
 
 #[cfg(test)]
+mod late_ffmpeg_tests;
+
+#[cfg(test)]
 mod location_tests;
 
 #[cfg(test)]

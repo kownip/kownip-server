@@ -13,6 +13,7 @@ use super::hwaccel::{new_hw_state, validate_hw_settings, HWState};
 use super::location::location;
 use super::probe::{media_info_from_asset_extra, ProbeStore};
 use super::types::*;
+use crate::context::{CancelFunc, Context};
 use crate::error::{Error, Result};
 use crate::httpx;
 use crate::source::Source;
@@ -20,7 +21,8 @@ use crate::transcode::{
     ffargs, hw, initcache, initcache_sql, loopback, policy, session, spec, store,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 pub use crate::transcode::session::untested_part;
@@ -295,10 +297,86 @@ impl Handler {
 pub struct Engine {
     engine: Arc<httpx::Engine>,
     close_timeout: Duration,
-    transcode_on: bool,
-    ffmpeg: Option<ffargs::Info>,
-    transcode_caps: Option<TranscodeCapabilities>,
-    hw: Option<Arc<HWState>>,
+    transcoder: Arc<TranscoderSlot>,
+}
+
+/// What an engine that converts knows about its ffmpeg.
+struct Transcoder {
+    ffmpeg: ffargs::Info,
+    caps: TranscodeCapabilities,
+    hw: Arc<HWState>,
+}
+
+/// The place of the [`Transcoder`]. It is filled when the engine is built, or
+/// later when ffmpeg did not answer in time, or never.
+#[derive(Default)]
+struct TranscoderSlot {
+    ready: OnceLock<Transcoder>,
+    /// `Some` while ffmpeg still owes its answer.
+    waiting: Mutex<Option<Waiting>>,
+    changed: Condvar,
+}
+
+struct Waiting {
+    stop: CancelFunc,
+    thread: Option<JoinHandle<()>>,
+    /// The hardware settings that came in the meantime.
+    settings: Option<HWSettings>,
+}
+
+impl TranscoderSlot {
+    fn waiting(&self) -> MutexGuard<'_, Option<Waiting>> {
+        self.waiting.lock().unwrap()
+    }
+
+    fn hw(&self) -> Option<&Arc<HWState>> {
+        self.ready.get().map(|t| &t.hw)
+    }
+
+    /// Whether ffmpeg still owes its answer after `pause`. The end of the wait
+    /// ends the pause.
+    fn still_waiting_after(&self, pause: Duration) -> bool {
+        let waited = self
+            .changed
+            .wait_timeout_while(self.waiting(), pause, |waiting| waiting.is_some());
+        waited.unwrap().0.is_some()
+    }
+
+    /// Ends the wait for ffmpeg. No transcoder arrives after it.
+    fn stop_waiting(&self) {
+        // The lock is free again before the join: the thread takes it too.
+        let waiting = self.waiting().take();
+        if let Some(waiting) = waiting {
+            waiting.stop.cancel();
+            self.changed.notify_all();
+            if let Some(thread) = waiting.thread {
+                let _ = thread.join();
+            }
+        }
+    }
+}
+
+/// How long the engine waits for ffmpeg to say what it can do.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Patience {
+    /// For one launch while the engine is built, which holds up the start.
+    pub start: Duration,
+    /// For one launch in a later attempt, which holds up nobody.
+    pub later: Duration,
+    /// Before the first later attempt. It doubles up to `longest_pause`.
+    pub pause: Duration,
+    pub longest_pause: Duration,
+}
+
+impl Default for Patience {
+    fn default() -> Patience {
+        Patience {
+            start: Duration::from_secs(5),
+            later: Duration::from_secs(30),
+            pause: Duration::from_secs(5),
+            longest_pause: Duration::from_secs(60),
+        }
+    }
 }
 
 impl Engine {
@@ -342,27 +420,28 @@ impl Engine {
     /// transcode rows and the Transcode section.
     pub fn capabilities(&self) -> Capabilities {
         let mut caps = capability_matrix();
-        let Some(transcode_caps) = &self.transcode_caps else {
+        let Some(Transcoder { caps: own, hw, .. }) = self.transcoder.ready.get() else {
             return caps;
         };
-        let extra = self.hw.as_ref().map_or_else(Vec::new, |hw| hw.codecs());
+        let extra = hw.codecs();
         caps.entries.extend(transcode_entries(&extra));
         sort_capability_entries(&mut caps.entries);
-        let mut section = transcode_caps.clone();
+        let mut section = own.clone();
         section.video_codecs.extend(extra);
         let tone_map = self.tone_mapping();
         section.hdr = tone_map.hdr;
         section.dolby_vision = tone_map.dolby_vision;
-        section.hwaccel = self.hw.as_ref().map_or_else(String::new, |hw| hw.active());
-        section.hw_backends = self.hw.as_ref().map_or_else(Vec::new, |hw| hw.report());
+        section.hwaccel = hw.active();
+        section.hw_backends = hw.report();
         caps.transcode = Some(section);
         caps
     }
 
     fn tone_mapping(&self) -> ToneMapping {
+        let hw = self.transcoder.hw();
         ToneMapping {
-            hdr: self.hw.as_ref().is_some_and(|hw| hw.tone_map_any()),
-            dolby_vision: self.hw.as_ref().is_some_and(|hw| hw.dovi_tone_map_any()),
+            hdr: hw.is_some_and(|hw| hw.tone_map_any()),
+            dolby_vision: hw.is_some_and(|hw| hw.dovi_tone_map_any()),
         }
     }
 
@@ -379,9 +458,9 @@ impl Engine {
         let mut verdict = can_serve_with(
             info,
             target,
-            self.transcode_on,
+            self.transcoder.ready.get().is_some(),
             self.tone_mapping(),
-            self.ffmpeg.as_ref(),
+            self.transcoder.ready.get().map(|t| &t.ffmpeg),
         )?;
         if verdict.ok {
             verdict.speed = self.expected_speed(info, target);
@@ -392,14 +471,14 @@ impl Engine {
     /// Waits until `part` of the ffmpeg test has finished, at most until
     /// `until`; whether it has. An engine without ffmpeg has nothing to test.
     pub fn wait_tested(&self, part: FfmpegTest, until: Instant) -> bool {
-        self.hw
-            .as_ref()
+        self.transcoder
+            .hw()
             .is_none_or(|hw| hw.wait_tested(part, until))
     }
 
     /// The part of the ffmpeg test that the verdict on `target` still needs.
     fn untested_for(&self, info: &MediaInfo, target: &Target) -> Option<FfmpegTest> {
-        let (Some(hw), Some(wanted)) = (&self.hw, &target.transcode) else {
+        let (Some(hw), Some(wanted)) = (self.transcoder.hw(), &target.transcode) else {
             return None;
         };
         hw.untested_for(source_track(info, target).is_some_and(|t| tone_mapped(t, wanted)))
@@ -410,7 +489,7 @@ impl Engine {
         let (Some(wanted), Some(track), Some(transcode)) = (
             &target.transcode,
             source_track(info, target),
-            &self.engine.transcode,
+            self.engine.transcode.get(),
         ) else {
             return Speed::Unknown;
         };
@@ -458,9 +537,18 @@ impl Engine {
         self.engine.release(viewer)
     }
 
-    /// SetHardware changes the hardware settings of a running engine.
+    /// SetHardware changes the hardware settings of a running engine. While
+    /// ffmpeg still owes its answer they are kept for the transcoder to come.
     pub fn set_hardware(&self, settings: &HWSettings) -> Result<()> {
-        let Some(hw) = &self.hw else {
+        // Under the lock, so that a transcoder that arrives now gets them.
+        let mut waiting = self.transcoder.waiting();
+        if let Some(waiting) = waiting.as_mut() {
+            validate_hw_settings(settings)?;
+            waiting.settings = Some(settings.clone());
+            return Ok(());
+        }
+        drop(waiting);
+        let Some(hw) = self.transcoder.hw() else {
             return Err(ERR_TRANSCODE_OFF.clone());
         };
         validate_hw_settings(settings)?;
@@ -474,7 +562,8 @@ impl Engine {
     /// A cache/index timeout (`ERR_CLOSE_TIMEOUT`) is reported before the
     /// transcode manager's own error.
     pub fn close(&self) -> Result<()> {
-        if let Some(hw) = &self.hw {
+        self.transcoder.stop_waiting();
+        if let Some(hw) = self.transcoder.hw() {
             hw.close();
         }
         match close_error(self.engine.close_report(Some(self.close_timeout))) {
@@ -486,7 +575,26 @@ impl Engine {
     /// The running segment cache, for the close-order test.
     #[cfg(test)]
     pub(crate) fn transcode_segments(&self) -> Option<Arc<store::Cache>> {
-        self.engine.transcode.as_ref().map(|t| t.cache.clone())
+        self.engine.transcode.get().map(|t| t.cache.clone())
+    }
+
+    /// Whether ffmpeg still owes its answer.
+    #[cfg(test)]
+    pub(crate) fn asks_ffmpeg(&self) -> bool {
+        self.transcoder.waiting().is_some()
+    }
+
+    /// The hardware mode and session limit the next conversion goes by.
+    #[cfg(test)]
+    pub(crate) fn hardware_mode(&self) -> Option<(String, i64)> {
+        let input = self.transcoder.hw()?.policy_base();
+        Some((input.mode, input.max_sessions))
+    }
+
+    /// Whether the handler converts.
+    #[cfg(test)]
+    pub(crate) fn handler_converts(&self) -> bool {
+        self.engine.transcode_enabled()
     }
 
     /// The session manager's running count, for the close-order test.
@@ -494,7 +602,7 @@ impl Engine {
     pub(crate) fn transcode_running(&self) -> i64 {
         self.engine
             .transcode
-            .as_ref()
+            .get()
             .map_or(0, |t| t.manager.running())
     }
 
@@ -502,7 +610,8 @@ impl Engine {
     /// would not take now: its sessions are in use, it failed lately, or the
     /// picture is too large. The caller then asks for H.264, which has one.
     fn check_encoder(&self, info: &MediaInfo, target: &Target) -> Result<()> {
-        let (Some(transcode), Some(runtime)) = (&target.transcode, &self.engine.transcode) else {
+        let (Some(transcode), Some(runtime)) = (&target.transcode, self.engine.transcode.get())
+        else {
             return Ok(());
         };
         let picture = source_track(info, target).and_then(|t| t.video.as_ref());
@@ -533,7 +642,7 @@ impl Engine {
         if !spec::fmp4_only(&transcode.video_codec) {
             return Ok(());
         }
-        let codecs = self.hw.as_ref().map_or_else(Vec::new, |hw| hw.codecs());
+        let codecs = self.transcoder.hw().map_or_else(Vec::new, |hw| hw.codecs());
         if codecs.contains(&transcode.video_codec) {
             return Ok(());
         }
@@ -545,6 +654,13 @@ impl Engine {
             ),
             &crate::verr::ERR_UNSUPPORTED_FORMAT,
         ))
+    }
+}
+
+/// An engine dropped without `close` still ends its wait for ffmpeg.
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.transcoder.stop_waiting();
     }
 }
 
@@ -562,7 +678,15 @@ fn tone_mapped(track: &Track, wanted: &TranscodeSpec) -> bool {
 
 /// New builds an Engine over the configured Source (or a DirSource over the
 /// content root).
+///
+/// An ffmpeg that cannot convert is an error. One that does not answer in time
+/// is not: the engine then serves without conversion, asks again in the
+/// background and converts from the first answer on.
 pub fn new(opts: Options) -> Result<Engine> {
+    new_with(opts, Patience::default())
+}
+
+pub(crate) fn new_with(opts: Options, patience: Patience) -> Result<Engine> {
     if !opts.root.is_empty() && opts.source.is_some() {
         return Err(Error::new(
             "video: exactly one of Options.Root or Options.Source must be set",
@@ -666,21 +790,28 @@ pub fn new(opts: Options) -> Result<Engine> {
         engine.set_authorizer(authorizer);
     }
 
-    let mut transcode_caps = None;
-    let mut hw = None;
-    let mut ffmpeg_info = None;
+    let engine = Arc::new(engine);
+    let transcoder = Arc::new(TranscoderSlot::default());
     if !opts.transcode.ffmpeg_path.is_empty() {
-        let runtime = new_transcode(
-            &opts.transcode,
-            opts.index_db.as_ref(),
+        let parts = TranscoderParts {
+            ffmpeg: find_ffmpeg(&opts.transcode)?,
+            options: opts.transcode.clone(),
+            index_db: opts.index_db.clone(),
             dialect,
             logger,
-            hooks.on_transcode.clone(),
-            &mut ffmpeg_info,
-        )?;
-        transcode_caps = ffmpeg_info.as_ref().map(transcode_capabilities_for);
-        hw = runtime.hw;
-        engine.set_transcode(runtime.runtime);
+            on_event: hooks.on_transcode.clone(),
+        };
+        match examine(&Context::background(), &parts.ffmpeg, patience.start) {
+            Ok(info) => {
+                let (runtime, built) = new_transcode(&parts, info)?;
+                engine.set_transcode(runtime);
+                let _ = transcoder.ready.set(built);
+            }
+            Err(error) if error.is(&ffargs::ERR_NO_ANSWER) => {
+                ask_later(&engine, &transcoder, parts, patience, &error)?;
+            }
+            Err(error) => return Err(error),
+        }
     }
 
     let close_timeout = if opts.close_timeout.is_zero() {
@@ -689,12 +820,9 @@ pub fn new(opts: Options) -> Result<Engine> {
         opts.close_timeout
     };
     Ok(Engine {
-        engine: Arc::new(engine),
+        engine,
         close_timeout,
-        transcode_on: transcode_caps.is_some(),
-        ffmpeg: ffmpeg_info,
-        transcode_caps,
-        hw,
+        transcoder,
     })
 }
 
@@ -711,34 +839,31 @@ fn log_hook_panic(
     }
 }
 
-struct NewTranscode {
-    runtime: httpx::TranscodeRuntime,
-    hw: Option<Arc<HWState>>,
-}
-
-/// newTranscode builds the transcode stack an engine owns: the detected ffmpeg,
-/// the init cache, the loopback listener ffmpeg reads and uploads through, the
-/// segment cache, the hardware probe and the session Manager. It fails rather
-/// than start half a stack.
-fn new_transcode(
-    options: &TranscodeOptions,
-    index_db: Option<&Arc<crate::database::Database>>,
+/// What a transcoder is built from, when the engine is built or later.
+struct TranscoderParts {
+    ffmpeg: String,
+    options: TranscodeOptions,
+    index_db: Option<Arc<crate::database::Database>>,
     dialect: Option<crate::database::Dialect>,
     logger: Option<session::Logger>,
     on_event: Option<Arc<dyn Fn(&TranscodeEvent) + Send + Sync>>,
-    ffmpeg_out: &mut Option<ffargs::Info>,
-) -> Result<NewTranscode> {
-    let path = look_path(&options.ffmpeg_path).ok_or_else(|| {
+}
+
+fn find_ffmpeg(options: &TranscodeOptions) -> Result<String> {
+    look_path(&options.ffmpeg_path).ok_or_else(|| {
         Error::new(format!(
             "video: transcode: ffmpeg {:?}: executable file not found in $PATH",
             options.ffmpeg_path
         ))
-    })?;
-    let info = ffargs::detect(&crate::context::Context::background(), &path)
+    })
+}
+
+/// What this ffmpeg can do, or why it cannot convert.
+fn examine(ctx: &Context, ffmpeg: &str, limit: Duration) -> Result<ffargs::Info> {
+    let info = ffargs::detect(ctx, ffmpeg, limit)
         .map_err(|error| Error::wrap(format!("video: transcode: {error}"), &error))?;
     info.require()
         .map_err(|error| Error::wrap(format!("video: transcode: {error}"), &error))?;
-    *ffmpeg_out = Some(info.clone());
     // The static decodable set is what CanServe advertises; a binary without
     // one of those decoders must not silently take transcode Targets it cannot
     // run.
@@ -749,11 +874,111 @@ fn new_transcode(
             missing.join(", ")
         )));
     }
+    Ok(info)
+}
 
+/// Starts the thread that asks ffmpeg again until it answers. `first` is what
+/// the first attempt ended with.
+fn ask_later(
+    engine: &Arc<httpx::Engine>,
+    slot: &Arc<TranscoderSlot>,
+    parts: TranscoderParts,
+    patience: Patience,
+    first: &Error,
+) -> Result<()> {
+    use crate::transcode::log::attr;
+    if let Some(logger) = &parts.logger {
+        logger.warn(
+            "ffmpeg did not answer in time; conversion starts when it does",
+            &attr("reason", first.message()),
+        );
+    }
+    let (ctx, stop) = Context::background().with_cancel();
+    *slot.waiting() = Some(Waiting {
+        stop,
+        thread: None,
+        settings: None,
+    });
+    let engine = engine.clone();
+    let asking = slot.clone();
+    let thread = std::thread::Builder::new()
+        .name("vod-ffmpeg-ask".into())
+        .spawn(move || {
+            let logger = parts.logger.clone();
+            if let Err(error) = keep_asking(&ctx, &engine, &asking, &parts, patience) {
+                // The answer is no, or the transcoder cannot be built.
+                *asking.waiting() = None;
+                if let Some(logger) = logger {
+                    logger.warn("transcoding disabled", &attr("reason", error.message()));
+                }
+            }
+        })
+        .map_err(|error| Error::new(format!("video: transcode: ask ffmpeg later: {error}")))?;
+    if let Some(waiting) = slot.waiting().as_mut() {
+        waiting.thread = Some(thread);
+    }
+    Ok(())
+}
+
+/// Asks until ffmpeg answers or the wait ends, and fills the slot. An error is
+/// a final no.
+fn keep_asking(
+    ctx: &Context,
+    engine: &httpx::Engine,
+    slot: &TranscoderSlot,
+    parts: &TranscoderParts,
+    patience: Patience,
+) -> Result<()> {
+    let mut pause = patience.pause;
+    while slot.still_waiting_after(pause) {
+        let info = match examine(ctx, &parts.ffmpeg, patience.later) {
+            Err(error) if error.is(&ffargs::ERR_NO_ANSWER) => {
+                pause = (pause * 2).min(patience.longest_pause);
+                continue;
+            }
+            answer => answer?,
+        };
+        let (runtime, built) = new_transcode(parts, info)?;
+        // The lock makes this and `stop_waiting` exclude each other: the
+        // engine either closes this transcoder or never gets it.
+        let mut waiting = slot.waiting();
+        let Some(ended) = waiting.take() else {
+            drop(waiting);
+            built.hw.close();
+            let _ = runtime.close(&Context::background());
+            return Ok(());
+        };
+        if let Some(settings) = &ended.settings {
+            built.hw.configure(settings);
+        }
+        // The handler converts before the capabilities say so.
+        engine.set_transcode(runtime);
+        let _ = slot.ready.set(built);
+        return Ok(());
+    }
+    Ok(())
+}
+
+/// Builds the transcode stack for an ffmpeg that can convert: the init cache,
+/// the loopback listener ffmpeg reads and uploads through, the segment cache,
+/// the hardware probe and the session Manager. It fails rather than start half
+/// a stack.
+fn new_transcode(
+    parts: &TranscoderParts,
+    info: ffargs::Info,
+) -> Result<(httpx::TranscodeRuntime, Transcoder)> {
+    let TranscoderParts {
+        ffmpeg: path,
+        options,
+        index_db,
+        dialect,
+        logger,
+        on_event,
+    } = parts;
     let loop_server = Arc::new(loopback::Server::new_with_logger(
         logger.clone().unwrap_or_default(),
     )?);
-    let inits = new_init_cache(index_db, dialect, logger.as_ref()).inspect_err(|_| {
+    let inits = new_init_cache(index_db.as_ref(), *dialect, logger.as_ref()).inspect_err(|_| {
         let _ = loop_server.close();
     })?;
     let storage = if options.storage.is_empty() {
@@ -797,7 +1022,7 @@ fn new_transcode(
     );
     hw.set_decode(options.hw_decode == "on");
 
-    let on_event = on_event.map(|hook| {
+    let on_event = on_event.clone().map(|hook| {
         Arc::new(move |event: &session::Event| {
             let public = transcode_event_from_session(event);
             let _ = catch_unwind(AssertUnwindSafe(|| hook(&public)));
@@ -806,7 +1031,7 @@ fn new_transcode(
     let hw_for_policy = hw.clone();
     let hw_for_wait = hw.clone();
     let manager = session::Manager::new(session::Config {
-        ffmpeg: path,
+        ffmpeg: path.clone(),
         cache: Some(cache.clone()),
         inits: Some(inits),
         ffmpeg_version: info.version.clone(),
@@ -842,7 +1067,7 @@ fn new_transcode(
             return Err(Error::wrap(format!("video: transcode: {error}"), &error));
         }
     };
-    if let Some(logger) = &logger {
+    if let Some(logger) = logger {
         use crate::transcode::log::{attr, attr_int};
         logger.info(
             "transcode enabled",
@@ -855,14 +1080,18 @@ fn new_transcode(
             ),
         );
     }
-    Ok(NewTranscode {
-        runtime: httpx::TranscodeRuntime {
-            manager,
-            loopback: loop_server,
-            cache,
-        },
-        hw: Some(hw),
-    })
+    let runtime = httpx::TranscodeRuntime {
+        manager,
+        loopback: loop_server,
+        cache,
+    };
+    let caps = transcode_capabilities_for(&info);
+    let built = Transcoder {
+        ffmpeg: info,
+        caps,
+        hw,
+    };
+    Ok((runtime, built))
 }
 
 /// newInitCache builds the transcode init cache: the memory tier always, the

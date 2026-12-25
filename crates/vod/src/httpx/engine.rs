@@ -14,7 +14,7 @@ use std::{
     collections::HashMap,
     sync::{
         atomic::{AtomicU64, Ordering},
-        Arc, Condvar, Mutex,
+        Arc, Condvar, Mutex, OnceLock,
     },
     time::{Duration, Instant},
 };
@@ -243,7 +243,7 @@ pub struct Engine {
     index_parses: AtomicU64,
     index_writes: Pending,
     pub(super) index_writer: IndexWriter,
-    pub(crate) transcode: Option<super::TranscodeRuntime>,
+    pub(crate) transcode: OnceLock<super::TranscodeRuntime>,
     pub(super) fillers: super::filler::Fillers,
     load_hook: Option<LoadHook>,
     pub(crate) authorizer: Option<AuthorizerFn>,
@@ -306,7 +306,7 @@ impl Engine {
             index_parses: AtomicU64::new(0),
             index_writer: IndexWriter::new(index_writes.clone()),
             index_writes,
-            transcode: None,
+            transcode: OnceLock::new(),
             fillers: Default::default(),
             load_hook: None,
             authorizer: None,
@@ -345,12 +345,13 @@ impl Engine {
     }
     /// Whether transcoding was wired by `enable_transcode`.
     pub fn transcode_enabled(&self) -> bool {
-        self.transcode.is_some()
+        self.transcode.get().is_some()
     }
     /// Install a transcode runtime built by an embedding caller (the public
-    /// API configures the manager itself so the hardware policy is wired).
-    pub fn set_transcode(&mut self, runtime: super::TranscodeRuntime) {
-        self.transcode = Some(runtime);
+    /// API configures the manager itself so the hardware policy is wired). It
+    /// may come while the engine serves; an engine keeps its first one.
+    pub fn set_transcode(&self, runtime: super::TranscodeRuntime) {
+        let _ = self.transcode.set(runtime);
     }
     /// None requests a version check on every load; zero restores the default.
     /// Mirrors nginx-vod-module's `vod_ignore_edit_list`. Set it before the
@@ -405,7 +406,7 @@ impl Engine {
     /// is nothing to stop. Returns how many runs it stopped.
     pub fn release(&self, viewer: &str) -> usize {
         self.fillers.release(viewer);
-        match &self.transcode {
+        match self.transcode.get() {
             Some(t) => t.manager.release(viewer),
             None => 0,
         }
@@ -464,7 +465,7 @@ impl Engine {
     pub fn close_report(&self, timeout: Option<Duration>) -> Option<CloseError> {
         let timeout = timeout.filter(|d| !d.is_zero());
         let mut transcode_err = None;
-        if let Some(t) = &self.transcode {
+        if let Some(t) = self.transcode.get() {
             // The session manager gets the same close timeout, so a wedged
             // ffmpeg cannot hold shutdown past it; a zero timeout waits
             // forever.

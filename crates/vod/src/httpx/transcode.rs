@@ -84,7 +84,7 @@ impl Engine {
             ..Default::default()
         };
         let manager = session::Manager::new(scfg)?;
-        self.transcode = Some(TranscodeRuntime {
+        self.set_transcode(TranscodeRuntime {
             manager,
             loopback,
             cache,
@@ -170,7 +170,7 @@ impl Engine {
         }
         let hdr = !keeps_hdr && transcode_hdr(asset, &video);
         let mut hdr_ok = false;
-        if let (true, Some(runtime)) = (hdr, &self.transcode) {
+        if let (true, Some(runtime)) = (hdr, self.transcode.get()) {
             let manager = &runtime.manager;
             manager
                 .wait_tested(true)
@@ -420,7 +420,7 @@ impl Engine {
         })
         .map_err(Error::new)?;
         // Reading the playlist is watching: keep the stream's runs alive.
-        if let Some(rt) = &self.transcode {
+        if let Some(rt) = self.transcode.get() {
             rt.manager.touch(plan.key.clone());
         }
         Ok(body)
@@ -670,7 +670,7 @@ impl Engine {
             iframes_only: false,
         })
         .map_err(Error::new)?;
-        if let Some(rt) = &self.transcode {
+        if let Some(rt) = self.transcode.get() {
             rt.manager.touch(plan.key.clone());
         }
         Ok(body)
@@ -691,7 +691,7 @@ impl Engine {
         waiting: &dyn Fn(),
     ) -> Result<(Vec<u8>, (u64, u64))> {
         let ctx = request.context();
-        let rt = match &self.transcode {
+        let rt = match self.transcode.get() {
             Some(rt) => rt,
             None => return Err(super::not_found("transcoding is not enabled")),
         };
