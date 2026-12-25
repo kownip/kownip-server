@@ -292,7 +292,7 @@ The packager picks the artifact names:
 | `MaxAhead` | 15 | segments a run may get ahead of the last request before it pauses; at most 2 when the source `File::on_demand` (its bytes are downloaded as they are read) |
 | `CacheBytes` | disk `min(4 GiB, fs/4)`, memory 512 MiB | finished segments kept (see below) |
 | `IdleTimeout` | 60 s | a run no request has used for this long is stopped |
-| `SegmentTimeout` | 30 s | longest a request waits for its segment |
+| `SegmentTimeout` | 30 s | how long a request waits for its segment while the conversion makes no progress |
 
 `MaxConcurrent` never takes an encoder away from a viewer who is watching: at
 the cap vod reclaims only abandoned runs (a scrub) or runs idle for half of
@@ -378,7 +378,7 @@ logged.
 | burn track is not pgs/vobsub, or the video is HDR | 404 (`ErrUnsupportedCodec`) |
 | segment index past the end | 404 |
 | over `MaxConcurrent` | 503, `Retry-After: 5` |
-| segment not ready within `SegmentTimeout` | 503, `Retry-After: 2` |
+| no progress of the conversion for `SegmentTimeout` | 503, `Retry-After: 2` |
 | encoder failed | 502 |
 | manager closed | 503 |
 | client disconnects while waiting | nothing written |

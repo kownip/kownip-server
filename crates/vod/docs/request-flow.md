@@ -709,7 +709,9 @@ OnRequest hook: Kind "segment", StartMS/EndMS from the fixed grid
 ```
 
 Two things differ from remux. The bytes do not exist until ffmpeg produces
-them, so the handler can wait up to `SegmentTimeout` (30 s). And the response
+them, so the handler waits, until the conversion has made no progress for
+`SegmentTimeout` (30 s). While it waits, `Request::on_wait` gets bytes that
+players skip, every 2 s, and the transport begins the answer. And the response
 carries no `ETag` and no `Last-Modified`, because x264 output is not guaranteed
 byte-identical across runs; segments live in a cache, so an evicted one is
 produced again on the next request.

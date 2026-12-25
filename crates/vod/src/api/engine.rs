@@ -142,7 +142,8 @@ pub struct TranscodeOptions {
     pub max_concurrent: i64,
     /// A run no request has used for this long is stopped; 0 = 60 s.
     pub idle_timeout: Duration,
-    /// Longest a request waits for its segment; 0 = 30 s.
+    /// How long a request waits for its segment while the conversion makes no
+    /// progress; 0 = 30 s. While it makes progress there is no limit.
     pub segment_timeout: Duration,
     /// Cap for finished segments.
     pub cache_bytes: i64,

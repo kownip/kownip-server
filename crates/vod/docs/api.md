@@ -84,7 +84,7 @@ type TranscodeOptions struct {
     WorkDir        string        // StorageDisk only: "" = os.TempDir()/vod-transcode; vod owns it
     MaxConcurrent  int           // running ffmpeg processes; 0 = unlimited
     IdleTimeout    time.Duration // a run no request has used for this long is stopped; 0 = 60 s
-    SegmentTimeout time.Duration // longest a request waits for its segment; 0 = 30 s
+    SegmentTimeout time.Duration // how long a request waits while the conversion makes no progress; 0 = 30 s
     CacheBytes     int64         // cap for finished segments; 0 = disk: min(4 GiB, 1/4 of WorkDir's filesystem), memory: 512 MiB
     MaxAhead       int           // segments a run may get ahead of the last request before it pauses; 0 = 15 (at most 2 over an on-demand File)
     Threads        int           // ffmpeg -threads; 0 = ffmpeg's default
@@ -772,7 +772,7 @@ For id `9f3a`, video 1, audio 2, 720p, 3 Mbps:
   its WebVTT renditions carry `X-TIMESTAMP-MAP=MPEGTS:900000,…`; the remux
   renditions of the same track do not.
 - Error rows: 503 + `Retry-After: 5` over the concurrency cap, 503 +
-  `Retry-After: 2` when a segment or init misses `SegmentTimeout`, 502 when
+  `Retry-After: 2` when the conversion makes no progress for `SegmentTimeout`, 502 when
   ffmpeg fails (including an init that differs from the pinned one), 404 past
   the end of the grid. A client that disconnects while waiting gets no response.
 

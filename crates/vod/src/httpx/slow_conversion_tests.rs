@@ -12,6 +12,8 @@ use std::net::TcpStream;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+const INIT: &str = "/hlsfmp4/avc_aac.mp4/init-v1-a1-qh0r0.mp4";
+const FMP4: &str = "/hlsfmp4/avc_aac.mp4/seg-1-v1-a1-qh0r0.m4s";
 /// The time without progress after which a request gives up. The scripts move
 /// every tenth of it.
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -76,6 +78,7 @@ impl Process for Script {
 /// What a script needs of the command line it was started with.
 struct Ffmpeg {
     script: Arc<Script>,
+    input: String,
     segments: String,
     progress: Option<String>,
 }
@@ -88,6 +91,7 @@ impl Ffmpeg {
         };
         Ffmpeg {
             script: Arc::default(),
+            input: after("-i").unwrap(),
             segments: after("-hls_segment_filename").unwrap(),
             progress: after("-progress"),
         }
@@ -103,6 +107,17 @@ impl Ffmpeg {
             to.write_all(head.as_bytes()).unwrap();
             to
         }))
+    }
+
+    /// Takes `len` bytes of the source from `at` on.
+    fn read(&self, at: u64, len: u64) {
+        let (mut from, host, path) = connect(&self.input);
+        let last = at + len - 1;
+        let head = format!(
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nRange: bytes={at}-{last}\r\nConnection: close\r\n\r\n"
+        );
+        from.write_all(head.as_bytes()).unwrap();
+        from.read_to_end(&mut Vec::new()).unwrap();
     }
 
     fn upload_first_segment(&self) {
@@ -194,12 +209,22 @@ impl Server {
         Some(Server { engine, manager })
     }
 
-    fn play(&self, path: &str) -> Response {
-        self.engine.handle_request(&Request {
+    /// Asks as a player does. Returns the response, and the bytes that the
+    /// player got before it.
+    fn play(&self, path: &str) -> (Response, Vec<u8>) {
+        let early = Arc::new(Mutex::new(Vec::new()));
+        let pieces = early.clone();
+        let response = self.engine.handle_request(&Request {
             method: "GET".into(),
             path: path.into(),
+            on_wait: Some(Arc::new(move |piece| {
+                assert_eq!(piece.status, 200);
+                pieces.lock().unwrap().extend(piece.body);
+            })),
             ..Default::default()
-        })
+        });
+        let early = std::mem::take(&mut *early.lock().unwrap());
+        (response, early)
     }
 
     fn close(self) {
@@ -228,8 +253,145 @@ fn a_slow_conversion_gives_the_segment_late() {
     });
     let Some(server) = server else { return };
     let started = Instant::now();
-    let response = server.play(SEGMENT);
+    let (response, early) = server.play(SEGMENT);
     assert_eq!((response.status, text(&response).as_str()), (200, "late"));
     assert!(started.elapsed() > PATIENCE * 3);
+    assert!(!early.is_empty(), "silent for {:?}", started.elapsed());
+    for packet in early.chunks(188) {
+        assert_eq!((packet.len(), &packet[..3]), (188, &[0x47, 0x1f, 0xff][..]));
+    }
     server.close();
+}
+
+/// After a seek ffmpeg decodes from the keyframe before the place and reports
+/// nothing until its first output. That it takes more of the source shows that
+/// it goes on.
+#[test]
+fn decoding_up_to_the_place_is_progress() {
+    let server = Server::scripted(|ffmpeg| {
+        for tenth in 0..25 {
+            ffmpeg.read(tenth * 1000, 1000);
+            if !ffmpeg.script.pass(PATIENCE / 10) {
+                return;
+            }
+        }
+        ffmpeg.upload_first_segment();
+    });
+    let Some(server) = server else { return };
+    let (response, _) = server.play(SEGMENT);
+    assert_eq!((response.status, text(&response).as_str()), (200, "late"));
+    server.close();
+}
+
+/// Reports go on while an encoder hangs, always with the same frame. The
+/// player hears nothing before the error, so the error has its status.
+#[test]
+fn a_hung_conversion_ends_the_wait() {
+    let server = Server::scripted(|ffmpeg| {
+        let mut report = ffmpeg.report();
+        ffmpeg.read(0, 1000);
+        while ffmpeg.script.pass(PATIENCE / 10) {
+            report.frames(7);
+        }
+    });
+    let Some(server) = server else { return };
+    let started = Instant::now();
+    let (response, early) = server.play(SEGMENT);
+    assert_eq!((response.status, early.len()), (503, 0));
+    assert_eq!(response.headers["retry-after"], "2");
+    assert!(started.elapsed() >= PATIENCE);
+    server.close();
+}
+
+/// It worked for a while first, so the answer had begun.
+#[test]
+fn a_conversion_that_hangs_later_ends_the_wait() {
+    let server = Server::scripted(|ffmpeg| {
+        let mut report = ffmpeg.report();
+        let mut frames = 0;
+        while ffmpeg.script.pass(PATIENCE / 10) {
+            frames = (frames + 1).min(22);
+            report.frames(frames);
+        }
+    });
+    let Some(server) = server else { return };
+    let (response, early) = server.play(SEGMENT);
+    assert_eq!((response.status, early.is_empty()), (503, false));
+    server.close();
+}
+
+#[test]
+fn a_conversion_that_dies_ends_the_wait() {
+    let server = Server::scripted(|ffmpeg| {
+        ffmpeg.report().frames(1);
+        ffmpeg.script.pass(PATIENCE / 10);
+        ffmpeg.script.exit(Some(Error::new("exit status 1")));
+    });
+    let Some(server) = server else { return };
+    let (response, _) = server.play(SEGMENT);
+    assert_eq!(response.status, 502);
+    server.close();
+}
+
+/// The real ffmpeg, held to half the speed of the film: 8 s for a segment. What
+/// the player gets, with the bytes sent early, is a segment like any other.
+#[test]
+fn real_ffmpeg_slower_than_the_film() {
+    struct HalfSpeed;
+    impl Starter for HalfSpeed {
+        fn start(&self, ctx: &Context, argv: &[String], dir: &str) -> Result<Arc<dyn Process>> {
+            let mut argv = argv.to_vec();
+            let input = argv.iter().position(|arg| arg == "-i").unwrap();
+            argv.splice(input..input, ["-readrate", "0.5"].map(String::from));
+            crate::transcode::proc::exec_starter().start(ctx, &argv, dir)
+        }
+    }
+    let _encoder = crate::test_support::serial_slot("real-encoder");
+    let _slot = crate::test_support::child_slot();
+    let found = std::process::Command::new("ffmpeg")
+        .arg("-version")
+        .output();
+    if found.is_err() {
+        return;
+    }
+    let patience = Duration::from_secs(30);
+    let Some(server) = Server::new("ffmpeg", patience, Arc::new(HalfSpeed)) else {
+        return;
+    };
+    let get = |path| {
+        let (response, early) = server.play(path);
+        assert_eq!(response.status, 200, "{path}: {}", text(&response));
+        assert!(!early.is_empty(), "{path}");
+        [early, response.body].concat()
+    };
+    let (ts, init, fmp4) = std::thread::scope(|requests| {
+        let [ts, init, fmp4] = [SEGMENT, INIT, FMP4].map(|path| requests.spawn(move || get(path)));
+        (
+            ts.join().unwrap(),
+            init.join().unwrap(),
+            fmp4.join().unwrap(),
+        )
+    });
+    assert_eq!(&init[4..8], b"ftyp");
+    assert_eq!(init.windows(4).filter(|name| name == b"ftyp").count(), 1);
+    let frames = frames(&ts);
+    assert!(frames > 90, "4 s of film: {frames}");
+    assert_eq!(self::frames(&[init, fmp4].concat()), frames);
+    server.close();
+}
+
+/// The video frames that ffmpeg decodes from `media`, which must have no error.
+fn frames(media: &[u8]) -> usize {
+    let file = std::env::temp_dir().join(format!("kownip-slow-{}", std::process::id()));
+    std::fs::write(&file, media).unwrap();
+    let out = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(&file)
+        .args(["-map", "0:v", "-f", "framecrc", "-"])
+        .output()
+        .unwrap();
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+    let lines = String::from_utf8(out.stdout).unwrap();
+    lines.lines().filter(|line| !line.starts_with('#')).count()
 }
