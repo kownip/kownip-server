@@ -5,6 +5,13 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **OW. One wait before the first picture** (owner, 2026-12-25). A slow server converts the first segment twice: the
+  run that made the init segment stops as soon as the init is there, and the segment that was nearly ready is thrown
+  away. The run goes on for the segment that the player asks for next, starts at the resume place, and stops soon when
+  the player goes elsewhere or nobody comes. Gate: session tests (start, resume, nobody, the cap, a seek after the init,
+  MPEG-TS), the time to the first segment with a slowed real ffmpeg, `verify-shared-playback`, `make check`,
+  `make vod-check`. Branch: fix/one-wait-first-picture, worktree: .claude/worktrees/one-wait-first-picture
+
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
