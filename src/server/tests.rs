@@ -154,6 +154,43 @@ fn spec_has_no_cut_off_descriptions() {
     assert!(found.is_empty(), "keys without a value: {found:#?}");
 }
 
+/// People read the spec, so its texts name the product, not its codenames.
+/// Code in backticks and the name of the log file are the exception.
+#[test]
+fn spec_texts_have_no_codenames() {
+    fn walk(path: &str, value: &serde_yaml::Value, found: &mut Vec<String>) {
+        match value {
+            serde_yaml::Value::Mapping(map) => {
+                for (key, child) in map {
+                    let key = key.as_str().unwrap_or_default();
+                    let path = format!("{path}/{key}");
+                    if let ("title" | "summary" | "description", Some(text)) = (key, child.as_str())
+                    {
+                        let plain: String = text.split('`').step_by(2).collect();
+                        let plain = plain.replace("moss.log", "");
+                        let named = plain
+                            .split(|c: char| !c.is_ascii_alphanumeric())
+                            .any(|w| ["moss", "vod", "kow"].contains(&w.to_lowercase().as_str()));
+                        if named {
+                            found.push(path.clone());
+                        }
+                    }
+                    walk(&path, child, found);
+                }
+            }
+            serde_yaml::Value::Sequence(items) => {
+                for item in items {
+                    walk(path, item, found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    walk("", &load_spec().doc, &mut found);
+    assert_eq!(found, Vec::<String>::new());
+}
+
 #[test]
 fn spec_operations_are_tagged_and_secured() {
     let spec = load_spec();

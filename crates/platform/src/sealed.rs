@@ -98,7 +98,7 @@ fn damaged_text(path: &str, message: &str, sealed: bool) -> String {
     } else {
         format!(
             "secret key {path} is damaged ({message}); no secret is sealed with it yet, \
-             so delete the file and start moss again to create a new key"
+             so delete the file and start kownip again to create a new key"
         )
     }
 }

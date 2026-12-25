@@ -7,17 +7,17 @@
 
 sentinel!(
     /// Reports a container the demuxers cannot identify.
-    pub ERR_UNSUPPORTED_FORMAT, "vod: unsupported container format"
+    pub ERR_UNSUPPORTED_FORMAT, "video: unsupported container format"
 );
 sentinel!(
     /// Reports a codec the target cannot carry.
-    pub ERR_UNSUPPORTED_CODEC, "vod: unsupported codec for target"
+    pub ERR_UNSUPPORTED_CODEC, "video: unsupported codec for target"
 );
 sentinel!(
     /// Makes the Authorizer answer 401.
-    pub ERR_UNAUTHORIZED, "vod: unauthorized"
+    pub ERR_UNAUTHORIZED, "video: unauthorized"
 );
 sentinel!(
     /// Makes the Authorizer answer 403.
-    pub ERR_FORBIDDEN, "vod: forbidden"
+    pub ERR_FORBIDDEN, "video: forbidden"
 );

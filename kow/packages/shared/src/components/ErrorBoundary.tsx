@@ -33,7 +33,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    console.error('kow: render error', error, info.componentStack)
+    console.error('kownip: render error', error, info.componentStack)
   }
 
   render() {

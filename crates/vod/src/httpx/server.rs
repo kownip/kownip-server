@@ -666,9 +666,9 @@ fn log_request_line(
         attrs.push_str(&attr("err", error.message()));
     }
     match request_level(event.status) {
-        "ERROR" => logger.error("vod: request", &attrs),
-        "INFO" => logger.info("vod: request", &attrs),
-        _ => logger.debug("vod: request", &attrs),
+        "ERROR" => logger.error("video: request", &attrs),
+        "INFO" => logger.info("video: request", &attrs),
+        _ => logger.debug("video: request", &attrs),
     }
 }
 

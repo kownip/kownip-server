@@ -94,7 +94,7 @@ pub struct Entry {
     pub watched: bool,
     /// The item is watched, and the position is a place in a later playback.
     pub replay: bool,
-    /// When the row was last written.
+    /// When the position was reached or the mark set, by the server's clock.
     pub updated_at: Timestamp,
 }
 

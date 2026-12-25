@@ -824,7 +824,7 @@ impl Engine {
                 Err(error) => {
                     if ctx.err().is_none() {
                         self.logger.warn(
-                            "vod: index read failed",
+                            "video: index read failed",
                             &format!(
                                 "{} {}",
                                 attr_bytes("id", id.as_bytes()),
@@ -870,7 +870,7 @@ impl Engine {
                         // failure.
                         if !error.is(&super::ERR_INDEX_UNSUPPORTED) {
                             self.logger.warn(
-                                "vod: index encode failed",
+                                "video: index encode failed",
                                 &format!(
                                     "{} {}",
                                     attr_bytes("id", id.as_bytes()),

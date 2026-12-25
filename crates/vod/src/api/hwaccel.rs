@@ -35,13 +35,13 @@ fn is_off(mode: &str) -> bool {
 pub fn validate_hw_settings(s: &HWSettings) -> Result<()> {
     if !valid_hw_accel(&s.accel) {
         return Err(Error::new(format!(
-            "vod: Options.Transcode.HWAccel {:?}: want none, smart or a known backend",
+            "video: Options.Transcode.HWAccel {:?}: want none, smart or a known backend",
             s.accel
         )));
     }
     if s.max_sessions < 0 {
         return Err(Error::new(format!(
-            "vod: Options.Transcode.HWMaxSessions {} is negative",
+            "video: Options.Transcode.HWMaxSessions {} is negative",
             s.max_sessions
         )));
     }
@@ -49,14 +49,14 @@ pub fn validate_hw_settings(s: &HWSettings) -> Result<()> {
         "" | "efficiency" | "speed" => {}
         _ => {
             return Err(Error::new(format!(
-                "vod: Options.Transcode.HWPrefer {:?}: want efficiency or speed",
+                "video: Options.Transcode.HWPrefer {:?}: want efficiency or speed",
                 s.prefer
             )))
         }
     }
     if !matches!(s.decode.as_str(), "" | "on" | "off") {
         return Err(Error::new(format!(
-            "vod: Options.Transcode.HWDecode {:?}: want on or off",
+            "video: Options.Transcode.HWDecode {:?}: want on or off",
             s.decode
         )));
     }

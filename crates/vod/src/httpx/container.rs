@@ -270,7 +270,7 @@ pub fn extract_subtitle_docs(
                 attrs.push(' ');
                 attrs.push_str(&attr_int("limit", i64::from(limit)));
             }
-            logger.warn("vod: subtitle track dropped", &attrs);
+            logger.warn("video: subtitle track dropped", &attrs);
         };
         if track.subtitle_truncated || blocks.len() > subtitles::MAX_CUES {
             dropped("over the cue cap", Some(subtitles::MAX_CUES as u32));
@@ -411,7 +411,7 @@ pub fn enrich_mkv_track(
     use crate::transcode::log::{attr, attr_int};
     if let Err(error) = crate::mkv::derive_from_first_frame(track, stored) {
         logger.warn(
-            "vod: no decoder configuration from the first frame",
+            "video: no decoder configuration from the first frame",
             &format!(
                 "{} {}",
                 attr_int("track", i64::from(track.media_info.track_id)),

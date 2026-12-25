@@ -109,3 +109,22 @@ async fn an_item_has_a_file_while_it_has_a_live_one() {
         assert!(items.has_file(kind, id).await.expect("restored"), "{kind}");
     }
 }
+
+#[tokio::test]
+async fn the_specials_of_a_series_stand_apart() {
+    let (store, _db) = store().await;
+    let shows = show_library(&store).await;
+    let show = series(&store, &shows, "Dark", 2017).await;
+    let mut ids = Vec::new();
+    for number in [0, 1, 2] {
+        let season = season(&store, &show, number).await;
+        ids.push(episode(&store, &season, 1, "Secrets").await.id);
+    }
+    let items = CatalogItems::new(Arc::clone(&store));
+    let found = items.series_episodes(&show.id).await.expect("episodes");
+    let found = found.expect("the series");
+    assert_eq!(found.specials, ids[..1]);
+    assert_eq!(found.numbered, ids[1..]);
+    assert_eq!(found.all(), ids);
+    assert_eq!(items.series_episodes("nope").await.expect("none"), None);
+}

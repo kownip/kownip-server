@@ -3,11 +3,20 @@ use http::HeaderMap;
 use super::super::items::Summary;
 use super::super::testenv::{decode, error_code, request_as, Env};
 use super::super::{Entry, KIND_EPISODE, KIND_MOVIE};
+use moss_platform::timestamp::{Timestamp, SECOND};
 
 #[tokio::test]
 async fn heartbeat_validation() {
     let env = Env::new().await;
-    let cases: [(&str, &str, &str, &str, u16, &str); 9] = [
+    let cases: [(&str, &str, &str, &str, u16, &str); 10] = [
+        (
+            "negative age",
+            "PUT",
+            "/api/v1/items/m1/progress",
+            r#"{"position_ms":1,"duration_ms":10,"age_ms":-1}"#,
+            400,
+            "invalid_position",
+        ),
         (
             "negative position",
             "PUT",
@@ -229,6 +238,23 @@ async fn a_save_with_half_an_order_or_a_bad_player_id_is_rejected() {
             .await;
         assert_eq!(status, 400, "{player}");
         assert_eq!(error_code(&raw), "invalid_json", "{player}");
+    }
+}
+
+#[tokio::test]
+async fn a_place_with_an_age_does_not_replace_a_newer_one() {
+    let env = Env::new().await;
+    *env.now.lock().expect("clock") = Timestamp(3_600 * SECOND.0);
+    let target = "/api/v1/items/m1/progress";
+    for (position, age, stored) in [
+        (2_000, "", 2_000),
+        (4_000, r#","age_ms":5000"#, 2_000),
+        (1_000, r#","age_ms":0"#, 1_000),
+    ] {
+        let body = format!(r#"{{"position_ms":{position},"duration_ms":10000{age}}}"#);
+        let (status, raw) = env.do_request("PUT", target, &body).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(decode(&raw)["position_ms"], stored, "{body}");
     }
 }
 

@@ -28,12 +28,12 @@ pub use crate::transcode::session::untested_part;
 sentinel!(
     /// ErrTranscodeOff is returned by SetHardware when the engine was built
     /// without ffmpeg.
-    pub ERR_TRANSCODE_OFF, "vod: transcoding is off"
+    pub ERR_TRANSCODE_OFF, "video: transcoding is off"
 );
 
 sentinel!(
     /// `close` gave up waiting for leases in use and background index writes.
-    pub ERR_CLOSE_TIMEOUT, "vod: close timeout"
+    pub ERR_CLOSE_TIMEOUT, "video: close timeout"
 );
 
 /// [`ERR_CLOSE_TIMEOUT`] with the text of the engine's own timeout.
@@ -51,7 +51,7 @@ pub(crate) fn close_error(report: Option<httpx::CloseError>) -> Option<Error> {
     match report? {
         httpx::CloseError::TimedOut => Some(close_timeout_error()),
         httpx::CloseError::Transcode(err) => Some(Error::wrap(
-            format!("vod: close transcode: {}", err.message()),
+            format!("video: close transcode: {}", err.message()),
             &err,
         )),
     }
@@ -186,32 +186,32 @@ pub fn validate_transcode(o: &TranscodeOptions) -> Result<()> {
         "" | STORAGE_DISK | STORAGE_MEMORY => {}
         other => {
             return Err(Error::new(format!(
-                "vod: Options.Transcode.Storage {:?}: want {:?} or {:?}",
+                "video: Options.Transcode.Storage {:?}: want {:?} or {:?}",
                 other, STORAGE_DISK, STORAGE_MEMORY
             )))
         }
     }
     if o.max_concurrent < 0 {
         return Err(Error::new(format!(
-            "vod: Options.Transcode.MaxConcurrent {} is negative",
+            "video: Options.Transcode.MaxConcurrent {} is negative",
             o.max_concurrent
         )));
     }
     if o.cache_bytes < 0 {
         return Err(Error::new(format!(
-            "vod: Options.Transcode.CacheBytes {} is negative",
+            "video: Options.Transcode.CacheBytes {} is negative",
             o.cache_bytes
         )));
     }
     if o.max_ahead < 0 {
         return Err(Error::new(format!(
-            "vod: Options.Transcode.MaxAhead {} is negative",
+            "video: Options.Transcode.MaxAhead {} is negative",
             o.max_ahead
         )));
     }
     if o.threads < 0 {
         return Err(Error::new(format!(
-            "vod: Options.Transcode.Threads {} is negative",
+            "video: Options.Transcode.Threads {} is negative",
             o.threads
         )));
     }
@@ -224,7 +224,7 @@ pub fn validate_transcode(o: &TranscodeOptions) -> Result<()> {
     })?;
     if !o.preset.is_empty() && !x264_presets().contains(&o.preset.as_str()) {
         return Err(Error::new(format!(
-            "vod: Options.Transcode.Preset {:?} is not an x264 preset",
+            "video: Options.Transcode.Preset {:?} is not an x264 preset",
             o.preset
         )));
     }
@@ -236,7 +236,7 @@ fn index_store_dialect(d: &IndexDialect) -> Result<crate::database::Dialect> {
         IndexDialect::Sqlite => Ok(crate::database::Dialect::SQLite),
         IndexDialect::Postgres => Ok(crate::database::Dialect::Postgres),
         IndexDialect::Other(value) => Err(Error::new(format!(
-            "vod: Options.IndexDialect is required when IndexDB is set (got {:?})",
+            "video: Options.IndexDialect is required when IndexDB is set (got {:?})",
             value
         ))),
     }
@@ -564,27 +564,27 @@ fn tone_mapped(track: &Track, wanted: &TranscodeSpec) -> bool {
 pub fn new(opts: Options) -> Result<Engine> {
     if !opts.root.is_empty() && opts.source.is_some() {
         return Err(Error::new(
-            "vod: exactly one of Options.Root or Options.Source must be set",
+            "video: exactly one of Options.Root or Options.Source must be set",
         ));
     }
     if opts.root.is_empty() && opts.source.is_none() {
         return Err(Error::new(
-            "vod: exactly one of Options.Root or Options.Source must be set",
+            "video: exactly one of Options.Root or Options.Source must be set",
         ));
     }
     validate_transcode(&opts.transcode)?;
     let source: Arc<dyn Source> = if !opts.root.is_empty() {
         let absolute = std::path::absolute(&opts.root).map_err(|error| {
             Error::new(format!(
-                "vod: resolve content root {:?}: {error}",
+                "video: resolve content root {:?}: {error}",
                 opts.root
             ))
         })?;
         let metadata = std::fs::metadata(&absolute)
-            .map_err(|error| Error::new(format!("vod: content root {absolute:?}: {error}")))?;
+            .map_err(|error| Error::new(format!("video: content root {absolute:?}: {error}")))?;
         if !metadata.is_dir() {
             return Err(Error::new(format!(
-                "vod: content root {absolute:?} is not a directory"
+                "video: content root {absolute:?} is not a directory"
             )));
         }
         Arc::new(crate::source::DirSource::new(
@@ -596,7 +596,7 @@ pub fn new(opts: Options) -> Result<Engine> {
 
     let mut engine = httpx::Engine::new(source, opts.segment_duration_ms).map_err(|error| {
         Error::wrap(
-            format!("vod: invalid segment configuration: {error}"),
+            format!("video: invalid segment configuration: {error}"),
             &error,
         )
     })?;
@@ -629,7 +629,7 @@ pub fn new(opts: Options) -> Result<Engine> {
     if let Some(db) = &opts.index_db {
         let resolved = index_store_dialect(&opts.index_dialect)?;
         let store = crate::indexstore::Store::new(db.clone())
-            .map_err(|error| Error::wrap(format!("vod: open index store: {error}"), &error))?;
+            .map_err(|error| Error::wrap(format!("video: open index store: {error}"), &error))?;
         engine.set_index_store(Arc::new(store));
         dialect = Some(resolved);
     }
@@ -704,7 +704,7 @@ fn log_hook_panic(
 ) {
     if let Some(logger) = logger {
         logger.warn(
-            &format!("vod: {name} hook panic: {}", panic_message(payload)),
+            &format!("video: {name} hook panic: {}", panic_message(payload)),
             "",
         );
     }
@@ -729,14 +729,14 @@ fn new_transcode(
 ) -> Result<NewTranscode> {
     let path = look_path(&options.ffmpeg_path).ok_or_else(|| {
         Error::new(format!(
-            "vod: transcode: ffmpeg {:?}: executable file not found in $PATH",
+            "video: transcode: ffmpeg {:?}: executable file not found in $PATH",
             options.ffmpeg_path
         ))
     })?;
     let info = ffargs::detect(&crate::context::Context::background(), &path)
-        .map_err(|error| Error::wrap(format!("vod: transcode: {error}"), &error))?;
+        .map_err(|error| Error::wrap(format!("video: transcode: {error}"), &error))?;
     info.require()
-        .map_err(|error| Error::wrap(format!("vod: transcode: {error}"), &error))?;
+        .map_err(|error| Error::wrap(format!("video: transcode: {error}"), &error))?;
     *ffmpeg_out = Some(info.clone());
     // The static decodable set is what CanServe advertises; a binary without
     // one of those decoders must not silently take transcode Targets it cannot
@@ -744,7 +744,7 @@ fn new_transcode(
     let missing = missing_transcode_decoders(&info);
     if !missing.is_empty() {
         return Err(Error::new(format!(
-            "vod: transcode: ffmpeg cannot decode {}, which the capability matrix advertises",
+            "video: transcode: ffmpeg cannot decode {}, which the capability matrix advertises",
             missing.join(", ")
         )));
     }
@@ -777,7 +777,7 @@ fn new_transcode(
     })
     .map_err(|error| {
         let _ = loop_server.close();
-        Error::wrap(format!("vod: transcode: {error}"), &error)
+        Error::wrap(format!("video: transcode: {error}"), &error)
     })?;
     let cache = Arc::new(cache);
     let hw = new_hw_state(
@@ -838,7 +838,7 @@ fn new_transcode(
             hw.close();
             let _ = cache.close();
             let _ = loop_server.close();
-            return Err(Error::wrap(format!("vod: transcode: {error}"), &error));
+            return Err(Error::wrap(format!("video: transcode: {error}"), &error));
         }
     };
     if let Some(logger) = &logger {
@@ -888,7 +888,12 @@ pub(crate) fn new_init_cache(
             ..Default::default()
         },
     )
-    .map_err(|error| Error::wrap(format!("vod: transcode: open init cache: {error}"), &error))?;
+    .map_err(|error| {
+        Error::wrap(
+            format!("video: transcode: open init cache: {error}"),
+            &error,
+        )
+    })?;
     let dialect = dialect.unwrap_or(crate::database::Dialect::SQLite);
     if let Some(logger) = logger {
         let name = match dialect {

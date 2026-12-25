@@ -271,10 +271,12 @@ fn recent_searches_come_back_as_they_were_typed_after_every_save() {
         // A client saves the list it read, so an error of one save would grow with the next.
         for _ in 0..3 {
             let body = serde_json::json!({"value": {"version": 1, "items": items}});
-            let text = rt.block_on(async {
-                handler.put(&user(), "recent-searches", body.to_string().into_bytes()).await.expect("put");
-                stored_text(handler.get(&user(), "recent-searches").await.expect("get")).await
+            let (answer, text) = rt.block_on(async {
+                let answer = handler.put(&user(), "recent-searches", body.to_string().into_bytes()).await.expect("put");
+                let stored = handler.get(&user(), "recent-searches").await.expect("get");
+                (stored_text(answer).await, stored_text(stored).await)
             });
+            prop_assert_eq!(&answer, &text);
             let back: serde_json::Value = serde_json::from_str(&text).expect("JSON");
             prop_assert_eq!(&back["items"], &serde_json::json!(items));
             items = serde_json::from_value(back["items"].clone()).expect("items");

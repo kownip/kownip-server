@@ -40,7 +40,7 @@ export function clientReport(error: ErrorDescription, opts: { admin: boolean; se
     if (error.request.queryKeys.length) lines.push(`query keys: ${error.request.queryKeys.join(', ')}`)
   }
   lines.push('', '## Client', '')
-  lines.push(`kow: ${client.build}`)
+  lines.push(`app build: ${client.build}`)
   lines.push(`route: ${client.route}`)
   lines.push(`browser: ${client.userAgent}`)
   lines.push(`admin: ${opts.admin ? 'yes' : 'no'}`)

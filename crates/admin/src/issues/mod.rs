@@ -82,7 +82,7 @@ impl Status {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Client {
-    /// The kow build.
+    /// The build of the app that sent it.
     #[serde(default)]
     pub build: Option<String>,
     /// The kow route the error happened on.
@@ -756,7 +756,7 @@ fn sender_section(user: &User, note: &str, client: &Client, now: Timestamp) -> S
     );
     let _ = writeln!(body, "sent: {}", now.rfc3339());
     for (key, value) in [
-        ("kow build", &client.build),
+        ("app build", &client.build),
         ("route", &client.route),
         ("browser", &client.user_agent),
         ("message shown", &client.message),

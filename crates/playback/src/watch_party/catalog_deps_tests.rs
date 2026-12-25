@@ -328,7 +328,7 @@ async fn step_2_suggests_a_title_that_is_watched_again() {
         ..progress::Entry::default()
     };
     w.fx.progress
-        .save_playback(again, None)
+        .save_playback(again, None, moss_platform::timestamp::Duration::ZERO)
         .await
         .expect("replay");
     assert_eq!(

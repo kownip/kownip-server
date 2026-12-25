@@ -22,7 +22,7 @@ const MEMORY_CACHE_BYTES: i64 = 512 << 20;
 const DISK_CACHE_MAX: i64 = 4 << 30;
 const MARKER: &str = ".vod-transcode";
 const MARKER_TEXT: &[u8] =
-    b"vod transcode work directory: its contents are deleted at start and at close\n";
+    b"kownip transcode work directory: its contents are deleted at start and at close\n";
 
 /// Filesystem size, whether it is RAM-backed, and the error. It is overridable
 /// so the startup-line test can measure a synthetic filesystem.

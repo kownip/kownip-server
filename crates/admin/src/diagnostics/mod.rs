@@ -314,7 +314,7 @@ impl Diagnostics {
         use std::fmt::Write as _;
         let mut out = String::new();
         let now = Timestamp::now();
-        let _ = writeln!(out, "moss: {}", self.version);
+        let _ = writeln!(out, "kownip: {}", self.version);
         let _ = writeln!(
             out,
             "os: {} {}",

@@ -230,7 +230,7 @@ fn a_dropped_request_is_no_server_error() {
         let lines = lines.lock().unwrap();
         lines
             .iter()
-            .filter(|l| l.contains("vod: request"))
+            .filter(|l| l.contains("video: request"))
             .cloned()
             .collect()
     };
