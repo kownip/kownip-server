@@ -5,6 +5,12 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **LR. Old typing errors never lock out an address** (owner, 2026-12-25). A right password gives its slot back
+  without a trace: failures are forgotten 60 minutes after the last wrong password, also while others at the address sign
+  in, and a right password starts no lock. Gate: failing tests first (address, username, device code, slots at once, a
+  guesser with one good account), `verify-sign-in`, `make check`.
+  Branch: fix/sign-in-limiter, worktree: .claude/worktrees/sign-in-limiter
+
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
