@@ -4,10 +4,9 @@ import type { components } from '@kow/shared'
 export type EventFrame = components['schemas']['EventFrame']
 export type ChangeKind = Extract<EventFrame, { t: 'change' }>['kind']
 
-/** The kinds of change that make queries old (admin pages, the user's own requests, the titles on the viewer's pages, the user's calendar, and the Watch Party rooms they may join). */
-export const QUERY_KINDS: readonly ChangeKind[] = ['job', 'grab', 'request', 'asked', 'library', 'calendar', 'watch_party']
-/** Every kind that kow reads. `preference` is not a query: it makes kow read a preference document again (`preferences/follow/`).
-    The spec also has `progress`, for clients on several devices; kow reads its progress again after its own saves. */
+/** The kinds of change that make queries old (admin pages, the user's own requests, the titles on the viewer's pages, the user's calendar, the Watch Party rooms they may join, and what they watch on another device). */
+export const QUERY_KINDS: readonly ChangeKind[] = ['job', 'grab', 'request', 'asked', 'library', 'calendar', 'watch_party', 'progress']
+/** Every kind that kow reads. `preference` is not a query: it makes kow read a preference document again (`preferences/follow/`). */
 export const CHANGE_KINDS: readonly ChangeKind[] = [...QUERY_KINDS, 'preference']
 
 const isKind = (value: unknown): value is ChangeKind => CHANGE_KINDS.includes(value as ChangeKind)

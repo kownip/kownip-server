@@ -2,16 +2,20 @@
 // The title page and the library's poster cards show the same menu, so both build it here.
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  CalendarIcon, DownloadIcon, InfoIcon, UserIcon, WarningIcon,
+  CalendarIcon, DownloadIcon, InfoIcon, MinusIcon, UserIcon, WarningIcon,
   useErrorToast, type components, type MenuEntry,
   useLayerEntry,
 } from '@kow/shared'
+import { useQuery } from '@tanstack/react-query'
+import { continueEntryOf } from '../queries/continueWatching'
 import type { LoadedTitle } from '../queries/titleCalls'
+import { continueQuery } from '../queries/titles'
 import { downloadFile } from './playback'
 import { fileRows } from './EpisodeFacts'
 import { useTitleActionEntries, type TitleAction } from './TitleActions'
 import { RequestCard } from '../search/RequestCard'
 import { useSeriesCalendar } from '../calendar/useCalendarToggle'
+import { useRemoveFromContinue } from './useRemoveFromContinue'
 import { MovieMonitoringDialog, SeriesMonitoringDialog } from './MonitoringDialog'
 import { ManageFilesDialog } from './ManageFilesDialog'
 import { HistoryDialog } from './HistoryDialog'
@@ -88,9 +92,12 @@ export function useTitleMore({ kind, id, name, title, fileId, canOpenInfo = true
   const [reporting, setReporting] = useState(false)
   const reportEntry: MenuEntry = { label: 'Report a problem', icon: <WarningIcon />, onSelect: () => setReporting(true) }
   const calendar = useSeriesCalendar(title?.kind === 'series' ? title.series : undefined)
+  const onContinue = useQuery({ ...continueQuery(), enabled: !!title, select: (list) => continueEntryOf(list, { kind, id }) }).data
+  const removeFromContinue = useRemoveFromContinue()
+  const continueEntries: MenuEntry[] = onContinue ? [{ label: 'Remove from Continue watching', icon: <MinusIcon />, onSelect: () => removeFromContinue({ itemId: onContinue.item_id, title: name }) }] : []
   const baseMore: MenuEntry[] = kind === 'movie'
-    ? [{ label: 'File info', icon: <InfoIcon />, onSelect: () => setShowInfo(true) }, ...(downloadMovie ? [{ label: 'Download', icon: <DownloadIcon />, onSelect: downloadMovie }] : []), reportEntry]
-    : [...(calendar ? [{ label: calendar.on ? 'Remove from calendar' : 'Add to calendar', icon: <CalendarIcon />, onSelect: calendar.toggle }] : []), reportEntry]
+    ? [...continueEntries, { label: 'File info', icon: <InfoIcon />, onSelect: () => setShowInfo(true) }, ...(downloadMovie ? [{ label: 'Download', icon: <DownloadIcon />, onSelect: downloadMovie }] : []), reportEntry]
+    : [...continueEntries, ...(calendar ? [{ label: calendar.on ? 'Remove from calendar' : 'Add to calendar', icon: <CalendarIcon />, onSelect: calendar.toggle }] : []), reportEntry]
   const manualMovieEntry: MenuEntry = { label: 'Manual Search', icon: <UserIcon />, onSelect: () => setManualMovie(true) }
   // An administrator finds the title actions at the top, with the general items below them. Search Movie there is the
   // film's one automatic search, with Manual Search after it.

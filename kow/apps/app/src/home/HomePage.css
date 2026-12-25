@@ -300,6 +300,13 @@ html[data-reduced-motion] .hm-ring-arc { stroke-dasharray: 25 75; } /* it does n
 .hm-disc:focus-visible:where([data-input-mode="keyboard"] *) { background: var(--accent); color: var(--ground); scale: 1.08; outline: 2px solid var(--text); --focus-ring-rest: 2px; }
 html[data-reduced-motion] .hm-disc { scale: none !important; }
 @media (hover: none) { .hm-disc { opacity: 0.9; } }
+/* The ⋯ menu of a Continue watching card: over the bottom right corner of the picture, above its progress bar, like the
+   one on a library's posters. */
+.hm-more-box { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-end; justify-content: flex-end; aspect-ratio: 16 / 9; padding: 8px; pointer-events: none; }
+.hm-more { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 999px; color: var(--text); pointer-events: auto; opacity: 0; transition: opacity var(--dur-fast) var(--ease-soft); }
+.hm-more svg { width: 18px; height: 18px; }
+:root:not([data-input-mode="keyboard"]) .hm-card:hover .hm-more, .hm-more:focus-visible:where([data-input-mode="keyboard"] *), .hm-more[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .hm-more-box { display: none; } }
 .hm-art .hm-image-loading { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
 .hm-art > .hm-image { position: absolute; inset: 0; opacity: 0; }
 .hm-art > .hm-image[data-ready] { opacity: 1; }
@@ -454,7 +461,7 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
      card is the tap target. */
   .hm-row { scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
   .hm-row > * { scroll-snap-align: start; }
-  .hm-disc-box { display: none; }
+  .hm-disc-box, .hm-more-box { display: none; }
 }
 
 /* ---- a short window (500px high or less: a phone held sideways, a zoomed laptop): the title and Play show without a

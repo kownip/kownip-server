@@ -10,7 +10,7 @@ import { CONTINUE_ROW, rowKey } from './rowOrder'
 import { homeScope } from './homeCopy'
 import { useSaveHomeCopy } from './useSaveHomeCopy'
 import { isDropped } from '../title/dropTitle'
-import { MAX_ROW, wash, type Title } from './model'
+import { MAX_ROW, playVerb, wash, type Title } from './model'
 import { chooseFeatured } from './heroChoice'
 import { useCardSize } from '../cardSize'
 import { SetItemAnswers } from '../watch-party/roomPlay'
@@ -34,18 +34,18 @@ function Billboard({ t, sectionRef, next, previous, onNext, onPrevious, slide, r
   const r = t.resume
   const meta = [r?.label, t.year || undefined, t.genres.join(', ') || undefined].filter(Boolean).join(' · ')
   return (
-    <Hero sectionRef={sectionRef} slide={slide} label={`${r ? 'Resume' : 'Featured'} ${t.title}`} onNext={onNext} nextLabel={next ? `Next: ${next.title}` : undefined} onPrevious={onPrevious} previousLabel={previous ? `Previous: ${previous.title}` : undefined} art={ready.art ?? wash(t.hue)} hue={t.hue} carouselPrevious={previous && <CarouselPreview t={previous} />} carouselNext={next && <CarouselPreview t={next} />}>
+    <Hero sectionRef={sectionRef} slide={slide} label={`${r ? playVerb(t) : 'Featured'} ${t.title}`} onNext={onNext} nextLabel={next ? `Next: ${next.title}` : undefined} onPrevious={onPrevious} previousLabel={previous ? `Previous: ${previous.title}` : undefined} art={ready.art ?? wash(t.hue)} hue={t.hue} carouselPrevious={previous && <CarouselPreview t={previous} />} carouselNext={next && <CarouselPreview t={next} />}>
       {!r && <p className="hero-eyebrow">Just added</p>}
       <Link className="hm-hero-title" to={`/title/${t.id}`}><HeroTitle key={logo} title={t.title} src={heroLogoSrc(logo)} /></Link>
       {meta && <p className="hero-meta">{meta}</p>}
-      {r && <p className="hm-left"><i className="hm-bar-progress"><i style={{ width: `${r.pos * 100}%` }} /></i>{r.left}</p>}
+      {r && <p className="hm-left">{r.at > 0 && <i className="hm-bar-progress"><i style={{ width: `${r.pos * 100}%` }} /></i>}{r.left}</p>}
       {/* The billboard keeps to the title's one-line tagline (TMDB's short description); the overview is on the title page. */}
       {detail?.tagline && <p className="hero-lede hm-tagline">{detail.tagline}</p>}
       <HeroActions>
         {t.playable !== false && <HeroButton primary data-hero-play onClick={() => {
           const target = document.activeElement === sectionRef.current ? 'hero' : 'play'
           void playTitle(t, undefined, () => { returningHero = { title: t, target } })
-        }}><PlayIcon filled />{r ? `Resume${r.label ? ` ${r.label}` : ''}` : 'Play'}</HeroButton>}
+        }}><PlayIcon filled />{playVerb(t)}{r?.label ? ` ${r.label}` : ''}</HeroButton>}
         <HeroButton data-hero-details aria-label="Details" onClick={() => navigate(`/title/${t.id}`)}><InfoIcon /><span>Details</span></HeroButton>
       </HeroActions>
     </Hero>
@@ -157,10 +157,11 @@ export function HomeBody({ chrome, data, top, embedded, hero: showHero = true }:
   useHomeScopes(page, skipHeroKeyboard || !showHero)
   useFirstShelfHeight(page, skipHeroKeyboard && showHero)
   const { resuming, resumeReady, rows, rowsReady, waiting, order, first, orderReady, scope } = data
-  // A title deleted just now leaves the hero at once, even when the person last pointed at it.
   const heroRow = (resuming.length > 0 ? resuming : rows[0]?.items ?? []).slice(0, MAX_ROW)
+  // A title that was deleted, or that left Continue watching, leaves the hero at once, even when the person last pointed at it.
+  const left = !!hovered && (isDropped(hovered.id) || (!!hovered.resume && resumeReady && !resuming.some((t) => t.id === hovered.id && t.kind === hovered.kind)))
   // What the user picked, as the row has it now: its details may have arrived since.
-  const picked = hovered && !isDropped(hovered.id) ? (resumeReady ? heroRow.find((t) => t.id === hovered.id && t.kind === hovered.kind) : undefined) ?? hovered : undefined
+  const picked = hovered && !left ? (resumeReady ? heroRow.find((t) => t.id === hovered.id && t.kind === hovered.kind) : undefined) ?? hovered : undefined
   // With nothing to resume, Home chooses. A better choice waits for its hero, so that the hero crossfades to it.
   const [chosenId, setChosenId] = useState<string>()
   const choice = !showHero || picked || !resumeReady || !rowsReady || resuming.length > 0 ? undefined : chooseFeatured(heroRow, chosenId)

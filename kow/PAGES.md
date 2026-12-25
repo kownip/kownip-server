@@ -1324,6 +1324,10 @@ If a page needs a value that is not a token, add the token and document it in `T
 - **A replay keeps the watched mark.** moss has the one rule for every client: only Set Unwatched takes the mark away. While a
   watched title is played again its progress has `replay`, and it counts as partly watched (Resume, From start, the bar). It is in
   Continue watching from 5% on (or the resume minimum of the settings). The episode to watch next stays where it was.
+- **Continue watching has the next episode too.** moss lists one card per title, and a card with `position_ms` 0 is an episode that
+  was not started: the card says "Next episode" and has no bar, and the hero says Play, not Resume (`playVerb`).
+- **Remove from Continue watching** takes the whole title off (`useRemoveFromContinue`) and keeps every place and watched mark; the
+  toast has Undo, and playing the title brings it back. It is in the ⋯ menu of the card and, for touch screens, in the title's More.
 - **A series opens on the season that Play goes on in** (`SeasonList`): the season in the address, else that of the episode in
   Continue watching, else of the next one to watch, else the first season with a file. Only a series with no file opens on
   its first season. When the season in the address has no file, Play still starts the episode to go on with.

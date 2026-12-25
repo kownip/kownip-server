@@ -64,6 +64,9 @@ export const loadSeriesProgress = (id: string) => api.get('/api/v1/series/{id}/p
 export const loadLibrary = (id: string) => api.get('/api/v1/libraries/{id}', { path: { id } })
 
 export const loadContinue = (limit?: number, priority?: RequestPriority) => api.get('/api/v1/continue-watching', { query: { limit }, priority })
+/** Takes a movie, or the whole series of an episode, off Continue watching. Every place and watched mark stays. */
+export const removeFromContinue = (id: string) => api.delete('/api/v1/continue-watching/{id}', { path: { id } })
+export const putBackOnContinue = (id: string) => api.put('/api/v1/continue-watching/{id}', { path: { id } })
 
 /** A title to offer on another title's page: its id, name, year and poster. */
 export interface MoreTitle { id: string; title: string; year?: number; poster?: string; kind: 'movie' | 'series'; badges: BadgeFacts }

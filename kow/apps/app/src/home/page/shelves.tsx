@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronIcon, HeroActions, Hero, PlayIcon, SkeletonBar, PosterArt, getConfig, isKeyboardInput, imageSrcSet, imageWidthFor, posterSrc, useElapsed, useErrorToast, useToast, scrollBehavior } from '@kow/shared'
+import { ChevronIcon, DotsIcon, HeroActions, Hero, Menu, MinusIcon, PlayIcon, SkeletonBar, PosterArt, getConfig, isKeyboardInput, imageSrcSet, imageWidthFor, posterSrc, useElapsed, useErrorToast, useToast, scrollBehavior } from '@kow/shared'
 import { BadgeNames, PosterBadges } from '../../badges/PosterBadges'
 import { useHeroIntent } from '../heroIntent'
 import { deferredRowKey, fetchDeferredRow, savedCards, DEFERRED_ROW_KEY, FIRST_ROWS, type DeferredRow } from '../useHomeRows'
@@ -14,16 +14,15 @@ import { useLoadingId } from '../../player/context'
 import { useRoomPlay } from '../../watch-party/roomPlay'
 import { usePhoneLayout } from '../../phone/PhoneChrome'
 import { continueQuery } from '../../queries/titles'
-import { loadSeriesProgress, type ContinueItem } from '../../queries/titleCalls'
+import { continueEntryOf } from '../../queries/continueWatching'
+import { loadSeriesProgress } from '../../queries/titleCalls'
+import { useRemoveFromContinue } from '../../title/useRemoveFromContinue'
 
 const sub = (t: Title) => [t.year, t.meta].filter(Boolean).join(' · ')
 export const HERO_HOVER_DWELL_MS = 500
 export const SAFARI_FOCUS_DWELL_MS = 350
 
 type Preview = ReturnType<typeof useHeroIntent<Title>>
-
-/** The entry of moss's Continue watching list that a card stands for: the movie, or an episode of the series. */
-const continueEntryOf = (list: { items: ContinueItem[] }, t: Title) => list.items.find((i) => (t.kind === 'movie' ? i.kind === 'movie' && i.item_id === t.id : i.series_id === t.id))
 
 /** What playing a title plays: a movie itself, a continue-watching card the item it is on, any other series the
     episode moss says to watch next (`next_episode_id`). */
@@ -40,7 +39,7 @@ export function usePlayTitle() {
       const id = entry?.item_id ?? (t.saved ? undefined : t.playId) ?? (t.kind === 'movie' ? t.id : (await loadSeriesProgress(t.id)).next_episode_id)
       if (!id) return toast('Nothing to play in this series yet.')
       const label = entry ? (entry.kind === 'episode' ? `${entry.season_number ? `S${entry.season_number} ` : ''}E${entry.episode_number}` : '') : t.saved ? undefined : t.resume?.label
-      start({ id, title: t.title, sub: label || undefined, startMs: entry ? entry.position_ms : t.saved ? undefined : t.resume?.at, onNavigate: origin ? () => rememberCardFocus(origin) : onNavigate })
+      start({ id, title: t.title, sub: label || undefined, startMs: (entry ? entry.position_ms : t.saved ? undefined : t.resume?.at) || undefined, onNavigate: origin ? () => rememberCardFocus(origin) : onNavigate })
     } catch (err) {
       showError(err, "Couldn't start this")
     }
@@ -115,7 +114,7 @@ function Card({ t, wide, preview: hoverPreview, reveal, shelf, fade, heroCurrent
           )}
           {t.offline && <span className="hm-badge">Offline</span>}
           <PosterBadges facts={t.badges} />
-          {t.resume && <i className="hm-bar-progress"><i style={{ width: `${t.resume.pos * 100}%` }} /></i>}
+          {t.resume && t.resume.at > 0 && <i className="hm-bar-progress"><i style={{ width: `${t.resume.pos * 100}%` }} /></i>}
         </PosterArt>
         <span className="hm-cap">
           <span className="hm-t">{t.title}</span>
@@ -128,7 +127,23 @@ function Card({ t, wide, preview: hoverPreview, reveal, shelf, fade, heroCurrent
           <PlayIcon filled />
           {loading(t) && <svg className="hm-ring" viewBox="0 0 48 48" aria-hidden="true"><circle className="hm-ring-track" cx="24" cy="24" r="23" pathLength="100" /><circle className="hm-ring-arc" cx="24" cy="24" r="23" pathLength="100" /></svg>}
         </button></span>}
+      {reveal && t.playId && <ContinueMore itemId={t.playId} title={t.title} />}
     </div>
+  )
+}
+
+/** The ⋯ menu of a Continue watching card, in the bottom right corner of the picture. A touch screen has no hover: there the title's
+    own More menu has the action. */
+function ContinueMore({ itemId, title }: { itemId: string; title: string }) {
+  const remove = useRemoveFromContinue()
+  return (
+    <span className="hm-more-box">
+      <Menu label={`${title} actions`} triggerLabel={`More actions for ${title}`} triggerClassName="hm-more" triggerMaterial="control" items={[
+        { label: 'Remove from Continue watching', icon: <MinusIcon />, onSelect: () => remove({ itemId, title }) },
+      ]}>
+        <DotsIcon />
+      </Menu>
+    </span>
   )
 }
 

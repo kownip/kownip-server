@@ -20,7 +20,7 @@ test('library change frames cover libraries, search, home rows, titles and progr
   expect(coveredBy(episodeKeys.one('e1'))).toEqual({ kind: 'library' })
   expect(coveredBy(progressKeys.item('m1'))).toEqual({ kind: 'library' })
   expect(coveredBy(seriesProgressKeys.series('s1'))).toEqual({ kind: 'library' })
-  expect(coveredBy(continueKeys.all)).toEqual({ kind: 'library' })
+  expect(coveredBy(continueKeys.all)).toEqual({ kind: 'library', also: ['progress'] })
   expect(coveredBy(['title-acquisition', 'm1'])).toEqual({ kind: 'library' })
   expect(coveredBy(requestOptionsQuery('m1').queryKey)).toEqual({ kind: 'library' })
   expect(coveredBy(monitoringQuery('s1').queryKey)).toEqual({ kind: 'library' })
