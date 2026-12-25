@@ -60,6 +60,24 @@ pub struct CardArt {
     pub logo_url: String,
 }
 
+/// The ids of every episode of a series: seasons by number, then episodes by
+/// number.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct SeriesEpisodes {
+    /// The specials (season 0). They are not a part of the story that comes
+    /// before season 1.
+    pub specials: Vec<String>,
+    /// The episodes of the numbered seasons.
+    pub numbered: Vec<String>,
+}
+
+impl SeriesEpisodes {
+    /// Every id, in season and episode order.
+    pub fn all(&self) -> Vec<String> {
+        [self.specials.as_slice(), &self.numbered].concat()
+    }
+}
+
 /// The catalog view the progress handler needs. It is deliberately
 /// consumer-defined so HTTP tests do not need a database.
 #[async_trait]
@@ -82,10 +100,11 @@ pub trait Items: Send + Sync {
     async fn card_art(&self, cards: &[&Summary]) -> moss_catalog::Result<Vec<CardArt>>;
     /// The episode that follows `episode_id`.
     async fn next_episode(&self, episode_id: &str) -> moss_catalog::Result<NextLookup>;
-    /// The ids of every episode of a series in watch order: seasons by number,
-    /// then episodes by number. The bool is false when the series does not
-    /// exist.
-    async fn series_episodes(&self, series_id: &str) -> moss_catalog::Result<(Vec<String>, bool)>;
+    /// The episodes of a series; `None` when the series does not exist.
+    async fn series_episodes(
+        &self,
+        series_id: &str,
+    ) -> moss_catalog::Result<Option<SeriesEpisodes>>;
     /// The episodes of a series that have no file, in watch order.
     async fn series_missing(&self, _series_id: &str) -> moss_catalog::Result<Vec<SkippedEpisode>> {
         Ok(Vec::new())
@@ -235,19 +254,27 @@ impl Items for CatalogItems {
         crate::find_next_episode(&self.store, episode_id).await
     }
 
-    async fn series_episodes(&self, series_id: &str) -> moss_catalog::Result<(Vec<String>, bool)> {
+    async fn series_episodes(
+        &self,
+        series_id: &str,
+    ) -> moss_catalog::Result<Option<SeriesEpisodes>> {
         match self.store.get_series(series_id).await {
             Ok(_) => {}
-            Err(moss_catalog::Error::NotFound) => return Ok((Vec::new(), false)),
+            Err(moss_catalog::Error::NotFound) => return Ok(None),
             Err(e) => return Err(e),
         }
-        let mut ids = Vec::new();
+        let mut out = SeriesEpisodes::default();
         for season in self.store.list_seasons(series_id).await? {
+            let ids = if season.number == 0 {
+                &mut out.specials
+            } else {
+                &mut out.numbered
+            };
             for episode in self.store.list_episodes(&season.id).await? {
                 ids.push(episode.id);
             }
         }
-        Ok((ids, true))
+        Ok(Some(out))
     }
 
     async fn series_missing(&self, series_id: &str) -> moss_catalog::Result<Vec<SkippedEpisode>> {

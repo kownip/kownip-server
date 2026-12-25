@@ -150,7 +150,7 @@ pub fn check_issuer(issuer: &str, allow_http: bool) -> Result<String> {
         _ => return Err(invalid("issuer", "the issuer must be an https URL")),
     }
     if literal.is_some_and(super::fetch::never) {
-        return Err(invalid("issuer", "moss never connects to that address"));
+        return Err(invalid("issuer", "kownip never connects to that address"));
     }
     // The text is kept as typed: discovery must name the same issuer.
     Ok(issuer.to_string())

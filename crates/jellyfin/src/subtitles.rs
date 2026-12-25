@@ -142,7 +142,7 @@ async fn document(
         404 => return Err(Error::NotFound),
         status => {
             return Err(Error::Internal(format!(
-                "subtitle {path}: vod answered {status}"
+                "subtitle {path}: the video engine answered {status}"
             )))
         }
     }

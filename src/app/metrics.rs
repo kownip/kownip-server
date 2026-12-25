@@ -110,7 +110,10 @@ pub struct TranscodeMetrics {
 
 /// Registers the transcode metrics.
 pub fn record_transcodes(registry: &Arc<Registry>) -> TranscodeMetrics {
-    let active = registry.new_gauge("kownip_transcodes_active", "Transcode runs active in vod.");
+    let active = registry.new_gauge(
+        "kownip_transcodes_active",
+        "Transcode runs active in the video engine.",
+    );
     let rejections = registry.new_counter_vec(
         "kownip_transcode_rejections_total",
         "Transcode requests refused by an admission cap.",

@@ -54,7 +54,7 @@ impl SaveJob {
         };
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| then(ok))) {
             self.logger.warn(
-                "vod: load hook panic",
+                "video: load hook panic",
                 &format!(
                     "{} {}",
                     attr_bytes("id", self.id.as_bytes()),
@@ -71,7 +71,7 @@ impl SaveJob {
 
     fn warn_failed(&self, reason: &str) {
         self.logger.warn(
-            "vod: index write failed",
+            "video: index write failed",
             &format!(
                 "{} {}",
                 attr_bytes("id", self.id.as_bytes()),

@@ -180,7 +180,7 @@ export class DraftKeeper {
       const draft = await this.sync()
       // An earlier try that had no answer did arrive. What was written since stays a draft.
       if (earlier && this.sent === earlier.draft) return
-      if (!draft) throw new Error('moss has no draft')
+      if (!draft) throw new Error('the server has no draft')
       const text = this.view.text
       this.unconfirmed = { draft, text }
       const ticket = await sendDraft(this.slot, draft)

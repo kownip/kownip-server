@@ -86,7 +86,7 @@ export class PreferenceFollower {
           () => { this.applying = false },
         )
       } catch (error) {
-        this.log(`kow could not read the preference ${doc.key}; it keeps the value of this device`, error)
+        this.log(`kownip could not read the preference ${doc.key}; it keeps the value of this device`, error)
         // The screens that wait for this document go on with what this device has, or the defaults.
         if (doc.exact) this.write(() => doc.apply({ ...this.confirmed.get(doc.key), ...doc.read() }, new Set()))
         return
@@ -109,7 +109,7 @@ export class PreferenceFollower {
     try {
       await doc.upload(stored)
     } catch (error) {
-      this.log(`kow could not save the preference ${doc.key} to moss; it keeps the value of this device`, error)
+      this.log(`kownip could not save the preference ${doc.key} to the server; it keeps the value of this device`, error)
       return
     }
     this.markSeeded(doc.key)
@@ -172,7 +172,7 @@ export class PreferenceFollower {
       } catch (error) {
         // A refusal (400 `invalid_preference`) is a bug of this client, and a lost connection is not the person's concern: the value stays on this device.
         const refused = error instanceof ApiError && error.status === 400
-        this.log(refused ? `moss refused the preference ${doc.key}; kow keeps the value of this device` : `kow could not save the preference ${doc.key} to moss; it keeps the value of this device`, error)
+        this.log(refused ? `the server refused the preference ${doc.key}; kownip keeps the value of this device` : `kownip could not save the preference ${doc.key} to the server; it keeps the value of this device`, error)
       }
     })
   }
@@ -188,7 +188,7 @@ export class PreferenceFollower {
       try {
         this.confirmed.set(doc.key, await doc.patch(sending))
       } catch (error) {
-        this.log(`kow could not save the preference ${doc.key} to moss`, error)
+        this.log(`kownip could not save the preference ${doc.key} to the server`, error)
         // A newer change is waiting: its save sends these fields too.
         if (unsaved.size > 0) { sending.forEach((name) => unsaved.add(name)); return }
         const keep = new Set(Object.keys(doc.read()).filter((name) => !sending.has(name)))

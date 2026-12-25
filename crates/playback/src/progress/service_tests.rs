@@ -5,7 +5,7 @@ use crate::progress::testenv::Env;
 use crate::progress::{KIND_EPISODE, KIND_MOVIE};
 use crate::sessions::{Registry, Session};
 use moss_platform::changes::Change;
-use moss_platform::timestamp::{Duration, SECOND};
+use moss_platform::timestamp::{Duration, MILLISECOND, SECOND};
 
 fn service(env: &Env) -> Service {
     Service::new(
@@ -655,4 +655,201 @@ async fn a_play_is_announced_when_it_starts_and_ends() {
     assert_eq!(told(&mut changes), 1, "the first save of the next play");
     put(6_000).await;
     assert_eq!(told(&mut changes), 0, "a position that moves on");
+}
+
+const MINUTE_MS: i64 = 60_000;
+
+/// Lets `minutes` pass on the fixture's clock.
+fn pass(env: &Env, minutes: i64) {
+    env.advance(minutes * MINUTE_MS * MILLISECOND.0);
+}
+
+/// A place that was watched `minutes` ago.
+fn watched_ago(position_ms: i64, minutes: i64) -> Save {
+    Save {
+        age_ms: minutes * MINUTE_MS,
+        ..save(position_ms)
+    }
+}
+
+/// What a person did on a device that was online, and then a device sends what
+/// it watched while it was offline. The time decides, never the position.
+#[tokio::test]
+async fn an_older_place_never_replaces_a_newer_one() {
+    /// What happens 60 minutes before the late save arrives.
+    enum Then {
+        Save(i64),
+        Mark(bool),
+        Clear,
+    }
+    use Then::{Clear, Mark, Save as Place};
+    let of = |e: Entry| Some((e.position_ms, e.watched, e.replay));
+    // (what, first, then, late place, its age in minutes, what is stored after it)
+    #[rustfmt::skip]
+    let cases = [
+        ("a newer place further on", 1_000, Place(5_000), 3_000, 61, Some((5_000, false, false))),
+        ("a newer place further back", 8_000, Place(5_000), 8_500, 61, Some((5_000, false, false))),
+        ("play from the beginning", 8_000, Place(10), 8_500, 61, Some((10, false, false))),
+        ("a replay after the watched mark", 9_500, Place(200), 8_500, 61, Some((200, true, true))),
+        ("a replay, and the film watched to its end before", 9_500, Place(200), 9_900, 61, Some((200, true, true))),
+        ("a mark set", 1_000, Mark(true), 3_000, 61, Some((5_000, true, false))),
+        ("a mark taken away", 9_500, Mark(false), 9_900, 61, Some((5_000, false, false))),
+        ("a clear", 1_000, Clear, 3_000, 61, None),
+        ("a clear of a watched film", 9_500, Clear, 9_900, 61, None),
+        ("watched after the newer place", 1_000, Place(5_000), 3_000, 59, Some((3_000, false, false))),
+        ("watched again after the end", 1_000, Place(9_500), 3_000, 59, Some((3_000, true, true))),
+        ("watched to the end in a replay", 9_500, Place(200), 9_900, 59, Some((9_900, true, false))),
+        ("watched after the clear", 9_500, Clear, 3_000, 59, Some((3_000, false, false))),
+    ];
+    for (what, first, then, late, age, want) in cases {
+        let env = Env::new().await;
+        let service = service(&env);
+        let user = user();
+        pass(&env, 1_000);
+        service.save(&user, "m1", save(first)).await.expect("first");
+        pass(&env, 60);
+        match then {
+            Place(position) => drop(service.save(&user, "m1", save(position)).await.expect(what)),
+            Mark(watched) => {
+                let mut mark = save(5_000);
+                mark.watched = Some(watched);
+                service.save(&user, "m1", mark).await.expect(what);
+            }
+            Clear => service.clear(&user, "m1").await.expect(what),
+        }
+        pass(&env, 60);
+        let answer = service.save(&user, "m1", watched_ago(late, age)).await;
+        let stored = env.store.get("local", KIND_MOVIE, "m1").await;
+        match (want, stored) {
+            (None, Err(super::super::Error::NotFound)) => assert!(
+                matches!(
+                    answer,
+                    Err(ServiceError::Store(super::super::Error::NotFound))
+                ),
+                "{what}: the answer"
+            ),
+            (want, stored) => {
+                let stored = stored.expect(what);
+                assert_eq!(answer.expect(what), stored, "{what}: the answer");
+                assert_eq!(of(stored), want, "{what}");
+            }
+        }
+    }
+}
+
+/// Three devices come back online in any order: the place that was watched
+/// last stays, with the time at which it was watched.
+#[tokio::test]
+async fn places_that_arrive_in_any_order_leave_the_newest() {
+    let places = [(7_000, 50), (1_000, 20), (4_000, 35)];
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let env = Env::new().await;
+        let service = service(&env);
+        pass(&env, 1_000);
+        for i in order {
+            let (position, age) = places[i];
+            service
+                .save(&user(), "m1", watched_ago(position, age))
+                .await
+                .expect("save");
+        }
+        let stored = env.store.get("local", KIND_MOVIE, "m1").await.expect("get");
+        pass(&env, -20);
+        assert_eq!(
+            (stored.position_ms, stored.updated_at),
+            (1_000, env.time()),
+            "{order:?}"
+        );
+    }
+}
+
+/// The saves of one player go by its counter: a slow request makes the next
+/// save look older than it.
+#[tokio::test]
+async fn one_player_counts_its_saves_whatever_their_age() {
+    let env = Env::new().await;
+    let service = service(&env);
+    pass(&env, 1_000);
+    let nth = |seq, position, minutes| Save {
+        order: Some(SaveOrder {
+            player: "tv".to_string().try_into().expect("id"),
+            seq,
+        }),
+        ..watched_ago(position, minutes)
+    };
+    let put = async |save| {
+        let entry = service.save(&user(), "m1", save).await.expect("save");
+        (entry.position_ms, entry.updated_at)
+    };
+    let now = env.time();
+    assert_eq!(put(nth(2, 2_000, 0)).await, (2_000, now));
+    // The time of what is stored never goes back.
+    assert_eq!(put(nth(3, 3_000, 1)).await, (3_000, now));
+    assert_eq!(put(nth(1, 1_000, 0)).await, (3_000, now));
+}
+
+/// A server clock that was in the future left a time there. It does not hold
+/// back what people watch after the clock is right again.
+#[tokio::test]
+async fn a_time_in_the_future_is_not_newer_than_a_save() {
+    for age in [0, 5] {
+        let env = Env::new().await;
+        let service = service(&env);
+        pass(&env, 100_000);
+        service
+            .save(&user(), "m1", save(1_000))
+            .await
+            .expect("save");
+        pass(&env, -90_000);
+        let stored = service.save(&user(), "m1", watched_ago(2_000, age)).await;
+        let stored = stored.expect("save");
+        pass(&env, -age);
+        assert_eq!((stored.position_ms, stored.updated_at), (2_000, env.time()));
+    }
+}
+
+#[tokio::test]
+async fn an_age_can_be_longer_than_the_time_there_is_and_not_negative() {
+    let env = Env::new().await;
+    let service = service(&env);
+    let aged = |age_ms| Save {
+        age_ms,
+        ..save(1_000)
+    };
+    assert!(matches!(
+        service.save(&user(), "m1", aged(-1)).await,
+        Err(ServiceError::InvalidAge)
+    ));
+    let stored = service.save(&user(), "m1", aged(i64::MAX)).await;
+    assert_eq!(stored.expect("save").updated_at, Timestamp::ZERO);
+}
+
+/// The play of a place that was watched while the server was away is not known
+/// here, so the save itself tells the user's other devices.
+#[tokio::test]
+async fn a_late_place_is_announced_when_it_is_stored() {
+    let env = Env::new().await;
+    let service = service(&env);
+    pass(&env, 1_000);
+    service
+        .save(&user(), "m1", save(1_000))
+        .await
+        .expect("save");
+    pass(&env, 60);
+    let mut changes = env.store.db().changes().subscribe();
+    let send = async |position, minutes| {
+        let late = watched_ago(position, minutes);
+        service.save(&user(), "m1", late).await.expect("save");
+    };
+    send(2_000, 30).await;
+    assert_eq!(told(&mut changes), 1, "a newer place");
+    send(3_000, 45).await;
+    assert_eq!(told(&mut changes), 0, "an older place changes nothing");
 }

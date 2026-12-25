@@ -226,12 +226,12 @@ export interface paths {
          *     directory the process already uses), and be writable by kownip; kownip
          *     proves that by creating and removing a temporary file. The stored path
          *     has symlinks and `..` resolved. A directory that is a library root, lies
-         *     inside one, or contains one is refused, because a scan would index vod's
+         *     inside one, or contains one is refused, because a scan would index kownip's
          *     segments. Each refusal is `400 invalid_value` with the key and the reason
          *     in `details`, and nothing is stored or created. At startup, a stored value
          *     that fails these checks is ignored for that run, so the environment or
          *     default applies and `source` says so; the stored row is kept, and a
-         *     non-empty directory carrying vod's `.vod-transcode` marker is accepted.
+         *     non-empty directory carrying kownip's `.vod-transcode` marker is accepted.
          *
          *     A change of `KOWNIP_ACCOUNTS_SIGNIN_METHODS` or `KOWNIP_SERVER_PUBLIC_URL`
          *     (a reset too) after which you, or every enabled administrator, could not
@@ -244,11 +244,11 @@ export interface paths {
          *     a passkey from before it stored one), `turn_on_passwords`,
          *     `set_public_url` or `give_admin_a_way_in`.
          *
-         *     The new directory takes effect at the next restart: vod takes its work
+         *     The new directory takes effect at the next restart: kownip takes its work
          *     dir when its engine is built, so `restart_required` is true until then
          *     and running streams keep using the old directory. kownip never deletes
          *     files in the old directory, and it does not move segments. Orphaned
-         *     segments there are vod's to remove: vod clears a directory it created
+         *     segments there are kownip's to remove: kownip clears a directory it created
          *     when it is started on that directory again, and does not touch anything
          *     else. With `KOWNIP_TRANSCODE_CACHE_BYTES` at 0, the cache cap is derived
          *     from the new directory's filesystem at the next start, and finished
@@ -301,7 +301,7 @@ export interface paths {
          *     on restart; `server.started_at` on the dashboard says when that was.
          *
          *     `cpu.process_pct` is the CPU of the kownip process and its live child
-         *     processes (ffmpeg, run by vod, is the main one), in percent of one core,
+         *     processes (ffmpeg, run by kownip, is the main one), in percent of one core,
          *     so it can exceed 100. `cpu.host_pct` is the whole machine in percent,
          *     0 to 100, and is omitted when the host reading could not be taken.
          *
@@ -466,7 +466,7 @@ export interface paths {
          *     daily record. `days` and `summary` are whole-server: `library_id` and
          *     `user_id` do not apply to them. `users`, `transcodes` and `networks`
          *     come from the sessions of the range and do follow the filters.
-         *     Moss does not record which sessions are downloads, so there is no
+         *     kownip does not record which sessions are downloads, so there is no
          *     playback-versus-downloads split.
          *
          *     See `InsightsRange` for the range, buckets and what a play is.
@@ -881,7 +881,7 @@ export interface paths {
         /**
          * Preview a rename of a library's files
          * @description Says what a rename would do. Nothing on disk or in the catalog changes.
-         *     Each file is named by the saved settings from what moss knows: its
+         *     Each file is named by the saved settings from what kownip knows: its
          *     current name (parsed for the release group, quality, edition and
          *     revision), its probe data and the title's metadata. The result lists
          *     every file that is not already named right, with a `status`:
@@ -1416,7 +1416,7 @@ export interface paths {
          *     `client_has_dependents` and nothing changes. Creating or changing a
          *     client lets files whose probe failed be probed again at once.
          *
-         *     Each grab keeps the category it was sent with, and moss looks for it
+         *     Each grab keeps the category it was sent with, and kownip looks for it
          *     there: a change of `category` does not lose open downloads. While
          *     indexers or open requests pin the client, a change to a kind of the
          *     other protocol is 409 `client_in_use` (`details.indexers` lists
@@ -1427,7 +1427,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a download client
-         * @description Removes the client from moss; nothing is removed from the client.
+         * @description Removes the client from kownip; nothing is removed from the client.
          *     While library files stream from a source only this client provides
          *     (the last enabled `on_demand` built-in `usenet` client, or the
          *     `on_demand` built-in `torrent` client), or the client has open grabs
@@ -1627,8 +1627,8 @@ export interface paths {
          * Test a download client
          * @description Signs in, reads the version and the folders finished downloads land
          *     in, maps each through the client's `path_mappings` (as sent, saved or
-         *     not) and checks that moss
-         *     can read it. A qBittorrent client gets moss's category if it lacks
+         *     not) and checks that kownip
+         *     can read it. A qBittorrent client gets kownip's category if it lacks
          *     it. With `id`, a left-out `secret` uses the saved one. A built-in
          *     `usenet` client tests one account: send exactly one in `accounts`.
          *     With `id` and the account's `id`, a left-out `password` uses the
@@ -1693,7 +1693,7 @@ export interface paths {
          * Send a release to a download client
          * @description Sends a release (as `searchReleases` listed it) to the client its
          *     indexer names in `download_client_id`, else to the enabled client of
-         *     its protocol with the lowest priority number. moss fetches the
+         *     its protocol with the lowest priority number. kownip fetches the
          *     `.nzb` or `.torrent` itself and uploads it; a link that redirects to a
          *     magnet link is sent as that link. With a `target`, only a client
          *     the target title's tags allow is used (see `listTags`; a title not in
@@ -1740,7 +1740,7 @@ export interface paths {
          *     episode or film); `only` puts the release on the blocklist and the
          *     request waits for the sweep's next search. `removal` says what
          *     happens in the client: `remove` deletes the download and its files;
-         *     `ignore` leaves them there, and moss stops following the download.
+         *     `ignore` leaves them there, and kownip stops following the download.
          *     A value not listed is `invalid_removal` (400). A download that is
          *     over, or one being imported (`importing`), is `grab_closed` (409,
          *     `details.state`).
@@ -2102,7 +2102,7 @@ export interface paths {
          *     specials (season 0). A request of several seasons makes one record
          *     per season: the answer is the first (lowest season) and
          *     `also_created` holds the others. A series request with no season
-         *     (kow's Quick request) is one record with `season: null`, which
+         *     (the web app's Quick request) is one record with `season: null`, which
          *     stands for every season but the specials until the later step
          *     (below) splits it into one record per season. A body with only
          *     `metadata_id` takes every default; `getRequestOptions` lists the
@@ -2257,7 +2257,7 @@ export interface paths {
          *     clients the tag rule lets the title use, by priority, then the
          *     oldest first (never by name); `default`
          *     marks each protocol's automatic pick. `defaults.client_id` is null:
-         *     without a pin moss picks the client at grab time. An unknown title
+         *     without a pin kownip picks the client at grab time. An unknown title
          *     is `invalid_request` on `metadata_id`.
          */
         get: operations["getRequestOptions"];
@@ -2324,7 +2324,7 @@ export interface paths {
          *     after the 10 minutes.
          *
          *     A download no request holds that failed (or that an administrator
-         *     removed and blocklisted) stays while moss searches for another
+         *     removed and blocklisted) stays while kownip searches for another
          *     release (`researching`, state `failed` or `removed`). It goes once
          *     the search ends; the next download, if one was found, is listed by
          *     then. For a moment both can show.
@@ -3343,8 +3343,8 @@ export interface paths {
         };
         /**
          * Hardware encoders found on the host
-         * @description What vod's startup probe found about the host's hardware video
-         *     encoders. vod really encodes a few seconds of test video with each
+         * @description What kownip's startup probe found about the host's hardware video
+         *     encoders. kownip really encodes a few seconds of test video with each
          *     candidate, checks that the output sits on the segment grid, and
          *     records how fast it ran. kownip only reports it.
          *
@@ -3555,14 +3555,14 @@ export interface paths {
          *     `getDiagnosticsReport`, scrubbed, with a "Sent by" section first) and
          *     keeps it as a snapshot, so the issue outlives the stored log.
          *
-         *     `request_id` is the `X-Request-Id` moss sent with the failed
+         *     `request_id` is the `X-Request-Id` kownip sent with the failed
          *     response. A user may send only for a request they made; an admin may
          *     send for any request. `client` is shown to the admin and never
          *     trusted.
          *
          *     An error the browser met without a failed request (a video it could
          *     not decode) is sent without `request_id`; `client.message` is then
-         *     required, and `client.details` says what kow knows about it. The
+         *     required, and `client.details` says what the app knows about it. The
          *     issue's code is `client_error`, its report holds the sender, the end
          *     of moss.log and the system, and each such send is a new issue.
          *
@@ -4410,7 +4410,7 @@ export interface paths {
         };
         /**
          * The task queue
-         * @description What moss works on: the kinds of work with a plain name (`work`), the
+         * @description What kownip works on: the kinds of work with a plain name (`work`), the
          *     scheduler's lanes behind them, the tasks waiting at each priority (a
          *     background task that waited past the aging threshold counts as
          *     `normal`; tasks of paused jobs are not counted), the tasks running now,
@@ -4511,7 +4511,7 @@ export interface paths {
         };
         /**
          * Recent media-engine activity
-         * @description The latest requests and loads vod served, from an in-memory ring of 256
+         * @description The latest requests and loads kownip served, from an in-memory ring of 256
          *     events. `dropped` counts events that fell out of the ring.
          */
         get: operations["listActivity"];
@@ -4940,13 +4940,17 @@ export interface paths {
          *     to watch next (`next_episode_id`). Episodes with no progress are left
          *     out of `items`, so an empty list means nothing has been watched.
          *
-         *     `next_episode_id` is the first unwatched episode after the last watched
-         *     one, in the same order. When nothing follows the last watched episode,
-         *     it is the first unwatched episode of the series, so an episode skipped
-         *     earlier is not lost. With nothing watched it is the first episode. The
-         *     key is absent when every episode is watched or the series has no
-         *     episodes. Only an episode with a file is picked; the episodes without a
-         *     file that were passed over are in `skipped`. "Watched" is the stored flag, set by the watched threshold
+         *     `next_episode_id` is the episode of the series in `listContinueWatching`,
+         *     so a series page and Home go on with the same one (an episode that is
+         *     only played again does not count). Without one it is the first
+         *     unwatched episode after the last watched one, in the same order. When
+         *     nothing follows the last watched episode, it is the first unwatched
+         *     episode of the series, so an episode skipped earlier is not lost. With
+         *     nothing watched it is the first episode. Specials (season 0) come when
+         *     no other season has an episode to watch. The key is absent when every
+         *     episode is watched or the series has no episodes. Only an episode with
+         *     a file is picked; the episodes without a file that were passed over are
+         *     in `skipped`. "Watched" is the stored flag, set by the watched threshold
          *     (`items/{id}/progress`) or explicitly.
          *
          *     A series in a library the user may not see answers 404 `not_found`, as
@@ -5263,7 +5267,7 @@ export interface paths {
          * Get a movie's or series' details from its provider
          * @description The row of `getTitleMetadata`, with what the provider says beyond it:
          *     a backdrop, the cast and crew, the title's ids and a series' seasons.
-         *     moss asks the provider, stores the row detailed, and reuses the answer
+         *     kownip asks the provider, stores the row detailed, and reuses the answer
          *     for 10 minutes. The online search permission applies. Each user has the
          *     same limit per minute as for online searches, counted apart from them;
          *     a reused answer does not count. A season or an episode has no details
@@ -6064,7 +6068,7 @@ export interface paths {
          * Full-size still of an episode the provider lists
          * @description When the full-size still is not stored, answers with the small one and downloads the full size in the background.
          *     The full-size still of an episode in the series' guide, for the episode
-         *     details. `SeriesEpisodeItem.still_url` points here when moss has one.
+         *     details. `SeriesEpisodeItem.still_url` points here when kownip has one.
          *     404 when the provider has one size only (use the thumb).
          */
         get: operations["getGuideEpisodeStill"];
@@ -6138,7 +6142,7 @@ export interface paths {
         /**
          * Cast or crew profile photo
          * @description The photo of a cast or crew member, as `Credit.profile_url` lists it.
-         *     Any signed-in user can read it. 404 when moss has no photo of the person.
+         *     Any signed-in user can read it. 404 when kownip has no photo of the person.
          */
         get: operations["getPersonProfile"];
         put?: never;
@@ -6174,7 +6178,7 @@ export interface paths {
         /**
          * Requested title poster
          * @description The art of a request's title, as `TitleRequest.poster_url`,
-         *     `backdrop_url` and `logo_url` list it. moss downloads it when the
+         *     `backdrop_url` and `logo_url` list it. kownip downloads it when the
          *     request is made, so a title in no library shows art too. The
          *     requester and administrators may read it, as for `getRequest`; any
          *     other user gets 404. 404 when the image is not stored.
@@ -6213,7 +6217,7 @@ export interface paths {
         /**
          * Requested title backdrop
          * @description The art of a request's title, as `TitleRequest.poster_url`,
-         *     `backdrop_url` and `logo_url` list it. moss downloads it when the
+         *     `backdrop_url` and `logo_url` list it. kownip downloads it when the
          *     request is made, so a title in no library shows art too. The
          *     requester and administrators may read it, as for `getRequest`; any
          *     other user gets 404. 404 when the image is not stored.
@@ -6252,7 +6256,7 @@ export interface paths {
         /**
          * Requested title logo
          * @description The art of a request's title, as `TitleRequest.poster_url`,
-         *     `backdrop_url` and `logo_url` list it. moss downloads it when the
+         *     `backdrop_url` and `logo_url` list it. kownip downloads it when the
          *     request is made, so a title in no library shows art too. The
          *     requester and administrators may read it, as for `getRequest`; any
          *     other user gets 404. 404 when the image is not stored.
@@ -6292,7 +6296,7 @@ export interface paths {
         /**
          * A sign-in page poster
          * @description One of the posters that `getServerInfo` lists in `signin.posters`.
-         *     It needs no credentials. moss picks up to 5 movies and series with a
+         *     It needs no credentials. kownip picks up to 5 movies and series with a
          *     poster at random and keeps the pick for an hour. The `v` query
          *     parameter in the listed paths changes with each pick; the server
          *     ignores it. 404 when `KOWNIP_SIGNIN_ARTWORK` is not `posters`, when
@@ -6484,9 +6488,13 @@ export interface paths {
          *     A position past the end of the item's file is refused
          *     (`invalid_position`).
          *
-         *     Requests can arrive out of order. With `player`, a save that is not
-         *     newer than the stored one from the same player changes nothing, and the
-         *     answer is the stored progress.
+         *     An older save never replaces a newer one: it changes nothing, and the
+         *     answer is the stored progress. What counts is when the place was
+         *     watched, not how far it is. Two saves of one `player` go by `seq`, all
+         *     others by time: this save is as old as `age_ms` says, and just now
+         *     without it. Send `age_ms` with a place that was kept while the server
+         *     could not be reached. It also stays behind a newer mark and a newer
+         *     `deleteProgress`.
          */
         put: operations["putProgress"];
         post?: never;
@@ -7892,7 +7900,7 @@ export interface paths {
          * The signed-in user's claims
          * @description The claims the access token's scopes release (`sub` always; `profile` and
          *     `email` as granted). Send the access token from `oidcToken`
-         *     as `Authorization: Bearer <token>`, which is not a moss session token,
+         *     as `Authorization: Bearer <token>`, which is not a kownip session token,
          *     so `security` is empty. The token must be a current access token of this
          *     issuer; the client must still exist and the user must still exist, be
          *     enabled and be allowed to use the client. Every failure is 401 with
@@ -8218,7 +8226,7 @@ export interface paths {
         /**
          * The outside sign-in providers
          * @description The OpenID Connect providers people may sign in to kownip with
-         *     (Pocket ID, Authelia, Authentik, a second moss), in button order.
+         *     (Pocket ID, Authelia, Authentik, a second kownip), in button order.
          */
         get: operations["listSignInProviders"];
         put?: never;
@@ -8375,15 +8383,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Media (HLS or DASH) served by vod
+         * Media (HLS or DASH) served by the video engine
          * @description Not a JSON endpoint. Registered as the prefix `/video/` and handled by
-         *     the vod engine. The `token` is the signed link segment from the
+         *     the video engine. The `token` is the signed link segment from the
          *     playback response, and `path` is the manifest or segment path. The
          *     link `startFileDownload` returns lives here too and serves the
          *     original file (see that operation), and so does a direct play's
          *     (`mode: direct`): the file inline, with byte ranges.
          *     Clients must use the URL returned by `startPlayback` as it is; the
-         *     exact paths under `path` belong to vod, not to this contract. The
+         *     exact paths under `path` belong to the video engine, not to this contract. The
          *     token is the only credential, so the operation sets no security
          *     scheme.
          */
@@ -8630,10 +8638,10 @@ export interface components {
                 build?: string;
                 route?: string;
                 user_agent?: string;
-                /** @description The error message kow showed. */
+                /** @description The error message the app showed. */
                 message?: string;
                 /**
-                 * @description What kow knows about the error, as lines of text (for a
+                 * @description What the app knows about the error, as lines of text (for a
                  *     playback error: the stream, the choice and what the browser
                  *     said).
                  */
@@ -8830,7 +8838,8 @@ export interface components {
             /** @description The episode to watch next. Absent when there is none (see the operation). */
             next_episode_id?: string;
             /**
-             * @description Episodes without a file that lie before `next_episode_id`. When
+             * @description Episodes without a file that lie before `next_episode_id`. Empty
+             *     when that is a started episode. When
              *     `next_episode_id` is absent it holds the first episode without a
              *     file after the last watched one, if any.
              */
@@ -9111,7 +9120,7 @@ export interface components {
             source_title: string | null;
             /** @description A quality key. */
             quality: string | null;
-            /** @description The quality's display name (`WEBDL-1080p` for `webdl-1080p`). Null when `quality` is null or not a quality moss knows. */
+            /** @description The quality's display name (`WEBDL-1080p` for `webdl-1080p`). Null when `quality` is null or not a quality kownip knows. */
             quality_name: string | null;
             grab_id: string | null;
             data: {
@@ -10237,7 +10246,7 @@ export interface components {
             /**
              * @description `quiet_hours`: the lane works only in the quiet hours of intro
              *     detection. `transcoding`: a stream transcodes now, and playback
-             *     comes first. `unavailable`: a service did not answer, and moss
+             *     comes first. `unavailable`: a service did not answer, and kownip
              *     waits before it asks again.
              * @enum {string}
              */
@@ -10842,7 +10851,7 @@ export interface components {
             KOWNIP_SERVER_TLS_REDIRECT?: "true" | "false" | null;
             /** @description The built web app to serve at /app/. Empty serves no web app. Applies after a restart. */
             KOWNIP_SERVER_WEB_DIR?: string | null;
-            /** @description The transcoded segment length in milliseconds; 0 uses vod's default. Applies after a restart. */
+            /** @description The transcoded segment length in milliseconds; 0 uses kownip's default. Applies after a restart. */
             KOWNIP_TRANSCODE_SEGMENT_DURATION_MS?: number | null;
             /** @description The address people use to reach this server, such as https://media.example.com. Passkeys and signing in to other apps need an https address with a host name (or localhost); an IP address cannot have passkeys. Empty for none. A change applies at once. */
             KOWNIP_SERVER_PUBLIC_URL?: string | null;
@@ -10852,12 +10861,12 @@ export interface components {
             KOWNIP_METADATA_COUNTRY?: string | null;
             /** @description The ffmpeg binary. Unset, kownip uses the ffmpeg on PATH; set it empty to disable transcoding. Applies after a restart. */
             KOWNIP_TRANSCODE_FFMPEG_PATH?: string | null;
-            /** @description Where vod keeps transcoded segments; defaults to <data dir>/transcode. vod owns the contents. Applies at the next restart. */
+            /** @description Where kownip keeps transcoded segments; defaults to <data dir>/transcode. kownip owns the contents. Applies at the next restart. */
             KOWNIP_TRANSCODE_WORK_DIR?: string | null;
-            /** @description The finished-segment cache size in bytes; 0 uses vod's default. Applies after a restart. */
+            /** @description The finished-segment cache size in bytes; 0 uses kownip's default. Applies after a restart. */
             KOWNIP_TRANSCODE_CACHE_BYTES?: number | null;
             /**
-             * @description The GPU backend streams are encoded with; none turns hardware encoding off. The admin portal offers the backends vod's startup probe found usable (nvenc, amf, rkmpp and v4l2m2m are experimental). Applies to streams that start afterwards.
+             * @description The GPU backend streams are encoded with; none turns hardware encoding off. The admin portal offers the backends kownip's startup probe found usable (nvenc, amf, rkmpp and v4l2m2m are experimental). Applies to streams that start afterwards.
              * @enum {string|null}
              */
             KOWNIP_TRANSCODE_HWACCEL?: "none" | "videotoolbox" | "qsv" | "vaapi" | "nvenc" | "amf" | "rkmpp" | "v4l2m2m" | null;
@@ -10868,7 +10877,7 @@ export interface components {
              * @enum {string|null}
              */
             KOWNIP_TRANSCODE_HWACCEL_DECODE?: "on" | "off" | null;
-            /** @description Concurrent hardware encodes before vod falls back to software; 0 means no limit. Applies to streams that start afterwards. */
+            /** @description Concurrent hardware encodes before kownip falls back to software; 0 means no limit. Applies to streams that start afterwards. */
             KOWNIP_TRANSCODE_HWACCEL_MAX_SESSIONS?: number | null;
             /**
              * @description efficiency prefers hardware to save CPU; speed prefers whichever encodes fastest. Applies to streams that start afterwards.
@@ -11032,7 +11041,7 @@ export interface components {
             /** Format: int64 */
             bytes_read?: number;
             /**
-             * @description vod's transcode lifecycle kind.
+             * @description The transcode lifecycle kind.
              * @enum {string}
              */
             transcode_kind?: "start" | "end" | "reject";
@@ -11088,7 +11097,7 @@ export interface components {
             /**
              * @description Only with `hdr_format: dolby_vision`: what a client without a
              *     Dolby Vision decoder shows. Absent when there is no such picture
-             *     (profile 5): moss then converts the file for that client.
+             *     (profile 5): kownip then converts the file for that client.
              * @enum {string}
              */
             hdr_base?: "hdr10" | "hlg" | "sdr";
@@ -11498,7 +11507,7 @@ export interface components {
             gender: number;
             known_for_department: string;
             popularity: number;
-            /** @description The stored photo of the person, a moss path relative to the server (`/images/people/{id}/profile`). Empty when moss has no photo. */
+            /** @description The stored photo of the person, a kownip path relative to the server (`/images/people/{id}/profile`). Empty when kownip has no photo. */
             profile_url: string;
             character: string;
             department: string;
@@ -11688,7 +11697,7 @@ export interface components {
             thumb_url?: string;
             /**
              * @description The full-size still, for the episode details. The same as
-             *     `thumb_url` when moss has no full-size still. Omitted when there is
+             *     `thumb_url` when kownip has no full-size still. Omitted when there is
              *     no still.
              */
             still_url?: string;
@@ -11718,7 +11727,7 @@ export interface components {
             thumb_url?: string;
             /**
              * @description The full-size still, for the episode details. The same as
-             *     `thumb_url` when moss has no full-size still. Omitted when there is
+             *     `thumb_url` when kownip has no full-size still. Omitted when there is
              *     no still.
              */
             still_url?: string;
@@ -11792,7 +11801,7 @@ export interface components {
              *     with an HDR10, HLG or SDR base layer counts as that format. One
              *     without (profile 5) shows wrong colours on any other decoder, so it
              *     is sent as it is only to a client that lists `dolby_vision` in the
-             *     codec's `hdr`; for others moss plays another file of the title or
+             *     codec's `hdr`; for others kownip plays another file of the title or
              *     converts it.
              */
             video_limits?: components["schemas"]["VideoLimit"][];
@@ -12673,7 +12682,7 @@ export interface components {
             showAdvancedSettings?: boolean;
             /**
              * @description The widgets of the portal's Dashboard, in order. Absent: the
-             *     portal's own first layout. moss does not know the widgets: the
+             *     portal's own first layout. kownip does not know the widgets: the
              *     portal skips an `id` or a `size` it has no widget for.
              */
             dashboard?: {
@@ -13068,7 +13077,10 @@ export interface components {
              *     that playback. Omitted when false.
              */
             replay?: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the place was reached or the mark set, by the server's clock.
+             */
             updated_at: string;
         };
         ProgressUpdate: {
@@ -13093,6 +13105,14 @@ export interface components {
                  */
                 seq: number;
             };
+            /**
+             * Format: int64
+             * @description How long before this request the place was reached, in milliseconds.
+             *     A length of time and not a date, so a device with a wrong clock
+             *     sends the right one. Measure it with a clock that does not jump
+             *     when the device sets its time, where there is one.
+             */
+            age_ms?: number;
         };
         /** @description One episode in the calendar. The image and series fields let a client draw it without another call. */
         CalendarEpisode: {
@@ -13227,7 +13247,7 @@ export interface components {
         /**
          * @description The range an insights answer covers, as the server used it.
          *
-         *     moss writes one playback history row per playback session: who, what,
+         *     kownip writes one playback history row per playback session: who, what,
          *     which client, remux or transcode and why, when it started and was last
          *     seen, the bytes sent and the positions at start and end. A **viewing**
          *     is the sessions of one user on one movie or episode that follow each
@@ -13950,7 +13970,7 @@ export interface components {
         /**
          * @description The library mount (`KOWNIP_EXPORT_MOUNT_PATH`). On macOS it is the NFS
          *     export mounted with `mount_nfs`; on Linux the library is served by
-         *     moss over FUSE. moss checks a mounted folder about every 10 s; a
+         *     kownip over FUSE. kownip checks a mounted folder about every 10 s; a
          *     folder that does not answer is force-unmounted and mounted again,
          *     waiting 1, 2, 4 s and so on up to 60 s between tries.
          */
@@ -13974,9 +13994,9 @@ export interface components {
             since: string;
             /** @description Why it is in `error` or `unsupported`; null in the other states. */
             error: string | null;
-            /** @description Something to know about the working mount, such as that only the user moss runs as can read it (a Linux FUSE mount without `allow_other`); null when there is nothing, and in the states other than `mounted`. */
+            /** @description Something to know about the working mount, such as that only the user kownip runs as can read it (a Linux FUSE mount without `allow_other`); null when there is nothing, and in the states other than `mounted`. */
             note: string | null;
-            /** @description The last error since moss started, kept after a recovery; null when there was none. */
+            /** @description The last error since kownip started, kept after a recovery; null when there was none. */
             last_error: string | null;
             /**
              * Format: date-time
@@ -14335,7 +14355,7 @@ export interface components {
             remove_completed?: boolean;
             /** @default true */
             remove_failed?: boolean;
-            /** @description Blackholes; absolute. moss writes the .nzb or .torrent here. */
+            /** @description Blackholes; absolute. kownip writes the .nzb or .torrent here. */
             watch_folder?: string;
             /** @description Blackholes; absolute. Finished downloads appear here. */
             completed_folder?: string;
@@ -14641,7 +14661,7 @@ export interface components {
                 remote: string;
                 /** @description The folder as kownip sees it, through the client's `path_mappings`. */
                 local: string;
-                /** @description Whether moss can list the local folder. */
+                /** @description Whether kownip can list the local folder. */
                 readable: boolean;
             }[];
             error?: components["schemas"]["TestProblem"];
@@ -15241,7 +15261,7 @@ export interface components {
             size: number | null;
             /** @description A quality key. */
             quality: string | null;
-            /** @description The quality's display name (`WEBDL-1080p` for `webdl-1080p`). Null when `quality` is null or not a quality moss knows. */
+            /** @description The quality's display name (`WEBDL-1080p` for `webdl-1080p`). Null when `quality` is null or not a quality kownip knows. */
             quality_name: string | null;
             /** @description The custom formats the release matched when it was grabbed, each with its score then. Empty for a grab made without them. */
             custom_formats: {
@@ -15253,14 +15273,14 @@ export interface components {
             target: components["schemas"]["StoredGrabTarget"] | null;
             /**
              * @description `grabbed` sent; `downloading` in the client; `completed` finished
-             *     but not imported (`message` says why); `importing` moss is
+             *     but not imported (`message` says why); `importing` kownip is
              *     importing the files now (a stop puts it back to `completed`, and
              *     the import runs again); `import_failed` finished
              *     but the import failed, and it waits for an administrator to retry
              *     the import (`retryGrabImport`) or remove the download (`message`
              *     says why); `imported` in the library;
              *     `failed` blocklisted; `lost` the client no longer has it; `removed`
-             *     an administrator removed it. moss polls the clients every minute,
+             *     an administrator removed it. kownip polls the clients every minute,
              *     and at once after a new grab or when a built-in Usenet job
              *     finishes or fails.
              * @enum {string}
@@ -15431,13 +15451,13 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             searched_at: string | null;
-            /** @description True while moss searches the request's releases now. */
+            /** @description True while kownip searches the request's releases now. */
             searching: boolean;
             /** @description The last search's outcome while `wanted` (for example "no releases were found"); null when there is none. */
             reason: string | null;
             /**
              * Format: date-time
-             * @description When moss searches a `wanted` request again on its own: after a
+             * @description When kownip searches a `wanted` request again on its own: after a
              *     download failed because the Usenet providers were unavailable, the
              *     retry time (10 minutes, then 30 minutes, 1 hour, then 6 hours for
              *     each such failure in a row); else the last search plus 6 hours (a
@@ -15476,7 +15496,7 @@ export interface components {
             size: number | null;
             /** @description A quality key. */
             quality: string | null;
-            /** @description The quality's display name (`WEBDL-1080p` for `webdl-1080p`). Null when `quality` is null or not a quality moss knows. */
+            /** @description The quality's display name (`WEBDL-1080p` for `webdl-1080p`). Null when `quality` is null or not a quality kownip knows. */
             quality_name: string | null;
             /** Format: date-time */
             created_at: string;
@@ -15489,7 +15509,7 @@ export interface components {
             can_pause: boolean;
             /**
              * @description The download failed (or an administrator removed and blocklisted
-             *     it) and moss searches for another release now. Only a download no
+             *     it) and kownip searches for another release now. Only a download no
              *     request holds; a request shows its own `searching`. The item goes
              *     once the search ends: the next download replaces it, or nothing
              *     is left when no release was found.
@@ -15709,7 +15729,7 @@ export interface components {
                 name: string;
                 /** @enum {string} */
                 protocol: "torrent" | "usenet";
-                /** @description The client moss picks for this protocol without a pin. */
+                /** @description The client kownip picks for this protocol without a pin. */
                 default: boolean;
             }[];
             /** @description Tags in use on titles, indexers and clients. Empty without `request_advanced`. */
@@ -15848,7 +15868,7 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             options: components["schemas"]["TitleRequestOptions"];
-            /** @description True while moss searches the request's releases now, or its `request-search` job waits to run. */
+            /** @description True while kownip searches the request's releases now, or its `request-search` job waits to run. */
             searching: boolean;
             /** @description The `request-search` job that searched the request last, or searches it now (see the jobs routes); null before its first search. */
             job_id: string | null;
@@ -15858,7 +15878,7 @@ export interface components {
             episodes_covered: number | null;
             /**
              * Format: date-time
-             * @description When moss searches a `wanted` request again on its own: after a
+             * @description When kownip searches a `wanted` request again on its own: after a
              *     download failed because the Usenet providers were unavailable, the
              *     retry time (10 minutes, then 30 minutes, 1 hour, then 6 hours for
              *     each such failure in a row); else the last search plus 6 hours (a
@@ -15869,21 +15889,21 @@ export interface components {
             next_search_at: string | null;
             /**
              * @description The request image route of the title's poster (backdrop, logo),
-             *     such as `/images/requests/{id}/poster`. Absent until moss has
+             *     such as `/images/requests/{id}/poster`. Absent until kownip has
              *     downloaded the image (it does when the request is made), and when
              *     the provider has none. Never a provider URL.
              */
             poster_url?: string;
             /**
              * @description The request image route of the title's poster (backdrop, logo),
-             *     such as `/images/requests/{id}/poster`. Absent until moss has
+             *     such as `/images/requests/{id}/poster`. Absent until kownip has
              *     downloaded the image (it does when the request is made), and when
              *     the provider has none. Never a provider URL.
              */
             backdrop_url?: string;
             /**
              * @description The request image route of the title's poster (backdrop, logo),
-             *     such as `/images/requests/{id}/poster`. Absent until moss has
+             *     such as `/images/requests/{id}/poster`. Absent until kownip has
              *     downloaded the image (it does when the request is made), and when
              *     the provider has none. Never a provider URL.
              */
@@ -25500,7 +25520,11 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
-            /** @description Unknown item (`not_found`) or file (`file_not_found`). */
+            /**
+             * @description Unknown item (`not_found`) or file (`file_not_found`), or nothing is
+             *     stored because a `deleteProgress` is newer than this save
+             *     (`no_progress`).
+             */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28702,7 +28726,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description vod cannot read the path. A plain-text message. */
+            /** @description kownip cannot read the path. A plain-text message. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28730,7 +28754,7 @@ export interface operations {
                 };
             };
             /**
-             * @description No token in the path, an unknown file, or a path vod does not
+             * @description No token in the path, an unknown file, or a path kownip does not
              *     serve. The body is a plain-text message, not an `Error`.
              */
             404: {
@@ -28742,7 +28766,7 @@ export interface operations {
                 };
             };
             /**
-             * @description The `Range` starts past the end. vod answers `text/html`, an
+             * @description The `Range` starts past the end. kownip answers `text/html`, an
              *     original file `text/plain`.
              */
             416: {
@@ -28769,7 +28793,7 @@ export interface operations {
             /**
              * @description An original on-demand file whose source is not available: a
              *     plain-text message, and the reason in `X-Kownip-Unavailable`. From
-             *     vod: the file changed while it was read, or a transcoded segment
+             *     kownip: the file changed while it was read, or a transcoded segment
              *     has no free place or is not ready (ask again after `Retry-After`
              *     seconds).
              */

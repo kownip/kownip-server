@@ -205,7 +205,7 @@ impl<'de> serde::Deserialize<'de> for Id {
 sentinel!(
     /// ErrNotFound is returned (wrapped is fine; callers use `is`) by
     /// `Source::open` for an unknown or unreadable ID.
-    pub ERR_NOT_FOUND, "vod: not found"
+    pub ERR_NOT_FOUND, "video: not found"
 );
 
 sentinel!(
@@ -213,7 +213,7 @@ sentinel!(
     /// detects that the object changed while it was being read: a remote ETag no
     /// longer matches, or the size moved. The engine drops that ID from its cache
     /// and answers 503, never a truncated or mixed body; the next request reparses.
-    pub ERR_CHANGED, "vod: source changed while reading"
+    pub ERR_CHANGED, "video: source changed while reading"
 );
 
 /// Source opens media items by ID. The ID is opaque to vod.

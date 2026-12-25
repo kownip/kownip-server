@@ -9,7 +9,7 @@ use crate::sessions::{Play, Registry};
 use moss_catalog::progress_time::{files_of, Stored};
 use moss_platform::changes::Change;
 use moss_platform::db::{Db, DbRef, Row};
-use moss_platform::timestamp::Timestamp;
+use moss_platform::timestamp::{Duration, Timestamp};
 
 /// One stored progress row's columns, in the order every query selects them.
 const COLUMNS: &str =
@@ -71,13 +71,18 @@ impl Mark {
 /// news, in a replay neither. News is the item's first progress, a change of
 /// the mark (`watched`, or a replay that begins or ends), the first save of a play (the item moves to the top of Continue watching) and a save
 /// that comes after the play stopped (the place it ended at: a player sends
-/// its last save and its stop at the same time, in no set order).
-fn is_news(replaced: Option<Replaced>, mark: Mark, play: Option<Play>) -> bool {
+/// its last save and its stop at the same time, in no set order). A place that
+/// was reached `ago` and has no play here was watched while this server was
+/// away.
+fn is_news(replaced: Option<Replaced>, mark: Mark, play: Option<Play>, ago: Duration) -> bool {
     let Some(replaced) = replaced else {
         return true;
     };
     replaced.mark != mark
-        || play.is_some_and(|play| play.stopped || replaced.updated_at < play.started_at)
+        || match play {
+            Some(play) => play.stopped || replaced.updated_at < play.started_at,
+            None => ago > Duration::ZERO,
+        }
 }
 
 /// Reads and writes the `watch_progress` table. It announces what the user's
@@ -124,57 +129,58 @@ impl Store {
     }
 
     /// Stores `entry`, replacing any progress already saved for the same user,
-    /// kind and item. `updated_at` is stamped from the store clock.
+    /// kind and item. `updated_at` is the time of the store clock.
     pub async fn upsert(&self, entry: Entry) -> Result<()> {
-        self.write(entry, None, false).await
+        self.write(entry, None, Duration::ZERO, false).await
     }
 
-    /// Stores the position of a playback. As [`Store::upsert`], with two
-    /// differences. A stored watched mark stays when `entry` is not watched, and
-    /// the position is then a replay's. Nothing changes when the stored progress
-    /// is from the same player and not older than `order`: requests can arrive
-    /// out of order.
-    pub async fn save_playback(&self, entry: Entry, order: Option<&SaveOrder>) -> Result<()> {
-        self.write(entry, order, true).await
+    /// Stores the position of a playback that was reached `ago` before now. As
+    /// [`Store::upsert`], with two differences. A stored watched mark stays when
+    /// `entry` is not watched, and the position is then a replay's. Nothing
+    /// changes when the stored progress is newer: requests can arrive out of
+    /// order, and a device can send a place long after it was watched. `order`
+    /// decides between two saves of one player, the time between all others.
+    pub async fn save_playback(
+        &self,
+        entry: Entry,
+        order: Option<&SaveOrder>,
+        ago: Duration,
+    ) -> Result<()> {
+        self.write(entry, order, ago, true).await
     }
 
     /// Stores a mark that the person set, in the order of [`Store::save_playback`].
-    pub async fn save_mark(&self, entry: Entry, order: Option<&SaveOrder>) -> Result<()> {
-        self.write(entry, order, false).await
+    pub async fn save_mark(
+        &self,
+        entry: Entry,
+        order: Option<&SaveOrder>,
+        ago: Duration,
+    ) -> Result<()> {
+        self.write(entry, order, ago, false).await
     }
 
     /// One statement decides about the mark, so a mark that is cleared while
     /// the player saves does not come back.
-    async fn write(&self, entry: Entry, order: Option<&SaveOrder>, keep_mark: bool) -> Result<()> {
-        let updated_at = (self.now)();
+    async fn write(
+        &self,
+        entry: Entry,
+        order: Option<&SaveOrder>,
+        ago: Duration,
+        keep_mark: bool,
+    ) -> Result<()> {
         let mut tx = self.conn.begin().await?;
-        // Two devices can save at once: each compares with what it replaces.
-        // SQLite holds the write lock from the start of the transaction.
-        let lock = if tx.is_postgres() { " FOR UPDATE" } else { "" };
-        let replaced = tx
-            .fetch_optional(
-                tx.query(&format!(
-                    "SELECT watched, replay, updated_at FROM watch_progress
-		WHERE user_id = ? AND owner_kind = ? AND owner_id = ?{lock}"
-                ))
-                .bind(entry.user_id.clone())
-                .bind(entry.owner_kind.clone())
-                .bind(entry.owner_id.clone()),
-            )
-            .await?
-            .map(|row| -> Result<Replaced> {
-                Ok(Replaced {
-                    mark: Mark {
-                        watched: row.get("watched")?,
-                        replay: row.get("replay")?,
-                    },
-                    updated_at: Timestamp(row.get("updated_at")?),
-                })
-            })
-            .transpose()?;
+        let replaced =
+            stored_on(&mut tx, &entry.user_id, &entry.owner_kind, &entry.owner_id).await?;
+        // After the lock: what another save stored before it is not newer than now.
+        let now = (self.now)();
+        let reached_at = Timestamp(now.0.saturating_sub(ago.0).max(0));
+        // A stored time after now comes from a server clock that was wrong. It
+        // is not newer than anything.
+        let newer =
+            "watch_progress.updated_at > excluded.updated_at AND watch_progress.updated_at <= ?";
         let saved = tx
             .execute(
-                tx.query(
+                tx.query(&format!(
                     "INSERT INTO watch_progress
 		(user_id, owner_kind, owner_id, video_file_id, position_ms, duration_ms, watched, replay, updated_at,
 			player_id, player_seq)
@@ -185,14 +191,13 @@ impl Store {
 			duration_ms = excluded.duration_ms,
 			watched = CASE WHEN ? THEN (excluded.watched OR watch_progress.watched) ELSE excluded.watched END,
 			replay = CASE WHEN ? THEN (watch_progress.watched AND NOT excluded.watched) ELSE excluded.replay END,
-			updated_at = excluded.updated_at,
+			updated_at = CASE WHEN {newer} THEN watch_progress.updated_at ELSE excluded.updated_at END,
 			player_id = excluded.player_id,
 			player_seq = excluded.player_seq
-		WHERE watch_progress.player_id IS NULL
-			OR excluded.player_id IS NULL
-			OR watch_progress.player_id <> excluded.player_id
-			OR watch_progress.player_seq < excluded.player_seq",
-                )
+		WHERE CASE WHEN watch_progress.player_id = excluded.player_id
+			THEN watch_progress.player_seq < excluded.player_seq
+			ELSE NOT ({newer}) END"
+                ))
                 .bind(entry.user_id.clone())
                 .bind(entry.owner_kind)
                 .bind(entry.owner_id.clone())
@@ -201,11 +206,13 @@ impl Store {
                 .bind(entry.duration_ms)
                 .bind(entry.watched)
                 .bind(entry.replay)
-                .bind(updated_at.0)
+                .bind(reached_at.0)
                 .bind(order.map(|o| o.player.as_str().to_string()))
                 .bind(order.map(|o| o.seq))
                 .bind(keep_mark)
-                .bind(keep_mark),
+                .bind(keep_mark)
+                .bind(now.0)
+                .bind(now.0),
             )
             .await?;
         if saved == 0 {
@@ -225,7 +232,7 @@ impl Store {
             replay: entry.replay,
         };
         let mark = replaced.map_or(saved, |r| saved.over(r.mark, keep_mark));
-        if is_news(replaced, mark, play) {
+        if is_news(replaced, mark, play, ago) {
             self.conn
                 .announce(vec![Change::progress(entry.user_id, entry.owner_id)]);
         }
@@ -283,7 +290,8 @@ impl Store {
         let row = db
             .query(&format!(
                 "SELECT {COLUMNS}
-		FROM watch_progress WHERE user_id = ? AND owner_kind = ? AND owner_id = ?"
+		FROM watch_progress
+		WHERE user_id = ? AND owner_kind = ? AND owner_id = ? AND duration_ms > 0"
             ))
             .bind(user.to_string())
             .bind(kind.to_string())
@@ -301,21 +309,34 @@ impl Store {
         }
     }
 
-    /// Forgets the progress for one item. It is idempotent.
+    /// Forgets the progress for one item. It is idempotent. The row stays, with
+    /// a duration of 0 that no save has, and says when that was: a place that
+    /// was watched before it and arrives after it does not come back.
     pub async fn delete(&self, user: &str, kind: &str, id: &str) -> Result<()> {
         let mut tx = self.conn.begin().await?;
-        let n = tx
-            .execute(
-                tx.query(
-                    "DELETE FROM watch_progress
-		WHERE user_id = ? AND owner_kind = ? AND owner_id = ?",
-                )
-                .bind(user.to_string())
-                .bind(kind.to_string())
-                .bind(id.to_string()),
+        let replaced = stored_on(&mut tx, user, kind, id).await?;
+        tx.execute(
+            tx.query(
+                "INSERT INTO watch_progress
+		(user_id, owner_kind, owner_id, position_ms, duration_ms, watched, replay, updated_at)
+		VALUES (?, ?, ?, 0, 0, FALSE, FALSE, ?)
+		ON CONFLICT (user_id, owner_kind, owner_id) DO UPDATE SET
+			video_file_id = NULL,
+			position_ms = 0,
+			duration_ms = 0,
+			watched = FALSE,
+			replay = FALSE,
+			updated_at = excluded.updated_at,
+			player_id = NULL,
+			player_seq = NULL",
             )
-            .await?;
-        if n > 0 {
+            .bind(user.to_string())
+            .bind(kind.to_string())
+            .bind(id.to_string())
+            .bind((self.now)().0),
+        )
+        .await?;
+        if replaced.is_some() {
             bump_revision(&mut tx, user).await?;
             tx.announce(Change::progress(user, id));
         }
@@ -353,7 +374,7 @@ impl Store {
                 .query(&format!(
                     "SELECT {COLUMNS}
 			FROM watch_progress
-			WHERE user_id = ? AND owner_kind = ? AND owner_id IN ({})",
+			WHERE user_id = ? AND owner_kind = ? AND duration_ms > 0 AND owner_id IN ({})",
                     marks.join(", ")
                 ))
                 .bind(user.to_string())
@@ -489,6 +510,39 @@ impl Store {
         correct(&mut DbRef::Db(&self.conn), &mut out).await?;
         Ok(out)
     }
+}
+
+/// What is stored for one item, for a write that replaces it. Two devices can
+/// write at once: each compares with what it replaces. SQLite holds the write
+/// lock from the start of the transaction.
+async fn stored_on(
+    tx: &mut moss_platform::db::Tx,
+    user: &str,
+    kind: &str,
+    id: &str,
+) -> Result<Option<Replaced>> {
+    let lock = if tx.is_postgres() { " FOR UPDATE" } else { "" };
+    let row = tx
+        .fetch_optional(
+            tx.query(&format!(
+                "SELECT watched, replay, updated_at FROM watch_progress
+		WHERE user_id = ? AND owner_kind = ? AND owner_id = ? AND duration_ms > 0{lock}"
+            ))
+            .bind(user.to_string())
+            .bind(kind.to_string())
+            .bind(id.to_string()),
+        )
+        .await?;
+    row.map(|row| {
+        Ok(Replaced {
+            mark: Mark {
+                watched: row.get("watched")?,
+                replay: row.get("replay")?,
+            },
+            updated_at: Timestamp(row.get("updated_at")?),
+        })
+    })
+    .transpose()
 }
 
 /// Puts stored rows on the duration of their files (see [`Stored::on_files`]).

@@ -283,7 +283,7 @@ async fn has_checksum_column(db: &Db) -> Result<bool, Error> {
 /// this one can tell and `remedy` what to do about it.
 fn other_build(detail: &str, remedy: &str) -> Error {
     Error::Message(format!(
-        "{detail}: a different moss build wrote the database; {remedy}"
+        "{detail}: a different kownip build wrote the database; {remedy}"
     ))
 }
 

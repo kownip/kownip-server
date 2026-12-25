@@ -581,7 +581,7 @@ impl App {
                     Ok(Ok((engine, transcode_off))) => {
                         if let Some(reason) = transcode_off {
                             log.warn(
-                                "transcoding disabled: the ffmpeg on PATH cannot run vod transcoding",
+                                "transcoding disabled: the ffmpeg on PATH cannot run kownip's transcoding",
                                 &[
                                     ("ffmpeg_path", cfg.ffmpeg_path.clone()),
                                     ("reason", reason),
@@ -598,7 +598,7 @@ impl App {
                     Err(e) => {
                         let _ = recorder.close().await;
                         database.close().await;
-                        return Err(format!("app: vod engine: {e}").into());
+                        return Err(format!("app: video engine: {e}").into());
                     }
                 }
             }
@@ -2273,7 +2273,7 @@ fn new_vod_engine(
     opener: Arc<dyn moss_vodengine::storage::stream::Opener>,
 ) -> Result<(Arc<dyn moss_vodengine::Engine>, Option<String>)> {
     let index = moss_vodengine::indexdb::open(&cfg.db_driver, &cfg.db_dsn)
-        .map_err(|e| format!("app: vod engine: {e}"))?;
+        .map_err(|e| format!("app: video engine: {e}"))?;
     let dialect = if cfg.db_driver == "postgres" {
         moss_vodengine::IndexDialect::Postgres
     } else {
@@ -2281,7 +2281,7 @@ fn new_vod_engine(
     };
     let locator = Arc::new(
         local::DbLocator::new(&cfg.db_driver, &cfg.db_dsn)
-            .map_err(|e| format!("app: vod engine: {e}"))?,
+            .map_err(|e| format!("app: video engine: {e}"))?,
     );
     let source = Arc::new(local::new(locator.clone()).with_opener(opener))
         as Arc<dyn moss_vodengine::Source>;
@@ -2318,10 +2318,10 @@ fn new_vod_engine(
         Err(first) if !cfg.ffmpeg_path.is_empty() && !cfg.ffmpeg_explicit => {
             // Retry with transcoding off. If that fails too the ffmpeg was not
             // the problem, and the second error is the one worth reporting.
-            let engine = open("").map_err(|e| format!("app: vod engine: {}", e.message()))?;
+            let engine = open("").map_err(|e| format!("app: video engine: {}", e.message()))?;
             Ok((Arc::new(engine), Some(first.message().to_string())))
         }
-        Err(e) => Err(format!("app: vod engine: {}", e.message()).into()),
+        Err(e) => Err(format!("app: video engine: {}", e.message()).into()),
     }
 }
 

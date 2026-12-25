@@ -708,7 +708,7 @@ pub fn init(opts: Options) -> (Arc<Levels>, Option<Guard>) {
         if installed {
             tracing::warn!(target: "moss::logs", "{note}");
         } else {
-            eprintln!("moss: {note}");
+            eprintln!("kownip: {note}");
         }
     }
     (built.levels, built.guard)

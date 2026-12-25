@@ -11,20 +11,20 @@ sentinel!(
     /// re-entered. Both the metadata reader and every frame source must honour
     /// it. Anything that "just returns an error" where the C returns VOD_AGAIN
     /// is a bug, because the pipeline has no other way to resume.
-    pub ERR_AGAIN, "vod: need more data"
+    pub ERR_AGAIN, "video: need more data"
 );
 
 sentinel!(
     /// Mirrors VOD_NOT_FOUND from a demuxer's identification step: "this file
     /// is not mine", not a failure.
-    pub ERR_NOT_THIS_FORMAT, "vod: not this format"
+    pub ERR_NOT_THIS_FORMAT, "video: not this format"
 );
 
 sentinel!(
     /// A video or audio track is encrypted. vod has no key and cannot decrypt
     /// it, so the whole file is refused instead of serving bytes that no
     /// player can decode.
-    pub ERR_PROTECTED, "vod: copy-protected (encrypted) tracks are not supported"
+    pub ERR_PROTECTED, "video: copy-protected (encrypted) tracks are not supported"
 );
 
 /// Ports media_format_read_request_t (vod/media_format.h:320-324): what the

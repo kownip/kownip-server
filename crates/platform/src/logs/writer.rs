@@ -103,7 +103,7 @@ impl Writer {
             if let Err(e) = db.insert(&self.batch) {
                 // One note on stderr and in the file, then go on without it.
                 let note = format!("logs: cannot write logs.db: {e}; continuing without it");
-                eprintln!("moss: {note}");
+                eprintln!("kownip: {note}");
                 self.batch.push(note_row(note, 3));
                 self.db = None;
             }
@@ -111,7 +111,7 @@ impl Writer {
         if let Some(file) = &mut self.file {
             for row in &self.batch {
                 if let Err(e) = file.write_line(&format_line(row)) {
-                    eprintln!("moss: logs: cannot write moss.log: {e}; continuing without it");
+                    eprintln!("kownip: logs: cannot write moss.log: {e}; continuing without it");
                     self.file = None;
                     break;
                 }
@@ -123,7 +123,7 @@ impl Writer {
     fn flush_file(&mut self) {
         if let Some(file) = &mut self.file {
             if let Err(e) = file.flush() {
-                eprintln!("moss: logs: cannot write moss.log: {e}; continuing without it");
+                eprintln!("kownip: logs: cannot write moss.log: {e}; continuing without it");
                 self.file = None;
             }
         }

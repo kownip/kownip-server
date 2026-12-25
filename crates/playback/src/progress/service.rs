@@ -12,7 +12,7 @@ use super::thresholds::{self, Thresholds};
 use super::{Entry, SaveOrder, Store, KIND_EPISODE};
 use moss_catalog::progress_time::settle;
 use moss_platform::identity;
-use moss_platform::timestamp::Timestamp;
+use moss_platform::timestamp::{Duration, Timestamp, MILLISECOND};
 
 /// Writes and checks watch progress. Cheap to clone: it holds only shared
 /// handles.
@@ -43,6 +43,8 @@ pub struct Save {
     pub watched: Option<bool>,
     /// Where this save stands among the saves of one player.
     pub order: Option<SaveOrder>,
+    /// How long ago the place was watched; not negative.
+    pub age_ms: i64,
 }
 
 /// A playback report from a client that may know no position, and that may
@@ -64,6 +66,9 @@ pub enum ServiceError {
     /// The duration is not positive.
     #[error("duration_ms must be positive")]
     InvalidDuration,
+    /// The age of the place is negative.
+    #[error("age_ms must not be negative")]
+    InvalidAge,
     /// The position is negative, or past the duration in a [`Save`].
     #[error("position_ms must be between 0 and duration_ms")]
     InvalidPosition,
@@ -133,8 +138,7 @@ impl Service {
     }
 
     /// Saves `save` for `user` on `item_id` and returns what is stored after
-    /// it. A save older than the stored one from the same player changes
-    /// nothing.
+    /// it. A save older than the stored one changes nothing.
     pub async fn save(
         &self,
         user: &identity::User,
@@ -146,6 +150,9 @@ impl Service {
         }
         if save.position_ms < 0 || save.position_ms > save.duration_ms {
             return Err(ServiceError::InvalidPosition);
+        }
+        if save.age_ms < 0 {
+            return Err(ServiceError::InvalidAge);
         }
         let kind = self.item_kind(user, item_id).await?;
         self.check_file(&kind, item_id, &save.file_id).await?;
@@ -173,6 +180,7 @@ impl Service {
                 updated_at: Timestamp::ZERO,
             },
             save.order.as_ref(),
+            Duration(save.age_ms.saturating_mul(MILLISECOND.0)),
             save.watched.is_none(),
         )
         .await
@@ -225,6 +233,7 @@ impl Service {
                 updated_at: Timestamp::ZERO,
             },
             None,
+            Duration::ZERO,
             true,
         )
         .await
@@ -409,6 +418,7 @@ impl Service {
         &self,
         entry: Entry,
         order: Option<&SaveOrder>,
+        ago: Duration,
         playback: bool,
     ) -> Result<Entry, ServiceError> {
         let (user, kind, id) = (
@@ -417,9 +427,9 @@ impl Service {
             entry.owner_id.clone(),
         );
         if playback {
-            self.store.save_playback(entry, order).await?;
+            self.store.save_playback(entry, order, ago).await?;
         } else {
-            self.store.save_mark(entry, order).await?;
+            self.store.save_mark(entry, order, ago).await?;
         }
         Ok(self.store.get(&user, &kind, &id).await?)
     }

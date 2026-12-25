@@ -6,10 +6,10 @@ sentinel!(
     /// A video or audio track uses a compression that vod cannot undo, so the
     /// whole file is refused instead of serving bytes that no player can
     /// decode.
-    pub ERR_UNSUPPORTED_COMPRESSION, "vod: this container compression is not supported"
+    pub ERR_UNSUPPORTED_COMPRESSION, "video: this container compression is not supported"
 );
-sentinel!(pub ERR_UNPACK, "vod: damaged compressed data");
-sentinel!(pub ERR_UNPACK_LIMIT, "vod: compressed data is over the size limit");
+sentinel!(pub ERR_UNPACK, "video: damaged compressed data");
+sentinel!(pub ERR_UNPACK_LIMIT, "video: compressed data is over the size limit");
 
 /// The largest unpacked frame.
 pub const MAX_UNPACKED_FRAME: usize = 32 << 20;
