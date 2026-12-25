@@ -344,7 +344,7 @@ fn start_run_on_manager(rig: &Rig) {
     });
     let manager = rig.manager.clone();
     std::thread::spawn(move || {
-        let _ = manager.segment(&Context::background(), "", direct_key(), opener, 0);
+        let _ = manager.segment(&Context::background(), "", direct_key(), opener, 0, &|| {});
     });
     rig.wait_for_run();
 }

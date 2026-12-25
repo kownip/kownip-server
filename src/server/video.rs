@@ -23,12 +23,16 @@
 //! that time.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::Request;
 use axum::response::Response;
+use futures_util::future::BoxFuture;
+use futures_util::StreamExt as _;
 use http::{header, HeaderName, HeaderValue, StatusCode};
+use tokio::sync::mpsc;
 
 use moss_accounts::users;
 use moss_files::download::{self, Downloads};
@@ -298,16 +302,18 @@ impl VideoMount {
             }
         }
 
-        let response = self
-            .engine
-            .serve(vod_request(
-                &request,
-                authorized.path.clone(),
-                authorized.escaped_path,
-                authorized.session_id,
-            ))
-            .await;
-        let response = vod_response(response, request.method());
+        let vod = vod_request(
+            &request,
+            authorized.path.clone(),
+            authorized.escaped_path,
+            authorized.session_id,
+        );
+        let engine = Arc::clone(&self.engine);
+        let response = if can_begin_early(&request) {
+            serve_early(vod, |vod| async move { engine.serve(vod).await }).await
+        } else {
+            vod_response(engine.serve(vod).await, request.method())
+        };
         self.counter.wrap(sink, response)
     }
 }
@@ -337,6 +343,91 @@ fn vod_request(
         headers,
         viewer: session_id,
         ..VodRequest::default()
+    }
+}
+
+/// Whether the answer to `request` can begin before its segment is converted. A
+/// range needs the length first, and HTTP/1.0 cannot show that an answer was
+/// cut off.
+fn can_begin_early(request: &Request) -> bool {
+    request.method() == http::Method::GET
+        && request.version() >= http::Version::HTTP_11
+        && !request.headers().contains_key(header::RANGE)
+}
+
+/// One GET whose answer begins while the segment is still being converted
+/// ([`moss_vodengine::VodRequest::on_wait`]). An answer that is ready before
+/// the first piece goes out whole, with its length and its real status.
+async fn serve_early<F>(request: VodRequest, serve: impl FnOnce(VodRequest) -> F) -> Response
+where
+    F: Future<Output = VodResponse> + Send + 'static,
+{
+    let mut answer = Answer::new(request, serve);
+    let first = match answer.next().await {
+        Part::Piece(first) => first,
+        Part::Last(response) => return vod_response(response, &http::Method::GET),
+    };
+    let mut out = vod_response(first, &http::Method::GET);
+    out.headers_mut().remove(header::CONTENT_LENGTH);
+    let first = std::mem::take(out.body_mut()).into_data_stream();
+    let rest = futures_util::stream::unfold(Some(answer), |answer| async {
+        let mut answer = answer?;
+        match answer.next().await {
+            Part::Piece(piece) => Some((Ok(Bytes::from(piece.body)), Some(answer))),
+            Part::Last(last) if last.status == 200 => Some((Ok(Bytes::from(last.body)), None)),
+            Part::Last(last) => {
+                let error = format!("the segment ended with status {}", last.status);
+                Some((Err(axum::Error::new(std::io::Error::other(error))), None))
+            }
+        }
+    });
+    // Dropped when the client goes away, and vod's request with it.
+    *out.body_mut() = Body::from_stream(first.chain(rest));
+    out
+}
+
+enum Part {
+    Piece(VodResponse),
+    Last(VodResponse),
+}
+
+/// vod's answer to one request, in parts.
+struct Answer {
+    serving: BoxFuture<'static, VodResponse>,
+    pieces: mpsc::UnboundedReceiver<VodResponse>,
+    last: Option<VodResponse>,
+}
+
+impl Answer {
+    fn new<F>(mut request: VodRequest, serve: impl FnOnce(VodRequest) -> F) -> Answer
+    where
+        F: Future<Output = VodResponse> + Send + 'static,
+    {
+        let (send, pieces) = mpsc::unbounded_channel();
+        request.on_wait = Some(Arc::new(move |piece| {
+            let _ = send.send(piece);
+        }));
+        Answer {
+            serving: Box::pin(serve(request)),
+            pieces,
+            last: None,
+        }
+    }
+
+    /// The pieces in order, then the last part. Not to be called after that.
+    async fn next(&mut self) -> Part {
+        while self.last.is_none() {
+            tokio::select! {
+                biased;
+                Some(piece) = self.pieces.recv() => return Part::Piece(piece),
+                last = &mut self.serving => self.last = Some(last),
+            }
+        }
+        // The request is over and its sender gone, but not every piece may be out.
+        match self.pieces.recv().await {
+            Some(piece) => Part::Piece(piece),
+            None => Part::Last(self.last.take().unwrap_or_default()),
+        }
     }
 }
 
@@ -413,5 +504,7 @@ fn reject_page(reject: Reject, method: &http::Method) -> Response {
     response
 }
 
+#[cfg(test)]
+mod early_tests;
 #[cfg(test)]
 mod engine_tests;

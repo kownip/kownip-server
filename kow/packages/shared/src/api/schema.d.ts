@@ -28794,7 +28794,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A manifest, segment or subtitle file, or an original file (a download or a direct play). The type varies. */
+            /**
+             * @description A manifest, segment or subtitle file, or an original file (a
+             *     download or a direct play). The type varies. A segment whose
+             *     conversion takes more than 2 seconds has no `Content-Length`: it
+             *     begins with a few bytes that players skip, every 2 seconds, while
+             *     the conversion goes on. If the conversion then fails, the
+             *     connection is cut, and the same request asks again.
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -28887,8 +28894,8 @@ export interface operations {
              * @description An original on-demand file whose source is not available: a
              *     plain-text message, and the reason in `X-Kownip-Unavailable`. From
              *     kownip: the file changed while it was read, or a transcoded segment
-             *     has no free place or is not ready (ask again after `Retry-After`
-             *     seconds).
+             *     has no free place, or its conversion made no progress for 30
+             *     seconds (ask again after `Retry-After` seconds).
              */
             503: {
                 headers: {

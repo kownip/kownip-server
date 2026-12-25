@@ -10,7 +10,7 @@
 //! must see one consistent state. Lock order is manager, then stream, then run.
 
 use std::collections::HashMap;
-use std::io::Read as _;
+use std::io::{BufRead as _, Read as _};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -137,6 +137,8 @@ pub struct Config {
     pub ffmpeg_version: String,
     pub max_concurrent: i64,
     pub idle_timeout: Duration,
+    /// How long a request waits while the conversion makes no progress. See
+    /// [`Patience`].
     pub segment_timeout: Duration,
     pub max_ahead: i64,
     pub threads: i64,
@@ -578,6 +580,17 @@ impl RunFields {
             .iter()
             .any(|u| !u.over() && now.duration_since(u.at).map_or(true, |d| d <= idle))
     }
+    /// Ends one wait. The wait was a use of the run, and it can be longer than
+    /// a run may be idle.
+    fn leave(&mut self, now: SystemTime) {
+        self.waiters -= 1;
+        self.last_used = now;
+    }
+    /// [`RunFields::leave`] for a wait on the init segment.
+    fn leave_init(&mut self, now: SystemTime) {
+        self.init_waiters -= 1;
+        self.last_used = now;
+    }
     fn waited_on(&self) -> bool {
         self.waiters > 0 || self.init_waiters > 0
     }
@@ -614,6 +627,7 @@ struct Run {
     release: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     done: Arc<Done>,
     source: Arc<SourceHealth>,
+    advance: Arc<Advance>,
     /// The last segment, when the source was broken as its upload ended. It is
     /// whole if ffmpeg goes on to another segment, and cut if ffmpeg exits.
     held: Mutex<Option<(i64, store::Upload)>>,
@@ -622,6 +636,107 @@ struct Run {
     init_key: initcache::Key,
     up_mu: Mutex<()>,
     fields: Mutex<RunFields>,
+}
+
+/// How often a waiting request hears that the conversion goes on. AVPlayer drops
+/// a request that is silent for 4 s, and ffmpeg reports every 2 s.
+const WAITING_INTERVAL: Duration = Duration::from_secs(2);
+
+/// How long one request waits: until the conversion has made no progress for
+/// `timeout`, because ffmpeg hangs or waits for its source. There is no other
+/// limit, so a slow server gives the segment late.
+struct Patience<'a> {
+    began: Instant,
+    timeout: Duration,
+    /// The latest progress of the runs that the request waited on.
+    advanced: Option<Instant>,
+    /// Called every [`WAITING_INTERVAL`] while the conversion goes on.
+    waiting: &'a dyn Fn(),
+    next_call: Instant,
+}
+
+impl<'a> Patience<'a> {
+    fn new(timeout: Duration, waiting: &'a dyn Fn()) -> Patience<'a> {
+        let began = Instant::now();
+        Patience {
+            began,
+            timeout,
+            advanced: None,
+            waiting,
+            next_call: began + WAITING_INTERVAL,
+        }
+    }
+    fn ends_at(&self) -> Instant {
+        self.advanced.map_or(self.began, |at| at.max(self.began)) + self.timeout
+    }
+    /// Waits as [`wait_changed`] does. The error is what ended the request.
+    fn wait_changed(&mut self, r: &Run, gen: u64, ctx: &Context) -> Result<()> {
+        loop {
+            self.advanced = self.advanced.max(r.advance.at());
+            let now = Instant::now();
+            if now >= self.ends_at() {
+                return Err(ERR_TIMEOUT.clone());
+            }
+            if now >= self.next_call {
+                // Nothing is said for a run that never moved: its request can
+                // still end in an error of its own.
+                if self.advanced.is_some_and(|at| at + self.timeout > now) {
+                    (self.waiting)();
+                }
+                self.next_call = now + WAITING_INTERVAL;
+            }
+            if wait_changed(&r.s, gen, self.ends_at().min(self.next_call), ctx) {
+                return Ok(());
+            }
+            if let Some(err) = ctx.err() {
+                return Err(err);
+            }
+        }
+    }
+}
+
+/// When a run last made progress: ffmpeg reported more frames or time, or it
+/// took bytes of the source. The bytes count because ffmpeg reports nothing
+/// before its first output, and after a seek it first decodes from the keyframe
+/// before the place, up to 10 s of film. A run whose ffmpeg hangs takes no more
+/// bytes, and one that waits for its source gets none.
+#[derive(Default)]
+struct Advance(Mutex<Advanced>);
+
+#[derive(Default)]
+struct Advanced {
+    at: Option<Instant>,
+    frames: i64,
+    time_us: i64,
+}
+
+impl Advance {
+    fn at(&self) -> Option<Instant> {
+        self.0.lock().unwrap().at
+    }
+    fn took_source(&self) {
+        self.0.lock().unwrap().at = Some(Instant::now());
+    }
+    /// One line of ffmpeg's `-progress` report, `key=value`.
+    fn reported(&self, line: &str) {
+        let Some((key, value)) = line.split_once('=') else {
+            return;
+        };
+        // `N/A` before the first output.
+        let Ok(value) = value.trim().parse::<i64>() else {
+            return;
+        };
+        let mut advanced = self.0.lock().unwrap();
+        let known = match key {
+            "frame" => &mut advanced.frames,
+            "out_time_us" => &mut advanced.time_us,
+            _ => return,
+        };
+        if value > *known {
+            *known = value;
+            advanced.at = Some(Instant::now());
+        }
+    }
 }
 
 /// Whether the latest read of a run's source failed. ffmpeg sees a failed read
@@ -657,10 +772,12 @@ impl SourceHealth {
     }
 }
 
-/// The run's source, recording in its [`SourceHealth`] how each read went.
+/// The run's source, recording in its [`SourceHealth`] and its [`Advance`] how
+/// each read went.
 struct WatchedFile {
     inner: Arc<dyn File>,
     health: Arc<SourceHealth>,
+    advance: Arc<Advance>,
 }
 impl WatchedFile {
     fn watch(
@@ -673,6 +790,9 @@ impl WatchedFile {
         let short = n == 0 || err.is_some();
         self.health
             .finish(id, short && off + (n as i64) < self.inner.size());
+        if n > 0 {
+            self.advance.took_source();
+        }
         (n, err)
     }
 }
@@ -836,7 +956,8 @@ impl Manager {
 
     /// Segment returns segment k (0-based) of the stream, held: the caller
     /// serves it and then closes it. `viewer` names who asks, for
-    /// [`Manager::release`]; empty when unknown.
+    /// [`Manager::release`]; empty when unknown. `waiting` is called every
+    /// [`WAITING_INTERVAL`] while the conversion makes progress.
     pub fn segment(
         self: &Arc<Self>,
         ctx: &Context,
@@ -844,12 +965,13 @@ impl Manager {
         key: StreamKey,
         open: Opener,
         k: i64,
+        waiting: &dyn Fn(),
     ) -> Result<store::Segment> {
         let mut key = self.pin(key)?;
         if k < 0 || k >= key.segments() {
             return Err(ERR_PAST_END.clone());
         }
-        let deadline = Instant::now() + self.cfg.segment_timeout;
+        let mut patience = Patience::new(self.cfg.segment_timeout, waiting);
         let mut hash = key.hash();
         let mut replans = 0;
         let viewer = {
@@ -888,7 +1010,7 @@ impl Manager {
                 PlanDone::Segment(seg) => return Ok(seg),
                 PlanDone::Error(err) => return Err(err),
                 PlanDone::Busy(done) => {
-                    if !done.wait(deadline, ctx) {
+                    if !done.wait(patience.ends_at(), ctx) {
                         if ctx.err().is_some() {
                             return Err(ctx.err().unwrap());
                         }
@@ -899,7 +1021,7 @@ impl Manager {
                 PlanDone::Run(r) => r,
                 PlanDone::Start(_) => unreachable!("launched above"),
             };
-            match self.await_segment(ctx, deadline, &hash, k, &r) {
+            match self.await_segment(ctx, &mut patience, &hash, k, &r) {
                 Await::Segment(seg) => return Ok(seg),
                 Await::StartFailed(err) => return Err(err),
                 Await::Error(err) => {
@@ -1066,6 +1188,7 @@ impl Manager {
             release: Mutex::new(None),
             done: Done::new(),
             source: Arc::new(SourceHealth::default()),
+            advance: Arc::new(Advance::default()),
             held: Mutex::new(None),
             started_at: now,
             fmp4: key.fmp4,
@@ -1183,13 +1306,21 @@ impl Manager {
         let f: Arc<dyn File> = Arc::new(WatchedFile {
             inner: f,
             health: r.source.clone(),
+            advance: r.advance.clone(),
         });
         let upload = self.upload_func(r);
         let (lr, unregister) = self.registrar.register(f, mod_time, Some(upload));
         *r.unregister.lock().unwrap() = Some(unregister);
         *r.token.lock().unwrap() = last_element(&lr.input_url);
         let k = r.fields().start;
-        let argv = self.argv_for(key, k, &lr.input_url, &lr.output_base);
+        let mut argv = self.argv_for(key, k, &lr.input_url, &lr.output_base);
+        // Not in `argv_for`, whose arguments name the init segment: the report
+        // changes nothing in the output.
+        let report = format!("{}/{}", lr.output_base, loopback::PROGRESS);
+        argv.splice(
+            1..1,
+            ["-stats_period", "2", "-progress", &report].map(String::from),
+        );
         let p = self
             .starter
             .start(&Context::background(), &argv, "")
@@ -1767,7 +1898,7 @@ impl Manager {
     fn await_segment(
         &self,
         ctx: &Context,
-        deadline: Instant,
+        patience: &mut Patience<'_>,
         hash: &str,
         k: i64,
         r: &Arc<Run>,
@@ -1830,12 +1961,9 @@ impl Manager {
                 return Await::Replan;
             }
             wait_hook(WaitPoint::Segment);
-            if !wait_changed(&r.s, gen, deadline, ctx) {
+            if let Err(err) = patience.wait_changed(r, gen, ctx) {
                 self.leave(r);
-                if ctx.err().is_some() {
-                    return Await::Error(ctx.err().unwrap());
-                }
-                return Await::Error(ERR_TIMEOUT.clone());
+                return Await::Error(err);
             }
         }
     }
@@ -1846,7 +1974,7 @@ impl Manager {
     fn leave(&self, r: &Arc<Run>) {
         let last = {
             let mut f = r.fields();
-            f.waiters -= 1;
+            f.leave(self.now());
             !f.waited_on() && f.left_by_all()
         };
         if last {
@@ -2138,6 +2266,13 @@ impl Manager {
                 if body.read_to_end(&mut discard).is_err() {
                     return 400;
                 }
+                return 201;
+            }
+            if name == loopback::PROGRESS {
+                let lines = std::io::BufReader::new(body).lines();
+                lines
+                    .map_while(std::io::Result::ok)
+                    .for_each(|line| r.advance.reported(&line));
                 return 201;
             }
             if name == "init.mp4" && r.fmp4 {
@@ -2736,13 +2871,19 @@ impl Manager {
 
 impl Manager {
     /// Init returns the fMP4 init segment of the stream: from the init cache, or
-    /// from the first run that uploads one.
-    pub fn init(self: &Arc<Self>, ctx: &Context, key: StreamKey, open: Opener) -> Result<Vec<u8>> {
+    /// from the first run that uploads one. `waiting` as in [`Manager::segment`].
+    pub fn init(
+        self: &Arc<Self>,
+        ctx: &Context,
+        key: StreamKey,
+        open: Opener,
+        waiting: &dyn Fn(),
+    ) -> Result<Vec<u8>> {
         let mut key = self.pin(key)?;
         if !key.fmp4 {
             return Err(Error::new("init: not an fMP4 stream"));
         }
-        let deadline = Instant::now() + self.cfg.segment_timeout;
+        let mut patience = Patience::new(self.cfg.segment_timeout, waiting);
         let mut hash = key.hash();
         let mut ik = self.init_key(&key, &hash);
         let mut replans = 0;
@@ -2775,7 +2916,7 @@ impl Manager {
             let r = match plan {
                 PlanDone::Error(err) => return Err(err),
                 PlanDone::Busy(done) => {
-                    if !done.wait(deadline, ctx) {
+                    if !done.wait(patience.ends_at(), ctx) {
                         if ctx.err().is_some() {
                             return Err(ctx.err().unwrap());
                         }
@@ -2788,7 +2929,7 @@ impl Manager {
                     _ => unreachable!(),
                 },
             };
-            match self.await_init(ctx, deadline, &ik, &r) {
+            match self.await_init(ctx, &mut patience, &ik, &r) {
                 InitAwait::Init(init) => return Ok(init),
                 InitAwait::StartFailed(err) => return Err(err),
                 InitAwait::Error(err) => {
@@ -2835,7 +2976,7 @@ impl Manager {
     fn await_init(
         &self,
         ctx: &Context,
-        deadline: Instant,
+        patience: &mut Patience<'_>,
         ik: &initcache::Key,
         r: &Arc<Run>,
     ) -> InitAwait {
@@ -2843,7 +2984,7 @@ impl Manager {
             // Snapshot before the predicate; see `wait_changed`.
             let gen = r.s.generation();
             if let Some(init) = self.get_init(ik) {
-                r.fields().init_waiters -= 1;
+                r.fields().leave_init(self.now());
                 return InitAwait::Init(init);
             }
             {
@@ -2851,7 +2992,7 @@ impl Manager {
                 if f.init_ok {
                     let init = f.init_bytes.clone();
                     drop(f);
-                    r.fields().init_waiters -= 1;
+                    r.fields().leave_init(self.now());
                     return InitAwait::Init(init);
                 }
             }
@@ -2860,7 +3001,7 @@ impl Manager {
                 (f.ended, f.end_reason.clone(), f.err.clone())
             };
             if ended {
-                r.fields().init_waiters -= 1;
+                r.fields().leave_init(self.now());
                 match reason.as_str() {
                     START_FAILED => {
                         return InitAwait::StartFailed(err.unwrap_or_else(|| ERR_ENCODER.clone()))
@@ -2877,12 +3018,9 @@ impl Manager {
                 }
             }
             wait_hook(WaitPoint::Init);
-            if !wait_changed(&r.s, gen, deadline, ctx) {
-                r.fields().init_waiters -= 1;
-                if ctx.err().is_some() {
-                    return InitAwait::Error(ctx.err().unwrap());
-                }
-                return InitAwait::Error(ERR_TIMEOUT.clone());
+            if let Err(err) = patience.wait_changed(r, gen, ctx) {
+                r.fields().leave_init(self.now());
+                return InitAwait::Error(err);
             }
         }
     }

@@ -507,7 +507,7 @@ impl Harness {
         let m = self.m.clone();
         let opener = self.simple_opener();
         std::thread::spawn(move || {
-            let _ = tx.send(m.segment(&ctx, "", key, opener, k));
+            let _ = tx.send(m.segment(&ctx, "", key, opener, k, &|| {}));
         });
         rx
     }
@@ -524,7 +524,7 @@ impl Harness {
         let opener = self.simple_opener();
         let viewer = viewer.to_string();
         std::thread::spawn(move || {
-            let _ = tx.send(m.segment(&ctx, &viewer, key, opener, k));
+            let _ = tx.send(m.segment(&ctx, &viewer, key, opener, k, &|| {}));
         });
         rx
     }
@@ -688,7 +688,7 @@ impl Harness {
         let m = self.m.clone();
         let opener = self.simple_opener();
         std::thread::spawn(move || {
-            let _ = tx.send(m.segment(&Context::background(), "", key, opener, k));
+            let _ = tx.send(m.segment(&Context::background(), "", key, opener, k, &|| {}));
         });
         rx
     }
@@ -889,7 +889,7 @@ impl Harness {
         let key = self.key.clone();
         let opener = self.simple_opener();
         std::thread::spawn(move || {
-            let _ = tx.send(m.init(&Context::background(), key, opener));
+            let _ = tx.send(m.init(&Context::background(), key, opener, &|| {}));
         });
         rx
     }
@@ -1293,7 +1293,14 @@ fn a_panic_in_one_launch_leaves_the_manager_working() {
     let m = h.m.clone();
     let opener = h.simple_opener();
     let launcher = std::thread::spawn(move || {
-        m.segment(&Context::background(), "", test_key("vr2-panic"), opener, 0)
+        m.segment(
+            &Context::background(),
+            "",
+            test_key("vr2-panic"),
+            opener,
+            0,
+            &|| {},
+        )
     });
     entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
     // Joins the reserved run (single flight) instead of launching its own.
@@ -1420,7 +1427,7 @@ impl Harness {
         let (tx, rx) = std::sync::mpsc::channel();
         let (m, key) = (self.m.clone(), self.key.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(m.segment(&Context::background(), "", key, opener, k));
+            let _ = tx.send(m.segment(&Context::background(), "", key, opener, k, &|| {}));
         });
         rx
     }
@@ -1889,6 +1896,73 @@ fn a_seek_ends_the_run_of_a_cancelled_request() {
     h.wait_end_id(1);
     there.emit(40);
     assert_eq!(h.body(second), "run2:40");
+    h.finish();
+}
+
+/// The time without progress after which the requests of these tests give up.
+const PATIENCE: Duration = Duration::from_millis(400);
+
+fn impatient(key: StreamKey) -> Harness {
+    Harness::with_full("memory", 0, None, "", key, |cfg, _| {
+        cfg.segment_timeout = PATIENCE;
+    })
+}
+
+impl FakeRun {
+    /// ffmpeg reports one more frame every tenth of [`PATIENCE`], for three
+    /// times as long as a request waits without progress.
+    fn work_slowly(&self) {
+        for frame in 1..30 {
+            let mut report = std::io::Cursor::new(format!("frame={frame}\n"));
+            self.upload(loopback::PROGRESS, &mut report);
+            std::thread::sleep(PATIENCE / 10);
+        }
+    }
+}
+
+/// The time a request waits is time that the run was used, also when it is
+/// longer than a run may be idle.
+#[test]
+fn a_run_goes_on_after_a_long_wait() {
+    let h = impatient(test_key("item-1"));
+    let request = h.request_by("viewer", Context::background(), h.key.clone(), 0);
+    let run = h.run(0);
+    run.work_slowly();
+    h.clock.add(Duration::from_secs(600));
+    run.emit(0);
+    assert_eq!(h.body(request), "run1:0");
+    h.m.reap();
+    assert!(!h.stopping(0), "the player asks for the next segment soon");
+    h.finish();
+}
+
+/// ffmpeg writes the init segment together with the first segment, so a player
+/// waits for it as long.
+#[test]
+fn the_init_segment_of_a_slow_conversion_is_waited_for() {
+    let h = impatient(fmp4_key("item-1"));
+    let request = h.init_request();
+    let run = h.run(0);
+    run.work_slowly();
+    run.upload_init("INIT");
+    h.want_init(request, "INIT");
+    h.finish();
+}
+
+/// ffmpeg asks a source that answers nothing again and again.
+#[test]
+fn a_conversion_that_waits_for_its_source_ends_the_wait() {
+    let h = impatient(test_key("item-1"));
+    let data = Arc::new(vec![7u8; 64]);
+    let down = Arc::new(AtomicBool::new(true));
+    let request = h.request_source(0, &data, 32..64, &down);
+    let run = h.run(0);
+    let started = std::time::Instant::now();
+    while started.elapsed() < PATIENCE * 2 {
+        run.file.read_at(&mut [0u8; 32], 32);
+        std::thread::sleep(PATIENCE / 10);
+    }
+    h.want_err(request, &ERR_TIMEOUT);
     h.finish();
 }
 

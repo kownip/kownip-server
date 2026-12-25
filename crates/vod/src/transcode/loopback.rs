@@ -38,6 +38,10 @@ use crate::source::File;
 /// below it; the bound stops a runaway upload from filling the disk.
 pub const MAX_UPLOAD: u64 = 64 << 20;
 
+/// The name ffmpeg posts its `-progress` report to, one request that lasts as
+/// long as the process.
+pub const PROGRESS: &str = "progress";
+
 /// How long a client has to send a request head. Past the head there is no
 /// read, write or idle timeout at all, because a paused ffmpeg holds both
 /// connections open and cannot answer a timer (see the module docs).
@@ -693,6 +697,7 @@ async fn serve_output(
 ) -> Response<BodyBox> {
     match method {
         hyper::Method::PUT => {}
+        hyper::Method::POST if name == PROGRESS => {}
         hyper::Method::DELETE => {
             if acquire(&state, conn_id, token).is_none() {
                 return not_found();

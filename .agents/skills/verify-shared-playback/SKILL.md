@@ -45,6 +45,8 @@ Needs Java 11+ and `tla2tools.jar` (at `~/.local/lib/tla/tla2tools.jar`, or set 
 bash .agents/skills/verify-shared-playback/scripts/check.sh            # or add one model's name
 ```
 
+TLC takes `WORKERS` threads (default 4). When others use the machine: `WORKERS=3 taskpolicy -b nice -n 19 bash …`.
+
 Each line is one check, and every line must be `ok`:
 
 - `(the code)` must pass.
@@ -86,7 +88,7 @@ cargo test -p moss-vodengine --locked --lib storage::stream
 - `EncoderPin`: 3 viewers, 2 encoders. A viewer's stream counts as in use until it pauses for `idle_timeout`.
 - `SharedAssetLoad`: 3 requests, 4 loads, 1 load error. Left out: revalidation and eviction of the cached entry.
 - `StreamPool`: 3 readers with 2 reads each on 2 streams. "Nearest" and "least recently used" are any choice. Time is not modelled: any idle stream may close (the idle timer), and it does close in the end. The pool has a reopen (on-demand files always do), so its last stream closes too. Left out: the stream for small reads, a failed reopen, and `close`.
-- None of the models covers timing: how long a viewer waits, or whether the providers are fast enough.
+- None of the models covers timing: how long a viewer waits, or whether the providers are fast enough. `Leaves` stands for a client that goes away and for a request that gives up (`Patience`: no progress of the conversion for 30 s), at any time. What counts as progress (`Advance`) is tested in `httpx/slow_conversion_tests.rs`.
 
 Known limits that are by design: a whole segment that ffmpeg finishes while the source is broken waits until ffmpeg's retries end, a few seconds; with more than `POOL_STREAMS` distant positions in one on-demand file the readers take turns, so playback can stall; a read that gets no bytes holds its stream for up to `READ_TIMEOUT`.
 
