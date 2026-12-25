@@ -24,7 +24,7 @@ use moss_catalog::{
 };
 use moss_platform::api;
 use moss_platform::identity;
-use moss_platform::timestamp::{Duration, Timestamp, HOUR};
+use moss_platform::timestamp::{Duration, Timestamp, DAY, HOUR};
 use std::result::Result as StdResult;
 
 /// An [`identity::Access`] that maps user ids to library ids, as Go's `grants`.
@@ -1054,7 +1054,7 @@ async fn sweep_titles() {
             ..TitleMetadata::default()
         })
         .await;
-    let old = Timestamp::now().0 - 200 * 24 * HOUR.0;
+    let old = Timestamp::now().sub(200 * DAY).0;
     e.db.query("UPDATE titles_metadata SET fetched_at = ? WHERE id <> ?")
         .bind(old)
         .bind(fresh.clone())
@@ -1063,7 +1063,7 @@ async fn sweep_titles() {
         .expect("age rows");
 
     let result = service
-        .sweep_titles(Duration(150 * 24 * HOUR.0), &cancel)
+        .sweep_titles(150 * DAY, &cancel)
         .await
         .expect("sweep");
     assert_eq!(
@@ -1088,7 +1088,7 @@ async fn sweep_titles() {
         .await
         .expect("linked row");
     assert!(
-        Timestamp::now().0 - row.fetched_at.0 <= HOUR.0,
+        row.fetched_at >= Timestamp::now().sub(HOUR),
         "linked row after sweep = {row:?}; want fetched again"
     );
     // The deleted row has left the index too.
@@ -1106,7 +1106,7 @@ async fn sweep_titles() {
         .await
         .expect("age row");
     let result = service
-        .sweep_titles(Duration(365 * 24 * HOUR.0), &cancel)
+        .sweep_titles(365 * DAY, &cancel)
         .await
         .expect("sweep");
     assert_eq!(
