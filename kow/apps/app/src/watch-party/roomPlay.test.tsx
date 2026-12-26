@@ -76,28 +76,38 @@ test('the host of an idle room sets the title straight away', async () => {
   expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
 })
 
-test('the host who resumes a title starts the room at their place, straight away and from the prompt', () => {
-  const resumed = { t: 'set_item', item_id: 'm2', position_ms: 90_000 }
-  let m = mount({ me: 'host', itemId: null, from: 90_000 })
-  expect(m.send).toHaveBeenCalledWith(resumed)
+test('the host in the middle of a title is asked where the room starts, in an idle room and after Play now', () => {
+  let m = mount({ me: 'host', itemId: null, from: 2_412_000 })
+  expect(m.send).not.toHaveBeenCalled()
+  press('From 40:12')
+  expect(m.send.mock.calls).toEqual([[{ t: 'set_item', item_id: 'm2', position_ms: 2_412_000 }]])
+  expect(screen.queryByRole('dialog')).toBeNull()
   cleanup()
-  m = mount({ me: 'host', from: 90_000 })
+  m = mount({ me: 'host', from: 2_412_000 })
   press('Play now')
-  expect(m.send).toHaveBeenLastCalledWith(resumed)
+  expect(m.send).not.toHaveBeenCalled()
+  press('From the beginning')
+  expect(m.send.mock.calls).toEqual([[{ t: 'set_item', item_id: 'm2' }]])
+  cleanup()
+  m = mount({ me: 'host', itemId: null, from: 2_412_000 })
+  press('Cancel')
+  expect(m.send).not.toHaveBeenCalled()
 })
 
 const partly = { item_id: 'm2', position_ms: 240_000, duration_ms: 600_000, watched: false, updated_at: '2026-12-01T00:00:00Z' }
 
-test('Play on a title that the host partly watched starts the room at the saved place, straight away and from the prompt', async () => {
+test('Play on a title that the host partly watched asks with the saved place, straight away and from the prompt', async () => {
   vi.mocked(loadProgress).mockResolvedValue(partly)
   const resumed = { t: 'set_item', item_id: 'm2', position_ms: 240_000 }
   let m = mount({ me: 'host', itemId: null })
-  await waitFor(() => expect(m.send).toHaveBeenCalledWith(resumed))
+  fireEvent.click(await screen.findByRole('button', { name: 'From 4:00' }))
+  expect(m.send).toHaveBeenCalledWith(resumed)
   expect(loadProgress).toHaveBeenCalledWith('m2', expect.any(Number))
   cleanup()
   m = mount({ me: 'host' })
   press('Play now')
-  await waitFor(() => expect(m.send).toHaveBeenCalledWith(resumed))
+  fireEvent.click(await screen.findByRole('button', { name: 'From 4:00' }))
+  expect(m.send).toHaveBeenCalledWith(resumed)
 })
 
 test('a watched title, and a place that cannot be read, start the room at the beginning', async () => {

@@ -102,6 +102,8 @@ export function farewellText({ kind, reason }: NonNullable<WatchParty['closed']>
     case 'need_share': return 'The room went on with a title that you have no access to, so you are no longer in it.'
     case 'access_revoked': return 'You no longer have access to the title in the room, so you are no longer in it.'
     case 'sharing_off': return 'The title in the room can no longer be shared with you, so you are no longer in it.'
+    case 'kicked':
+    case 'removed': return 'The host removed you from the room. You can join again when the host invites you.'
     default: return 'You were removed from the room.'
   }
 }

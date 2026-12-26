@@ -44,6 +44,9 @@ pub const AWAY_GRACE: i64 = 30_000;
 pub const JOIN_PROMPT: i64 = 10_000;
 /// The gate deadline when the host waits for a joiner, in ms.
 pub const JOIN_WAIT_TIMEOUT: i64 = 30_000;
+/// How long the first film of a room waits for the others once one person is
+/// ready, in ms.
+pub const START_WAIT: i64 = 60_000;
 /// A seek this close (ms) to the end, or past it, ends the item.
 pub const END_EPSILON_MS: i64 = 1_000;
 /// The up-next countdown, in ms.
@@ -260,8 +263,12 @@ pub enum Phase {
     Waiting {
         /// Start playing once the gate passes.
         resume: bool,
-        /// When the gate passes regardless.
+        /// When the gate passes regardless. While `starting`, it counts only
+        /// once somebody is ready ([`Room::gate_deadline`]).
         deadline: Timestamp,
+        /// The first film of the room: the gate waits for everybody who is
+        /// connected, also for those who have not opened the film.
+        starting: bool,
     },
     /// The item finished.
     Ended,
@@ -297,6 +304,8 @@ pub enum JoinDecision {
     NeedCode,
     /// The user has no access; the host must share the item.
     NeedShare,
+    /// The host removed the user, and has not invited them again.
+    Removed,
     /// The room has no free place.
     Full,
     /// The room is over.
@@ -336,6 +345,7 @@ pub struct Listing {
     max_members: u8,
     item_id: Option<String>,
     invited: BTreeSet<UserId>,
+    removed: BTreeSet<UserId>,
     members: Vec<(UserId, String)>,
 }
 
@@ -874,6 +884,9 @@ pub struct Snapshot {
     pub acting_host: Option<UserId>,
     /// The accounts the gate waits for. Empty outside Waiting.
     pub waiting_on: Vec<UserId>,
+    /// While the first film of the room waits for everybody: the accounts
+    /// that are ready, by join order.
+    pub starting: Option<Vec<UserId>>,
     /// Whose command made the last playback change; `None` when the room
     /// changed on its own (gate, stall, item end, up-next switch).
     pub changed_by: Option<Author>,
@@ -1008,6 +1021,8 @@ pub struct Room {
     over: bool,
     /// Users the host invited.
     invited: BTreeSet<UserId>,
+    /// Users the host removed. They stay out until the host invites them.
+    removed: BTreeSet<UserId>,
     join_requests: Vec<JoinRequest>,
     queue: Vec<QueueEntry>,
     /// The id the next queue entry gets.
@@ -1087,6 +1102,8 @@ pub enum SavedPhase {
     Playing,
     /// Waiting for members.
     Waiting,
+    /// The first film waits for everybody and then plays.
+    Starting,
     /// The item finished.
     Ended,
 }
@@ -1099,6 +1116,7 @@ impl SavedPhase {
             SavedPhase::Paused => "paused",
             SavedPhase::Playing => "playing",
             SavedPhase::Waiting => "waiting",
+            SavedPhase::Starting => "starting",
             SavedPhase::Ended => "ended",
         }
     }
@@ -1110,6 +1128,7 @@ impl SavedPhase {
             "paused" => SavedPhase::Paused,
             "playing" => SavedPhase::Playing,
             "waiting" => SavedPhase::Waiting,
+            "starting" => SavedPhase::Starting,
             "ended" => SavedPhase::Ended,
             _ => return None,
         })
@@ -1160,6 +1179,8 @@ pub struct SavedRoom {
     pub members: Vec<SavedMember>,
     /// Invited users.
     pub invited: Vec<UserId>,
+    /// Users the host removed.
+    pub removed: Vec<UserId>,
     /// Users with a room pass for the item.
     pub passes: Vec<UserId>,
     /// The queued titles, in play order.
@@ -1171,12 +1192,8 @@ pub struct SavedRoom {
 impl Room {
     /// A new room, waiting for its first member.
     pub fn new(now: Timestamp, init: RoomInit) -> Room {
-        let deadline = Timestamp(now.0 + ms(init.settings.gate_timeout));
         let phase = if init.item_id.is_some() {
-            Phase::Waiting {
-                resume: false,
-                deadline,
-            }
+            Self::start_gate(now)
         } else {
             Phase::Idle
         };
@@ -1207,6 +1224,7 @@ impl Room {
             passes: BTreeSet::new(),
             over: false,
             invited: BTreeSet::new(),
+            removed: BTreeSet::new(),
             join_requests: Vec::new(),
             queue: Vec::new(),
             next_entry_id: 1,
@@ -1444,6 +1462,11 @@ impl Room {
                 Phase::Idle => SavedPhase::Idle,
                 Phase::Paused => SavedPhase::Paused,
                 Phase::Playing => SavedPhase::Playing,
+                Phase::Waiting {
+                    resume: true,
+                    starting: true,
+                    ..
+                } => SavedPhase::Starting,
                 Phase::Waiting { .. } => SavedPhase::Waiting,
                 Phase::Ended => SavedPhase::Ended,
             },
@@ -1454,6 +1477,7 @@ impl Room {
             last_active_at: now,
             members,
             invited: self.invited.iter().cloned().collect(),
+            removed: self.removed.iter().cloned().collect(),
             passes: self.passes.iter().cloned().collect(),
             queue: self.queue.clone(),
             history: self.history.clone(),
@@ -1461,7 +1485,8 @@ impl Room {
     }
 
     /// A room rebuilt from storage after a restart. Playing and Waiting come
-    /// back Paused (Playing at the position it had at `last_active_at`);
+    /// back Paused (Playing at the position it had at `last_active_at`), and
+    /// a first film that waits for everybody goes on waiting;
     /// members come back as Away placeholder devices. The flag is true when
     /// the item had ended: the actor asks for the next item again.
     pub fn restore(saved: SavedRoom, now: Timestamp) -> (Room, bool) {
@@ -1480,6 +1505,7 @@ impl Room {
             SavedPhase::Idle | SavedPhase::Waiting | SavedPhase::Paused => {
                 (Phase::Paused, saved.position_ms)
             }
+            SavedPhase::Starting => (Self::start_gate(now), saved.position_ms),
             SavedPhase::Ended => (Phase::Ended, saved.position_ms),
         };
         let passes: BTreeSet<UserId> = saved.passes.into_iter().collect();
@@ -1545,6 +1571,7 @@ impl Room {
             passes,
             over: false,
             invited: saved.invited.into_iter().collect(),
+            removed: saved.removed.into_iter().collect(),
             join_requests: Vec::new(),
             queue: saved.queue,
             next_entry_id,
@@ -1558,7 +1585,13 @@ impl Room {
 
     /// The current state.
     pub fn snapshot(&self) -> Snapshot {
-        let waiting_on = if matches!(self.phase, Phase::Waiting { .. }) {
+        let waiting_on = if self.is_starting() {
+            self.starters()
+                .into_iter()
+                .filter(|m| !self.is_ready(m))
+                .map(|m| m.user_id.clone())
+                .collect()
+        } else if matches!(self.phase, Phase::Waiting { .. }) {
             self.gate_members()
                 .filter(|m| m.ready_rev != Some(self.rev))
                 .map(|m| m.user_id.clone())
@@ -1578,6 +1611,13 @@ impl Room {
             host: self.host.clone(),
             acting_host: self.acting_host.clone(),
             waiting_on,
+            starting: self.is_starting().then(|| {
+                self.starters()
+                    .into_iter()
+                    .filter(|m| self.is_ready(m))
+                    .map(|m| m.user_id.clone())
+                    .collect()
+            }),
             changed_by: self.changed_by.clone(),
             up_next: self.up_next.as_ref().map(|u| UpNextView {
                 item_id: u.item.item_id.clone(),
@@ -1618,10 +1658,7 @@ impl Room {
     /// When the actor should next send `Tick`: the gate deadline or the
     /// moment a stall reaches `STALL_GRACE`, whichever is first.
     pub fn next_wake(&self) -> Option<Timestamp> {
-        let gate = match self.phase {
-            Phase::Waiting { deadline, .. } => Some(deadline),
-            _ => None,
-        };
+        let gate = self.gate_deadline();
         let stall = if self.phase == Phase::Playing {
             self.members
                 .values()
@@ -1836,6 +1873,49 @@ impl Room {
         }
     }
 
+    /// The gate of the first film of a room, from now.
+    fn start_gate(now: Timestamp) -> Phase {
+        Phase::Waiting {
+            resume: true,
+            deadline: Timestamp(now.0 + START_WAIT),
+            starting: true,
+        }
+    }
+
+    fn is_starting(&self) -> bool {
+        matches!(self.phase, Phase::Waiting { starting: true, .. })
+    }
+
+    /// The accounts the first film waits for, by join order: everybody who is
+    /// connected, except a device that cannot play the file.
+    fn starters(&self) -> Vec<&Member> {
+        self.people()
+            .into_iter()
+            .map(|p| p.place)
+            .filter(|m| m.conn == Conn::Connected && m.cant_play.is_none())
+            .collect()
+    }
+
+    /// The device has the film loaded at the room's position.
+    fn is_ready(&self, m: &Member) -> bool {
+        m.is_watching() && m.cant_play.is_none() && m.ready_rev == Some(self.rev)
+    }
+
+    fn anyone_ready(&self) -> bool {
+        self.members.values().any(|m| self.is_ready(m))
+    }
+
+    /// When the gate passes regardless. The first film has no deadline while
+    /// nobody is ready: nobody is held up, and it could not start.
+    pub fn gate_deadline(&self) -> Option<Timestamp> {
+        match self.phase {
+            Phase::Waiting {
+                deadline, starting, ..
+            } => (!starting || self.anyone_ready()).then_some(deadline),
+            _ => None,
+        }
+    }
+
     fn gate_members(&self) -> impl Iterator<Item = &Member> {
         self.members.values().filter(|m| {
             m.is_watching()
@@ -1891,6 +1971,9 @@ impl Room {
     }
 
     fn gate_satisfied(&self) -> bool {
+        if self.is_starting() {
+            return self.anyone_ready() && self.starters().into_iter().all(|m| self.is_ready(m));
+        }
         self.gate_members().all(|m| m.ready_rev == Some(self.rev))
     }
 
@@ -2253,12 +2336,24 @@ impl Room {
             return Vec::new();
         }
         let current = self.rev;
+        let first = !self.anyone_ready();
         let Some(m) = self.members.get_mut(id) else {
             return Vec::new();
         };
         m.ready_rev = Some(current);
         if m.gate == Gate::Joining {
             m.gate = Gate::Normal;
+        }
+        if let Phase::Waiting {
+            deadline,
+            starting: true,
+            ..
+        } = &mut self.phase
+        {
+            // From now on this person waits for the others.
+            if first {
+                *deadline = Timestamp(now.0 + START_WAIT);
+            }
         }
         // A smaller waiting_on alone does not bump the rev, so in-flight
         // Readys stay valid.
@@ -2322,6 +2417,7 @@ impl Room {
             return Self::error(sender, "not_allowed");
         }
         self.invited.remove(target);
+        self.removed.insert(target.to_string());
         self.remove_user(now, target);
         vec![Out::Removed {
             user_id: target.to_string(),
@@ -2394,11 +2490,18 @@ impl Room {
         self.devices(user).next().is_some()
     }
 
+    /// The host removed the user, and has not invited them again.
+    pub fn is_removed(&self, user: &str) -> bool {
+        self.removed.contains(user)
+    }
+
     /// What the transport layer should do with a join attempt. Pure.
     pub fn join_decision(&self, user_id: &str, own_access: bool, has_code: bool) -> JoinDecision {
         let member = self.is_member_user(user_id);
         if self.over {
             JoinDecision::Refuse
+        } else if self.is_removed(user_id) {
+            JoinDecision::Removed
         } else if !member && self.member_users() >= usize::from(self.settings.max_members) {
             JoinDecision::Full
         } else if self.item_id.is_some() && !own_access && !self.has_pass(user_id) {
@@ -2424,6 +2527,7 @@ impl Room {
             max_members: self.settings.max_members,
             item_id: self.item_id.clone(),
             invited: self.invited.clone(),
+            removed: self.removed.clone(),
             members: self
                 .member_views()
                 .into_iter()
@@ -2435,7 +2539,7 @@ impl Room {
     /// How the room appears in `user_id`'s list, if it does. Pure.
     pub fn list_entry(&self, user_id: &str, own_access: bool) -> Option<ListEntry> {
         // A room with no title has nothing to watch: no access check.
-        if self.over || (self.item_id.is_some() && !own_access) {
+        if self.over || self.is_removed(user_id) || (self.item_id.is_some() && !own_access) {
             return None;
         }
         let known = self.invited.contains(user_id) || self.is_member_user(user_id);
@@ -2525,8 +2629,16 @@ impl Room {
         if !self.is_host(sender) {
             return Self::error(sender, "not_allowed");
         }
-        self.invited.extend(user_ids);
+        self.let_in(user_ids);
         Vec::new()
+    }
+
+    /// The host asks for these users: a removed one may come back.
+    fn let_in(&mut self, user_ids: Vec<UserId>) {
+        for user in user_ids {
+            self.removed.remove(&user);
+            self.invited.insert(user);
+        }
     }
 
     fn uninvite(&mut self, sender: &str, user: &str) -> Vec<Out> {
@@ -2541,8 +2653,8 @@ impl Room {
         if !self.is_host(sender) {
             return Self::error(sender, "not_allowed");
         }
-        self.invited.extend(user_ids.iter().cloned());
-        self.passes.extend(user_ids);
+        self.passes.extend(user_ids.iter().cloned());
+        self.let_in(user_ids);
         Vec::new()
     }
 
@@ -2733,6 +2845,7 @@ impl Room {
             self.phase = Phase::Waiting {
                 resume: true,
                 deadline: Timestamp(now.0 + self.gate_timeout_ms()),
+                starting: false,
             };
             self.anchor = now;
             self.last_seek = None;
@@ -3197,11 +3310,13 @@ impl Room {
 
     /// Moves the room to `item` at its start position, in a gate that waits for every watching
     /// member. Resumes into playback when switching from an active/ended item
-    /// (e.g. clicking Next episode), and holds paused when starting from Idle
-    /// or Paused. The room's old passes end; `passes` are the users who get
+    /// (e.g. clicking Next episode), and holds paused when starting from
+    /// Paused. The first film (from Idle, or in place of a first film that has
+    /// not started) waits for everybody and then plays. The room's old passes end; `passes` are the users who get
     /// one for the new item.
     fn apply_item(&mut self, now: Timestamp, by: Author, item: NextItem, passes: BTreeSet<UserId>) {
         let was_idle = self.phase == Phase::Idle;
+        let starting = was_idle || self.is_starting();
         let resume = matches!(
             self.phase,
             Phase::Playing | Phase::Ended | Phase::Waiting { resume: true, .. }
@@ -3233,9 +3348,14 @@ impl Room {
         self.passes = passes;
         self.position_ms = item.start_ms.clamp(0, item.duration_ms.max(0));
         self.anchor = now;
-        self.phase = Phase::Waiting {
-            resume,
-            deadline: Timestamp(now.0 + self.gate_timeout_ms()),
+        self.phase = if starting {
+            Self::start_gate(now)
+        } else {
+            Phase::Waiting {
+                resume,
+                deadline: Timestamp(now.0 + self.gate_timeout_ms()),
+                starting: false,
+            }
         };
         self.last_seek = None;
         self.last_toggle = None;
@@ -3290,6 +3410,7 @@ impl Room {
         self.phase = Phase::Waiting {
             resume: true,
             deadline: Timestamp(now.0 + self.gate_timeout_ms()),
+            starting: false,
         };
         self.last_seek = None;
         self.last_toggle = None;
@@ -3299,10 +3420,20 @@ impl Room {
     }
 
     fn tick_gate(&mut self, now: Timestamp) -> Vec<Out> {
-        let Phase::Waiting { deadline, resume } = self.phase else {
+        let Phase::Waiting {
+            resume, starting, ..
+        } = self.phase
+        else {
             return Vec::new();
         };
-        if now < deadline {
+        if self.gate_deadline().is_none_or(|deadline| now < deadline) {
+            return Vec::new();
+        }
+        if starting {
+            // Those who are ready waited long enough. The others follow the
+            // film as late joiners.
+            self.demote_laggards(|_| Gate::Joining);
+            self.pass_gate(now);
             return Vec::new();
         }
         let timeout = self.gate_timeout_ms();
@@ -3312,6 +3443,7 @@ impl Room {
             self.phase = Phase::Waiting {
                 resume,
                 deadline: Timestamp(now.0 + timeout),
+                starting: false,
             };
             return Vec::new();
         }
@@ -3351,8 +3483,14 @@ impl Room {
     }
 
     fn restarting(&mut self, now: Timestamp, id: &str) -> Vec<Out> {
+        // The first film waits for this device all the same.
+        let gate = if self.is_starting() {
+            Gate::Normal
+        } else {
+            Gate::Joining
+        };
         if let Some(m) = self.members.get_mut(id) {
-            m.gate = Gate::Joining;
+            m.gate = gate;
             m.cant_play = None;
             m.ready_rev = None;
             m.stalled_since = None;
@@ -3377,6 +3515,7 @@ impl Room {
         self.phase = Phase::Waiting {
             resume: true,
             deadline: Timestamp(now.0 + JOIN_WAIT_TIMEOUT),
+            starting: false,
         };
         self.anchor = now;
         self.last_seek = None;
@@ -3386,15 +3525,23 @@ impl Room {
         Vec::new()
     }
 
+    /// Ends the wait: the host at any time, and before the first film anyone
+    /// who may press Play. The first film then plays, also when somebody
+    /// paused the wait.
     fn resume_now(&mut self, now: Timestamp, sender: &str) -> Vec<Out> {
-        if !self.is_host(sender) {
+        let starting = self.is_starting();
+        let may_play = starting && self.settings.control == Control::Everyone;
+        if !may_play && !self.is_host(sender) {
             return Self::error(sender, "not_allowed");
         }
         let Phase::Waiting { resume, .. } = self.phase else {
             return Vec::new();
         };
+        if starting && !self.has_playable_watcher() {
+            return Vec::new();
+        }
         self.demote_laggards(|_| Gate::Joining);
-        self.start_or_hold(now, resume);
+        self.start_or_hold(now, resume || starting);
         Vec::new()
     }
 
@@ -3432,10 +3579,12 @@ impl Room {
             Phase::Waiting {
                 resume: false,
                 deadline,
+                starting,
             } => {
                 self.phase = Phase::Waiting {
                     resume: true,
                     deadline,
+                    starting,
                 };
                 if self.gate_satisfied() {
                     self.pass_gate(now);
@@ -3450,6 +3599,7 @@ impl Room {
                     self.phase = Phase::Waiting {
                         resume: true,
                         deadline: Timestamp(now.0 + timeout),
+                        starting: false,
                     };
                     self.last_seek = None;
                     self.bump(true);
@@ -3481,10 +3631,13 @@ impl Room {
                 self.last_seek = None;
                 self.bump(false);
             }
-            Phase::Waiting { deadline, .. } => {
+            Phase::Waiting {
+                deadline, starting, ..
+            } => {
                 self.phase = Phase::Waiting {
                     resume: false,
                     deadline,
+                    starting,
                 };
                 self.bump(true);
             }
@@ -3518,6 +3671,7 @@ impl Room {
             self.phase = Phase::Waiting {
                 resume,
                 deadline: Timestamp(now.0 + self.gate_timeout_ms()),
+                starting: self.is_starting(),
             };
             self.last_seek = Some(now);
         }

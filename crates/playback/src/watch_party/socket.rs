@@ -75,6 +75,7 @@ fn join_error_code(e: JoinError) -> &'static str {
         JoinError::Full => "full",
         JoinError::NeedCode => "need_code",
         JoinError::NeedShare => "need_share",
+        JoinError::Removed => "removed",
         JoinError::Refused => "refused",
     }
 }

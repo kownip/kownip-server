@@ -264,7 +264,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await at(0)
 
   if (phone) return
-  step('gp-room: in a Watch Party, the host\'s Play starts the room at the saved place')
+  step('gp-room: in a Watch Party, the host\'s Play asks for the place and starts the room there')
   const host = await open('admin', { viewport: { width: 1400, height: 900 } })
   await admin.put(`/api/v1/items/${film.id}/progress`, { position_ms: 8000, duration_ms: 20_000 })
   await host.goto(app('/watch-party'))
@@ -277,6 +277,8 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await card.scrollIntoViewIfNeeded()
   await card.hover({ force: true })
   await card.click()
+  await evidence(host, 'gp-room-question')
+  await host.getByRole('button', { name: 'From 0:08' }).click()
   await expect(host.locator('video')).toHaveCount(1, { timeout: 30_000 })
   await expect.poll(() => host.locator('video').evaluate((x) => x.currentTime), { timeout: 30_000 }).toBeGreaterThan(7)
   saveJson('gp-room', await admin.get('/api/v1/watch-party/rooms/current'))

@@ -116,6 +116,9 @@ pub struct RoomOut {
     pub acting_host: Option<String>,
     /// The accounts the gate waits for.
     pub waiting_on: Vec<String>,
+    /// Present while the first film of the room waits for everybody.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub starting: Option<StartingOut>,
     /// The account whose command made the last playback change; absent when
     /// the room changed on its own.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -134,6 +137,13 @@ pub struct RoomOut {
     pub suggested: Vec<SuggestedOut>,
 }
 
+/// `starting`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StartingOut {
+    /// The accounts that are ready, by join order.
+    pub ready: Vec<String>,
+}
+
 /// One entry of `suggested`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SuggestedOut {
@@ -148,7 +158,13 @@ pub struct SuggestedOut {
 impl From<&Snapshot> for RoomOut {
     fn from(s: &Snapshot) -> RoomOut {
         let (resume, deadline) = match s.phase {
-            Phase::Waiting { resume, deadline } => (Some(resume), Some(deadline.0)),
+            Phase::Waiting {
+                resume, deadline, ..
+            } => {
+                // The first film has no deadline until somebody is ready.
+                let runs = s.starting.as_ref().is_none_or(|ready| !ready.is_empty());
+                (Some(resume), runs.then_some(deadline.0))
+            }
             _ => (None, None),
         };
         RoomOut {
@@ -174,6 +190,9 @@ impl From<&Snapshot> for RoomOut {
             host: s.host.clone(),
             acting_host: s.acting_host.clone(),
             waiting_on: s.waiting_on.clone(),
+            starting: s.starting.as_ref().map(|ready| StartingOut {
+                ready: ready.clone(),
+            }),
             changed_by: s.changed_by.as_ref().map(|a| a.user_id.clone()),
             changed_by_device: s.changed_by.as_ref().map(|a| a.device.clone()),
             up_next: s.up_next.as_ref().map(|u| UpNextOut {

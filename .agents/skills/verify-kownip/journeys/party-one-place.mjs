@@ -45,14 +45,10 @@ export default async function partyOnePlace({ open, app, expect, step, evidence,
   await first.getByRole('button', { name: /^Play/ }).first().click()
   await expect(video(first)).toHaveCount(1, { timeout: 30_000 })
   await expect.poll(streams).toBe(1)
-  // A room starts a new title paused at 0: the host presses Play.
+  // Alone in the room, the first title plays by itself as soon as the player is ready.
   const player = first.locator('.pl')
   await expect(player).not.toHaveAttribute('data-boot', /.*/, { timeout: 30_000 })
   await expect(player).not.toHaveAttribute('data-opening', /.*/, { timeout: 30_000 })
-  await expect.poll(() => video(first).evaluate((v) => v.paused && v.readyState > 2), { message: 'the room is ready' }).toBe(true)
-  await first.mouse.move(400, 300)
-  await first.mouse.move(440, 320)
-  await player.getByRole('button', { name: 'Play', exact: true }).click()
   await plays(first, 1)
 
   step('op-idle: the second computer opens the room. It has one row, and it does not take the place')

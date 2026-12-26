@@ -49,6 +49,8 @@ export interface Room {
   acting_host?: Id
   /** The user ids a gate waits for. */
   waiting_on: Id[]
+  /** Only while the first title waits until everybody is ready: the user ids that are. `waiting_on` has the others. */
+  starting?: { ready: Id[] }
   /** The user whose command made the last playback change; absent for an automatic change. */
   changed_by?: Id
   /** The member id of the device that sent it: this page knows its own command by it. */
@@ -166,6 +168,7 @@ function isRoom(v: unknown): v is Room {
     PHASES.includes(v.phase) &&
     isObj(v.settings) &&
     Array.isArray(v.waiting_on) &&
+    (v.starting === undefined || (isObj(v.starting) && Array.isArray(v.starting.ready) && v.starting.ready.every(isId))) &&
     Array.isArray(v.queue) &&
     Array.isArray(v.requests) &&
     Array.isArray(v.suggested) &&

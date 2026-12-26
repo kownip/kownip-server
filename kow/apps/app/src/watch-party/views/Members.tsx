@@ -11,8 +11,8 @@ function MarkText({ kind }: { kind: MarkKind }) {
   return <span className="wp-mark" data-mark={kind}>{MARK_LABEL[kind]}</span>
 }
 
-/** The colour of a member's status dot: in sync, quiet (idle or offline), or asking for attention. */
-export const dotOf = (kind: MarkKind): 'sync' | 'quiet' | 'warn' => (kind === 'sync' ? 'sync' : kind === 'idle' || kind === 'offline' ? 'quiet' : 'warn')
+/** The colour of a member's status dot: in sync or ready, quiet (idle or offline), or asking for attention. */
+export const dotOf = (kind: MarkKind): 'sync' | 'quiet' | 'warn' => (kind === 'sync' || kind === 'ready' ? 'sync' : kind === 'idle' || kind === 'offline' ? 'quiet' : 'warn')
 
 /** One member: avatar with the status dot, name, crown or Acting host, and the mark. With `actions` (the host or acting
     host looking at someone they may act on) the whole row is a button that opens a menu of them. */
@@ -52,7 +52,7 @@ export function useMemberMenu(): { actionsFor: (m: Member) => MemberAction[]; co
   const confirm = removing && (
     <ConfirmDialog layer="page" title={`Remove ${removing.name}?`} confirmLabel="Remove from room" tone="danger"
       onCancel={() => setRemoving(null)} onConfirm={() => { watchParty.send({ t: 'kick', user_id: removing.user_id }); setRemoving(null) }}>
-      {removing.name} leaves the room now.
+      {removing.name} leaves the room now and can join again only when you invite them.
     </ConfirmDialog>
   )
   return { actionsFor: (m) => actionsFor(m).map((x) => (x.id === 'kick' ? { ...x, onSelect: () => setRemoving(m) } : x)), confirm }

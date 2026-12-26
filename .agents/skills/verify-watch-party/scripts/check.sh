@@ -33,7 +33,7 @@ check_spec() {
   local out="$WORK_DIR/out_${name}.log"
   echo "== $name =="
   if "$JAVA_BIN" -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
-      -workers 4 -nowarning -noGenerateSpecTE -metadir "$meta" \
+      -workers 3 -nowarning -noGenerateSpecTE -metadir "$meta" \
       "$spec" -config "$cfg" > "$out" 2>&1; then
     local stats
     stats="$(grep -E "distinct states found|Finished in" "$out" | tr '\n' ' ' | sed 's/  */ /g')"
@@ -52,7 +52,7 @@ must_fail() {
   local out="$WORK_DIR/out_${variant}.log"
   echo "== $variant (must break $invariant) =="
   "$JAVA_BIN" -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
-      -workers 4 -nowarning -noGenerateSpecTE -metadir "$WORK_DIR/meta_${variant}" \
+      -workers 3 -nowarning -noGenerateSpecTE -metadir "$WORK_DIR/meta_${variant}" \
       "$ROOT/docs/tla/${name}.tla" -config "$ROOT/docs/tla/${variant}.cfg" > "$out" 2>&1 || true
   if grep -q "Invariant $invariant is violated" "$out"; then
     echo "  PASS  caught"
@@ -78,6 +78,17 @@ check_spec WatchPartyNativeControls
 check_spec WatchPartyQueue
 check_spec WatchPartyLeave
 must_fail WatchPartyLeave WatchPartyLeaveNoRelease LeavingStartsNothing
+check_spec WatchPartyStart
+must_fail WatchPartyStart WatchPartyStartOnlyWatchers StartsWithEverybody
+must_fail WatchPartyStart WatchPartyStartNobody SomebodyIsReady
+must_fail WatchPartyStart WatchPartyStartNoDeadline NobodyIsHeld
+must_fail WatchPartyStart WatchPartyStartClockRestarts NobodyIsHeld
+must_fail WatchPartyStart WatchPartyStartAnyoneStarts PlayNowByRight
+check_spec WatchPartyRemoval
+must_fail WatchPartyRemoval WatchPartyRemovalCodeLetsIn RemovedStaysOut
+must_fail WatchPartyRemoval WatchPartyRemovalNotSaved RemovedStaysOut
+must_fail WatchPartyRemoval WatchPartyRemovalStillListed RemovedSeesNoRoom
+must_fail WatchPartyRemoval WatchPartyRemovalInviteForgets OnlyTheRemovedAreOut
 
 echo
 echo "Summary: failures=$failures"

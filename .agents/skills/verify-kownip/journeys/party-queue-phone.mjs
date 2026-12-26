@@ -16,6 +16,8 @@ export default async function partyQueuePhone({ open, app, expect, step, evidenc
   await create.click()
   await create.click()
   await expect(host.getByRole('button', { name: 'Leave Room' })).toBeVisible()
+  const viewer = await api('viewer')
+  await viewer.put(`/api/v1/items/${film.id}/progress`, { position_ms: 0, duration_ms: 20_000 }) // no question about the place
   const page = await open('admin', { phone: true })
   await page.goto(app('/watch-party'))
   await page.getByRole('button', { name: /^Join (?!with)/ }).first().tap()

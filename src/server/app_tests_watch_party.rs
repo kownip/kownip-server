@@ -78,6 +78,7 @@ async fn fixture(env: &mut Env) -> (Fx, String, String, String) {
             "admin".into(),
             Some(movie_id.clone()),
             None,
+            0,
             None,
         )
         .await

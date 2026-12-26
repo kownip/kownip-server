@@ -16,6 +16,8 @@ export function JoinPage() {
   const session = useWatchPartySession()
   const watchParty = useWatchParty()
   const preview = useQuery({ queryKey: [...WATCH_PARTY_KEYS.preview, code], queryFn: () => previewWatchPartyRoom(code) })
+  // An earlier answer stays in the cache when the next one fails: a person who was removed no longer sees the room.
+  const room = preview.error instanceof ApiError && preview.error.code === 'removed' ? undefined : preview.data
   const trying = !!session.entered
   const [kept, setKept] = useState<string | null>(null)
   const error = watchParty?.error ?? null
@@ -35,14 +37,14 @@ export function JoinPage() {
       <div className="wp-enter" aria-live="polite">
         {preview.isPending && <p className="wp-note" role="status">Looking for the room…</p>}
         {failure && <p className="wp-note" role="alert">{failure}</p>}
-        {preview.data && (
-          <section className="wp-view" aria-label={preview.data.name}>
-            <h2>{preview.data.name}</h2>
-            <p className="wp-title">{preview.data.item?.title ?? 'No title yet'}</p>
-            <p className="wp-note">{preview.data.host.name} · {preview.data.member_count} {preview.data.member_count === 1 ? 'member' : 'members'}</p>
+        {room && (
+          <section className="wp-view" aria-label={room.name}>
+            <h2>{room.name}</h2>
+            <p className="wp-title">{room.item?.title ?? 'No title yet'}</p>
+            <p className="wp-note">{room.host.name} · {room.member_count} {room.member_count === 1 ? 'member' : 'members'}</p>
             {watchParty?.pending
               ? <p className="wp-note" role="status">Waiting for the host to share this title with you.</p>
-              : <button type="button" className="btn primary" disabled={trying && !error} onClick={() => { setKept(null); session.enter({ id: preview.data.id, code }) }}>{trying && !error ? 'Joining…' : 'Join room'}</button>}
+              : <button type="button" className="btn primary" disabled={trying && !error} onClick={() => { setKept(null); session.enter({ id: room.id, code }) }}>{trying && !error ? 'Joining…' : 'Join room'}</button>}
           </section>
         )}
         <button type="button" className="btn" onClick={() => { session.exit(); void navigate('/') }}>Back to home</button>

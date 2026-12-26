@@ -29,7 +29,7 @@ const signedIn = (id: number) => ({ status: 'signedIn', user: { id } })
 
 afterEach(() => { cleanup(); auth.state = signedIn(1); provider.url = null; provider.urls = []; client.clear() })
 
-test.each([['no_access', /a title that you have no access to/], ['need_share', /a title that you have no access to/], ['access_revoked', /no longer have access to the title/], ['sharing_off', /can no longer be shared with you/], ['kicked', /^You were removed from the room\.$/]])('a member who is out of the room for %s reads why', (reason, words) => {
+test.each([['no_access', /a title that you have no access to/], ['need_share', /a title that you have no access to/], ['access_revoked', /no longer have access to the title/], ['sharing_off', /can no longer be shared with you/], ['kicked', /^The host removed you from the room\. You can join again when the host invites you\.$/]])('a member who is out of the room for %s reads why', (reason, words) => {
   expect(farewellText({ kind: 'removed', reason })).toMatch(words)
 })
 
@@ -85,7 +85,7 @@ test('a room that closes says its farewell once and ends the session', async () 
   view.rerender(room(makeWatchParty({ closed })))
   expect(session.farewell).toBeNull()
   view.rerender(room(makeWatchParty({ closed: { kind: 'removed', reason: 'kicked' } })))
-  expect(session.farewell).toBe('You were removed from the room.')
+  expect(session.farewell).toBe('The host removed you from the room. You can join again when the host invites you.')
   vi.unstubAllGlobals()
 })
 

@@ -211,3 +211,39 @@ test('not_shareable shows for a few seconds, again for a new answer, and a join 
   view.rerender(tree({ problem: { code: 'no_file', n: 5 }, members }))
   expect(text()).toBeNull()
 })
+
+const start = (r = {}) => ({ phase: 'waiting', resume: true, waiting_on: ['u2'], starting: { ready: ['u1'] }, ...r })
+const readyRows = () => screen.getAllByRole('listitem').map((li) => [...li.children].map((c) => c.textContent).join(': '))
+
+test('before the first title starts everybody sees who is ready and who is not, also a person the room waits for', () => {
+  show(room({}, start()))
+  expect(readyRows()).toEqual(['Alex: Ready', 'Sam: Not ready'])
+  cleanup()
+  show(room({ memberId: 'u2:d2' }, start()))
+  expect(readyRows()).toEqual(['Alex: Ready', 'Sam: Not ready'])
+})
+
+test('Play now starts without the others, for everyone who may press Play', () => {
+  const guest = (control: 'everyone' | 'host') => {
+    const base = makeRoom()
+    const l = room({ memberId: 'u2:d2' }, start({ settings: { ...base.settings, control } }))
+    l.send = vi.fn(expectWire)
+    show(l)
+    return l
+  }
+  const l = guest('everyone')
+  fireEvent.click(screen.getByRole('button', { name: 'Play now' }))
+  expect(l.send).toHaveBeenCalledWith({ t: 'resume_now' })
+  cleanup()
+  guest('host')
+  expect(screen.queryByRole('button', { name: 'Play now' })).toBeNull()
+})
+
+test('a person alone, and a member the room does not wait for, are not in the list', () => {
+  show(room({ members: [me] }, start({ waiting_on: ['u1'], starting: { ready: [] } })))
+  expect(screen.queryByRole('list')).toBeNull()
+  cleanup()
+  const kim = makeMember({ id: 'u3:d3', user_id: 'u3', name: 'Kim', connected: false })
+  show(room({ members: [me, sam, kim] }, start()))
+  expect(readyRows()).toEqual(['Alex: Ready', 'Sam: Not ready'])
+})

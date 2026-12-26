@@ -8,6 +8,7 @@ import { PlayContext, type PlayFn } from '../player/context'
 import { loadProgress } from '../queries/playback'
 import { progressKeys } from '../queries/titles'
 import { resumeAt } from '../title/playback'
+import { stamp } from '../player/time'
 import { addMode, findMe, roomErrorText, sameId } from './roster'
 import { useWatchParty } from './useWatchParty'
 import type { ClientMsg } from './protocol'
@@ -20,7 +21,9 @@ let asks = 0
     to it. */
 export function noteAsked() { askedAt = Date.now(); asks++ }
 
-interface Pending { id: string; title: string; from: Place }
+/** `at`: the host plays the title now and is in the middle of it, at this place in ms. The prompt then asks where the room
+    starts. */
+interface Pending { id: string; title: string; from: Place; at?: number }
 let pending: Pending | null = null
 const listeners = new Set<() => void>()
 const setPending = (p: Pending | null) => { pending = p; listeners.forEach((l) => l()) }
@@ -38,21 +41,28 @@ const PLACE_WAIT_MS = 3000
 const placeOf = (client: QueryClient, id: string, startMs: number | undefined): Place => startMs
   ?? client.fetchQuery({ queryKey: progressKeys.item(id), queryFn: () => loadProgress(id, PLACE_WAIT_MS), staleTime: 0, retry: false }).then(resumeAt, () => undefined)
 
-/** Puts a title in the room, at its place. */
-function sendItem(send: (msg: ClientMsg) => void, id: string, from: Place) {
+/** Puts a title in the room, at `at` ms or at the beginning. */
+function sendItem(send: (msg: ClientMsg) => void, id: string, at?: number) {
+  noteAsked()
+  send({ t: 'set_item', item_id: id, ...(at ? { position_ms: Math.round(at) } : {}) })
+}
+
+/** The host plays a title now. A host who is in the middle of it is asked where the room starts; else it starts at the
+    beginning without a question. */
+function playNow(send: (msg: ClientMsg) => void, { id, title, from }: Pending) {
   noteAsked()
   const mine = asks
   const go = (at: number | undefined) => {
     if (mine !== asks) return
-    askedAt = Date.now()
-    send({ t: 'set_item', item_id: id, ...(at ? { position_ms: Math.round(at) } : {}) })
+    if (at) setPending({ id, title, from, at })
+    else sendItem(send, id)
   }
   if (from instanceof Promise) void from.then(go)
   else go(from)
 }
 
-/** The play function of the page. In a room, a title other than the room's opens the prompt (an idle room's host sends
-    it straight to the room: there is nothing to replace), at the place that this person has in it. On the room's own title,
+/** The play function of the page. In a room, a title other than the room's opens the prompt (an idle room's host plays
+    it straight away: there is nothing to replace). On the room's own title,
     or outside a room, it plays as `PlayContext` does. */
 export function useRoomPlay(): PlayFn {
   const play = useContext(PlayContext)
@@ -65,7 +75,7 @@ export function useRoomPlay(): PlayFn {
     if (sameId(room.item_id, item.id)) return play(item)
     // Only a host sets the title. The place is read while the prompt shows, so its answer does not wait.
     const from = mode === 'host' ? placeOf(client, item.id, item.startMs) : undefined
-    if (mode === 'host' && room.item_id === null) return sendItem(watchParty.send, item.id, from)
+    if (mode === 'host' && room.item_id === null) return playNow(watchParty.send, { id: item.id, title: item.title, from })
     setPending({ id: item.id, title: item.title, from })
   }
 }
@@ -84,7 +94,7 @@ export function SetItemAnswers() {
   }, [problem, toast])
   // The room went away under the prompt.
   const inRoom = !!watchParty?.room
-  useEffect(() => { if (!inRoom && pending) setPending(null) }, [inRoom])
+  useEffect(() => { if (!inRoom) { asks++; if (pending) setPending(null) } }, [inRoom])
   if (!picked || !watchParty?.room) return null
   const mode = addMode(watchParty.room, findMe(watchParty))
   const send = (msg: ClientMsg, done?: string) => {
@@ -96,10 +106,21 @@ export function SetItemAnswers() {
   const close = () => setPending(null)
   const id = picked.id
   const add = (at: 'next' | 'end') => send({ t: 'queue_add', item_id: id, at }, at === 'next' ? 'Playing next' : 'Added to the queue')
+  if (mode === 'host' && picked.at) {
+    const start = (at?: number) => { sendItem(watchParty.send, id, at); close() }
+    return (
+      <ConfirmDialog
+        layer="page" title={picked.title} confirmLabel={`From ${stamp(Math.floor(picked.at / 1000))}`} onConfirm={() => start(picked.at)} onCancel={close}
+        actions={<button type="button" className="btn" onClick={() => start()}>From the beginning</button>}
+      >
+        Where does the room start?
+      </ConfirmDialog>
+    )
+  }
   if (mode === 'host') {
     return (
       <ConfirmDialog
-        layer="page" title={picked.title} confirmLabel="Play now" onConfirm={() => { sendItem(watchParty.send, id, picked.from); close() }} onCancel={close}
+        layer="page" title={picked.title} confirmLabel="Play now" onConfirm={() => { close(); playNow(watchParty.send, picked) }} onCancel={close}
         actions={<>
           <button type="button" className="btn" onClick={() => add('next')}>Play next</button>
           <button type="button" className="btn" onClick={() => add('end')}>Add to queue</button>

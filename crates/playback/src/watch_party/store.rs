@@ -71,6 +71,7 @@ enum PeopleTable {
     Members,
     Invites,
     Passes,
+    Removed,
 }
 
 impl PeopleTable {
@@ -79,6 +80,7 @@ impl PeopleTable {
             Self::Members => "watch_party_members",
             Self::Invites => "watch_party_invites",
             Self::Passes => "watch_party_passes",
+            Self::Removed => "watch_party_removed",
         }
     }
 }
@@ -144,6 +146,7 @@ impl Store {
             PeopleTable::Members,
             PeopleTable::Invites,
             PeopleTable::Passes,
+            PeopleTable::Removed,
         ] {
             tx.execute(
                 tx.query(&format!("DELETE FROM {} WHERE room_id = ?", table.as_sql()))
@@ -175,11 +178,13 @@ impl Store {
         for (table, users) in [
             (PeopleTable::Invites, &room.invited),
             (PeopleTable::Passes, &room.passes),
+            (PeopleTable::Removed, &room.removed),
         ] {
             for user in users {
                 tx.execute(
+                    // A room can still name a user whose account is gone.
                     tx.query(&format!(
-                        "INSERT INTO {} (room_id, user_id) VALUES (?, ?)",
+                        "INSERT INTO {} (room_id, user_id) SELECT ?, id FROM users WHERE id = ?",
                         table.as_sql()
                     ))
                     .bind(room.id.clone())
@@ -315,7 +320,11 @@ impl Store {
                 });
             }
         }
-        for table in [PeopleTable::Invites, PeopleTable::Passes] {
+        for table in [
+            PeopleTable::Invites,
+            PeopleTable::Passes,
+            PeopleTable::Removed,
+        ] {
             let rows = self
                 .conn
                 .query(&format!(
@@ -328,10 +337,11 @@ impl Store {
                 let room_id: String = row.get("room_id")?;
                 if let Some(&i) = index.get(&room_id) {
                     let user: String = row.get("user_id")?;
-                    if table == PeopleTable::Invites {
-                        rooms[i].invited.push(user);
-                    } else {
-                        rooms[i].passes.push(user);
+                    match table {
+                        PeopleTable::Invites => rooms[i].invited.push(user),
+                        PeopleTable::Passes => rooms[i].passes.push(user),
+                        PeopleTable::Removed => rooms[i].removed.push(user),
+                        PeopleTable::Members => {}
                     }
                 }
             }
@@ -399,6 +409,7 @@ fn scan_room(row: &Row) -> Result<SavedRoom> {
         last_active_at: Timestamp(active),
         members: Vec::new(),
         invited: Vec::new(),
+        removed: Vec::new(),
         passes: Vec::new(),
         queue: Vec::new(),
         history: Vec::new(),

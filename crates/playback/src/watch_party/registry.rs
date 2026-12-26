@@ -200,14 +200,16 @@ impl Registry {
     ///
     /// The host is saved as a member (a placeholder device that their first
     /// connection takes over), so the store's one-room-per-user rule holds
-    /// from the moment the room exists. The room starts Paused at 0, or Idle
-    /// when `item_id` is `None`.
+    /// from the moment the room exists. The room waits at `start_ms` (kept
+    /// inside the title) for everybody and then plays, or is Idle when
+    /// `item_id` is `None`.
     pub async fn create(
         &self,
         host: UserId,
         host_name: String,
         item_id: Option<String>,
         file_id: Option<String>,
+        start_ms: i64,
         name: Option<String>,
     ) -> Result<RoomHandle, CreateError> {
         let _guard = self.shared.create_lock.lock().await;
@@ -262,7 +264,7 @@ impl Registry {
                 item_id: file.as_ref().map(|f| f.item_id.clone()),
                 file_id: file.as_ref().map(|f| f.file_id.clone()),
                 duration_ms: file.as_ref().map_or(0, |f| f.duration_ms),
-                start_ms: 0,
+                start_ms,
                 settings: Settings {
                     name,
                     ..Settings::default()

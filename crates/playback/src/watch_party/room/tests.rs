@@ -3,6 +3,7 @@
 use super::*;
 
 mod place;
+mod start;
 
 const T0: i64 = 1_793_275_200_000;
 const DURATION: i64 = 600_000;
@@ -114,9 +115,12 @@ impl Sim {
         for m in members {
             sim.join(m);
         }
+        // The first film would play by itself.
+        sim.pause(members[0]);
         for m in members {
             sim.ready(m);
         }
+        sim.advance(TOGGLE_DEBOUNCE);
         assert_eq!(sim.snap().phase, Phase::Paused);
         sim
     }
@@ -222,9 +226,11 @@ fn host_room(control: Control) -> Sim {
         sim.join(m);
         sim.advance(10);
     }
+    sim.pause("a"); // the first film would play by itself
     for m in ["a", "b", "c"] {
         sim.ready(m);
     }
+    sim.advance(TOGGLE_DEBOUNCE);
     assert_eq!(sim.snap().phase, Phase::Paused);
     sim
 }
@@ -656,8 +662,13 @@ impl Sim {
         );
         for m in members {
             sim.join(m);
+            sim.advance(1);
         }
         sim
+    }
+
+    fn here(&mut self, member: &str) -> Vec<Out> {
+        self.cmd(member, Command::Here { auto: false })
     }
 
     fn set_item(&mut self, member: &str, item: NextItem) -> Vec<Out> {
@@ -744,7 +755,7 @@ fn members_of_an_idle_room_are_normal_and_all_wait_in_the_first_gate() {
     sim.ready("a");
     assert_eq!(sim.snap().waiting_on, vec!["b".to_string()]);
     sim.ready("b");
-    assert_eq!(sim.snap().phase, Phase::Paused);
+    assert_eq!(sim.snap().phase, Phase::Playing);
     // With a title, a new joiner is Joining again.
     sim.join("c");
     assert_eq!(sim.room.member("c").unwrap().gate, Gate::Joining);
@@ -1012,7 +1023,7 @@ fn solo_watcher_stall_pauses_at_stalled_position_instead_of_skipping_ahead() {
 #[test]
 fn the_gate_sets_aside_only_a_member_who_had_the_whole_timeout() {
     let timeout = ms(Settings::default().gate_timeout);
-    let mut sim = Sim::idle_with(&["a", "slow"]);
+    let mut sim = Sim::paused_with(&["a", "slow"]);
     sim.set_item("a", next_item(&[], true));
     sim.ready("a");
     sim.advance(timeout - 1_000);

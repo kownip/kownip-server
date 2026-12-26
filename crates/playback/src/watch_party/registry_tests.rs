@@ -58,7 +58,7 @@ async fn settle() {
 
 async fn make(fx: &Fx, user: &str) -> RoomHandle {
     fx.reg
-        .create(user.into(), user.into(), Some("item".into()), None, None)
+        .create(user.into(), user.into(), Some("item".into()), None, 0, None)
         .await
         .expect("create")
 }
@@ -95,12 +95,19 @@ async fn create_makes_one_room_per_host() {
     assert!(room.code().bytes().all(|b| CODE_ALPHABET.contains(&b)));
     let again = fx
         .reg
-        .create("u1".into(), "u1".into(), Some("item".into()), None, None)
+        .create("u1".into(), "u1".into(), Some("item".into()), None, 0, None)
         .await;
     assert!(matches!(again, Err(CreateError::UserInRoom)));
     let missing = fx
         .reg
-        .create("u2".into(), "u2".into(), Some("missing".into()), None, None)
+        .create(
+            "u2".into(),
+            "u2".into(),
+            Some("missing".into()),
+            None,
+            0,
+            None,
+        )
         .await;
     assert!(matches!(missing, Err(CreateError::NoFile)));
     let bad = fx
@@ -110,6 +117,7 @@ async fn create_makes_one_room_per_host() {
             "u2".into(),
             Some("item".into()),
             None,
+            0,
             Some("  ".into()),
         )
         .await;
@@ -142,14 +150,18 @@ async fn the_end_of_an_item_moves_to_the_next() {
     );
     let room = fx
         .reg
-        .create("u1".into(), "u1".into(), Some("e1".into()), None, None)
+        .create("u1".into(), "u1".into(), Some("e1".into()), None, 0, None)
         .await
         .expect("create");
     let a = room.connect(req("a", "u1")).await.expect("a");
     a.send(Command::Here { auto: false }).await;
     settle().await;
     let rev = room.snapshot().await.rev;
-    a.send(Command::Play { seen_rev: rev }).await;
+    a.send(Command::Ready {
+        rev,
+        position_ms: 0,
+    })
+    .await;
     tokio::time::sleep(Duration::from_secs(4)).await;
     let snap = room.snapshot().await;
     assert_eq!(snap.phase, Phase::Ended);
@@ -230,13 +242,17 @@ async fn the_real_store_keeps_the_rev_after_a_play() {
         Bus::new(),
     );
     let room = reg
-        .create("u1".into(), "u1".into(), Some("item".into()), None, None)
+        .create("u1".into(), "u1".into(), Some("item".into()), None, 0, None)
         .await
         .expect("create");
     let mut a = room.connect(req("a", "u1")).await.expect("a");
     a.send(Command::Here { auto: false }).await;
     let rev = a.snapshot.borrow().rev;
-    a.send(Command::Play { seen_rev: rev }).await;
+    a.send(Command::Ready {
+        rev,
+        position_ms: 0,
+    })
+    .await;
     a.snapshot.changed().await.expect("changed");
     let want = a.snapshot.borrow().rev;
     assert!(want > rev);
@@ -265,7 +281,7 @@ async fn the_minute_sweep_catches_an_access_change_that_sent_no_notice() {
     .await
     .expect("boot");
     let room = reg
-        .create("u1".into(), "u1".into(), Some("item".into()), None, None)
+        .create("u1".into(), "u1".into(), Some("item".into()), None, 0, None)
         .await
         .expect("create");
     let _a = room.connect(req("a", "u1")).await.expect("host");
@@ -293,7 +309,7 @@ async fn the_minute_sweep_catches_an_access_change_that_sent_no_notice() {
 
 async fn make_idle(fx: &Fx, user: &str) -> RoomHandle {
     fx.reg
-        .create(user.into(), user.into(), None, None, None)
+        .create(user.into(), user.into(), None, None, 0, None)
         .await
         .expect("create idle")
 }
@@ -363,7 +379,7 @@ async fn auto_next_asks_to_share_for_pass_only_guests_from_previous_episode() {
     fx.deps.deny("u2", "e2");
     let room = fx
         .reg
-        .create("u1".into(), "u1".into(), Some("e1".into()), None, None)
+        .create("u1".into(), "u1".into(), Some("e1".into()), None, 0, None)
         .await
         .expect("create");
     let mut a = room.connect(req("a", "u1")).await.expect("a");
@@ -377,7 +393,12 @@ async fn auto_next_asks_to_share_for_pass_only_guests_from_previous_episode() {
     _b.send(Command::Here { auto: false }).await;
     settle().await;
     let rev = room.snapshot().await.rev;
-    a.send(Command::Play { seen_rev: rev }).await;
+    a.send(Command::Ready {
+        rev,
+        position_ms: 0,
+    })
+    .await;
+    a.send(Command::ResumeNow).await;
     tokio::time::sleep(Duration::from_secs(4)).await;
     // u2 only had a pass for e1, so auto-next must prompt to share e2.
     let users = expect(&mut a, |e| match e {
@@ -427,7 +448,7 @@ async fn joining_during_pending_set_item_rechecks_access_for_the_new_member() {
     fx.deps.deny("u3", "e2");
     let room = fx
         .reg
-        .create("u1".into(), "u1".into(), Some("e1".into()), None, None)
+        .create("u1".into(), "u1".into(), Some("e1".into()), None, 0, None)
         .await
         .expect("create");
     let mut a = room.connect(req("a", "u1")).await.expect("a");
@@ -504,7 +525,7 @@ async fn the_queue_plays_before_the_suggested_episode() {
     fx.deps.set_next("e1", file("e2", 600_000));
     let room = fx
         .reg
-        .create("u1".into(), "u1".into(), Some("e1".into()), None, None)
+        .create("u1".into(), "u1".into(), Some("e1".into()), None, 0, None)
         .await
         .expect("create");
     let a = room.connect(req("a", "u1")).await.expect("a");
@@ -524,7 +545,11 @@ async fn the_queue_plays_before_the_suggested_episode() {
     assert_eq!(snap.queue.len(), 1);
     assert_eq!(snap.queue[0].added_by, "u1");
     let rev = snap.rev;
-    a.send(Command::Play { seen_rev: rev }).await;
+    a.send(Command::Ready {
+        rev,
+        position_ms: 0,
+    })
+    .await;
     tokio::time::sleep(Duration::from_secs(4)).await;
     let snap = room.snapshot().await;
     assert_eq!(snap.phase, Phase::Ended);
@@ -551,7 +576,7 @@ async fn an_empty_queue_advances_to_the_first_suggestion_of_the_chain() {
     );
     let room = fx
         .reg
-        .create("u1".into(), "u1".into(), Some("e1".into()), None, None)
+        .create("u1".into(), "u1".into(), Some("e1".into()), None, 0, None)
         .await
         .expect("create");
     let a = room.connect(req("a", "u1")).await.expect("a");
@@ -560,7 +585,11 @@ async fn an_empty_queue_advances_to_the_first_suggestion_of_the_chain() {
     let snap = room.snapshot().await;
     let ids: Vec<&str> = snap.suggested.iter().map(|s| s.item_id.as_str()).collect();
     assert_eq!(ids, ["cw", "new"]);
-    a.send(Command::Play { seen_rev: snap.rev }).await;
+    a.send(Command::Ready {
+        rev: snap.rev,
+        position_ms: 0,
+    })
+    .await;
     tokio::time::sleep(Duration::from_secs(4)).await;
     assert_eq!(room.snapshot().await.up_next.expect("next").item_id, "cw");
 }
@@ -663,7 +692,7 @@ async fn the_real_store_keeps_the_queue_and_the_history() {
         Bus::new(),
     );
     let room = reg
-        .create("u1".into(), "u1".into(), Some("item".into()), None, None)
+        .create("u1".into(), "u1".into(), Some("item".into()), None, 0, None)
         .await
         .expect("create");
     let a = room.connect(req("a", "u1")).await.expect("a");
@@ -762,7 +791,11 @@ async fn a_room_is_announced_when_its_list_entry_can_change() {
     settle().await;
     announced(&mut heard); // the host's name takes the place of the saved one
     let rev = room.snapshot_now().rev;
-    a.send(Command::Play { seen_rev: rev }).await;
+    a.send(Command::Ready {
+        rev,
+        position_ms: 0,
+    })
+    .await;
     settle().await;
     assert!(room.snapshot_now().rev > rev);
     assert_eq!(announced(&mut heard), vec![], "play");
