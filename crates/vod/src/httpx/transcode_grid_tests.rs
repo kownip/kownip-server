@@ -626,6 +626,55 @@ fn every_listed_transcode_segment_answers() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// All runs of a stream must write the same init. An ffmpeg that is updated
+/// while the server runs still writes the same stream, so the init must not say
+/// which version made it.
+#[test]
+fn an_init_does_not_name_the_ffmpeg_version() {
+    let Some(ffmpeg) = find_bin("ffmpeg") else {
+        return;
+    };
+    if !has_encoders(&ffmpeg, &["libx264", "aac"]) {
+        return;
+    }
+    let out = Command::new(&ffmpeg).arg("-version").output().unwrap();
+    let out = String::from_utf8_lossy(&out.stdout).into_owned();
+    // "libavcodec     63. 24.100 / 63. 24.100"
+    let version = |library: &str| -> String {
+        let line = out.lines().find(|line| line.starts_with(library));
+        let built = line.expect("the library").split('/').next().unwrap();
+        built[library.len()..].replace(' ', "")
+    };
+    let versions = [version("libavcodec"), version("libavformat")];
+
+    let dir = tempfile::tempdir().unwrap();
+    let film = Source {
+        name: "film.mkv",
+        video_s: "4",
+        audio_s: "4",
+        audio: "aac",
+        rate: "48000",
+        fps: "24",
+    };
+    make(&ffmpeg, dir.path(), &film);
+    let rig = Rig::new(dir.path(), &ffmpeg, 2000);
+    for playlist in ["index-v1-a1-qh0r0.m3u8", "index-a1-qaac2r160.m3u8"] {
+        let (status, text) = rig.get(&format!("/hlsfmp4/film.mkv/{playlist}"));
+        assert_eq!(status, 200, "{playlist}: {text}");
+        let init = uris(&text).into_iter().find(|u| u.starts_with("init-"));
+        let init = rig.engine.handle_request(&Request {
+            method: "GET".into(),
+            path: format!("/hlsfmp4/film.mkv/{}", init.expect("an init segment")),
+            ..Default::default()
+        });
+        assert_eq!(init.status, 200, "{playlist}");
+        let init = String::from_utf8_lossy(&init.body);
+        for version in &versions {
+            assert!(!init.contains(version), "{playlist} names {version}");
+        }
+    }
+}
+
 /// Every segment `playlist` lists answers 200, requested in order from the
 /// first, as a player that plays to the end asks for them.
 fn every_segment_answers_in_order(rig: &Rig, base: &str, playlist: &str) -> Result<usize, String> {

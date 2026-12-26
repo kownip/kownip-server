@@ -208,7 +208,8 @@ async fn a_film_that_plays_as_it_is_does_not_wait_for_a_silent_ffmpeg() {
     }
 }
 
-/// The path of an ffmpeg with an HDR to SDR chain; `None` skips the test.
+/// The path of the ffmpeg; `None` skips the test. One that cannot turn HDR into
+/// SDR fails it: a green run must not hide that nothing was tested.
 #[cfg(unix)]
 fn ffmpeg() -> Option<std::path::PathBuf> {
     let path = std::env::split_paths(&std::env::var_os("PATH")?)
@@ -218,9 +219,12 @@ fn ffmpeg() -> Option<std::path::PathBuf> {
         .args(["-hide_banner", "-filters"])
         .output()
         .ok()?;
-    String::from_utf8_lossy(&filters.stdout)
-        .contains(" zscale ")
-        .then_some(path)
+    assert!(
+        String::from_utf8_lossy(&filters.stdout).contains(" zscale "),
+        "{} has no zscale filter: use a full build (Homebrew: ffmpeg-full)",
+        path.display()
+    );
+    Some(path)
 }
 
 /// A plan reads no file.

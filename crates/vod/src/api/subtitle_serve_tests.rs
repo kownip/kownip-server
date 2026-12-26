@@ -679,3 +679,79 @@ fn subtitle_renditions(master: &str) -> Vec<(String, String)> {
         })
         .collect()
 }
+
+/// The start of a film names the default subtitle track in its link, from what
+/// the probe knows. A track without a line is not in the playlist, and in a
+/// large film the server learns that only later. The film plays all the same.
+#[test]
+fn a_default_subtitle_track_without_a_line_is_no_default() {
+    let _encoder = crate::test_support::serial_slot("real-encoder");
+    let _slot = crate::test_support::child_slot();
+    let Some(ffmpeg) = ffmpeg() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    // The film is cut before the first line of its first subtitle track.
+    let late = "1\n00:00:50,000 --> 00:00:52,000\nToo late\n";
+    write(dir.path(), "late.srt", late);
+    write(dir.path(), "en.srt", SRT_ENGLISH_EARLY);
+    let args = "-v error -y -f lavfi -i testsrc=size=320x180:rate=25:duration=6 \
+                -i late.srt -i en.srt -map 0 -map 1 -map 2 -t 6 \
+                -c:v libx264 -preset ultrafast -c:s srt -disposition:s:0 default \
+                -metadata:s:s:0 language=jpn -metadata:s:s:1 language=eng film.mkv";
+    let made = Command::new(&ffmpeg)
+        .current_dir(dir.path())
+        .args(args.split_whitespace())
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{}", text(&made.stderr));
+
+    for cues_min_size in [0, 1] {
+        let engine = new(Options {
+            root: dir.path().to_string_lossy().into_owned(),
+            mkv_cues_min_size: cues_min_size,
+            transcode: TranscodeOptions {
+                ffmpeg_path: ffmpeg.clone(),
+                work_dir: dir.path().join("work").to_string_lossy().into_owned(),
+                hw_accel: HW_ACCEL_NONE.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .unwrap();
+        let probed = probe(&engine, "film.mkv");
+        let subtitles = probed
+            .tracks
+            .iter()
+            .filter(|t| t.track_type == TRACK_SUBTITLE);
+        assert_eq!(
+            subtitles.map(|t| t.default).collect::<Vec<_>>(),
+            [true, false]
+        );
+        // A large film answers before its subtitles are read. This reads them.
+        let (status, _, master) = get(&engine, "/hlsfmp4/film.mkv/master-v1-t-dt1.m3u8");
+        assert_eq!(status, 200, "{}", text(&master));
+        let (status, _, lines) = get(&engine, "/dash/film.mkv/sub-t2.vtt");
+        assert_eq!((status, text(&lines).contains("Hello")), (200, true));
+
+        for path in [
+            "hlsfmp4/film.mkv/master-v1-t-dt1.m3u8",
+            "hlsfmp4/film.mkv/master-v1-t-dt1-qh0r0.m3u8",
+            "dash/film.mkv/manifest-v1-t-dt1.mpd",
+        ] {
+            let (status, _, body) = get(&engine, &format!("/{path}"));
+            let body = text(&body);
+            assert_eq!(status, 200, "{path}: {body}");
+            let listed = |language: &str| body.contains(&format!("\"{language}\""));
+            assert!(listed("eng") || listed("en"), "{path}: {body}");
+            assert!(!listed("jpn") && !listed("ja"), "{path}: {body}");
+            assert!(!body.contains("DEFAULT=YES"), "{path}: {body}");
+        }
+        // A track that the film does not have is still an error.
+        for path in ["master-v1-t-dt3.m3u8", "master-v1-t-dt3-qh0r0.m3u8"] {
+            let (status, _, body) = get(&engine, &format!("/hlsfmp4/film.mkv/{path}"));
+            assert_eq!(status, 400, "{path}: {}", text(&body));
+        }
+        engine.close().unwrap();
+    }
+}
