@@ -30,7 +30,7 @@ its own. A room from an earlier drive is ended first. Evidence: a screenshot of 
 
 ## Gotchas
 
-- A room starts a new title paused at 0, so the journey presses Play. A player can move for a moment before it stops at
+- The first title of a room plays by itself when everybody is ready, so the journey does not press Play. A player can move for a moment before it stops at
   the room's position: `plays` asks for a position that only a room that plays can reach.
 - The film is 20 seconds long. A step that waits too long gets a room whose title ended.
 - On the Watch Party page "Watch here" is there twice after a take-over: on the screen, and in the message.

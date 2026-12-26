@@ -85,6 +85,8 @@ pub enum JoinError {
     NeedCode,
     /// The user has no access; the host must share the item.
     NeedShare,
+    /// The host removed the user, and has not invited them again.
+    Removed,
     /// The room is over or gone.
     Refused,
 }
@@ -137,6 +139,8 @@ pub struct PassInfo {
     pub file_id: Option<String>,
     /// The user is a member and holds a pass for the current item.
     pub holds_pass: bool,
+    /// The host removed the user, and has not invited them again.
+    pub removed: bool,
 }
 
 struct Parts {
@@ -326,7 +330,14 @@ struct ConnEntry {
 }
 
 /// What a saved room is compared by: a change in any part is worth a save.
-type Fingerprint = (u64, Vec<UserId>, Vec<UserId>, Vec<UserId>, Vec<QueueEntry>);
+type Fingerprint = (
+    u64,
+    Vec<UserId>,
+    Vec<UserId>,
+    Vec<UserId>,
+    Vec<UserId>,
+    Vec<QueueEntry>,
+);
 
 /// What the suggestions were last made for: the item, the queue and the host.
 /// A change in any asks `Deps::suggest` again.
@@ -337,6 +348,7 @@ fn fingerprint(saved: &SavedRoom) -> Fingerprint {
         saved.rev,
         saved.members.iter().map(|m| m.user_id.clone()).collect(),
         saved.invited.clone(),
+        saved.removed.clone(),
         saved.passes.clone(),
         saved.queue.clone(),
     )
@@ -617,6 +629,7 @@ impl Actor {
                     item_id: snap.item_id,
                     file_id: snap.file_id,
                     holds_pass: member && self.room.has_pass(&user_id),
+                    removed: self.room.is_removed(&user_id),
                 }));
             }
         }
@@ -692,6 +705,7 @@ impl Actor {
             super::room::JoinDecision::Full => return Err(JoinError::Full),
             super::room::JoinDecision::NeedCode => return Err(JoinError::NeedCode),
             super::room::JoinDecision::NeedShare => return Err(JoinError::NeedShare),
+            super::room::JoinDecision::Removed => return Err(JoinError::Removed),
             super::room::JoinDecision::Refuse => return Err(JoinError::Refused),
         }
         let (tx, events) = mpsc::channel(EVENT_QUEUE);

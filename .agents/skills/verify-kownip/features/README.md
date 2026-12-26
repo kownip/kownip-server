@@ -74,6 +74,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | Player quality names (4K, Original tag) and PGS subtitles drawn in the browser | [player-quality-pgs.md](./player-quality-pgs.md) | `player-quality-pgs` | passes, also `--phone` (2026-12-23) |
 | Player debug info: the Other settings tab and the panel, desktop and phone | [player-debug-info.md](./player-debug-info.md) | `player-debug-info`, and `player-debug-info --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-17, after `Direct stream` was allowed) |
 | One place for an account in a Watch Party room: three pages of one person | [party-one-place.md](./party-one-place.md) | `party-one-place`, after `launch --fresh` | passes (2026-12-19) |
+| The start of a Watch Party room: who is ready, Play now, and a removed person who stays out | [party-ready.md](./party-ready.md) | `party-ready`, after `launch --fresh` | passes (2026-12-26) |
 | The Watch Party page on a phone: what plays is the first card of the queue, with Join | [party-queue-phone.md](./party-queue-phone.md) | `party-queue-phone`, after `launch --fresh` | passes (2026-12-24) |
 | The ways out of a Watch Party room, the live list of rooms, Resume, a link and a reload, no library, Back on a phone | [party-leave.md](./party-leave.md) | `party-leave`, after `launch --fresh` | passes (2026-12-23) |
 | A swipe down on the drawer of a Continue watching card, at any moment | [episode-drawer-swipe.md](./episode-drawer-swipe.md) | `episode-drawer-swipe` | passes (2026-12-20) |

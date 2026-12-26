@@ -5,10 +5,6 @@ use proptest::prelude::*;
 use super::*;
 
 impl Sim {
-    fn here(&mut self, member: &str) -> Vec<Out> {
-        self.cmd(member, Command::Here { auto: false })
-    }
-
     fn here_auto(&mut self, member: &str) -> Vec<Out> {
         self.cmd(member, Command::Here { auto: true })
     }

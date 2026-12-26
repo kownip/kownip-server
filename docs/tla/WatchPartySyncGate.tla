@@ -422,6 +422,7 @@ TickGateAlone ==
                    inFlightCmd, inFlightCmdRev, inFlightReady, sameUserFreshDrop, holdClobbered,
                    staleReadyAccepted, nonHostControlLeak, lateSetAside>>
 
+\* Play now before the first film of a room, also for a guest, is in WatchPartyStart.
 ResumeNow ==
     /\ rev < MaxRev
     /\ phase = "waiting"
@@ -582,6 +583,7 @@ MovePlace(m) ==
                    sameUserFreshDrop, holdClobbered, staleReadyAccepted, nonHostControlLeak, lateSetAside>>
 
 \* Room::apply_item / Room::switch_item: resets CatchUp, promotes watching Joining members to normal, and clears pendingPrompt
+\* A title after another one. The first title of a room waits for everybody: WatchPartyStart.
 SwitchToNewItem ==
     /\ rev < MaxRev
     /\ LET newR == NextRev(rev)

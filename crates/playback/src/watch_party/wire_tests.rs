@@ -221,6 +221,7 @@ fn snapshot() -> Snapshot {
         },
         host: "u1".into(),
         acting_host: None,
+        starting: None,
         waiting_on: vec![],
         changed_by: None,
         up_next: None,
@@ -267,6 +268,7 @@ fn room_snapshots_match_the_wire_format() {
     waiting.phase = Phase::Waiting {
         resume: true,
         deadline: Timestamp(1_005_000),
+        starting: false,
     };
     waiting.acting_host = Some("u2".into());
     waiting.waiting_on = vec!["u3".into()];
@@ -365,6 +367,7 @@ fn every_server_example_is_what_moss_sends() {
     state_room.phase = Phase::Waiting {
         resume: true,
         deadline: Timestamp(1_793_275_205_000),
+        starting: false,
     };
     state_room.position_ms = 90_000;
     state_room.anchor = Timestamp(1_793_275_200_000);
@@ -566,4 +569,22 @@ fn every_client_example_parses_to_a_command() {
 fn a_queue_add_needs_a_place() {
     assert!(ClientMsg::parse(r#"{"t":"queue_add","item_id":"i"}"#).is_err());
     assert!(ClientMsg::parse(r#"{"t":"queue_add","item_id":"i","at":"middle"}"#).is_err());
+}
+
+#[test]
+fn the_wait_of_the_first_film_names_who_is_ready_and_has_a_deadline_only_then() {
+    let mut s = snapshot();
+    s.phase = Phase::Waiting {
+        resume: true,
+        deadline: Timestamp(9000),
+        starting: true,
+    };
+    s.starting = Some(vec![]);
+    let out = serde_json::to_value(RoomOut::from(&s)).unwrap();
+    assert_eq!(out["starting"], json!({"ready": []}));
+    assert!(out.get("deadline").is_none());
+    s.starting = Some(vec!["u1".into()]);
+    let out = serde_json::to_value(RoomOut::from(&s)).unwrap();
+    assert_eq!(out["starting"], json!({"ready": ["u1"]}));
+    assert_eq!(out["deadline"], 9000);
 }

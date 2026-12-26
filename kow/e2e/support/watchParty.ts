@@ -45,13 +45,17 @@ export async function createRoom(host: Peer): Promise<{ id: string; code: string
   return { id: room.id, code: room.code }
 }
 
-/** The host starts a room, then plays the title: that gives the room its title. Returns the room's id and join code. */
+/** The host starts a room, then plays the title: that gives the room its title. A person alone is ready at once, so it plays
+    by itself; the host pauses it, so that a test starts from a paused room. Returns the room's id and join code. */
 export async function startRoom(host: Peer, movie: Movie): Promise<{ id: string; code: string }> {
   const { page } = host
   const room = await createRoom(host)
   await page.goto(appUrl(`/title/${movie.id}`))
   await page.getByRole('button', { name: /^Play/ }).first().click()
   await waitForPlayer(page)
+  await expect.poll(async () => (await readPosition(page))?.paused, { timeout: 15_000, message: 'the first title plays by itself' }).toBe(false)
+  await press(page, 'Pause')
+  await expect.poll(async () => (await readPosition(page))?.paused, { timeout: 5000 }).toBe(true)
   return room
 }
 

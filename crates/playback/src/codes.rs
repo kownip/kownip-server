@@ -14,6 +14,7 @@ moss_platform::error_codes! {
     INVALID_SUBTITLE = "invalid_subtitle", BAD_REQUEST, "The subtitle track is invalid.";
     // 403
     FORBIDDEN_ORIGIN = "forbidden_origin", FORBIDDEN, "A page of another site sent the request: a WebSocket, or a POST, PUT, PATCH or DELETE under /api/ without a bearer token.";
+    REMOVED = "removed", FORBIDDEN, "The host removed the caller from this Watch Party room. Only an invite of the host lets them in again.";
     // 404
     FILE_NOT_FOUND = "file_not_found", NOT_FOUND, "The file does not belong to the item.";
     SESSION_NOT_FOUND = "session_not_found", NOT_FOUND, "The playback session does not exist, or belongs to another user.";

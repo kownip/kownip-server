@@ -30,6 +30,12 @@
 .pl-notice { max-width: 100%; padding: 8px 14px; color: var(--text); font-size: var(--fs-sm); text-align: left; }
 .pl-prompt, .pl-waiting { display: grid; gap: 10px; width: 100%; padding: 12px 14px; color: var(--text); font-size: var(--fs-sm); }
 .pl-prompt p, .pl-waiting p { margin: 0; }
+.pl-ready { display: grid; gap: 4px; max-height: 40vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.pl-ready li { display: flex; justify-content: space-between; gap: 16px; }
+.pl-ready li > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-ready [data-mark] { flex: none; }
+.pl-ready [data-mark="ready"] { color: var(--positive); }
+.pl-ready [data-mark="not_ready"] { color: var(--warning); }
 .pl-prompt-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .pl-tap { padding: 8px 14px; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 

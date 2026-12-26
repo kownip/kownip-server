@@ -76,13 +76,13 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
     await clean()
     await admin.put(`/api/v1/items/${film.id}/progress`, { position_ms: 0, duration_ms: 20000 }) // 20 s long: always from the start
     await create()
-    await host.goto(app(`/title/${film.id}`))
-    await host.getByRole('button', { name: /^(Play|Resume)/ }).first().click()
-    await ready(host)
     await guest.goto(app('/watch-party'))
     await guest.getByRole('button', { name: /^Join / }).first().click()
+    await host.goto(app(`/title/${film.id}`))
+    await host.getByRole('button', { name: /^(Play|Resume)/ }).first().click()
+    // The first film waits for both and then plays by itself.
+    await ready(host)
     await ready(guest)
-    await press(host, 'Play')
     for (const p of [host, guest]) await expect.poll(async () => { const v = await look(p); return !v.paused && v.t > 1 }, { timeout: 20_000 }).toBe(true)
     if (playing) return
     await press(host, 'Pause')
@@ -227,15 +227,19 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   await create()
   await host.goto(app(`/title/${other.id}`))
   await host.getByRole('button', { name: /^(Play|Resume).*left/ }).first().click() // a movie's button: Play, with the time left
+  await host.getByRole('button', { name: 'From 0:09' }).click()
   await ready(host)
-  await expect.poll(async () => Math.abs((await look(host)).t - 9), { timeout: 10_000 }).toBeLessThan(0.5)
+  await expect.poll(async () => (await look(host)).t, { timeout: 10_000 }).toBeGreaterThan(8.9)
+  await press(host, 'Pause')
+  await expect.poll(async () => (await look(host)).paused).toBe(true)
+  const left = (await look(host)).t
   await evidence(host, 'pl-resume')
   await page(host)
   await leave(host, 'End room')
   await host.waitForTimeout(1500)
   const saved = await admin.get(`/api/v1/items/${other.id}/progress`)
   step(`saved ${JSON.stringify(saved)}`)
-  expect(Math.abs(saved.position_ms - 9000), 'the saved place').toBeLessThan(1500)
+  expect(Math.abs(saved.position_ms - left * 1000), 'the saved place').toBeLessThan(1500)
 
   step('pl-middle: who joins a room in the middle of a title loads the place of the room first')
   await clean()
@@ -244,8 +248,10 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   await create()
   await host.goto(app(`/title/${film.id}`))
   await host.getByRole('button', { name: /^(Play|Resume).*left/ }).first().click()
+  await host.getByRole('button', { name: 'From 0:14' }).click()
   await ready(host)
-  await expect.poll(async () => Math.abs((await look(host)).t - 14), { timeout: 10_000 }).toBeLessThan(0.5)
+  await expect.poll(async () => (await look(host)).t, { timeout: 10_000 }).toBeGreaterThan(13.9)
+  await press(host, 'Pause')
   const asked = []
   const note = (r) => { if (/\/video\/.*\.(m4s|ts|mp4)(\?|$)/.test(r.url())) asked.push(r.url().split('/').pop().split('?')[0]) }
   guest.on('request', note)
@@ -277,6 +283,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
     const name = await host.locator('.dk-room-name').innerText() // the guest's own closed room can be listed for a moment
     await guest.getByRole('button', { name: `Join ${name}` }).click()
     await expect(guest.getByText(/ picks what to watch\.$/)).toBeVisible()
+    await admin.put(`/api/v1/items/${film.id}/progress`, { position_ms: 0, duration_ms: 20000 }) // no question about the place
     await host.goto(app(`/title/${film.id}`))
     await host.getByRole('button', { name: /^(Play|Resume)/ }).first().click()
     await host.getByRole('button', { name: 'Continue without them' }).click()
@@ -311,6 +318,7 @@ export default async function partyLeave({ open, app, expect, step, evidence, ap
   await make.click()
   await expect.poll(() => current(phone)).toBe(true)
   await evidence(phone, 'pl-phone-room')
+  await admin.put(`/api/v1/items/${film.id}/progress`, { position_ms: 0, duration_ms: 20000 }) // no question about the place
   await phone.goto(app(`/title/${film.id}`))
   await phone.getByRole('button', { name: /^(Play|Resume)/ }).first().click()
   await ready(phone)

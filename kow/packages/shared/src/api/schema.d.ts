@@ -5366,7 +5366,9 @@ export interface paths {
          *     The caller needs access to the item, the same rule as `startPlayback`.
          *     Without `item_id` the room has no title: its `item_id` and `file_id`
          *     are null and its phase is `idle` until the host sends `set_item` on
-         *     the socket. The response is the same.
+         *     the socket. The response is the same. `position_ms` is where the title
+         *     starts. The title waits until everybody in the room is ready and then
+         *     plays (`WatchPartyRoom.starting`).
          */
         post: operations["createWatchPartyRoom"];
         delete?: never;
@@ -5406,8 +5408,9 @@ export interface paths {
         /**
          * Preview a room by its join code
          * @description For a join page. The code is read without regard to case, dashes or
-         *     spaces. Knowing the code allows the title. An unknown code and an ended
-         *     room answer the same 404. Wrong codes are limited to 5 per minute per
+         *     spaces. Knowing the code allows the title. A user whom the host removed
+         *     from the room gets 403 `removed` until the host invites them again. An
+         *     unknown code and an ended room answer the same 404. Wrong codes are limited to 5 per minute per
          *     user.
          */
         get: operations["getWatchPartyRoomByCode"];
@@ -5611,8 +5614,29 @@ export interface paths {
          *     answer in 60 s counts as `stop`, and the room keeps its state while
          *     the question is open. Applying the change ends the room's old passes,
          *     cancels up next, and sets the position to `position_ms` (the sender's
-         *     own place in the title, kept inside it; 0 when absent) with phase `waiting` (`resume`
-         *     false), then `paused`; `changed_by` is the sender.
+         *     own place in the title, kept inside it; 0 when absent) with phase
+         *     `waiting`; `changed_by` is the sender. A room that was `paused` is
+         *     `paused` again after the gate (`resume` false); every other room plays.
+         *
+         *     The first film: a title set in an `idle` room, or given when the room
+         *     was created, waits on pause until everybody who is in the room is
+         *     ready, and then plays by itself. While it waits, the phase is
+         *     `waiting` with `resume` true and `room.starting` is present:
+         *     `starting.ready` lists the users who are ready and `waiting_on` those
+         *     who are not. A user is ready when their device shows the player
+         *     (`here`) and has sent `ready` for the current `rev`. Everybody who is
+         *     connected is waited for, also a user who has not opened the title and
+         *     one who joins while the room waits. A user without a connection and
+         *     one whose device sent `cant_play` are in neither list and are not
+         *     waited for. `deadline` is present from the moment that the first user
+         *     is ready: 60 s later the room plays without the others, who go on as
+         *     late joiners (gate `joining`). While nobody is ready there is no
+         *     `deadline` and the room waits. `resume_now` starts the title at once
+         *     (Play now): everybody who may `play` may send it while `starting` is
+         *     present, and it does nothing before a device shows the player. A
+         *     `pause` during this wait makes `resume` false: the room is `paused`
+         *     after it. A `seek` or another title keeps the wait and clears who is
+         *     ready. `starting` is absent in every other gate.
          *
          *     `clear_item {}` (the host, or the acting host while the host is away;
          *     anyone else gets `error {code: "not_allowed"}`) stops the title for
@@ -5690,7 +5714,7 @@ export interface paths {
          *     while the room plays, except for an account that was watching and came
          *     back within 30 s); in an `idle` room it only sets the flag. A gate
          *     (`waiting`) counts a device that sends `here` while it runs. At the
-         *     `deadline` the room goes on: a device that is not ready and had the
+         *     `deadline` the room goes on (for the first film see above): a device that is not ready and had the
          *     whole `gate_timeout_ms` since its `here` is `catch_up`, one that came
          *     later is `joining`. While only one device watches and can play, the
          *     room waits for it past the `deadline` (which starts again), follows
@@ -5703,8 +5727,11 @@ export interface paths {
          *
          *     A user without access who joins with a valid code gets `pending` and
          *     waits for the host (`share_decision`); then `welcome`, or
-         *     `error {code: "need_share"}` and a close. Join errors are
-         *     `error {code}` then a close: `need_code`, `need_share`, `full`,
+         *     `error {code: "need_share"}` and a close. `kick` removes a user: they
+         *     get `removed {reason: "kicked"}`, and until the host sends `invite` (or
+         *     `share`) with their id the room is not in their list and they cannot
+         *     join it, also not with the code (`error {code: "removed"}`). Join errors are
+         *     `error {code}` then a close: `need_code`, `need_share`, `removed`, `full`,
          *     `refused`, `bad_hello`, `rate_limited`. A frame that does not parse or
          *     is unknown gets `error {code: "bad_message"}` and the socket stays
          *     open. `removed` and `ended` are followed by a close.
@@ -9019,6 +9046,8 @@ export interface components {
             item_id?: string;
             /** @description A file of the item; the default file when omitted. Ignored without `item_id`. */
             file_id?: string;
+            /** @description Where the title starts, in ms; 0 when omitted. A value outside the title is moved to its start or end. Ignored without `item_id`. */
+            position_ms?: number;
             /** @description 1 to 40 characters after trimming; generated when omitted. */
             name?: string;
         };
@@ -9150,7 +9179,7 @@ export interface components {
             phase: "idle" | "paused" | "playing" | "waiting" | "ended";
             /** @description While `waiting`, whether play follows the gate. */
             resume?: boolean;
-            /** @description While `waiting`, when the gate gives up (epoch ms). */
+            /** @description While `waiting`, when the gate gives up (epoch ms). Absent while `starting` is present and nobody is ready. */
             deadline?: number;
             position_ms: number;
             /** @description The server time (epoch ms) `position_ms` applies to. */
@@ -9160,8 +9189,13 @@ export interface components {
             host: string;
             /** @description The user id acting as host while the host is away. */
             acting_host?: string;
-            /** @description The user ids a gate waits for. */
+            /** @description The user ids a gate waits for. While `starting` is present, everybody in the room who is not ready, also those who have not opened the title. */
             waiting_on: string[];
+            /** @description Present only while the first film of the room waits until everybody is ready. The room plays when `waiting_on` is empty, at `deadline`, or on `resume_now`. */
+            starting?: {
+                /** @description The user ids that are ready, in join order. */
+                ready: string[];
+            };
             /** @description The user id whose command (play, pause, seek, next_now, cancel_next, resume_now, wait_for) made the last playback change. Absent when the room changed on its own (a gate pass, a stall, the item ending, the up-next switch). */
             changed_by?: string;
             /** @description The member id of the device that sent that command. Present with `changed_by`. A client compares it with its own member id to know its own command. */
@@ -9582,6 +9616,7 @@ export interface components {
          *     - `permission_denied` (403): The server may not read the path.
          *     - `public_url_mismatch` (403): Outside sign-ins start only from a page on KOWNIP_SERVER_PUBLIC_URL; `details.public_url` names it.
          *     - `recent_sign_in_required` (403): The action (adding a passkey, creating a user, an access key or a login code, making a user an admin, setting a password, changing or verifying an email, changing a setting that controls access, adding or changing an app or its secrets, linking an outside account, changing a sign-in provider, approving or refusing a waiting account, unlinking a user's outside account) needs a sign-in in the last 10 minutes; confirm with POST /api/v1/auth/reauthenticate and retry.
+         *     - `removed` (403): The host removed the caller from this Watch Party room. Only an invite of the host lets them in again.
          *     - `device_sign_in_not_found` (404): No device sign-in has the code or secret: it is unknown, denied or expired.
          *     - `file_not_found` (404): The file does not belong to the item.
          *     - `no_preference` (404): Nothing is stored for the preference.
@@ -9677,7 +9712,7 @@ export interface components {
          *     - `unhealthy` (503): The database is unreachable.
          * @enum {string}
          */
-        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_id" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_save" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
+        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_id" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_save" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "removed" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
         User: {
             id: string;
             username: string;
@@ -24882,6 +24917,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            /** @description The host removed the caller from this room (`removed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description No room has this code (`not_found`). */
             404: {
                 headers: {

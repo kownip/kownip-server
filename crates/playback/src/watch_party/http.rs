@@ -44,6 +44,9 @@ struct CreateBody {
     item_id: Option<String>,
     #[serde(default)]
     file_id: Option<String>,
+    /// Where the title starts, in ms; at 0 when absent.
+    #[serde(default)]
+    position_ms: Option<i64>,
     #[serde(default)]
     name: Option<String>,
 }
@@ -313,7 +316,14 @@ async fn create(
     };
     let handle = h
         .registry
-        .create(user.id, host_name, body.item_id, body.file_id, body.name)
+        .create(
+            user.id,
+            host_name,
+            body.item_id,
+            body.file_id,
+            body.position_ms.unwrap_or(0),
+            body.name,
+        )
         .await
         .map_err(|e| match e {
             CreateError::UserInRoom => Failure::Api(api::conflict(
@@ -415,6 +425,12 @@ async fn by_code(
             return Err(room_not_found());
         }
     };
+    if handle.pass_info(&user.id).await.is_some_and(|i| i.removed) {
+        return Err(Failure::Api(api::error(
+            crate::codes::REMOVED,
+            "the host removed you from this Watch Party room",
+        )));
+    }
     let snap = handle.snapshot_now();
     let members = handle.members().await;
     let mut names = BTreeMap::new();

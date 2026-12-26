@@ -4,7 +4,7 @@ import { Avatar, ConfirmDialog, useCountdown, usePhone } from '@kow/shared'
 import { useItemTitle } from '../queries/watchParty'
 import { UP_NEXT_SECS, UpNextPill } from '../player/UpNextPrompt'
 import type { EpisodeTarget } from '../player/upNext'
-import { canControl, diffNotices, roomErrorText, type Snapshot, findMe, isHostLike, upNextSeconds, markOf, namesOf, promptQueue, joinNames, sameId, type PromptKind } from './roster'
+import { canControl, diffNotices, roomErrorText, type Snapshot, findMe, isHostLike, upNextSeconds, markOf, MARK_LABEL, shownMark, namesOf, promptQueue, joinNames, sameId, type PromptKind } from './roster'
 import type { Member } from './protocol'
 import { useWatchParty, type WatchParty } from './useWatchParty'
 import './PlayerWatchParty.css'
@@ -22,7 +22,7 @@ export function MemberFaces({ members, room }: { members: Member[]; room: NonNul
       {shown.map((m) => {
         const mark = markOf(m, room)
         return (
-          <span key={String(m.user_id)} className="pl-member" data-mark={mark === 'sync' ? undefined : mark}>
+          <span key={String(m.user_id)} className="pl-member" data-mark={mark === 'sync' || mark === 'ready' ? undefined : mark}>
             <Avatar name={m.name} />
           </span>
         )
@@ -229,11 +229,29 @@ export function PromptQueue({ watchParty, upNextNote, upNextTarget }: { watchPar
   return null
 }
 
+/** Before the first title starts: who is ready and who is not, and a way to start without the others for everyone who may
+    press Play. Not for a person who is alone in the room: it starts when their player has loaded. */
+function StartScreen({ watchParty }: { watchParty: WatchParty }) {
+  const room = watchParty.room!
+  const people = watchParty.members.map((m) => ({ m, kind: shownMark(m, watchParty) })).filter((p) => p.kind === 'ready' || p.kind === 'not_ready')
+  if (people.length < 2) return null
+  return (
+    <div className="kow-glass kow-glass--sheet pl-waiting" data-material="sheet" role="status">
+      <p>{room.resume === false ? 'Paused before the start.' : 'Starts when everyone is ready.'}</p>
+      <ul className="pl-ready" aria-label="Who is ready">
+        {people.map(({ m, kind }) => <li key={String(m.user_id)}><span>{m.name}</span><span data-mark={kind}>{MARK_LABEL[kind]}</span></li>)}
+      </ul>
+      {canControl(room, findMe(watchParty)) && <button type="button" className="btn primary" onClick={() => watchParty.send({ t: 'resume_now' })}>Play now</button>}
+    </div>
+  )
+}
+
 /** Shown while the room waits on other members: who it waits for, and a way for the host to go on.
     Skipped when the room is only waiting on this device (the local buffering spinner already shows it). */
 function WaitingScreen({ watchParty }: { watchParty: WatchParty }) {
   const room = watchParty.room!
   const me = findMe(watchParty)
+  if (room.starting) return <StartScreen watchParty={watchParty} />
   const self = room.waiting_on.some((id) => sameId(id, watchParty.userId))
   if (self) return null
   const who = namesOf(room.waiting_on, watchParty.members)

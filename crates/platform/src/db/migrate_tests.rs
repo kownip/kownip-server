@@ -99,6 +99,10 @@ const FROZEN: &[(&str, &str)] = &[
         "0020_saved_titles",
         "a2ce7fd2bd33d7d133f3ed7cf0b6496616b56042b68975cb7d63a39cdc39eade",
     ),
+    (
+        "0021_watch_party_removed",
+        "6dcd00d942daaa066d047c9b376e8e9e034e50179789182bb6d2e8dda3745539",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;
@@ -1784,4 +1788,40 @@ async fn the_continue_removals_migration_keeps_the_watch_progress() {
         .await
         .unwrap();
     assert!(removed.is_empty());
+}
+
+/// `0021_watch_party_removed` on a server with a room: the room and who is in
+/// it stay, and nobody counts as removed.
+#[tokio::test]
+async fn the_watch_party_removed_migration_keeps_the_rooms() {
+    let test = dbtest::open_empty_db().await;
+    let db = test.db();
+    let at = MIGRATIONS
+        .iter()
+        .position(|(version, _)| *version == "0021_watch_party_removed")
+        .expect("0021_watch_party_removed is registered");
+    migrate_with(db, &MIGRATIONS[..at]).await.unwrap();
+    for sql in [
+        "INSERT INTO users (id, username, display_name, created_at, updated_at) VALUES ('u1', 'ann', 'Ann', 1, 1)",
+        "INSERT INTO watch_party_rooms (id, code, host_user_id, item_id, file_id, duration_ms, settings, \
+         phase, position_ms, anchor_ms, rev, created_at, last_active_at) \
+         VALUES ('r1', 'ABC', 'u1', NULL, NULL, 0, '{}', 'idle', 0, 1, 1, 1, 1)",
+        "INSERT INTO watch_party_members (room_id, user_id, name, joined_at) VALUES ('r1', 'u1', 'Ann', 1)",
+    ] {
+        exec(db, sql).await;
+    }
+
+    migrate_with(db, MIGRATIONS).await.unwrap();
+
+    for (table, rows) in [
+        ("watch_party_rooms", 1),
+        ("watch_party_members", 1),
+        ("watch_party_removed", 0),
+    ] {
+        let found = db
+            .fetch_all(&format!("SELECT * FROM {table}"))
+            .await
+            .unwrap();
+        assert_eq!(found.len(), rows, "{table}");
+    }
 }

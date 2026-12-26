@@ -407,23 +407,11 @@ async fn reports_while_playing_feed_the_drift_histogram() {
         fx._env.app.metrics.render()
     );
 
-    let rev = welcome["room"]["rev"].as_u64().unwrap();
-    send(&mut host, json!({"t":"play","seen_rev":rev})).await;
-    let mut playing = None;
-    for _ in 0..40 {
-        let state = recv_t(&mut host, "state").await;
-        if state["room"]["phase"] == "waiting" {
-            let r = state["room"]["rev"].as_u64().unwrap();
-            send(&mut host, json!({"t":"ready","rev":r,"position_ms":0})).await;
-        }
-        if state["room"]["phase"] == "playing" {
-            playing = Some(state);
-            break;
-        }
-    }
-    let playing = playing.expect("the room never played");
-    let at = playing["room"]["anchor"].as_i64().unwrap_or(now) + 1000;
-    let expected = playing["room"]["position_ms"].as_i64().unwrap_or(0);
+    // Play now, before the host's player is ready: the host is Joining.
+    send(&mut host, json!({"t":"resume_now"})).await;
+    let playing = state_where(&mut host, |r| r["phase"] == "playing").await;
+    let at = playing["anchor"].as_i64().unwrap_or(now) + 1000;
+    let expected = playing["position_ms"].as_i64().unwrap_or(0);
     // The host is still Joining, so a report is not drift yet.
     send(
         &mut host,
@@ -518,4 +506,143 @@ async fn the_recheck_closes_a_socket_whose_session_ended_without_a_notice() {
         tokio::time::resume();
     }
     assert_unauthenticated(&mut guest).await;
+}
+
+/// Waits for a `state` whose room passes `is`.
+async fn state_where(ws: &mut Ws, is: impl Fn(&Value) -> bool) -> Value {
+    loop {
+        let room = recv_t(ws, "state").await["room"].take();
+        if is(&room) {
+            return room;
+        }
+    }
+}
+
+/// What kownip-apple 2b738fd and kownip-android 44f02ea send and read: `hello`
+/// without a rate, `here`, and `ready` for each new `rev`. They know nothing
+/// of `starting`.
+async fn old_app(ws: &mut Ws, rev: &Value) {
+    send(ws, json!({"t":"here"})).await;
+    send(ws, json!({"t":"ready","rev":rev,"position_ms":0})).await;
+}
+
+/// The room's keys that the installed apps cannot do without.
+fn assert_old_app_reads(room: &Value) {
+    for key in [
+        "rev",
+        "name",
+        "item_id",
+        "file_id",
+        "phase",
+        "position_ms",
+        "anchor",
+        "settings",
+        "host",
+        "waiting_on",
+        "queue",
+        "requests",
+        "suggested",
+    ] {
+        assert!(room.get(key).is_some(), "{key}: {room}");
+    }
+}
+
+#[tokio::test]
+async fn the_first_film_starts_with_the_installed_apps_when_each_is_ready() {
+    let fx = fixture().await;
+    let (mut host, welcome) = fx.host().await;
+    let room = &welcome["room"];
+    assert_old_app_reads(room);
+    assert_eq!(room["phase"], "waiting");
+    assert_eq!(room["resume"], true);
+    assert_eq!(room["starting"], json!({"ready": []}));
+    assert!(room.get("deadline").is_none(), "nobody is ready: {room}");
+    let mut guest = guest_on(&fx, &fx.guest_token, "phone").await;
+
+    old_app(&mut guest, &room["rev"]).await;
+    let guest_id = fx._env.user_id("guest").await;
+    let seen = state_where(&mut host, |r| r["starting"]["ready"] == json!([guest_id])).await;
+    assert_old_app_reads(&seen);
+    assert_eq!(seen["waiting_on"], json!([seen["host"]]));
+    assert!(seen["deadline"].is_i64(), "{seen}");
+
+    old_app(&mut host, &seen["rev"]).await;
+    let playing = state_where(&mut guest, |r| r["phase"] == "playing").await;
+    assert_old_app_reads(&playing);
+    assert!(playing.get("starting").is_none(), "{playing}");
+}
+
+/// Somebody who never opens the film does not hold up an installed app for
+/// ever, and a guest may start without them.
+#[tokio::test]
+async fn play_now_starts_the_first_film_without_the_others() {
+    let fx = fixture().await;
+    let (mut host, welcome) = fx.host().await;
+    let mut guest = guest_on(&fx, &fx.guest_token, "phone").await;
+    old_app(&mut guest, &welcome["room"]["rev"]).await;
+    send(&mut guest, json!({"t":"resume_now"})).await;
+    state_where(&mut host, |r| r["phase"] == "playing").await;
+}
+
+#[tokio::test]
+async fn a_removed_guest_stays_out_until_the_host_invites_them() {
+    let fx = fixture().await;
+    let (mut host, _) = fx.host().await;
+    let mut guest = guest_on(&fx, &fx.guest_token, "phone").await;
+    let guest_id = fx._env.user_id("guest").await;
+    send(&mut host, json!({"t":"kick","user_id":guest_id})).await;
+    assert_eq!(recv_t(&mut guest, "removed").await["reason"], "kicked");
+
+    for code in [None, Some(fx.code.as_str())] {
+        let mut again = dial_with(fx.addr, &fx.room, &fx.guest_token, None, code)
+            .await
+            .expect("dial");
+        hello(&mut again, "phone").await;
+        assert_eq!(recv(&mut again).await["code"], "removed");
+        assert_eq!(recv(&mut again).await, Value::Null, "then it closes");
+    }
+
+    send(&mut host, json!({"t":"invite","user_ids":[guest_id]})).await;
+    // The host's socket answers a ping after the invite.
+    send(&mut host, json!({"t":"ping","c0":1})).await;
+    recv_t(&mut host, "pong").await;
+    let mut back = dial(fx.addr, &fx.room, &fx.guest_token).await;
+    hello(&mut back, "phone").await;
+    assert_eq!(recv(&mut back).await["t"], "welcome");
+}
+
+#[tokio::test]
+async fn a_room_can_start_from_a_place_inside_the_title() {
+    let env = new_env().await;
+    let lib = env.create_library("Films", moss_catalog::KIND_MOVIES).await;
+    let heat = movie(&env, &lib, "Heat").await;
+    let token = env.token.clone();
+    let addr = serve(&env).await;
+    let mut end = 0;
+    for position in [json!(null), json!(-5), json!(1000), json!(i64::MAX)] {
+        let (status, made, _) = env
+            .call(
+                http::Method::POST,
+                "/api/v1/watch-party/rooms",
+                Some(json!({"item_id": heat, "position_ms": position})),
+            )
+            .await;
+        assert_eq!(status, 201, "{made}");
+        let room = made["id"].as_str().unwrap();
+        let mut host = dial(addr, room, &token).await;
+        hello(&mut host, "host-dev").await;
+        let at = recv_t(&mut host, "welcome").await["room"]["position_ms"].clone();
+        match position.as_i64() {
+            Some(1000) => assert_eq!(at, 1000),
+            Some(i64::MAX) => end = at.as_i64().unwrap(),
+            _ => assert_eq!(at, 0),
+        }
+        send(&mut host, json!({"t":"end"})).await;
+        recv_t(&mut host, "ended").await;
+        dropped(&env, room).await;
+    }
+    assert!(
+        (1000..i64::MAX).contains(&end),
+        "the end of the title: {end}"
+    );
 }

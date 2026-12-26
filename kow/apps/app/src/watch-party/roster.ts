@@ -41,13 +41,14 @@ export function leaveHandover(room: Room, own: Own): { imHost: boolean; heir: Me
 }
 
 /** What kind of mark a member carries, most important first. `sync` is no mark. */
-export type MarkKind = 'reconnecting' | 'offline' | 'cant_play' | 'idle' | 'joining' | 'catch_up' | 'waited' | 'behind' | 'sync'
+export type MarkKind = 'reconnecting' | 'offline' | 'cant_play' | 'idle' | 'joining' | 'catch_up' | 'waited' | 'behind' | 'ready' | 'not_ready' | 'sync'
 
 /** `idle`: connected, but the device does not show the room's player (`watching: false`). The gate and stall marks
-    apply only to a watching member. */
+    apply only to a watching member. Before the first title starts, everybody who can play is `ready` or `not_ready`. */
 export function markOf(m: Member, room: Room): MarkKind {
   if (!m.connected) return 'offline'
   if (m.cant_play) return 'cant_play'
+  if (room.starting) return room.starting.ready.some((id) => sameId(id, m.user_id)) ? 'ready' : 'not_ready'
   if (!m.watching) return 'idle'
   if (room.phase === 'ended' || room.phase === 'idle') return m.stalled ? 'behind' : 'sync' // no gate runs without a title or after the end
   if (m.gate === 'joining') return 'joining'
@@ -63,7 +64,7 @@ export const shownMark = (m: Member, watchParty: Pick<WatchParty, 'room' | 'user
   !watchParty.connected && sameId(m.user_id, watchParty.userId) ? 'reconnecting' : markOf(m, watchParty.room!)
 
 /** The marks that ask for attention: the pill rings these avatars amber. */
-export const needsAttention = (kind: MarkKind): boolean => kind === 'cant_play' || kind === 'waited'
+export const needsAttention = (kind: MarkKind): boolean => kind === 'cant_play' || kind === 'waited' || kind === 'not_ready'
 
 /** The room has no title yet. */
 export const noTitle = (room: Room): boolean => room.item_id === null
@@ -77,6 +78,8 @@ export const MARK_LABEL: Record<MarkKind, string> = {
   catch_up: 'On their own',
   waited: 'Being waited for',
   behind: 'Behind',
+  ready: 'Ready',
+  not_ready: 'Not ready',
   sync: 'In sync',
 }
 
@@ -143,6 +146,7 @@ export function joinErrorText(code: string): string {
   switch (code) {
     case 'need_code': return 'This room needs a code.'
     case 'need_share': return 'The host did not share this title with you.'
+    case 'removed': return 'The host removed you from this room. Ask the host to invite you again.'
     case 'full': return 'This room is full.'
     case 'refused': return 'You cannot join this room.'
     case 'rate_limited': return 'Too many tries. Wait a minute.'
@@ -186,6 +190,7 @@ function changeLine(prev: Room, next: Room, members: Member[], meId: Id | null):
   if (prev.phase !== next.phase) {
     if (next.phase === 'paused') return who ? `${who} paused` : 'Paused'
     if (next.phase === 'waiting') return who ? `${who} made the room wait` : 'Waiting for the room'
+    if (next.phase === 'playing' && prev.starting) return who ? `${who} started the video` : 'Playing'
     if (next.phase === 'playing') return who ? `${who} resumed` : prev.phase === 'waiting' ? 'Playing again' : 'Playing'
     return null
   }

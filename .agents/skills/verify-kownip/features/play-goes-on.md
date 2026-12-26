@@ -15,7 +15,8 @@ a series starts with the subtitles and the speed that the person chose in the ep
 - `gk-stream` a new stream (another audio track) keeps the speed: the button, `playbackRate` and `defaultPlaybackRate` agree.
 - `gp-card`, `gp-title` a card and the title page's Play go on at the saved place. Play from beginning, on the title page of a film and of a series, starts at 0.
 - `gp-series` a series card plays the next episode to watch at its own place. The step to another episode starts at 0.
-- `gp-room` the host's Play in a Watch Party starts the room at the saved place (desktop only).
+- `gp-room` the host's Play in a Watch Party asks "From 0:08" or "From the beginning", and starts the room at the saved place
+  (desktop only).
 
 ## How to get to it (user POV)
 

@@ -8451,7 +8451,9 @@ paths:
         The caller needs access to the item, the same rule as `startPlayback`.
         Without `item_id` the room has no title: its `item_id` and `file_id`
         are null and its phase is `idle` until the host sends `set_item` on
-        the socket. The response is the same.
+        the socket. The response is the same. `position_ms` is where the title
+        starts. The title waits until everybody in the room is ready and then
+        plays (`WatchPartyRoom.starting`).
       tags: [user]
       security:
         - bearerAuth: []
@@ -8550,8 +8552,9 @@ paths:
       summary: Preview a room by its join code
       description: |
         For a join page. The code is read without regard to case, dashes or
-        spaces. Knowing the code allows the title. An unknown code and an ended
-        room answer the same 404. Wrong codes are limited to 5 per minute per
+        spaces. Knowing the code allows the title. A user whom the host removed
+        from the room gets 403 `removed` until the host invites them again. An
+        unknown code and an ended room answer the same 404. Wrong codes are limited to 5 per minute per
         user.
       tags: [user]
       security:
@@ -8570,6 +8573,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/WatchPartyPreview" }
+        "403":
+          description: The host removed the caller from this room (`removed`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "404":
           description: No room has this code (`not_found`).
           content:
@@ -8781,8 +8789,29 @@ paths:
         answer in 60 s counts as `stop`, and the room keeps its state while
         the question is open. Applying the change ends the room's old passes,
         cancels up next, and sets the position to `position_ms` (the sender's
-        own place in the title, kept inside it; 0 when absent) with phase `waiting` (`resume`
-        false), then `paused`; `changed_by` is the sender.
+        own place in the title, kept inside it; 0 when absent) with phase
+        `waiting`; `changed_by` is the sender. A room that was `paused` is
+        `paused` again after the gate (`resume` false); every other room plays.
+
+        The first film: a title set in an `idle` room, or given when the room
+        was created, waits on pause until everybody who is in the room is
+        ready, and then plays by itself. While it waits, the phase is
+        `waiting` with `resume` true and `room.starting` is present:
+        `starting.ready` lists the users who are ready and `waiting_on` those
+        who are not. A user is ready when their device shows the player
+        (`here`) and has sent `ready` for the current `rev`. Everybody who is
+        connected is waited for, also a user who has not opened the title and
+        one who joins while the room waits. A user without a connection and
+        one whose device sent `cant_play` are in neither list and are not
+        waited for. `deadline` is present from the moment that the first user
+        is ready: 60 s later the room plays without the others, who go on as
+        late joiners (gate `joining`). While nobody is ready there is no
+        `deadline` and the room waits. `resume_now` starts the title at once
+        (Play now): everybody who may `play` may send it while `starting` is
+        present, and it does nothing before a device shows the player. A
+        `pause` during this wait makes `resume` false: the room is `paused`
+        after it. A `seek` or another title keeps the wait and clears who is
+        ready. `starting` is absent in every other gate.
 
         `clear_item {}` (the host, or the acting host while the host is away;
         anyone else gets `error {code: "not_allowed"}`) stops the title for
@@ -8860,7 +8889,7 @@ paths:
         while the room plays, except for an account that was watching and came
         back within 30 s); in an `idle` room it only sets the flag. A gate
         (`waiting`) counts a device that sends `here` while it runs. At the
-        `deadline` the room goes on: a device that is not ready and had the
+        `deadline` the room goes on (for the first film see above): a device that is not ready and had the
         whole `gate_timeout_ms` since its `here` is `catch_up`, one that came
         later is `joining`. While only one device watches and can play, the
         room waits for it past the `deadline` (which starts again), follows
@@ -8873,8 +8902,11 @@ paths:
 
         A user without access who joins with a valid code gets `pending` and
         waits for the host (`share_decision`); then `welcome`, or
-        `error {code: "need_share"}` and a close. Join errors are
-        `error {code}` then a close: `need_code`, `need_share`, `full`,
+        `error {code: "need_share"}` and a close. `kick` removes a user: they
+        get `removed {reason: "kicked"}`, and until the host sends `invite` (or
+        `share`) with their id the room is not in their list and they cannot
+        join it, also not with the code (`error {code: "removed"}`). Join errors are
+        `error {code}` then a close: `need_code`, `need_share`, `removed`, `full`,
         `refused`, `bad_hello`, `rate_limited`. A frame that does not parse or
         is unknown gets `error {code: "bad_message"}` and the socket stays
         open. `removed` and `ended` are followed by a close.
@@ -14110,6 +14142,9 @@ components:
         file_id:
           type: string
           description: A file of the item; the default file when omitted. Ignored without `item_id`.
+        position_ms:
+          type: integer
+          description: Where the title starts, in ms; 0 when omitted. A value outside the title is moved to its start or end. Ignored without `item_id`.
         name:
           type: string
           description: 1 to 40 characters after trimming; generated when omitted.
@@ -14273,7 +14308,7 @@ components:
           description: While `waiting`, whether play follows the gate.
         deadline:
           type: integer
-          description: While `waiting`, when the gate gives up (epoch ms).
+          description: While `waiting`, when the gate gives up (epoch ms). Absent while `starting` is present and nobody is ready.
         position_ms: { type: integer }
         anchor:
           type: integer
@@ -14287,8 +14322,20 @@ components:
           description: The user id acting as host while the host is away.
         waiting_on:
           type: array
-          description: The user ids a gate waits for.
+          description: The user ids a gate waits for. While `starting` is present, everybody in the room who is not ready, also those who have not opened the title.
           items: { type: string }
+        starting:
+          type: object
+          description: >-
+            Present only while the first film of the room waits until everybody
+            is ready. The room plays when `waiting_on` is empty, at `deadline`,
+            or on `resume_now`.
+          required: [ready]
+          properties:
+            ready:
+              type: array
+              description: The user ids that are ready, in join order.
+              items: { type: string }
         changed_by:
           type: string
           description: >-
@@ -14803,6 +14850,7 @@ components:
         - `permission_denied` (403): The server may not read the path.
         - `public_url_mismatch` (403): Outside sign-ins start only from a page on KOWNIP_SERVER_PUBLIC_URL; `details.public_url` names it.
         - `recent_sign_in_required` (403): The action (adding a passkey, creating a user, an access key or a login code, making a user an admin, setting a password, changing or verifying an email, changing a setting that controls access, adding or changing an app or its secrets, linking an outside account, changing a sign-in provider, approving or refusing a waiting account, unlinking a user's outside account) needs a sign-in in the last 10 minutes; confirm with POST /api/v1/auth/reauthenticate and retry.
+        - `removed` (403): The host removed the caller from this Watch Party room. Only an invite of the host lets them in again.
         - `device_sign_in_not_found` (404): No device sign-in has the code or secret: it is unknown, denied or expired.
         - `file_not_found` (404): The file does not belong to the item.
         - `no_preference` (404): Nothing is stored for the preference.
@@ -14995,6 +15043,7 @@ components:
         - permission_denied
         - public_url_mismatch
         - recent_sign_in_required
+        - removed
         - device_sign_in_not_found
         - file_not_found
         - no_preference

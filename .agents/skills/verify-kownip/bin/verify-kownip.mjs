@@ -426,7 +426,9 @@ async function drive(name, phone, webkit) {
   const log = createWriteStream(join(out, 'steps.log'))
   const step = (msg) => { const line = `${new Date().toISOString()} ${msg}`; console.log(line); log.write(`${line}\n`) }
   const chrome = engine === 'chrome' && ['/Applications/Google Chrome.app', '/opt/google/chrome/chrome'].some(existsSync)
-  const browser = await playwright[engine === 'webkit' ? 'webkit' : 'chromium'].launch({ headless: true, ...(chrome ? { channel: 'chrome' } : {}) })
+  // No sound device: a film's clock follows the sound output, and one that stalls (a busy Mac) stops every film of the drive.
+  const args = engine === 'webkit' ? [] : ['--disable-audio-output']
+  const browser = await playwright[engine === 'webkit' ? 'webkit' : 'chromium'].launch({ headless: true, args, ...(chrome ? { channel: 'chrome' } : {}) })
   step(`browser ${engine === 'webkit' ? 'webkit' : chrome ? 'chrome' : 'chromium'} ${browser.version()}`)
   const app = (route = '/') => `${s.appUrl}/app/#${route}`
   let page // the page opened last: the one a failure shows

@@ -102,7 +102,7 @@ pub(super) async fn run() -> Report {
         422,
     )
     .await;
-    let room = json!({"item_id": w.batman, "file_id": w.batman_file, "name": "Film night"});
+    let room = json!({"item_id": w.batman, "file_id": w.batman_file, "position_ms": 5, "name": "Film night"});
     let room = g.send(create.clone().json(room), 201).await;
     g.send(create.json(json!({})), 409).await;
     let id = room.s("id");
@@ -121,7 +121,7 @@ pub(super) async fn run() -> Report {
     .await;
     let mut host = join(g, addr, socket(&id), "host").await;
     let guest = socket(&id).q(&format!("code={}", room.s("code"))).viewer();
-    let _guest = join(g, addr, guest, "guest").await;
+    let mut guest = join(g, addr, guest, "guest").await;
     let members = frame(&mut host, "members").await;
     for member in members["members"].as_array().expect("members") {
         g.check_schema("the members frame", "WatchPartyMember", member);
@@ -155,6 +155,13 @@ pub(super) async fn run() -> Report {
     g.send(get("/api/v1/admin/watch-party/rooms"), 200).await;
     let preview = get("/api/v1/watch-party/rooms/by-code/{code}");
     g.send(preview.clone().p("code", room.s("code")), 200).await;
+    let kick = json!({"t": "kick", "user_id": g.env.user_id("viewer").await});
+    host.send(Message::Text(kick.to_string().into()))
+        .await
+        .expect("kick");
+    frame(&mut guest, "removed").await;
+    g.send(preview.clone().p("code", room.s("code")).viewer(), 403)
+        .await;
     for _ in 0..5 {
         g.send(preview.clone().p("code", "wrong-code").viewer(), 404)
             .await;

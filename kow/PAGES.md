@@ -1479,9 +1479,12 @@ invite. There are no playback buttons in the panel.
 
 In the player (`PlayerWatchParty.tsx`): a member strip in the head (four faces, "+N", a dot for a mark), short notices, one prompt at a
 time (share, join, then drift; the drift prompt counts down from 5 s and answers sync), a waiting screen that names who the room waits
-for ("Resume now" for the host), and play, skip and seek off for guests when control is host-only. A room is started only
+for ("Resume now" for the host; before the first title starts it lists who is Ready and Not ready, also for a person the
+room waits for, with "Play now" for everyone who may press Play), and play, skip and seek off for guests when control is host-only. A room is started only
 from the Watch Party drawer or dropdown and the Watch Party page ("Start a room": a name, then create). It starts with
-no title; the host's next Play sets it (`useRoomPlay`, `set_item`). A title page has no Watch Party action. `#/watch-party/:code`
+no title; the host's next Play sets it (`useRoomPlay`, `set_item`). A host who is in the middle of the title is asked "From
+40:12" or "From the beginning" first; nobody else is. The first title plays by itself when everybody in the room is ready.
+A person whom the host removed can join again only after an invite. A title page has no Watch Party action. `#/watch-party/:code`
 previews a room and joins on one tap (`JoinPage`). The first title after a join (a code, an invite link, a room
 in the list) opens by itself; a room entered by itself never opens one. Invite lists people from `/watch-party/rooms/{id}/invitable` (no access is marked; sharing asks first). A member of a room is
 in it: when the page loads or the user signs in and `/watch-party/rooms/current` names a room, the page enters it by itself
