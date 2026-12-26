@@ -51,6 +51,7 @@ export function HardwareReport({ watching }: { watching: boolean }) {
   else if (body.backends.length === 0) note = 'Probing this machine. This takes a few seconds after kownip starts.'
 
   const found = usableBackends(body?.backends)
+  const testing = body?.testing ?? []
   return (
     <Surface variant="panel" className="hw-report" aria-label="Encoders found">
       <div className="hw-head">
@@ -60,10 +61,11 @@ export function HardwareReport({ watching }: { watching: boolean }) {
         <>
           <p className="hw-note">
             {found.length === 0
-              ? 'No hardware encoder is usable on this machine.'
+              ? testing.length === 0 && 'No hardware encoder is usable on this machine.'
               : `${found.length === 1 ? 'One hardware encoder is' : `${found.length} hardware encoders are`} usable on this machine: ${found.map((b) => b.name).join(', ')}.`}
             {' '}{body?.active ? `New streams encode with ${body.active}.` : 'New streams encode in software.'}
           </p>
+          {testing.length > 0 && <p className="hw-note" role="status">Still testing {testing.join(', ')}. The test waits while kownip converts a video.</p>}
           <ul className="hw-rows" aria-label="Encoders tried">
             {body?.backends.map((b) => <Row key={`${b.name} ${b.device ?? ''}`} backend={b} active={b.name === body.active && (b.name === 'software' || found.includes(b))} />)}
           </ul>

@@ -47,12 +47,12 @@ export function useImageUsage() {
 }
 
 /** What vod's startup probe found. It keeps asking while kownip waits for ffmpeg and while the probe is still running
-    (the report is empty). */
+    (the report is empty, or encoders are left to test). */
 export function useTranscodeHardware(enabled = true, watching = false) {
   return useQuery({
     ...hardwareQuery(),
     enabled,
-    refetchInterval: pollWhile<TranscodeHardware>((d) => watching || !!(d?.waiting || (d?.enabled && d.backends.length === 0)), POLL.live, false),
+    refetchInterval: pollWhile<TranscodeHardware>((d) => watching || !!(d?.waiting || (d?.enabled && (d.backends.length === 0 || d.testing.length > 0))), POLL.live, false),
   })
 }
 
