@@ -4,11 +4,16 @@
 //! never waits on a GPU: the probe runs in the background, and what it has not
 //! answered yet is not known ([`HWState::untested_for`]), which is not a "no".
 //! Whoever needs the answer waits for it ([`HWState::wait_tested`]).
+//!
+//! The first test runs at once and to its end, also beside a conversion, because
+//! playback needs an answer. What a conversion costs is not exact then: that part
+//! runs again when the machine is quiet ([`HWState::retest_pace`]).
 use super::types::*;
 use crate::context::{CancelFunc, Context};
 use crate::error::{Error, Result};
 use crate::transcode::ffargs::{self, Profile};
 use crate::transcode::hw;
+use crate::transcode::machine::{Machine, Turn};
 use crate::transcode::pace;
 use crate::transcode::policy;
 use crate::transcode::session::Logger;
@@ -71,6 +76,7 @@ pub struct HWState {
     cfg: hw::Config,
     host: hw::HostFs,
     info: ffargs::Info,
+    machine: Arc<Machine>,
     root: Context,
     stop: CancelFunc,
     logger: Option<Logger>,
@@ -128,6 +134,7 @@ pub fn new_hw_state(
     max_sessions: i64,
     cfg: hw::Config,
     info: ffargs::Info,
+    machine: Arc<Machine>,
     logger: Option<Logger>,
 ) -> Arc<HWState> {
     let (root, stop) = Context::background().with_cancel();
@@ -151,6 +158,7 @@ pub fn new_hw_state(
         cfg,
         host: hw::HostFs::default(),
         info,
+        machine,
         root,
         stop,
         logger,
@@ -202,13 +210,16 @@ impl HWState {
         *self.cancel.lock().unwrap() = Some(cancel);
         let me = self.clone();
         let handle = thread::spawn(move || {
-            // Whatever ends the probe, nobody waits for it any more.
-            let _ended = ProbeEnded {
-                hw: &me,
-                ctx: ctx.clone(),
-                generation,
+            let shared = {
+                // Whatever ends the probe, nobody waits for it any more.
+                let _ended = ProbeEnded {
+                    hw: &me,
+                    ctx: ctx.clone(),
+                    generation,
+                };
+                me.run(&ctx, generation)
             };
-            me.run(&ctx, generation);
+            me.retest_pace(&ctx, generation, shared);
         });
         self.threads.lock().unwrap().push(handle);
     }
@@ -237,7 +248,9 @@ impl HWState {
     }
 
     /// run probes the candidate backends and software, and stores the report.
-    fn run(&self, ctx: &Context, generation: u64) {
+    /// Returns the tone-map chains whose cost has to be measured again.
+    fn run(&self, ctx: &Context, generation: u64) -> Vec<String> {
+        let mut turn = self.machine.test();
         let (mode, device, goos) = {
             let state = self.state.lock().unwrap();
             (state.mode.clone(), state.device.clone(), state.goos.clone())
@@ -340,12 +353,13 @@ impl HWState {
             "hardware probe done mode={} software_speed={}",
             mode, software.speed
         ));
-        self.probe_pace(ctx, generation);
+        self.first_pace(ctx, generation, &mut turn)
     }
 
     /// Measures what software conversions cost on this host. It comes last: it
     /// takes the longest, and only an automatic quality needs the answer.
-    fn probe_pace(&self, ctx: &Context, generation: u64) {
+    /// Returns the chains that something else on the machine slowed.
+    fn first_pace(&self, ctx: &Context, generation: u64, turn: &mut Turn) -> Vec<String> {
         let mut chains = vec![String::new()];
         {
             let state = self.state.lock().unwrap();
@@ -353,25 +367,104 @@ impl HWState {
             chains.extend(maps.iter().filter_map(|m| m.get("software").cloned()));
         }
         chains.dedup();
-        let chains: Vec<&str> = chains.iter().map(String::as_str).collect();
-        let measured = match hw::probe_pace(ctx, &self.cfg, &chains) {
-            Ok(measured) => measured,
-            Err(err) => {
-                self.log(&format!("conversion pace probe failed: {}", err.message()));
+        let (mut costs, shared) = self.measure_pace(ctx, &chains, turn);
+        let mut state = self.state.lock().unwrap();
+        if ctx.err().is_some() || state.generation != generation {
+            return Vec::new();
+        }
+        // No setting changes what software costs: a figure that an earlier
+        // probe took on a quiet machine stays.
+        let quiet = |chain: &String| state.costs.get(chain).filter(|rates| !rates.shared);
+        let kept: pace::Costs = shared
+            .iter()
+            .filter_map(|chain| Some((chain.clone(), *quiet(chain)?)))
+            .collect();
+        costs.extend(kept);
+        let pending = shared
+            .into_iter()
+            .filter(|chain| costs.get(chain).is_none_or(|rates| rates.shared))
+            .collect();
+        state.costs = costs;
+        pending
+    }
+
+    /// Measures the pace of `chains` again, each time the machine is quiet,
+    /// until every one had it to itself. A conversion that starts ends the
+    /// test; the chains it had finished by then count.
+    fn retest_pace(&self, ctx: &Context, generation: u64, mut chains: Vec<String>) {
+        while !chains.is_empty() {
+            self.log(&format!(
+                "conversion pace of chains={chains:?} is measured again when no conversion runs"
+            ));
+            let Some((quiet, mut turn)) = self.machine.when_quiet(ctx) else {
+                return;
+            };
+            let (costs, shared) = self.measure_pace(&quiet, &chains, &mut turn);
+            let mut state = self.state.lock().unwrap();
+            if ctx.err().is_some() || state.generation != generation {
                 return;
             }
-        };
+            let quiet_ones = costs.into_iter().filter(|(_, rates)| !rates.shared);
+            state.costs.extend(quiet_ones);
+            chains = shared;
+        }
+    }
+
+    /// Times `chains` and logs the answers. The second list has the chains whose
+    /// answer, or failure, something else on the machine may have caused.
+    fn measure_pace(
+        &self,
+        ctx: &Context,
+        chains: &[String],
+        turn: &mut Turn,
+    ) -> (pace::Costs, Vec<String>) {
+        let names: Vec<&str> = chains.iter().map(String::as_str).collect();
         let mut costs = pace::Costs::new();
+        turn.lap();
+        // A failure can come from what happened before the chain, as the time
+        // that a slowed one took.
+        let mut disturbed = false;
+        let measured = hw::probe_pace(ctx, &self.cfg, &names, &mut || {
+            let alone = turn.lap();
+            disturbed |= !alone;
+            alone
+        });
+        disturbed |= !turn.lap();
+        let measured = match measured {
+            Ok(measured) => measured,
+            Err(err) => {
+                if ctx.err().is_none() {
+                    self.log(&format!("conversion pace probe failed: {}", err.message()));
+                }
+                let again = if disturbed {
+                    chains.to_vec()
+                } else {
+                    Vec::new()
+                };
+                return (costs, again);
+            }
+        };
+        let mut shared = Vec::new();
         for (chain, rates) in measured {
+            if rates.as_ref().map_or(disturbed, |rates| rates.shared) {
+                shared.push(chain.clone());
+            }
             match rates {
                 Ok(rates) => drop(costs.insert(chain, rates)),
+                // Stopped, for a conversion or for good.
+                Err(_) if ctx.err().is_some() => {}
                 Err(err) => self.log(&format!(
                     "conversion pace of chain={chain:?} is unknown: {}",
                     err.message()
                 )),
             }
         }
-        for (chain, rates) in &costs {
+        self.log_pace(&costs);
+        (costs, shared)
+    }
+
+    fn log_pace(&self, costs: &pace::Costs) {
+        for (chain, rates) in costs {
             let speed = |height| {
                 let work = pace::Work {
                     codec: ffargs::CODEC_H264.into(),
@@ -382,20 +475,16 @@ impl HWState {
                     height,
                     ..Default::default()
                 };
-                let cost =
-                    pace::Ledger::default().cost(&work, &costs, std::time::SystemTime::now());
+                let cost = pace::Ledger::default().cost(&work, costs, std::time::SystemTime::now());
                 cost.map_or(0.0, |cost| 1.0 / cost.seconds)
             };
             self.log(&format!(
-                "conversion pace of 4K 24 fps in software chain={chain:?} speed_2160={:.2} speed_1080={:.2} speed_480={:.2} rates={rates:?}",
+                "conversion pace of 4K 24 fps in software chain={chain:?} shared={} speed_2160={:.2} speed_1080={:.2} speed_480={:.2} rates={rates:?}",
+                rates.shared,
                 speed(2160),
                 speed(1080),
                 speed(480)
             ));
-        }
-        let mut state = self.state.lock().unwrap();
-        if ctx.err().is_none() && state.generation == generation {
-            state.costs = costs;
         }
     }
 
@@ -673,6 +762,7 @@ impl HWState {
             cfg,
             host,
             info,
+            machine: Arc::default(),
             root,
             stop,
             logger: None,
@@ -684,6 +774,9 @@ impl HWState {
     pub(crate) fn run_once(self: &Arc<Self>, ctx: &Context) {
         let generation = self.state.lock().unwrap().generation;
         self.run(ctx, generation);
+    }
+    pub(crate) fn machine(&self) -> &Arc<Machine> {
+        &self.machine
     }
     pub(crate) fn probe_once(self: &Arc<Self>) {
         self.probe();

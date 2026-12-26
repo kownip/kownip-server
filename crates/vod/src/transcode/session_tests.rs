@@ -2306,3 +2306,112 @@ fn a_host_too_slow_to_measure_has_a_top_speed() {
     assert!((speed - 0.2).abs() < 1e-3, "{speed}");
     h.finish();
 }
+
+/// `viewer` asks for the segments `ks` one after the other, and the run takes
+/// `each` for one.
+fn play(h: &Harness, run: &FakeRun, key: &StreamKey, ks: std::ops::Range<i64>, each: Duration) {
+    for k in ks {
+        let rx = h.request_by("one", Context::background(), key.clone(), k);
+        h.wait_for("the request", || h.waiters_of(run) == 1);
+        h.clock.add(each);
+        run.emit(k);
+        h.body(rx);
+    }
+}
+
+/// The time of an on-demand conversion holds its download, so the conversion
+/// alone takes this or less. A minute of film that is quicker than the figure
+/// raises the quality, also at another height.
+#[test]
+fn an_on_demand_film_that_is_quick_raises_the_expected_speed() {
+    let h = paced();
+    h.on_demand.store(true, Ordering::SeqCst);
+    let low = film("A", 480);
+    let run = h.watch("one", low.clone(), 0);
+    let crate::api::Speed::Times(before) = h.m.expected_speed(&low) else {
+        panic!("no speed");
+    };
+    // Four times as fast as the figure. The first segment is not measured.
+    let each = Duration::from_secs_f64(4.0 / (4.0 * before));
+    play(&h, &run, &low, 1..15, each);
+    assert_speed(&h, &film("A", 1080), 1.0 / 0.6);
+    play(&h, &run, &low, 15..16, each);
+    assert_speed(&h, &low, 4.0 * before);
+    assert_speed(&h, &film("A", 1080), 4.0 / 0.6);
+    h.finish();
+}
+
+/// One cheap scene (black frames, a logo) says nothing about the film.
+#[test]
+fn one_cheap_on_demand_segment_changes_nothing() {
+    let h = paced();
+    h.on_demand.store(true, Ordering::SeqCst);
+    let key = film("A", 1080);
+    let run = h.watch("one", key.clone(), 0);
+    play(&h, &run, &key, 1..2, Duration::from_millis(100));
+    assert_speed(&h, &key, 1.0 / 0.6);
+    // In a minute of film it counts for its share.
+    play(&h, &run, &key, 2..31, Duration::from_millis(2400));
+    let crate::api::Speed::Times(speed) = h.m.expected_speed(&key) else {
+        panic!("no speed");
+    };
+    assert!(speed < 1.05 / 0.6, "{speed}");
+    h.finish();
+}
+
+#[test]
+fn a_slow_download_lowers_nothing() {
+    let h = paced();
+    h.on_demand.store(true, Ordering::SeqCst);
+    let key = film("A", 1080);
+    let run = h.watch("one", key.clone(), 0);
+    play(&h, &run, &key, 1..31, Duration::from_secs(20));
+    assert_speed(&h, &key, 1.0 / 0.6);
+    assert_speed(&h, &film("A", 0), 1.0 / 1.2);
+    h.finish();
+}
+
+/// A run that worked beside this one for a part of the segment, and is gone or
+/// paused when the segment ends, took its time all the same.
+#[test]
+fn a_run_that_left_before_the_segment_ended_was_beside_it() {
+    let h = paced();
+    let key = film("A", 1080);
+    let one = h.watch("one", key.clone(), 0);
+    h.watch("two", film("B", 1080), 0);
+    h.clock.add(Duration::from_secs(7));
+    assert_eq!(h.m.release("two"), 1);
+    h.wait_end("B");
+    h.clock.add(Duration::from_secs(1));
+    one.emit(1);
+    assert_speed(&h, &key, 1.0 / 0.6);
+    // The next one is alone from its start to its end.
+    h.clock.add(Duration::from_secs(3));
+    one.emit(2);
+    assert_speed(&h, &key, 4.0 / 3.0);
+    h.finish();
+}
+
+/// A segment that waited for the next one, because the source failed a read, is
+/// stored together with it. Neither time is the time of one segment.
+#[test]
+fn a_segment_that_was_held_back_is_not_measured() {
+    let mut h = paced();
+    h.key = film("A", 1080);
+    let data = Arc::new(vec![7u8; 64]);
+    let down = Arc::new(AtomicBool::new(false));
+    let request = h.request_source(0, &data, 32..64, &down);
+    let run = h.run(0);
+    run.emit(0);
+    h.body(request);
+    down.store(true, Ordering::SeqCst);
+    run.file.read_at(&mut [0u8; 32], 32);
+    h.clock.add(Duration::from_millis(2400));
+    run.emit(1);
+    down.store(false, Ordering::SeqCst);
+    run.file.read_at(&mut [0u8; 32], 32);
+    h.clock.add(Duration::from_millis(2400));
+    run.emit(2);
+    assert_speed(&h, &h.key, 1.0 / 0.6);
+    h.finish();
+}

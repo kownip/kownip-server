@@ -934,14 +934,16 @@ fn time_frames(ctx: &Context, argv: &[String], limit: Duration) -> Result<FrameT
 }
 
 /// Times software conversions of a 4K HDR clip, for each of `chains` (the empty
-/// name is no tone map). A chain that could not be timed has the reason.
+/// name is no tone map). A chain that could not be timed has the reason. `lap`
+/// says whether nothing else worked on the machine since it was last asked.
 pub fn probe_pace(
     ctx: &Context,
     c: &Config,
     chains: &[&str],
+    lap: &mut dyn FnMut() -> bool,
 ) -> Result<Vec<(String, Result<Rates>)>> {
     let (ctx, cancel) = ctx.with_timeout(PACE_TIMEOUT);
-    let measured = measure_pace(&ctx, c, chains);
+    let measured = measure_pace(&ctx, c, chains, lap);
     cancel.cancel();
     measured
 }
@@ -950,6 +952,7 @@ fn measure_pace(
     ctx: &Context,
     c: &Config,
     chains: &[&str],
+    lap: &mut dyn FnMut() -> bool,
 ) -> Result<Vec<(String, Result<Rates>)>> {
     if c.run.is_some() {
         return Err(Error::new("a fake ffmpeg reports no frames"));
@@ -999,12 +1002,16 @@ fn measure_pace(
         let (w, h) = spec::output_size(ffargs::PACE_WIDTH, ffargs::PACE_HEIGHT, height);
         pace::megapixels(w, h)
     };
-    let rates = |chain: &str| -> Result<Rates> {
+    let mut rates = |chain: &str| -> Result<Rates> {
         let source = pace::megapixels(ffargs::PACE_WIDTH, ffargs::PACE_HEIGHT);
         let (large, small) = PACE_HEIGHTS;
+        lap();
         let (slow, fast) = (point(chain, large)?, point(chain, small)?);
         Ok(Rates {
             at_least: slow.at_least || fast.at_least,
+            // The rates are the difference of both points, so one that was
+            // slowed spoils them.
+            shared: !lap(),
             ..Rates::fit(
                 source,
                 (made(large), slow.seconds),
