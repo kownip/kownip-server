@@ -1,5 +1,6 @@
 //! The pace probe against an ffmpeg that takes a known time for each frame.
 use super::*;
+use crate::database::Database;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
@@ -153,8 +154,16 @@ const AGAIN: &str = "is measured again";
 
 impl SharedHost {
     fn new() -> SharedHost {
-        let dir = tempfile::tempdir().unwrap();
+        SharedHost::on(tempfile::tempdir().unwrap(), None)
+    }
+    /// The server starts again: a new state, on the same host and database.
+    fn restarted(self, db: &Arc<Database>) -> SharedHost {
+        self.hw.close();
+        SharedHost::on(self.dir, Some(db))
+    }
+    fn on(dir: tempfile::TempDir, db: Option<&Arc<Database>>) -> SharedHost {
         let path = |name: &str| dir.path().join(name);
+        let _ = std::fs::remove_file(path("begun"));
         let made = std::process::Command::new("mkfifo")
             .arg(path("begun"))
             .status();
@@ -167,6 +176,7 @@ case " $* " in
 *) exit;;
 esac
 echo run > {begun:?}
+echo run >> {runs:?}
 done=0
 while [ $done -lt 480 ]; do
   sleep 0.1
@@ -176,6 +186,7 @@ while [ $done -lt 480 ]; do
 done
 "#,
             begun = path("begun"),
+            runs = path("runs"),
             busy = path("busy"),
         );
         let ffmpeg = path("ffmpeg");
@@ -197,10 +208,11 @@ done
         );
         let (tx, log) = std::sync::mpsc::channel();
         let tx = Mutex::new(tx);
-        Arc::get_mut(&mut hw).unwrap().logger =
-            Some(Logger::new(Arc::new(move |_, line: &str| {
-                let _ = tx.lock().unwrap().send(line.to_string());
-            })));
+        let own = Arc::get_mut(&mut hw).unwrap();
+        own.pace_store = db.map(|db| PaceStore::new(db.clone(), "cpu x4", "ffmpeg 8"));
+        own.logger = Some(Logger::new(Arc::new(move |_, line: &str| {
+            let _ = tx.lock().unwrap().send(line.to_string());
+        })));
         SharedHost {
             dir,
             hw,
@@ -231,6 +243,20 @@ done
         use std::io::BufRead;
         self.begun.read_line(&mut String::new()).unwrap();
     }
+    /// Forgets the conversions that said they begin.
+    fn forget_begun(&mut self) {
+        use std::io::BufRead;
+        for _ in 0..self.runs() {
+            self.begun.read_line(&mut String::new()).unwrap();
+        }
+    }
+    /// The conversions of the test since [`SharedHost::forget_runs`].
+    fn runs(&self) -> usize {
+        std::fs::read_to_string(self.dir.path().join("runs")).map_or(0, |t| t.lines().count())
+    }
+    fn forget_runs(&self) {
+        let _ = std::fs::remove_file(self.dir.path().join("runs"));
+    }
     /// Waits for the answer that playback waits for.
     fn tested(&self) -> pace::Rates {
         assert!(self.hw.wait_tested(FfmpegTest::Pace, Instant::now() + SOON));
@@ -249,9 +275,9 @@ fn a_figure_from_a_busy_machine_is_measured_again_when_it_is_quiet() {
     let run = host.convert();
     host.hw.probe_once();
     let busy = host.tested();
-    assert!(busy.shared);
+    assert!(busy.provisional);
     assert!(!host.hw.policy_base().measuring_costs);
-    host.logged("shared=true");
+    host.logged("provisional=true");
     host.logged(AGAIN);
     // Playback uses it as any other figure.
     let work = pace::Work {
@@ -261,18 +287,21 @@ fn a_figure_from_a_busy_machine_is_measured_again_when_it_is_quiet() {
         height: 1080,
         ..Default::default()
     };
-    let cost = |shared| {
-        let rates = pace::Rates { shared, ..busy };
+    let cost = |provisional| {
+        let rates = pace::Rates {
+            provisional,
+            ..busy
+        };
         let costs = pace::Costs::from([(String::new(), rates)]);
         pace::Ledger::default().cost(&work, &costs, std::time::SystemTime::now())
     };
     assert_eq!(cost(true), cost(false));
 
     host.end(run);
-    host.logged("shared=false");
+    host.logged("provisional=false");
     host.hw.join();
     let quiet = host.rates().unwrap();
-    assert!(!quiet.shared);
+    assert!(!quiet.provisional);
     assert!(
         speed(quiet) > 1.3 * speed(busy),
         "{} after {}",
@@ -290,7 +319,7 @@ fn a_conversion_ends_only_the_test_that_wants_a_quiet_machine() {
     host.hw.probe_once();
     host.began();
     let run = host.convert();
-    assert!(host.tested().shared);
+    assert!(host.tested().provisional);
     host.began();
     host.logged(AGAIN);
     host.end(run);
@@ -298,11 +327,11 @@ fn a_conversion_ends_only_the_test_that_wants_a_quiet_machine() {
     let run = host.convert();
     // It is given up at once, and nothing of it counts.
     host.logged(AGAIN);
-    assert!(host.rates().unwrap().shared);
+    assert!(host.rates().unwrap().provisional);
     host.end(run);
-    host.logged("shared=false");
+    host.logged("provisional=false");
     host.hw.join();
-    assert!(!host.rates().unwrap().shared);
+    assert!(!host.rates().unwrap().provisional);
     host.hw.close();
 }
 
@@ -311,16 +340,18 @@ fn a_quiet_first_test_is_the_only_one() {
     let host = SharedHost::new();
     host.hw.probe_once();
     host.hw.join();
-    assert!(!host.rates().unwrap().shared);
+    let quiet = host.rates();
+    assert!(!quiet.unwrap().provisional);
     assert!(!host.log.try_iter().any(|line| line.contains(AGAIN)));
 
-    // New settings test the host again. What the quiet machine said stays.
-    let quiet = host.rates();
+    // New settings test the hardware again. They do not change what software
+    // costs, so nothing slows the conversion that runs.
+    host.forget_runs();
     let run = host.convert();
     host.hw.probe_once();
-    host.logged("shared=true");
     host.hw.join();
     assert_eq!(host.rates(), quiet);
+    assert_eq!(host.runs(), 0);
     host.end(run);
     host.hw.close();
 }
@@ -339,6 +370,136 @@ fn nothing_waits_for_a_quiet_machine_for_good() {
     host.logged(AGAIN);
     // The conversion still runs.
     host.hw.close();
-    assert!(host.rates().unwrap().shared);
+    assert!(host.rates().unwrap().provisional);
     host.end(run);
+}
+
+/// A film plays from the first moment after a restart. The figure of the quiet
+/// machine is there at once, no test slows the film, and the machine is measured
+/// again when the film has ended.
+#[test]
+fn a_restart_begins_with_the_figure_of_the_quiet_machine() {
+    let db = Arc::new(Database::sqlite_memory().unwrap());
+    let host = SharedHost::new().restarted(&db);
+    host.hw.probe_once();
+    host.hw.join();
+    let quiet = host.rates().unwrap();
+
+    let host = host.restarted(&db);
+    host.forget_runs();
+    let run = host.convert();
+    host.hw.probe_once();
+    let stored = host.tested();
+    assert_eq!(
+        (stored.source, stored.picture),
+        (quiet.source, quiet.picture)
+    );
+    host.logged("from=stored");
+    host.logged(AGAIN);
+    assert_eq!(host.runs(), 0);
+
+    host.end(run);
+    host.logged("from=measured provisional=false");
+    host.hw.join();
+    assert!(!host.rates().unwrap().provisional);
+    host.hw.close();
+}
+
+/// A figure that a film slowed counts until the server stops, and no longer.
+#[test]
+fn a_figure_from_a_busy_machine_is_not_stored() {
+    let db = Arc::new(Database::sqlite_memory().unwrap());
+    let mut host = SharedHost::new().restarted(&db);
+    let run = host.convert();
+    host.hw.probe_once();
+    assert!(host.tested().provisional);
+    host.logged(AGAIN);
+    // The next test is cut off.
+    host.forget_begun();
+    host.end(run);
+    host.began();
+    let run = host.convert();
+    host.logged(AGAIN);
+    host.end(run);
+
+    let host = host.restarted(&db);
+    host.forget_runs();
+    host.hw.probe_once();
+    host.hw.join();
+    assert!(host.runs() > 0);
+    assert!(!host.rates().unwrap().provisional);
+    assert!(!host.log.try_iter().any(|line| line.contains("from=stored")));
+    host.hw.close();
+}
+
+/// What is stored is the answer for one host, one ffmpeg and one test.
+#[test]
+fn a_stored_figure_counts_only_where_it_was_measured() {
+    counts_only_where_it_was_measured(Database::sqlite_memory().unwrap());
+    if let Ok(dsn) = std::env::var("VOD_TEST_POSTGRES_DSN") {
+        counts_only_where_it_was_measured(Database::postgres(&dsn).unwrap());
+    }
+}
+
+fn counts_only_where_it_was_measured(db: Database) {
+    let db = Arc::new(db);
+    let on = |cpu, ffmpeg| PaceStore::new(db.clone(), cpu, ffmpeg);
+    let asked = |preset: &str, threads| {
+        let config = hw::Config {
+            preset: preset.into(),
+            threads,
+            ..Default::default()
+        };
+        hw::pace_question(&config, "zscale")
+    };
+    let here = on("cpu x4", "ffmpeg 8");
+    let question = asked("", 0);
+    let rates = pace::Rates {
+        source: 0.1 + 0.2,
+        picture: 0.7,
+        ..Default::default()
+    };
+    assert_eq!(here.load("zscale", &question).unwrap(), None);
+    here.save("zscale", &question, &rates).unwrap();
+    let stored = pace::Rates {
+        provisional: true,
+        ..rates
+    };
+    assert_eq!(here.load("zscale", &question).unwrap(), Some(stored));
+    assert_eq!(
+        here.load("zscale", &asked("veryfast", 0)).unwrap(),
+        Some(stored)
+    );
+
+    for (store, chain, question) in [
+        (on("cpu x2", "ffmpeg 8"), "zscale", &question),
+        (on("other x4", "ffmpeg 8"), "zscale", &question),
+        (on("cpu x4", "ffmpeg 9"), "zscale", &question),
+        (on("cpu x4", "ffmpeg 8"), "", &question),
+        (on("cpu x4", "ffmpeg 8"), "zscale", &asked("slow", 0)),
+        (on("cpu x4", "ffmpeg 8"), "zscale", &asked("", 2)),
+    ] {
+        assert_eq!(store.load(chain, question).unwrap(), None);
+    }
+
+    // A broken entry is none, and the next figure replaces it.
+    for broken in [
+        "",
+        "{",
+        "{}",
+        r#"{"source":-1.0,"picture":2.0,"at_least":false}"#,
+    ] {
+        db.lock()
+            .execute(
+                &format!(
+                    "UPDATE vod_conversion_pace SET rates = {}",
+                    db.dialect().placeholder(1)
+                ),
+                &[crate::database::Value::Blob(broken.into())],
+            )
+            .unwrap();
+        assert_eq!(here.load("zscale", &question).unwrap(), None, "{broken}");
+    }
+    here.save("zscale", &question, &rates).unwrap();
+    assert_eq!(here.load("zscale", &question).unwrap(), Some(stored));
 }

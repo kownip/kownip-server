@@ -1,13 +1,13 @@
 diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
-index e755d8d..39ae339 100644
+index 81e8febd..8e9884d6 100644
 --- a/crates/playback/src/selection/mod.rs
 +++ b/crates/playback/src/selection/mod.rs
-@@ -828,7 +828,7 @@ impl Picker<'_> {
-     /// is already lower than the file. `None` is the height of the file, or
-     /// the client's limit.
-     fn rungs(&self, preset: Option<Preset>, video: i64) -> (Vec<Option<Preset>>, bool) {
+@@ -878,7 +878,7 @@ impl Picker<'_> {
+         } else {
+             source
+         };
 -        if !self.auto || preset.is_some() {
 +        if preset.is_some() {
-             return (vec![preset], false);
+             return (vec![(preset.map_or(full, |p| p.height), preset)], false);
          }
-         let limit = transcode_profile(self.profile, &self.info.tracks, video).max_height;
+         let mut rungs = vec![(full, None)];

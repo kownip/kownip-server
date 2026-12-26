@@ -361,11 +361,14 @@ pub struct Verdict {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Speed {
-    /// Nothing measured says it, and no test that would say it runs.
+    /// Nothing says it. A hardware encoder is not measured before it runs.
     #[default]
     Unknown,
-    /// The test that says it still runs ([`FfmpegTest::Pace`]).
+    /// A software conversion, and the test that says it still runs
+    /// ([`FfmpegTest::Pace`]).
     Measuring,
+    /// A software conversion that nothing measured.
+    NotMeasured,
     /// This many times faster than real time.
     Times(f64),
     /// No faster than this: the host was too slow to be measured to the end.

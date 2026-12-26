@@ -7,7 +7,7 @@ description: "Formally verify what several clients that watch the same video at 
 
 Viewers of one video share almost everything below their HTTP request. That makes a second viewer cheap, and it means one viewer's failure, seek or disconnect can reach the others. These models check that it does not.
 
-**Sync commit:** `78b7902b`, plus the changes that were committed together with this skill. `SharedTranscode` is compared up to `a1002741`, plus the change that lets a viewer stop (`release` and `leave`) the one that ends the run a seek leaves (`move_locked`), and the one that lets the run for an init make the next segment (`init`). The use of the machine that a run counts (`Turn`, `lap`) decides only what its time says about the cost, so it is no step of the model. At the first use after that commit, replace the hash here with it.
+**Sync commit:** `78b7902b`, plus the changes that were committed together with this skill. `SharedTranscode` is compared up to `a1002741`, plus the change that lets a viewer stop (`release` and `leave`) the one that ends the run a seek leaves (`move_locked`), and the one that lets the run for an init make the next segment (`init`). The use of the machine that a run counts (`Turn`, `lap`) decides only what its time says about the cost, so it is no step of the model. `expected_speed` only tells selection what a conversion would cost and changes no state, so it is no step either. At the first use after that commit, replace the hash here with it.
 
 ## When this applies
 
