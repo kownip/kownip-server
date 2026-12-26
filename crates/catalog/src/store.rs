@@ -2365,7 +2365,7 @@ impl Store {
         where_clause: &str,
         args: Vec<db::Value>,
     ) -> Result<Vec<LibraryCounts>> {
-        let mut query = format!("{LIBRARY_COUNTS_SQL}{where_clause} ORDER BY l.name");
+        let mut query = format!("{}{where_clause} ORDER BY l.name", library_counts_sql());
         query = self.q(&query);
         let mut builder = self.db.query(&query);
         for arg in args {
@@ -2932,10 +2932,15 @@ fn file_owner_refs(owner_kind: &str, owner_id: &str) -> Vec<IndexRef> {
     }]
 }
 
-const LIBRARY_COUNTS_SQL: &str = "SELECT l.id, \
-    (SELECT COUNT(*) FROM movies m WHERE m.library_id = l.id) AS movies, \
-    (SELECT COUNT(*) FROM series sr WHERE sr.library_id = l.id \
-        AND (EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = sr.id AND e.has_file) OR sr.monitored)) AS series, \
+/// The counts of every library. `movies` and `series` count what the library's
+/// own list shows.
+fn library_counts_sql() -> String {
+    let movies = super::titles::listed_sql(TitleTable::Movies, true);
+    let series = super::titles::listed_sql(TitleTable::Series, true);
+    format!(
+        "SELECT l.id, \
+    (SELECT COUNT(*) FROM movies WHERE movies.library_id = l.id AND {movies}) AS movies, \
+    (SELECT COUNT(*) FROM series WHERE series.library_id = l.id AND {series}) AS series, \
     (SELECT COUNT(*) FROM seasons se JOIN series sr ON sr.id = se.series_id \
         WHERE sr.library_id = l.id AND se.number > 0 \
         AND EXISTS (SELECT 1 FROM episodes e WHERE e.season_id = se.id AND e.has_file)) AS seasons, \
@@ -2951,7 +2956,9 @@ const LIBRARY_COUNTS_SQL: &str = "SELECT l.id, \
         WHERE sr.library_id = l.id AND sr.match_status = 'unmatched') AS unmatched, \
     (SELECT COALESCE(SUM(f.size), 0) FROM video_files f \
         WHERE f.library_id = l.id AND f.removed_at IS NULL) AS size_bytes \
-    FROM libraries l";
+    FROM libraries l"
+    )
+}
 
 /// A movie page query.
 #[derive(Debug, Clone, Default)]

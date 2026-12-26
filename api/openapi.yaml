@@ -15346,8 +15346,8 @@ components:
         library. `files`, `unprobed` and `unmatched` apply to both.
       required: [files, unprobed, unmatched]
       properties:
-        movies: { type: integer, description: "Movies in a movies library." }
-        series: { type: integer, description: "Series in a shows library." }
+        movies: { type: integer, description: "Movies in a movies library: as many as `listTitles` lists." }
+        series: { type: integer, description: "Series in a shows library: as many as `listTitles` lists." }
         seasons: { type: integer, description: "Seasons in a shows library." }
         episodes: { type: integer, description: "Episodes in a shows library." }
         files: { type: integer, description: "Live video files." }

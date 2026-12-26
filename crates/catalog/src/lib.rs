@@ -617,9 +617,9 @@ pub struct LibraryStamp {
 pub struct LibraryCounts {
     /// The library id.
     pub library_id: String,
-    /// Movies in a movie library, 0 otherwise.
+    /// Movies that the library's own list shows, 0 in a shows library.
     pub movies: i64,
-    /// Series.
+    /// Series that the library's own list shows.
     pub series: i64,
     /// Seasons.
     pub seasons: i64,
