@@ -55,6 +55,11 @@ pub struct Job {
 /// video segment) wrote an init without it, and every other run of the stream
 /// then failed with "init differs from the pinned one".
 const FMP4_SEGMENT_OPTIONS: &str = "movflags=+frag_discont+negative_cts_offsets:use_editlist=0";
+/// Keeps the version of ffmpeg out of the init, where it stands twice as text.
+/// An ffmpeg that is updated while the server runs then writes the same init,
+/// and a stream that began before the update goes on. It is an option of the
+/// muxer: the encoders do not see it.
+const FMP4_WITHOUT_VERSION: [&str; 2] = ["-fflags", "+bitexact"];
 
 /// The AAC encoder's first packet holds no sound and comes one frame before
 /// the start. Where that is before zero, the muxer moves the whole run later to
@@ -197,6 +202,7 @@ pub fn build(j: &Job) -> Vec<String> {
         ],
     );
     let ext = if j.fmp4 {
+        add(&mut argv, &FMP4_WITHOUT_VERSION);
         add(
             &mut argv,
             &[
@@ -347,6 +353,8 @@ pub fn build_audio(j: &AudioJob) -> Vec<String> {
         "init.mp4".into(),
         "-hls_segment_options".into(),
         FMP4_SEGMENT_OPTIONS.into(),
+        FMP4_WITHOUT_VERSION[0].into(),
+        FMP4_WITHOUT_VERSION[1].into(),
         "-method".into(),
         "PUT".into(),
         "-http_persistent".into(),
@@ -393,7 +401,7 @@ mod tests {
     #[test]
     fn build_audio_golden() {
         let mut j = job();
-        let tail = "-f hls -hls_time 6.000 -hls_list_size 0 -hls_playlist_type event -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0 -method PUT -http_persistent 1";
+        let tail = "-f hls -hls_time 6.000 -hls_list_size 0 -hls_playlist_type event -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0 -fflags +bitexact -method PUT -http_persistent 1";
         assert_eq!(build_audio(&j).join(" "), format!("ffmpeg -hide_banner -nostdin -loglevel error -y -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:1 -vn -sn -dn -af aresample=async=1:first_pts=0 -c:a aac -ac 6 -b:a 384000 -bsf:a noise=drop=lt(pts\\,0) -output_ts_offset 0.000 {tail} -start_number 0 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8"));
         j.start_segment = 3;
         j.audio_pos = 2;
@@ -454,7 +462,7 @@ mod video_tests {
         // remux presents it.
         j.fmp4 = true;
         j.served_start_ms = 83;
-        assert_eq!(build(&j).join(" "), format!("{} -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0 -method PUT -http_persistent 1 -start_number 0 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8", head("0.083")));
+        assert_eq!(build(&j).join(" "), format!("{} -fflags +bitexact -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0 -method PUT -http_persistent 1 -start_number 0 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8", head("0.083")));
     }
     #[test]
     fn backend_golden_matrix() {
@@ -536,7 +544,7 @@ mod video_more_tests {
         fmp4: bool,
     ) -> String {
         let mux = if fmp4 {
-            "-hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0"
+            "-fflags +bitexact -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_options movflags=+frag_discont+negative_cts_offsets:use_editlist=0"
         } else {
             "-hls_segment_type mpegts"
         };

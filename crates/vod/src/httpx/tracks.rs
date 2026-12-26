@@ -219,6 +219,25 @@ impl SubtitleOffer for std::collections::HashMap<usize, crate::subtitles::Doc> {
     }
 }
 
+/// Whether track `number` is a text subtitle. One that is not listed has nothing
+/// to show, most often because it has no line. The link of a start can name it
+/// as the default all the same: the probe lists it, and a Cues-loaded asset
+/// learns only later which tracks these are. The answer then has no default.
+pub(super) fn is_text_subtitle(tracks: &[media::Track], number: u32) -> bool {
+    tracks.iter().any(|t| {
+        u64::from(t.index) + 1 == u64::from(number)
+            && t.media_info.media_type == media::MediaType::Subtitle
+            && matches!(
+                t.media_info.codec_id,
+                media::CodecId::SRT
+                    | media::CodecId::ASS
+                    | media::CodecId::SSA
+                    | media::CodecId::WebVTT
+                    | media::CodecId::MovText
+            )
+    })
+}
+
 /// The embedded subtitle tracks of an asset: its converted tracks, or for a
 /// Cues-loaded asset (`cues.rs`) the converted tracks once they are read and
 /// every text track before that.
@@ -421,7 +440,8 @@ pub fn serve_segment_tracks<'a>(
         .collect()
 }
 
-/// [`request_tracks`], and every default track the request names exists.
+/// [`request_tracks`], and every default track the request names exists. A text
+/// subtitle that is not listed is no error ([`is_text_subtitle`]).
 fn select_served<'a>(
     route: &super::Route,
     format: media::FormatId,
@@ -446,6 +466,7 @@ fn select_served<'a>(
                 && !selected.iter().any(|t| {
                     t.media_info.media_type == kind && u64::from(t.index) + 1 == u64::from(number)
                 })
+                && !(kind == media::MediaType::Subtitle && is_text_subtitle(tracks, number))
             {
                 return Err(super::bad_request(format!(
                     "default {name} track {number} does not exist"

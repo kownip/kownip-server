@@ -529,6 +529,7 @@ impl Engine {
                 .subs
                 .iter()
                 .any(|t| u64::from(t.index) + 1 == u64::from(default_subtitle))
+            && !super::tracks::is_text_subtitle(&asset.tracks, default_subtitle)
         {
             return Err(super::bad_request(format!(
                 "default subtitle track {default_subtitle} does not exist"
