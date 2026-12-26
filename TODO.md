@@ -5,11 +5,6 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
-- [ ] **QR. The right automatic quality after a server restart** (issue #147). The server keeps the conversion speed it
-  measured on a quiet machine, and `auto` takes 1080p at most while a software conversion was not measured. Gate: a test
-  that fails before for each, `make check`, `make vod-check`, `verify-stream-negotiation`, and Silo S1E4 on kn-dev right
-  after two restarts. Branch: fix/quality-after-restart, worktree: .claude/worktrees/quality-after-restart
-
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
