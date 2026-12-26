@@ -438,7 +438,7 @@ fn edited_ffmpeg(
 
 /// The size that x264 refused before kownip made every size even (a film of
 /// 720x405).
-fn odd_size(argv: &mut Vec<String>) {
+fn odd_size(argv: &mut [String]) {
     let filter = argv.iter().position(|arg| arg == "-vf").unwrap() + 1;
     argv[filter] = "scale=321:181,format=yuv420p".into();
 }
