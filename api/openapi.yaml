@@ -17714,10 +17714,10 @@ components:
             only when the client cannot play it. Then `original` keeps the
             file's height, and `auto` takes the largest of it, 1080p, 720p and
             480p that kownip expects to convert faster than real time, from
-            what this server measured. When nothing was measured yet, `auto`
-            keeps the file's height. A preset forces a transcode capped at
-            that height and a matching bitrate. Unknown values are
-            rejected with `invalid_quality`. When the server has
+            what this server measured. While it has not measured a conversion
+            without hardware, `auto` takes 1080p at most. A preset forces a
+            transcode capped at that height and a matching bitrate. Unknown
+            values are rejected with `invalid_quality`. When the server has
             transcoding disabled, selection behaves as it did before this
             field existed.
         below_height:

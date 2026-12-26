@@ -5,6 +5,7 @@
 //! ahead of a viewer.
 use super::{ffargs::CODEC_H264, spec::output_size};
 use crate::api::capability::old_video_inputs;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
     time::{Duration, SystemTime},
@@ -25,7 +26,7 @@ const LIMIT_FILM: f64 = 60.0;
 const LIMIT_WINDOW: f64 = 600.0;
 
 /// The software cost of one tone-map chain, in seconds for each megapixel.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Rates {
     /// To read and decode the source.
     pub source: f64,
@@ -33,9 +34,11 @@ pub struct Rates {
     pub picture: f64,
     /// The host was too slow to be timed to the end: it costs this or more.
     pub at_least: bool,
-    /// Something else worked on the machine meanwhile. The conversion costs
-    /// this or less then, so it is timed again when the machine is quiet.
-    pub shared: bool,
+    /// Used until the machine is quiet, and measured again then: something
+    /// else worked on the machine meanwhile, so the conversion costs this or
+    /// less, or an earlier start of the server measured it.
+    #[serde(skip)]
+    pub provisional: bool,
 }
 
 /// Seconds of work, for a frame or for a second of film.

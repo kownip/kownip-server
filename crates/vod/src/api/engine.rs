@@ -19,6 +19,7 @@ use crate::error::{Error, Result};
 use crate::httpx;
 use crate::source::Source;
 use crate::transcode::machine::Machine;
+use crate::transcode::pace_store::PaceStore;
 use crate::transcode::{
     ffargs, hw, initcache, initcache_sql, loopback, policy, session, spec, store,
 };
@@ -1116,6 +1117,10 @@ fn new_transcode(
     })?;
     let cache = Arc::new(cache);
     let machine = Arc::new(Machine::default());
+    // Without a database, or on a processor that is not known, each start of
+    // the server measures anew.
+    let pace_store = (index_db.clone().zip(hw::HostFs::default().cpu()))
+        .map(|(db, cpu)| PaceStore::new(db, &cpu, &info.version));
     let hw = new_hw_state(
         &options.hw_accel,
         &options.hw_prefer,
@@ -1129,6 +1134,7 @@ fn new_transcode(
         },
         info.clone(),
         machine.clone(),
+        pace_store,
         logger.clone(),
     );
     hw.set_decode(options.hw_decode == "on");

@@ -262,7 +262,7 @@ pub struct EngineAnswers {
 /// that needs an answer of that test waits for it, until
 /// [`EnginePlan::wait_until`]; every other plan goes on. Without the abilities
 /// there is no answer then ([`selection::Error::NotTested`]). Without the pace
-/// the conversion is possible all the same, so its speed counts as unknown.
+/// the conversion is possible all the same, so its speed counts as not measured.
 ///
 /// Before that test, an engine can still wait for its ffmpeg to say what it can
 /// do ([`Capabilities::transcode_pending`]). What plays without a conversion
@@ -276,7 +276,7 @@ pub fn plan_on(sync: &dyn moss_vodengine::SyncEngine, plan: EnginePlan) -> Engin
         let can_serve = |info: &MediaInfo, target: &Target| {
             let mut verdict = sync.can_serve(info, target)?;
             if skip_pace && verdict.speed == Speed::Measuring {
-                verdict.speed = Speed::Unknown;
+                verdict.speed = Speed::NotMeasured;
             }
             Ok(verdict)
         };

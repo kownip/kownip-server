@@ -1615,10 +1615,12 @@ impl Manager {
         let cost = |key: &StreamKey| state.pace.cost(&key.work(), &inp.software_costs, now);
         let Some(own) = cost(&key) else {
             // The measurement is of software conversions only.
-            return if inp.measuring_costs && !key.encoder.hardware() {
+            return if key.encoder.hardware() {
+                Speed::Unknown
+            } else if inp.measuring_costs {
                 Speed::Measuring
             } else {
-                Speed::Unknown
+                Speed::NotMeasured
             };
         };
         if key.encoder.hardware() {

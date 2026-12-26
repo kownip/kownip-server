@@ -58,6 +58,8 @@ struct Engine {
     speed: Option<f64>,
     /// The speed is only the most it can be: the host was too slow to be timed.
     speed_is_limit: bool,
+    /// A speed that is not known is that of a software conversion.
+    software: bool,
 }
 
 impl Engine {
@@ -151,7 +153,12 @@ impl Engine {
 
     /// The expected speed of a conversion to `height` lines.
     fn speed_at(&self, height: i64) -> Speed {
-        self.speed.map_or(Speed::Unknown, |speed| {
+        let unknown = if self.software {
+            Speed::NotMeasured
+        } else {
+            Speed::Unknown
+        };
+        self.speed.map_or(unknown, |speed| {
             let speed = speed * 1080.0 / height as f64;
             if self.speed_is_limit {
                 Speed::AtMost(speed)
@@ -987,6 +994,7 @@ fn engine() -> impl Strategy<Value = Engine> {
         select(&[None, None, Some("truehd"), Some("dca")][..]),
         select(&[None, Some(0.1), Some(0.7), Some(1.0), Some(1.5), Some(9.0)][..]),
         any::<bool>(),
+        any::<bool>(),
     )
         .prop_map(
             |(
@@ -998,6 +1006,7 @@ fn engine() -> impl Strategy<Value = Engine> {
                 missing_decoder,
                 speed,
                 speed_is_limit,
+                software,
             )| Engine {
                 transcode_on,
                 hdr_ok,
@@ -1007,6 +1016,7 @@ fn engine() -> impl Strategy<Value = Engine> {
                 missing_decoder,
                 speed,
                 speed_is_limit,
+                software,
             },
         )
 }
@@ -1314,6 +1324,8 @@ fn in_time(
     // The definition of "in time": a fifth faster than the film plays.
     let slow = |height: i64| {
         matches!(engine.speed_at(height), Speed::Times(speed) | Speed::AtMost(speed) if speed < 1.2)
+            // Nothing says that a software conversion of a larger one is in time.
+            || (engine.speed_at(height) == Speed::NotMeasured && height > 1080)
             || (request.below_height > 0 && height >= request.below_height)
     };
     if slow(height) && height > 480 {
@@ -1345,6 +1357,7 @@ fn only_smaller(
     }
     let fast = Engine {
         speed: None,
+        software: false,
         ..engine.clone()
     };
     let first = Request {
@@ -1528,6 +1541,7 @@ fn exhaustive_client_plays_what_it_is_sent() {
             missing_decoder: None,
             speed: None,
             speed_is_limit: false,
+            software: false,
         },
         Engine {
             transcode_on: false,
@@ -1538,6 +1552,7 @@ fn exhaustive_client_plays_what_it_is_sent() {
             missing_decoder: None,
             speed: None,
             speed_is_limit: false,
+            software: false,
         },
     ];
     let request = Request {
@@ -1652,6 +1667,7 @@ fn open_findings_still_reproduce() {
         missing_decoder: None,
         speed: None,
         speed_is_limit: false,
+        software: false,
     };
     let request = Request {
         quality: QUALITY_ORIGINAL,

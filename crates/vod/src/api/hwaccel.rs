@@ -7,7 +7,8 @@
 //!
 //! The first test runs at once and to its end, also beside a conversion, because
 //! playback needs an answer. What a conversion costs is not exact then: that part
-//! runs again when the machine is quiet ([`HWState::retest_pace`]).
+//! runs again when the machine is quiet ([`HWState::retest_pace`]). What a quiet
+//! machine said is stored, and the next start of the server begins with it.
 use super::types::*;
 use crate::context::{CancelFunc, Context};
 use crate::error::{Error, Result};
@@ -15,6 +16,7 @@ use crate::transcode::ffargs::{self, Profile};
 use crate::transcode::hw;
 use crate::transcode::machine::{Machine, Turn};
 use crate::transcode::pace;
+use crate::transcode::pace_store::PaceStore;
 use crate::transcode::policy;
 use crate::transcode::session::Logger;
 use std::{
@@ -77,6 +79,8 @@ pub struct HWState {
     host: hw::HostFs,
     info: ffargs::Info,
     machine: Arc<Machine>,
+    /// Keeps the software costs for the next start; `None` keeps nothing.
+    pace_store: Option<PaceStore>,
     root: Context,
     stop: CancelFunc,
     logger: Option<Logger>,
@@ -135,6 +139,7 @@ pub fn new_hw_state(
     cfg: hw::Config,
     info: ffargs::Info,
     machine: Arc<Machine>,
+    pace_store: Option<PaceStore>,
     logger: Option<Logger>,
 ) -> Arc<HWState> {
     let (root, stop) = Context::background().with_cancel();
@@ -159,6 +164,7 @@ pub fn new_hw_state(
         host: hw::HostFs::default(),
         info,
         machine,
+        pace_store,
         root,
         stop,
         logger,
@@ -248,7 +254,7 @@ impl HWState {
     }
 
     /// run probes the candidate backends and software, and stores the report.
-    /// Returns the tone-map chains whose cost has to be measured again.
+    /// Returns the tone-map chains whose cost is to be measured on a quiet machine.
     fn run(&self, ctx: &Context, generation: u64) -> Vec<String> {
         let mut turn = self.machine.test();
         let (mode, device, goos) = {
@@ -356,41 +362,90 @@ impl HWState {
         self.first_pace(ctx, generation, &mut turn)
     }
 
-    /// Measures what software conversions cost on this host. It comes last: it
-    /// takes the longest, and only an automatic quality needs the answer.
-    /// Returns the chains that something else on the machine slowed.
+    /// Finds out what software conversions cost on this host. It comes last: it
+    /// takes the longest, and only an automatic quality needs the answer. A
+    /// chain whose cost is known from before is not measured now: a film that
+    /// starts meanwhile would slow the test, and the test would slow the film.
+    /// Returns the chains to measure when the machine is quiet.
     fn first_pace(&self, ctx: &Context, generation: u64, turn: &mut Turn) -> Vec<String> {
         let mut chains = vec![String::new()];
-        {
+        let known = {
             let state = self.state.lock().unwrap();
             let maps = [&state.tone_maps.streams, &state.tone_maps.dovi];
             chains.extend(maps.iter().filter_map(|m| m.get("software").cloned()));
-        }
+            state.costs.clone()
+        };
         chains.dedup();
-        let (mut costs, shared) = self.measure_pace(ctx, &chains, turn);
-        let mut state = self.state.lock().unwrap();
-        if ctx.err().is_some() || state.generation != generation {
+        let stored = self.stored_pace(chains.iter().filter(|chain| !known.contains_key(*chain)));
+        let unknown: Vec<String> = chains
+            .iter()
+            .filter(|chain| !known.contains_key(*chain) && !stored.contains_key(*chain))
+            .cloned()
+            .collect();
+        if !self.learn(ctx, generation, stored) {
             return Vec::new();
         }
-        // No setting changes what software costs: a figure that an earlier
-        // probe took on a quiet machine stays.
-        let quiet = |chain: &String| state.costs.get(chain).filter(|rates| !rates.shared);
-        let kept: pace::Costs = shared
-            .iter()
-            .filter_map(|chain| Some((chain.clone(), *quiet(chain)?)))
-            .collect();
-        costs.extend(kept);
-        let pending = shared
-            .into_iter()
-            .filter(|chain| costs.get(chain).is_none_or(|rates| rates.shared))
-            .collect();
-        state.costs = costs;
-        pending
+        let mut disturbed = Vec::new();
+        if !unknown.is_empty() {
+            let (measured, again) = self.measure_pace(ctx, &unknown, turn);
+            if !self.learn(ctx, generation, measured) {
+                return Vec::new();
+            }
+            disturbed = again;
+        }
+        let state = self.state.lock().unwrap();
+        let provisional = |chain: &String| {
+            let rates = state.costs.get(chain);
+            rates.map_or(disturbed.contains(chain), |rates| rates.provisional)
+        };
+        chains.into_iter().filter(provisional).collect()
     }
 
-    /// Measures the pace of `chains` again, each time the machine is quiet,
-    /// until every one had it to itself. A conversion that starts ends the
-    /// test; the chains it had finished by then count.
+    /// Uses `costs` from now on, and stores those that are not provisional.
+    /// False when the probe they belong to was replaced or stopped.
+    fn learn(&self, ctx: &Context, generation: u64, costs: pace::Costs) -> bool {
+        {
+            let mut state = self.state.lock().unwrap();
+            if ctx.err().is_some() || state.generation != generation {
+                return false;
+            }
+            state.costs.extend(costs.clone());
+        }
+        let Some(store) = &self.pace_store else {
+            return true;
+        };
+        for (chain, rates) in costs.iter().filter(|(_, rates)| !rates.provisional) {
+            if let Err(err) = store.save(chain, &hw::pace_question(&self.cfg, chain), rates) {
+                self.log(&format!("conversion pace is not stored: {}", err.message()));
+            }
+        }
+        true
+    }
+
+    /// What an earlier start of the server measured for `chains`.
+    fn stored_pace<'a>(&self, chains: impl Iterator<Item = &'a String>) -> pace::Costs {
+        let Some(store) = &self.pace_store else {
+            return pace::Costs::new();
+        };
+        let load = |chain: &'a String| {
+            let stored = store.load(chain, &hw::pace_question(&self.cfg, chain));
+            let rates = stored.unwrap_or_else(|err| {
+                self.log(&format!(
+                    "stored conversion pace is not used: {}",
+                    err.message()
+                ));
+                None
+            });
+            Some((chain.clone(), rates?))
+        };
+        let costs: pace::Costs = chains.filter_map(load).collect();
+        self.log_pace(&costs, "stored");
+        costs
+    }
+
+    /// Measures the pace of `chains`, each time the machine is quiet, until
+    /// every one had it to itself. A conversion that starts ends the test; the
+    /// chains it had finished by then count.
     fn retest_pace(&self, ctx: &Context, generation: u64, mut chains: Vec<String>) {
         while !chains.is_empty() {
             self.log(&format!(
@@ -399,14 +454,12 @@ impl HWState {
             let Some((quiet, mut turn)) = self.machine.when_quiet(ctx) else {
                 return;
             };
-            let (costs, shared) = self.measure_pace(&quiet, &chains, &mut turn);
-            let mut state = self.state.lock().unwrap();
-            if ctx.err().is_some() || state.generation != generation {
+            let (mut costs, again) = self.measure_pace(&quiet, &chains, &mut turn);
+            costs.retain(|_, rates| !rates.provisional);
+            if !self.learn(ctx, generation, costs) {
                 return;
             }
-            let quiet_ones = costs.into_iter().filter(|(_, rates)| !rates.shared);
-            state.costs.extend(quiet_ones);
-            chains = shared;
+            chains = again;
         }
     }
 
@@ -446,7 +499,7 @@ impl HWState {
         };
         let mut shared = Vec::new();
         for (chain, rates) in measured {
-            if rates.as_ref().map_or(disturbed, |rates| rates.shared) {
+            if rates.as_ref().map_or(disturbed, |rates| rates.provisional) {
                 shared.push(chain.clone());
             }
             match rates {
@@ -459,11 +512,11 @@ impl HWState {
                 )),
             }
         }
-        self.log_pace(&costs);
+        self.log_pace(&costs, "measured");
         (costs, shared)
     }
 
-    fn log_pace(&self, costs: &pace::Costs) {
+    fn log_pace(&self, costs: &pace::Costs, from: &str) {
         for (chain, rates) in costs {
             let speed = |height| {
                 let work = pace::Work {
@@ -479,8 +532,8 @@ impl HWState {
                 cost.map_or(0.0, |cost| 1.0 / cost.seconds)
             };
             self.log(&format!(
-                "conversion pace of 4K 24 fps in software chain={chain:?} shared={} speed_2160={:.2} speed_1080={:.2} speed_480={:.2} rates={rates:?}",
-                rates.shared,
+                "conversion pace of 4K 24 fps in software chain={chain:?} from={from} provisional={} speed_2160={:.2} speed_1080={:.2} speed_480={:.2} rates={rates:?}",
+                rates.provisional,
                 speed(2160),
                 speed(1080),
                 speed(480)
@@ -763,6 +816,7 @@ impl HWState {
             host,
             info,
             machine: Arc::default(),
+            pace_store: None,
             root,
             stop,
             logger: None,
