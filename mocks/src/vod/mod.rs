@@ -368,6 +368,7 @@ fn synchronous_capabilities() -> Capabilities {
     Capabilities {
         version: 2,
         entries,
+        transcode_pending: false,
         transcode: Some(moss_vodengine::TranscodeCapabilities {
             targets: transcode_targets(),
             video_codecs: vec!["h264".into()],

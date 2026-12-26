@@ -423,6 +423,10 @@ pub struct Capabilities {
     pub entries: Vec<CapabilityEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcode: Option<TranscodeCapabilities>,
+    /// `transcode` is absent only for now: the engine still waits for its
+    /// ffmpeg to say what it can do.
+    #[serde(skip_serializing_if = "is_false")]
+    pub transcode_pending: bool,
 }
 
 /// TranscodeCapabilities says which transcodes this engine can run.

@@ -3,11 +3,20 @@ use crate::{
     error::{Error, Result},
     transcode::child::run_child,
 };
+use rustix::io::Errno;
 use std::{
     collections::HashSet,
+    io,
+    os::unix::process::ExitStatusExt,
     process::{Command, Stdio},
     time::Duration,
 };
+
+crate::sentinel!(
+    /// ffmpeg did not come to an answer. This says how busy the machine is,
+    /// not what ffmpeg can do: ask again.
+    pub ERR_NO_ANSWER, "ffargs: ffmpeg did not answer"
+);
 
 #[derive(Clone, Debug, Default)]
 pub struct Info {
@@ -77,21 +86,35 @@ pub fn names(listing: &str) -> HashSet<String> {
         })
         .collect()
 }
-fn output(ctx: &Context, ffmpeg: &str, arg: &str) -> Result<String> {
-    let fail = |msg: String| Error::new(format!("ffargs: {ffmpeg} {arg}: {msg}"));
-    if let Some(e) = ctx.err() {
-        return Err(fail(e.to_string()));
-    }
+/// Whether a program that did not start can start later: the machine is out of
+/// processes, memory or file handles.
+fn short_of_resources(err: &io::Error) -> bool {
+    let passing = [Errno::AGAIN, Errno::NOMEM, Errno::MFILE, Errno::NFILE];
+    Errno::from_io_error(err).is_some_and(|errno| passing.contains(&errno))
+}
+
+fn output(ctx: &Context, ffmpeg: &str, arg: &str, limit: Duration) -> Result<String> {
+    let text = |msg: String| format!("ffargs: {ffmpeg} {arg}: {msg}");
+    let fail = |msg: String| Error::new(text(msg));
+    let no_answer = |msg: String| Error::wrap(text(msg), &ERR_NO_ANSWER);
+    let (ctx, _cancel) = ctx.with_timeout(limit);
     let done = run_child(
-        ctx,
+        &ctx,
         Command::new(ffmpeg)
             .args(["-hide_banner", arg])
             .stdout(Stdio::piped())
             .stderr(Stdio::null()),
     )
-    .map_err(|e| fail(e.to_string()))?;
-    if let Some(e) = done.stopped {
-        return Err(fail(e.to_string()));
+    .map_err(|e| match short_of_resources(&e) {
+        true => no_answer(e.to_string()),
+        false => fail(e.to_string()),
+    })?;
+    if done.stopped.is_some() {
+        return Err(no_answer(format!("no answer in {limit:?}")));
+    }
+    // Killed from outside, for example because memory ran out.
+    if done.status.signal() == Some(rustix::process::Signal::KILL.as_raw()) {
+        return Err(no_answer("killed".into()));
     }
     let stdout = done.stdout.map_err(|e| fail(e.to_string()))?;
     if !done.status.success() {
@@ -102,12 +125,16 @@ fn output(ctx: &Context, ffmpeg: &str, arg: &str) -> Result<String> {
     }
     Ok(String::from_utf8_lossy(&stdout).into_owned())
 }
-pub fn detect(ctx: &Context, ffmpeg: &str) -> Result<Info> {
-    let (ctx, _cancel) = ctx.with_timeout(Duration::from_secs(5));
-    let version = output(&ctx, ffmpeg, "-version")?;
-    let encoders = output(&ctx, ffmpeg, "-encoders")?;
-    let decoders = output(&ctx, ffmpeg, "-decoders")?;
-    let filters = output(&ctx, ffmpeg, "-filters")?;
+
+/// Asks `ffmpeg` what it can do. Each of the four launches gets `limit` for
+/// itself. An error that is [`ERR_NO_ANSWER`] leaves the question open; every
+/// other one is the answer that this ffmpeg does not work.
+pub fn detect(ctx: &Context, ffmpeg: &str, limit: Duration) -> Result<Info> {
+    let ask = |arg| output(ctx, ffmpeg, arg, limit);
+    let version = ask("-version")?;
+    let encoders = ask("-encoders")?;
+    let decoders = ask("-decoders")?;
+    let filters = ask("-filters")?;
     Ok(Info {
         version: version.lines().next().unwrap_or("").trim().into(),
         encoders: names(&encoders),
@@ -118,10 +145,16 @@ pub fn detect(ctx: &Context, ffmpeg: &str) -> Result<Info> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
 
-    fn fake_ffmpeg(dir: &std::path::Path, script: &str) -> String {
-        let path = dir.join("ffmpeg");
-        crate::transcode::child::write_program(&path, script);
-        path.to_string_lossy().into_owned()
+    #[test]
+    fn a_full_machine_is_not_an_answer() {
+        let from = |errno: Errno| io::Error::from_raw_os_error(errno.raw_os_error());
+        for errno in [Errno::AGAIN, Errno::NOMEM, Errno::MFILE, Errno::NFILE] {
+            assert!(short_of_resources(&from(errno)), "{errno:?}");
+        }
+        for errno in [Errno::NOENT, Errno::ACCESS, Errno::NOEXEC] {
+            assert!(!short_of_resources(&from(errno)), "{errno:?}");
+        }
     }
 }

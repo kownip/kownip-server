@@ -52,6 +52,9 @@ pub struct Backend {
 pub struct Body {
     /// True when transcoding is on (ffmpeg configured).
     pub enabled: bool,
+    /// True while transcoding is set up but not ready: `enabled` is false only
+    /// for now.
+    pub waiting: bool,
     /// The backend new streams use; empty means software.
     pub active: String,
     /// The probe report; empty until the probe has finished or when hardware
@@ -83,7 +86,7 @@ impl Handler {
     pub async fn body(&self) -> Body {
         let capabilities = self.source.capabilities().await;
         let mut body = Body {
-            backends: Vec::new(),
+            waiting: capabilities.transcode_pending,
             ..Body::default()
         };
         let Some(transcode) = &capabilities.transcode else {
@@ -113,5 +116,32 @@ fn backend_of(status: &moss_vodengine::HWBackendStatus) -> Backend {
         codecs: status.codecs.clone(),
         speed: status.speed,
         first_segment: status.first_segment,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Now(Capabilities);
+
+    impl Source for Now {
+        fn capabilities(&self) -> Pin<Box<dyn Future<Output = Capabilities> + Send + '_>> {
+            Box::pin(async { self.0.clone() })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_silent_ffmpeg_is_not_transcoding_that_is_off() {
+        let mut capabilities = Capabilities::default();
+        let mut answer = Vec::new();
+        for pending in [false, true] {
+            capabilities.transcode_pending = pending;
+            let body = Handler::new(Arc::new(Now(capabilities.clone())))
+                .body()
+                .await;
+            answer.push((body.enabled, body.waiting));
+        }
+        assert_eq!(answer, [(false, false), (false, true)]);
     }
 }

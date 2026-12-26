@@ -369,7 +369,7 @@ impl Engine {
             .as_ref()
             .is_some_and(|t| t.transcode.is_some() || t.audio_transcode.is_some());
         // One gate and one message for `-q` and `-qa`.
-        if transcode_token && self.transcode.is_none() {
+        if transcode_token && !self.transcode_enabled() {
             return Err(super::unsupported_transcode("transcoding is not enabled"));
         }
         let id = Id::new(route.id.as_slice());
@@ -744,7 +744,7 @@ impl Engine {
         request: &Request,
         route: &super::Route,
     ) -> Response {
-        if self.transcode.is_none() {
+        if !self.transcode_enabled() {
             return error_response(&super::unsupported_transcode("transcoding is not enabled"));
         }
         let id = Id::new(route.id.as_slice());

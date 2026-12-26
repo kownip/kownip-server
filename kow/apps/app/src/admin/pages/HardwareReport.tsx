@@ -46,6 +46,7 @@ export function HardwareReport({ watching }: { watching: boolean }) {
   let note: string | undefined
   if (q.isPending) note = 'Checking this machine…'
   else if (q.isError || !body) note = "Couldn't read the encoder report from kownip."
+  else if (body.waiting) note = "kownip is still waiting for ffmpeg, so it can't convert video yet. It keeps trying by itself."
   else if (!body.enabled) note = 'Transcoding is off, so there is nothing to probe.'
   else if (body.backends.length === 0) note = 'Probing this machine. This takes a few seconds after kownip starts.'
 

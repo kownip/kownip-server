@@ -85,6 +85,7 @@ fn engine(running: &[FfmpegTest], finishes: bool) -> FakeEngine {
     };
     let mut engine = engine_with_transcode(Box::new(judge));
     engine.testing = Some(Testing {
+        silent: Mutex::new(false),
         running: Mutex::new(running.to_vec()),
         finishes,
         waits: Mutex::default(),
@@ -172,6 +173,33 @@ async fn a_wait_that_ran_out_is_no_refusal() {
     let got = got.selection.expect("a conversion");
     assert_eq!(got.target.transcode.expect("a transcode").max_height, 0);
     assert_eq!(waits, [Pace]);
+}
+
+/// An engine whose ffmpeg has not said yet what it can do.
+fn silent(finishes: bool) -> FakeEngine {
+    let engine = engine(&[], finishes);
+    let testing = engine.testing.as_ref().expect("a test");
+    *testing.silent.lock().expect("silent") = true;
+    engine
+}
+
+#[tokio::test]
+async fn a_start_that_must_convert_waits_for_a_silent_ffmpeg() {
+    let (got, waits) = ask(&silent(true), plan("h264", "auto", WAIT)).await;
+    assert_eq!(got.selection.expect("a conversion").mode, MODE_TRANSCODE);
+    assert_eq!(waits, [Encoders]);
+
+    let (got, _) = ask(&silent(false), plan("h264", "auto", WAIT)).await;
+    assert_eq!(got.selection, Err(Error::NotTested(Encoders)));
+}
+
+#[tokio::test]
+async fn a_film_that_plays_as_it_is_does_not_wait_for_a_silent_ffmpeg() {
+    for quality in ["auto", "1080p"] {
+        let (got, waits) = ask(&silent(false), plan("hevc", quality, WAIT)).await;
+        assert_eq!(got.selection.expect("a remux").mode, MODE_REMUX);
+        assert_eq!(waits, []);
+    }
 }
 
 /// The path of an ffmpeg with an HDR to SDR chain; `None` skips the test.
