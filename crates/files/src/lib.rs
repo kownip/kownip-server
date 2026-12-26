@@ -21,6 +21,7 @@
 //!   `DELETE .../{id}` make, list and revoke keys; `POST
 //!   /api/v1/admin/exports/strm/rebuild` runs the `.strm` export now.
 //! - [`download`]: the signed download links of the `/video/` mount.
+//! - [`saves`]: the titles that people keep on a device, and their links.
 #![deny(unsafe_code)]
 
 pub mod bytes;
@@ -28,6 +29,7 @@ pub mod download;
 pub mod http;
 pub mod jobs;
 pub mod keys;
+pub mod saves;
 pub mod serve;
 pub mod tree;
 

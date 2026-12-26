@@ -8,6 +8,7 @@
 pub mod delivery;
 pub mod facts;
 pub mod routes;
+pub mod save;
 pub mod user_defaults;
 
 use std::sync::Arc;
@@ -232,6 +233,8 @@ pub struct EnginePlan {
     pub quality: String,
     /// The subtitle track to burn in; 0 burns nothing.
     pub burn: i64,
+    /// The stream is saved on a device, not played (see [`save::saved_target`]).
+    pub save: bool,
     /// The server and user defaults selection fills in from.
     pub defaults: selection::Defaults,
     /// How long the plan may wait for a part of the engine's ffmpeg test that
@@ -306,7 +309,10 @@ pub fn plan_on(sync: &dyn moss_vodengine::SyncEngine, plan: EnginePlan) -> Engin
         .as_ref()
         .ok()
         .filter(|selection| selection.mode != selection::MODE_DIRECT)
-        .map(|selection| sync.location(&plan.file_id, &selection.target));
+        .map(|selection| match plan.save {
+            true => sync.location(&plan.file_id, &save::saved_target(&plan.info, selection)),
+            false => sync.location(&plan.file_id, &selection.target),
+        });
     EngineAnswers {
         selection,
         location,
@@ -995,6 +1001,7 @@ impl Service {
 
         // One hop for the whole conversation: capabilities, the verdict per
         // target selection tries, and the manifest location (O31).
+        let subtitle_languages = save::subtitle_languages(&ask.preferences, &defaults);
         let answers = self
             .engine
             .plan(EnginePlan {
@@ -1004,6 +1011,7 @@ impl Service {
                 preferences: ask.preferences.clone(),
                 quality: ask.quality.clone(),
                 burn: ask.burn,
+                save: ask.save,
                 defaults,
                 wait_until: ask.wait_until,
             })
@@ -1019,7 +1027,30 @@ impl Service {
             file,
             info,
             answers,
+            subtitle_languages,
         })
+    }
+
+    /// The file of the item to play (`file_id`, or empty for any), and how.
+    async fn plan_item(
+        &self,
+        files: &[VideoFile],
+        file_id: &str,
+        ask: &Ask,
+    ) -> Result<Planned, StartError> {
+        let file = choose_file(files, file_id, self.prober.is_some())?;
+        let planned = self.plan_file(file, ask).await?;
+        // A track number is of the chosen file, so another file cannot stand in.
+        let any_file = file_id.is_empty()
+            && ask.burn == 0
+            && ask.preferences.audio_track == 0
+            && ask.preferences.subtitle_track == 0;
+        if any_file && planned.shows_wrong_unconverted() {
+            if let Some(better) = self.plan_other_file(files, &planned, ask).await {
+                return Ok(better);
+            }
+        }
+        Ok(planned)
     }
 
     /// Another file of the item to play in place of `chosen`, whose Dolby Vision
@@ -1210,65 +1241,24 @@ impl Service {
             preferences,
             quality,
             burn,
+            save: false,
             user_choices,
             series_choices,
             wait_until: Instant::now() + ENGINE_TEST_TIMEOUT.std(),
         };
-        let file = choose_file(&item.files, &file_id, self.prober.is_some())?;
-        let mut planned = self.plan_file(file, &ask).await?;
-        // A track number is of the chosen file, so another file cannot stand in.
-        let any_file = file_id.is_empty()
-            && burn == 0
-            && ask.preferences.audio_track == 0
-            && ask.preferences.subtitle_track == 0;
-        if any_file && planned.shows_wrong_unconverted() {
-            if let Some(better) = self.plan_other_file(&item.files, &planned, &ask).await {
-                planned = better;
-            }
-        }
         let Planned {
             file,
             info,
             answers,
-        } = planned;
+            ..
+        } = self.plan_item(&item.files, &file_id, &ask).await?;
         let selection = answers.selection.map_err(|e| refusal(&file.id, burn, e))?;
 
         let direct = selection.mode == selection::MODE_DIRECT;
-        // plan_on answers the location exactly when selection chose vod.
         let location = if direct {
-            Some(Ok(direct_location(&file, &info)))
+            direct_location(&file, &info)
         } else {
-            answers.location
-        };
-        let Some(location) = location else {
-            return Err(StartError::Internal(format!(
-                "location for file {}: the engine answered no selection",
-                file.id
-            )));
-        };
-        let location = match location {
-            Ok(location) => location,
-            Err(e) if e.is(&moss_vodengine::ERR_NOT_FOUND) => {
-                return Err(StartError::FileNotFound(file.id.clone()))
-            }
-            Err(e)
-                if e.is(&moss_vodengine::ERR_UNSUPPORTED_FORMAT)
-                    || e.is(&moss_vodengine::ERR_UNSUPPORTED_CODEC) =>
-            {
-                return Err(StartError::CannotPlay(Box::new(
-                    selection::CannotPlayError {
-                        reasons: Vec::new(),
-                        cause: Some(e.message().to_string()),
-                        message: String::new(),
-                    },
-                )))
-            }
-            Err(e) => {
-                return Err(StartError::Internal(format!(
-                    "location for file {}: {e}",
-                    file.id
-                )))
-            }
+            stream_location(&file.id, answers.location)?
         };
 
         let now = (self.now)();
@@ -1852,6 +1842,7 @@ struct Ask {
     preferences: Preferences,
     quality: String,
     burn: i64,
+    save: bool,
     user_choices: user_defaults::UserChoices,
     series_choices: user_defaults::UserChoices,
     /// See [`EnginePlan::wait_until`]; one limit for every file it looks at.
@@ -1863,6 +1854,8 @@ struct Planned {
     file: VideoFile,
     info: MediaInfo,
     answers: EngineAnswers,
+    /// See [`save::subtitle_languages`].
+    subtitle_languages: Vec<String>,
 }
 
 impl Planned {
@@ -1903,6 +1896,38 @@ impl Planned {
             }),
             Err(_) => false,
         }
+    }
+}
+
+/// The stream's location that the engine answered: [`plan_on`] gives one exactly
+/// when selection chose vod.
+fn stream_location(
+    file_id: &str,
+    location: Option<moss_vodengine::Result<String>>,
+) -> Result<String, StartError> {
+    match location {
+        Some(Ok(location)) => Ok(location),
+        Some(Err(e)) if e.is(&moss_vodengine::ERR_NOT_FOUND) => {
+            Err(StartError::FileNotFound(file_id.to_string()))
+        }
+        Some(Err(e))
+            if e.is(&moss_vodengine::ERR_UNSUPPORTED_FORMAT)
+                || e.is(&moss_vodengine::ERR_UNSUPPORTED_CODEC) =>
+        {
+            Err(StartError::CannotPlay(Box::new(
+                selection::CannotPlayError {
+                    reasons: Vec::new(),
+                    cause: Some(e.message().to_string()),
+                    message: String::new(),
+                },
+            )))
+        }
+        Some(Err(e)) => Err(StartError::Internal(format!(
+            "location for file {file_id}: {e}"
+        ))),
+        None => Err(StartError::Internal(format!(
+            "location for file {file_id}: the engine answered no selection"
+        ))),
     }
 }
 

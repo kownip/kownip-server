@@ -20,7 +20,8 @@ use axum::response::Response;
 use http::StatusCode;
 use serde::Serialize;
 
-use crate::bytes::{self, segment, text_page, Disposition};
+use crate::bytes::{self, segment, text_page, Disposition, Pace};
+use crate::saves::turns::Turns;
 use moss_catalog::Store;
 use moss_platform::api::{self, Failure, Level};
 use moss_platform::identity::{self, CurrentUser};
@@ -70,6 +71,18 @@ pub struct Downloads {
     now: Arc<dyn Fn() -> Timestamp + Send + Sync>,
     /// Opens on-demand files; `None`: no engine, they are unavailable.
     opener: Option<Arc<dyn Opener>>,
+    /// Notes the reads of a direct play, so that saves make room.
+    turns: Option<Arc<Turns>>,
+}
+
+/// The pace of a direct play: it never waits.
+struct PlayPace(Arc<Turns>);
+
+#[async_trait::async_trait]
+impl Pace for PlayPace {
+    async fn before(&self) -> Result<Box<dyn Send>, String> {
+        Ok(Box::new(self.0.playing()))
+    }
 }
 
 impl Downloads {
@@ -87,7 +100,14 @@ impl Downloads {
             ttl,
             now: Arc::new(Timestamp::now),
             opener: None,
+            turns: None,
         }
+    }
+
+    /// Notes the reads of direct plays in `turns`.
+    pub fn with_turns(mut self, turns: Arc<Turns>) -> Downloads {
+        self.turns = Some(turns);
+        self
     }
 
     /// Limits links to files in libraries the user may see; others are 404.
@@ -167,12 +187,18 @@ impl Downloads {
                 return text_page(StatusCode::INTERNAL_SERVER_ERROR, &method);
             }
         };
-        bytes::serve(
+        let playing = self
+            .turns
+            .as_ref()
+            .filter(|_| disposition == Disposition::Inline);
+        let pace = playing.map(|turns| Arc::new(PlayPace(Arc::clone(turns))) as Arc<dyn Pace>);
+        bytes::serve_paced(
             self.store.db(),
             &file,
             &root,
             disposition,
             self.opener.clone(),
+            pace,
             request,
         )
         .await

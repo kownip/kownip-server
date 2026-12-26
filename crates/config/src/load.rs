@@ -321,6 +321,8 @@ pub struct Config {
     pub resume_min_percent: i64,
     /// KOWNIP_PLAYBACK_RESUME_MAX_PERCENT (default 90).
     pub resume_max_percent: i64,
+    /// KOWNIP_PLAYBACK_SAVE_TITLES (default true).
+    pub save_titles: bool,
     /// KOWNIP_SERVER_NAME, writable; empty for none.
     pub server_name: String,
     /// KOWNIP_SERVER_PUBLIC_URL, writable, read at start; empty for none.
@@ -483,6 +485,7 @@ impl Default for Config {
             audio_use_default_track: false,
             resume_min_percent: 0,
             resume_max_percent: 0,
+            save_titles: false,
             server_name: String::new(),
             public_url: String::new(),
             trusted_proxies: String::new(),
@@ -561,6 +564,7 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
         audio_default_language: env_str(env, "KOWNIP_PLAYBACK_AUDIO_DEFAULT_LANGUAGE", "none"),
         audio_use_default_track: true,
         resume_max_percent: 90,
+        save_titles: true,
         server_name: env_str(env, "KOWNIP_SERVER_NAME", ""),
         public_url: env_str(env, "KOWNIP_SERVER_PUBLIC_URL", "")
             .trim()
@@ -872,6 +876,13 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
         cfg.audio_use_default_track = parse_bool(&raw).ok_or_else(|| {
             Error::msg(format!(
                 "config: KOWNIP_PLAYBACK_AUDIO_USE_DEFAULT_TRACK {raw:?}: invalid syntax"
+            ))
+        })?;
+    }
+    if let Some(raw) = non_empty(env, "KOWNIP_PLAYBACK_SAVE_TITLES") {
+        cfg.save_titles = parse_bool(&raw).ok_or_else(|| {
+            Error::msg(format!(
+                "config: KOWNIP_PLAYBACK_SAVE_TITLES {raw:?}: invalid syntax"
             ))
         })?;
     }

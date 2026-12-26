@@ -66,6 +66,7 @@ pub fn test_config(dir: &std::path::Path) -> Config {
         search_alias_countries: "US".to_string(),
         acquisition_enabled: Some(true),
         acquisition_rss_interval_minutes: moss_config::DEFAULT_RSS_INTERVAL_MINUTES,
+        save_titles: true,
         ..Config::default()
     }
 }

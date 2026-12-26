@@ -58,6 +58,7 @@ fn plan(video_codec: &str, quality: &str, wait: Duration) -> EnginePlan {
         preferences: Preferences::default(),
         quality: quality.to_string(),
         burn: 0,
+        save: false,
         defaults: Defaults::default(),
         wait_until: Instant::now() + wait,
     }

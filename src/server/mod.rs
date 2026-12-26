@@ -108,6 +108,9 @@ pub struct Deps {
     /// The original-file downloads; when set, `POST /api/v1/files/{id}/download`
     /// is served (the link it issues is served by `video`).
     pub downloads: Option<Arc<moss_files::download::Downloads>>,
+    /// The titles that people keep on a device; when set, the
+    /// `/api/v1/saves` routes are served (the links are served by `video`).
+    pub saves: Option<Arc<moss_files::saves::Saves>>,
     /// Other apps' access: when set, the `/x/` per-file URLs and the
     /// access-key admin routes are served.
     pub exports: Option<Arc<moss_files::Exports>>,
@@ -381,6 +384,7 @@ impl Server {
             external: Arc::clone(&deps.external),
             art: signin_art.clone(),
             acquisition: deps.acquisition.is_some(),
+            saves: deps.saves.clone(),
             attributions: deps.attributions.clone(),
         };
         api::routes(&mut mux, Arc::new(info)).add("GET /api/v1/server", Level::Public, server_info);
@@ -409,6 +413,7 @@ impl Server {
         let accounts = Accounts {
             auth: Arc::clone(&deps.auth),
             signin: Arc::clone(&deps.signin),
+            saves: deps.saves.clone(),
         };
         api::routes(&mut mux, accounts)
             .add("POST /api/v1/auth/login", Level::Public, login)
@@ -676,6 +681,9 @@ impl Server {
         }
         if let Some(downloads) = deps.downloads.clone() {
             downloads.routes(&mut mux);
+        }
+        if let Some(saves) = deps.saves.clone() {
+            saves.routes(&mut mux);
         }
         // /x/ carries its own credential (an access key and a per-file mac),
         // like /video/, so it sits outside the session gate.
@@ -1129,8 +1137,17 @@ pub async fn from_app(app: &Arc<crate::app::App>) -> Server {
             Arc::new(move || app.playback_link_ttl())
         })
         .with_access(Arc::clone(&access))
-        .with_opener(Arc::clone(&app.opener)),
+        .with_opener(Arc::clone(&app.opener))
+        .with_turns(Arc::clone(&app.save_turns)),
     );
+    let saves = Arc::new(moss_files::saves::Saves::new(
+        Arc::clone(&app.store),
+        Arc::clone(&access),
+        Arc::clone(&playback),
+        Arc::clone(&app.save_signer),
+        Arc::clone(&app.save_switches),
+        Arc::clone(&app.save_turns),
+    ));
     let video = Arc::new(
         video::VideoMount::new(
             Arc::clone(&app.signer),
@@ -1139,6 +1156,11 @@ pub async fn from_app(app: &Arc<crate::app::App>) -> Server {
             Some(Arc::clone(&app.sessions)),
         )
         .with_downloads(Arc::clone(&downloads))
+        .with_saves(video::SaveLinks {
+            saves: Arc::clone(&saves),
+            db: app.db.clone(),
+            opener: Arc::clone(&app.opener),
+        })
         .with_gate(Arc::new(video::Gate::new(
             Arc::clone(&app.users),
             Arc::clone(&app.store),
@@ -1252,6 +1274,7 @@ pub async fn from_app(app: &Arc<crate::app::App>) -> Server {
         activity: Some(Arc::clone(&app.activity)),
         video: Some(video),
         downloads: Some(downloads),
+        saves: Some(saves),
         exports: Some(exports),
         sabnzbd,
         access: Some(Arc::clone(&app.access)),
@@ -1570,6 +1593,7 @@ struct ServerInfo {
     external: Arc<moss_accounts::external::Service>,
     art: Option<Arc<moss_catalog::signin_art::SigninArt>>,
     acquisition: bool,
+    saves: Option<Arc<moss_files::saves::Saves>>,
     attributions: Vec<String>,
 }
 
@@ -1581,7 +1605,16 @@ struct ServerInfoBody {
     signin: SigninInfoBody,
     oidc_provider: bool,
     acquisition: bool,
+    saving: SavingBody,
     attributions: Vec<String>,
+}
+
+/// What an app may keep on a device.
+#[derive(Serialize)]
+struct SavingBody {
+    titles: bool,
+    on_demand: bool,
+    smaller: bool,
 }
 
 #[derive(Serialize)]
@@ -1640,6 +1673,7 @@ async fn signin_info(
 }
 
 async fn server_info(State(info): State<Arc<ServerInfo>>) -> Response {
+    let switches = info.saves.as_ref().map(|saves| saves.switches());
     let signin = signin_info(&info.signin, &info.external, info.art.as_deref()).await;
     api::write_json(
         StatusCode::OK,
@@ -1650,6 +1684,11 @@ async fn server_info(State(info): State<Arc<ServerInfo>>) -> Response {
             signin,
             oidc_provider: info.signin.features().oidc_provider,
             acquisition: info.acquisition,
+            saving: SavingBody {
+                titles: switches.is_some_and(|switches| switches.titles()),
+                on_demand: switches.is_some_and(|switches| switches.on_demand()),
+                smaller: false,
+            },
             attributions: info.attributions.clone(),
         },
     )
@@ -1761,6 +1800,8 @@ async fn metrics(
 struct Accounts {
     auth: Arc<auth::Service>,
     signin: Arc<moss_accounts::signin::SignIn>,
+    /// A sign-out removes the saves of its sign-in.
+    saves: Option<Arc<moss_files::saves::Saves>>,
 }
 
 #[derive(Deserialize)]
@@ -1836,7 +1877,7 @@ fn signed_in(cookie: auth::SessionCookie, result: auth::LoginResult) -> Response
 }
 
 async fn login(
-    State(Accounts { auth, signin }): State<Accounts>,
+    State(Accounts { auth, signin, .. }): State<Accounts>,
     request: Request,
 ) -> Result<Response, Failure> {
     if !signin.password_allowed() {
@@ -1867,9 +1908,12 @@ async fn login(
 }
 
 async fn logout(
-    State(Accounts { auth, .. }): State<Accounts>,
+    State(Accounts { auth, saves, .. }): State<Accounts>,
     request: Request,
 ) -> Result<Response, Failure> {
+    if let (Some(saves), Some(session)) = (saves, identity::session_from(request.extensions())) {
+        saves.signed_out(session).await.map_err(Failure::internal)?;
+    }
     let cookie = auth.cookie(request.extensions());
     let (token, _) = cookie.token_from(request.headers());
     if !token.is_empty() {
@@ -2189,6 +2233,8 @@ mod recent_sign_in_tests;
 mod routing_tests;
 #[cfg(test)]
 mod same_origin_tests;
+#[cfg(test)]
+mod save_tests;
 #[cfg(test)]
 mod search_old_index_tests;
 #[cfg(test)]

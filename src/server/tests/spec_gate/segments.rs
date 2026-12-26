@@ -33,6 +33,7 @@ pub(super) async fn run() -> Report {
         "{}",
         resolved.json
     );
+    super::playback::saves(&w).await;
     g.send(get(file).p("id", &w.episode_file), 200).await;
     let intro = |template: &'static str, method: fn(&'static str) -> super::Req| {
         method(template).p("id", &w.episode_file).p("kind", "intro")

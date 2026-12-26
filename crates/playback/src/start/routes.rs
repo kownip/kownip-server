@@ -86,7 +86,7 @@ async fn segments(
 }
 
 /// The answer for a refused start.
-fn failure(error: StartError) -> Failure {
+pub fn failure(error: StartError) -> Failure {
     match error {
         StartError::Invalid(invalid) => invalid_request(invalid).into(),
         StartError::ItemNotFound(item_id) => {

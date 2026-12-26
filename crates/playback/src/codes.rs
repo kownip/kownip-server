@@ -10,6 +10,7 @@ moss_platform::error_codes! {
     INVALID_PLAYER_ID = "invalid_player_id", BAD_REQUEST, "The player id is too long.";
     INVALID_PLAYER_REPORT = "invalid_player_report", BAD_REQUEST, "The player report is invalid.";
     INVALID_QUALITY = "invalid_quality", BAD_REQUEST, "The quality definition is invalid.";
+    INVALID_SAVE = "invalid_save", BAD_REQUEST, "A field of the save request is invalid; `details.field` names it.";
     INVALID_SUBTITLE = "invalid_subtitle", BAD_REQUEST, "The subtitle track is invalid.";
     // 403
     FORBIDDEN_ORIGIN = "forbidden_origin", FORBIDDEN, "A page of another site sent the request: a WebSocket, or a POST, PUT, PATCH or DELETE under /api/ without a bearer token.";

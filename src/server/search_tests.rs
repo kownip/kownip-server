@@ -213,6 +213,7 @@ async fn search_server(providers: Option<Vec<Arc<dyn OnlineProvider>>>) -> TestS
         activity: None,
         video: None,
         downloads: None,
+        saves: None,
         exports: None,
         sabnzbd: None,
         access: Some(access_service),

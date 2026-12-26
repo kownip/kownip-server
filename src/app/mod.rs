@@ -233,6 +233,12 @@ pub struct App {
     pub progress: Arc<progress::Store>,
     /// The resume thresholds, changed live.
     pub thresholds: Arc<progress::Thresholds>,
+    /// Issues and checks the links of saved titles.
+    pub save_signer: Arc<signedlink::Signer>,
+    /// What people may save, changed live.
+    pub save_switches: Arc<moss_files::saves::Switches>,
+    /// Whose turn it is to read for a save.
+    pub save_turns: Arc<moss_files::saves::turns::Turns>,
     /// The playback track defaults, changed live.
     pub playback_defaults: Arc<selection::DefaultsHolder>,
     /// Per-user preferences.
@@ -1156,9 +1162,21 @@ impl App {
         nfs.set_services(Arc::clone(&services));
         nfs.apply().await;
 
-        // 24. the signer.
-        let signer = match signedlink::Signer::new(&generate_signing_key()) {
-            Ok(signer) => Arc::new(signer),
+        // 24. the signers.
+        let save_switches = Arc::new(moss_files::saves::Switches::new(
+            cfg.save_titles,
+            // Until reads for a save have a limit of their own.
+            false,
+        ));
+        let save_turns = Arc::new(moss_files::saves::turns::Turns::default());
+        let signers = async {
+            let new = |key: &Secret| signedlink::Signer::new(key).map_err(|e| e.to_string());
+            let saves = moss_files::saves::signing_key(&database).await;
+            let saves = saves.map_err(|e| format!("the key of saved titles: {e}"))?;
+            Ok::<_, String>((new(&generate_signing_key())?, new(&saves)?))
+        };
+        let (signer, save_signer) = match signers.await {
+            Ok((signer, saves)) => (Arc::new(signer), Arc::new(saves)),
             Err(e) => {
                 return Err(fail_engine(
                     format!("app: {e}"),
@@ -1303,7 +1321,8 @@ impl App {
                 link_ttl(&playback_ttl),
             )
             .with_access(Arc::clone(&access_service) as Arc<dyn moss_platform::identity::Access>)
-            .with_opener(Arc::clone(&opener)),
+            .with_opener(Arc::clone(&opener))
+            .with_turns(Arc::clone(&save_turns)),
             sessions: Arc::clone(&session_reg),
             stopper: sessions::Stopper::new(Arc::clone(&session_reg), Arc::clone(&engine)),
             engine: Arc::clone(&engine),
@@ -1357,6 +1376,7 @@ impl App {
             max_size: Arc::clone(&metadata_max_size),
             tasks: Arc::clone(&task_live),
             thresholds: Arc::clone(&thresholds),
+            saves: Arc::clone(&save_switches),
             defaults: Arc::clone(&playback_defaults),
             server_name: Arc::clone(&server_name),
             trusted_proxies: Arc::clone(&trusted_proxies),
@@ -1564,6 +1584,9 @@ impl App {
             signer,
             progress: progress_store,
             thresholds,
+            save_signer,
+            save_switches,
+            save_turns,
             playback_defaults,
             preferences: preferences_store,
             activity: recorder,
@@ -1777,6 +1800,7 @@ struct SettingsApplier {
     max_size: Arc<AtomicI64>,
     tasks: Arc<tasksettings::TaskSettings>,
     thresholds: Arc<progress::Thresholds>,
+    saves: Arc<moss_files::saves::Switches>,
     defaults: Arc<selection::DefaultsHolder>,
     server_name: Arc<Live<String>>,
     trusted_proxies: Arc<TrustedProxies>,
@@ -1930,6 +1954,7 @@ impl live_settings::Components for SettingsApplier {
         match key {
             "KOWNIP_PLAYBACK_RESUME_MIN_PERCENT" => self.thresholds.set_min(value.integer()),
             "KOWNIP_PLAYBACK_RESUME_MAX_PERCENT" => self.thresholds.set_max(value.integer()),
+            "KOWNIP_PLAYBACK_SAVE_TITLES" => self.saves.set_titles(value.text() == "true"),
             _ => {
                 let mut defaults = self.defaults.get();
                 match key {

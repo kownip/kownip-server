@@ -6472,6 +6472,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/saves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get links to keep titles on a device
+         * @description For an app that keeps films and episodes on a phone or tablet and
+         *     plays them without a connection. Each item gets its own answer: a
+         *     `save`, or a `refusal` with a reason. With `dry_run` nothing is stored
+         *     and no link is made: the answer says what would be saved and its size.
+         *
+         *     A save belongs to the user, the sign-in and the device that asked for
+         *     it. Asking again for the same file, device and sound gives the same
+         *     save with the same links, so a repeated call is safe.
+         *
+         *     **The links** (`url`, and those of `subtitles` and `fonts`) have no end
+         *     date and live through a restart of the server. Every request checks
+         *     the right again, at most 15 seconds late. A link answers
+         *     - 403 when the save is unknown or removed, the sign-in it belongs to
+         *       ended, the user is disabled or may no longer see the library, or the
+         *       administrator turned saving off;
+         *     - 410 when the file changed or is gone. A link never gives bytes of
+         *       another file than the one that was saved;
+         *     - 503 with `Retry-After` when the source cannot be read now.
+         *     Ask `POST /api/v1/saves/check` what to do after a 403 or a 410.
+         *
+         *     `kind: file` is the original file, with `Range`, `If-Range` and `ETag`
+         *     as `POST /api/v1/files/{id}/download` describes. `kind: hls` is the
+         *     address of a master playlist (fMP4) with one picture, the chosen sound
+         *     and at most one plain text subtitle track. Picture and sound are not
+         *     converted, except a sound that the profile does not take.
+         *
+         *     **Turns.** The server reads for a few requests of all saves at once,
+         *     and playback goes first. It holds the other requests until their turn
+         *     and does not refuse them, so an answer can take minutes to begin.
+         *
+         *     A save is not a play: it is not in the activity, the history or the
+         *     limit on conversions.
+         */
+        post: operations["saveTitles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask whether saved titles may stay
+         * @description Says for each save what the app does with its copy. Call it when the
+         *     app comes to the front with a server, at most once an hour, and after a
+         *     link answered 403 or 410.
+         *
+         *     The call also moves the user's saves to the sign-in that asks: after
+         *     the same person signed in again, the old links work again.
+         */
+        post: operations["checkSaves"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a save
+         * @description Ends the links of a save at once. Call it when the app removed its
+         *     copy. It answers 204 also when the save is gone or is not the user's.
+         */
+        delete: operations["deleteSave"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/segments": {
         parameters: {
             query?: never;
@@ -9445,6 +9544,7 @@ export interface components {
          *     - `invalid_scan_interval` (400): The scan interval is out of range.
          *     - `invalid_scan_schedule` (400): The library scan schedule is not a valid schedule.
          *     - `invalid_schedule` (400): The schedule is not a valid interval or cron pattern.
+         *     - `invalid_save` (400): A field of the save request is invalid; `details.field` names it.
          *     - `invalid_season` (400): The season is not a number.
          *     - `invalid_segments` (400): The segment request is invalid; `details.field` names the field.
          *     - `invalid_setting` (400): The settings request is invalid.
@@ -9577,7 +9677,7 @@ export interface components {
          *     - `unhealthy` (503): The database is unreachable.
          * @enum {string}
          */
-        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_id" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
+        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_id" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_save" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
         User: {
             id: string;
             username: string;
@@ -10726,6 +10826,11 @@ export interface components {
             KOWNIP_PLAYBACK_RESUME_MIN_PERCENT?: number | null;
             /** @description A position at or above this percent of the length counts as watched. */
             KOWNIP_PLAYBACK_RESUME_MAX_PERCENT?: number | null;
+            /**
+             * @description People can save titles in the kownip apps (`POST /api/v1/saves`). Applies at once, also to the links of saves that exist.
+             * @enum {string|null}
+             */
+            KOWNIP_PLAYBACK_SAVE_TITLES?: "true" | "false" | null;
             /** @description The memory, in bytes, that kownip may use to keep parsed media files between requests. The files used least recently go first; a file that alone needs more is still played and is the only one kept. Default 1073741824 (1 GiB). Applies after a restart. */
             KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES?: number | null;
             /** @description The name of this server, shown on the admin dashboard. Empty for none. */
@@ -11955,6 +12060,132 @@ export interface components {
              */
             size: number;
         };
+        SaveRequest: {
+            items: {
+                /** @description A movie or episode id. */
+                item_id: string;
+                /** @description A specific file of the item. Omit it to save the file that Play would play. */
+                file_id?: string;
+                /** @description The sound to save (`Track.number`). Omit it to save the one that Play would use. It matters for `kind` `hls`; a file keeps all its tracks. */
+                audio_track?: number;
+            }[];
+            /**
+             * @description `original` keeps the picture as it is. `smaller` is a 720p copy;
+             *     the server does not make one yet and refuses each item with
+             *     `smaller_not_allowed`.
+             * @default original
+             * @enum {string}
+             */
+            quality?: "original" | "smaller";
+            /**
+             * @description The kinds the app can keep. `file` is used when the profile plays
+             *     the file directly (`direct_containers`); otherwise `hls`.
+             */
+            accept: ("file" | "hls")[];
+            profile: components["schemas"]["ClientProfile"];
+            preferences?: components["schemas"]["Preferences"];
+            /** @description An id that the app made for this installation and keeps. */
+            device_id: string;
+            /**
+             * @description Answer only what would be saved. No save is stored, and `id`, `url` and the other links are empty.
+             * @default false
+             */
+            dry_run?: boolean;
+        };
+        SaveAnswers: {
+            items: {
+                item_id: string;
+                save: components["schemas"]["Save"] | null;
+                refusal: components["schemas"]["SaveRefusal"] | null;
+            }[];
+        };
+        SaveRefusal: {
+            /**
+             * @description - `not_allowed`: the administrator turned saving off.
+             *     - `on_demand_not_allowed`: the title streams on demand, and the server does not save such titles.
+             *     - `smaller_not_allowed`: the server makes no smaller copies.
+             *     - `needs_conversion`: the device cannot play the picture as it is.
+             *     - `file_missing`: the title has no file, or the file is gone.
+             *     - `not_found`: the title does not exist or the user may not see it.
+             *     - `preparing`: the server still reads the file; ask again in some seconds.
+             *     - `source_unavailable`: the source of an on-demand title cannot be read now.
+             * @enum {string}
+             */
+            reason: "not_allowed" | "on_demand_not_allowed" | "smaller_not_allowed" | "needs_conversion" | "file_missing" | "not_found" | "preparing" | "source_unavailable";
+            /** @description One sentence for a person. */
+            message: string;
+        };
+        Save: {
+            /** @description Empty with `dry_run`. */
+            id: string;
+            /** @enum {string} */
+            kind: "file" | "hls";
+            /** @enum {string} */
+            quality: "original" | "smaller";
+            /** @description The link, relative to the server (`/video/...`). Use it as it is. Empty with `dry_run`. */
+            url: string;
+            file_id: string;
+            /** @description Changes when the file does. */
+            file_version: string;
+            /** Format: int64 */
+            size_bytes: number;
+            /** @description False for `hls`: `size_bytes` is then the size of the original, and the copy is about as large. */
+            size_exact: boolean;
+            /** @description The title streams from a download source. The server saves one such title at a time. */
+            on_demand: boolean;
+            /** @description The saved sound; null when the file has none. */
+            audio: components["schemas"]["SavedAudio"] | null;
+            /**
+             * @description For `kind` `hls`: whole subtitle files to keep beside the copy.
+             *     All text and styled tracks, and of the picture tracks (`sup`) the
+             *     forced ones and those in the user's subtitle language. Fetch them
+             *     after the video. Empty for `file`: they are in the file.
+             */
+            subtitles: components["schemas"]["SavedSubtitle"][];
+            /** @description The fonts attached to the file, for `ass` subtitles of `kind` `hls`. */
+            fonts: components["schemas"]["SubtitleFont"][];
+            chapters: components["schemas"]["PlaybackChapter"][];
+            /** @description The parts to skip. `checkSaves` gives them again, because the server may find them later. */
+            segments: components["schemas"]["PlaybackSegment"][];
+            /** Format: int64 */
+            duration_ms: number;
+        };
+        SavedAudio: {
+            number: number;
+            /** @description The codec in the file. */
+            codec: string;
+            language: string;
+            title: string;
+            channels: number;
+            /** @description The copy holds this sound converted to AAC or E-AC-3. */
+            converted: boolean;
+        };
+        SavedSubtitle: {
+            /** @description The track number. */
+            number: number;
+            /** @description The whole track as one file. A 503 means that the server still reads it: ask again after `Retry-After`. Empty with `dry_run`. */
+            url: string;
+            /** @enum {string} */
+            format: "vtt" | "ass" | "sup";
+            language: string;
+            title: string;
+            forced: boolean;
+            default: boolean;
+        };
+        SaveCheck: {
+            id: string;
+            /**
+             * @description - `ok`: keep the copy; the links work.
+             *     - `stopped`: the administrator turned saving off. Keep a complete copy; a partial one waits.
+             *     - `replaced`: the server has another file for the title. Keep a complete copy; remove a partial one and save again.
+             *     - `gone`: the server has no file for the title. Keep a complete copy; remove a partial one.
+             *     - `denied`: the user may not have the title, or the server does not know the save. Remove the copy.
+             * @enum {string}
+             */
+            status: "ok" | "stopped" | "replaced" | "gone" | "denied";
+            /** @description The parts to skip, as the server knows them now. Only with `ok`. */
+            segments: components["schemas"]["PlaybackSegment"][];
+        };
         PlaybackRequest: {
             profile: components["schemas"]["ClientProfile"];
             preferences?: components["schemas"]["Preferences"];
@@ -12421,6 +12652,19 @@ export interface components {
              *     answer 404.
              */
             acquisition: boolean;
+            /**
+             * @description What an app may keep on a device (`POST /api/v1/saves`). A change
+             *     of the settings shows at once. An app shows no Save where the
+             *     value is false.
+             */
+            saving: {
+                /** @description Films and episodes can be saved (`KOWNIP_PLAYBACK_SAVE_TITLES`). */
+                titles: boolean;
+                /** @description Titles that stream from a download source too. Always false for now. */
+                on_demand: boolean;
+                /** @description The server makes 720p copies. Always false for now. */
+                smaller: boolean;
+            };
             /** @description Data licence lines a client shows on its about page, for example the IntroDB ODbL line while `KOWNIP_SEGMENTS_INTRODB` is on. Empty when no such data is used. */
             attributions: string[];
         };
@@ -25546,6 +25790,102 @@ export interface operations {
             };
         };
     };
+    saveTitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRequest"];
+            };
+        };
+        responses: {
+            /** @description One answer for each item, in the order of the request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveAnswers"];
+                };
+            };
+            /**
+             * @description A field is invalid (`invalid_save`, `invalid_profile`,
+             *     `invalid_preferences`, `invalid_audio`, `invalid_json`).
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    checkSaves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description One answer for each id, in the order of the request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        saves: components["schemas"]["SaveCheck"][];
+                    };
+                };
+            };
+            /** @description The list is empty or too long (`invalid_save`, `invalid_json`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    deleteSave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The save is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
     getItemSegments: {
         parameters: {
             query?: {
@@ -28950,6 +29290,18 @@ export interface operations {
                 };
             };
             /**
+             * @description A saved title's link only: the file was replaced or removed. Ask
+             *     `POST /api/v1/saves/check`. A plain-text page.
+             */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /**
              * @description The `Range` starts past the end. kownip answers `text/html`, an
              *     original file `text/plain`.
              */
@@ -28979,7 +29331,8 @@ export interface operations {
              *     plain-text message, and the reason in `X-Kownip-Unavailable`. From
              *     kownip: the file changed while it was read, or a transcoded segment
              *     has no free place, or its conversion made no progress for 30
-             *     seconds (ask again after `Retry-After` seconds).
+             *     seconds, or a saved title's file is out of reach now (ask again
+             *     after `Retry-After` seconds).
              */
             503: {
                 headers: {
