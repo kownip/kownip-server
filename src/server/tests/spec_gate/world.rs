@@ -94,7 +94,8 @@ impl World {
         let mut engine = ProbeAnything::new(rich_info);
         engine.transcode = serde_json::from_value(json!({"hwaccel": "qsv", "hw_backends": [
             {"Name": "qsv", "Usable": true, "Codecs": ["h264"], "Speed": 6.5, "FirstSegment": 1.1},
-            {"Name": "vaapi", "Reason": "device_missing", "Detail": "no render node"}]}))
+            {"Name": "vaapi", "Reason": "device_missing", "Detail": "no render node"},
+            {"Name": "nvenc", "Reason": "testing"}]}))
         .expect("capabilities");
         let engine = Arc::new(engine);
         let deps = Deps {
