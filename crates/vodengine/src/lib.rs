@@ -136,6 +136,9 @@ pub use vod::api::ERR_FORBIDDEN;
 pub use vod::api::ERR_NOT_FOUND;
 /// Transcoding is turned off.
 pub use vod::api::ERR_TRANSCODE_OFF;
+/// The film cannot be converted, now or later (a 502's
+/// [`VodResponse::status_error`]).
+pub use vod::transcode::session::ERR_REFUSED as ERR_CONVERSION_REFUSED;
 /// The request is not signed in.
 pub use vod::api::ERR_UNAUTHORIZED;
 /// The target names a codec vod cannot serve.

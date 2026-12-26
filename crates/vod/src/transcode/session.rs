@@ -44,6 +44,19 @@ sentinel!(
     pub ERR_HDR_UNAVAILABLE,
     "transcode: no tone-mapping chain for the HDR source"
 );
+sentinel!(
+    /// This viewer's stream cannot be converted, now or later. Every request of
+    /// the viewer gets it until [`Manager::release`]. Never given for a fault
+    /// that can pass: that is a plain [`ERR_ENCODER`].
+    pub ERR_REFUSED,
+    "transcode: the film cannot be converted"
+);
+sentinel!(
+    /// ffmpeg gave up on a readable source before it made anything. Once is not
+    /// a verdict: see [`Manager::judge`].
+    ERR_NOTHING_MADE,
+    "transcode: ffmpeg made nothing"
+);
 
 pub const REASON_SEEK: &str = "seek";
 pub const REASON_MERGED: &str = "merged";
@@ -71,6 +84,9 @@ const START_FAILED: &str = "start_failed";
 pub const INIT_GRACE: Duration = Duration::from_secs(5);
 pub const STOP_GRACE: Duration = Duration::from_secs(2);
 pub const FAILURE_MEMO: Duration = Duration::from_secs(10);
+/// How long a refusal is kept after the viewer's last request, for a viewer who
+/// goes away without [`Manager::release`].
+pub const REFUSAL_KEPT: Duration = Duration::from_secs(60 * 60);
 pub const MAX_REPLANS: usize = 3;
 pub const DEFAULT_STARTUP: Duration = Duration::from_secs(3);
 /// Segments a run over an on-demand source ([`File::on_demand`]) may get ahead
@@ -650,6 +666,14 @@ struct Viewer {
     stopped: AtomicBool,
     /// The last segment that a named viewer asked for.
     asked: Mutex<Option<i64>>,
+    refusal: Mutex<Option<Refusal>>,
+}
+
+/// The verdict that a viewer's stream cannot be converted ([`ERR_REFUSED`]).
+struct Refusal {
+    err: Error,
+    /// The last request that it answered.
+    at: SystemTime,
 }
 impl Viewer {
     fn stopped(&self) -> bool {
@@ -793,8 +817,13 @@ struct SourceReads {
     /// The latest started read that finished, and whether it failed.
     finished: u64,
     broken: bool,
+    /// Any read failed, also when a later one went well.
+    failed: bool,
 }
 impl SourceHealth {
+    fn failed(&self) -> bool {
+        self.0.lock().unwrap().failed
+    }
     fn broken(&self) -> bool {
         self.0.lock().unwrap().broken
     }
@@ -806,6 +835,7 @@ impl SourceHealth {
     /// A read that an abandoned connection finishes late says nothing.
     fn finish(&self, read: u64, broken: bool) {
         let mut reads = self.0.lock().unwrap();
+        reads.failed |= broken;
         if read > reads.finished {
             reads.finished = read;
             reads.broken = broken;
@@ -1011,21 +1041,105 @@ impl Manager {
         k: i64,
         waiting: &dyn Fn(),
     ) -> Result<store::Segment> {
-        let mut key = self.pin(key)?;
         if k < 0 || k >= key.segments() {
             return Err(ERR_PAST_END.clone());
         }
-        let mut patience = Patience::new(self.cfg.segment_timeout, waiting);
-        let mut hash = key.hash();
-        let mut replans = 0;
         let viewer = self.viewer(viewer);
         if viewer.named {
             *viewer.asked.lock().unwrap() = Some(k);
         }
+        let mut patience = Patience::new(self.cfg.segment_timeout, waiting);
+        self.convert(ctx, &viewer, key.clone(), &open, k, &mut patience)
+            .map_err(|err| self.judge(ctx, &viewer, key, &open, k, &mut patience, err))
+    }
+
+    /// Whether the conversion that failed with `err` at segment `k` can never
+    /// work. One failure can be bad luck, or one bad place in the file. So a
+    /// second run at another place decides: only when that one makes nothing
+    /// either is the answer [`ERR_REFUSED`], and it is kept for the viewer.
+    #[allow(clippy::too_many_arguments)]
+    fn judge(
+        self: &Arc<Self>,
+        ctx: &Context,
+        viewer: &Arc<Viewer>,
+        key: StreamKey,
+        open: &Opener,
+        k: i64,
+        patience: &mut Patience<'_>,
+        err: Error,
+    ) -> Error {
+        if !err.is(&ERR_NOTHING_MADE) {
+            return err;
+        }
+        let elsewhere = if k == 0 { key.segments() / 2 } else { 0 };
+        if elsewhere == k {
+            // A film of one segment has no other place.
+            self.forget_failure(&key, k);
+        }
+        let id = key.id.clone();
+        let second = self.convert(ctx, viewer, key, open, elsewhere, patience);
+        if !second.is_err_and(|second| second.is(&ERR_NOTHING_MADE)) {
+            return err;
+        }
+        let refused = Error::wrap_all(
+            format!("{}: {}", ERR_REFUSED.message(), err.message()),
+            &[ERR_REFUSED.clone(), err],
+        );
+        self.logger.warn(
+            "transcode: the film cannot be converted",
+            &format!(
+                "{} {}",
+                super::log::attr_bytes("id", id.as_bytes()),
+                super::log::attr("err", refused.message())
+            ),
+        );
+        if viewer.named {
+            *viewer.refusal.lock().unwrap() = Some(Refusal {
+                err: refused.clone(),
+                at: self.now(),
+            });
+        }
+        refused
+    }
+
+    /// The verdict of an earlier request of `viewer`, if its stream cannot be
+    /// converted.
+    pub fn refusal(&self, viewer: &str) -> Option<Error> {
+        let viewer = self.state.lock().unwrap().viewers.get(viewer)?.clone();
+        let mut refusal = viewer.refusal.lock().unwrap();
+        let refusal = refusal.as_mut()?;
+        refusal.at = self.now();
+        Some(refusal.err.clone())
+    }
+
+    /// Lets the next request for segment `k` start ffmpeg at once.
+    fn forget_failure(&self, key: &StreamKey, k: i64) {
+        let Ok(key) = self.pin(key.clone()) else {
+            return;
+        };
+        let state = self.state.lock().unwrap();
+        if let Some(s) = state.streams.get(&key.hash()) {
+            s.failed_at.lock().unwrap().remove(&k);
+        }
+    }
+
+    /// [`Manager::segment`] without the verdict about the whole film.
+    fn convert(
+        self: &Arc<Self>,
+        ctx: &Context,
+        viewer: &Arc<Viewer>,
+        key: StreamKey,
+        open: &Opener,
+        k: i64,
+        patience: &mut Patience<'_>,
+    ) -> Result<store::Segment> {
+        let mut key = self.pin(key)?;
+        let mut hash = key.hash();
+        let mut replans = 0;
         loop {
             let plan = {
                 let mut state = self.state.lock().unwrap();
-                match self.plan_locked(&mut state, &viewer, &key, &hash, k) {
+                match self.plan_locked(&mut state, viewer, &key, &hash, k) {
                     Plan::Segment(seg) => PlanDone::Segment(seg),
                     Plan::Error(err) => PlanDone::Error(err),
                     Plan::Busy(done) => PlanDone::Busy(done),
@@ -1034,7 +1148,7 @@ impl Manager {
                 }
             };
             let plan = match plan {
-                PlanDone::Start(r) => match self.launch(ctx, &key, &r, &open) {
+                PlanDone::Start(r) => match self.launch(ctx, &key, &r, open) {
                     Ok(()) => PlanDone::Run(r),
                     Err(err) => PlanDone::Error(err),
                 },
@@ -1056,7 +1170,7 @@ impl Manager {
                 PlanDone::Run(r) => r,
                 PlanDone::Start(_) => unreachable!("launched above"),
             };
-            match self.await_segment(ctx, &mut patience, &hash, k, &r) {
+            match self.await_segment(ctx, patience, &hash, k, &r) {
                 Await::Segment(seg) => return Ok(seg),
                 Await::StartFailed(err) => return Err(err),
                 Await::Error(err) => {
@@ -2088,7 +2202,15 @@ impl Manager {
             ("", _) if unfinished && r.source.broken() => reason = REASON_SOURCE.into(),
             ("", Some(e)) => {
                 reason = REASON_ERROR.into();
-                err = Some(self.exit_error(&r, e));
+                let exit = self.exit_error(&r, e);
+                err = Some(if self.made_nothing(&r, e) {
+                    Error::wrap_all(
+                        exit.message().to_string(),
+                        &[ERR_NOTHING_MADE.clone(), exit],
+                    )
+                } else {
+                    exit
+                });
             }
             ("", None) => reason = REASON_FINISHED.into(),
             (REASON_ERROR, _) => err = r.fields().err.clone(),
@@ -2182,6 +2304,19 @@ impl Manager {
             ),
             wait_err,
         )
+    }
+
+    /// Whether the end of `r` speaks against the film ([`ERR_NOTHING_MADE`]). A
+    /// hardware encoder can be out of sessions, so it never does.
+    fn made_nothing(&self, r: &Arc<Run>, end: &Error) -> bool {
+        let tail = match r.proc.lock().unwrap().clone() {
+            Some(p) => p.stderr_tail(),
+            None => String::new(),
+        };
+        !r.s.key.encoder.hardware()
+            && !r.s.served.load(Ordering::SeqCst)
+            && !r.source.failed()
+            && gave_up_on_the_film(end, &tail)
     }
 
     fn redacted_stderr_tail(&self, r: &Arc<Run>) -> String {
@@ -2774,6 +2909,43 @@ fn forget_locked(state: &mut State, r: &Arc<Run>) {
     f.turn = None;
 }
 
+/// The segment at which a run for the init segment starts.
+fn init_start(viewer: &Viewer, key: &StreamKey, start_ms: u64) -> i64 {
+    let start = (start_ms / key.segment_ms.max(1)) as i64;
+    let k = viewer.asked.lock().unwrap().unwrap_or(start);
+    k.min((key.segments() - 1).max(0))
+}
+
+/// What ffmpeg writes when the machine, and not the film, stopped it.
+const PASSING_FAULTS: [&str; 16] = [
+    "cannot allocate",
+    "out of memory",
+    "not enough memory",
+    "resource temporarily unavailable",
+    "resource busy",
+    "too many open files",
+    "no space left",
+    "quota exceeded",
+    "input/output error",
+    "connection re", // refused, reset
+    "timed out",
+    "broken pipe",
+    "http error",
+    "server returned",
+    "shared librar",
+    "library not loaded",
+];
+
+/// Whether the end of a run was ffmpeg's own word on the film: it exited by
+/// itself with an error, and nothing in its last lines blames the machine.
+fn gave_up_on_the_film(end: &Error, stderr_tail: &str) -> bool {
+    let by_itself = end
+        .downcast_ref::<proc::ExitError>()
+        .is_some_and(|exit| exit.signaled().is_none());
+    let tail = stderr_tail.to_lowercase();
+    by_itself && !PASSING_FAULTS.iter().any(|fault| tail.contains(fault))
+}
+
 fn stream_locked(state: &mut State, key: &StreamKey, hash: &str) -> Arc<Stream> {
     if let Some(s) = state.streams.get(hash) {
         return s.clone();
@@ -2927,7 +3099,13 @@ impl Manager {
                 drop_streams.push(hash.clone());
             }
         }
-        state.viewers.retain(|_, v| Arc::strong_count(v) > 1);
+        state.viewers.retain(|_, v| {
+            let kept = v.refusal.lock().unwrap().as_ref().is_some_and(|refusal| {
+                now.duration_since(refusal.at)
+                    .map_or(true, |d| d < REFUSAL_KEPT)
+            });
+            kept || Arc::strong_count(v) > 1
+        });
         for hash in drop_streams {
             if let Some(s) = state.streams.remove(&hash) {
                 // The pin may name another stream by now: after a downgrade the
@@ -2960,15 +3138,32 @@ impl Manager {
         open: Opener,
         waiting: &dyn Fn(),
     ) -> Result<Vec<u8>> {
-        let mut key = self.pin(key)?;
         if !key.fmp4 {
             return Err(Error::new("init: not an fMP4 stream"));
         }
+        let viewer = self.viewer(viewer);
         let mut patience = Patience::new(self.cfg.segment_timeout, waiting);
+        self.convert_init(ctx, &viewer, start_ms, key.clone(), &open, &mut patience)
+            .map_err(|err| {
+                let k = init_start(&viewer, &key, start_ms);
+                self.judge(ctx, &viewer, key, &open, k, &mut patience, err)
+            })
+    }
+
+    /// [`Manager::init`] without the verdict about the whole film.
+    fn convert_init(
+        self: &Arc<Self>,
+        ctx: &Context,
+        viewer: &Arc<Viewer>,
+        start_ms: u64,
+        key: StreamKey,
+        open: &Opener,
+        patience: &mut Patience<'_>,
+    ) -> Result<Vec<u8>> {
+        let mut key = self.pin(key)?;
         let mut hash = key.hash();
         let mut ik = self.init_key(&key, &hash);
         let mut replans = 0;
-        let viewer = self.viewer(viewer);
         loop {
             if self.is_closed() {
                 return Err(ERR_CLOSED.clone());
@@ -2979,7 +3174,7 @@ impl Manager {
             let plan = {
                 let mut state = self.state.lock().unwrap();
                 let s = stream_locked(&mut state, &key, &hash);
-                match self.init_plan_locked(&mut state, &viewer, start_ms, &key, &hash, &s) {
+                match self.init_plan_locked(&mut state, viewer, start_ms, &key, &hash, &s) {
                     Plan::Error(err) => PlanDone::Error(err),
                     Plan::Busy(done) => PlanDone::Busy(done),
                     Plan::Start(r) => PlanDone::Start(r),
@@ -2988,7 +3183,7 @@ impl Manager {
                 }
             };
             let plan = match plan {
-                PlanDone::Start(r) => match self.launch(ctx, &key, &r, &open) {
+                PlanDone::Start(r) => match self.launch(ctx, &key, &r, open) {
                     Ok(()) => PlanDone::Run(r),
                     Err(err) => PlanDone::Error(err),
                 },
@@ -3011,7 +3206,7 @@ impl Manager {
                     _ => unreachable!(),
                 },
             };
-            match self.await_init(ctx, &mut patience, &ik, &r) {
+            match self.await_init(ctx, patience, &ik, &r) {
                 InitAwait::Init(init) => return Ok(init),
                 InitAwait::StartFailed(err) => return Err(err),
                 InitAwait::Error(err) => {
@@ -3056,10 +3251,8 @@ impl Manager {
             f.seen(viewer, self.now());
             return Plan::Run(r.clone());
         }
-        let start = (start_ms / key.segment_ms.max(1)) as i64;
-        let k = viewer.asked.lock().unwrap().unwrap_or(start);
-        let last = (key.segments() - 1).max(0);
-        self.start_locked(state, viewer, key, hash, s, k.min(last), true)
+        let k = init_start(viewer, key, start_ms);
+        self.start_locked(state, viewer, key, hash, s, k, true)
     }
 
     fn await_init(

@@ -38,6 +38,30 @@ describe('attachPlayback with HLS.js', () => {
     expect((loadSource.mock.contexts[0] as Hls).config.startPosition).toBe(900)
     detach()
   })
+
+  it('stops at once when the server says that it cannot convert the video', () => {
+    vi.spyOn(Hls, 'isSupported').mockReturnValue(true)
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    const loadSource = vi.spyOn(Hls.prototype, 'loadSource').mockImplementation(() => {})
+    vi.spyOn(Hls.prototype, 'attachMedia').mockImplementation(() => {})
+    const stopLoad = vi.spyOn(Hls.prototype, 'stopLoad').mockImplementation(() => {})
+    const failed = vi.fn()
+    const detach = attachPlayback(document.createElement('video'), '/hls/master.m3u8', 0, failed)
+    const hls = loadSource.mock.contexts[0] as Hls
+    const answers = (reason: string | null) => {
+      const request = new XMLHttpRequest()
+      vi.spyOn(request, 'readyState', 'get').mockReturnValue(4)
+      vi.spyOn(request, 'getResponseHeader').mockReturnValue(reason)
+      hls.emit(Hls.Events.ERROR, Hls.Events.ERROR, { type: Hls.ErrorTypes.NETWORK_ERROR, details: 'fragLoadError', fatal: false, networkDetails: request } as never)
+    }
+    answers(null)
+    expect(failed).toHaveBeenLastCalledWith(expect.objectContaining({ message: expect.stringContaining('network problem') as string }))
+    answers('conversion_refused')
+    expect(failed).toHaveBeenLastCalledWith(expect.objectContaining({ message: expect.stringContaining("can't convert this video") as string, retry: false }))
+    expect(stopLoad).toHaveBeenCalled()
+    detach()
+  })
 })
 
 describe('a hole in front of a paused video', () => {
@@ -164,5 +188,19 @@ describe('attachPlayback in Safari', () => {
     expect(fetch).toHaveBeenCalled()
     expect(loadSource).not.toHaveBeenCalled()
     expect(video.getAttribute('src')).toBeNull()
+  })
+
+  it('asks the server why, when native HLS is stuck', async () => {
+    const { video, fetch } = setup(true, '')
+    const failed = vi.fn()
+    const detach = attachPlayback(video, '/hls/master.m3u8', 0, failed)
+    video.dispatchEvent(new Event('stalled'))
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    await Promise.resolve()
+    expect(failed).not.toHaveBeenCalled()
+    fetch.mockResolvedValue(new Response('', { status: 502, headers: { 'X-Kownip-Unavailable': 'conversion_refused' } }))
+    video.dispatchEvent(new Event('error'))
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ retry: false })))
+    detach()
   })
 })

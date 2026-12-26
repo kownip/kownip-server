@@ -747,6 +747,9 @@ impl Engine {
         if !self.transcode_enabled() {
             return error_response(&super::unsupported_transcode("transcoding is not enabled"));
         }
+        if let Some(refused) = self.conversion_refused(&request.viewer) {
+            return error_response(&refused);
+        }
         let id = Id::new(route.id.as_slice());
         let lease = match self.load_asset_id(request.context(), &id) {
             Ok(lease) => lease,

@@ -74,6 +74,17 @@ pub struct ExitError {
 }
 
 impl ExitError {
+    #[cfg(test)]
+    pub(crate) fn exited() -> ExitError {
+        ExitError { signal: None }
+    }
+    #[cfg(test)]
+    pub(crate) fn killed_by(signal: i32) -> ExitError {
+        ExitError {
+            signal: Some(signal),
+        }
+    }
+
     pub fn signaled(&self) -> Option<i32> {
         self.signal
     }

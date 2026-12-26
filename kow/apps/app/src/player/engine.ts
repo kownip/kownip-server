@@ -96,6 +96,27 @@ function stepOverHoles(video: HTMLVideoElement, player: Hls): () => void {
   return () => { stop(); video.removeEventListener('seeking', look) }
 }
 
+/** moss tried this conversion twice and says that it can never work. Any other failure can pass. */
+const CONVERSION_REFUSED: PlaybackFailure = {
+  message: "The server can't convert this video. Choose the original quality or a different version, if there is one.",
+  details: 'conversion_refused',
+  retry: false,
+}
+const isRefusal = (reason: string | null | undefined) => reason === 'conversion_refused'
+const REASON_HEADER = 'X-Kownip-Unavailable'
+
+/** The reason in the answer that made HLS.js report an error, from its XMLHttpRequest. */
+function answeredReason(details: unknown): string | null {
+  return details instanceof XMLHttpRequest && details.readyState >= XMLHttpRequest.HEADERS_RECEIVED ? details.getResponseHeader(REASON_HEADER) : null
+}
+
+/** Native HLS does not show the answers of the server. After a refusal the playlist gives the same one, so ask for that. */
+function askWhenStuck(video: HTMLVideoElement, src: string, signal: AbortSignal, onFailure: (failure: PlaybackFailure) => void): void {
+  const ask = () => void fetch(src, { signal }).then((res) => { if (isRefusal(res.headers.get(REASON_HEADER))) onFailure(CONVERSION_REFUSED) }, () => {})
+  video.addEventListener('error', ask, { signal })
+  video.addEventListener('stalled', ask, { signal })
+}
+
 /** Own the transport for one source; disposing also aborts its requests/workers. `startAt` (seconds) is where playback
     begins: HLS.js loads from there. Native HLS has no such option and starts at 0, so the caller still seeks to it. */
 export function attachPlayback(video: HTMLVideoElement, src: string, startAt: number, onFailure: (failure: PlaybackFailure) => void): () => void {
@@ -105,6 +126,7 @@ export function attachPlayback(video: HTMLVideoElement, src: string, startAt: nu
   const start = (engine: PlaybackEngine) => {
     if (abort.signal.aborted) return
     if (engine === 'native') {
+      askWhenStuck(video, src, abort.signal, onFailure)
       video.src = src
       return
     }
@@ -116,6 +138,11 @@ export function attachPlayback(video: HTMLVideoElement, src: string, startAt: nu
       enableCEA708Captions: false,
     })
     player.on(Hls.Events.ERROR, (_event, data) => {
+      if (isRefusal(answeredReason(data.networkDetails))) {
+        onFailure(CONVERSION_REFUSED)
+        player?.stopLoad()
+        return
+      }
       if (!data.fatal) return // HLS.js handles retryable failures itself.
       const message = data.type === Hls.ErrorTypes.NETWORK_ERROR
         ? 'The video could not be loaded because of a network problem. Check your connection and try again.'

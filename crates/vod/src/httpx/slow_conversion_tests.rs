@@ -402,6 +402,80 @@ fn a_conversion_that_dies_ends_the_wait() {
     server.close();
 }
 
+const MASTER: &str = "/hlsfmp4/avc_aac.mp4/master-v1-a1-qh0r0.m3u8";
+
+fn is_refused(response: &Response) -> bool {
+    let why = response.status_error.as_ref();
+    let refused = why.is_some_and(|err| err.is(&session::ERR_REFUSED));
+    assert_eq!(response.status, 502, "{}", text(response));
+    refused
+}
+
+/// The real ffmpeg with `edit` applied to its arguments, and how often it ran.
+fn edited_ffmpeg(
+    edit: impl Fn(&mut Vec<String>, usize) + Send + Sync + 'static,
+) -> (Option<Server>, Arc<AtomicUsize>) {
+    struct Edited<F>(F, Arc<AtomicUsize>);
+    impl<F: Fn(&mut Vec<String>, usize) + Send + Sync> Starter for Edited<F> {
+        fn start(&self, ctx: &Context, argv: &[String], dir: &str) -> Result<Arc<dyn Process>> {
+            let mut argv = argv.to_vec();
+            (self.0)(&mut argv, self.1.fetch_add(1, Ordering::SeqCst));
+            crate::transcode::proc::exec_starter().start(ctx, &argv, dir)
+        }
+    }
+    let runs = Arc::new(AtomicUsize::new(0));
+    let found = std::process::Command::new("ffmpeg")
+        .arg("-version")
+        .output();
+    if !found.is_ok_and(|found| found.status.success()) {
+        eprintln!("no ffmpeg: skipped");
+        return (None, runs);
+    }
+    let starter = Arc::new(Edited(edit, runs.clone()));
+    let server = Server::new("ffmpeg", Duration::from_secs(20), starter);
+    (server, runs)
+}
+
+/// The size that x264 refused before kownip made every size even (a film of
+/// 720x405).
+fn odd_size(argv: &mut Vec<String>) {
+    let filter = argv.iter().position(|arg| arg == "-vf").unwrap() + 1;
+    argv[filter] = "scale=321:181,format=yuv420p".into();
+}
+
+#[test]
+fn a_film_the_encoder_refuses_is_refused_at_once_and_from_then_on() {
+    let _slot = crate::test_support::child_slot();
+    let (server, runs) = edited_ffmpeg(|argv, _| odd_size(argv));
+    let Some(server) = server else { return };
+    assert_eq!(server.play(MASTER).0.status, 200);
+    assert!(is_refused(&server.play(INIT).0));
+    assert_eq!(runs.load(Ordering::SeqCst), 2, "a second run confirms it");
+    for path in [INIT, FMP4, SEGMENT, MASTER] {
+        assert!(is_refused(&server.play(path).0), "{path}");
+    }
+    assert_eq!(runs.load(Ordering::SeqCst), 2, "no more tries");
+    // A new session finds out for itself.
+    server.engine.release("anna");
+    assert_eq!(server.play(MASTER).0.status, 200);
+    server.close();
+}
+
+#[test]
+fn a_failure_that_passes_is_not_a_refusal() {
+    let _slot = crate::test_support::child_slot();
+    let (server, runs) = edited_ffmpeg(|argv, run| {
+        if run == 0 {
+            odd_size(argv);
+        }
+    });
+    let Some(server) = server else { return };
+    assert!(!is_refused(&server.play(FMP4).0));
+    assert_eq!(runs.load(Ordering::SeqCst), 2);
+    assert_eq!(server.play(MASTER).0.status, 200);
+    server.close();
+}
+
 /// The real ffmpeg, held to half the speed of the film: 8 s for a segment. What
 /// the player gets, with the bytes sent early, is a segment like any other.
 #[test]

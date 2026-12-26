@@ -78,3 +78,22 @@ fn only_a_get_over_http_1_1_can_begin_early() {
     assert!(!request("GET", http::Version::HTTP_10));
     assert!(!request("HEAD", http::Version::HTTP_11));
 }
+
+/// The same status with and without the word: a client that does not know the
+/// word goes on as it did.
+#[test]
+fn only_a_refusal_carries_its_reason() {
+    let failed = |err: &moss_vodengine::Error| {
+        let mut failed = answer(502, "failed");
+        failed.status_error = Some(moss_vodengine::Error::wrap("failed", err));
+        let response = vod_response(failed, &http::Method::GET);
+        assert_eq!(response.status(), 502);
+        let reason = response.headers().get("x-kownip-unavailable");
+        reason.map(|reason| reason.to_str().unwrap().to_string())
+    };
+    assert_eq!(
+        failed(&moss_vodengine::ERR_CONVERSION_REFUSED).as_deref(),
+        Some("conversion_refused")
+    );
+    assert_eq!(failed(&moss_vodengine::ERR_NOT_FOUND), None);
+}

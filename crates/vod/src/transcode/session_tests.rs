@@ -2415,3 +2415,93 @@ fn a_segment_that_was_held_back_is_not_measured() {
     assert_speed(&h, &h.key, 1.0 / 0.6);
     h.finish();
 }
+
+/// How ffmpeg ends by itself: with an exit status and its reason.
+fn gives_up(h: &Harness, run: usize, stderr: &str) {
+    let end = Error::value("exit status 234", proc::ExitError::exited());
+    h.proc_of(&h.run(run)).finish(Some(end), stderr);
+}
+
+const REFUSES: &str = "[libx264 @ 0x1] height not divisible by 2 (720x405)";
+
+/// Asks for segment 4 as "anna", whose first two runs end as `ends` does.
+/// Returns whether she is refused.
+fn refused_after(ends: impl Fn(&Harness, usize)) -> bool {
+    let h = Harness::new("memory", None);
+    let asked = h.request_by("anna", Context::background(), test_key("A"), 4);
+    ends(&h, 0);
+    let mut answer = None;
+    while answer.is_none() && h.reg.count() < 2 {
+        answer = asked.recv_timeout(Duration::from_millis(5)).ok();
+    }
+    if h.reg.count() > 1 {
+        ends(&h, 1);
+    }
+    let answer = answer.unwrap_or_else(|| asked.recv().unwrap());
+    let err = answer.err().unwrap();
+    assert!(err.is(&ERR_ENCODER), "{}", err.message());
+    let refused = err.is(&ERR_REFUSED);
+    assert_eq!(h.m.refusal("anna").is_some(), refused);
+    assert!(h.m.refusal("ben").is_none());
+    h.finish();
+    refused
+}
+
+#[test]
+fn only_ffmpegs_own_word_on_the_film_refuses_it() {
+    assert!(refused_after(|h, run| gives_up(h, run, REFUSES)));
+    // The machine had no memory left.
+    assert!(!refused_after(|h, run| gives_up(
+        h,
+        run,
+        "[libx264 @ 0x1] x264_malloc failed\nCannot allocate memory"
+    )));
+    // Something killed it.
+    assert!(!refused_after(|h, run| {
+        let end = Error::value("signal: killed", proc::ExitError::killed_by(9));
+        h.proc_of(&h.run(run)).finish(Some(end), REFUSES);
+    }));
+    // The second run fails for another reason.
+    assert!(!refused_after(|h, run| gives_up(
+        h,
+        run,
+        [REFUSES, "No space left on device"][run]
+    )));
+}
+
+#[test]
+fn a_bad_place_does_not_refuse_the_film() {
+    let h = Harness::new("memory", None);
+    let asked = h.request_by("anna", Context::background(), test_key("A"), 4);
+    gives_up(&h, 0, REFUSES);
+    // The run that checks begins at the start of the film.
+    let check = h.run(1);
+    assert_eq!(h.start_events()[1].start_segment, 1);
+    check.emit(0);
+    let err = asked.recv().unwrap().err().unwrap();
+    assert!(err.is(&ERR_ENCODER) && !err.is(&ERR_REFUSED));
+    // Now that a part of it was made, no failure refuses it.
+    h.clock.add(FAILURE_MEMO);
+    let asked = h.request_by("anna", Context::background(), test_key("A"), 60);
+    gives_up(&h, 2, REFUSES);
+    assert!(!asked.recv().unwrap().err().unwrap().is(&ERR_REFUSED));
+    h.finish();
+}
+
+#[test]
+fn a_refusal_outlives_the_reaper_and_ends_with_the_viewer() {
+    let h = Harness::new("memory", None);
+    let asked = h.request_by("anna", Context::background(), test_key("A"), 0);
+    gives_up(&h, 0, REFUSES);
+    gives_up(&h, 1, REFUSES);
+    assert!(asked.recv().unwrap().err().unwrap().is(&ERR_REFUSED));
+    h.clock.add(REFUSAL_KEPT - Duration::from_secs(1));
+    h.m.reap();
+    assert!(h.m.refusal("anna").is_some());
+    h.clock.add(REFUSAL_KEPT - Duration::from_secs(1));
+    h.m.reap();
+    assert!(h.m.refusal("anna").is_some(), "each request keeps it");
+    h.m.release("anna");
+    assert!(h.m.refusal("anna").is_none());
+    h.finish();
+}

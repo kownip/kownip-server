@@ -462,11 +462,19 @@ impl Answer {
 /// Copies vod's answer onto an axum response without changing a byte or a
 /// header value, and applies net/http's implicit framing for the pages vod
 /// leaves without a `Content-Length`.
+/// The reason that tells a film that can never be converted from a failure that
+/// can pass. Both are a 502, so a client that does not know it goes on as before.
+const CONVERSION_REFUSED: &str = "conversion_refused";
+
 fn vod_response(response: VodResponse, method: &http::Method) -> Response {
     let status = StatusCode::from_u16(response.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let body_allowed = body_allowed_for_status(response.status);
     let has_content_length = response.headers.contains_key("content-length");
     let length = response.body.len();
+    let refused = response
+        .status_error
+        .as_ref()
+        .is_some_and(|err| err.is(&moss_vodengine::ERR_CONVERSION_REFUSED));
 
     let mut out = Response::new(if body_allowed && method != http::Method::HEAD {
         Body::from(response.body)
@@ -483,6 +491,12 @@ fn vod_response(response: VodResponse, method: &http::Method) -> Response {
             continue;
         };
         headers.append(name, value);
+    }
+    if refused {
+        headers.insert(
+            moss_files::bytes::REASON_HEADER,
+            HeaderValue::from_static(CONVERSION_REFUSED),
+        );
     }
     // net/http's chunkWriter computes a Content-Length for a page that fits its
     // 2048-byte pre-chunk buffer and chunks a larger one. A HEAD over the

@@ -17523,9 +17523,10 @@ export interface components {
          * @description Why an on-demand file's source is not available, on a plain-text 503
          *     from a byte route: `engine_stopped`, `provider_removed`,
          *     `torrent_removed` or `provider_unreachable` (the same values as
-         *     `details.reason` of the `source_unavailable` API error).
+         *     `details.reason` of the `source_unavailable` API error). On a 502 from
+         *     `/video/`, `conversion_refused`: the server cannot convert this film.
          */
-        XKownipUnavailable: "engine_stopped" | "provider_removed" | "torrent_removed" | "provider_unreachable";
+        XKownipUnavailable: "engine_stopped" | "provider_removed" | "torrent_removed" | "provider_unreachable" | "conversion_refused";
     };
     pathItems: never;
 }
@@ -29360,10 +29361,17 @@ export interface operations {
             };
             /**
              * @description The file's bytes could not be read, or the encoder failed. A
-             *     plain-text message; the same request can work later.
+             *     plain-text message; the same request can work later. With
+             *     `X-Kownip-Unavailable: conversion_refused` it cannot: the server
+             *     tried this conversion at two places of the file, ffmpeg made
+             *     nothing of either, and nothing pointed to the disk, the memory or
+             *     the network. Every later request of the session that needs the
+             *     conversion gets this answer at once, its playlists too. A client
+             *     then stops trying and says so. A new session tries again.
              */
             502: {
                 headers: {
+                    "X-Kownip-Unavailable": components["headers"]["XKownipUnavailable"];
                     [name: string]: unknown;
                 };
                 content: {
