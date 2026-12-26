@@ -251,7 +251,11 @@ impl Locator for DbLocator {
 /// file finds the last frames its transcode counts segments from.
 impl vod::api::ProbeStore for DbLocator {
     fn get(&self, id: &vod::source::Id) -> Result<Option<vod::api::MediaInfo>> {
-        let id = id.as_str().unwrap_or_default().to_string();
+        let id = id.as_str().unwrap_or_default();
+        let id = id
+            .strip_prefix(super::SAVE_PREFIX)
+            .unwrap_or(id)
+            .to_string();
         let Some(json) =
             self.with_connection(|driver, connection| media_info(driver, connection, &id))?
         else {

@@ -2,6 +2,7 @@
 //! give up on a part that is refused, so a request waits here until it may
 //! read. Playback never waits, and while it reads, saves read one at a time.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -18,9 +19,22 @@ pub const READS_BESIDE_PLAYBACK: usize = 1;
 /// drop a connection that stays silent.
 pub const LONG_WAIT: Duration = Duration::from_secs(30);
 
+/// How long after its last request a save that streams from a download source
+/// still counts as under way.
+pub const STILL_OPEN: Duration = Duration::from_secs(30);
+
 /// Hands out the turns.
-#[derive(Default)]
-pub struct Turns(Mutex<State>);
+pub struct Turns {
+    reads: usize,
+    beside_playback: usize,
+    state: Mutex<State>,
+}
+
+impl Default for Turns {
+    fn default() -> Turns {
+        Turns::new(READS, READS_BESIDE_PLAYBACK)
+    }
+}
 
 #[derive(Default)]
 struct State {
@@ -40,11 +54,7 @@ struct Waiting {
 
 impl State {
     /// The next one to read, when there is room.
-    fn next(&mut self) -> Option<Waiting> {
-        let room = match self.playing {
-            0 => READS,
-            _ => READS_BESIDE_PLAYBACK,
-        };
+    fn next(&mut self, room: usize) -> Option<Waiting> {
         if self.reading >= room {
             return None;
         }
@@ -80,8 +90,18 @@ impl Drop for Playing {
 }
 
 impl Turns {
+    /// Turns for `reads` reads at once, and `beside_playback` while a player
+    /// reads.
+    pub fn new(reads: usize, beside_playback: usize) -> Turns {
+        Turns {
+            reads,
+            beside_playback,
+            state: Mutex::default(),
+        }
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Waits for a turn to read for the save made at `save_made`.
@@ -116,10 +136,74 @@ impl Turns {
         loop {
             // The lock is released before a turn is sent: a turn that nobody
             // waits for any more comes back here through its drop.
-            let next = self.state().next();
+            let next = {
+                let mut state = self.state();
+                let room = match state.playing {
+                    0 => self.reads,
+                    _ => self.beside_playback,
+                };
+                state.next(room)
+            };
             let Some(next) = next else { return };
             drop(next.turn.send(Turn(Arc::clone(self))));
         }
+    }
+}
+
+/// The saves that stream from a download source and are under way. One of them
+/// starts at a time: a second would read as much again from the same account.
+#[derive(Default)]
+pub struct Starts(Mutex<HashMap<String, Open>>);
+
+struct Open {
+    requests: usize,
+    last: Instant,
+}
+
+/// A request of a save under way, until it is dropped.
+pub struct Underway {
+    starts: Arc<Starts>,
+    id: String,
+}
+
+impl Drop for Underway {
+    fn drop(&mut self) {
+        if let Some(open) = self.starts.open().get_mut(&self.id) {
+            open.requests -= 1;
+            open.last = Instant::now();
+        }
+    }
+}
+
+impl Starts {
+    fn open(&self) -> MutexGuard<'_, HashMap<String, Open>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Notes a request of the save `id`. `None`: it would start (`starts`)
+    /// beside another save. A request in the middle of a copy always goes on,
+    /// because a phone ends a download when one part is refused.
+    pub fn enter(self: &Arc<Self>, id: &str, starts: bool) -> Option<Underway> {
+        let now = Instant::now();
+        let mut open = self.open();
+        open.retain(|_, open| open.requests > 0 || now.duration_since(open.last) < STILL_OPEN);
+        if starts && !open.is_empty() && !open.contains_key(id) {
+            return None;
+        }
+        let entry = open.entry(id.to_string()).or_insert(Open {
+            requests: 0,
+            last: now,
+        });
+        entry.requests += 1;
+        Some(Underway {
+            starts: Arc::clone(self),
+            id: id.to_string(),
+        })
+    }
+
+    /// Forgets the save `id`, which was removed: another one may start.
+    pub fn forget(&self, id: &str) {
+        self.open().remove(id);
     }
 }
 
@@ -208,6 +292,34 @@ mod tests {
             return; // The computer just started.
         };
         state.waiting = vec![waiting(1, 2, now), waiting(9, 1, long_ago)];
-        assert_eq!(state.next().expect("next").save_made, 9);
+        assert_eq!(state.next(READS).expect("next").save_made, 9);
+    }
+
+    #[test]
+    fn one_save_from_a_download_source_starts_at_a_time() {
+        let starts = Arc::new(Starts::default());
+        let first = starts.enter("a", true).expect("nothing is under way");
+        assert!(starts.enter("b", true).is_none(), "a second one started");
+        assert!(starts.enter("a", true).is_some(), "the same one again");
+        assert!(starts.enter("b", false).is_some(), "a part was refused");
+        drop(first);
+        assert!(starts.enter("c", true).is_none(), "between two parts");
+
+        let long_ago = Instant::now().checked_sub(STILL_OPEN);
+        let Some(long_ago) = long_ago else { return };
+        for open in starts.open().values_mut() {
+            open.last = long_ago;
+        }
+        assert!(starts.enter("c", true).is_some(), "the others are over");
+    }
+
+    #[test]
+    fn turns_for_one_read_hand_out_one() {
+        let turns = Arc::new(Turns::new(1, 1));
+        let first = poll(&mut ask(&turns, 1)).expect("a free turn");
+        let mut second = ask(&turns, 1);
+        assert!(poll(&mut second).is_none());
+        drop(first);
+        assert!(poll(&mut second).is_some());
     }
 }

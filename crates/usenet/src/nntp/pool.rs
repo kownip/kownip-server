@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
-use tokio::sync::{mpsc, oneshot, watch, Notify};
+use tokio::sync::{mpsc, oneshot, watch, Notify, OwnedSemaphorePermit};
 use tokio::time::timeout;
 
 use super::article::Body;
@@ -327,6 +327,7 @@ pub(crate) struct Tag {
     /// Whether a read waits for it, which lets it go before read-ahead.
     pub(crate) need: Need,
     pub(crate) received: Option<Received>,
+    pub(crate) slot: Option<Arc<OwnedSemaphorePermit>>,
 }
 
 impl Tag {
@@ -341,6 +342,7 @@ impl Tag {
             sink: None,
             fresh: false,
             need: Need::now(),
+            slot: None,
             received: None,
         }
     }
@@ -431,6 +433,8 @@ struct Ticket {
     _load: Load,
     _download: Permit,
     _busy: Load,
+    /// Last: the request it lets in finds this connection idle.
+    _slot: Option<Arc<OwnedSemaphorePermit>>,
 }
 
 pub(crate) struct Load(Arc<AtomicUsize>, Option<Arc<Notify>>);
@@ -687,6 +691,7 @@ impl Pool {
                 _load: load,
                 _download: download,
                 _busy: Load::acquire(&self.busy),
+                _slot: tag.slot.clone(),
             };
             let request = Request {
                 command,

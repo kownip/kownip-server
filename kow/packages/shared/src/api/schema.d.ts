@@ -6539,6 +6539,10 @@ export interface paths {
          *     **Turns.** The server reads for a few requests of all saves at once,
          *     and playback goes first. It holds the other requests until their turn
          *     and does not refuse them, so an answer can take minutes to begin.
+         *     Titles that stream from a download source (`on_demand`) are read one
+         *     at a time and on at most 8 connections. While one is under way, the
+         *     first request of another one (the master playlist, or the file)
+         *     answers 503 with `Retry-After`: ask again later.
          *
          *     A save is not a play: it is not in the activity, the history or the
          *     limit on conversions.
@@ -10866,6 +10870,11 @@ export interface components {
              * @enum {string|null}
              */
             KOWNIP_PLAYBACK_SAVE_TITLES?: "true" | "false" | null;
+            /**
+             * @description The same for titles that stream from Usenet. Needs `KOWNIP_PLAYBACK_SAVE_TITLES`.
+             * @enum {string|null}
+             */
+            KOWNIP_PLAYBACK_SAVE_ON_DEMAND?: "true" | "false" | null;
             /** @description The memory, in bytes, that kownip may use to keep parsed media files between requests. The files used least recently go first; a file that alone needs more is still played and is the only one kept. Default 1073741824 (1 GiB). Applies after a restart. */
             KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES?: number | null;
             /** @description The name of this server, shown on the admin dashboard. Empty for none. */
@@ -12695,7 +12704,7 @@ export interface components {
             saving: {
                 /** @description Films and episodes can be saved (`KOWNIP_PLAYBACK_SAVE_TITLES`). */
                 titles: boolean;
-                /** @description Titles that stream from a download source too. Always false for now. */
+                /** @description Titles that stream from a download source too (`KOWNIP_PLAYBACK_SAVE_ON_DEMAND`). */
                 on_demand: boolean;
                 /** @description The server makes 720p copies. Always false for now. */
                 smaller: boolean;

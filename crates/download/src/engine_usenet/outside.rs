@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::Instant;
 
+use moss_usenet::reader::ReaderOpts;
 use moss_vodengine::storage::stream::Stream;
 
 use super::snapshot::PAUSED_STEP;
@@ -157,7 +158,13 @@ impl UsenetRuntime {
     ) -> Result<Pin<Box<dyn Stream>>, Error> {
         self.open_streams
             .track(&format!("{job}/{path}"), path, |received| {
-                self.open_counted(layout, path, Some(job), Some(received))
+                self.open_counted(
+                    layout,
+                    ReaderOpts::playback(),
+                    path,
+                    Some(job),
+                    Some(received),
+                )
             })
     }
 }

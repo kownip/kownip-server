@@ -24,6 +24,7 @@ use vod::context::Context;
 use vod::gotime::Time;
 use vod::source::Id;
 
+use super::stream::{ForSaves, Opener};
 use crate::{Error, Result, ERR_NOT_FOUND};
 
 /// Where a catalog file is: its library root and path, and for an on-demand
@@ -137,14 +138,25 @@ impl Source {
     }
 }
 
+/// In front of a file's id: the same file, read for a title that a device
+/// saves ([`Opener::open_for_save`]). vod keeps an open file per id, so a save
+/// and a player of one file never share a reader.
+pub const SAVE_PREFIX: &str = "save-";
+
 impl vod::source::Source for Source {
     /// The file for `id`. Paths that would leave the library root, and
     /// anything that is not a regular file, are reported as `ERR_NOT_FOUND`.
     /// Symlinks are followed on purpose: libraries are often linked in.
     fn open(&self, _ctx: &Context, id: &Id) -> Result<Box<dyn vod::source::File>> {
-        let id = id.as_str().unwrap_or_default().to_string();
-        let at = self.locator.locate(&id)?;
-        open_located(id, &at, self.opener.clone())
+        let id = id.as_str().unwrap_or_default();
+        let Some(file_id) = id.strip_prefix(SAVE_PREFIX) else {
+            let at = self.locator.locate(id)?;
+            return open_located(id.to_string(), &at, self.opener.clone());
+        };
+        let at = self.locator.locate(file_id)?;
+        let opener = self.opener.clone();
+        let opener = opener.map(|opener| Arc::new(ForSaves(opener)) as Arc<dyn Opener>);
+        open_located(id.to_string(), &at, opener)
     }
 }
 

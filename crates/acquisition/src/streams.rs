@@ -252,6 +252,24 @@ impl Opener for EngineOpener {
         &self,
         stream: &OnDemand,
     ) -> Result<(Pin<Box<dyn Stream>>, tokio::runtime::Handle), OpenError> {
+        self.open_as(stream, false)
+    }
+
+    fn open_for_save(
+        &self,
+        stream: &OnDemand,
+    ) -> Result<(Pin<Box<dyn Stream>>, tokio::runtime::Handle), OpenError> {
+        self.open_as(stream, true)
+    }
+}
+
+impl EngineOpener {
+    /// Opens `stream` to play it, or for a `save`.
+    fn open_as(
+        &self,
+        stream: &OnDemand,
+        save: bool,
+    ) -> Result<(Pin<Box<dyn Stream>>, tokio::runtime::Handle), OpenError> {
         let stream = stream.clone();
         let clients = self.clients.clone();
         let usenet = Arc::clone(&self.usenet);
@@ -281,10 +299,18 @@ impl Opener for EngineOpener {
                             ..
                         },
                         Source::Usenet(runtime),
-                    ) => runtime
-                        .open_stream(&file_id, &layout_key, &name, job.as_deref())
-                        .await
-                        .map_err(|e| OpenError::Failed(e.to_string())),
+                    ) => {
+                        let job = job.as_deref();
+                        match save {
+                            true => {
+                                runtime
+                                    .open_for_save(&file_id, &layout_key, &name, job)
+                                    .await
+                            }
+                            false => runtime.open_stream(&file_id, &layout_key, &name, job).await,
+                        }
+                        .map_err(|e| OpenError::Failed(e.to_string()))
+                    }
                     (OnDemand::Usenet { .. }, Source::Torrent) => {
                         unreachable!("a Usenet file checked as a torrent")
                     }

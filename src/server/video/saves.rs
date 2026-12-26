@@ -12,11 +12,12 @@ use http::{header, HeaderValue, Method, StatusCode};
 
 use super::{reject_page, vod_request, vod_response, VideoMount};
 use moss_files::bytes::{self, text_page, Disposition};
-use moss_files::saves::turns::Turn;
+use moss_files::saves::turns::Underway;
 use moss_files::saves::{claim_id, Allowed, OnDisk, Right, Saves, PROTOCOL};
 use moss_platform::timestamp::Timestamp;
 use moss_playback::signedlink::{Authorized, Reject};
-use moss_vodengine::storage::stream::Opener;
+use moss_vodengine::storage::local::SAVE_PREFIX;
+use moss_vodengine::storage::stream::{ForSaves, Opener};
 use moss_vodengine::{Engine, VodRequest, VodResponse};
 
 /// The `Retry-After` of a 503, in seconds.
@@ -101,6 +102,15 @@ impl VideoMount {
             return not_found();
         };
         let whole_file = allowed.save.location.is_empty();
+        // An app begins a stream with its master playlist.
+        let starts = whole_file || artifact.starts_with("master");
+        let underway = match allowed.on_demand {
+            true => match links.saves.enter(&allowed, starts) {
+                None => return try_later(&method),
+                underway => underway,
+            },
+            false => None,
+        };
         if protocol == PROTOCOL && whole_file && artifact.starts_with("file/") {
             // The right can be some seconds old, and the first bytes go out now.
             if allowed.on_disk().await == OnDisk::Other {
@@ -111,8 +121,8 @@ impl VideoMount {
                 &allowed.file,
                 &allowed.root,
                 Disposition::Attachment,
-                Some(Arc::clone(&links.opener)),
-                Some(links.saves.pace(&allowed)),
+                Some(Arc::new(ForSaves(Arc::clone(&links.opener)))),
+                Some(links.saves.pace(&allowed, underway)),
                 request,
             )
             .await;
@@ -122,9 +132,15 @@ impl VideoMount {
             saves: Arc::clone(&links.saves),
             claim: authorized.session_id.clone(),
             allowed,
+            _underway: underway,
+        };
+        // vod keeps an open file per id: a save reads through one of its own.
+        let id = bytes::segment(&source.allowed.file.id);
+        let id = match source.allowed.on_demand {
+            true => format!("{SAVE_PREFIX}{id}"),
+            false => id,
         };
         if protocol == PROTOCOL && !whole_file {
-            let id = bytes::segment(&source.allowed.file.id);
             let path = match artifact
                 .strip_prefix("sub-t")
                 .and_then(|t| t.split_once('.'))
@@ -143,7 +159,9 @@ impl VideoMount {
             return source.serve(request).await;
         }
         if protocol == "hlsfmp4" && source.allowed.serves(artifact) {
-            let request = vod(&request, authorized.escaped_path, &source.claim);
+            let name = authorized.escaped_path.splitn(4, '/').nth(3);
+            let path = format!("/hlsfmp4/{id}/{}", name.unwrap_or_default());
+            let request = vod(&request, path, &source.claim);
             return source.serve(request).await;
         }
         not_found()
@@ -169,6 +187,7 @@ struct SaveSource {
     saves: Arc<Saves>,
     claim: String,
     allowed: Arc<Allowed>,
+    _underway: Option<Underway>,
 }
 
 /// Why the engine's answer does not go out.
@@ -180,15 +199,18 @@ enum Refused {
 }
 
 impl SaveSource {
-    async fn turn(&self) -> Turn {
-        let made = self.allowed.save.created_at.0;
-        self.saves.turns().wait(made).await
-    }
-
     /// The engine's answer, read in a turn of its own.
     async fn ask(&self, request: VodRequest) -> Result<VodResponse, Refused> {
-        let turn = self.turn().await;
-        let response = self.engine.serve(request).await;
+        let turn = self.saves.turn(&self.allowed).await;
+        let mut response = self.engine.serve(request.clone()).await;
+        if self.allowed.on_demand && response.status >= 500 {
+            // Playback can keep a save's read waiting past its time limit. What
+            // came in is in the cache, so asking again goes on from there.
+            response = self.engine.serve(request).await;
+            if response.status >= 500 {
+                return Err(Refused::Missing);
+            }
+        }
         drop(turn);
         // The engine reads the file that is there. A file that was replaced
         // just now must not end up in the copy.

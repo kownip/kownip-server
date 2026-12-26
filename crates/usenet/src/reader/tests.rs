@@ -1544,3 +1544,54 @@ async fn a_remux_steps_back_into_the_cache_beside_a_stream_a_seek_left() {
     let asked = requests(&server, &articles);
     assert_eq!(asked[130..203], [1; 73], "each article once: {asked:?}");
 }
+
+/// The most connections `readers` readers of one film use at once, each at a place of its
+/// own and with some given up in the middle of a read, as phones do.
+async fn connections_of(opts: ReaderOpts, readers: usize) -> usize {
+    let corpus = Corpus::generate(4242, 160, ARTICLE_SIZE);
+    let slow = testkit::Impairment {
+        response_delay: Duration::from_millis(20),
+        ..testkit::Impairment::default()
+    };
+    let server = LoopbackServer::start_impaired(corpus.articles.clone(), slow)
+        .await
+        .unwrap();
+    let client = testkit::client_timed(&[&server], 40, Duration::from_secs(5));
+    let layout = testkit::layout(&corpus.articles, corpus.data.len(), ARTICLE_SIZE);
+    let data = Arc::new(corpus.data);
+    let reads = (0..readers).map(|number| {
+        let (client, layout, data) = (Arc::clone(&client), Arc::clone(&layout), Arc::clone(&data));
+        tokio::spawn(async move {
+            let start = number * data.len() / readers;
+            let len = data.len() / readers;
+            for wanted in [len / 3, len] {
+                let (client, layout) = (Arc::clone(&client), Arc::clone(&layout));
+                let mut reader = SegmentReader::new(client, layout, opts, budget());
+                reader.seek(SeekFrom::Start(start as u64)).await.unwrap();
+                let mut got = vec![0; wanted];
+                reader.read_exact(&mut got).await.unwrap();
+                assert!(got == data[start..start + wanted], "reader {number}");
+            }
+        })
+    });
+    for read in futures_util::future::join_all(reads).await {
+        read.unwrap();
+    }
+    server.peak_connections()
+}
+
+#[tokio::test]
+async fn saves_together_use_eight_connections() {
+    let peak = connections_of(ReaderOpts::save(), 5).await;
+    assert!(
+        (2..=super::SAVE_CONNECTIONS).contains(&peak),
+        "{peak} connections"
+    );
+    // The same readers without the limit show that this film asks for more.
+    let unlimited = ReaderOpts {
+        save: false,
+        ..ReaderOpts::save()
+    };
+    let peak = connections_of(unlimited, 5).await;
+    assert!(peak > super::SAVE_CONNECTIONS, "{peak} connections");
+}

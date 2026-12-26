@@ -11,6 +11,8 @@ use tower::ServiceExt as _;
 
 use super::app_tests::{sign_in, str_at, Env};
 use super::app_tests_media::scanned;
+use moss_download::engine_usenet::{LayoutHeader, StoredLayout, SAVE_CONNECTIONS};
+use moss_download::usenet_testkit::{plain_layout, post, Impairment, LoopbackServer};
 use moss_files::saves::{turns::Turns, Right, Saves, Switches, RIGHT_TTL_MS};
 use moss_platform::timestamp::Timestamp;
 
@@ -442,22 +444,161 @@ async fn a_save_is_not_a_play() {
     assert!(rows.expect("history").is_empty());
 }
 
+impl Fixture {
+    /// The saves of the server, with rights, turns and starts of their own.
+    fn saves(&self) -> Saves {
+        let app = &self.env.app;
+        Saves::new(
+            Arc::clone(&app.store),
+            Arc::clone(&app.access) as Arc<dyn moss_platform::identity::Access>,
+            Arc::new(super::playback::start_service(app.start_parts())),
+            Arc::clone(&app.save_signer),
+            Arc::new(Switches::new(true, true)),
+            Arc::new(Turns::default()),
+        )
+    }
+
+    /// Moves the film to a provider of its own: from now on it streams from there.
+    async fn post_the_film(&self, file_id: &str) -> LoopbackServer {
+        let data = std::fs::read(&self.path).expect("the film");
+        let article = data.len().div_ceil(200);
+        let articles = post("f", "film.mkv", &data, article);
+        let far = Impairment {
+            response_delay: std::time::Duration::from_millis(10),
+            ..Impairment::default()
+        };
+        let provider = LoopbackServer::start_impaired(articles.clone(), far)
+            .await
+            .expect("a provider");
+        let account = json!({"name": "Main", "host": "127.0.0.1", "username": "u", "password": "p",
+                             "port": provider.addr().port(), "connections": 40});
+        let client = json!({"name": "News", "kind": "usenet", "mode": "on_demand",
+                            "accounts": [account]});
+        let path = "/api/v1/admin/download-clients";
+        let (status, answer, _) = self.env.call(Method::POST, path, Some(client)).await;
+        assert_eq!(status, 201, "{answer}");
+
+        let app = &self.env.app;
+        let layout = plain_layout(&articles, data.len(), article);
+        let layout = StoredLayout::from_json(&layout).expect("a post list");
+        let header = LayoutHeader {
+            database: moss_acquisition::database_id::get(&app.db)
+                .await
+                .expect("an id"),
+            file_id: file_id.to_string(),
+            library_id: self.library.clone(),
+            library_root: String::new(),
+            rel_path: "film.mkv".to_string(),
+            name: "film.mkv".to_string(),
+            size: data.len() as u64,
+            job: None,
+            layout_key: layout.key().to_string(),
+            target: None,
+        };
+        app.usenet_runtime
+            .store_layout(&header, &layout)
+            .expect("stored");
+        app.db
+            .query(
+                "INSERT INTO stream_sources (file_id, kind, source_key, name, size, layout_key, \
+                 updated_at) VALUES (?, 'usenet', 'f', 'film.mkv', ?, ?, 1)",
+            )
+            .bind(file_id)
+            .bind(data.len() as i64)
+            .bind(layout.key())
+            .execute(&app.db)
+            .await
+            .expect("a source");
+        std::fs::remove_file(&self.path).expect("remove");
+        provider
+    }
+
+    /// Every part of the stream `save`, fetched as a phone does: some at once.
+    async fn parts(&self, save: &Value) -> Vec<Vec<u8>> {
+        let folder = url(save).rsplit_once('/').expect("a folder").0;
+        let (status, _, master) = self.get(url(save), &[]).await;
+        assert_eq!(status, 200);
+        let mut all = Vec::new();
+        for list in addresses(&master) {
+            let (status, _, list) = self.get(&format!("{folder}/{list}"), &[]).await;
+            assert_eq!(status, 200);
+            all.extend(addresses(&list));
+        }
+        let parts = all.iter().map(async |part| {
+            let (status, _, body) = self.get(&format!("{folder}/{part}"), &[]).await;
+            assert_eq!(status, 200, "{part}");
+            body
+        });
+        futures_util::future::join_all(parts).await
+    }
+}
+
+/// A title that streams from Usenet is saved whole, on few connections, one title
+/// at a time, and only while its switch is on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_usenet_title_is_saved_on_few_connections_one_at_a_time() {
+    let f = fixture().await;
+    let on_disk = f.save(&f.viewer, "disk", "hls").await;
+    let original = std::fs::read(&f.path).expect("the film");
+    let parts = f.parts(&on_disk).await;
+    let provider = f.post_the_film(str_at(&on_disk, &["file_id"])).await;
+
+    let stream = f.save(&f.viewer, "phone", "hls").await;
+    let file = f.save(&f.viewer, "tablet", "file").await;
+    assert_eq!(stream["on_demand"], true, "{stream}");
+    let (status, _, body) = f.get(url(&file), &[]).await;
+    assert_eq!(status, 200);
+    assert!(body == original, "other bytes than the file's");
+    // The next title waits until this one is over or its save is removed.
+    let (status, headers, _) = f.get(url(&stream), &[]).await;
+    assert_eq!(
+        (status, headers["retry-after"].to_str().ok()),
+        (503, Some("30"))
+    );
+    let path = format!("/api/v1/saves/{}", id(&file));
+    let gone = f
+        .env
+        .call_with(Some(&f.viewer), Method::DELETE, &path, None);
+    assert_eq!(gone.await.0, 204);
+    assert!(
+        f.parts(&stream).await == parts,
+        "other parts than the file's"
+    );
+    let peak = provider.peak_connections();
+    assert!((1..=SAVE_CONNECTIONS).contains(&peak), "{peak} connections");
+
+    // The reads of two titles take turns.
+    let file = f.save(&f.viewer, "tablet", "file").await;
+    let saves = f.saves();
+    let right = async |save: &Value| match saves.right(id(save)).await {
+        Ok(Right::Allowed(allowed)) => allowed,
+        right => panic!("{right:?}"),
+    };
+    let (first, second) = (right(&stream).await, right(&file).await);
+    let turn = saves.turn(&first).await;
+    let waits = std::time::Duration::from_millis(50);
+    let beside = tokio::time::timeout(waits, saves.turn(&second)).await;
+    assert!(beside.is_err(), "two titles read at once");
+    drop(turn);
+    saves.turn(&second).await;
+
+    // The switch of its own.
+    f.setting("KOWNIP_PLAYBACK_SAVE_ON_DEMAND", json!("false"))
+        .await;
+    assert_eq!(f.status(url(&stream)).await, 403);
+    let refused = f.refusal(&f.viewer, json!({})).await;
+    assert_eq!(refused, "on_demand_not_allowed");
+    f.setting("KOWNIP_PLAYBACK_SAVE_ON_DEMAND", Value::Null)
+        .await;
+}
+
 /// A link in use stops within [`RIGHT_TTL_MS`] after the right is gone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_right_is_read_again_after_its_time() {
     let f = fixture().await;
     let save = f.save(&f.viewer, "phone", "file").await;
-    let app = &f.env.app;
     let clock = Arc::new(AtomicI64::new(Timestamp::now().0));
-    let saves = Saves::new(
-        Arc::clone(&app.store),
-        Arc::clone(&app.access) as Arc<dyn moss_platform::identity::Access>,
-        Arc::new(super::playback::start_service(app.start_parts())),
-        Arc::clone(&app.save_signer),
-        Arc::new(Switches::new(true, true)),
-        Arc::new(Turns::default()),
-    )
-    .with_clock({
+    let saves = f.saves().with_clock({
         let clock = Arc::clone(&clock);
         Arc::new(move || Timestamp(clock.load(Ordering::SeqCst)))
     });

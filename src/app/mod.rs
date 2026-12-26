@@ -1165,8 +1165,7 @@ impl App {
         // 24. the signers.
         let save_switches = Arc::new(moss_files::saves::Switches::new(
             cfg.save_titles,
-            // Until reads for a save have a limit of their own.
-            false,
+            cfg.save_on_demand,
         ));
         let save_turns = Arc::new(moss_files::saves::turns::Turns::default());
         let signers = async {
@@ -1955,6 +1954,7 @@ impl live_settings::Components for SettingsApplier {
             "KOWNIP_PLAYBACK_RESUME_MIN_PERCENT" => self.thresholds.set_min(value.integer()),
             "KOWNIP_PLAYBACK_RESUME_MAX_PERCENT" => self.thresholds.set_max(value.integer()),
             "KOWNIP_PLAYBACK_SAVE_TITLES" => self.saves.set_titles(value.text() == "true"),
+            "KOWNIP_PLAYBACK_SAVE_ON_DEMAND" => self.saves.set_on_demand(value.text() == "true"),
             _ => {
                 let mut defaults = self.defaults.get();
                 match key {

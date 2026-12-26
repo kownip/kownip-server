@@ -16,7 +16,7 @@ use std::future::Future;
 use std::io::{self, SeekFrom};
 use std::pin::{pin, Pin};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -63,6 +63,15 @@ const HEDGE_RECHECK: Duration = Duration::from_millis(50);
 /// budget, until it is read.
 const STREAMED_FETCHES: usize = 2;
 
+/// The most provider connections that reads for titles saved on devices use, over all
+/// readers and all downloaders of this process. An account allows a fixed number for
+/// everything that uses it, and a save takes hours.
+pub const SAVE_CONNECTIONS: usize = 8;
+
+/// The slots of [`SAVE_CONNECTIONS`]: a request holds one until it left its connection.
+static SAVE_SLOTS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(SAVE_CONNECTIONS)));
+
 /// How a [`SegmentReader`] fetches: how far ahead, at what priority, and what it does
 /// with an article no provider can serve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +89,8 @@ pub struct ReaderOpts {
     /// What stands in for a missing article when not `strict`.
     pub filler: Filler,
     pub priority: Workload,
+    /// Its requests count in [`SAVE_CONNECTIONS`].
+    pub save: bool,
 }
 
 impl ReaderOpts {
@@ -94,6 +105,7 @@ impl ReaderOpts {
             strict: false,
             filler: Filler::Zeros,
             priority: Workload::Stream,
+            save: false,
         }
     }
 
@@ -107,6 +119,7 @@ impl ReaderOpts {
             strict: true,
             filler: Filler::Zeros,
             priority: Workload::Probe,
+            save: false,
         }
     }
 
@@ -120,6 +133,22 @@ impl ReaderOpts {
             strict: true,
             filler: Filler::Zeros,
             priority: Workload::Queue,
+            save: false,
+        }
+    }
+
+    /// A title that a device saves: behind playback, on a few connections, and filled as
+    /// playback fills, so that a title that plays can also be saved.
+    #[must_use]
+    pub const fn save() -> Self {
+        Self {
+            initial_ahead: 4,
+            max_ahead: SAVE_CONNECTIONS,
+            hedge: false,
+            strict: false,
+            filler: Filler::Zeros,
+            priority: Workload::Queue,
+            save: true,
         }
     }
 
@@ -658,6 +687,7 @@ impl SegmentReader {
             opening: !self.bounded && self.cursor.as_ref().is_some_and(Cursor::opening),
             workload: self.opts.priority,
             strict: self.opts.strict,
+            save: self.opts.save,
             received: self.received.clone(),
         }
     }
@@ -737,7 +767,8 @@ impl SegmentReader {
         let end = self.end.max(index + 1);
         let after = end - index - 1;
         let target = after.min(self.opts.max_ahead);
-        if self.opts.priority == Workload::Health
+        if self.opts.save
+            || self.opts.priority == Workload::Health
             || target < 2
             || self.layout.start(end) - self.layout.start(index) < MIN_PREWARM_BYTES
         {
@@ -1264,6 +1295,7 @@ struct Spec {
     opening: bool,
     workload: Workload,
     strict: bool,
+    save: bool,
     received: Option<Received>,
 }
 
@@ -1324,6 +1356,15 @@ async fn body(
     }
 }
 
+/// Waits for one of the [`SAVE_CONNECTIONS`] when the reader's requests count in them.
+async fn save_slot(spec: &Spec) -> Option<Arc<OwnedSemaphorePermit>> {
+    if !spec.save {
+        return None;
+    }
+    let slot = Arc::clone(&SAVE_SLOTS).acquire_owned().await;
+    Some(Arc::new(slot.expect("the slots are never closed")))
+}
+
 /// Segment `index`'s body, sized exactly to the layout, and whether it is filler. Tries
 /// the posted message-id, then each repost in [`Segment::alternates`]. Articles unusable
 /// everywhere are filled so playback continues and later offsets stay right, and
@@ -1374,6 +1415,10 @@ async fn fetch(
         end: hole.at + segment.size,
         opening: spec.opening,
     });
+    let opts = BodyOpts {
+        slot: save_slot(spec).await,
+        ..opts
+    };
     let mut misfit = None;
     let mut last = Arc::new(Error::NotFound);
     for id in ids {

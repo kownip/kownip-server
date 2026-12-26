@@ -61,7 +61,8 @@ fn target(key: &str) -> Option<Target> {
         | "KOWNIP_PLAYBACK_AUDIO_USE_DEFAULT_TRACK"
         | "KOWNIP_PLAYBACK_RESUME_MIN_PERCENT"
         | "KOWNIP_PLAYBACK_RESUME_MAX_PERCENT"
-        | "KOWNIP_PLAYBACK_SAVE_TITLES" => Target::Playback,
+        | "KOWNIP_PLAYBACK_SAVE_TITLES"
+        | "KOWNIP_PLAYBACK_SAVE_ON_DEMAND" => Target::Playback,
         "KOWNIP_SERVER_PUBLIC_URL" | "KOWNIP_ACCOUNTS_SIGNIN_METHODS" | "KOWNIP_SIGNIN_ARTWORK" => {
             Target::SignIn
         }

@@ -847,9 +847,35 @@ impl UsenetRuntime {
         name: &str,
         job: Option<&str>,
     ) -> Result<Pin<Box<dyn Stream>>, Error> {
+        self.open_with(ReaderOpts::playback(), file_id, key, name, job)
+            .await
+    }
+
+    /// [`open_stream`](Self::open_stream) for a title that a device saves: behind
+    /// playback, on at most [`SAVE_CONNECTIONS`](moss_usenet::reader::SAVE_CONNECTIONS)
+    /// connections for all saves.
+    pub async fn open_for_save(
+        &self,
+        file_id: &str,
+        key: &str,
+        name: &str,
+        job: Option<&str>,
+    ) -> Result<Pin<Box<dyn Stream>>, Error> {
+        self.open_with(ReaderOpts::save(), file_id, key, name, job)
+            .await
+    }
+
+    async fn open_with(
+        &self,
+        opts: ReaderOpts,
+        file_id: &str,
+        key: &str,
+        name: &str,
+        job: Option<&str>,
+    ) -> Result<Pin<Box<dyn Stream>>, Error> {
         let layout = self.shared.load_layout(file_id, key).await?;
         self.open_streams.track(file_id, name, |received| {
-            self.open_counted(&layout, name, job, Some(received))
+            self.open_counted(&layout, opts, name, job, Some(received))
         })
     }
 
@@ -862,13 +888,14 @@ impl UsenetRuntime {
         name: &str,
         job: Option<&str>,
     ) -> Result<Pin<Box<dyn Stream>>, Error> {
-        self.open_counted(layout, name, job, None)
+        self.open_counted(layout, ReaderOpts::playback(), name, job, None)
     }
 
     /// [`open_stored`](Self::open_stored), telling `received` what the accounts deliver.
     pub(super) fn open_counted(
         &self,
         layout: &StoredLayout,
+        opts: ReaderOpts,
         name: &str,
         job: Option<&str>,
         received: Option<Received>,
@@ -882,6 +909,7 @@ impl UsenetRuntime {
             &self.shared.budget,
             &self.signals,
             layout,
+            opts,
             name,
             None,
             None,
@@ -910,6 +938,7 @@ impl UsenetRuntime {
             &self.shared.budget,
             &self.signals,
             layout,
+            ReaderOpts::playback(),
             name,
             initial_ahead,
             max_ahead,
@@ -933,6 +962,7 @@ impl UsenetRuntime {
             &self.shared.budget,
             &self.signals,
             layout,
+            ReaderOpts::playback(),
             name,
             initial_ahead,
             max_ahead,
@@ -942,7 +972,7 @@ impl UsenetRuntime {
 }
 
 /// Opens a playback reader over `layout`, with optional read-ahead window overrides
-/// (defaulting to [`ReaderOpts::playback`]). A zero-filled article notes a miss of
+/// (defaulting to those of `opts`). A zero-filled article notes a miss of
 /// the file in `signals`; the reader counts as activity while it is open.
 #[allow(clippy::too_many_arguments)]
 fn open_source_reader(
@@ -951,6 +981,7 @@ fn open_source_reader(
     budget: &Budget,
     signals: &Arc<Signals>,
     layout: &StoredLayout,
+    opts: ReaderOpts,
     name: &str,
     initial_ahead: Option<usize>,
     max_ahead: Option<usize>,
@@ -960,7 +991,7 @@ fn open_source_reader(
     let miss_signals = Arc::clone(signals);
     let report: Report = Arc::new(move |_, _| miss_signals.note_miss(&key));
     let filler = Filler::for_name(name);
-    let mut opts = ReaderOpts::playback().with_filler(filler);
+    let mut opts = opts.with_filler(filler);
     if let Some(max) = max_ahead {
         opts.max_ahead = max.max(1);
     }

@@ -263,6 +263,32 @@ pub trait Opener: Send + Sync {
         &self,
         stream: &OnDemand,
     ) -> Result<(Pin<Box<dyn Stream>>, tokio::runtime::Handle), OpenError>;
+
+    /// [`open`](Self::open) for a title that a device saves. An engine with an
+    /// account that limits connections reads on few of them, behind playback.
+    fn open_for_save(
+        &self,
+        stream: &OnDemand,
+    ) -> Result<(Pin<Box<dyn Stream>>, tokio::runtime::Handle), OpenError> {
+        self.open(stream)
+    }
+}
+
+/// An [`Opener`] whose every reader is one [for a save](Opener::open_for_save).
+pub struct ForSaves(pub Arc<dyn Opener>);
+
+#[async_trait::async_trait]
+impl Opener for ForSaves {
+    async fn check(&self, stream: &OnDemand) -> Result<(), CheckError> {
+        self.0.check(stream).await
+    }
+
+    fn open(
+        &self,
+        stream: &OnDemand,
+    ) -> Result<(Pin<Box<dyn Stream>>, tokio::runtime::Handle), OpenError> {
+        self.0.open_for_save(stream)
+    }
 }
 
 /// [`Opener::check`] on `opener`; no opener is [`Unavailable::EngineStopped`].

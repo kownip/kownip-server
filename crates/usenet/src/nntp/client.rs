@@ -5,7 +5,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, Weak};
 use std::time::{Duration, Instant};
 
-use tokio::sync::watch;
+use tokio::sync::{watch, OwnedSemaphorePermit};
 
 use super::article::Body;
 use super::breaker::{Breaker, Outcome as Verdict};
@@ -67,6 +67,9 @@ pub struct BodyOpts {
     pub need: Option<Need>,
     /// Told what providers deliver for this request.
     pub received: Option<Received>,
+    /// A slot of a limit the caller keeps. It is given back only when the request has left
+    /// its connection, also when the caller stopped waiting before that.
+    pub slot: Option<Arc<OwnedSemaphorePermit>>,
 }
 
 /// One provider's pool, as [`Client::providers`] reports it.
@@ -459,6 +462,7 @@ impl Client {
             begin: opts.begin,
             need: opts.need.unwrap_or_else(Need::now),
             received: opts.received,
+            slot: opts.slot,
             ..Tag::new(workload)
         }
     }

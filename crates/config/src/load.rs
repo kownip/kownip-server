@@ -323,6 +323,8 @@ pub struct Config {
     pub resume_max_percent: i64,
     /// KOWNIP_PLAYBACK_SAVE_TITLES (default true).
     pub save_titles: bool,
+    /// KOWNIP_PLAYBACK_SAVE_ON_DEMAND (default true).
+    pub save_on_demand: bool,
     /// KOWNIP_SERVER_NAME, writable; empty for none.
     pub server_name: String,
     /// KOWNIP_SERVER_PUBLIC_URL, writable, read at start; empty for none.
@@ -486,6 +488,7 @@ impl Default for Config {
             resume_min_percent: 0,
             resume_max_percent: 0,
             save_titles: false,
+            save_on_demand: false,
             server_name: String::new(),
             public_url: String::new(),
             trusted_proxies: String::new(),
@@ -565,6 +568,7 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
         audio_use_default_track: true,
         resume_max_percent: 90,
         save_titles: true,
+        save_on_demand: true,
         server_name: env_str(env, "KOWNIP_SERVER_NAME", ""),
         public_url: env_str(env, "KOWNIP_SERVER_PUBLIC_URL", "")
             .trim()
@@ -883,6 +887,13 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
         cfg.save_titles = parse_bool(&raw).ok_or_else(|| {
             Error::msg(format!(
                 "config: KOWNIP_PLAYBACK_SAVE_TITLES {raw:?}: invalid syntax"
+            ))
+        })?;
+    }
+    if let Some(raw) = non_empty(env, "KOWNIP_PLAYBACK_SAVE_ON_DEMAND") {
+        cfg.save_on_demand = parse_bool(&raw).ok_or_else(|| {
+            Error::msg(format!(
+                "config: KOWNIP_PLAYBACK_SAVE_ON_DEMAND {raw:?}: invalid syntax"
             ))
         })?;
     }

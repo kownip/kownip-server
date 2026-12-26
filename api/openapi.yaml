@@ -9613,6 +9613,10 @@ paths:
         **Turns.** The server reads for a few requests of all saves at once,
         and playback goes first. It holds the other requests until their turn
         and does not refuse them, so an answer can take minutes to begin.
+        Titles that stream from a download source (`on_demand`) are read one
+        at a time and on at most 8 connections. While one is under way, the
+        first request of another one (the master playlist, or the file)
+        answers 503 with `Retry-After`: ask again later.
 
         A save is not a play: it is not in the activity, the history or the
         limit on conversions.
@@ -16413,6 +16417,10 @@ components:
           type: [string, "null"]
           enum: ["true", "false", null]
           description: People can save titles in the kownip apps (`POST /api/v1/saves`). Applies at once, also to the links of saves that exist.
+        KOWNIP_PLAYBACK_SAVE_ON_DEMAND:
+          type: [string, "null"]
+          enum: ["true", "false", null]
+          description: The same for titles that stream from Usenet. Needs `KOWNIP_PLAYBACK_SAVE_TITLES`.
         KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES:
           type: [integer, "null"]
           minimum: 1
@@ -18566,7 +18574,7 @@ components:
           required: [titles, on_demand, smaller]
           properties:
             titles: { type: boolean, description: "Films and episodes can be saved (`KOWNIP_PLAYBACK_SAVE_TITLES`)." }
-            on_demand: { type: boolean, description: "Titles that stream from a download source too. Always false for now." }
+            on_demand: { type: boolean, description: "Titles that stream from a download source too (`KOWNIP_PLAYBACK_SAVE_ON_DEMAND`)." }
             smaller: { type: boolean, description: "The server makes 720p copies. Always false for now." }
         attributions:
           type: array

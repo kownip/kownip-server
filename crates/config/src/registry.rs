@@ -540,6 +540,15 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         )
         .default_value("true")
         .writable(|c, v| c.save_titles = v),
+        flag(
+            "admin.settings.playback.save_on_demand",
+            "Save Usenet titles on devices",
+            "playback",
+            "People can also save titles that stream from Usenet. Each save reads the whole title from your Usenet account, one title at a time and with at most 8 connections. Needs \"Save titles on devices\".",
+            |c| c.save_on_demand,
+        )
+        .default_value("true")
+        .writable(|c, v| c.save_on_demand = v),
         int(
             "admin.settings.playback.media_cache_bytes",
             "Media cache size",

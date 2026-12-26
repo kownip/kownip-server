@@ -27,7 +27,7 @@ use moss_playback::signedlink::Signer;
 use moss_playback::start;
 
 use crate::bytes::{self, segment, Pace};
-use turns::Turns;
+use turns::{Starts, Turn, Turns, Underway};
 
 /// The protocol segment of the links that vod does not serve itself:
 /// `/video/<token>/save/<file id>/...`.
@@ -113,6 +113,11 @@ impl Switches {
     pub fn set_titles(&self, on: bool) {
         self.titles.store(on, Ordering::Relaxed);
     }
+
+    /// Turns saving of on-demand titles on or off.
+    pub fn set_on_demand(&self, on: bool) {
+        self.on_demand.store(on, Ordering::Relaxed);
+    }
 }
 
 /// One row of `saves`.
@@ -196,6 +201,9 @@ pub struct Saves {
     signer: Arc<Signer>,
     switches: Arc<Switches>,
     turns: Arc<Turns>,
+    /// The same for titles that stream from a download source: one at a time.
+    on_demand_turns: Arc<Turns>,
+    on_demand_starts: Arc<Starts>,
     now: Arc<dyn Fn() -> Timestamp + Send + Sync>,
     /// Per save: when its right was read, and the answer.
     rights: Mutex<HashMap<String, (Timestamp, Right)>>,
@@ -219,6 +227,8 @@ impl Saves {
             signer,
             switches,
             turns,
+            on_demand_turns: Arc::new(Turns::new(1, 1)),
+            on_demand_starts: Arc::default(),
             now: Arc::new(Timestamp::now),
             rights: Mutex::new(HashMap::new()),
         }
@@ -238,6 +248,21 @@ impl Saves {
     /// The turns that the reads for saves take.
     pub fn turns(&self) -> &Arc<Turns> {
         &self.turns
+    }
+
+    /// Waits for the turn to read for `allowed`.
+    pub async fn turn(&self, allowed: &Allowed) -> Turn {
+        let turns = match allowed.on_demand {
+            true => &self.on_demand_turns,
+            false => &self.turns,
+        };
+        turns.wait(allowed.save.created_at.0).await
+    }
+
+    /// Notes a request of an on-demand save. `None`: it would start beside
+    /// another one ([`Starts::enter`]).
+    pub fn enter(&self, allowed: &Allowed, starts: bool) -> Option<Underway> {
+        self.on_demand_starts.enter(&allowed.save.id, starts)
     }
 
     /// Checks the links of saves.
@@ -433,12 +458,16 @@ impl Saves {
     /// Removes a save of `user_id`; its links end at once.
     async fn remove(&self, user_id: &str, id: &str) -> Result<(), db::Error> {
         let db = self.store.db();
-        db.query("DELETE FROM saves WHERE id = ? AND user_id = ?")
+        let removed = db
+            .query("DELETE FROM saves WHERE id = ? AND user_id = ?")
             .bind(id)
             .bind(user_id)
             .execute(db)
             .await?;
-        self.rights().remove(id);
+        if removed > 0 {
+            self.on_demand_starts.forget(id);
+            self.rights().remove(id);
+        }
         Ok(())
     }
 
@@ -454,8 +483,13 @@ impl Saves {
     }
 
     /// The pace of a whole file's body for the save `allowed`.
-    pub fn pace(self: &Arc<Self>, allowed: &Arc<Allowed>) -> Arc<dyn Pace> {
+    pub fn pace(
+        self: &Arc<Self>,
+        allowed: &Arc<Allowed>,
+        underway: Option<Underway>,
+    ) -> Arc<dyn Pace> {
         Arc::new(SavePace {
+            _underway: underway,
             saves: Arc::clone(self),
             allowed: Arc::clone(allowed),
         })
@@ -524,6 +558,7 @@ fn file_path(file: &VideoFile) -> String {
 /// Lets a whole file through in small reads: each waits for its turn, and the
 /// body ends when the right does or the file is replaced.
 struct SavePace {
+    _underway: Option<Underway>,
     saves: Arc<Saves>,
     allowed: Arc<Allowed>,
 }
@@ -532,7 +567,7 @@ struct SavePace {
 impl Pace for SavePace {
     async fn before(&self) -> Result<Box<dyn Send>, String> {
         let save = &self.allowed.save;
-        let turn = self.saves.turns.wait(save.created_at.0).await;
+        let turn = self.saves.turn(&self.allowed).await;
         match self.saves.right(&save.id).await? {
             Right::Allowed(_) => Ok(Box::new(turn)),
             right => Err(format!("the save {} ended: {right:?}", save.id)),
