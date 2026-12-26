@@ -183,13 +183,20 @@ pub fn parse_token_bytes(tok: &[u8]) -> Result<Spec> {
         .map_err(|e| Error::wrap(format!("spec: token {q}: {e}"), &e))?;
     Ok(spec)
 }
+/// Whether a conversion makes the picture smaller to fit into `max_h` lines.
+/// None makes it larger.
+pub fn scales_down(src_h: i64, max_h: i64) -> bool {
+    max_h > 0 && max_h < src_h
+}
+/// The picture that a conversion makes. It is even in both directions, because
+/// no encoder takes an odd size in 4:2:0: without scaling, an odd line or
+/// column is cut.
 pub fn output_size(src_w: i64, src_h: i64, max_h: i64) -> (i64, i64) {
-    let h = if max_h > 0 && max_h < src_h {
-        max_h
+    if scales_down(src_h, max_h) {
+        (2 * ((src_w * max_h + src_h) / (2 * src_h)), max_h)
     } else {
-        src_h
-    };
-    (2 * ((src_w * h + src_h) / (2 * src_h)), h)
+        (src_w - src_w % 2, src_h - src_h % 2)
+    }
 }
 pub fn level(h: i64) -> &'static str {
     if h <= 1088 {
@@ -343,6 +350,23 @@ pub fn parse_audio_token_bytes(tok: &[u8]) -> Result<AudioSpec> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_conversion_makes_an_even_picture_and_no_larger_one() {
+        for (source, max_height, want) in [
+            ((1920, 1080), 0, (1920, 1080)),
+            ((1920, 1080), 720, (1280, 720)),
+            ((1920, 803), 720, (1722, 720)),
+            ((720, 405), 0, (720, 404)),
+            ((720, 405), 480, (720, 404)),
+            ((720, 405), 360, (640, 360)),
+            ((853, 480), 0, (852, 480)),
+            ((719, 405), 1080, (718, 404)),
+            ((1281, 721), 720, (1280, 720)),
+        ] {
+            let (width, height) = source;
+            assert_eq!(output_size(width, height, max_height), want, "{source:?}");
+        }
+    }
     #[test]
     fn audio_roundtrip_and_rejections() {
         for (codec, channels, bitrate, token) in [
