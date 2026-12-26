@@ -162,7 +162,7 @@ test('a member on their own is told so and can rejoin', () => {
   const l = room({ members: [alone, sam] })
   l.send = vi.fn(expectWire)
   render(<PromptQueue watchParty={l} />)
-  expect(screen.getByText('Catching up on your own.')).toBeTruthy()
+  expect(screen.getByText('The room no longer waits for you.')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Rejoin the room' }))
   expect(l.send).toHaveBeenCalledWith({ t: 'rejoin_gate' })
 })

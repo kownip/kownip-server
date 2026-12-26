@@ -125,7 +125,7 @@ export function StageUpNext() {
 function CatchUpPrompt({ watchParty }: { watchParty: WatchParty }) {
   return (
     <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="On your own">
-      <p>Catching up on your own.</p>
+      <p>The room no longer waits for you.</p>
       <div className="pl-prompt-row">
         <button type="button" className="btn primary" onClick={() => watchParty.send({ t: 'rejoin_gate' })}>Rejoin the room</button>
       </div>
