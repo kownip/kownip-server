@@ -90,6 +90,9 @@ mod transcode_grid_tests;
 #[cfg(test)]
 mod last_frame_tests;
 
+#[cfg(test)]
+mod odd_size_tests;
+
 mod indexblob;
 pub use indexblob::*;
 
