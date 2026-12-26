@@ -9547,6 +9547,133 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/saves:
+    post:
+      operationId: saveTitles
+      summary: Get links to keep titles on a device
+      description: |
+        For an app that keeps films and episodes on a phone or tablet and
+        plays them without a connection. Each item gets its own answer: a
+        `save`, or a `refusal` with a reason. With `dry_run` nothing is stored
+        and no link is made: the answer says what would be saved and its size.
+
+        A save belongs to the user, the sign-in and the device that asked for
+        it. Asking again for the same file, device and sound gives the same
+        save with the same links, so a repeated call is safe.
+
+        **The links** (`url`, and those of `subtitles` and `fonts`) have no end
+        date and live through a restart of the server. Every request checks
+        the right again, at most 15 seconds late. A link answers
+        - 403 when the save is unknown or removed, the sign-in it belongs to
+          ended, the user is disabled or may no longer see the library, or the
+          administrator turned saving off;
+        - 410 when the file changed or is gone. A link never gives bytes of
+          another file than the one that was saved;
+        - 503 with `Retry-After` when the source cannot be read now.
+        Ask `POST /api/v1/saves/check` what to do after a 403 or a 410.
+
+        `kind: file` is the original file, with `Range`, `If-Range` and `ETag`
+        as `POST /api/v1/files/{id}/download` describes. `kind: hls` is the
+        address of a master playlist (fMP4) with one picture, the chosen sound
+        and at most one plain text subtitle track. Picture and sound are not
+        converted, except a sound that the profile does not take.
+
+        **Turns.** The server reads for a few requests of all saves at once,
+        and playback goes first. It holds the other requests until their turn
+        and does not refuse them, so an answer can take minutes to begin.
+
+        A save is not a play: it is not in the activity, the history or the
+        limit on conversions.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveRequest" }
+      responses:
+        "200":
+          description: One answer for each item, in the order of the request.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SaveAnswers" }
+        "400":
+          description: |
+            A field is invalid (`invalid_save`, `invalid_profile`,
+            `invalid_preferences`, `invalid_audio`, `invalid_json`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /api/v1/saves/check:
+    post:
+      operationId: checkSaves
+      summary: Ask whether saved titles may stay
+      description: |
+        Says for each save what the app does with its copy. Call it when the
+        app comes to the front with a server, at most once an hour, and after a
+        link answered 403 or 410.
+
+        The call also moves the user's saves to the sign-in that asks: after
+        the same person signed in again, the old links work again.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items: { type: string }
+      responses:
+        "200":
+          description: One answer for each id, in the order of the request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [saves]
+                properties:
+                  saves:
+                    type: array
+                    items: { $ref: "#/components/schemas/SaveCheck" }
+        "400":
+          description: The list is empty or too long (`invalid_save`, `invalid_json`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /api/v1/saves/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    delete:
+      operationId: deleteSave
+      summary: Remove a save
+      description: |
+        Ends the links of a save at once. Call it when the app removed its
+        copy. It answers 204 also when the save is gone or is not the user's.
+      tags: [user, admin]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "204":
+          description: The save is gone.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
   /api/v1/items/{id}/segments:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -12859,6 +12986,13 @@ paths:
           content:
             text/plain:
               schema: { type: string }
+        "410":
+          description: |
+            A saved title's link only: the file was replaced or removed. Ask
+            `POST /api/v1/saves/check`. A plain-text page.
+          content:
+            text/plain:
+              schema: { type: string }
         "400":
           description: kownip cannot read the path. A plain-text message.
           content:
@@ -12877,7 +13011,8 @@ paths:
             plain-text message, and the reason in `X-Kownip-Unavailable`. From
             kownip: the file changed while it was read, or a transcoded segment
             has no free place, or its conversion made no progress for 30
-            seconds (ask again after `Retry-After` seconds).
+            seconds, or a saved title's file is out of reach now (ask again
+            after `Retry-After` seconds).
           headers:
             Retry-After:
               schema: { type: integer }
@@ -14630,6 +14765,7 @@ components:
         - `invalid_scan_interval` (400): The scan interval is out of range.
         - `invalid_scan_schedule` (400): The library scan schedule is not a valid schedule.
         - `invalid_schedule` (400): The schedule is not a valid interval or cron pattern.
+        - `invalid_save` (400): A field of the save request is invalid; `details.field` names it.
         - `invalid_season` (400): The season is not a number.
         - `invalid_segments` (400): The segment request is invalid; `details.field` names the field.
         - `invalid_setting` (400): The settings request is invalid.
@@ -14817,6 +14953,7 @@ components:
         - invalid_request
         - invalid_root_path
         - invalid_rule_file
+        - invalid_save
         - invalid_scan_interval
         - invalid_scan_schedule
         - invalid_schedule
@@ -16223,6 +16360,10 @@ components:
           minimum: 1
           maximum: 100
           description: A position at or above this percent of the length counts as watched.
+        KOWNIP_PLAYBACK_SAVE_TITLES:
+          type: [string, "null"]
+          enum: ["true", "false", null]
+          description: People can save titles in the kownip apps (`POST /api/v1/saves`). Applies at once, also to the links of saves that exist.
         KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES:
           type: [integer, "null"]
           minimum: 1
@@ -17694,6 +17835,167 @@ components:
           format: int64
           minimum: 0
           description: The file's size in bytes.
+    SaveRequest:
+      type: object
+      additionalProperties: false
+      required: [items, accept, profile, device_id]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [item_id]
+            properties:
+              item_id: { type: string, description: A movie or episode id. }
+              file_id:
+                type: string
+                description: A specific file of the item. Omit it to save the file that Play would play.
+              audio_track:
+                type: integer
+                minimum: 1
+                description: The sound to save (`Track.number`). Omit it to save the one that Play would use. It matters for `kind` `hls`; a file keeps all its tracks.
+        quality:
+          type: string
+          enum: [original, smaller]
+          default: original
+          description: |
+            `original` keeps the picture as it is. `smaller` is a 720p copy;
+            the server does not make one yet and refuses each item with
+            `smaller_not_allowed`.
+        accept:
+          type: array
+          minItems: 1
+          items: { type: string, enum: [file, hls] }
+          description: |
+            The kinds the app can keep. `file` is used when the profile plays
+            the file directly (`direct_containers`); otherwise `hls`.
+        profile: { $ref: "#/components/schemas/ClientProfile" }
+        preferences: { $ref: "#/components/schemas/Preferences" }
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: An id that the app made for this installation and keeps.
+        dry_run:
+          type: boolean
+          default: false
+          description: Answer only what would be saved. No save is stored, and `id`, `url` and the other links are empty.
+    SaveAnswers:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [item_id, save, refusal]
+            properties:
+              item_id: { type: string }
+              save:
+                anyOf:
+                  - $ref: "#/components/schemas/Save"
+                  - type: "null"
+              refusal:
+                anyOf:
+                  - $ref: "#/components/schemas/SaveRefusal"
+                  - type: "null"
+    SaveRefusal:
+      type: object
+      required: [reason, message]
+      properties:
+        reason:
+          type: string
+          enum: [not_allowed, on_demand_not_allowed, smaller_not_allowed, needs_conversion, file_missing, not_found, preparing, source_unavailable]
+          description: |
+            - `not_allowed`: the administrator turned saving off.
+            - `on_demand_not_allowed`: the title streams on demand, and the server does not save such titles.
+            - `smaller_not_allowed`: the server makes no smaller copies.
+            - `needs_conversion`: the device cannot play the picture as it is.
+            - `file_missing`: the title has no file, or the file is gone.
+            - `not_found`: the title does not exist or the user may not see it.
+            - `preparing`: the server still reads the file; ask again in some seconds.
+            - `source_unavailable`: the source of an on-demand title cannot be read now.
+        message: { type: string, description: One sentence for a person. }
+    Save:
+      type: object
+      required: [id, kind, quality, url, file_id, file_version, size_bytes, size_exact, on_demand, audio, subtitles, fonts, chapters, segments, duration_ms]
+      properties:
+        id: { type: string, description: Empty with `dry_run`. }
+        kind: { type: string, enum: [file, hls] }
+        quality: { type: string, enum: [original, smaller] }
+        url: { type: string, description: "The link, relative to the server (`/video/...`). Use it as it is. Empty with `dry_run`." }
+        file_id: { type: string }
+        file_version: { type: string, description: Changes when the file does. }
+        size_bytes: { type: integer, format: int64, minimum: 0 }
+        size_exact: { type: boolean, description: "False for `hls`: `size_bytes` is then the size of the original, and the copy is about as large." }
+        on_demand: { type: boolean, description: "The title streams from a download source. The server saves one such title at a time." }
+        audio:
+          description: The saved sound; null when the file has none.
+          anyOf:
+            - $ref: "#/components/schemas/SavedAudio"
+            - type: "null"
+        subtitles:
+          type: array
+          description: |
+            For `kind` `hls`: whole subtitle files to keep beside the copy.
+            All text and styled tracks, and of the picture tracks (`sup`) the
+            forced ones and those in the user's subtitle language. Fetch them
+            after the video. Empty for `file`: they are in the file.
+          items: { $ref: "#/components/schemas/SavedSubtitle" }
+        fonts:
+          type: array
+          description: The fonts attached to the file, for `ass` subtitles of `kind` `hls`.
+          items: { $ref: "#/components/schemas/SubtitleFont" }
+        chapters:
+          type: array
+          items: { $ref: "#/components/schemas/PlaybackChapter" }
+        segments:
+          type: array
+          description: The parts to skip. `checkSaves` gives them again, because the server may find them later.
+          items: { $ref: "#/components/schemas/PlaybackSegment" }
+        duration_ms: { type: integer, format: int64, minimum: 0 }
+    SavedAudio:
+      type: object
+      required: [number, codec, language, title, channels, converted]
+      properties:
+        number: { type: integer, minimum: 1 }
+        codec: { type: string, description: The codec in the file. }
+        language: { type: string }
+        title: { type: string }
+        channels: { type: integer, minimum: 0 }
+        converted: { type: boolean, description: The copy holds this sound converted to AAC or E-AC-3. }
+    SavedSubtitle:
+      type: object
+      required: [number, url, format, language, title, forced, default]
+      properties:
+        number: { type: integer, minimum: 1, description: The track number. }
+        url: { type: string, description: "The whole track as one file. A 503 means that the server still reads it: ask again after `Retry-After`. Empty with `dry_run`." }
+        format: { type: string, enum: [vtt, ass, sup] }
+        language: { type: string }
+        title: { type: string }
+        forced: { type: boolean }
+        default: { type: boolean }
+    SaveCheck:
+      type: object
+      required: [id, status, segments]
+      properties:
+        id: { type: string }
+        status:
+          type: string
+          enum: [ok, stopped, replaced, gone, denied]
+          description: |
+            - `ok`: keep the copy; the links work.
+            - `stopped`: the administrator turned saving off. Keep a complete copy; a partial one waits.
+            - `replaced`: the server has another file for the title. Keep a complete copy; remove a partial one and save again.
+            - `gone`: the server has no file for the title. Keep a complete copy; remove a partial one.
+            - `denied`: the user may not have the title, or the server does not know the save. Remove the copy.
+        segments:
+          type: array
+          description: The parts to skip, as the server knows them now. Only with `ok`.
+          items: { $ref: "#/components/schemas/PlaybackSegment" }
     PlaybackRequest:
       type: object
       additionalProperties: false
@@ -18187,7 +18489,7 @@ components:
           description: true = always read, false = never, null = the library decides.
     ServerInfo:
       type: object
-      required: [name, version, spec_version, signin, oidc_provider, acquisition, attributions]
+      required: [name, version, spec_version, signin, oidc_provider, acquisition, saving, attributions]
       properties:
         name:
           type: string
@@ -18206,6 +18508,17 @@ components:
             When false, the server only serves the libraries it has: the
             request, release, download and monitoring routes are not there and
             answer 404.
+        saving:
+          type: object
+          description: |
+            What an app may keep on a device (`POST /api/v1/saves`). A change
+            of the settings shows at once. An app shows no Save where the
+            value is false.
+          required: [titles, on_demand, smaller]
+          properties:
+            titles: { type: boolean, description: "Films and episodes can be saved (`KOWNIP_PLAYBACK_SAVE_TITLES`)." }
+            on_demand: { type: boolean, description: "Titles that stream from a download source too. Always false for now." }
+            smaller: { type: boolean, description: "The server makes 720p copies. Always false for now." }
         attributions:
           type: array
           items: { type: string }

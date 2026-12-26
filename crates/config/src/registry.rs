@@ -531,6 +531,15 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .min(1)
         .max(100)
         .writable(|c, v| c.resume_max_percent = v),
+        flag(
+            "admin.settings.playback.save_titles",
+            "Save titles on devices",
+            "playback",
+            "People can save films and episodes in the kownip app on a phone or tablet and watch them without a connection. They can save only what they may watch. When off, saved titles stay on the device and new ones cannot be saved.",
+            |c| c.save_titles,
+        )
+        .default_value("true")
+        .writable(|c, v| c.save_titles = v),
         int(
             "admin.settings.playback.media_cache_bytes",
             "Media cache size",

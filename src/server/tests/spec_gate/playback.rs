@@ -291,6 +291,71 @@ pub(super) async fn real_engine() -> Report {
     g.report()
 }
 
+/// Saving titles on a device. The episode has parts to skip.
+pub(super) async fn saves(w: &World) {
+    let g = &w.g;
+    let ask = |items: Value, accept: Value| {
+        post("/api/v1/saves").json(json!({
+            "items": items, "accept": accept, "profile": profile(), "device_id": "gate-phone",
+            "preferences": {"subtitle_languages": ["eng"], "subtitle_mode": "on"}}))
+    };
+    let made = g
+        .send(
+            ask(
+                json!([{"item_id": w.episode}, {"item_id": "nope"}]),
+                json!(["hls"]),
+            ),
+            200,
+        )
+        .await;
+    let save = &made.json["items"][0]["save"];
+    assert_eq!(save["kind"], "hls", "{}", made.json);
+    assert_eq!(made.json["items"][1]["refusal"]["reason"], "not_found");
+    g.send(ask(json!([]), json!(["hls"])), 400).await;
+    let id = save["id"].as_str().expect("id").to_string();
+    let url = save["url"].as_str().expect("url").to_string();
+    g.send(link(&url), 200).await;
+
+    let check = |body: Value| post("/api/v1/saves/check").json(body);
+    let checked = g.send(check(json!({"ids": [id, "nope"]})), 200).await;
+    assert_eq!(checked.json["saves"][0]["status"], "ok", "{}", checked.json);
+    assert_eq!(checked.json["saves"][1]["status"], "denied");
+    g.send(check(json!({"ids": []})), 400).await;
+
+    // The file is out of reach, and then another one.
+    let path = w
+        .shows_dir
+        .join("Breaking Bad (2008)/Season 01/Breaking Bad - S01E01 - Pilot.mkv");
+    let bytes = std::fs::read(&path).expect("the episode");
+    let fresh = async |device: &str| {
+        let mut ask = ask(json!([{"item_id": w.episode}]), json!(["hls"]));
+        if let super::Payload::Json(body) = &mut ask.payload {
+            body["device_id"] = json!(device);
+        }
+        let made = g.send(ask, 200).await;
+        let save = &made.json["items"][0]["save"];
+        save["url"].as_str().expect("url").to_string()
+    };
+    let (away, changed) = (fresh("away").await, fresh("changed").await);
+    let modified = std::fs::metadata(&path)
+        .and_then(|m| m.modified())
+        .expect("time");
+    std::fs::remove_file(&path).expect("remove");
+    g.send(link(&away), 503).await;
+    std::fs::write(&path, "another file").expect("write");
+    g.send(link(&changed), 410).await;
+    std::fs::write(&path, bytes).expect("write");
+    let file = std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .expect("open");
+    file.set_modified(modified).expect("time");
+
+    let gone = delete("/api/v1/saves/{id}").p("id", &id);
+    g.send(gone, 204).await;
+    g.send(link(&url), 403).await;
+}
+
 /// The calls a player makes about its own session: a report, and stop.
 async fn session_calls(w: &World) {
     let g = &w.g;

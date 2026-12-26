@@ -22,6 +22,8 @@
 //! [`GATE_TTL_MS`], so a disabled user and a removed library stop within
 //! that time.
 
+mod saves;
+
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -36,12 +38,15 @@ use tokio::sync::mpsc;
 
 use moss_accounts::users;
 use moss_files::download::{self, Downloads};
+use moss_files::saves::turns::Turns;
 use moss_platform::identity;
 use moss_platform::timestamp::Timestamp;
 use moss_playback::mediabytes::{self, Counter};
 use moss_playback::sessions::Registry;
 use moss_playback::signedlink::{Reject, Signer};
 use moss_vodengine::{Headers, VodRequest, VodResponse};
+
+pub use saves::SaveLinks;
 
 /// How long the [`Gate`] keeps an answer, in milliseconds. A player asks for
 /// a segment every few seconds; this bounds the database reads to one check
@@ -155,6 +160,10 @@ pub struct VideoMount {
     downloads: Option<Arc<Downloads>>,
     /// Checks the link's user on every request; `None` checks nothing.
     gate: Option<Arc<Gate>>,
+    /// Serves the links of saved titles; `None` knows none.
+    saves: Option<SaveLinks>,
+    /// Notes a player's requests, so that saves make room.
+    turns: Arc<Turns>,
     now: Arc<dyn Fn() -> Timestamp + Send + Sync>,
 }
 
@@ -173,6 +182,8 @@ impl VideoMount {
             sessions,
             downloads: None,
             gate: None,
+            saves: None,
+            turns: Arc::default(),
             now: Arc::new(Timestamp::now),
         }
     }
@@ -188,6 +199,13 @@ impl VideoMount {
     /// file.
     pub fn with_gate(mut self, gate: Arc<Gate>) -> VideoMount {
         self.gate = Some(gate);
+        self
+    }
+
+    /// Serves the links of saved titles.
+    pub fn with_saves(mut self, saves: SaveLinks) -> VideoMount {
+        self.turns = Arc::clone(saves.saves.turns());
+        self.saves = Some(saves);
         self
     }
 
@@ -218,7 +236,12 @@ impl VideoMount {
             .to_string();
         let authorized = match self.signer.authorize(&rest, now) {
             Ok(authorized) => authorized,
-            Err(reject) => return reject_page(reject, request.method()),
+            // The links of saves have a key of their own.
+            Err(reject) => match self.save_link(&rest, now) {
+                None => return reject_page(reject, request.method()),
+                Some(Err(reject)) => return reject_page(reject, request.method()),
+                Some(Ok(link)) => return self.save_request(link, request).await,
+            },
         };
 
         // A download is served only to a link made for one, and a link
@@ -309,10 +332,16 @@ impl VideoMount {
             start_ms.try_into().unwrap_or_default(),
         );
         let engine = Arc::clone(&self.engine);
+        let playing = self.turns.playing();
+        let serve = |vod| async move {
+            let response = engine.serve(vod).await;
+            drop(playing);
+            response
+        };
         let response = if can_begin_early(&request) {
-            serve_early(vod, |vod| async move { engine.serve(vod).await }).await
+            serve_early(vod, serve).await
         } else {
-            vod_response(engine.serve(vod).await, request.method())
+            vod_response(serve(vod).await, request.method())
         };
         self.counter.wrap(sink, response)
     }

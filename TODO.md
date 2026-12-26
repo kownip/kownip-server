@@ -5,6 +5,13 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **SV. Titles saved on a device, the server's part** (owner, 2026-12-26). People keep films and episodes on a phone or
+  tablet and watch them without a connection. `/api/v1/saves`: a link of its own per copy that lives through a restart,
+  whole subtitle files, a check call, reads that wait behind playback, an admin switch. First files on the disk, then
+  Usenet titles (one at a time, at most 8 connections, a switch of its own). The 720p copy comes later. Gate:
+  `make check`, kow's checks, a whole film saved over a server restart that plays. Branch: feat/saved-titles,
+  worktree: /Users/littlerandom/.worktrees/kownip-server/saved-titles
+
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio

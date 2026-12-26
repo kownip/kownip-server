@@ -23,6 +23,7 @@ http-body-util.workspace = true
 moss-catalog.workspace = true
 moss-platform.workspace = true
 moss-jobs.workspace = true
+moss-metadata.workspace = true
 moss-playback.workspace = true
 moss-vodengine.workspace = true
 nfsserve.workspace = true

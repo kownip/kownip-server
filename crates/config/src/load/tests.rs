@@ -43,6 +43,7 @@ const ALL_ENV: &[&str] = &[
     "KOWNIP_PLAYBACK_AUDIO_USE_DEFAULT_TRACK",
     "KOWNIP_PLAYBACK_RESUME_MIN_PERCENT",
     "KOWNIP_PLAYBACK_RESUME_MAX_PERCENT",
+    "KOWNIP_PLAYBACK_SAVE_TITLES",
     "KOWNIP_SERVER_NAME",
     "KOWNIP_SERVER_PUBLIC_URL",
     "KOWNIP_SERVER_TRUSTED_PROXIES",
@@ -153,6 +154,7 @@ fn defaults() -> Config {
         subtitle_default_mode: "off".into(),
         audio_default_language: "none".into(),
         audio_use_default_track: true,
+        save_titles: true,
         resume_max_percent: 90,
         server_name: String::new(),
         trusted_proxies: moss_platform::http::client_addr::DEFAULT_TRUSTED_PROXIES.into(),
@@ -525,6 +527,7 @@ fn load_playback_defaults() {
         ("KOWNIP_PLAYBACK_SUBTITLE_DEFAULT_MODE", "always"),
         ("KOWNIP_PLAYBACK_SUBTITLE_DEFAULT_LANGUAGE", "fr"),
         ("KOWNIP_PLAYBACK_AUDIO_USE_DEFAULT_TRACK", "false"),
+        ("KOWNIP_PLAYBACK_SAVE_TITLES", "false"),
         ("KOWNIP_PLAYBACK_RESUME_MIN_PERCENT", "5"),
         ("KOWNIP_PLAYBACK_RESUME_MAX_PERCENT", "95"),
     ])
@@ -532,6 +535,7 @@ fn load_playback_defaults() {
     assert_eq!(cfg.subtitle_default_mode, "always");
     assert_eq!(cfg.subtitle_default_language, "fr");
     assert!(!cfg.audio_use_default_track);
+    assert!(!cfg.save_titles);
     assert_eq!(cfg.resume_min_percent, 5);
     assert_eq!(cfg.resume_max_percent, 95);
 

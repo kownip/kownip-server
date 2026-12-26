@@ -16,7 +16,7 @@ use moss_vodengine::storage::stream::OnDemand;
 use moss_vodengine::MediaInfo;
 
 /// What every file holds: one video track, two audio tracks, two text
-/// subtitles, one picture subtitle and chapters.
+/// subtitles, one picture subtitle, chapters and a font.
 fn rich_info(id: &str) -> MediaInfo {
     serde_json::from_value(json!({
         "id": id, "container": "matroska", "version": "v1", "size_bytes": 40_000,
@@ -42,6 +42,8 @@ fn rich_info(id: &str) -> MediaInfo {
             {"start_ms": 0, "end_ms": 60_000, "title": "Intro"},
             {"start_ms": 60_000, "end_ms": 560_000, "title": "Part A"},
             {"start_ms": 560_000, "end_ms": 600_000, "title": "End Credits"}
+        ], "attachments": [
+            {"index": 0, "name": "Sans.ttf", "mime_type": "font/ttf", "size_bytes": 900, "offset": 100}
         ]}
     }))
     .expect("media info")

@@ -44,6 +44,19 @@ pub const REASON_HEADER: HeaderName = HeaderName::from_static("x-kownip-unavaila
 /// How many bytes one read of the body asks the storage layer for.
 pub const CHUNK: usize = 256 << 10;
 
+/// What happens around each read of a body, up to [`CHUNK`] bytes. An error
+/// ends the body, which the client sees as a cut transfer.
+#[async_trait::async_trait]
+pub trait Pace: Send + Sync {
+    /// Waits until the read may begin. The answer is dropped after the read.
+    async fn before(&self) -> Result<Box<dyn Send>, String>;
+
+    /// Whether the bytes just read may go out.
+    async fn after(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 /// How a client should treat the bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Disposition {
@@ -217,9 +230,22 @@ pub async fn serve(
     opener: Option<Arc<dyn Opener>>,
     request: Request,
 ) -> Response {
+    serve_paced(db, file, root, disposition, opener, None, request).await
+}
+
+/// [`serve`] with `pace` around each read of the body.
+pub async fn serve_paced(
+    db: &Db,
+    file: &VideoFile,
+    root: &str,
+    disposition: Disposition,
+    opener: Option<Arc<dyn Opener>>,
+    pace: Option<Arc<dyn Pace>>,
+    request: Request,
+) -> Response {
     let validators = Validators::of(&file.version, file.mtime);
     let opening = open(db, &file.id, root, &file.rel_path, file.mtime, opener);
-    answer(&file.id, validators, opening, disposition, request).await
+    answer(&file.id, validators, opening, disposition, pace, request).await
 }
 
 /// A file that is not in the catalog (a file of a download job).
@@ -244,7 +270,7 @@ pub async fn serve_loose(
 ) -> Response {
     let validators = Validators::of(&file.version, Timestamp(file.at.mtime_ms));
     let opening = open_at(&file.id, file.at, opener);
-    answer(&file.id, validators, opening, disposition, request).await
+    answer(&file.id, validators, opening, disposition, None, request).await
 }
 
 /// Answers `request` for the file `id` with the bytes of `opening`, which is
@@ -254,6 +280,7 @@ async fn answer(
     validators: Validators,
     opening: impl std::future::Future<Output = Result<(Described, Arc<Opened>), OpenFailure>>,
     disposition: Disposition,
+    pace: Option<Arc<dyn Pace>>,
     request: Request,
 ) -> Response {
     let ask = Ask::of(request.headers(), request.method().clone());
@@ -299,7 +326,8 @@ async fn answer(
         (range, _) => range.as_deref(),
     };
     let size = opened.size();
-    let mut response = respond(opened, size, &described.name, disposition, range, &method);
+    let source = (opened, pace);
+    let mut response = respond(source, size, &described.name, disposition, range, &method);
     if response.status().is_success() {
         validators.apply(response.headers_mut());
     }
@@ -429,7 +457,7 @@ pub(crate) async fn read_at(
 /// Builds the answer for an opened file of `size` bytes and the request's
 /// `Range` header, if any.
 fn respond(
-    file: Arc<Opened>,
+    (file, pace): (Arc<Opened>, Option<Arc<dyn Pace>>),
     size: u64,
     name: &str,
     disposition: Disposition,
@@ -457,7 +485,7 @@ fn respond(
     let body = if method == Method::HEAD || start == end {
         Body::empty()
     } else {
-        body(file, start, end)
+        body(file, pace, start, end)
     };
     let mut response = Response::new(body);
     *response.status_mut() = status;
@@ -503,6 +531,7 @@ impl Drop for Opened {
 /// What the body reads, one chunk at a time.
 struct Reader {
     file: Arc<Opened>,
+    pace: Option<Arc<dyn Pace>>,
     at: u64,
     end: u64,
     /// Cancels a read under way; fired when the body is dropped.
@@ -510,13 +539,30 @@ struct Reader {
     _stop_on_drop: DropGuard,
 }
 
+impl Reader {
+    /// The next `want` bytes, at the body's pace.
+    async fn read(&self, want: usize) -> Result<Vec<u8>, String> {
+        let file = Arc::clone(&self.file);
+        let read = read_at(file, self.at, want, self.cancel.clone());
+        let Some(pace) = &self.pace else {
+            return read.await;
+        };
+        let turn = pace.before().await?;
+        let bytes = read.await?;
+        drop(turn);
+        pace.after().await?;
+        Ok(bytes)
+    }
+}
+
 /// The body over `start..end` of `file`. Each chunk is read on a blocking
 /// thread with the body's cancellation as the read cancellation, so a client
 /// that disconnects stops an on-demand read that is waiting on the network.
-fn body(file: Arc<Opened>, start: u64, end: u64) -> Body {
+fn body(file: Arc<Opened>, pace: Option<Arc<dyn Pace>>, start: u64, end: u64) -> Body {
     let cancel = CancellationToken::new();
     let reader = Reader {
         file,
+        pace,
         at: start,
         end,
         _stop_on_drop: cancel.clone().drop_guard(),
@@ -528,14 +574,7 @@ fn body(file: Arc<Opened>, start: u64, end: u64) -> Body {
             return None;
         }
         let want = (reader.end - reader.at).min(CHUNK as u64) as usize;
-        let read = read_at(
-            Arc::clone(&reader.file),
-            reader.at,
-            want,
-            reader.cancel.clone(),
-        )
-        .await;
-        match read {
+        match reader.read(want).await {
             // A whole chunk, or the last bytes of the range.
             Ok(buf) => {
                 reader.at += want as u64;

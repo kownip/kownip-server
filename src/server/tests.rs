@@ -401,6 +401,7 @@ fn test_server_logging_to(
         activity: None,
         video: None,
         downloads: None,
+        saves: None,
         exports: None,
         sabnzbd: None,
         access: Some(Arc::clone(&access_service)),

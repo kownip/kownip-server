@@ -95,6 +95,10 @@ const FROZEN: &[(&str, &str)] = &[
         "0019_continue_removals",
         "38b53023bda7b05d11b7785184f6ee10063d9ce74d2698db520eab050d5d64c8",
     ),
+    (
+        "0020_saved_titles",
+        "a2ce7fd2bd33d7d133f3ed7cf0b6496616b56042b68975cb7d63a39cdc39eade",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;
