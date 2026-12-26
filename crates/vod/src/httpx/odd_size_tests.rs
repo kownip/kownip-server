@@ -133,7 +133,8 @@ fn a_film_of_an_odd_size_is_converted() {
 
 /// What ffmpeg hands to the filters is not always the size that the file
 /// states: it turns a film that was filmed upright, and cuts the borders that a
-/// Matroska file names.
+/// Matroska file names. HDR is cut before the tone map, which takes no odd size
+/// either; this needs an ffmpeg with `zscale` (Homebrew: ffmpeg-full).
 #[test]
 fn an_odd_size_that_only_ffmpeg_knows_is_converted() {
     let (Some(ffmpeg), Some(ffprobe)) = (find("ffmpeg"), find("ffprobe")) else {
@@ -149,13 +150,22 @@ fn an_odd_size_that_only_ffmpeg_knows_is_converted() {
     // The second picture is burned in, as a subtitle track is.
     make("-v error -y -i odd.mp4 -i even.mp4 -map 0:v -map 1:v -c copy burned.mkv");
     make("-v error -y -i odd.mp4 -vf setsar=16/15 -c:v ffv1 -pix_fmt yuv420p wide.mkv");
+    let hdr = "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc";
+    make(&format!(
+        "-v error -y -i odd.mp4 -vf {hdr} -c:v ffv1 hdr.mkv"
+    ));
+    make("-v error -y -i hdr.mkv -i even.mp4 -map 0:v -map 1:v -c copy hdr-burned.mkv");
 
-    for (name, burn_pos, max_height, want) in [
-        ("odd.mp4", -1, 0, "718,404,1:1"),
-        ("turned.mp4", -1, 0, "404,718,1:1"),
-        ("burned.mkv", 1, 0, "718,404,1:1"),
-        ("burned.mkv", 1, 360, "640,360,"),
-        ("wide.mkv", -1, 0, "718,404,16:15"),
+    let zscale = ffargs::TONE_MAP_ZSCALE;
+    for (name, burn_pos, tone_map, max_height, want) in [
+        ("odd.mp4", -1, "", 0, "718,404,1:1"),
+        ("turned.mp4", -1, "", 0, "404,718,1:1"),
+        ("burned.mkv", 1, "", 0, "718,404,1:1"),
+        ("burned.mkv", 1, "", 360, "640,360,"),
+        ("wide.mkv", -1, "", 0, "718,404,16:15"),
+        ("hdr.mkv", -1, zscale, 0, "718,404,1:1"),
+        ("hdr.mkv", -1, zscale, 360, "640,360,"),
+        ("hdr-burned.mkv", 1, zscale, 0, "718,404,1:1"),
     ] {
         let mut args = ffargs::build(&ffargs::Job {
             ffmpeg: ffmpeg.clone(),
@@ -163,6 +173,7 @@ fn an_odd_size_that_only_ffmpeg_knows_is_converted() {
             segment_ms: 2000,
             audio_pos: -1,
             burn_pos,
+            tone_map: tone_map.into(),
             src_width: 720,
             src_height: 406,
             spec: spec::Spec {

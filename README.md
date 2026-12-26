@@ -249,8 +249,8 @@ make check-quick    # the same, only for the packages your change touches
 make vod-check      # the heavy vod gate, for changes under crates/vod
 ```
 
-`make check` needs ffmpeg and vod's test media, which it copies from `~/.cache/kownip-vod`
-(`crates/vod/tests/README.md`). The contract gate (`cargo test --lib spec_gate`) sends a request for every operation
+`make check` needs an ffmpeg with `zscale` (Homebrew: `ffmpeg-full`; the plain `ffmpeg` has none, and the HDR tests fail
+with it) and vod's test media, which it copies from `~/.cache/kownip-vod` (`crates/vod/tests/README.md`). The contract gate (`cargo test --lib spec_gate`) sends a request for every operation
 of `api/openapi.yaml` through the router and checks each answer against the spec. Postgres tests are separate: start
 a throwaway Postgres, set `KOWNIP_TEST_POSTGRES_DSN`, and run `cargo test -p moss-platform db::tests`.
 
