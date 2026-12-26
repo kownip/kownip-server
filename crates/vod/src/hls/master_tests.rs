@@ -305,3 +305,28 @@ fn an_atmos_rendition_says_so_in_its_channels() {
         assert!(line.contains(&format!("CHANNELS=\"{channels}\"")), "{line}");
     }
 }
+
+/// Media3 reads each number as a signed int of 32 bits.
+#[test]
+fn no_rate_is_over_a_signed_int() {
+    let conf = Config::default();
+    let (mut v, mut a) = (v(), a());
+    v.bitrate = u32::MAX;
+    v.avg_bitrate = u32::MAX;
+    v.key_frame_bitrate = u32::MAX;
+    (a.bitrate, a.avg_bitrate) = (u32::MAX, u32::MAX);
+    for tracks in [
+        vec![Some(v.clone())],
+        vec![Some(v), Some(a.clone())],
+        vec![Some(a)],
+    ] {
+        let s = build_master_playlist(&params(&conf, &tracks)).unwrap();
+        let s = String::from_utf8(s).unwrap();
+        let mut rates = s.split("BANDWIDTH=").skip(1).peekable();
+        assert!(rates.peek().is_some());
+        for rate in rates {
+            let rate = rate.split([',', '\n']).next().unwrap();
+            assert_eq!(rate.parse::<i32>(), Ok(i32::MAX), "{s}");
+        }
+    }
+}

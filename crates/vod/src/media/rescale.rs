@@ -81,11 +81,16 @@ pub(super) fn mul_div_ceil(time: u64, mul: u32, div: u32) -> u64 {
     u64::try_from(wide).unwrap_or(u64::MAX)
 }
 
-/// The bits per second of `size` bytes over `duration` ticks (not 0). A field of
-/// 32 bits holds it, so the highest rate is 4 Gbit/s.
+/// The highest rate a playlist or a manifest states, in bits per second. Players
+/// read the number as a signed int of 32 bits, and Media3 refuses a whole
+/// playlist with a higher one.
+pub const MAX_BITRATE: u32 = i32::MAX as u32;
+
+/// The bits per second of `size` bytes over `duration` ticks (not 0), at most
+/// `MAX_BITRATE`.
 pub fn bitrate(size: u64, duration: u64, timescale: u32) -> u32 {
     let bits = size as u128 * 8 * timescale as u128;
-    u32::try_from(bits / duration as u128).unwrap_or(u32::MAX)
+    (bits / duration as u128).min(MAX_BITRATE.into()) as u32
 }
 
 /// `time` in the 32 bits a frame has for its duration and its pts delay. 32

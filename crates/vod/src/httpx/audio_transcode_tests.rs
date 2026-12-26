@@ -686,6 +686,8 @@ fn every_rendition_starts_on_the_clock_of_the_remux() {
     assert_eq!(video_uri(&master), "index-v1-qh180r500.m3u8");
     assert_eq!(audio_uri(&master), "index-a1.m3u8");
     assert!(master.contains(",ec-3\""), "{master}");
+    // The key frames of the file are not those of a converted video.
+    assert!(!master.contains("I-FRAME"), "{master}");
     let start = |file: &str, index: &str, stream: &str| {
         let playlist = text(&rig.get_ok(&format!("/hlsfmp4/{file}/{index}")));
         let (init, segments) = playlist_uris(&playlist);

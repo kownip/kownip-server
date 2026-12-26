@@ -241,6 +241,59 @@ fn numbers_over_32_bits_name_no_segment() {
     }
 }
 
+/// The rate of the key frames is that of the segments in the playlist. Key frames
+/// further apart than a segment do not count twice, and one that lasts 1 ms has no
+/// rate of its own.
+#[test]
+fn the_key_frame_rate_is_that_of_the_listed_segments() {
+    const PICTURE: u64 = 300_000;
+    let size = [
+        uint_element(ID_VIDEO_PIXEL_WIDTH, 640),
+        uint_element(ID_VIDEO_PIXEL_HEIGHT, 360),
+    ];
+    // The last picture of the first film is no key frame, so that its last segment
+    // is as long as the others. It has one key frame in 10 s, the other two in
+    // 4001 ms.
+    for (times, keys, last_ms, count, ms) in [
+        ([0, 10_000, 20_000, 30_000, 39_000], 4, 1000, 1, 10_000),
+        ([0, 4000, 8000, 12_000, 16_000], 5, 1, 2, 4001),
+    ] {
+        let extra = [
+            uint_element(ID_TRACK_DEFAULT_DURATION, last_ms * MS),
+            element(ID_TRACK_VIDEO, &size.concat()),
+        ];
+        let mut file = crate::mkv::build::File {
+            scale: MS,
+            duration: (times[4] + last_ms) as f64,
+            tracks: track(1, TRACK_TYPE_VIDEO, b"V_VP9", &extra.concat()),
+            ..Default::default()
+        };
+        for (i, time) in times.into_iter().enumerate() {
+            let flags = if i < keys { 0x80 } else { 0 };
+            let picture = block(1, 0, flags, &[0x82; PICTURE as usize]);
+            file.clusters.extend(cluster(time, &[picture]));
+        }
+        let data = file.bytes();
+        let server = Server::new(data.clone(), data.len() as u64, false);
+        let text = |name: &str| {
+            let response = server.get(&format!("/hlsfmp4/a/{name}"));
+            String::from_utf8(response.body).unwrap()
+        };
+        let index = text("index-v1.m3u8");
+        assert_eq!(index.matches("#EXTINF").count(), keys, "{index}");
+        let master = text("master.m3u8");
+        let rate = |tag: &str| {
+            let line = master.lines().find(|l| l.starts_with(tag)).unwrap();
+            let (_, rest) = line.split_once("BANDWIDTH=").unwrap();
+            rest.split(',').next().unwrap().parse::<u64>().unwrap()
+        };
+        let key_frame = crate::mp4::fragment_size_bound(PICTURE, 1);
+        let want = (count * key_frame * 8000).div_ceil(ms);
+        assert_eq!(rate("#EXT-X-I-FRAME-STREAM-INF"), want, "{master}");
+        assert!(rate("#EXT-X-STREAM-INF") >= want, "{master}");
+    }
+}
+
 /// The rate of a key-frame playlist is a product of the sizes of all key frames.
 #[test]
 fn key_frame_bitrates() {
@@ -259,7 +312,7 @@ fn key_frame_bitrates() {
     asset.has_stss = true;
     for frames in [vec![frame(1 << 20); 2000], vec![frame(1), frame(2)]] {
         track.frames = frames;
-        assert_eq!(video_key_frame_bitrate(&asset, &track), u32::MAX);
+        assert_eq!(video_key_frame_bitrate(&asset, &track), media::MAX_BITRATE);
     }
     track.media_info.timescale = 1000;
     track.media_info.full_duration = 2000;

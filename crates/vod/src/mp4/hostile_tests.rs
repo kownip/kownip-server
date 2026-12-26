@@ -89,7 +89,7 @@ fn a_bitrate_does_not_wrap() {
     t.uniform = Some((media::MAX_FRAME_SIZE, 100));
     t.duration = 400_000_000;
     // 1.05e9 bytes in 0.4 s.
-    assert_eq!(parse(t).unwrap().media_info.bitrate, u32::MAX);
+    assert_eq!(parse(t).unwrap().media_info.bitrate, media::MAX_BITRATE);
 }
 
 #[test]
