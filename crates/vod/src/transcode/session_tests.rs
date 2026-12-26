@@ -2489,6 +2489,20 @@ fn a_bad_place_does_not_refuse_the_film() {
 }
 
 #[test]
+fn a_film_that_was_converted_before_is_not_tested_again() {
+    let h = Harness::new("memory", None);
+    let asked = h.request_by("anna", Context::background(), test_key("A"), 4);
+    h.run(0).emit(4);
+    asked.recv().unwrap().unwrap();
+    let asked = h.request_by("anna", Context::background(), test_key("A"), 60);
+    gives_up(&h, 1, REFUSES);
+    // No second run: its failure would refuse a film that plays.
+    let answer = asked.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(!answer.err().unwrap().is(&ERR_REFUSED));
+    h.finish();
+}
+
+#[test]
 fn a_refusal_outlives_the_reaper_and_ends_with_the_viewer() {
     let h = Harness::new("memory", None);
     let asked = h.request_by("anna", Context::background(), test_key("A"), 0);
