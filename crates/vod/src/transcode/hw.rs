@@ -458,6 +458,22 @@ impl HostFs {
         out
     }
 
+    /// The processors this process may use: model and number. `None` when the
+    /// model is not known.
+    pub fn cpu(&self) -> Option<String> {
+        let model = match goos() {
+            "darwin" => {
+                let mut ask = std::process::Command::new("/usr/sbin/sysctl");
+                let said = ask.args(["-n", "machdep.cpu.brand_string"]).output().ok()?;
+                String::from_utf8_lossy(&said.stdout).trim().to_string()
+            }
+            "windows" => std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_default(),
+            _ => cpu_model(&std::fs::read_to_string(self.real("/proc/cpuinfo")).ok()?),
+        };
+        let count = std::thread::available_parallelism().ok()?;
+        (!model.is_empty()).then(|| format!("{model} x{count}"))
+    }
+
     /// The PCI vendor id of a render node ("0x8086"), `None` when the kernel
     /// names none. The node may be a link, as in `/dev/dri/by-path`.
     fn vendor(&self, node: &str) -> Option<String> {
@@ -810,6 +826,9 @@ const PACE_RUN_TIMEOUT: Duration = Duration::from_secs(45);
 /// A conversion is measured over at least this time and this many frames.
 const PACE_WINDOW: Duration = Duration::from_millis(1500);
 const PACE_MIN_FRAMES: i64 = 24;
+/// Goes up when the figure is taken or computed in another way, so that a
+/// stored one no longer counts. The commands count by themselves.
+const PACE_TIMING: u32 = 1;
 /// The two output heights it times. Any other follows from them.
 const PACE_HEIGHTS: (i64, i64) = (2160, 480);
 
@@ -948,6 +967,26 @@ pub fn probe_pace(
     measured
 }
 
+fn pace_args(c: &Config, ffmpeg: &str, sample: &str, chain: &str, height: i64) -> Vec<String> {
+    let preset = if c.preset.is_empty() {
+        "veryfast"
+    } else {
+        &c.preset
+    };
+    ffargs::pace_args(ffmpeg, sample, chain, height, preset, c.threads)
+}
+
+/// What the pace of `chain` answers: the commands that are timed, with the
+/// encoder and its settings, and the version of the timing. A figure from
+/// another question is not the answer to this one.
+pub fn pace_question(c: &Config, chain: &str) -> String {
+    let (large, small) = PACE_HEIGHTS;
+    let timed = [large, small].map(|height| pace_args(c, "ffmpeg", "sample", chain, height));
+    let clip = ffargs::pace_sample_args("ffmpeg", "sample");
+    let commands: Vec<String> = [clip].iter().chain(&timed).map(|a| a.join(" ")).collect();
+    format!("timing {PACE_TIMING}\n{}", commands.join("\n"))
+}
+
 fn measure_pace(
     ctx: &Context,
     c: &Config,
@@ -988,13 +1027,8 @@ fn measure_pace(
         )));
     }
 
-    let preset = if c.preset.is_empty() {
-        "veryfast"
-    } else {
-        &c.preset
-    };
     let point = |chain: &str, height: i64| {
-        let argv = ffargs::pace_args(&c.ffmpeg, &sample, chain, height, preset, c.threads);
+        let argv = pace_args(c, &c.ffmpeg, &sample, chain, height);
         time_frames(ctx, &argv, limit(PACE_RUN_TIMEOUT))
             .map_err(|e| Error::new(format!("at {height} lines: {}", e.message())))
     };
@@ -1011,7 +1045,7 @@ fn measure_pace(
             at_least: slow.at_least || fast.at_least,
             // The rates are the difference of both points, so one that was
             // slowed spoils them.
-            shared: !lap(),
+            provisional: !lap(),
             ..Rates::fit(
                 source,
                 (made(large), slow.seconds),
@@ -1046,6 +1080,22 @@ pub fn mean_yavg(s: &str) -> Option<f64> {
     } else {
         Some(sum / n as f64)
     }
+}
+
+/// The processor models that `/proc/cpuinfo` lists, each once. ARM has numbers
+/// and no name.
+fn cpu_model(cpuinfo: &str) -> String {
+    let mut models: Vec<&str> = Vec::new();
+    for line in cpuinfo.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let names = ["model name", "CPU implementer", "CPU part", "CPU variant"];
+        if names.contains(&key.trim()) && !models.contains(&value.trim()) {
+            models.push(value.trim());
+        }
+    }
+    models.join(" ")
 }
 
 fn which(name: &str) -> Option<PathBuf> {
@@ -1345,5 +1395,18 @@ mod tests {
             "{:?}",
             st
         );
+    }
+
+    /// Two hosts are told apart by what does not change from one read to the
+    /// next, as the clock does.
+    #[test]
+    fn a_cpu_is_its_models() {
+        let intel = "processor\t: 0\nmodel name\t: Intel(R) Core(TM) i5-12400\ncpu MHz\t\t: 800.1\n\n\
+                     processor\t: 1\nmodel name\t: Intel(R) Core(TM) i5-12400\ncpu MHz\t\t: 4100.7\n";
+        assert_eq!(cpu_model(intel), "Intel(R) Core(TM) i5-12400");
+        let arm = "processor\t: 0\nBogoMIPS\t: 48.00\nCPU implementer\t: 0x41\nCPU part\t: 0xd05\n\
+                   processor\t: 4\nCPU implementer\t: 0x41\nCPU part\t: 0xd0b\n";
+        assert_eq!(cpu_model(arm), "0x41 0xd05 0xd0b");
+        assert_eq!(cpu_model("processor\t: 0\n"), "");
     }
 }

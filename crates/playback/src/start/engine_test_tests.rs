@@ -168,11 +168,17 @@ async fn a_wait_that_ran_out_is_no_refusal() {
     .await;
     assert_eq!(got.selection, Err(Error::NotTested(Encoders)));
 
-    // The conversion is known to work, so an unknown pace holds nothing back.
+    // The conversion is known to work, and not how fast: a server without
+    // hardware conversion seldom converts 4K in time.
+    let height = |got: EngineAnswers| {
+        let target = got.selection.expect("a conversion").target;
+        target.transcode.expect("a transcode").max_height
+    };
     let (got, waits) = ask(&engine(&[Pace], false), plan("h264", "auto", WAIT)).await;
-    let got = got.selection.expect("a conversion");
-    assert_eq!(got.target.transcode.expect("a transcode").max_height, 0);
-    assert_eq!(waits, [Pace]);
+    assert_eq!((height(got), waits), (1080, vec![Pace]));
+    // What the viewer picked is what the viewer gets.
+    let (got, waits) = ask(&engine(&[Pace], false), plan("h264", "original", WAIT)).await;
+    assert_eq!((height(got), waits), (0, vec![]));
 }
 
 /// An engine whose ffmpeg has not said yet what it can do.
@@ -289,4 +295,91 @@ fn an_hdr_film_plays_right_after_the_engine_started() {
     runtime
         .block_on(moss_vodengine::Engine::close(&engine))
         .expect("closed");
+}
+
+/// A server that converts 4K at half the speed of the film restarts. The film
+/// that starts then gets the height it got before, although nothing is measured
+/// yet and, with a film that plays, will not be for a long time.
+#[cfg(unix)]
+#[test]
+fn a_restart_does_not_forget_how_fast_the_server_converts() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("a folder");
+    let at = |name: &str| dir.path().join(name);
+    let list = |names: &[&str]| -> String {
+        let lines = names.iter().map(|name| format!("echo ' V..... {name} x'"));
+        lines.collect::<Vec<_>>().join("; ")
+    };
+    // 71 ms for a 4K frame, 29 ms for one of 480 lines. While `busy` exists no
+    // conversion ends.
+    let script = format!(
+        r#"#!/bin/sh
+case "$2" in
+-version) echo 'ffmpeg version stand-in'; exit;;
+-encoders) {encoders}; exit;;
+-decoders) {decoders}; exit;;
+-filters) {filters}; exit;;
+esac
+case " $* " in
+*libx265*) echo frame=48; exit;;
+*sample.mkv*) ;;
+*) exit 1;;
+esac
+while [ -e {busy:?} ]; do sleep 0.05; done
+each=0.71
+case "$*" in *h=480*) each=0.29;; esac
+done=0
+while [ $done -lt 480 ]; do
+  sleep $each
+  done=$((done + 10))
+  echo frame=$done
+done
+"#,
+        encoders = list(&["libx264", "aac"]),
+        decoders = list(&["h264", "hevc", "av1", "vp8", "vp9", "aac"]),
+        filters = list(&["scale", "overlay", "format"]),
+        busy = at("busy"),
+    );
+    std::fs::write(at("ffmpeg"), script).expect("the script");
+    std::fs::set_permissions(at("ffmpeg"), std::fs::Permissions::from_mode(0o755))
+        .expect("executable");
+
+    let database = at("index.db").to_string_lossy().into_owned();
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    // Starts the server, plays the film after at most `wait`, and stops it.
+    let height_after_start = |wait: Duration| {
+        let engine = moss_vodengine::adapter::open_engine(moss_vodengine::adapter::EngineOptions {
+            source: Arc::new(NoFiles),
+            index_db: moss_vodengine::indexdb::open("sqlite", &database).expect("a database"),
+            transcode: moss_vodengine::TranscodeOptions {
+                ffmpeg_path: at("ffmpeg").to_string_lossy().into_owned(),
+                storage: "memory".to_string(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .expect("an engine");
+        let mut film = plan("h264", "auto", wait);
+        for video in film.info.tracks.iter_mut().filter_map(|t| t.video.as_mut()) {
+            video.hdr.clear();
+        }
+        let got = runtime
+            .block_on(moss_vodengine::run_on_engine(&engine, move |sync| {
+                plan_on(sync, film)
+            }))
+            .expect("a plan")
+            .selection
+            .expect("a conversion");
+        runtime
+            .block_on(moss_vodengine::Engine::close(&engine))
+            .expect("closed");
+        got.target.transcode.expect("a transcode").max_height
+    };
+
+    let measured = height_after_start(Duration::from_secs(120));
+    // A busy machine can only make the stand-in slower.
+    assert!([720, 480].contains(&measured), "{measured}");
+    std::fs::write(at("busy"), "").expect("busy");
+    assert_eq!(height_after_start(Duration::from_secs(2)), measured);
 }

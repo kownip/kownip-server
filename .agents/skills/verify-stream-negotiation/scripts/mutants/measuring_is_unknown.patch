@@ -1,13 +1,13 @@
 diff --git a/crates/playback/src/selection/mod.rs b/crates/playback/src/selection/mod.rs
-index 2976ebfc..6eca0d5e 100644
+index 81e8febd..969cbb2d 100644
 --- a/crates/playback/src/selection/mod.rs
 +++ b/crates/playback/src/selection/mod.rs
-@@ -919,7 +919,7 @@ impl Picker<'_> {
+@@ -976,7 +976,7 @@ impl Picker<'_> {
                          Speed::Times(speed) | Speed::AtMost(speed) if speed < MIN_SPEED => {
                              continue;
                          }
 -                        Speed::Measuring => return Err(Error::NotTested(FfmpegTest::Pace)),
-+                        Speed::Measuring => {},
-                         // An unknown speed holds nothing back.
-                         Speed::Times(_) | Speed::AtMost(_) | Speed::Unknown => {}
-                     }
++                        Speed::Measuring => {}
+                         Speed::NotMeasured if rungs[step].0 > NOT_MEASURED_HEIGHT => continue,
+                         // An unknown speed holds nothing else back.
+                         Speed::Times(_)

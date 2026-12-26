@@ -69,6 +69,11 @@ const DROP_BEFORE_START: [&str; 2] = ["-bsf:a", "noise=drop=lt(pts\\,0)"];
 /// One AAC frame at the lowest rate a film has, in ms.
 const AAC_FRAME_MS: u64 = 64;
 
+/// Cuts the last line or column of a picture with an odd size, which no encoder
+/// takes in 4:2:0. The size is the one ffmpeg hands over, which can differ from
+/// the one the file states: ffmpeg turns a picture and cuts its borders.
+const CUT_TO_EVEN: &str = "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0";
+
 fn add(argv: &mut Vec<String>, args: &[&str]) {
     argv.extend(args.iter().map(|s| (*s).to_owned()));
 }
@@ -119,11 +124,14 @@ pub fn build(j: &Job) -> Vec<String> {
         ],
     );
     let (_, h) = spec::output_size(j.src_width, j.src_height, j.spec.max_height);
-    let downscale = h < j.src_height;
-    let mut scale = format!("scale=w=-2:h={h}:flags=bicubic");
-    if j.encoder.full && j.encoder.backend == BACKEND_VIDEOTOOLBOX {
-        scale = format!("scale_vt=w=-2:h={h}");
-    }
+    let on_gpu = j.encoder.full && j.encoder.backend == BACKEND_VIDEOTOOLBOX;
+    let size = match (spec::scales_down(j.src_height, j.spec.max_height), on_gpu) {
+        (true, false) => format!("scale=w=-2:h={h}:flags=bicubic"),
+        (true, true) => format!("scale_vt=w=-2:h={h}"),
+        (false, false) => CUT_TO_EVEN.to_owned(),
+        // VideoToolbox cuts the frame itself, and no filter does it on the GPU.
+        (false, true) => String::new(),
+    };
     let burn = j.burn_pos >= 0;
     let mut px = j.encoder.pixel_filter().to_string();
     let mut tm = j.tone_map.as_str();
@@ -138,26 +146,14 @@ pub fn build(j: &Job) -> Vec<String> {
         if !hdr.is_empty() {
             px = format!("{hdr},{px}");
         }
-        let mut fc = format!(
-            "[0:{}][0:{}]overlay=eof_action=pass[ov];[ov]",
+        let fc = format!(
+            "[0:{}][0:{}]overlay=eof_action=pass[ov];[ov]{size},{px}[v]",
             j.video_pos, j.burn_pos
         );
-        if downscale {
-            fc.push_str(&format!("{scale},"));
-        }
-        fc.push_str(&format!("{px}[v]"));
         add(&mut argv, &["-filter_complex", &fc, "-map", "[v]"]);
     } else {
-        let mut parts = Vec::new();
-        if downscale {
-            parts.push(scale.as_str());
-        }
-        if !hdr.is_empty() {
-            parts.push(hdr);
-        }
-        if !px.is_empty() {
-            parts.push(px.as_str());
-        }
+        let mut parts = vec![size.as_str(), hdr, px.as_str()];
+        parts.retain(|part| !part.is_empty());
         add(&mut argv, &["-map", &format!("0:{}", j.video_pos)]);
         if !parts.is_empty() {
             add(&mut argv, &["-vf", &parts.join(",")]);
@@ -455,7 +451,7 @@ mod video_tests {
     fn software_golden_and_fmp4() {
         let mut j = job();
         let head = |offset| {
-            format!("ffmpeg -hide_banner -nostdin -loglevel error -y -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:0 -vf format=yuv420p -map 0:1 -c:v libx264 -preset veryfast -profile:v high -level:v 4.1 -crf 21 -maxrate 4000000 -bufsize 8000000 -sc_threshold 0 -bf 0 -force_key_frames expr:gte(t,n_forced*4.000) -c:a aac -ac 2 -b:a 160k -output_ts_offset {offset} -muxdelay 0 -muxpreload 0 -f hls -hls_time 4.000 -hls_list_size 0 -hls_playlist_type event")
+            format!("ffmpeg -hide_banner -nostdin -loglevel error -y -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:0 -vf crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,format=yuv420p -map 0:1 -c:v libx264 -preset veryfast -profile:v high -level:v 4.1 -crf 21 -maxrate 4000000 -bufsize 8000000 -sc_threshold 0 -bf 0 -force_key_frames expr:gte(t,n_forced*4.000) -c:a aac -ac 2 -b:a 160k -output_ts_offset {offset} -muxdelay 0 -muxpreload 0 -f hls -hls_time 4.000 -hls_list_size 0 -hls_playlist_type event")
         };
         assert_eq!(build(&j).join(" "), format!("{} -hls_segment_type mpegts -method PUT -http_persistent 1 -start_number 0 -hls_segment_filename <OUT>/seg-%d.ts <OUT>/ffmpeg.m3u8", head("10.000")));
         // An fMP4 stream is on the remux's clock: its first frame is where the
@@ -502,8 +498,16 @@ mod video_tests {
                 device: device.into(),
                 ..Default::default()
             };
-            let want = format!("ffmpeg -hide_banner -nostdin -loglevel error -y {init}-reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:0 -vf {vf} -map 0:1 {enc} -g 100000 -force_key_frames expr:gte(t,n_forced*4.000) -c:a aac -ac 2 -b:a 160k -output_ts_offset 10.000 -muxdelay 0 -muxpreload 0 -f hls -hls_time 4.000 -hls_list_size 0 -hls_playlist_type event -hls_segment_type mpegts -method PUT -http_persistent 1 -start_number 0 -hls_segment_filename <OUT>/seg-%d.ts <OUT>/ffmpeg.m3u8");
-            assert_eq!(build(&j).join(" "), want, "{backend} {codec}");
+            let want = |size: &str| {
+                format!("ffmpeg -hide_banner -nostdin -loglevel error -y {init}-reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:0 -vf {size},{vf} -map 0:1 {enc} -g 100000 -force_key_frames expr:gte(t,n_forced*4.000) -c:a aac -ac 2 -b:a 160k -output_ts_offset 10.000 -muxdelay 0 -muxpreload 0 -f hls -hls_time 4.000 -hls_list_size 0 -hls_playlist_type event -hls_segment_type mpegts -method PUT -http_persistent 1 -start_number 0 -hls_segment_filename <OUT>/seg-%d.ts <OUT>/ffmpeg.m3u8")
+            };
+            let cut = "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0";
+            assert_eq!(build(&j).join(" "), want(cut), "{backend} {codec}");
+            j.src_width = 1920;
+            j.src_height = 1080;
+            j.spec.max_height = 720;
+            let scale = "scale=w=-2:h=720:flags=bicubic";
+            assert_eq!(build(&j).join(" "), want(scale), "{backend} {codec}");
         }
     }
 }
@@ -620,7 +624,7 @@ mod video_more_tests {
             j.burn_pos = 2;
             j.audio_pos = 1;
             j.preset = "medium".into();
-            assert_eq!(build(&j).join(" "), expected("-ss 4.000 ", "-filter_complex [0:0][0:2]overlay=eof_action=pass[ov];[ov]format=yuv420p[v] -map [v] -map 0:1", "medium", "5.1", "20000000", "40000000", "2.000", a, at_4, "2", fmp4));
+            assert_eq!(build(&j).join(" "), expected("-ss 4.000 ", "-filter_complex [0:0][0:2]overlay=eof_action=pass[ov];[ov]crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,format=yuv420p[v] -map [v] -map 0:1", "medium", "5.1", "20000000", "40000000", "2.000", a, at_4, "2", fmp4));
         }
         let mut j = job();
         j.video_pos = 2;
@@ -631,7 +635,7 @@ mod video_more_tests {
             build(&j).join(" "),
             expected(
                 "",
-                "-map 0:2 -vf format=yuv420p",
+                "-map 0:2 -vf crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,format=yuv420p",
                 "veryfast",
                 "4.1",
                 "1500000",
@@ -651,7 +655,7 @@ mod video_more_tests {
             build(&j).join(" "),
             expected(
                 "-ss 2.500 ",
-                "-map 0:0 -vf format=yuv420p -map 0:1",
+                "-map 0:0 -vf crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0,format=yuv420p -map 0:1",
                 "veryfast",
                 "4.1",
                 "8000000",
@@ -687,6 +691,15 @@ mod video_more_tests {
             let argv = build(&j);
             let idx = argv.iter().position(|s| s == "-vf").unwrap();
             assert_eq!(argv[idx + 1], want, "{tm}");
+            // Without scaling, an odd picture is cut before the tone map, which
+            // can refuse it.
+            j.spec.max_height = 0;
+            let want = if full {
+                want.split_once(',').unwrap().1.to_string()
+            } else {
+                want.replace(scale, "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0")
+            };
+            assert_eq!(build(&j)[idx + 1], want, "{tm}");
         }
         let filters = ["zscale", "tonemap", "tonemap_vaapi"]
             .into_iter()

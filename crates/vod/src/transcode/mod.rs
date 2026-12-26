@@ -7,6 +7,7 @@ pub mod log;
 pub mod loopback;
 pub mod machine;
 pub mod pace;
+pub mod pace_store;
 pub mod policy;
 pub mod proc;
 pub mod session;

@@ -66,6 +66,11 @@ const LOWER_QUALITIES: [&str; 3] = [QUALITY_1080P, QUALITY_720P, QUALITY_480P];
 /// covers scenes that take longer than the average.
 const MIN_SPEED: f64 = 1.2;
 
+/// The largest picture `auto` takes for a software conversion that nothing
+/// measured. Few servers convert 4K in software in time, and most convert
+/// 1080p; a player that stalls all the same asks for a lower one.
+const NOT_MEASURED_HEIGHT: i64 = 1080;
+
 /// The one table that maps a preset to its transcode caps. The bitrates are
 /// vod's defaults for the height, written out so the contract does not drift
 /// when vod changes them.
@@ -861,11 +866,8 @@ struct Picker<'a> {
 impl Picker<'_> {
     /// The presets a conversion may use, best first, and whether the first one
     /// is already lower than the file. `None` is the height of the file, or
-    /// the client's limit.
-    fn rungs(&self, preset: Option<Preset>, video: i64) -> (Vec<Option<Preset>>, bool) {
-        if !self.auto || preset.is_some() {
-            return (vec![preset], false);
-        }
+    /// the client's limit; the number is the height that comes to.
+    fn rungs(&self, preset: Option<Preset>, video: i64) -> (Vec<(i64, Option<Preset>)>, bool) {
         let limit = transcode_profile(self.profile, &self.info.tracks, video).max_height;
         let source = (self.info.tracks.iter())
             .find(|t| t.track_type == TRACK_VIDEO && t.number == video)
@@ -876,6 +878,9 @@ impl Picker<'_> {
         } else {
             source
         };
+        if !self.auto || preset.is_some() {
+            return (vec![(preset.map_or(full, |p| p.height), preset)], false);
+        }
         let mut rungs = vec![(full, None)];
         rungs.extend(
             LOWER_QUALITIES
@@ -891,8 +896,7 @@ impl Picker<'_> {
         } else {
             0
         };
-        let rungs = rungs.split_off(slow);
-        (rungs.into_iter().map(|(_, p)| p).collect(), slow > 0)
+        (rungs.split_off(slow), slow > 0)
     }
 
     /// Tries the transcode targets in their fixed order. A refusal stores its
@@ -915,8 +919,8 @@ impl Picker<'_> {
         let (rungs, lowered) = self.rungs(preset, video);
         let limits = transcode_profile(self.profile, &self.info.tracks, video);
         let specs: Vec<TranscodeSpec> = rungs
-            .into_iter()
-            .map(|rung| transcode_spec(rung, limits.clone(), burn))
+            .iter()
+            .map(|(_, rung)| transcode_spec(*rung, limits.clone(), burn))
             .collect();
         // HDR that the client shows stays HDR when it can. H.264 follows for a
         // refusal, which can be just an encoder without a free session.
@@ -973,8 +977,12 @@ impl Picker<'_> {
                             continue;
                         }
                         Speed::Measuring => return Err(Error::NotTested(FfmpegTest::Pace)),
-                        // An unknown speed holds nothing back.
-                        Speed::Times(_) | Speed::AtMost(_) | Speed::Unknown => {}
+                        Speed::NotMeasured if rungs[step].0 > NOT_MEASURED_HEIGHT => continue,
+                        // An unknown speed holds nothing else back.
+                        Speed::Times(_)
+                        | Speed::AtMost(_)
+                        | Speed::NotMeasured
+                        | Speed::Unknown => {}
                     }
                 }
                 let mut mode = verdict.mode.clone();

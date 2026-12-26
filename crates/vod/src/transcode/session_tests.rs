@@ -2224,7 +2224,7 @@ fn the_expected_speed_follows_the_conversions_that_run() {
     // A source the probe did not measure has no answer.
     assert_eq!(
         h.m.expected_speed(&test_key("sdr")),
-        crate::api::Speed::Unknown
+        crate::api::Speed::NotMeasured
     );
 
     let run = h.watch("one", film("A", 1080), 0);

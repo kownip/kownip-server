@@ -1283,8 +1283,18 @@ fn auto_converts_at_a_height_the_server_makes_in_time() {
     };
     assert_eq!(limit(0.3), (1080, true));
     assert_eq!(limit(1.5), (0, false));
-    // Not measured, as with a hardware encoder.
+    // Not known, as with a hardware encoder.
     assert_eq!(got(&[], "auto", 0), (0, false));
+    // A conversion in software that nothing measured stays at 1080p, and goes
+    // down from there when it does not keep up. A pick by hand does not change.
+    let not_measured = |quality: &str, below: i64| {
+        let (height, lowered, _) = convert_4k_with(&|_| Speed::NotMeasured, quality, below);
+        (height, lowered)
+    };
+    assert_eq!(not_measured("auto", 0), (1080, true));
+    assert_eq!(not_measured("auto", 1080), (720, true));
+    assert_eq!(not_measured("auto", 720), (480, true));
+    assert_eq!(not_measured("original", 0), (0, false));
     let all_slow = [(2160, 0.1), (1080, 0.2), (720, 0.3), (480, 0.4)];
     assert_eq!(got(&all_slow, "auto", 0), (480, true));
     // A pick by hand is what the viewer gets.
