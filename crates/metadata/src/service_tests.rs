@@ -367,8 +367,9 @@ async fn guide_still_files_go_with_their_rows() {
         vec![provider(ScriptedProvider::new("tmdb"))],
         super::ServiceConfig {
             data_dir: data_dir.to_string_lossy().into_owned(),
+            // The catalog dates the title by the wall clock.
             now: Some(Arc::new(|| {
-                Timestamp(fixed_now().0 + 400 * moss_platform::timestamp::DAY.0)
+                Timestamp::now().add(181 * moss_platform::timestamp::DAY)
             })),
             ..super::ServiceConfig::default()
         },
