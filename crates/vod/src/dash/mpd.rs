@@ -850,10 +850,10 @@ fn period(
                     .video
                     .as_ref()
                     .map_or((0, 0), |v| (v.width, v.height));
-                write!(out,"      <Representation\n          id=\"{rep}\"\n          mimeType=\"{}\"\n          codecs=\"{}\"\n          width=\"{w}\"\n          height=\"{h}\"\n          frameRate=\"{}\"\n          sar=\"1:1\"\n          startWithSAP=\"1\"\n          bandwidth=\"{}\">\n",ci.mime,name,frame_rate(t.info.min_frame_duration),t.info.bitrate).unwrap();
+                write!(out,"      <Representation\n          id=\"{rep}\"\n          mimeType=\"{}\"\n          codecs=\"{}\"\n          width=\"{w}\"\n          height=\"{h}\"\n          frameRate=\"{}\"\n          sar=\"1:1\"\n          startWithSAP=\"1\"\n          bandwidth=\"{}\">\n",ci.mime,name,frame_rate(t.info.min_frame_duration),t.info.bitrate.min(media::MAX_BITRATE)).unwrap();
             } else if mt == media::MediaType::Audio {
                 let rate = t.info.audio.as_ref().map_or(0, |a| a.sample_rate);
-                write!(out,"      <Representation\n          id=\"{rep}\"\n          mimeType=\"{}\"\n          codecs=\"{}\"\n          audioSamplingRate=\"{rate}\"\n          startWithSAP=\"1\"\n          bandwidth=\"{}\">\n",ci.mime,name,t.info.bitrate).unwrap();
+                write!(out,"      <Representation\n          id=\"{rep}\"\n          mimeType=\"{}\"\n          codecs=\"{}\"\n          audioSamplingRate=\"{rate}\"\n          startWithSAP=\"1\"\n          bandwidth=\"{}\">\n",ci.mime,name,t.info.bitrate.min(media::MAX_BITRATE)).unwrap();
             } else {
                 rep = rep.trim_end_matches('-').into();
                 write!(out,"      <Representation\n          id=\"{rep}\"\n          mimeType=\"application/mp4\"\n          codecs=\"stpp\"\n          startWithSAP=\"1\"\n          bandwidth=\"0\">\n").unwrap();

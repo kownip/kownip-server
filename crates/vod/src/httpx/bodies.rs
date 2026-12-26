@@ -1325,9 +1325,9 @@ impl Engine {
     }
 }
 
-/// The highest rate of a playlist with the first frame of each of `parts`
-/// (consecutive, in ms) of `track`.
-fn key_frame_rate(track: &media::Track, parts: &[u64]) -> u64 {
+/// The highest rate over `window` ms of a playlist with the first frame of each
+/// of `parts` (consecutive, in ms) of `track`.
+fn key_frame_rate(track: &media::Track, parts: &[u64], window: u64) -> u64 {
     let ticks = |ms| media::milliseconds_to_ticks(ms, track.media_info.timescale);
     let mut dts = track.first_frame_time_offset;
     let mut frames = track.frames.iter().map(|f| {
@@ -1336,13 +1336,13 @@ fn key_frame_rate(track: &media::Track, parts: &[u64]) -> u64 {
         (start, f.size)
     });
     let mut start = 0;
-    let rates = parts.iter().map(|&part| {
+    let keys = parts.iter().map(|&part| {
         let first = frames.find(|(at, _)| *at >= ticks(start));
         start += part;
         let size = first.map_or(0, |(_, size)| u64::from(size));
-        mp4::fragment_size_bound(size, 1) * 8000 / part.max(1)
+        (mp4::fragment_size_bound(size, 1), part)
     });
-    rates.max().unwrap_or(0)
+    crate::hls::peak_rate(&keys.collect::<Vec<_>>(), window)
 }
 
 /// The bytes of `track` in each of `parts` (consecutive, in ms), with what the
@@ -1387,7 +1387,8 @@ fn segment_sizes(
     sizes
 }
 
-/// Reference key-frame bitrate estimate used by the HLS master iframe entry.
+/// The average rate of the key frames of an MP4 track, for the I-frame playlist
+/// of a TS stream. 0 when it is not known.
 pub fn video_key_frame_bitrate(asset: &Asset, track: &media::Track) -> u32 {
     if track.media_info.media_type != media::MediaType::Video
         || track.media_info.video.is_none()
@@ -1397,19 +1398,13 @@ pub fn video_key_frame_bitrate(asset: &Asset, track: &media::Track) -> u32 {
     {
         return 0;
     }
-    let keys: Vec<_> = track.frames.iter().filter(|f| f.key_frame != 0).collect();
-    if keys.is_empty() {
-        return 0;
-    }
-    let count = keys.len() as u64;
-    let scale = track.media_info.timescale;
-    let full = track.media_info.full_duration;
-    if keys.iter().all(|f| f.size == keys[0].size) {
-        return media::bitrate(keys[0].size as u64 * count, full, scale);
-    }
-    let samples = count.min(1000);
-    let total: u64 = keys.iter().take(1000).map(|f| f.size as u64).sum();
-    media::bitrate(total * count, samples * full, scale)
+    let keys = track.frames.iter().filter(|f| f.key_frame != 0);
+    let info = &track.media_info;
+    media::bitrate(
+        keys.map(|f| u64::from(f.size)).sum(),
+        info.full_duration,
+        info.timescale,
+    )
 }
 
 pub fn hls_tracks(asset: &Asset, tracks: &[media::Track]) -> Vec<crate::hls::Track> {
@@ -1532,9 +1527,9 @@ impl Engine {
                 let bytes: u64 = out.segment_sizes.iter().sum();
                 bytes * 8000 / segments_ms.iter().sum::<u64>().max(1)
             } else {
-                key_frame_rate(track, segments_ms)
+                key_frame_rate(track, segments_ms, self.segment_conf.segment_duration / 2)
             };
-            out.key_frame_bitrate = u32::try_from(rate).unwrap_or(u32::MAX);
+            out.key_frame_bitrate = u32::try_from(rate).unwrap_or(media::MAX_BITRATE);
         }
     }
 
@@ -1601,6 +1596,9 @@ impl Engine {
             .iter()
             .flat_map(|item| std::iter::repeat_n(item.duration, item.repeat_count as usize))
             .map(|d| media::rescale_time(d, durations.timescale, 1000))
+            // Key frames further apart than a segment leave segments of 0 ms,
+            // which the playlist does not list.
+            .filter(|&ms| ms != 0)
             .collect();
         for (track, out) in tracks.iter().zip(served) {
             if out.media_type != media::MediaType::Subtitle && !track.frames.is_empty() {

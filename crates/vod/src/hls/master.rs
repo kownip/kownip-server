@@ -230,9 +230,34 @@ fn video_range(t: &Track) -> &'static str {
         }
     }
 }
+/// `rate` as a playlist can state it.
+fn stated(rate: u64) -> u64 {
+    rate.min(media::MAX_BITRATE.into())
+}
+/// The bit rate of the busiest run of `parts`, each its bytes and its length in
+/// ms. A run is at least `window` ms long, or all the parts: a part of 1 ms has
+/// no rate of its own.
+pub fn peak_rate(parts: &[(u64, u64)], window: u64) -> u64 {
+    let whole: u64 = parts.iter().map(|(_, ms)| ms).sum();
+    let window = window.min(whole).max(1);
+    let (mut peak, mut from, mut size, mut ms) = (0, 0, 0u64, 0);
+    for (bytes, length) in parts {
+        size += bytes;
+        ms += length;
+        // The shortest run that ends here and is long enough.
+        while ms - parts[from].1 >= window {
+            size -= parts[from].0;
+            ms -= parts[from].1;
+            from += 1;
+        }
+        if ms >= window {
+            peak = peak.max((size * 8000).div_ceil(ms));
+        }
+    }
+    peak
+}
 /// The peak and the average bit rate of tracks that play together, or `None`
-/// when no segment sizes are known. The peak is that of the busiest run of
-/// segments of at least `rate_window_ms`. A track without sizes counts with its
+/// when no segment sizes are known. A track without sizes counts with its
 /// bitrate and a tenth for its container.
 fn measured_rates(p: &MasterParams<'_>, tracks: &[Option<&Track>]) -> Option<(u64, u64)> {
     let (sized, flat): (Vec<&Track>, Vec<&Track>) = tracks
@@ -245,24 +270,13 @@ fn measured_rates(p: &MasterParams<'_>, tracks: &[Option<&Track>]) -> Option<(u6
     }
     let flat: u64 = flat.iter().map(|t| u64::from(t.bitrate) * 11 / 10).sum();
     let bytes = |i: usize| sized.iter().map(|t| t.segment_sizes[i]).sum::<u64>();
-    let rate = |bytes: u64, ms: u64| flat + (bytes * 8000).div_ceil(ms);
-    let window = p.rate_window_ms.clamp(1, whole);
-    let (mut peak, mut from, mut size, mut ms) = (0, 0, 0, 0);
-    for i in 0..p.segments_ms.len() {
-        size += bytes(i);
-        ms += p.segments_ms[i];
-        // The shortest run that ends here and is long enough.
-        while ms - p.segments_ms[from] >= window {
-            size -= bytes(from);
-            ms -= p.segments_ms[from];
-            from += 1;
-        }
-        if ms >= window {
-            peak = peak.max(rate(size, ms));
-        }
-    }
-    let average = rate((0..p.segments_ms.len()).map(bytes).sum(), whole);
-    Some((peak, average))
+    let segments = p.segments_ms.iter().enumerate();
+    let parts: Vec<_> = segments.map(|(i, &ms)| (bytes(i), ms)).collect();
+    let size: u64 = parts.iter().map(|(bytes, _)| bytes).sum();
+    Some((
+        flat + peak_rate(&parts, p.rate_window_ms),
+        flat + (size * 8000).div_ceil(whole),
+    ))
 }
 fn stream(
     out: &mut Vec<u8>,
@@ -289,6 +303,7 @@ fn stream(
             rate = v.bandwidth_override;
             avg = 0;
         }
+        let (rate, avg) = (stated(rate), stated(avg));
         let milli = media::frame_rate_milli(v.timescale, v.min_frame_duration, v.frame_duration_ns);
         let (integer, fraction) = (milli / 1000, milli % 1000);
         append(out,&format!("#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH={rate},RESOLUTION={}x{},FRAME-RATE={integer}.{fraction:03},CODECS=\"",v.width,v.height));
@@ -314,6 +329,7 @@ fn stream(
     } else if let Some(a) = a {
         let (rate, avg) = measured_rates(p, &[Some(a)])
             .unwrap_or((u64::from(a.bitrate), u64::from(a.avg_bitrate)));
+        let (rate, avg) = (stated(rate), stated(avg));
         append(
             out,
             &format!(
@@ -453,7 +469,7 @@ pub fn build_master_playlist(p: &MasterParams<'_>) -> Result<Vec<u8>, &'static s
                 {
                     continue;
                 }
-                append(&mut out,&format!("#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH={},RESOLUTION={}x{},CODECS=\"{}\",URI=\"{}\"{}\n",v.key_frame_bitrate,v.width,v.height,v.codec_name,url(p,&p.conf.iframes_prefix,&[Some(v),a,None]),video_range(v)));
+                append(&mut out,&format!("#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH={},RESOLUTION={}x{},CODECS=\"{}\",URI=\"{}\"{}\n",stated(v.key_frame_bitrate.into()),v.width,v.height,v.codec_name,url(p,&p.conf.iframes_prefix,&[Some(v),a,None]),video_range(v)));
             }
         }
     }
