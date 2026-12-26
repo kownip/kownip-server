@@ -27,6 +27,8 @@ pub const REASON_TONEMAP_FAILED: &str = "tonemap_failed";
 pub const REASON_HDR_LOST: &str = "hdr_lost";
 pub const REASON_TIMEOUT: &str = "timeout";
 pub const REASON_UNKNOWN: &str = "unknown";
+/// No reason yet: the test of this encoder has not finished.
+pub const REASON_TESTING: &str = "testing";
 
 /// The name of a report row for a GPU that no backend is for.
 pub const UNMATCHED_GPU: &str = "gpu";
@@ -255,6 +257,10 @@ fn tail(s: &str) -> String {
 }
 
 fn exec_runner(ctx: &Context, argv: &[String]) -> (String, Option<Error>) {
+    // The later runs of a test that was stopped for a film.
+    if let Some(err) = ctx.err() {
+        return (String::new(), Some(err));
+    }
     let done = match run_child(
         ctx,
         std::process::Command::new(&argv[0])

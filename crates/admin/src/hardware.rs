@@ -57,9 +57,12 @@ pub struct Body {
     pub waiting: bool,
     /// The backend new streams use; empty means software.
     pub active: String,
-    /// The probe report; empty until the probe has finished or when hardware
-    /// encoding is off.
+    /// The probe report; empty until its first results are there.
     pub backends: Vec<Backend>,
+    /// The names of the backends that the probe has not come to yet. They are
+    /// not in `backends`: a client that knows no `testing` would call them
+    /// unusable.
+    pub testing: Vec<String>,
 }
 
 /// Serves the endpoint.
@@ -95,7 +98,11 @@ impl Handler {
         body.enabled = true;
         body.active = transcode.hwaccel.clone();
         for backend in &transcode.hw_backends {
-            body.backends.push(backend_of(backend));
+            if backend.reason == moss_vodengine::REASON_TESTING {
+                body.testing.push(backend.name.clone());
+            } else {
+                body.backends.push(backend_of(backend));
+            }
         }
         body
     }
@@ -143,5 +150,20 @@ mod tests {
             answer.push((body.enabled, body.waiting));
         }
         assert_eq!(answer, [(false, false), (false, true)]);
+    }
+
+    #[tokio::test]
+    async fn an_encoder_without_a_result_is_not_called_unusable() {
+        let row = |name: &str, reason: &str| moss_vodengine::HWBackendStatus {
+            name: name.into(),
+            reason: reason.into(),
+            ..Default::default()
+        };
+        let mut capabilities = Capabilities::default();
+        let transcode = capabilities.transcode.insert(Default::default());
+        transcode.hw_backends = vec![row("qsv", "driver_error"), row("vaapi", "testing")];
+        let body = Handler::new(Arc::new(Now(capabilities))).body().await;
+        let names: Vec<&str> = body.backends.iter().map(|b| b.name.as_str()).collect();
+        assert_eq!((names, body.testing), (vec!["qsv"], vec!["vaapi".into()]));
     }
 }

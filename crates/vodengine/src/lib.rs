@@ -59,6 +59,7 @@ pub use vod::context::Context;
 pub use vod::error::{Error, Result};
 pub use vod::httpx::{attachment_mime, MAX_ATTACHMENT_BYTES};
 pub use vod::source::{File, Id, Source};
+pub use vod::transcode::hw::REASON_TESTING;
 pub use vod::transcode::spec::{
     codec_name as transcode_codec_name, codecs_attr as transcode_codecs, keeps_hdr,
     output_size as transcode_size, HEVC10 as TRANSCODE_HEVC10,

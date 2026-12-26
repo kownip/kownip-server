@@ -1,4 +1,4 @@
-import type { TranscodeBackend } from '../api/queries/settings'
+import type { TranscodeBackend, TranscodeHardware } from '../api/queries/settings'
 
 /** The backends the probe found usable on this machine. Software is the fallback, never a choice. Two GPUs can pass with
     the same backend: kownip encodes on the first one, so only that one counts. */
@@ -31,10 +31,11 @@ export interface Advice {
 const rate = (b: TranscodeBackend) => `${b.speed.toFixed(1)}× realtime`
 
 /** What would serve this machine better than the saved choice, from what the probe measured. Undefined when the choice
-    is already a good one (or nothing is known yet). Hardware is worth it when the best verified encoder beats software
+    is already a good one (or not every encoder is tested yet). Hardware is worth it when the best verified encoder beats software
     (or, with no software figure, runs at twice realtime). */
-export function advise(backends: TranscodeBackend[] | undefined, mode: string): Advice | undefined {
-  if (!backends || backends.length === 0) return undefined
+export function advise(report: TranscodeHardware | undefined, mode: string): Advice | undefined {
+  if (!report || report.backends.length === 0 || report.testing.length > 0) return undefined
+  const { backends } = report
   const on = hardwareOn(mode)
   const chosen = usableBackends(backends).find((b) => b.name === mode)
   if (on && !chosen) {

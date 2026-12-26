@@ -6,9 +6,13 @@
 //! Whoever needs the answer waits for it ([`HWState::wait_tested`]).
 //!
 //! The first test runs at once and to its end, also beside a conversion, because
-//! playback needs an answer. What a conversion costs is not exact then: that part
-//! runs again when the machine is quiet ([`HWState::retest_pace`]). What a quiet
-//! machine said is stored, and the next start of the server begins with it.
+//! playback needs an answer. It has only what the current setting can use. The
+//! other encoders are for the settings page: each is tested when no conversion
+//! runs ([`HWState::run_rest`]), and is [`hw::REASON_TESTING`] until then.
+//!
+//! What a conversion costs is not exact beside another one: that part runs again
+//! when the machine is quiet ([`HWState::retest_pace`]). What a quiet machine
+//! said is stored, and the next start of the server begins with it.
 use super::types::*;
 use crate::context::{CancelFunc, Context};
 use crate::error::{Error, Result};
@@ -102,8 +106,12 @@ struct State {
     tone_maps: ToneMaps,
     goos: String,
     generation: u64,
+    /// The mode whose encoders the last probe tests first.
+    first: String,
+    /// The last probe has encoders left to test.
+    testing: bool,
     /// The last part of a probe that finished, whatever it found; `None` until
-    /// the first one has.
+    /// the first one has. It is about the encoders of `first`.
     tested: Option<FfmpegTest>,
 }
 
@@ -126,7 +134,31 @@ impl State {
         }
         !chains.is_empty()
     }
+
+    /// Whether `status` is of an encoder that the current mode can use.
+    fn uses(&self, status: &hw::Status) -> bool {
+        !self.off && (self.mode == HW_ACCEL_SMART || self.mode == status.name)
+    }
+
+    /// [`State::tested`] for the current mode, which can name an encoder that
+    /// the probe did not test first.
+    fn tested(&self) -> Option<FfmpegTest> {
+        let mut own = self.report.iter().filter(|s| self.uses(s));
+        if own.any(|s| s.reason == hw::REASON_TESTING) {
+            return None;
+        }
+        self.tested
+    }
 }
+
+/// The encoders that a probe leaves for later: their rows in the report.
+struct Rest {
+    rows: Vec<(usize, Profile)>,
+    soft: SoftChains,
+}
+
+/// The software-frame chains tested so far, and whether each works.
+type SoftChains = HashMap<&'static str, bool>;
 
 /// newHWState starts the background probe. It runs when hardware is off too:
 /// the report tells an admin what the host could do, and the policy still
@@ -157,6 +189,8 @@ pub fn new_hw_state(
             tone_maps: ToneMaps::default(),
             goos: hw::goos().into(),
             generation: 0,
+            first: String::new(),
+            testing: false,
             tested: None,
         }),
         tested: Condvar::new(),
@@ -200,15 +234,20 @@ impl HWState {
         ));
     }
 
+    /// A new probe begins, for the settings of now.
+    fn next_generation(&self) -> u64 {
+        let mut state = self.state.lock().unwrap();
+        state.generation += 1;
+        state.first = state.mode.clone();
+        state.testing = true;
+        state.generation
+    }
+
     /// probe starts a background probe, replacing one that is still running:
     /// its result would describe settings that no longer apply. The report
-    /// stays as it is until the new probe finishes.
+    /// stays as it is until the new probe has tested what the settings use.
     fn probe(self: &Arc<Self>) {
-        let generation = {
-            let mut state = self.state.lock().unwrap();
-            state.generation += 1;
-            state.generation
-        };
+        let generation = self.next_generation();
         if let Some(cancel) = self.cancel.lock().unwrap().take() {
             cancel.cancel();
         }
@@ -216,7 +255,7 @@ impl HWState {
         *self.cancel.lock().unwrap() = Some(cancel);
         let me = self.clone();
         let handle = thread::spawn(move || {
-            let shared = {
+            let (rest, shared) = {
                 // Whatever ends the probe, nobody waits for it any more.
                 let _ended = ProbeEnded {
                     hw: &me,
@@ -225,6 +264,7 @@ impl HWState {
                 };
                 me.run(&ctx, generation)
             };
+            me.run_rest(&ctx, generation, rest);
             me.retest_pace(&ctx, generation, shared);
         });
         self.threads.lock().unwrap().push(handle);
@@ -247,19 +287,29 @@ impl HWState {
         {
             reprobe = true;
         }
+        // The encoder of the new mode may be among those left for later, which
+        // can take until a film has ended.
+        if !state.off && state.testing && state.first != s.accel && state.first != HW_ACCEL_SMART {
+            reprobe = true;
+        }
         drop(state);
         if reprobe {
             self.probe();
         }
     }
 
-    /// run probes the candidate backends and software, and stores the report.
-    /// Returns the tone-map chains whose cost is to be measured on a quiet machine.
-    fn run(&self, ctx: &Context, generation: u64) -> Vec<String> {
+    /// run probes software and the encoders the current mode can use, and stores
+    /// the report. Returns the other encoders, and the tone-map chains whose cost
+    /// is to be measured on a quiet machine.
+    fn run(&self, ctx: &Context, generation: u64) -> (Rest, Vec<String>) {
         let mut turn = self.machine.test();
         let (mode, device, goos) = {
             let state = self.state.lock().unwrap();
-            (state.mode.clone(), state.device.clone(), state.goos.clone())
+            (
+                state.first.clone(),
+                state.device.clone(),
+                state.goos.clone(),
+            )
         };
         // Every candidate is probed whatever the mode is, so the settings can
         // move between backends without a new probe, and the report always
@@ -286,46 +336,32 @@ impl HWState {
             self.log_probe(gpu);
         }
         let mut statuses = unmatched;
+        let (mut first, mut rest) = (Vec::new(), Vec::new());
         for profile in cands {
             let encoder = profile.encoder();
+            let mut status = hw::Status {
+                name: profile.backend.clone(),
+                experimental: hw::experimental(&profile.backend, &goos),
+                profile,
+                ..Default::default()
+            };
             if encoder.is_empty() || !self.info.encoders.contains(&encoder) {
-                let experimental = hw::experimental(&profile.backend, &goos);
-                let status = hw::Status {
-                    name: profile.backend.clone(),
-                    profile,
-                    experimental,
-                    reason: hw::REASON_ENCODER_MISSING.into(),
-                    ..Default::default()
-                };
+                status.reason = hw::REASON_ENCODER_MISSING.into();
                 self.log_probe(&status);
-                statuses.push(status);
-                continue;
-            }
-            let mut status = hw::probe(ctx, &self.cfg, &profile);
-            if status.usable {
-                // The other output codecs are probed the same way (backlog B8
-                // P7); a backend lists the codecs whose probe passed.
-                for codec in ffargs::HARDWARE_CODECS {
-                    let mut candidate = profile.clone();
-                    candidate.codec = codec.into();
-                    if !ffargs::supported(&profile.backend, codec)
-                        || !self.info.encoders.contains(&candidate.encoder())
-                    {
-                        continue;
-                    }
-                    let codec_status = hw::probe(ctx, &self.cfg, &candidate);
-                    if codec_status.usable {
-                        status.codecs.push(codec.into());
-                    } else {
-                        self.log(&format!(
-                            "hardware codec probe backend={} codec={} reason={}",
-                            status.name, codec, codec_status.reason
-                        ));
-                    }
+            } else {
+                status.reason = hw::REASON_TESTING.into();
+                let row = (statuses.len(), status.profile.clone());
+                if mode == HW_ACCEL_SMART || mode == status.name {
+                    first.push(row);
+                } else {
+                    rest.push(row);
                 }
             }
-            self.log_probe(&status);
             statuses.push(status);
+        }
+        for (at, profile) in &first {
+            statuses[*at] = self.probe_encoder(ctx, profile);
+            self.log_probe(&statuses[*at]);
         }
         // Software is measured too: "prefer speed" compares against it.
         let software = hw::probe(ctx, &self.cfg, &Profile::default());
@@ -342,7 +378,15 @@ impl HWState {
             }
         }
         // Tone-map chains are probed with hardware off too.
-        let tone_maps = self.probe_tone_maps(ctx, &statuses);
+        let mut soft = SoftChains::new();
+        let mut tone_maps = self.software_tone_maps(ctx, &mut soft);
+        // With two GPUs the policy uses the first usable one of a name.
+        let mut seen = HashSet::new();
+        for (at, _) in &first {
+            if statuses[*at].usable && seen.insert(&statuses[*at].name) {
+                self.probe_tone_maps(ctx, &statuses[*at], &mut soft, &mut tone_maps);
+            }
+        }
         {
             let mut state = self.state.lock().unwrap();
             // A probe that was replaced or stopped while it ran would store a
@@ -359,7 +403,75 @@ impl HWState {
             "hardware probe done mode={} software_speed={}",
             mode, software.speed
         ));
-        self.first_pace(ctx, generation, &mut turn)
+        let shared = self.first_pace(ctx, generation, &mut turn);
+        (Rest { rows: rest, soft }, shared)
+    }
+
+    /// Tests the encoders that `run` left, each when no conversion runs. A
+    /// conversion that starts ends the test of one, which begins again later: a
+    /// film must not wait for the settings page.
+    fn run_rest(&self, ctx: &Context, generation: u64, mut rest: Rest) {
+        let mut seen = HashSet::new();
+        for (at, profile) in rest.rows {
+            let (status, tone_maps) = loop {
+                let Some((quiet, _turn)) = self.machine.when_quiet(ctx) else {
+                    return;
+                };
+                let status = self.probe_encoder(&quiet, &profile);
+                let mut tone_maps = ToneMaps::default();
+                if status.usable && !seen.contains(&status.name) {
+                    self.probe_tone_maps(&quiet, &status, &mut rest.soft, &mut tone_maps);
+                }
+                if quiet.err().is_none() {
+                    break (status, tone_maps);
+                }
+            };
+            self.log_probe(&status);
+            if status.usable {
+                seen.insert(status.name.clone());
+            }
+            let mut state = self.state.lock().unwrap();
+            if ctx.err().is_some() || state.generation != generation {
+                return;
+            }
+            state.report[at] = status;
+            state.tone_maps.streams.extend(tone_maps.streams);
+            state.tone_maps.burn.extend(tone_maps.burn);
+            state.tone_maps.dovi.extend(tone_maps.dovi);
+        }
+        let mut state = self.state.lock().unwrap();
+        if ctx.err().is_none() && state.generation == generation {
+            state.testing = false;
+        }
+    }
+
+    /// Tests one encoder, and which codecs beyond H.264 it makes.
+    fn probe_encoder(&self, ctx: &Context, profile: &Profile) -> hw::Status {
+        let mut status = hw::probe(ctx, &self.cfg, profile);
+        if !status.usable {
+            return status;
+        }
+        // The other output codecs are probed the same way (backlog B8 P7); a
+        // backend lists the codecs whose probe passed.
+        for codec in ffargs::HARDWARE_CODECS {
+            let mut candidate = profile.clone();
+            candidate.codec = codec.into();
+            if !ffargs::supported(&profile.backend, codec)
+                || !self.info.encoders.contains(&candidate.encoder())
+            {
+                continue;
+            }
+            let codec_status = hw::probe(ctx, &self.cfg, &candidate);
+            if codec_status.usable {
+                status.codecs.push(codec.into());
+            } else if ctx.err().is_none() {
+                self.log(&format!(
+                    "hardware codec probe backend={} codec={} reason={}",
+                    status.name, codec, codec_status.reason
+                ));
+            }
+        }
+        status
     }
 
     /// Finds out what software conversions cost on this host. It comes last: it
@@ -541,84 +653,105 @@ impl HWState {
         }
     }
 
-    /// probeToneMaps test-runs every HDR to SDR chain the build has (plan §10):
-    /// the software-frame chains once, and each device chain on the backend it
-    /// belongs to. A software-frame chain counts for a hardware backend only
-    /// when it also works together with that encoder: burned-in subtitles
-    /// always need one, and other HDR uses it when no device chain works.
-    fn probe_tone_maps(&self, ctx: &Context, statuses: &[hw::Status]) -> ToneMaps {
-        let mut out = ToneMaps::default();
-        let mut soft: Vec<&str> = Vec::new();
-        for &tm in ffargs::TONE_MAPS {
-            if ffargs::tone_map_available(tm, &self.info.filters)
+    /// The first software-frame chain of the build that works and `fits`, for
+    /// Dolby Vision only one that applies its RPU. Each chain is tested when it
+    /// is asked for, and once: the later ones only stand in for the first.
+    fn soft_chain(
+        &self,
+        ctx: &Context,
+        soft: &mut SoftChains,
+        dovi: bool,
+        fits: impl Fn(&str) -> bool,
+    ) -> Option<&'static str> {
+        let chains = ffargs::TONE_MAPS.iter().copied().filter(|tm| {
+            ffargs::tone_map_available(tm, &self.info.filters)
                 && !ffargs::tone_map_hardware_output(tm)
-            {
+                && (!dovi || ffargs::tone_map_applies_dovi(tm))
+        });
+        for tm in chains {
+            let works = soft.get(tm).copied().unwrap_or_else(|| {
                 let r = hw::probe_tone_map(ctx, &self.cfg, tm, &Profile::default());
-                self.log(&format!(
-                    "tone-map probe chain={tm} usable={} reason={} detail={:?}",
-                    r.usable, r.reason, r.detail
-                ));
-                if r.usable {
-                    soft.push(tm);
+                // A test that was stopped is no answer.
+                if ctx.err().is_none() {
+                    self.log(&format!(
+                        "tone-map probe chain={tm} usable={} reason={} detail={:?}",
+                        r.usable, r.reason, r.detail
+                    ));
+                    soft.insert(tm, r.usable);
                 }
+                r.usable
+            });
+            if works && fits(tm) {
+                return Some(tm);
             }
         }
-        if let Some(tm) = soft.first() {
-            out.streams.insert("software".into(), (*tm).into());
-        }
-        let applies_dovi = |tm: &&&str| ffargs::tone_map_applies_dovi(tm);
-        if let Some(tm) = soft.iter().find(applies_dovi) {
-            out.dovi.insert("software".into(), (*tm).into());
-        }
-        let mut seen = HashSet::new();
-        for status in statuses {
-            // With two GPUs the policy uses the first usable one of a name.
-            if !status.usable
-                || status.profile.backend == ffargs::BACKEND_SOFTWARE
-                || !seen.insert(&status.name)
-            {
-                continue;
+        None
+    }
+
+    /// The HDR to SDR chains of streams encoded in software (plan §10).
+    fn software_tone_maps(&self, ctx: &Context, soft: &mut SoftChains) -> ToneMaps {
+        let mut out = ToneMaps::default();
+        for (dovi, map) in [(false, &mut out.streams), (true, &mut out.dovi)] {
+            if let Some(tm) = self.soft_chain(ctx, soft, dovi, |_| true) {
+                map.insert("software".into(), tm.into());
             }
-            let with_encoder = |tm: &&&str| {
-                let failed = hw::probe_burn(ctx, &self.cfg, tm, &status.profile);
-                let (reason, detail) = failed.clone().unwrap_or_default();
+        }
+        out
+    }
+
+    /// Adds the HDR to SDR chains of the backend of `status`, whose encoder
+    /// works. A software-frame chain counts for it only when it also works
+    /// together with that encoder: burned-in subtitles always need one, and
+    /// other HDR uses it when no device chain works.
+    fn probe_tone_maps(
+        &self,
+        ctx: &Context,
+        status: &hw::Status,
+        soft: &mut SoftChains,
+        out: &mut ToneMaps,
+    ) {
+        let with_encoder = |tm: &str| {
+            let failed = hw::probe_burn(ctx, &self.cfg, tm, &status.profile);
+            let (reason, detail) = failed.clone().unwrap_or_default();
+            if ctx.err().is_none() {
                 self.log(&format!(
                     "burn-in tone-map probe backend={} chain={tm} usable={} reason={reason} detail={detail:?}",
                     status.name,
                     failed.is_none(),
                 ));
-                failed.is_none()
-            };
-            let burn = soft.iter().find(with_encoder);
-            // The same chain needs no second run when it applies the RPU.
-            let dovi = burn
-                .filter(applies_dovi)
-                .or_else(|| soft.iter().filter(applies_dovi).find(with_encoder));
-            let device = ffargs::TONE_MAPS.iter().find(|tm| {
-                if !ffargs::tone_map_hardware_output(tm)
-                    || !ffargs::tone_map_available(tm, &self.info.filters)
-                    || !ffargs::tone_map_fits(tm, &status.profile.backend)
-                {
-                    return false;
-                }
-                let r = hw::probe_tone_map(ctx, &self.cfg, tm, &status.profile);
+            }
+            failed.is_none()
+        };
+        let burn = self.soft_chain(ctx, soft, false, with_encoder);
+        // The same chain needs no second run when it applies the RPU.
+        let dovi = burn
+            .filter(|tm| ffargs::tone_map_applies_dovi(tm))
+            .or_else(|| self.soft_chain(ctx, soft, true, with_encoder));
+        let device = ffargs::TONE_MAPS.iter().copied().find(|tm| {
+            if !ffargs::tone_map_hardware_output(tm)
+                || !ffargs::tone_map_available(tm, &self.info.filters)
+                || !ffargs::tone_map_fits(tm, &status.profile.backend)
+            {
+                return false;
+            }
+            let r = hw::probe_tone_map(ctx, &self.cfg, tm, &status.profile);
+            if ctx.err().is_none() {
                 self.log(&format!(
                     "tone-map probe backend={} chain={tm} usable={} reason={} detail={:?}",
                     status.name, r.usable, r.reason, r.detail
                 ));
-                r.usable
-            });
-            if let Some(tm) = dovi {
-                out.dovi.insert(status.name.clone(), (*tm).into());
             }
-            if let Some(tm) = burn {
-                out.burn.insert(status.name.clone(), (*tm).into());
-            }
-            if let Some(tm) = device.or(burn) {
-                out.streams.insert(status.name.clone(), (*tm).into());
+            r.usable
+        });
+        for (map, chain) in [
+            (&mut out.dovi, dovi),
+            (&mut out.burn, burn),
+            (&mut out.streams, device.or(burn)),
+        ] {
+            if let Some(tm) = chain {
+                map.insert(status.name.clone(), tm.into());
             }
         }
-        out
     }
 
     /// The next part of the first probe that a conversion needs and that has
@@ -628,7 +761,7 @@ impl HWState {
         let encoders = (!state.off).then_some(FfmpegTest::Encoders);
         let tone_maps = tone_mapped.then_some(FfmpegTest::ToneMaps);
         let mut needed = encoders.into_iter().chain(tone_maps);
-        needed.find(|part| state.tested < Some(*part))
+        needed.find(|part| state.tested() < Some(*part))
     }
 
     /// Waits until `part` of a probe has finished, at most until `until`;
@@ -636,7 +769,7 @@ impl HWState {
     pub fn wait_tested(&self, part: FfmpegTest, until: Instant) -> bool {
         let mut state = self.state.lock().unwrap();
         loop {
-            if state.tested >= Some(part) {
+            if state.tested() >= Some(part) {
                 return true;
             }
             let left = until.saturating_duration_since(Instant::now());
@@ -768,6 +901,13 @@ impl Drop for ProbeEnded<'_> {
         };
         // A probe that was replaced or stopped answers nothing.
         if self.ctx.err().is_none() && state.generation == self.generation {
+            // Without an answer by now, it does not come.
+            for at in 0..state.report.len() {
+                let status = &state.report[at];
+                if state.uses(status) && status.reason == hw::REASON_TESTING {
+                    state.report[at].reason = hw::REASON_UNKNOWN.into();
+                }
+            }
             state.tested = Some(FfmpegTest::Pace);
             self.hw.tested.notify_all();
         }
@@ -809,6 +949,8 @@ impl HWState {
                 tone_maps: ToneMaps::default(),
                 goos: goos.into(),
                 generation: 0,
+                first: String::new(),
+                testing: false,
                 tested: None,
             }),
             tested: Condvar::new(),
@@ -826,8 +968,9 @@ impl HWState {
     }
     /// Runs one probe synchronously.
     pub(crate) fn run_once(self: &Arc<Self>, ctx: &Context) {
-        let generation = self.state.lock().unwrap().generation;
-        self.run(ctx, generation);
+        let generation = self.next_generation();
+        let (rest, _) = self.run(ctx, generation);
+        self.run_rest(ctx, generation, rest);
     }
     pub(crate) fn machine(&self) -> &Arc<Machine> {
         &self.machine

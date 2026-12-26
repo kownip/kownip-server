@@ -195,7 +195,7 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
   // each visit to the tab, and stays until it is closed or says something new.
   const hwSetting = items?.find((s) => settingsKey(s.key) === 'KOWNIP_TRANSCODE_HWACCEL')
   const hwKey = hwSetting?.key ?? 'KOWNIP_TRANSCODE_HWACCEL'
-  const advice = advise(hardwareQ.data?.backends, String(hwSetting?.value ?? 'none'))
+  const advice = advise(hardwareQ.data, String(hwSetting?.value ?? 'none'))
   const [visit, setVisit] = useState({ tab: open?.id, seen: false })
   if (visit.tab !== open?.id) setVisit({ tab: open?.id, seen: false })
   const [dismissed, setDismissed] = useState<string>()
@@ -281,7 +281,7 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
         <SettingsGroup>
           <SettingsRow
             name="Hardware Acceleration"
-            desc={on || start || !hardwareQ.data?.backends.length
+            desc={on || start || !hardwareQ.data?.backends.length || hardwareQ.data.testing.length > 0
               ? 'Encode on the GPU instead of the CPU. Turning it on uses the fastest backend the probe found; you can change it below.'
               : 'No usable hardware was found on this machine, so streams are encoded in software.'}
           >

@@ -3355,8 +3355,10 @@ export interface paths {
          *     backend new streams use; it is empty when streams are encoded in
          *     software, which is the case when `KOWNIP_TRANSCODE_HWACCEL` is `none`, when no
          *     backend passed, or while the probe is still running. `backends` is empty
-         *     while transcoding is off or the probe is still running; it does not
-         *     depend on `KOWNIP_TRANSCODE_HWACCEL`. A backend that failed carries a `reason`
+         *     while transcoding is off, and until the first results are there. The
+         *     backends that `KOWNIP_TRANSCODE_HWACCEL` uses are probed first. The others
+         *     are in `testing` until they are probed too, which waits while kownip
+         *     converts a video. A backend that failed carries a `reason`
          *     (`encoder_missing`, `device_missing`, `permission_denied`,
          *     `driver_error`, `session_limit`, `grid_failed`, `timeout` or `unknown`)
          *     and a `detail` taken from ffmpeg's output. A GPU that kownip has no
@@ -13996,6 +13998,8 @@ export interface components {
             /** @description The backend new streams use; empty means software. */
             active: string;
             backends: components["schemas"]["TranscodeBackend"][];
+            /** @description The names of the backends that are not probed yet. Ask again later for their results. */
+            testing: string[];
         };
         TranscodeBackend: {
             /** @description videotoolbox, qsv, vaapi, nvenc, amf, rkmpp, v4l2m2m or software; gpu for a GPU that no backend is for. */

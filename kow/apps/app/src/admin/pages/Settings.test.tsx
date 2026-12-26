@@ -115,11 +115,12 @@ const hwItems = (): Record<string, unknown>[] => [
   setting({ key: 'KOWNIP_PLAYBACK_LINK_TTL', type: 'duration', value: '6h', advanced: false }),
 ]
 const hwMount = (hardware: unknown, rows = hwItems()) =>
-  mount((url) => (url.includes('/transcode/hardware') ? json(hardware) : json({ items: rows })), '/playback/settings/playback')
+  mount((url) => (url.includes('/transcode/hardware') ? json({ testing: [], ...(hardware as object) }) : json({ items: rows })), '/playback/settings/playback')
 
 const probe = {
   enabled: true,
   active: 'vaapi',
+  testing: [] as string[],
   backends: [
     { name: 'qsv', usable: false, reason: 'driver_error', experimental: false, codecs: [], speed: 0, first_segment: 0 },
     { name: 'vaapi', usable: true, experimental: false, codecs: ['h264'], speed: 13.8, first_segment: 0.9 },
@@ -142,13 +143,27 @@ test('the report says why each GPU cannot be used', async () => {
 })
 
 test('a server that still waits for ffmpeg says so, and the page shows the report when it comes', async () => {
-  let hardware: unknown = { enabled: false, waiting: true, active: '', backends: [] }
+  let hardware: unknown = { enabled: false, waiting: true, active: '', backends: [], testing: [] }
   mount((url) => (url.includes('/transcode/hardware') ? json(hardware) : json({ items: hwItems() })), '/playback/settings/playback')
   fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
   expect(await screen.findByText(/still waiting for ffmpeg/)).toBeTruthy()
   expect(screen.queryByText(/Transcoding is off/)).toBeNull()
   hardware = { ...probe, waiting: false }
   expect(await screen.findByRole('list', { name: 'Encoders tried' }, { timeout: 10_000 })).toBeTruthy()
+}, 15_000)
+
+test('an encoder that is not tested yet is not called unusable', async () => {
+  let hardware: unknown = { ...probe, active: '', backends: [probe.backends[3]], testing: ['qsv', 'vaapi'] }
+  mount((url) => (url.includes('/transcode/hardware') ? json(hardware) : json({ items: hwItems() })), '/playback/settings/playback')
+  fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
+  expect(await screen.findByText(/^Still testing qsv, vaapi\./)).toBeTruthy()
+  expect(screen.queryByText(/No hardware encoder is usable/)).toBeNull()
+  // The setting is vaapi: no advice against it before there is an answer.
+  fireEvent.mouseEnter(screen.getByRole('heading', { name: 'Hardware Acceleration' }))
+  expect(screen.queryByText('Not usable here')).toBeNull()
+  hardware = probe
+  expect(await screen.findByText(/New streams encode with vaapi/, {}, { timeout: 10_000 })).toBeTruthy()
+  expect(screen.queryByText(/^Still testing/)).toBeNull()
 }, 15_000)
 
 test('two GPUs with one backend are listed apart, and the first is in use', async () => {
