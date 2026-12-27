@@ -21,6 +21,11 @@ sentinel!(
     /// The file is a transport stream in which no stream can be read.
     pub ERR_NO_STREAMS, "video: the transport stream has no stream that can be played"
 );
+sentinel!(
+    /// The bytes of the file are downloaded as they are read, and a transport
+    /// stream has to be read in full.
+    pub ERR_ON_DEMAND, "video: a transport stream cannot be played on demand: it has to be downloaded first"
+);
 sentinel!(ERR_TOO_MANY_FRAMES, "ts: too many frames");
 sentinel!(ERR_TOO_LONG, "ts: the time stamps cover too long a time");
 

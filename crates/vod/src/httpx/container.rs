@@ -239,7 +239,8 @@ pub fn load_container_tracks(
 }
 
 /// The tracks of an MPEG transport stream, from a read of the whole file. A read
-/// that ends early (a cancelled probe) goes on in the next load of the file.
+/// that ends early (a cancelled probe) goes on in the next load of the file. An
+/// on-demand file is refused: the read would download all of it.
 fn load_ts_tracks(
     counters: &ReadCounters,
     logger: &crate::transcode::log::Logger,
@@ -250,6 +251,9 @@ fn load_ts_tracks(
     scans: &crate::tsdemux::Shelf,
 ) -> Result<ContainerTracks> {
     use crate::tsdemux::{self, Scanner};
+    if file.on_demand() {
+        return Err(map_demuxer_error(tsdemux::ERR_ON_DEMAND.clone()));
+    }
     let version = file.version();
     let mut scan = match scans.take(id, &version) {
         Some(scan) => scan,

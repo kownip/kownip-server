@@ -12,6 +12,10 @@
 //! needs for it (a 40 GB film from a gigabit share: 6 minutes); one that is
 //! interrupted goes on where it was ([`Shelf`]).
 //!
+//! An on-demand file ([`File::on_demand`]) is refused ([`ERR_ON_DEMAND`]) before
+//! that read, which would download all of it while a person waits. It needs a
+//! reader that takes only parts of the file.
+//!
 //! Two other designs were set aside. A copy remuxed by ffmpeg takes the space of
 //! the file again and needs ffmpeg for a file that every client can play. ffmpeg
 //! as the only reader converts every play, and gives no exact seeking.
@@ -29,6 +33,7 @@
 //! - **The content is hostile.** Every table has a limit, every loop takes bytes
 //!   of the file, and what does not parse is skipped.
 //!
+//! [`File::on_demand`]: crate::source::File::on_demand
 //! [`media::Frame`]: crate::media::Frame
 //! [`media::Packing::Ts`]: crate::media::Packing::Ts
 
@@ -45,7 +50,7 @@ mod video;
 pub use clock::*;
 pub use input::TsInput;
 pub use packet::{identify, Part};
-pub use scan::{start_at_first_video_frame, Scanned, Scanner, ERR_NO_STREAMS};
+pub use scan::{start_at_first_video_frame, Scanned, Scanner, ERR_NO_STREAMS, ERR_ON_DEMAND};
 pub use shelf::Shelf;
 pub use unpack::*;
 

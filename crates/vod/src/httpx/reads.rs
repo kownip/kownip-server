@@ -288,6 +288,7 @@ pub fn map_demuxer_error(error: Error) -> Error {
         || error.is(&crate::media::ERR_PROTECTED)
         || error.is(&crate::media::ERR_UNSUPPORTED_COMPRESSION)
         || error.is(&crate::tsdemux::ERR_NO_STREAMS)
+        || error.is(&crate::tsdemux::ERR_ON_DEMAND)
     {
         super::unsupported_format(error.to_string())
     } else {

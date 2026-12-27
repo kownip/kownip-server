@@ -7,7 +7,7 @@ use crate::{
     gotime::Time,
     media::{self, CodecId, Packing, Track},
     source::{with_read_context, File, Id, Source},
-    tsdemux::{Scanner, TsInput, ERR_NO_STREAMS},
+    tsdemux::{Scanner, TsInput, ERR_NO_STREAMS, ERR_ON_DEMAND},
 };
 use std::sync::{
     atomic::{AtomicU64, Ordering},
@@ -19,6 +19,9 @@ use std::sync::{
 struct Memory {
     data: Arc<Vec<u8>>,
     reads: Arc<AtomicU64>,
+    /// The bytes handed out.
+    bytes: Arc<AtomicU64>,
+    on_demand: bool,
     /// What to do at this many reads, which then fails.
     stop: Option<(u64, Arc<dyn Fn() + Send + Sync>)>,
 }
@@ -28,6 +31,8 @@ impl Memory {
         Self {
             data: Arc::new(data),
             reads: Arc::default(),
+            bytes: Arc::default(),
+            on_demand: false,
             stop: None,
         }
     }
@@ -51,6 +56,7 @@ impl File for Memory {
         let data = self.data.get(off as usize..).unwrap_or_default();
         let n = data.len().min(p.len());
         p[..n].copy_from_slice(&data[..n]);
+        self.bytes.fetch_add(n as u64, Ordering::Relaxed);
         (n, (n < p.len()).then(|| EOF.clone()))
     }
     fn close(&self) -> Result<()> {
@@ -64,6 +70,9 @@ impl File for Memory {
     }
     fn version(&self) -> String {
         "1".into()
+    }
+    fn on_demand(&self) -> bool {
+        self.on_demand
     }
 }
 
@@ -413,6 +422,35 @@ fn a_file_without_a_stream_is_refused() {
         }
     }
     assert!(scan(&ts).unwrap_err().same(&media::ERR_PROTECTED));
+}
+
+/// The read of the whole file would download it.
+#[test]
+fn an_on_demand_file_is_refused_after_its_head() {
+    // 20 MB: packets of nothing, which alone would be ERR_NO_STREAMS.
+    let packet = [&[0x47, 0x1f, 0xff, 0x10][..], &[0xff; 184]].concat();
+    let mut file = Memory::new(packet.repeat(110_000));
+    let size = file.size() as u64;
+    let refused = |file: &Memory| {
+        let engine = engine(file.clone());
+        let probe = engine
+            .probe_asset(&Context::background(), "a")
+            .err()
+            .unwrap();
+        for path in ["/hls/a/master.m3u8", "/hls/a/seg-1-v1-a1.ts"] {
+            assert_eq!(get(&engine, path).status, 404);
+        }
+        probe
+    };
+    assert!(refused(&file).is(&crate::verr::ERR_UNSUPPORTED_FORMAT));
+    assert!(file.bytes.swap(0, Ordering::Relaxed) >= size);
+
+    file.on_demand = true;
+    let error = refused(&file);
+    assert!(error.is(&crate::verr::ERR_UNSUPPORTED_FORMAT));
+    assert!(error.to_string().contains(&ERR_ON_DEMAND.to_string()));
+    let read = file.bytes.load(Ordering::Relaxed);
+    assert!(read < 1 << 20, "{read} bytes read");
 }
 
 #[test]
