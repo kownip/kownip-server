@@ -131,7 +131,7 @@ test('an RSS interval that is too short shows the refusal under its row', async 
   open()
   const it = await row('RSS Sync Interval (minutes)')
   type(it.getByRole('textbox'), '5')
-  expect(await it.findByRole('alert')).toHaveTextContent('Must be 0 (off) or at least 10')
+  expect(await it.findByRole('alert')).toHaveTextContent('This must be 0 (off) or at least 10')
 })
 
 test('a delay is saved with the rest of the profile as it is; a bad number is not sent', async () => {

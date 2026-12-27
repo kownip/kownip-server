@@ -633,7 +633,7 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
             let value = lookup_setting(key)
                 .expect("registered")
                 .parse(&raw)
-                .map_err(|e| Error::msg(format!("config: {e}")))?;
+                .map_err(|e| Error::msg(format!("config: {key}: {e}")))?;
             registry::apply_value(&mut cfg, key, &value);
         }
     }
@@ -916,7 +916,7 @@ fn load_logs(env: &dyn Env, cfg: &mut Config) -> Result<(), Error> {
         let s = lookup_setting(key).expect("setting is registered");
         let v = s
             .parse(&raw)
-            .map_err(|e| Error::msg(format!("config: {e}")))?;
+            .map_err(|e| Error::msg(format!("config: {key}: {e}")))?;
         registry::apply_value(cfg, key, &v);
     }
     Ok(())
@@ -941,7 +941,7 @@ fn load_checked_settings(env: &dyn Env, cfg: &mut Config) -> Result<(), Error> {
         // and the registry's tests pin every registered key.
         let s = lookup_setting(key).expect("setting is registered");
         s.parse(&raw)
-            .map_err(|e| Error::msg(format!("config: {e}")))?;
+            .map_err(|e| Error::msg(format!("config: {key}: {e}")))?;
     }
     for key in [
         "KOWNIP_PLAYBACK_RESUME_MIN_PERCENT",
@@ -954,7 +954,7 @@ fn load_checked_settings(env: &dyn Env, cfg: &mut Config) -> Result<(), Error> {
         let s = lookup_setting(key).expect("setting is registered");
         let v = s
             .parse(&raw)
-            .map_err(|e| Error::msg(format!("config: {e}")))?;
+            .map_err(|e| Error::msg(format!("config: {key}: {e}")))?;
         if key == "KOWNIP_PLAYBACK_RESUME_MIN_PERCENT" {
             cfg.resume_min_percent = v.integer();
         } else {

@@ -250,6 +250,42 @@ async fn store_contract() {
 
 // --- the service ------------------------------------------------------
 
+/// The message of a refused value is for the person who typed it: it names no
+/// environment variable, for any setting.
+#[tokio::test]
+async fn a_refused_value_is_explained_without_the_settings_key() {
+    let (svc, _) = service();
+    for setting in moss_config::settings().into_iter().filter(|s| s.writable) {
+        for value in [json!("\u{1} no"), json!(-7), json!(true)] {
+            let sent = patch(&[(setting.key.as_str(), value.clone())]);
+            let Err(Failure::Api(error)) = svc.patch("root", sent).await else {
+                continue;
+            };
+            let message = error.message.clone();
+            assert!(
+                !message.contains("KOWNIP_"),
+                "{} {value}: {message}",
+                setting.key
+            );
+            assert!(message.ends_with('.'), "{} {value}: {message}", setting.key);
+        }
+    }
+    let sent = patch(&[(
+        "KOWNIP_SERVER_PUBLIC_URL",
+        json!("https://films.example.com:99999"),
+    )]);
+    let error = want_api_error(
+        svc.patch("root", sent).await.unwrap_err(),
+        StatusCode::BAD_REQUEST,
+        "invalid_value",
+    );
+    assert_eq!(
+        error.message,
+        "This is not a valid address: the port number is wrong."
+    );
+    assert_eq!(details(&error)["key"], json!("KOWNIP_SERVER_PUBLIC_URL"));
+}
+
 #[tokio::test]
 async fn patch_rejects_unknown_and_read_only_keys() {
     for key in ["KOWNIP_BOGUS", "KOWNIP_SERVER_HTTP_ADDR"] {

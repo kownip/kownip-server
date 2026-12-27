@@ -1453,6 +1453,7 @@ impl App {
         let snapshots =
             snapshots_apply(&cfg).then(|| (database.clone(), db::backup::dir(&cfg.data_dir)));
         let has_snapshots = snapshots.is_some();
+        let acquires = cfg.acquisition_enabled == Some(true);
         if let Err(e) = upkeep::register(
             &scheduler,
             upkeep::Deps {
@@ -1463,11 +1464,12 @@ impl App {
                 logs: Arc::clone(&log_handle),
                 issues: moss_admin::issues::Store::new(database.clone()),
                 snapshots,
-                layouts: upkeep::Layouts {
+                db: database.clone(),
+                layouts: acquires.then(|| upkeep::Layouts {
                     db: database.clone(),
                     usenet: Arc::clone(&usenet_runtime),
                     scans: Arc::clone(&scans),
-                },
+                }),
             },
         ) {
             return Err(fail_engine(
@@ -1489,6 +1491,7 @@ impl App {
                 snapshot: Arc::clone(&snapshot_live),
             },
             has_snapshots,
+            acquires,
             &background,
         );
         let token = background.token();

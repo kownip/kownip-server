@@ -1,11 +1,13 @@
 // What the room adds to the full player: who is here, what changed, the questions moss asks, and the waiting screen.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { Avatar, ConfirmDialog, useCountdown, usePhone } from '@kow/shared'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
+import { Avatar, ConfirmDialog, announce, useCountdown, usePhone } from '@kow/shared'
 import { useItemTitle } from '../queries/watchParty'
 import { UP_NEXT_SECS, UpNextPill } from '../player/UpNextPrompt'
 import type { EpisodeTarget } from '../player/upNext'
 import { canControl, diffNotices, roomErrorText, type Snapshot, findMe, isHostLike, upNextSeconds, markOf, MARK_LABEL, shownMark, namesOf, promptQueue, joinNames, sameId, type PromptKind } from './roster'
 import type { Member } from './protocol'
+import { useWatchPartySession } from './session'
 import { useWatchParty, type WatchParty } from './useWatchParty'
 import './PlayerWatchParty.css'
 
@@ -133,81 +135,73 @@ function CatchUpPrompt({ watchParty }: { watchParty: WatchParty }) {
   )
 }
 
-/** The host's question after choosing a title that some members cannot open: its words, and the answer to the room. */
-function useItemQuestion(watchParty: WatchParty, prompt: NonNullable<WatchParty['sharePrompt']>) {
-  const title = useItemTitle(prompt.item_id).data
+type Answer = { label: string; send: () => void }
+
+/** The question about people who cannot open a title, for the host: its words, and the answers. The first is the one to
+    suggest, the last is the safe one. */
+function useShareQuestion(watchParty: WatchParty, prompt: NonNullable<WatchParty['sharePrompt']>): { title: string; text: ReactNode; answers: Answer[] } {
+  const title = useItemTitle(prompt.kind === 'next' ? undefined : prompt.item_id).data
   const names = joinNames(prompt.users.map((u) => u.name))
-  return {
-    text: <>{names || 'Some members'} can't access {title ? <i>{title}</i> : 'this title'}.</>,
-    answer: (choice: 'share' | 'without' | 'stop') => { watchParty.send({ t: 'next_decision', choice }); watchParty.dismissSharePrompt() },
-  }
+  const film = title ? <i>{title}</i> : 'this title'
+  const next = (label: string, choice: 'share' | 'without' | 'stop'): Answer => ({ label, send: () => watchParty.send({ t: 'next_decision', choice }) })
+  const join = (label: string, allow: boolean): Answer => ({ label, send: () => prompt.users.forEach((u) => watchParty.send({ t: 'share_decision', user_id: u.user_id, allow })) })
+  const { title: name, text, share, others } = {
+    item: { title: 'Share this title', text: <>{names || 'Some members'} can't access {film}.</>, share: next('Share with them', 'share'), others: [next('Continue without them', 'without'), next('Cancel', 'stop')] },
+    next: { title: 'Next episode', text: <>{names || 'Some members'} cannot see the next episode.</>, share: next('Share it', 'share'), others: [next('Go without them', 'without'), next('Stop here', 'stop')] },
+    join: { title: 'Share this title', text: <>{names || 'Someone'} wants to join and cannot see {film}.</>, share: join('Share it', true), others: [join('Do not share', false)] },
+  }[prompt.kind]
+  return { title: name, text, answers: prompt.shareable ? [share, ...others] : others }
 }
 
-function ItemSharePrompt({ watchParty }: { watchParty: WatchParty }) {
-  const p = watchParty.sharePrompt!
-  const { text, answer } = useItemQuestion(watchParty, p)
+function SharePrompt({ watchParty }: { watchParty: WatchParty }) {
+  const { title, text, answers } = useShareQuestion(watchParty, watchParty.sharePrompt!)
   return (
-    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Share this title">
+    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label={title}>
       <p>{text}</p>
       <div className="pl-prompt-row">
-        {p.shareable && <button type="button" className="btn primary" onClick={() => answer('share')}>Share with them</button>}
-        <button type="button" className="btn" onClick={() => answer('without')}>Continue without them</button>
-        <button type="button" className="btn" onClick={() => answer('stop')}>Cancel</button>
+        {answers.map(({ label, send }, i) => (
+          <button key={label} type="button" className={i === 0 && watchParty.sharePrompt!.shareable ? 'btn primary' : 'btn'} onClick={() => { send(); watchParty.dismissSharePrompt() }}>{label}</button>
+        ))}
       </div>
     </div>
   )
 }
 
-function ItemShareDialog({ watchParty, prompt }: { watchParty: WatchParty; prompt: NonNullable<WatchParty['sharePrompt']> }) {
-  const { text, answer } = useItemQuestion(watchParty, prompt)
-  const without = 'Continue without them'
+function ShareDialog({ watchParty, prompt }: { watchParty: WatchParty; prompt: NonNullable<WatchParty['sharePrompt']> }) {
+  const { title, text, answers } = useShareQuestion(watchParty, prompt)
+  const give = (answer: Answer) => () => { answer.send(); watchParty.dismissSharePrompt() }
+  const last = answers.at(-1)!
+  const [first, ...more] = answers.slice(0, -1) // none: a person who asks to join, for a title that cannot be shared
   return (
     <ConfirmDialog
-      layer="page" title="Share this title" confirmLabel={prompt.shareable ? 'Share with them' : without}
-      onConfirm={() => answer(prompt.shareable ? 'share' : 'without')} onCancel={() => answer('stop')}
-      actions={prompt.shareable && <button type="button" className="btn" onClick={() => answer('without')}>{without}</button>}
+      layer="page" title={title} confirmLabel={first?.label ?? ''} hideConfirm={!first} onConfirm={first ? give(first) : () => {}} cancelLabel={last.label} onCancel={give(last)}
+      actions={more.map((answer) => <button key={answer.label} type="button" className="btn" onClick={give(answer)}>{answer.label}</button>)}
     >
       {text}
     </ConfirmDialog>
   )
 }
 
-/** The same question on the pages, where the host picked the title. The room waits for the answer, and only the full
-    player draws `PromptQueue`: without this, Play in a room with no title does nothing that the host can see. */
-export function PageItemPrompt() {
+/** The same question on the pages: the room's own, where a host waits for people, and any other. The room or the person
+    who wants to join waits for the answer, and only the full player draws `PromptQueue`. */
+export function PageSharePrompt() {
   const watchParty = useWatchParty()
   const prompt = watchParty?.sharePrompt
-  if (!watchParty?.room || prompt?.kind !== 'item' || !isHostLike(watchParty.room, findMe(watchParty))) return null
-  return <ItemShareDialog watchParty={watchParty} prompt={prompt} />
+  if (!watchParty?.room || !prompt || !isHostLike(watchParty.room, findMe(watchParty))) return null
+  return <ShareDialog watchParty={watchParty} prompt={prompt} />
 }
 
-function SharePrompt({ watchParty }: { watchParty: WatchParty }) {
-  const p = watchParty.sharePrompt!
-  const ids = p.users.map((u) => u.user_id)
-  const names = joinNames(p.users.map((u) => u.name))
-  const done = () => watchParty.dismissSharePrompt()
-  if (p.kind === 'item') return <ItemSharePrompt watchParty={watchParty} />
-  if (p.kind === 'next') {
-    return (
-      <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Next episode">
-        <p>{names || 'Some members'} cannot see the next episode.</p>
-        <div className="pl-prompt-row">
-          {p.shareable && <button type="button" className="btn primary" onClick={() => { watchParty.send({ t: 'next_decision', choice: 'share' }); done() }}>Share it</button>}
-          <button type="button" className="btn" onClick={() => { watchParty.send({ t: 'next_decision', choice: 'without' }); done() }}>Go without them</button>
-          <button type="button" className="btn" onClick={() => { watchParty.send({ t: 'next_decision', choice: 'stop' }); done() }}>Stop here</button>
-        </div>
-      </div>
-    )
-  }
-  return (
-    <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Share this title">
-      <p>{names || 'Someone'} wants to join and cannot see this title.</p>
-      <div className="pl-prompt-row">
-        {p.shareable && <button type="button" className="btn primary" onClick={() => { ids.forEach((id) => watchParty.send({ t: 'share_decision', user_id: id, allow: true })); done() }}>Share it</button>}
-        <button type="button" className="btn" onClick={() => { ids.forEach((id) => watchParty.send({ t: 'share_decision', user_id: id, allow: false })); done() }}>Do not share</button>
-      </div>
-    </div>
-  )
+/** Says on any page why this person is out of the room (removed, or the room ended). The Watch Party page has the words
+    in place. */
+export function PageFarewell() {
+  const { farewell } = useWatchPartySession()
+  const { pathname } = useLocation()
+  const shown = useRef(farewell)
+  useEffect(() => {
+    if (farewell && farewell !== shown.current && !pathname.startsWith('/watch-party')) announce(farewell)
+    shown.current = farewell
+  }, [farewell, pathname])
+  return null
 }
 
 /** Prompts one at a time. Share and join questions go to the host or acting host; Up Next, catching up and drift go to everyone. */

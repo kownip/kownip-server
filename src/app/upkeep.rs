@@ -70,6 +70,7 @@ pub struct Layouts {
 /// What the upkeep jobs work on.
 #[derive(Clone)]
 pub struct Deps {
+    pub db: Db,
     pub tasks: Arc<TaskSettings>,
     pub metadata: Arc<moss_metadata::Service>,
     /// The provider-data max age in nanoseconds, read at each sweep.
@@ -80,7 +81,9 @@ pub struct Deps {
     pub issues: moss_admin::issues::Store,
     /// The database and the snapshot folder, when snapshots apply.
     pub snapshots: Option<(Db, std::path::PathBuf)>,
-    pub layouts: Layouts,
+    /// The post list reconcile; none while acquisition is off, which is all it
+    /// serves.
+    pub layouts: Option<Layouts>,
 }
 
 fn upkeep(
@@ -140,11 +143,12 @@ pub fn register(scheduler: &Arc<Scheduler>, deps: Deps) -> tasks::Result<()> {
         Box::pin(async move { purge(&d, &rt).await })
     }))?;
 
-    let layouts = deps.layouts.clone();
-    scheduler.register(upkeep(LAYOUTS, move |rt| {
-        let l = layouts.clone();
-        Box::pin(async move { reconcile_layouts(&l, &rt).await })
-    }))?;
+    if let Some(layouts) = deps.layouts.clone() {
+        scheduler.register(upkeep(LAYOUTS, move |rt| {
+            let l = layouts.clone();
+            Box::pin(async move { reconcile_layouts(&l, &rt).await })
+        }))?;
+    }
 
     if let Some((database, dir)) = deps.snapshots {
         scheduler.register(upkeep(SNAPSHOT, move |rt| {
@@ -194,7 +198,7 @@ pub fn register(scheduler: &Arc<Scheduler>, deps: Deps) -> tasks::Result<()> {
 /// image cache and the stills under their limits, and refreshes the query
 /// planner's statistics.
 async fn sweep(d: &Deps, rt: &tasks::Runtime) -> Result<(), TaskFailure> {
-    if let Err(e) = d.layouts.db.optimize().await {
+    if let Err(e) = d.db.optimize().await {
         rt.log(
             Level::Warn,
             "planner statistics refresh failed",
@@ -435,18 +439,20 @@ pub fn start(
         &moss_platform::schedule::Schedule::Every(Duration(HOUR.0)),
         true,
     );
-    schedules.register(
-        LAYOUTS.job,
-        "Usenet post list cleanup",
-        &moss_platform::schedule::Schedule::Every(Duration(DAY.0)),
-        true,
-    );
-    let timers = [
+    let mut timers = vec![
         (PRUNE, prune_timer(plans.prune)),
         (SWEEP, sweep_timer(plans.sweep)),
         (PURGE, purge_timer()),
-        (LAYOUTS, layouts_timer()),
     ];
+    if layouts {
+        schedules.register(
+            LAYOUTS.job,
+            "Usenet post list cleanup",
+            &moss_platform::schedule::Schedule::Every(Duration(DAY.0)),
+            true,
+        );
+        timers.push((LAYOUTS, layouts_timer()));
+    }
     for (job, timer) in timers {
         job.every(
             timer,

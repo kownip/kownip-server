@@ -31,7 +31,7 @@ import { useWatchParty } from '../watch-party/useWatchParty'
 import { useWatchPartySession } from '../watch-party/session'
 import { WatchPartyWidget } from '../watch-party/WatchPartyWidget'
 import { canControl, findMe, isHostLike, sameId } from '../watch-party/roster'
-import { PageItemPrompt, PlayerWatchParty, StageUpNext } from '../watch-party/PlayerWatchParty'
+import { PageFarewell, PageSharePrompt, PlayerWatchParty, StageUpNext } from '../watch-party/PlayerWatchParty'
 import { useRoomPresence } from '../watch-party/presence'
 import { episodeQuery, filesQuery, itemAudioKeys, itemAudioQuery, itemSubtitleKeys, itemSubtitleQuery, progressKeys, seriesEpisodesQuery, seriesProgressKeys, seriesQuery } from '../queries/titles'
 import { DEFAULT_HIDE_CONTROLS, PLAYBACK_DEFAULTS, playbackDocQuery } from '../preferences/playbackDoc'
@@ -1135,7 +1135,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             onStep={(to, keep) => start({ ...to, startMs: 0 }, keep)}
             onExpand={(at) => void open({ ...session, start: at })} />
         )}
-        {!watch && <PageItemPrompt />}
+        {!watch && <><PageSharePrompt /><PageFarewell /></>}
       </OpenItemContext.Provider>
     </PlayContext.Provider>
   )

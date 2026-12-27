@@ -377,6 +377,28 @@ async fn each_named_schedule_setting_changes_its_timer_at_once() {
     app.close().await.expect("close");
 }
 
+/// With acquisition off, nothing that serves only acquisition is listed or
+/// runs, and the other upkeep goes on.
+#[tokio::test]
+async fn acquisition_off_lists_no_schedule_of_it() {
+    for on in [true, false] {
+        let base = tempfile::tempdir().expect("temp dir");
+        let mut cfg = test_config(&base.path().join("data"));
+        cfg.acquisition_enabled = Some(on);
+        let deps = Deps {
+            engine: Some(fake_engine()),
+            ..Deps::default()
+        };
+        let app = App::new(cfg, deps).await.expect("new");
+        let ids: Vec<String> = app.schedules.snapshot().into_iter().map(|t| t.id).collect();
+        for id in ["usenet.layouts", moss_acquisition::wanted::RSS_SCHEDULE] {
+            assert_eq!(ids.iter().any(|t| t == id), on, "{id}: {ids:?}");
+        }
+        assert!(ids.iter().any(|t| t == "metadata.sweep"), "{ids:?}");
+        app.close().await.expect("close");
+    }
+}
+
 /// The snapshot schedule is never `manual`: the setting refuses it.
 #[tokio::test]
 async fn the_snapshot_schedule_refuses_manual() {

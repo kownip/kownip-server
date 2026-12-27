@@ -3,7 +3,7 @@ import { STORAGE_KEYS } from './storageKeys'
 
 /** The colour schemes a person can choose from. Only these; the tokens for each are in tokens/schemes.css. */
 export const SCHEMES = [
-  { id: 'moss', label: 'Moss' },
+  { id: 'moss', label: 'Fern' },
   { id: 'ocean', label: 'Ocean' },
   { id: 'canyon', label: 'Canyon' },
   { id: 'nebula', label: 'Nebula' },

@@ -216,47 +216,39 @@ pub fn env_name(name: &str) -> String {
 impl Setting {
     /// Validates `raw` as the setting's type and returns the canonical value.
     /// It applies the same rules as the configuration's own checks for that key.
+    ///
+    /// An error does not name the setting: a person reads it beside the field
+    /// (see [`sentence`]), and a caller that reads an environment or a file adds
+    /// the name. It is a sentence, or the end of one that starts with "must" or
+    /// "is".
     pub fn parse(&self, raw: &str) -> Result<SettingValue, Error> {
         match self.setting_type {
             SettingType::Integer => {
                 let n: i64 = raw
                     .parse()
-                    .map_err(|_| Error::msg(format!("{} must be an integer", self.key)))?;
+                    .map_err(|_| Error::msg("must be a whole number"))?;
                 if n < self.min {
-                    return Err(Error::msg(format!(
-                        "{} must be at least {}",
-                        self.key, self.min
-                    )));
+                    return Err(Error::msg(format!("must be at least {}", self.min)));
                 }
                 if self.max > 0 && n > self.max {
-                    return Err(Error::msg(format!(
-                        "{} must be at most {}",
-                        self.key, self.max
-                    )));
+                    return Err(Error::msg(format!("must be at most {}", self.max)));
                 }
                 if let Rule::ZeroOrAtLeast(least) = self.rule {
                     if n != 0 && n < least {
-                        return Err(Error::msg(format!(
-                            "{} must be 0 (off) or at least {least}",
-                            self.key
-                        )));
+                        return Err(Error::msg(format!("must be 0 (off) or at least {least}")));
                     }
                 }
                 Ok(SettingValue::Integer(n))
             }
             SettingType::Duration => {
-                let d = Duration::parse(raw).map_err(|_| {
-                    Error::msg(format!("{} must be a duration such as 6h", self.key))
-                })?;
+                let d =
+                    Duration::parse(raw).map_err(|_| Error::msg("must be a time such as 6h"))?;
                 if d.nanos() < 0 {
-                    return Err(Error::msg(format!("{} must not be negative", self.key)));
+                    return Err(Error::msg("must not be negative"));
                 }
                 // For a duration, `min` counts seconds.
                 if self.min > 0 && d.nanos() / 1_000_000_000 < self.min {
-                    return Err(Error::msg(format!(
-                        "{} must be at least {} seconds",
-                        self.key, self.min
-                    )));
+                    return Err(Error::msg(format!("must be at least {} seconds", self.min)));
                 }
                 Ok(SettingValue::Text(d.to_string()))
             }
@@ -274,14 +266,13 @@ impl Setting {
                     return Ok(SettingValue::Text(value.to_string()));
                 }
                 Err(Error::msg(format!(
-                    "{} must be one of {}",
-                    self.key,
+                    "must be one of {}",
                     self.options.join(", ")
                 )))
             }
             SettingType::Str | SettingType::Path => self.parse_text(raw),
-            SettingType::Secret if self.writable => parse_secret(&self.key, raw),
-            SettingType::Secret => Err(Error::msg(format!("{} is not writable", self.key))),
+            SettingType::Secret if self.writable => parse_secret(raw),
+            SettingType::Secret => Err(Error::msg("is not writable")),
         }
     }
 
@@ -290,7 +281,7 @@ impl Setting {
         let text = match self.rule {
             // The second one is a rule of whole numbers, checked in `parse`.
             Rule::Plain | Rule::ZeroOrAtLeast(_) => raw.to_string(),
-            Rule::DebugUntil => parse_debug_until(&self.key, raw)?,
+            Rule::DebugUntil => parse_debug_until(raw)?,
             Rule::TimeZone => {
                 if !raw.trim().is_empty() {
                     crate::schedule::parse_zone(raw).map_err(Error::msg)?;
@@ -300,15 +291,15 @@ impl Setting {
             Rule::PublicUrl if raw.trim().is_empty() => String::new(),
             Rule::PublicUrl => super::publicurl::PublicUrl::parse(raw)
                 .map(|u| u.as_str())
-                .map_err(|e| Error::msg(format!("{} {e}", self.key)))?,
+                .map_err(|e| Error::msg(e.to_string()))?,
             Rule::ProxyList => crate::http::client_addr::parse_list(raw)
                 .map(|nets| crate::http::client_addr::format_list(&nets))
-                .map_err(|e| Error::msg(format!("{}: {e}", self.key)))?,
+                .map_err(Error::msg)?,
             Rule::Trimmed => raw.trim().to_string(),
             Rule::AbsolutePath => {
                 let dir = raw.trim();
                 if !dir.is_empty() && !std::path::Path::new(dir).is_absolute() {
-                    return Err(Error::msg(format!("{} must be an absolute path", self.key)));
+                    return Err(Error::msg("must be an absolute path"));
                 }
                 dir.to_string()
             }
@@ -325,10 +316,27 @@ impl Setting {
     }
 }
 
+/// A refusal `reason` (see [`Setting::parse`]) as a sentence for a person who
+/// just typed the value: "must be at most 5" is "This must be at most 5."
+pub fn sentence(reason: &str) -> String {
+    let reason = reason.trim().trim_end_matches('.');
+    let first = reason.split(' ').next().unwrap_or_default();
+    let mut text = match first {
+        "must" | "is" | "has" => format!("This {reason}"),
+        _ => reason.to_string(),
+    };
+    if let Some(letter) = text.get(..1) {
+        let letter = letter.to_uppercase();
+        text.replace_range(..1, &letter);
+    }
+    text.push('.');
+    text
+}
+
 /// Reads the debug logging window: empty for off, an RFC 3339 time in UTC, or
 /// a duration from now. The canonical value is the RFC 3339 time, so a stored
 /// duration does not restart the window at each boot.
-fn parse_debug_until(key: &str, raw: &str) -> Result<String, Error> {
+fn parse_debug_until(raw: &str) -> Result<String, Error> {
     let raw = raw.trim();
     if raw.is_empty() {
         return Ok(String::new());
@@ -338,9 +346,9 @@ fn parse_debug_until(key: &str, raw: &str) -> Result<String, Error> {
     }
     match Duration::parse(raw) {
         Ok(d) if d.nanos() > 0 => Ok(crate::timestamp::Timestamp::now().add(d).rfc3339()),
-        _ => Err(Error::msg(format!(
-            "{key} must be empty, a UTC time such as 2026-01-02T15:04:05Z or a duration such as 1h"
-        ))),
+        _ => Err(Error::msg(
+            "must be empty, a UTC time such as 2026-01-02T15:04:05Z or a duration such as 1h",
+        )),
     }
 }
 
@@ -348,23 +356,19 @@ fn parse_debug_until(key: &str, raw: &str) -> Result<String, Error> {
 const MAX_SECRET_LEN: usize = 512;
 
 /// Validates a secret written through the settings API and returns it trimmed.
-/// Errors name the key and the rule, never the value.
-fn parse_secret(key: &str, raw: &str) -> Result<SettingValue, Error> {
+/// Errors name the rule, never the value.
+fn parse_secret(raw: &str) -> Result<SettingValue, Error> {
     let value = raw.trim();
     if value.is_empty() {
-        return Err(Error::msg(format!(
-            "{key} must not be empty; reset it with null instead"
-        )));
+        return Err(Error::msg("must not be empty"));
     }
     if value.len() > MAX_SECRET_LEN {
         return Err(Error::msg(format!(
-            "{key} must be at most {MAX_SECRET_LEN} characters"
+            "must be at most {MAX_SECRET_LEN} characters"
         )));
     }
     if value.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(Error::msg(format!(
-            "{key} must not contain spaces or control characters"
-        )));
+        return Err(Error::msg("must not contain spaces or control characters"));
     }
     Ok(SettingValue::Text(value.to_string()))
 }
