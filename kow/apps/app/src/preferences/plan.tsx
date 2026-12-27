@@ -228,7 +228,7 @@ export const PLAYBACK: Tab[] = [
     groups: [
       {
         rows: [
-          { id: 'audio-lang', name: 'Preferred language', desc: 'The audio language to prefer when a title has more than one. **None** leaves the choice to the server.', control: <AudioLanguage /> },
+          { id: 'audio-lang', name: 'Preferred language', desc: 'The audio language to prefer when a title has more than one. **Original** is the language the title was made in.', control: <AudioLanguage /> },
           { id: 'remember-volume', name: 'Remember volume', desc: 'Start each title at the volume you last used on this device.', control: <RememberVolumeControl /> },
         ],
       },

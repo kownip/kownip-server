@@ -82,6 +82,29 @@ pub fn three_letter_codes(two: &str) -> Vec<&'static str> {
     codes
 }
 
+/// The codes a track in the language `original` of a title can have, the closest
+/// first, as [`normalize`] writes them. Metadata and files name some languages
+/// at different levels: TMDB says `cn` for Cantonese and `zh` for Mandarin, a
+/// file says `yue`, `cmn` or only `chi`; Norwegian is `no`, `nb` or `nn`.
+/// Empty for no language.
+pub fn spoken_as(original: &str) -> Vec<String> {
+    let code = match original.trim().to_lowercase().as_str() {
+        "cn" => "yue".to_string(),
+        _ => normalize(original),
+    };
+    let codes: &[&str] = match code.as_str() {
+        "" => return Vec::new(),
+        "yue" => &["yue", "zh"],
+        "zh" | "cmn" => &["cmn", "zh"],
+        "nb" => &["nb", "no"],
+        "nn" => &["nn", "no"],
+        "no" => &["no", "nb", "nn"],
+        "tl" | "fil" => &["fil", "tl"],
+        _ => return vec![code],
+    };
+    codes.iter().map(|code| code.to_string()).collect()
+}
+
 /// Folds ISO language aliases and ignores regional or script suffixes. Empty
 /// and undetermined languages are not useful for track selection.
 pub fn normalize(code: &str) -> String {
@@ -231,6 +254,37 @@ mod tests {
             ("en--US", "en"),
         ] {
             assert_eq!(normalize(input), want, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn a_title_and_its_track_can_name_one_language_differently() {
+        for (original, track) in [
+            ("ja", "jpn"),
+            ("jpn", "ja"),
+            ("pt", "pt-BR"),
+            ("por", "pt_PT"),
+            ("es", "es-419"),
+            ("de", "ger"),
+            ("fr", "fre"),
+            ("cn", "yue"),
+            ("cn", "chi"),
+            ("zh", "cmn"),
+            ("zh", "zh-Hans"),
+            ("no", "nob"),
+            ("nb", "nor"),
+            ("he", "iw"),
+            ("tl", "fil"),
+        ] {
+            let codes = spoken_as(original);
+            assert!(
+                codes.contains(&normalize(track)),
+                "{original} {track}: {codes:?}"
+            );
+        }
+        assert!(!spoken_as("zh").contains(&normalize("yue")));
+        for none in ["", "und", "zxx"] {
+            assert!(spoken_as(none).is_empty(), "{none}");
         }
     }
 }

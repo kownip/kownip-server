@@ -164,6 +164,7 @@ impl Service {
             save: true,
             user_choices,
             series_choices,
+            original_language: item.original_language.clone(),
             wait_until: Instant::now() + ENGINE_TEST_TIMEOUT.std(),
         };
         let Planned {
