@@ -1849,6 +1849,54 @@ fn a_seek_pauses_the_on_demand_run_it_leaves() {
     }
 }
 
+/// A paused run reads nothing of an on-demand source, so nothing is downloaded
+/// for it: the read waits for the resume, and ends when the run stops instead.
+/// A local file is read on.
+#[test]
+fn a_paused_run_reads_nothing_of_an_on_demand_file() {
+    let read = |run: &Arc<FakeRun>| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let file = run.file.clone();
+        std::thread::spawn(move || tx.send(file.read_at(&mut [0u8; 1], 0).0));
+        rx
+    };
+    let soon = Duration::from_millis(100);
+    let long = Duration::from_secs(10);
+    for on_demand in [false, true] {
+        let h = Harness::with("memory", None, |_, _| {});
+        h.on_demand.store(on_demand, Ordering::SeqCst);
+        let first = h.request(0);
+        let run = h.run(0);
+        run.emit(0);
+        h.body(first);
+        assert_eq!(read(&run).recv_timeout(long), Ok(1), "it runs");
+
+        let seek = h.request(50);
+        h.run(1).emit(50);
+        h.body(seek);
+        let held = read(&run);
+        if !on_demand {
+            assert_eq!(held.recv_timeout(long), Ok(1), "a local file");
+            h.finish();
+            continue;
+        }
+        assert!(held.recv_timeout(soon).is_err(), "a paused run read");
+
+        let next = h.request(1);
+        assert_eq!(held.recv_timeout(long), Ok(1), "the resumed run");
+        run.emit(1);
+        h.body(next);
+
+        let seek = h.request(90);
+        h.run(2).emit(90);
+        h.body(seek);
+        let held = read(&run);
+        assert!(held.recv_timeout(soon).is_err(), "paused again");
+        h.finish();
+        assert_eq!(held.recv_timeout(long), Ok(0), "the stopped run");
+    }
+}
+
 /// A viewer's seek ends the run it leaves, so a viewer who seeks through a film
 /// never holds more than one ffmpeg. What the run wrote stays in the cache.
 #[test]
