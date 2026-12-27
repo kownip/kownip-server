@@ -84,8 +84,8 @@ pub struct FileRow {
     pub release_group: Option<String>,
     /// `release`, `name` or `manual`.
     pub quality_source: Option<String>,
-    /// The episode, for a series file: id, season and number.
-    pub episode: Option<(String, i64, i64)>,
+    /// The episodes it holds, for a series file: id, season and number.
+    pub episodes: Vec<(String, i64, i64)>,
 }
 
 const FILE_ROW_COLS: &str =
@@ -107,9 +107,9 @@ fn file_row(row: &db::Row) -> Result<FileRow> {
             .unwrap_or_default(),
         release_group: row.get("release_group")?,
         quality_source: row.get("quality_source")?,
-        episode: match (episode_id, season, number) {
-            (Some(id), Some(s), Some(n)) => Some((id, s, n)),
-            _ => None,
+        episodes: match (episode_id, season, number) {
+            (Some(id), Some(s), Some(n)) => vec![(id, s, n)],
+            _ => Vec::new(),
         },
     })
 }
@@ -366,9 +366,10 @@ impl Store {
             ),
             Kind::Series => format!(
                 "SELECT {FILE_ROW_COLS}, e.id AS episode_id, se.number AS season_number, e.number AS episode_number \
-                 FROM video_files f JOIN episodes e ON f.owner_kind = ? AND e.id = f.owner_id \
+                 FROM owned_files f JOIN episodes e ON e.id = f.owner_id \
                  JOIN seasons se ON se.id = e.season_id \
-                 WHERE e.series_id = ? AND f.removed_at IS NULL \
+                 WHERE f.owner_kind = ? AND f.owner_id IN (SELECT id FROM episodes WHERE series_id = ?) \
+                 AND f.removed_at IS NULL \
                  ORDER BY se.number, e.number, f.rel_path, f.id"
             ),
         };
@@ -383,7 +384,15 @@ impl Store {
             .bind(id)
             .fetch_all(&self.db)
             .await?;
-        rows.iter().map(file_row).collect()
+        let mut files: Vec<FileRow> = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let file = file_row(row)?;
+            match files.iter_mut().find(|f| f.id == file.id) {
+                Some(known) => known.episodes.extend(file.episodes),
+                None => files.push(file),
+            }
+        }
+        Ok(files)
     }
 
     /// The film or series of the live file `id`.

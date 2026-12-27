@@ -4,7 +4,7 @@
 //! of `internal/catalog/metadata.go`, `credits.go` and the scan helpers of
 //! `internal/catalog/videofiles.go`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::store::{
     int_or_null, list_json, new_id, placeholders, rating_score, scan_file, str_or_null, FILE_BATCH,
@@ -1065,7 +1065,7 @@ impl Store {
         metadata_id: &str,
         library_id: &str,
     ) -> Result<Option<Vec<(i64, String, i64, String, i64)>>> {
-        let live = crate::has_live_file_sql(&format!("'{}'", crate::OWNER_EPISODE), "e.id");
+        let live = crate::episode_has_live_file_sql("e.id");
         let rows = self
             .db
             .query(&self.q(&format!(
@@ -1332,19 +1332,19 @@ impl Store {
 
         let rows = tx
             .query(&self.q(
-                "SELECT id, owner_kind, owner_id, removed_at FROM video_files \
+                "SELECT id, owner_kind, owner_id, removed_at FROM owned_files \
                  WHERE library_id = ? AND removed_at IS NOT NULL AND removed_at < ?",
             ))
             .bind(library_id.to_string())
             .bind(before.0)
             .fetch_all_tx(&mut tx)
             .await?;
-        let mut ids = Vec::with_capacity(rows.len());
+        let mut ids = BTreeSet::new();
         // Each owner, with how many of its files go.
         let mut purged: BTreeMap<(String, String), usize> = BTreeMap::new();
         let mut removed_at = 0;
         for row in &rows {
-            ids.push(row.get::<String>("id")?);
+            ids.insert(row.get::<String>("id")?);
             *purged
                 .entry((row.get("owner_kind")?, row.get("owner_id")?))
                 .or_default() += 1;
@@ -1364,7 +1364,7 @@ impl Store {
             }
             let left: i64 = tx
                 .query(&self.q(
-                    "SELECT COUNT(*) AS n FROM video_files WHERE owner_kind = ? AND owner_id = ?",
+                    "SELECT COUNT(*) AS n FROM owned_files WHERE owner_kind = ? AND owner_id = ?",
                 ))
                 .bind(kind.clone())
                 .bind(id.clone())
@@ -1428,10 +1428,13 @@ impl Store {
             affected.push((row.get("season_id")?, row.get("series_id")?));
         }
         for (season_id, series_id) in &affected {
-            let episode_empty = "SELECT e.id FROM episodes e \
+            let episode_empty = format!(
+                "SELECT e.id FROM episodes e \
                  WHERE e.season_id = ? AND NOT EXISTS ( \
-                 SELECT 1 FROM video_files f WHERE f.owner_kind = ? AND f.owner_id = e.id) \
-                 AND e.match_status = 'unmatched'";
+                 SELECT 1 FROM {} f WHERE f.owner_kind = ?) \
+                 AND e.match_status = 'unmatched'",
+                crate::episode_files_sql("e.id")
+            );
             let season_empty = "SELECT id FROM seasons WHERE id = ? AND NOT EXISTS ( \
                  SELECT 1 FROM episodes e WHERE e.season_id = seasons.id)";
             let series_empty = "SELECT id FROM series WHERE id = ? AND NOT EXISTS ( \

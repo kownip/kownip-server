@@ -1101,6 +1101,16 @@ impl App {
         scan_timer.zone = Arc::clone(&server_zone);
         Arc::new(scan_timer).start(&background);
 
+        // 23. the files that hold more than one episode, among those scanned
+        // before this was stored. Done before anyone can play one.
+        match moss_scan::read_double_episodes(&store).await {
+            Ok(0) => {}
+            Ok(files) => tracing::info!(files, "files with more than one episode were found"),
+            Err(e) => {
+                tracing::warn!(error = %e, "cannot look for files with more than one episode; the next start tries again")
+            }
+        }
+
         // 23a. the files an older version read, once after an update that
         // reads more from them.
         {

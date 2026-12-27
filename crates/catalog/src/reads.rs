@@ -896,7 +896,7 @@ impl Reads {
                         .push(track);
                 }
                 for file in files {
-                    let tracks = tracks_by_file.remove(&file.id).unwrap_or_default();
+                    let tracks = tracks_by_file.get(&file.id).cloned().unwrap_or_default();
                     files_by_episode
                         .entry(file.owner_id.clone())
                         .or_default()

@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use super::episodes_of::{episode_refs, later_episodes, set_later_episodes};
 use super::tables::{LibraryRowTable, TitleTable};
 use super::*;
 use moss_platform::db::{self, Db, DbRef, Tx};
@@ -50,6 +51,17 @@ pub(crate) const FILE_COLS: &str =
     "id, owner_kind, owner_id, library_id, rel_path, size, mtime_ms, version, \
     edition, container, duration_ms, probed_at, added_at, removed_at, \
     (SELECT m.media_info FROM video_file_media m WHERE m.file_id = video_files.id) AS media_info";
+
+/// [`FILE_COLS`] for a `SELECT ... FROM owned_files` with no alias: the owner is
+/// the episode asked for, also when another one is the file's first.
+const OWNED_FILE_COLS: &str =
+    "id, owner_kind, owner_id, library_id, rel_path, size, mtime_ms, version, \
+    edition, container, duration_ms, probed_at, added_at, removed_at, \
+    (SELECT m.media_info FROM video_file_media m WHERE m.file_id = owned_files.id) AS media_info";
+
+/// Whether an item, its kind and id bound, has a live file.
+const LIVE_FILE_SQL: &str = "EXISTS (SELECT 1 FROM owned_files f \
+    WHERE f.owner_kind = ? AND f.owner_id = ? AND f.removed_at IS NULL)";
 
 const COLLECTION_COLS: &str = "c.id, c.library_id, c.provider, c.provider_id, c.name, c.overview, c.poster_url, c.backdrop_url, \
     (SELECT COUNT(*) FROM movies m WHERE m.collection_id = c.id)";
@@ -699,10 +711,7 @@ impl Store {
     pub async fn has_live_file(&self, owner_kind: &str, owner_id: &str) -> Result<bool> {
         let row = self
             .db
-            .query(&format!(
-                "SELECT {} AS live",
-                super::has_live_file_sql("?", "?")
-            ))
+            .query(&format!("SELECT {} AS live", LIVE_FILE_SQL))
             .bind(owner_kind.to_string())
             .bind(owner_id.to_string())
             .fetch_one(&self.db)
@@ -1041,13 +1050,13 @@ impl Store {
             "SELECT {SERIES_SELECT_COLS}, \
              EXISTS (SELECT 1 FROM episodes e \
                  WHERE e.series_id = series.id \
-                   AND EXISTS (SELECT 1 FROM video_files f \
-                       WHERE f.owner_kind = ? AND f.owner_id = e.id \
+                   AND EXISTS (SELECT 1 FROM {files} f \
+                       WHERE f.owner_kind = ? \
                          AND f.removed_at IS NULL AND f.probed_at IS NOT NULL)) AS playable, \
              EXISTS (SELECT 1 FROM episodes e \
                  WHERE e.series_id = series.id \
-                   AND EXISTS (SELECT 1 FROM video_files f \
-                       WHERE f.owner_kind = ? AND f.owner_id = e.id \
+                   AND EXISTS (SELECT 1 FROM {files} f \
+                       WHERE f.owner_kind = ? \
                          AND f.removed_at IS NULL)) AS available, \
              {image} AS poster_id, \
              {image} AS backdrop_id \
@@ -1055,10 +1064,11 @@ impl Store {
              WHERE library_id = ? \
                AND EXISTS (SELECT 1 FROM episodes e \
                  WHERE e.series_id = series.id \
-                   AND EXISTS (SELECT 1 FROM video_files f \
-                       WHERE f.owner_kind = ? AND f.owner_id = e.id \
+                   AND EXISTS (SELECT 1 FROM {files} f \
+                       WHERE f.owner_kind = ? \
                          AND f.removed_at IS NULL))",
             image = super::image_owner::first_image_sql("series"),
+            files = super::episode_files_sql("e.id"),
         );
         let mut args: Vec<db::Value> = vec![OWNER_EPISODE.into(), OWNER_EPISODE.into()];
         args.extend(super::image_owner::has_image_args(
@@ -1383,7 +1393,7 @@ impl Store {
         episode_id: &str,
     ) -> Result<Vec<VideoFile>> {
         let query = format!(
-            "SELECT {FILE_COLS} FROM video_files WHERE owner_kind = ? AND owner_id = ? \
+            "SELECT {OWNED_FILE_COLS} FROM owned_files WHERE owner_kind = ? AND owner_id = ? \
              AND removed_at IS NULL ORDER BY rel_path"
         );
         let rows = db
@@ -1408,7 +1418,7 @@ impl Store {
         season_id: &str,
     ) -> Result<Vec<VideoFile>> {
         let query = format!(
-            "SELECT {FILE_COLS} FROM video_files \
+            "SELECT {OWNED_FILE_COLS} FROM owned_files \
              WHERE owner_kind = ? AND removed_at IS NULL AND owner_id IN \
              (SELECT id FROM episodes WHERE season_id = ?) ORDER BY rel_path"
         );
@@ -1481,6 +1491,20 @@ impl Store {
         let mut tx = self.db.begin().await?;
         let mut refs: Vec<IndexRef> = Vec::new();
         let mut old_episode: Option<String> = None;
+        // A read by a later episode of the file names that one as the owner.
+        if !insert
+            && later_episodes(&mut tx, &file.id)
+                .await?
+                .contains(&file.owner_id)
+        {
+            file.owner_id = tx
+                .fetch_one(
+                    tx.query("SELECT owner_id FROM video_files WHERE id = ?")
+                        .bind(file.id.clone()),
+                )
+                .await?
+                .get("owner_id")?;
+        }
         if insert {
             if file.id.is_empty() {
                 file.id = new_id();
@@ -1602,9 +1626,14 @@ impl Store {
             )
             .await?;
         }
-        if let Some(old) = &old_episode {
-            sync_has_file(&mut tx, old).await?;
+        let later = match &file.later {
+            Some(later) => set_later_episodes(&mut tx, &file.id, &file.owner_id, later).await?,
+            None => later_episodes(&mut tx, &file.id).await?,
+        };
+        for id in old_episode.iter().chain(&later) {
+            sync_has_file(&mut tx, id).await?;
         }
+        refs.extend(episode_refs(&later));
         if file.owner_kind == OWNER_EPISODE {
             sync_has_file(&mut tx, &file.owner_id).await?;
         }
@@ -1799,7 +1828,7 @@ impl Store {
             .query(
                 "SELECT id, video_file_id, type, number, codec, language, title, is_default, is_forced, \
                  channels, width, height, hdr_format, profile FROM tracks \
-                 WHERE video_file_id IN (SELECT id FROM video_files WHERE owner_kind = ? AND removed_at IS NULL \
+                 WHERE video_file_id IN (SELECT id FROM owned_files WHERE owner_kind = ? AND removed_at IS NULL \
                  AND owner_id IN (SELECT id FROM episodes WHERE season_id = ?)) ORDER BY type, number",
             )
             .bind(OWNER_EPISODE)
@@ -1819,8 +1848,8 @@ impl Store {
             .query(
                 "SELECT DISTINCT t.type, t.language FROM tracks t \
                  JOIN video_files f ON f.id = t.video_file_id \
-                 JOIN episodes e ON e.id = f.owner_id \
-                 WHERE f.owner_kind = ? AND e.series_id = ? AND f.removed_at IS NULL AND f.probed_at IS NOT NULL \
+                 WHERE f.id IN (SELECT o.id FROM owned_files o WHERE o.owner_kind = ? \
+                 AND o.owner_id IN (SELECT id FROM episodes WHERE series_id = ?)) AND f.removed_at IS NULL AND f.probed_at IS NOT NULL \
                  AND t.type IN ('audio', 'subtitle') AND t.language IS NOT NULL AND t.language <> ''",
             )
             .bind(OWNER_EPISODE)
@@ -1881,13 +1910,14 @@ impl Store {
                     .bind(id.to_string()),
             )
             .await?;
-        let refs = vec![IndexRef {
+        let mut refs = vec![IndexRef {
             kind: owner.get::<String>("owner_kind")?,
             id: owner.get::<String>("owner_id")?,
             tree: false,
         }];
-        if refs[0].kind == OWNER_EPISODE {
-            sync_has_file(&mut tx, &refs[0].id).await?;
+        refs.extend(episode_refs(&later_episodes(&mut tx, id).await?));
+        for episode in refs.iter().filter(|r| r.kind == OWNER_EPISODE) {
+            sync_has_file(&mut tx, &episode.id).await?;
         }
         self.reindex(&mut tx, &refs).await?;
         tx.commit().await?;
@@ -2725,11 +2755,10 @@ fn owner_library_sql(owner_kind: &str) -> Option<&'static str> {
 /// transaction.
 pub(crate) async fn sync_has_file(tx: &mut Tx, id: &str) -> Result<()> {
     tx.execute(
-        tx.query(
-            "UPDATE episodes SET has_file = EXISTS (SELECT 1 FROM video_files f \
-             WHERE f.owner_kind = 'episode' AND f.owner_id = episodes.id AND f.removed_at IS NULL) \
-             WHERE id = ?",
-        )
+        tx.query(&format!(
+            "UPDATE episodes SET has_file = {} WHERE id = ?",
+            super::episode_has_live_file_sql("episodes.id")
+        ))
         .bind(id.to_string()),
     )
     .await?;
@@ -2773,6 +2802,7 @@ pub(crate) fn scan_file(row: &db::Row) -> Result<VideoFile> {
         probed_at: Timestamp(row.get::<Option<i64>>("probed_at")?.unwrap_or(0)),
         added_at: Timestamp(row.get("added_at")?),
         removed_at: Timestamp(row.get::<Option<i64>>("removed_at")?.unwrap_or(0)),
+        later: None,
     })
 }
 

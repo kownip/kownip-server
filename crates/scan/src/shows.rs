@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 
 use super::Owner;
-use moss_catalog::parse::{parse_show, show_folder, sort_title, EpisodeRef, ParsedShow};
-use moss_catalog::Store;
+use moss_catalog::parse::{
+    episodes_in_folder, parse_show, show_folder, sort_title, EpisodeRef, ParsedShow,
+};
+use moss_catalog::{Store, UnreadFile};
 
 /// Resolves the series, seasons and episodes of a shows library during one
 /// scan, caching what it finds or creates.
@@ -43,8 +45,8 @@ impl ShowIndex {
     }
 
     /// The records for the file at `rel`; `None` for a file with no episode
-    /// marker or no determinable series title. A multi-episode file belongs to
-    /// its first episode.
+    /// marker or no determinable series title. A file with more episodes belongs to
+    /// its first one and names the others ([`Owner::later`]).
     pub async fn owner_for(&mut self, rel: &str) -> moss_catalog::Result<Option<Owner>> {
         self.owner_of(rel, parse_show(rel)).await
     }
@@ -61,6 +63,20 @@ impl ShowIndex {
         if !parsed.placed() {
             return Ok(None);
         }
+        self.follow_merges();
+        let series_id = self.series_for(&parsed, rel).await?;
+        let mut episodes = self.episodes_of(&series_id, &parsed).await?;
+        let first = episodes.remove(0);
+        Ok(Some(Owner {
+            kind: moss_catalog::OWNER_EPISODE.to_string(),
+            id: first,
+            edition: String::new(),
+            later: episodes,
+        }))
+    }
+
+    /// Starts the caches over when a merge deleted rows they may name.
+    fn follow_merges(&mut self) {
         let merges = self.store.merge_count();
         if merges != self.merges {
             self.series.clear();
@@ -69,29 +85,33 @@ impl ShowIndex {
             self.places.clear();
             self.merges = merges;
         }
-        let series_id = self.series_for(&parsed, rel).await?;
-        let mut first = Owner::default();
-        for (i, reference) in parsed.episodes.iter().enumerate() {
-            let episode_id = match self
-                .stored_episode(&series_id, *reference, parsed.named_season)
+    }
+
+    /// The episodes of `series_id` that a file read as `parsed` holds, in the
+    /// order of its name, created as needed.
+    async fn episodes_of(
+        &mut self,
+        series_id: &str,
+        parsed: &ParsedShow,
+    ) -> moss_catalog::Result<Vec<String>> {
+        let mut out: Vec<String> = Vec::with_capacity(parsed.episodes.len());
+        for reference in &parsed.episodes {
+            let id = match self
+                .stored_episode(series_id, *reference, parsed.named_season)
                 .await?
             {
                 Some(id) => id,
                 None => {
-                    let season_id = self.season_for(&series_id, reference.season).await?;
-                    self.episode_for(&series_id, &season_id, reference.number)
+                    let season_id = self.season_for(series_id, reference.season).await?;
+                    self.episode_for(series_id, &season_id, reference.number)
                         .await?
                 }
             };
-            if i == 0 {
-                first = Owner {
-                    kind: moss_catalog::OWNER_EPISODE.to_string(),
-                    id: episode_id,
-                    edition: String::new(),
-                };
+            if !out.contains(&id) {
+                out.push(id);
             }
         }
-        Ok(Some(first))
+        Ok(out)
     }
 
     /// The stored row a file's marker names, by its place or its place in
@@ -232,4 +252,54 @@ impl ShowIndex {
         self.episodes.insert(key, episode.id.clone());
         Ok(episode.id)
     }
+}
+
+/// Reads the names of the files that were scanned before a file could count for
+/// more than its first episode, and stores the later episodes they hold. Each
+/// file is read once. Returns how many files hold more than one.
+pub async fn read_double_episodes(store: &std::sync::Arc<Store>) -> moss_catalog::Result<usize> {
+    let mut folders: std::collections::BTreeMap<(String, String), Vec<UnreadFile>> =
+        std::collections::BTreeMap::new();
+    for file in store.files_with_unread_episodes().await? {
+        let dir = file.rel_path.rsplit_once('/').map_or("", |(dir, _)| dir);
+        let key = (file.library_id.clone(), dir.to_string());
+        folders.entry(key).or_default().push(file);
+    }
+    let mut doubles = 0;
+    let mut index: Option<ShowIndex> = None;
+    for ((library, dir), files) in folders {
+        let names: Vec<String> = files
+            .iter()
+            .map(|f| {
+                f.rel_path
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .collect();
+        let index = match &mut index {
+            Some(index) if index.library_id == library => index,
+            other => other.insert(ShowIndex::new(std::sync::Arc::clone(store), &library)),
+        };
+        index.follow_merges();
+        let mut read = Vec::with_capacity(files.len());
+        for (file, parsed) in files.into_iter().zip(episodes_in_folder(&dir, &names)) {
+            let mut later = Vec::new();
+            if parsed.episodes.len() > 1 {
+                later = index.episodes_of(&file.series_id, &parsed).await?;
+                // A file that was given to another episode by hand or by a new
+                // episode order keeps that one alone.
+                if later.contains(&file.first) {
+                    later.retain(|id| *id != file.first);
+                } else {
+                    later.clear();
+                }
+            }
+            doubles += usize::from(!later.is_empty());
+            read.push((file, later));
+        }
+        store.read_episodes(&read).await?;
+    }
+    Ok(doubles)
 }

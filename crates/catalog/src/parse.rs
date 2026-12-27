@@ -108,14 +108,47 @@ fn spaces() -> &'static Regex {
 fn season_episodes() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?i)\bS(\d{1,4})[ .]?E(\d{1,4})((?:[ .]?-?E\d{1,4})*)")
+        Regex::new(r"(?i)\bS(\d{1,4})[ .]?E(\d{1,4})((?:(?:[ .]?-?|[ .]?[-+&][ .]?)(?:S\d{1,4})?E\d{1,4})*)")
             .expect("season episodes")
     })
 }
 
 fn extra_episode() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)-?E(\d{1,4})").expect("extra episode"))
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)(-?)[ .]?(?:S(\d{1,4})|(\d{1,2})x)?[Ex]?(\d{1,4})").expect("extra episode")
+    })
+}
+
+/// The episodes that a marker names after its first one, `first` of `season`:
+/// `more` is the rest of the marker (`E02E03`, `-E03`, `-S01E02`, `x02`,
+/// `-1x02`) and `after` the name behind it (`-03`). Two numbers with a dash are
+/// a range. Another season ends the list.
+fn more_episodes(season: Option<i64>, first: i64, more: &str, after: &str) -> Vec<i64> {
+    let mut numbers = vec![first];
+    let add = |number: i64, range: bool, numbers: &mut Vec<i64>| {
+        let last = numbers[numbers.len() - 1];
+        if range && number > last && number <= last + MAX_RANGE {
+            numbers.extend(last + 1..=number);
+        } else if !numbers.contains(&number) {
+            numbers.push(number);
+        }
+    };
+    for part in extra_episode().captures_iter(more) {
+        let named = part.get(2).or(part.get(3));
+        if named.is_some_and(|named| named.as_str().parse().ok() != season) {
+            return numbers;
+        }
+        add(part[4].parse().unwrap_or(0), &part[1] == "-", &mut numbers);
+    }
+    if let Some(range) = episode_range_tail().captures(after) {
+        let end: i64 = range[1].parse().unwrap_or(0);
+        let last = numbers[numbers.len() - 1];
+        if end > last && end <= last + MAX_RANGE {
+            add(end, true, &mut numbers);
+        }
+    }
+    numbers
 }
 
 /// What follows `S01E01` in `S01E01-03`: a range of episodes.
@@ -139,21 +172,24 @@ fn season_word_episode() -> &'static Regex {
 /// `1x02`.
 fn cross_episode() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)\b(\d{1,2})x(\d{1,4})\b").expect("cross episode"))
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)\b(\d{1,2})x(\d{1,4})((?:-?x\d{1,4}|-\d{1,2}x\d{1,4})*)\b")
+            .expect("cross episode")
+    })
 }
 
 /// `Episode 4`, `Ep 04`, `Ep.4`, `EP04v2`: an episode number with no season.
 fn episode_word() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?i)\b(?:episode|ep)\.?[ .-]*(\d{1,4})(?:v\d)?\b").expect("episode word")
+        Regex::new(r"(?i)\b(?:episodes?|ep)\.?[ .-]*(\d{1,4})()(?:v\d)?\b").expect("episode word")
     })
 }
 
 /// `E04` on its own (two digits or more, so `E3` is not one).
 fn bare_e() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?i)\bE(\d{2,4})(?:v\d)?\b").expect("bare e"))
+    RE.get_or_init(|| Regex::new(r"(?i)\bE(\d{2,4})((?:-?E\d{2,4})*)(?:v\d)?\b").expect("bare e"))
 }
 
 /// A year in parentheses: `Title (1999)`.
@@ -324,20 +360,12 @@ fn find_marker(stem: &str) -> Option<Marker> {
         }
         // Cannot fail: group 0 is the whole match, and a match always has it.
         let whole = m.get(0).expect("match has group 0");
-        let mut numbers = vec![m[2].parse().unwrap_or(0)];
-        if let Some(extra) = m.get(3) {
-            for tail in extra_episode().captures_iter(extra.as_str()) {
-                numbers.push(tail[1].parse().unwrap_or(0));
-            }
-        }
-        // `S01E01-03`: the numbers up to the last one are episodes too.
-        if let Some(range) = episode_range_tail().captures(&stem[whole.end()..]) {
-            let last = numbers[numbers.len() - 1];
-            let end: i64 = range[1].parse().unwrap_or(0);
-            if end > last && end <= last + MAX_RANGE {
-                numbers.extend(last + 1..=end);
-            }
-        }
+        let numbers = more_episodes(
+            Some(season),
+            m[2].parse().unwrap_or(0),
+            &m[3],
+            &stem[whole.end()..],
+        );
         return Some(Marker {
             start: whole.start(),
             season: Some(season),
@@ -352,17 +380,28 @@ fn find_marker(stem: &str) -> Option<Marker> {
             return Some(Marker {
                 start: whole.start(),
                 season: Some(season),
-                numbers: vec![m[2].parse().unwrap_or(0)],
+                numbers: more_episodes(
+                    Some(season),
+                    m[2].parse().unwrap_or(0),
+                    "",
+                    &stem[whole.end()..],
+                ),
             });
         }
     }
     if let Some(m) = cross_episode().captures(stem) {
         // Cannot fail: group 0 is the whole match.
         let whole = m.get(0).expect("match has group 0");
+        let season = m[1].parse().unwrap_or(0);
         return Some(Marker {
             start: whole.start(),
-            season: Some(m[1].parse().unwrap_or(0)),
-            numbers: vec![m[2].parse().unwrap_or(0)],
+            season: Some(season),
+            numbers: more_episodes(
+                Some(season),
+                m[2].parse().unwrap_or(0),
+                &m[3],
+                &stem[whole.end()..],
+            ),
         });
     }
     for re in [episode_word(), bare_e()] {
@@ -378,7 +417,12 @@ fn find_marker(stem: &str) -> Option<Marker> {
             return Some(Marker {
                 start: whole.start(),
                 season: None,
-                numbers: vec![m[1].parse().unwrap_or(0)],
+                numbers: more_episodes(
+                    None,
+                    m[1].parse().unwrap_or(0),
+                    &m[2],
+                    &stem[whole.end()..],
+                ),
             });
         }
     }
@@ -497,6 +541,8 @@ struct BareNumber {
     title: String,
     /// The number.
     number: i64,
+    /// The last number: another one for `01-02`.
+    last: i64,
     /// The year the name carries; 0 when none.
     year: i64,
 }
@@ -540,6 +586,14 @@ fn bare_number(stem: &str) -> Option<BareNumber> {
     if (1900..=2099).contains(&number) {
         return None;
     }
+    // `01-02`: a file with two episodes, or three.
+    let first = at
+        .checked_sub(1)
+        .map(|before| tokens[before])
+        .filter(|t| digits(t) && digits(&tokens[at]) && &plain[t.end()..tokens[at].start()] == "-");
+    let first: Option<i64> = first.and_then(|t| t.as_str().parse().ok());
+    let first = first.filter(|first| (1..=MAX_BARE_RANGE).contains(&(number - first)));
+    let at = if first.is_some() { at - 1 } else { at };
     let title = tokens[..at]
         .iter()
         .map(|t| t.as_str())
@@ -547,10 +601,14 @@ fn bare_number(stem: &str) -> Option<BareNumber> {
         .join(" ");
     Some(BareNumber {
         title,
-        number,
+        number: first.unwrap_or(number),
+        last: number,
         year,
     })
 }
+
+/// The most that the last bare number of a file is above its first.
+const MAX_BARE_RANGE: i64 = 3;
 
 /// A run of bare-numbered files needs at least this many.
 const MIN_RUN: usize = 3;
@@ -592,11 +650,15 @@ pub fn episodes_in_folder(dir_rel: &str, names: &[String]) -> Vec<ParsedShow> {
         if members.len() < MIN_RUN || members.len() * 2 < names.len() {
             continue;
         }
-        let mut numbers: Vec<i64> = members.iter().map(|(_, b)| b.number).collect();
+        let mut numbers: Vec<i64> = members
+            .iter()
+            .flat_map(|(_, b)| b.number..=b.last)
+            .collect();
+        let named = numbers.len();
         numbers.sort_unstable();
         numbers.dedup();
         let (low, high) = (numbers[0], numbers[numbers.len() - 1]);
-        if numbers.len() != members.len() || high - low + 1 > 2 * members.len() as i64 {
+        if numbers.len() != named || high - low + 1 > 2 * named as i64 {
             continue;
         }
         // Films with years in their names, each its own year, are not episodes.
@@ -617,10 +679,12 @@ pub fn episodes_in_folder(dir_rel: &str, names: &[String]) -> Vec<ParsedShow> {
             shows[i] = ParsedShow {
                 title: tidy_title(&title),
                 year: if bare.year != 0 { bare.year } else { dir_year },
-                episodes: vec![EpisodeRef {
-                    season: folder_season(&full),
-                    number: bare.number,
-                }],
+                episodes: (bare.number..=bare.last)
+                    .map(|number| EpisodeRef {
+                        season: folder_season(&full),
+                        number,
+                    })
+                    .collect(),
                 named_season: false,
             };
         }

@@ -6643,6 +6643,10 @@ export interface paths {
          *     the 90% is the place in the replay (`replay`). Only `watched: false` or
          *     `deleteProgress` takes the mark away.
          *
+         *     Episodes that are in one file, and in no other, have one place: a save
+         *     or a `deleteProgress` for one of them counts for all. The position is
+         *     that in the file.
+         *
          *     A position past the end of the item's file is refused
          *     (`invalid_position`).
          *
@@ -11930,6 +11934,13 @@ export interface components {
              */
             still_url?: string;
             playable: boolean;
+            /**
+             * @description The files of the episode. A file with two or more episodes
+             *     (`S01E01E02`) is in the list of each of them, with the same `id`.
+             *     Episodes with exactly the same files share one place and one
+             *     watched mark (see `putProgress`): offer the next episode that is in
+             *     another file, not the one that has just been played.
+             */
             files: components["schemas"]["VideoFile"][];
             /**
              * Format: date-time

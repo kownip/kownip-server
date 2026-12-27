@@ -414,3 +414,81 @@ fn an_explicit_season_is_named_whatever_the_folder_says() {
         vec![Some((2, 5, true)), Some((2, 6, true)), Some((2, 7, true))]
     );
 }
+
+#[test]
+fn a_name_gives_every_episode_of_its_file() {
+    let of = |rel: &str| {
+        let show = super::parse_show(rel);
+        let numbers = show.episodes.iter().map(|e| (e.season, e.number));
+        numbers.collect::<Vec<_>>()
+    };
+    let two = vec![(1, 1), (1, 2)];
+    let three = vec![(1, 1), (1, 2), (1, 3)];
+    for name in [
+        "Show S01E01E02.mkv",
+        "Show S01E01-E02.mkv",
+        "Show.S01.E01.E02.mkv",
+        "Show S01E01-02.mkv",
+        "Show S01E01 - E02 - Pilot.mkv",
+        "Show S01E01+E02.mkv",
+        "Show S01E01-S01E02.mkv",
+        "Show S01E01S01E02.mkv",
+        "Show 1x01x02.mkv",
+        "Show 1x01-1x02.mkv",
+        "Show 1x01-x02.mkv",
+        "Show 1x01-02.mkv",
+        "Show Season 1 Episode 1-2.mkv",
+        "Season 1/Episodes 1-2.mkv",
+        "Season 1/E01E02.mkv",
+        "Season 1/E01-E02.mkv",
+        "Season 1/E01-02.mkv",
+    ] {
+        assert_eq!(of(name), two, "{name}");
+    }
+    for name in [
+        "Show S01E01E02E03.mkv",
+        "Show S01E01-E03.mkv",
+        "Show S01E01-03.mkv",
+        "Show 1x01x02x03.mkv",
+        "Show 1x01-1x03.mkv",
+    ] {
+        assert_eq!(of(name), three, "{name}");
+    }
+    // Not next to each other, and named one by one.
+    assert_eq!(of("Show S01E01E03.mkv"), vec![(1, 1), (1, 3)]);
+    // One episode.
+    for name in [
+        "Show S01E01 1080p.mkv",
+        "Show S01E01-1080p.mkv",
+        "Show S01E01-S02E01.mkv",
+        "Show 1x01 1920x1080.mkv",
+        "Show 1x01-720p.mkv",
+        "Season 1/Episode 1 - 24 Hours.mkv",
+    ] {
+        assert_eq!(of(name), vec![(1, 1)], "{name}");
+    }
+}
+
+#[test]
+fn a_run_of_bare_numbers_can_hold_double_episodes() {
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let numbers = |files: &[&str]| -> Vec<Vec<i64>> {
+        super::episodes_in_folder("Show", &names(files))
+            .iter()
+            .map(|show| show.episodes.iter().map(|e| e.number).collect())
+            .collect()
+    };
+    assert_eq!(
+        numbers(&[
+            "[Group] Show - 01-02 [1080p].mkv",
+            "[Group] Show - 03 [1080p].mkv",
+            "[Group] Show - 04 [1080p].mkv",
+        ]),
+        vec![vec![1, 2], vec![3], vec![4]]
+    );
+    // An episode that two files hold is no run.
+    assert_eq!(
+        numbers(&["Show 01-02.mkv", "Show 02.mkv", "Show 03.mkv"]),
+        vec![Vec::<i64>::new(), vec![], vec![]]
+    );
+}

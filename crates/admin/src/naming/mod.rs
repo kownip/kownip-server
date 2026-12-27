@@ -298,6 +298,7 @@ async fn test_names(State(h): State<Arc<Handler>>, request: Request) -> Result<R
                 .await
                 .map_err(library_error)?;
             if let Some(file) = files.first() {
+                let infos = held_episodes(&h.catalog, &file.id).await?;
                 let tracks = h
                     .catalog
                     .list_tracks(&file.id)
@@ -307,13 +308,7 @@ async fn test_names(State(h): State<Arc<Handler>>, request: Request) -> Result<R
                     facts::format_names(file, &series.original_language, &formats).await;
                 let file_info = facts::file_info(file, &tracks, &titles, format_names);
                 names.episode_file = config
-                    .episode_file_name(
-                        &series_info,
-                        std::slice::from_ref(&episode_info),
-                        &file_info,
-                        0,
-                        &limits,
-                    )
+                    .episode_file_name(&series_info, &infos, &file_info, 0, &limits)
                     .ok();
             }
             names.series_folder = Some(config.series_folder_name(&series_info));
@@ -380,6 +375,23 @@ fn join(dir: &str, name: &str) -> String {
     } else {
         format!("{dir}/{name}")
     }
+}
+
+/// The episodes that file `id` holds, for its name.
+async fn held_episodes(
+    catalog: &moss_catalog::Store,
+    id: &str,
+) -> Result<Vec<moss_release::naming::EpisodeInfo>, Failure> {
+    let mut infos = Vec::new();
+    for id in catalog.file_episodes(id).await.map_err(library_error)? {
+        let episode = catalog.get_episode(&id).await.map_err(library_error)?;
+        let season = catalog
+            .get_season(&episode.season_id)
+            .await
+            .map_err(library_error)?;
+        infos.push(facts::episode_info(season.number, &episode));
+    }
+    Ok(infos)
 }
 
 async fn rename_preview(
@@ -459,6 +471,12 @@ async fn rename_preview(
                         .await
                         .map_err(library_error)?;
                     for file in files {
+                        // A file with more episodes gets its name once, with all
+                        // of them, where the first one is.
+                        let infos = held_episodes(&h.catalog, &file.id).await?;
+                        if infos.first() != Some(&episode_info) {
+                            continue;
+                        }
                         let tracks = h
                             .catalog
                             .list_tracks(&file.id)
@@ -468,13 +486,7 @@ async fn rename_preview(
                             facts::format_names(&file, &series.original_language, &formats).await;
                         let file_info = facts::file_info(&file, &tracks, &titles, format_names);
                         let to = config
-                            .episode_file_name(
-                                &series_info,
-                                std::slice::from_ref(&episode_info),
-                                &file_info,
-                                0,
-                                &limits,
-                            )
+                            .episode_file_name(&series_info, &infos, &file_info, 0, &limits)
                             .ok()
                             .filter(|name| !name.is_empty())
                             .map(|name| {

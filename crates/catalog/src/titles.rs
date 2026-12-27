@@ -285,18 +285,19 @@ impl Store {
                     "SELECT {SERIES_SELECT_COLS_PUB}, \
                      EXISTS (SELECT 1 FROM episodes e \
                          WHERE e.series_id = series.id \
-                           AND EXISTS (SELECT 1 FROM video_files f \
-                               WHERE f.owner_kind = ? AND f.owner_id = e.id \
+                           AND EXISTS (SELECT 1 FROM {files} f \
+                               WHERE f.owner_kind = ? \
                                  AND f.removed_at IS NULL AND f.probed_at IS NOT NULL)) AS playable, \
                      EXISTS (SELECT 1 FROM episodes e \
                          WHERE e.series_id = series.id \
-                           AND EXISTS (SELECT 1 FROM video_files f \
-                               WHERE f.owner_kind = ? AND f.owner_id = e.id \
+                           AND EXISTS (SELECT 1 FROM {files} f \
+                               WHERE f.owner_kind = ? \
                                  AND f.removed_at IS NULL)) AS available, \
                      {image} AS poster_id, \
                      {image} AS backdrop_id, \
                      {key} AS sort_key \
-                     FROM series"
+                     FROM series",
+                    files = super::episode_files_sql("e.id"),
                 ));
                 args.push(OWNER_EPISODE.into());
                 args.push(OWNER_EPISODE.into());
@@ -465,7 +466,7 @@ pub(crate) fn listed_sql(table: TitleTable, wanted: bool) -> String {
     let id = format!("{}.id", table.as_sql());
     let live = match table {
         TitleTable::Movies => has_live_file_sql(&format!("'{OWNER_MOVIE}'"), &id),
-        _ => series_has_live_file_sql(&format!("'{OWNER_EPISODE}'"), &id),
+        _ => series_has_live_file_sql(&id),
     };
     if wanted {
         format!("({live} OR {}.monitored)", table.as_sql())

@@ -4487,16 +4487,14 @@ impl Requests {
             }));
         }
         let mut sql = String::from(
-            "SELECT e.id, e.number, e.air_date, s.number AS season,              EXISTS (SELECT 1 FROM video_files f WHERE f.owner_kind = ? AND f.owner_id = e.id                  AND f.removed_at IS NULL) AS has_file              FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.series_id = ?",
+            "SELECT e.id, e.number, e.air_date, s.number AS season, e.has_file \
+             FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.series_id = ?",
         );
         if r.season.is_some() {
             sql.push_str(" AND s.number = ?");
         }
         sql.push_str(" ORDER BY s.number, e.number");
-        let mut q = db
-            .query(&sql)
-            .bind(moss_catalog::OWNER_EPISODE)
-            .bind(title_id.as_str());
+        let mut q = db.query(&sql).bind(title_id.as_str());
         if let Some(season) = r.season {
             q = q.bind(i64::from(season));
         }

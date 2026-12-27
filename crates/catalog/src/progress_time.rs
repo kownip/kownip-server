@@ -84,7 +84,7 @@ pub async fn files_of(
         let marks = vec!["?"; batch.len()].join(", ");
         let mut query = db
             .query(&format!(
-                "SELECT id, owner_id, duration_ms FROM video_files
+                "SELECT id, owner_id, duration_ms FROM owned_files
 		WHERE owner_kind = ? AND owner_id IN ({marks}) AND removed_at IS NULL AND duration_ms > 0"
             ))
             .bind(kind.to_string());

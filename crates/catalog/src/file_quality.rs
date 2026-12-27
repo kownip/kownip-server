@@ -360,16 +360,24 @@ impl Store {
             let rows = self
                 .db
                 .query(
-                    "SELECT o.id, o.library_id FROM video_files o JOIN video_files f ON f.id = ? \
-                     WHERE o.owner_kind = f.owner_kind AND o.owner_id = f.owner_id \
-                     AND o.removed_at IS NULL AND o.id <> f.id ORDER BY o.added_at, o.id",
+                    "SELECT o.id, o.library_id FROM video_files o WHERE o.id IN ( \
+                     SELECT w.id FROM owned_files w WHERE w.owner_id IN ( \
+                     SELECT owner_id FROM owned_files WHERE id = ?)) \
+                     AND o.removed_at IS NULL AND o.id <> ? ORDER BY o.added_at, o.id",
                 )
+                .bind(file.id.clone())
                 .bind(file.id.clone())
                 .fetch_all(&self.db)
                 .await?;
+            let own = self.file_episodes(&file.id).await?;
             for row in rows {
                 let id: String = row.get("id")?;
                 let library: String = row.get("library_id")?;
+                // The old file has an episode that the new one does not: it stays.
+                let held = self.file_episodes(&id).await?;
+                if held.iter().any(|episode| !own.contains(episode)) {
+                    continue;
+                }
                 if let Some(other) = history::file_facts(&self.db, &id).await? {
                     others.push((other, library));
                 }
