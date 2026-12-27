@@ -5,6 +5,19 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
+- [ ] **SV. Titles saved on a device, the server's part** (owner, 2026-12-26; paused the same day). Files on the disk are
+  done (PR #159). Usenet titles are written on branch feat/saved-usenet-titles, worktree
+  /Users/littlerandom/.worktrees/kownip-server/saved-titles. **Do not merge it yet:** the limit of 8 connections does not
+  always hold. A whole film (Sintel, mock provider) in a slow run (`taskpolicy -b`, load over 100) had a peak of 12
+  connections; other runs had 6 to 8. Cause not known. Next:
+  1. Repeat the slow run with every dial, dropped dial, lost connection and request without a slot logged
+     (`crates/usenet/src/nntp/pool.rs`, `testkit/server.rs`). To check first: a read that is aborted while it connects
+     gives its slot back before the provider sees the connection close. Not proven.
+  2. Fix it, with a test that fails before the fix. Then the film again, as a stream and as a file.
+  3. `make check` on the last commit (the last full run passed all tests and failed on the Usenet boundary script, fixed
+     since; not run again), kow's tests, lint, type check and build. Then the PR.
+  4. Later: the 720p copy (`quality: smaller`).
+
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
