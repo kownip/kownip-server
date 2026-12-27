@@ -6705,8 +6705,8 @@ export interface paths {
                  *     Playback reads `playback`, the per-series and per-item keys, and the
                  *     language keys when it picks tracks: `audio.language` and
                  *     `subtitles.language` are an ISO 639 code, or `original` (the language
-                 *     of the file's default audio track; no language when the file has
-                 *     none), or `none`; `subtitles.mode` is `off`, `foreign_only`
+                 *     the title was made in, from its metadata), or `none`. For the audio
+                 *     `none` means the same as `original`; `subtitles.mode` is `off`, `foreign_only`
                  *     (subtitles show only when the chosen audio is not in
                  *     `subtitles.language`; with no language they stay off) or `always`.
                  *     Playback takes the request's own `preferences` first, then the
@@ -10854,10 +10854,10 @@ export interface components {
              * @enum {string|null}
              */
             KOWNIP_PLAYBACK_SUBTITLE_DEFAULT_MODE?: "off" | "forced_only" | "foreign_only" | "always" | null;
-            /** @description ISO 639-1 language for audio when a request names none; `none` for no language. */
+            /** @description ISO 639-1 language for audio when a request names none. `none` starts a title in the language it was made in. */
             KOWNIP_PLAYBACK_AUDIO_DEFAULT_LANGUAGE?: string | null;
             /**
-             * @description When no preferred language matches, take the file's default audio track (`true`) or the first audio track (`false`).
+             * @description When the file has neither a preferred language nor the title's original one, take the file's default audio track (`true`) or the first audio track (`false`).
              * @enum {string|null}
              */
             KOWNIP_PLAYBACK_AUDIO_USE_DEFAULT_TRACK?: "true" | "false" | null;
@@ -12084,6 +12084,14 @@ export interface components {
             max_channels: number;
         };
         Preferences: {
+            /**
+             * @description The languages to prefer, the best first. Without one the saved and
+             *     server defaults apply. When the file has none of these, playback
+             *     takes the language the title was made in, then the track the file
+             *     marks as default. A commentary, an audio description or another
+             *     special track is only taken when the file has nothing else, or
+             *     when `audio_track` names it.
+             */
             audio_languages?: string[];
             subtitle_languages?: string[];
             /**
@@ -26122,8 +26130,8 @@ export interface operations {
                  *     Playback reads `playback`, the per-series and per-item keys, and the
                  *     language keys when it picks tracks: `audio.language` and
                  *     `subtitles.language` are an ISO 639 code, or `original` (the language
-                 *     of the file's default audio track; no language when the file has
-                 *     none), or `none`; `subtitles.mode` is `off`, `foreign_only`
+                 *     the title was made in, from its metadata), or `none`. For the audio
+                 *     `none` means the same as `original`; `subtitles.mode` is `off`, `foreign_only`
                  *     (subtitles show only when the chosen audio is not in
                  *     `subtitles.language`; with no language they stay off) or `always`.
                  *     Playback takes the request's own `preferences` first, then the
@@ -26202,8 +26210,8 @@ export interface operations {
                  *     Playback reads `playback`, the per-series and per-item keys, and the
                  *     language keys when it picks tracks: `audio.language` and
                  *     `subtitles.language` are an ISO 639 code, or `original` (the language
-                 *     of the file's default audio track; no language when the file has
-                 *     none), or `none`; `subtitles.mode` is `off`, `foreign_only`
+                 *     the title was made in, from its metadata), or `none`. For the audio
+                 *     `none` means the same as `original`; `subtitles.mode` is `off`, `foreign_only`
                  *     (subtitles show only when the chosen audio is not in
                  *     `subtitles.language`; with no language they stay off) or `always`.
                  *     Playback takes the request's own `preferences` first, then the
@@ -26295,8 +26303,8 @@ export interface operations {
                  *     Playback reads `playback`, the per-series and per-item keys, and the
                  *     language keys when it picks tracks: `audio.language` and
                  *     `subtitles.language` are an ISO 639 code, or `original` (the language
-                 *     of the file's default audio track; no language when the file has
-                 *     none), or `none`; `subtitles.mode` is `off`, `foreign_only`
+                 *     the title was made in, from its metadata), or `none`. For the audio
+                 *     `none` means the same as `original`; `subtitles.mode` is `off`, `foreign_only`
                  *     (subtitles show only when the chosen audio is not in
                  *     `subtitles.language`; with no language they stay off) or `always`.
                  *     Playback takes the request's own `preferences` first, then the
