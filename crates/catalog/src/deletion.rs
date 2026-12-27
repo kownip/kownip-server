@@ -13,6 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::episodes_of::later_episodes;
 use super::*;
 use moss_platform::db::Tx;
 
@@ -151,6 +152,11 @@ impl Store {
             *owners
                 .entry((row.get("owner_kind")?, row.get("owner_id")?))
                 .or_default() += 1;
+            for episode in later_episodes(&mut tx, id).await? {
+                *owners
+                    .entry((OWNER_EPISODE.to_string(), episode))
+                    .or_default() += 1;
+            }
             self.touch_row_library(&mut tx, tables::LibraryRowTable::VideoFiles, id)
                 .await?;
         }

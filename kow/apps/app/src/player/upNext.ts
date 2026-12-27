@@ -44,12 +44,20 @@ export function targetFromNext(next: NextEpisode, series: string | undefined, th
   return targetOf(next, series, thumbUrl)
 }
 
-/** Finds the closest playable episodes before and after `currentId` in watch order (season, then episode number). */
+/** Whether two episodes are in the same file (`S01E01E02`): kownip then plays, saves and marks them as one. */
+function inOneFile(a: SeriesEpisodeItem, b: SeriesEpisodeItem): boolean {
+  const ids = (e: SeriesEpisodeItem) => e.files.map((file) => file.id).sort().join()
+  return a.files.length > 0 && ids(a) === ids(b)
+}
+
+/** Finds the closest playable episodes before and after `currentId` in watch order (season, then episode number). An
+    episode in the same file is neither. */
 export function adjacentEpisodes(items: SeriesEpisodeItem[], currentId: string, series: string | undefined): { prev?: EpisodeTarget; next?: EpisodeTarget } {
   const sorted = [...items].sort((a, b) => (a.season_number - b.season_number) || (a.number - b.number))
   const idx = sorted.findIndex((e) => e.id === currentId)
   if (idx < 0) return {}
-  const playable = (e: SeriesEpisodeItem): e is SeriesEpisodeItem & { id: string } => e.availability === 'available' && e.playable && !!e.id
+  const current = sorted[idx]!
+  const playable = (e: SeriesEpisodeItem): e is SeriesEpisodeItem & { id: string } => e.availability === 'available' && e.playable && !!e.id && !inOneFile(e, current)
   let prev: EpisodeTarget | undefined
   for (let i = idx - 1; i >= 0; i--) {
     const e = sorted[i]!

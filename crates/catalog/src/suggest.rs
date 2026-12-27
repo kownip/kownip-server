@@ -33,7 +33,7 @@ impl Store {
             return Ok(Vec::new());
         }
         let mut sql = format!(
-            "SELECT owner_kind, owner_id, MAX(added_at) AS added FROM video_files \
+            "SELECT owner_kind, owner_id, MAX(added_at) AS added FROM owned_files \
              WHERE removed_at IS NULL AND library_id IN ({})",
             placeholders(library_ids.len())
         );
@@ -79,15 +79,12 @@ impl Store {
             (
                 OWNER_MOVIE,
                 "movies",
-                "EXISTS (SELECT 1 FROM video_files f WHERE f.owner_kind = 'movie' \
-                 AND f.owner_id = movies.id AND f.removed_at IS NULL)",
+                super::has_live_file_sql("'movie'", "movies.id"),
             ),
             (
                 OWNER_SERIES,
                 "series",
-                "EXISTS (SELECT 1 FROM episodes e JOIN video_files f \
-                 ON f.owner_kind = 'episode' AND f.owner_id = e.id AND f.removed_at IS NULL \
-                 WHERE e.series_id = series.id)",
+                super::series_has_live_file_sql("series.id"),
             ),
         ] {
             let sql = format!(
@@ -120,7 +117,7 @@ impl Store {
             return Ok(0);
         }
         let sql = format!(
-            "SELECT COUNT(*) AS n FROM (SELECT DISTINCT owner_kind, owner_id FROM video_files \
+            "SELECT COUNT(*) AS n FROM (SELECT DISTINCT owner_kind, owner_id FROM owned_files \
              WHERE removed_at IS NULL AND library_id IN ({})) AS owners",
             placeholders(library_ids.len())
         );
@@ -143,7 +140,7 @@ impl Store {
             return Ok(None);
         }
         let sql = format!(
-            "SELECT DISTINCT owner_kind, owner_id FROM video_files \
+            "SELECT DISTINCT owner_kind, owner_id FROM owned_files \
              WHERE removed_at IS NULL AND library_id IN ({}) \
              ORDER BY owner_id, owner_kind LIMIT 1 OFFSET ?",
             placeholders(library_ids.len())

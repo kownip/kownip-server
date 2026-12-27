@@ -556,24 +556,22 @@ async fn load_chunk(
 			s.networks, s.metadata_id, s.original_language,
 			{live}
 			FROM series s WHERE s.id IN ({in_list})",
-                live = moss_catalog::series_has_live_file_sql("?", "s.id")
+                live = moss_catalog::series_has_live_file_sql("s.id")
             );
-            args = vec![Value::from(moss_catalog::OWNER_EPISODE)];
-            args.extend(text_args(ids));
+            args = text_args(ids);
         }
         moss_catalog::OWNER_EPISODE => {
             query = format!(
                 "SELECT e.id, s.library_id, e.series_id, s.title, e.title, e.number, n.number,
 			e.air_date,
-			EXISTS (SELECT 1 FROM video_files f
-				WHERE f.owner_kind = ? AND f.owner_id = e.id AND f.removed_at IS NULL)
+			{live}
 			FROM episodes e
 			JOIN series s ON s.id = e.series_id
 			JOIN seasons n ON n.id = e.season_id
-			WHERE e.id IN ({in_list})"
+			WHERE e.id IN ({in_list})",
+                live = moss_catalog::episode_has_live_file_sql("e.id")
             );
-            args = vec![Value::from(moss_catalog::OWNER_EPISODE)];
-            args.extend(text_args(ids));
+            args = text_args(ids);
         }
         moss_catalog::INDEX_TITLE => {
             // Discovery entries: movie and series rows; seasons and episodes of

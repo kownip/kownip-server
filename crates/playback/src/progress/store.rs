@@ -189,8 +189,14 @@ impl Store {
         keep_mark: bool,
     ) -> Result<()> {
         let mut tx = self.conn.begin().await?;
-        let replaced =
-            stored_on(&mut tx, &entry.user_id, &entry.owner_kind, &entry.owner_id).await?;
+        let items = same_file(&mut tx, &entry.owner_kind, &entry.owner_id).await?;
+        let mut replaced = None;
+        for item in &items {
+            let stored = stored_on(&mut tx, &entry.user_id, &entry.owner_kind, item).await?;
+            if *item == entry.owner_id {
+                replaced = stored;
+            }
+        }
         // After the lock: what another save stored before it is not newer than now.
         let now = (self.now)();
         let reached_at = now.sub(ago).max(Timestamp::ZERO);
@@ -198,7 +204,9 @@ impl Store {
         // is not newer than anything.
         let newer =
             "watch_progress.updated_at > excluded.updated_at AND watch_progress.updated_at <= ?";
-        let saved = tx
+        let mut saved_any = 0;
+        for item in &items {
+            let saved = tx
             .execute(
                 tx.query(&format!(
                     "INSERT INTO watch_progress
@@ -219,9 +227,9 @@ impl Store {
 			ELSE NOT ({newer}) END"
                 ))
                 .bind(entry.user_id.clone())
-                .bind(entry.owner_kind)
-                .bind(entry.owner_id.clone())
-                .bind(null_string(entry.video_file_id))
+                .bind(entry.owner_kind.clone())
+                .bind(item.clone())
+                .bind(null_string(entry.video_file_id.clone()))
                 .bind(entry.position_ms)
                 .bind(entry.duration_ms)
                 .bind(entry.watched)
@@ -235,6 +243,11 @@ impl Store {
                 .bind(now.0),
             )
             .await?;
+            if *item == entry.owner_id {
+                saved_any = saved;
+            }
+        }
+        let saved = saved_any;
         if saved == 0 {
             return Ok(());
         }
@@ -258,8 +271,12 @@ impl Store {
         };
         let mark = replaced.map_or(saved, |r| saved.over(r.mark, keep_mark));
         if came_back || is_news(replaced, mark, play, ago) {
-            self.conn
-                .announce(vec![Change::progress(entry.user_id, entry.owner_id)]);
+            self.conn.announce(
+                items
+                    .into_iter()
+                    .map(|item| Change::progress(entry.user_id.clone(), item))
+                    .collect(),
+            );
         }
         Ok(())
     }
@@ -339,10 +356,15 @@ impl Store {
     /// was watched before it and arrives after it does not come back.
     pub async fn delete(&self, user: &str, kind: &str, id: &str) -> Result<()> {
         let mut tx = self.conn.begin().await?;
-        let replaced = stored_on(&mut tx, user, kind, id).await?;
-        tx.execute(
-            tx.query(
-                "INSERT INTO watch_progress
+        let items = same_file(&mut tx, kind, id).await?;
+        let mut replaced = Vec::new();
+        for item in &items {
+            if stored_on(&mut tx, user, kind, item).await?.is_some() {
+                replaced.push(item);
+            }
+            tx.execute(
+                tx.query(
+                    "INSERT INTO watch_progress
 		(user_id, owner_kind, owner_id, position_ms, duration_ms, watched, replay, updated_at)
 		VALUES (?, ?, ?, 0, 0, FALSE, FALSE, ?)
 		ON CONFLICT (user_id, owner_kind, owner_id) DO UPDATE SET
@@ -354,16 +376,19 @@ impl Store {
 			updated_at = excluded.updated_at,
 			player_id = NULL,
 			player_seq = NULL",
+                )
+                .bind(user.to_string())
+                .bind(kind.to_string())
+                .bind(item.clone())
+                .bind((self.now)().0),
             )
-            .bind(user.to_string())
-            .bind(kind.to_string())
-            .bind(id.to_string())
-            .bind((self.now)().0),
-        )
-        .await?;
-        if replaced.is_some() {
+            .await?;
+        }
+        if !replaced.is_empty() {
             bump_revision(&mut tx, user).await?;
-            tx.announce(Change::progress(user, id));
+        }
+        for item in replaced {
+            tx.announce(Change::progress(user, item));
         }
         tx.commit().await?;
         Ok(())
@@ -648,6 +673,17 @@ async fn put_back_on(
         )
         .await?;
     Ok(back > 0)
+}
+
+/// The item and the episodes that are in the same file ([`moss_catalog::Store::twins`]),
+/// by id. They have one state: a write to one is a write to all.
+async fn same_file(tx: &mut moss_platform::db::Tx, kind: &str, id: &str) -> Result<Vec<String>> {
+    let mut items = vec![id.to_string()];
+    if kind == KIND_EPISODE {
+        items.extend(moss_catalog::twins_in(tx, id).await?);
+        items.sort();
+    }
+    Ok(items)
 }
 
 /// What is stored for one item, for a write that replaces it. Two devices can

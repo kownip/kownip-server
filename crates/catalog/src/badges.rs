@@ -115,7 +115,7 @@ impl Rank {
 /// HDR10+, so those two come from the name the file or its release has, and
 /// only over a format that can carry them: Atmos is a layer on TrueHD and
 /// E-AC-3, HDR10+ one on HDR10.
-fn file_rank_sql(owner_kind: &str, owner_id: &str) -> String {
+fn file_rank_sql(files: &str) -> String {
     let name = "LOWER(COALESCE(f.release_title, '') || ' ' || f.rel_path)";
     // The name with a space for every separator, so a word can be found whole.
     let words = ["/", ".", "_", "-", "[", "]", "(", ")"]
@@ -143,8 +143,7 @@ fn file_rank_sql(owner_kind: &str, owner_id: &str) -> String {
                       <> MAX(NULLIF(NULLIF(t.language, ''), 'und')) THEN 1 ELSE 0 END \
              FROM tracks t WHERE t.video_file_id = f.id AND t.type = 'audio'), 0)\
          ), 0) AS BIGINT) \
-         FROM video_files f \
-         WHERE f.owner_kind = {owner_kind} AND f.owner_id = {owner_id} AND f.removed_at IS NULL)"
+         FROM {files} f WHERE f.removed_at IS NULL)"
     )
 }
 
@@ -271,7 +270,9 @@ impl Store {
              LEFT JOIN watch_progress p \
                  ON p.user_id = ? AND p.owner_kind = '{OWNER_MOVIE}' AND p.owner_id = m.id \
              WHERE m.id IN ({marks})",
-            rank = file_rank_sql(&format!("'{OWNER_MOVIE}'"), "m.id"),
+            rank = file_rank_sql(&format!(
+                "(SELECT * FROM video_files WHERE owner_kind = '{OWNER_MOVIE}' AND owner_id = m.id)"
+            )),
             marks = marks(ids),
         )
     }
@@ -292,7 +293,7 @@ impl Store {
                      ON p.user_id = ? AND p.owner_kind = '{OWNER_EPISODE}' AND p.owner_id = e.id \
                  WHERE e.has_file = TRUE AND e.series_id IN ({marks})) q \
              GROUP BY series_id, special, file_rank",
-            rank = file_rank_sql(&format!("'{OWNER_EPISODE}'"), "e.id"),
+            rank = file_rank_sql(&super::episode_files_sql("e.id")),
             marks = marks(ids),
         )
     }

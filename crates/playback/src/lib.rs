@@ -88,7 +88,8 @@ impl NextLookup {
 ///
 /// The order is season number, then episode number. The result is the first
 /// following episode that has a file; episodes without a file before it are
-/// listed in `skipped`. When no following episode has a file, `next` is `None`
+/// listed in `skipped`. An episode in the same file as this one
+/// ([`moss_catalog::Store::twins`]) was played with it and is passed over. When no following episode has a file, `next` is `None`
 /// and `skipped` holds the first missing one. Specials are season 0 and sort
 /// before season 1.
 ///
@@ -123,8 +124,10 @@ pub async fn find_next_episode_on(
         Err(e) => return Err(e),
     };
 
+    let twins = moss_catalog::twins_on(db, episode_id).await?;
     let mut skipped = Vec::new();
-    let episodes = store.list_episodes_on(db, &episode.season_id).await?;
+    let mut episodes = store.list_episodes_on(db, &episode.season_id).await?;
+    episodes.retain(|e| !twins.contains(&e.id));
     if let Some(next) = next_in_season(&episodes, episode.number, season.number, &mut skipped) {
         return Ok(found(next, skipped));
     }
@@ -133,7 +136,8 @@ pub async fn find_next_episode_on(
         if candidate.number <= season.number {
             continue;
         }
-        let episodes = store.list_episodes_on(db, &candidate.id).await?;
+        let mut episodes = store.list_episodes_on(db, &candidate.id).await?;
+        episodes.retain(|e| !twins.contains(&e.id));
         if let Some(next) = next_in_season(&episodes, -1, candidate.number, &mut skipped) {
             return Ok(found(next, skipped));
         }

@@ -896,12 +896,12 @@ impl TitleSearch {
         }
         let rows = q.fetch_all(&self.db).await?;
         let mut files_sql = String::from(
-            "SELECT f.owner_id, f.rel_path, f.release_title, f.quality FROM video_files f \
-             JOIN episodes e ON e.id = f.owner_id \
-             WHERE f.owner_kind = ? AND e.series_id = ? AND f.removed_at IS NULL",
+            "SELECT f.owner_id, f.rel_path, f.release_title, f.quality FROM owned_files f \
+             WHERE f.owner_kind = ? AND f.owner_id IN (SELECT id FROM episodes WHERE series_id = ?) \
+             AND f.removed_at IS NULL",
         );
         if only.is_some() {
-            files_sql.push_str(" AND e.id = ?");
+            files_sql.push_str(" AND f.owner_id = ?");
         }
         files_sql.push_str(" ORDER BY f.added_at, f.id");
         let mut q = self

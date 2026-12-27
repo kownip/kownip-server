@@ -112,7 +112,7 @@ fn file_body(
         release_group: f.release_group.as_deref(),
         quality_source: f.quality_source.as_deref(),
         episodes: f
-            .episode
+            .episodes
             .iter()
             .map(|(id, season, number)| EpisodeBody {
                 id,

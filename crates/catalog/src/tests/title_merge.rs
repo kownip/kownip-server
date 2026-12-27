@@ -162,3 +162,47 @@ async fn a_merge_keeps_a_title_off_continue_watching() {
         assert_eq!(got, want, "watched at {watched_at}");
     }
 }
+
+/// A file with two episodes stays the file of both when its show merges.
+#[tokio::test]
+async fn a_double_file_stays_with_both_episodes_of_a_merged_show() {
+    let (store, _db) = clock_store().await;
+    let lib = show_library(&store).await;
+    let title = series_title(&store, "7").await;
+    let mut shows = Vec::new();
+    for year in [2001, 2002] {
+        let show = series(&store, &lib, "Show", year).await;
+        let s = season(&store, &show, 1).await;
+        let one = episode(&store, &s, 1, "").await;
+        let two = episode(&store, &s, 2, "").await;
+        shows.push((show, one, two));
+    }
+    let (_, one, two) = &shows[1];
+    let mut double = VideoFile {
+        owner_kind: OWNER_EPISODE.to_string(),
+        owner_id: one.id.clone(),
+        library_id: lib.id.clone(),
+        rel_path: "Show/Show - S01E01E02.mkv".to_string(),
+        version: "v1".to_string(),
+        later: Some(vec![two.id.clone()]),
+        ..VideoFile::default()
+    };
+    store
+        .save_video_file(&mut double, &mut [])
+        .await
+        .expect("file");
+    for (show, ..) in &shows {
+        store
+            .link_metadata(OWNER_SERIES, &show.id, &title.id, &[])
+            .await
+            .expect("link");
+    }
+    let (_, one, two) = &shows[0];
+    assert_eq!(
+        store.file_episodes(&double.id).await.expect("episodes"),
+        [one.id.clone(), two.id.clone()]
+    );
+    for id in [&one.id, &two.id] {
+        assert!(store.get_episode(id).await.expect("episode").has_file);
+    }
+}

@@ -305,7 +305,7 @@ impl Store {
     /// The library items linked to the metadata row `id`.
     pub async fn title_links(&self, id: &str) -> Result<Vec<TitleLink>> {
         let movie = crate::has_live_file_sql(&format!("'{OWNER_MOVIE}'"), "movies.id");
-        let series = crate::series_has_live_file_sql(&format!("'{OWNER_EPISODE}'"), "series.id");
+        let series = crate::series_has_live_file_sql("series.id");
         let rows = self
             .db
             .query(&self.q(&format!(

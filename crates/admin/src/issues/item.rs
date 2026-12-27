@@ -128,7 +128,7 @@ async fn files_text(db: &Db, kind: &str, id: &str, out: &mut String) -> Result<(
     let files = db
         .query(
             "SELECT id, rel_path, size, container, duration_ms, quality, edition, probed_at \
-             FROM video_files WHERE owner_kind = ? AND owner_id = ? AND removed_at IS NULL \
+             FROM owned_files WHERE owner_kind = ? AND owner_id = ? AND removed_at IS NULL \
              ORDER BY added_at LIMIT ?",
         )
         .bind(kind)

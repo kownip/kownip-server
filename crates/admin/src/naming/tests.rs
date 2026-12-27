@@ -446,3 +446,35 @@ async fn an_on_demand_file_is_renamed_in_the_catalog_only() {
         Some(stream)
     );
 }
+
+/// A file with two episodes is renamed once, and keeps both numbers.
+#[tokio::test]
+async fn a_double_file_is_renamed_once_with_both_numbers() {
+    let env = env().await;
+    let library = env.library(moss_catalog::KIND_SHOWS).await;
+    let show = fixtures::series(&env.catalog, &library, "Show", 2020).await;
+    let season = fixtures::season(&env.catalog, &show, 1).await;
+    let one = fixtures::episode(&env.catalog, &season, 1, "First").await;
+    let two = fixtures::episode(&env.catalog, &season, 2, "Second").await;
+    let rel = "Show/double.mkv";
+    write(env.root.path(), rel);
+    let mut file = fixtures::episode_file(&env.catalog, &library, &one, rel).await;
+    file.later = Some(vec![two.id]);
+    env.catalog
+        .save_video_file(&mut file, &mut [])
+        .await
+        .expect("file");
+    let (status, body) = call(
+        &env.app,
+        Method::POST,
+        &preview_uri(&library),
+        Some(json!({})),
+        ADMIN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items = body["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1, "{body}");
+    let to = items[0]["to"].as_str().expect("to");
+    assert!(to.contains("S01E01-E02"), "{to}");
+}

@@ -528,6 +528,7 @@ impl Walker<'_> {
                         mtime: disk.mtime,
                         version: disk.version,
                         edition: owner.edition,
+                        later: Some(owner.later),
                         ..VideoFile::default()
                     };
                     self.scanner
@@ -667,6 +668,7 @@ impl Walker<'_> {
             kind: moss_catalog::OWNER_MOVIE.to_string(),
             id,
             edition: moss_catalog::parse::parse_movie(rel).edition,
+            later: Vec::new(),
         }))
     }
 

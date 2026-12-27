@@ -82,12 +82,22 @@ UPDATE video_files SET owner_id = (SELECT t.keep_id FROM title_merge t
         WHERE t.kind = video_files.owner_kind AND t.drop_id = video_files.owner_id)
     WHERE EXISTS (SELECT 1 FROM title_merge t
         WHERE t.kind = video_files.owner_kind AND t.drop_id = video_files.owner_id);
+INSERT INTO video_file_episodes (file_id, episode_id)
+SELECT x.file_id, t.keep_id FROM video_file_episodes x
+    JOIN title_merge t ON t.kind = 'episode' AND t.drop_id = x.episode_id
+    WHERE TRUE
+ON CONFLICT (file_id, episode_id) DO NOTHING;
+DELETE FROM video_file_episodes WHERE episode_id IN (SELECT drop_id FROM title_merge WHERE kind = 'episode')
+    OR episode_id = (SELECT f.owner_id FROM video_files f WHERE f.id = video_file_episodes.file_id);
 UPDATE images SET owner_id = (SELECT t.keep_id FROM title_merge t
         WHERE t.kind = images.owner_kind AND t.drop_id = images.owner_id)
     WHERE EXISTS (SELECT 1 FROM title_merge t
         WHERE t.kind = images.owner_kind AND t.drop_id = images.owner_id);
-UPDATE episodes SET has_file = EXISTS (SELECT 1 FROM video_files f
-        WHERE f.owner_kind = 'episode' AND f.owner_id = episodes.id AND f.removed_at IS NULL)
+UPDATE episodes SET has_file = (
+        EXISTS (SELECT 1 FROM video_files f
+            WHERE f.owner_kind = 'episode' AND f.owner_id = episodes.id AND f.removed_at IS NULL)
+        OR EXISTS (SELECT 1 FROM video_file_episodes x JOIN video_files f ON f.id = x.file_id
+            WHERE x.episode_id = episodes.id AND f.removed_at IS NULL))
     WHERE id IN (SELECT keep_id FROM title_merge WHERE kind = 'episode');
 
 -- Watch progress: every user with a moved row sees a new revision; then

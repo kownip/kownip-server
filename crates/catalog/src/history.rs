@@ -273,6 +273,8 @@ pub struct FileFacts {
     pub id: String,
     /// The title row it belongs to.
     pub title: TitleRef,
+    /// The episodes it holds besides the one in `title`.
+    pub later: Vec<String>,
     /// The path relative to the library root.
     pub rel_path: String,
     /// Its quality key.
@@ -292,7 +294,18 @@ pub async fn file_facts(db: &Db, id: &str) -> Result<Option<FileFacts>, db::Erro
         .bind(id)
         .fetch_optional(db)
         .await?;
-    row.as_ref().map(facts_of).transpose().map(Option::flatten)
+    let Some(mut facts) = row.as_ref().map(facts_of).transpose()?.flatten() else {
+        return Ok(None);
+    };
+    let later = db
+        .query("SELECT episode_id FROM video_file_episodes WHERE file_id = ? ORDER BY episode_id")
+        .bind(id)
+        .fetch_all(db)
+        .await?;
+    for row in &later {
+        facts.later.push(row.get("episode_id")?);
+    }
+    Ok(Some(facts))
 }
 
 fn facts_of(row: &Row) -> Result<Option<FileFacts>, db::Error> {
@@ -315,9 +328,22 @@ fn facts_of(row: &Row) -> Result<Option<FileFacts>, db::Error> {
     Ok(Some(FileFacts {
         id: row.get("id")?,
         title,
+        later: Vec::new(),
         rel_path: row.get("rel_path")?,
         quality: row.get("quality")?,
     }))
+}
+
+/// `entry` for each episode of `file`: a file with two is in the history of both.
+fn per_episode(file: &FileFacts, entry: Entry) -> Vec<Entry> {
+    let mut out = Vec::with_capacity(1 + file.later.len());
+    for episode in &file.later {
+        let mut other = entry.clone();
+        other.title.episode_id = Some(episode.clone());
+        out.push(other);
+    }
+    out.insert(0, entry);
+    out
 }
 
 fn file_entry(file: &FileFacts, event: &'static str, data: Json) -> Entry {
@@ -344,7 +370,7 @@ pub async fn imported(db: &Db, file: &FileFacts, release_title: &str, grab_id: O
     );
     entry.source_title = Some(release_title.to_string());
     entry.grab_id = grab_id.map(str::to_string);
-    write(db, &[entry]).await;
+    write(db, &per_episode(file, entry)).await;
 }
 
 /// `upgraded`: an import added `file` while `old` was the item's file. The
@@ -370,7 +396,7 @@ pub async fn upgraded(
         }),
     );
     entry.grab_id = grab_id.map(str::to_string);
-    write(db, &[entry]).await;
+    write(db, &per_episode(file, entry)).await;
 }
 
 /// `file_deleted`: an administrator deleted `file`.
@@ -380,7 +406,7 @@ pub async fn file_deleted(db: &Db, file: &FileFacts) {
         event::FILE_DELETED,
         json!({ "path": file.rel_path, "file_id": file.id }),
     );
-    write(db, &[entry]).await;
+    write(db, &per_episode(file, entry)).await;
 }
 
 /// `health_check_failed`: the Usenet health check found `missing` articles
@@ -411,7 +437,7 @@ pub async fn health_check_failed(
         entry.source_title = Some(title.to_string());
     }
     entry.grab_id = grab_id.map(str::to_string);
-    write(db, &[entry]).await;
+    write(db, &per_episode(file, entry)).await;
 }
 
 /// `source_removed`: the download client `file` streamed from was deleted
@@ -429,7 +455,7 @@ pub async fn source_removed(db: &Db, file: &FileFacts, removed: bool) {
             "file_id": file.id,
         }),
     );
-    write(db, &[entry]).await;
+    write(db, &per_episode(file, entry)).await;
 }
 
 /// `health_check_repaired`: the PAR2 repair rebuilt `segments` gone
@@ -455,7 +481,7 @@ pub async fn health_check_repaired(
         entry.source_title = Some(title.to_string());
     }
     entry.grab_id = grab_id.map(str::to_string);
-    write(db, &[entry]).await;
+    write(db, &per_episode(file, entry)).await;
 }
 
 /// `file_renamed`: the naming apply moved `file` from `old_path` to
@@ -467,7 +493,7 @@ pub async fn file_renamed(db: &Db, file: &FileFacts, old_path: &str, new_path: &
         json!({ "old_path": old_path, "new_path": new_path, "file_id": file.id }),
     );
     entry.source_title = Some(file_name(new_path).to_string());
-    write(db, &[entry]).await;
+    write(db, &per_episode(file, entry)).await;
 }
 
 /// Where a file was or is: its library and its path relative to the root.
@@ -502,7 +528,7 @@ pub async fn file_moved(db: &Db, id: &str, old: Place<'_>, new: Place<'_>) {
         }),
     );
     entry.source_title = Some(file_name(new.path).to_string());
-    write(db, &[entry]).await;
+    write(db, &per_episode(&file, entry)).await;
 }
 
 /// Looks up file `id` and writes `file_renamed` for it; logs when it cannot.

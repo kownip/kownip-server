@@ -18,6 +18,8 @@ mod timer;
 mod walk;
 
 #[cfg(test)]
+mod double_tests;
+#[cfg(test)]
 mod reread_tests;
 #[cfg(test)]
 mod seed_catalogue_tests;
@@ -33,6 +35,7 @@ use moss_platform::timestamp::{Duration, Timestamp};
 
 pub use probe::{probe_in_background, probe_now};
 pub use reread::{start_reread, JOB_KIND_REREAD, KIND_REREAD};
+pub use shows::read_double_episodes;
 pub use tasks::{
     failed_probes, job_result, register, start_job, FailedProbe, Starter, JOB_KIND, KIND_PROBE,
     KIND_WALK,
@@ -262,6 +265,8 @@ pub struct Owner {
     pub kind: String,
     pub id: String,
     pub edition: String,
+    /// The episodes of the file after `id`.
+    pub later: Vec<String>,
 }
 
 /// Names the audio profile the probe can see: only TrueHD's codec name is

@@ -103,6 +103,10 @@ const FROZEN: &[(&str, &str)] = &[
         "0021_watch_party_removed",
         "6dcd00d942daaa066d047c9b376e8e9e034e50179789182bb6d2e8dda3745539",
     ),
+    (
+        "0022_double_episodes",
+        "e9a672959ba4be0b43887c7fca449a14d5d44d08b599a000d535e7144ea2b2c2",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;
@@ -1824,4 +1828,49 @@ async fn the_watch_party_removed_migration_keeps_the_rooms() {
             .unwrap();
         assert_eq!(found.len(), rows, "{table}");
     }
+}
+
+/// `0022_double_episodes` on a server with files: every row stays, and the
+/// files of episodes are on the list the server reads at its start.
+#[tokio::test]
+async fn the_double_episodes_migration_keeps_the_files() {
+    let test = dbtest::open_empty_db().await;
+    let db = test.db();
+    let at = MIGRATIONS
+        .iter()
+        .position(|(version, _)| *version == "0022_double_episodes")
+        .expect("0022_double_episodes is registered");
+    migrate_with(db, &MIGRATIONS[..at]).await.unwrap();
+    for sql in [
+        "INSERT INTO libraries (id, name, kind, root_path, created_at) VALUES ('lib', 'Shows', 'shows', '/s', 1)",
+        "INSERT INTO series (id, library_id, title, sort_title, added_at, updated_at) VALUES ('s1', 'lib', 'Show', 'show', 1, 1)",
+        "INSERT INTO seasons (id, series_id, number, added_at, updated_at) VALUES ('se1', 's1', 1, 1, 1)",
+        "INSERT INTO episodes (id, season_id, series_id, number, title, has_file, added_at, updated_at) VALUES ('e1', 'se1', 's1', 1, '', TRUE, 1, 1)",
+        "INSERT INTO episodes (id, season_id, series_id, number, title, added_at, updated_at) VALUES ('e2', 'se1', 's1', 2, '', 1, 1)",
+        "INSERT INTO video_files (id, owner_kind, owner_id, library_id, rel_path, size, mtime_ms, version, added_at) VALUES ('f1', 'episode', 'e1', 'lib', 'Show/S01E01E02.mkv', 1, 1, 'v', 1)",
+        "INSERT INTO video_files (id, owner_kind, owner_id, library_id, rel_path, size, mtime_ms, version, added_at) VALUES ('f2', 'movie', 'm1', 'lib', 'Film.mkv', 1, 1, 'v', 1)",
+    ] {
+        exec(db, sql).await;
+    }
+
+    migrate_with(db, MIGRATIONS).await.unwrap();
+
+    let ids = |sql: &'static str| async move {
+        let rows = db.fetch_all(sql).await.unwrap();
+        let ids = rows.iter().map(|row| row.get::<String>("id").unwrap());
+        ids.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids("SELECT id FROM video_files ORDER BY id").await,
+        ["f1", "f2"]
+    );
+    assert_eq!(
+        ids("SELECT id FROM owned_files ORDER BY id").await,
+        ["f1", "f2"]
+    );
+    assert_eq!(ids("SELECT id FROM episodes WHERE has_file").await, ["e1"]);
+    assert_eq!(
+        ids("SELECT file_id AS id FROM video_file_episodes_unread").await,
+        ["f1"]
+    );
 }

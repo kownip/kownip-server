@@ -10,6 +10,7 @@ pub mod calendar;
 pub mod codes;
 pub mod collections;
 pub mod deletion;
+mod episodes_of;
 pub mod file_quality;
 pub mod folderimport;
 pub mod fs;
@@ -47,6 +48,7 @@ use moss_platform::db;
 use moss_platform::timestamp::Timestamp;
 
 pub use deletion::{DeleteHook, Deleted, DeletedBy, Deletion, Purge};
+pub use episodes_of::{episode_files_sql, twins_in, twins_on, UnreadFile};
 pub use guide_rows::{
     aired_season, at_absolute_in_season, at_place, EpisodeMove, EpisodePlace, GuideEpisodeRow,
     GuideLinks, Regroup, RegroupHook, Regrouped,
@@ -524,6 +526,9 @@ pub struct VideoFile {
     pub added_at: Timestamp,
     /// When the file was removed; zero while present.
     pub removed_at: Timestamp,
+    /// For a write: the episodes the file holds after its first one, the owner
+    /// (`S01E01E02`). `None` keeps what is stored. A read leaves it `None`.
+    pub later: Option<Vec<String>>,
 }
 
 impl VideoFile {
@@ -933,9 +938,9 @@ pub(crate) fn title_sort_key(sort: TitleSort, kind: &str) -> String {
         TitleSort::EpisodeAddedDesc => {
             if kind == TITLE_SERIES {
                 format!(
-                    "COALESCE((SELECT MAX((SELECT MIN(f.added_at) FROM video_files f \
-                     WHERE f.owner_kind = '{OWNER_EPISODE}' AND f.owner_id = e.id)) \
-                     FROM episodes e WHERE e.series_id = series.id AND e.has_file = TRUE), 0)"
+                    "COALESCE((SELECT MAX((SELECT MIN(f.added_at) FROM {files} f)) \
+                     FROM episodes e WHERE e.series_id = series.id AND e.has_file = TRUE), 0)",
+                    files = episode_files_sql("e.id"),
                 )
             } else {
                 format!(
@@ -1242,7 +1247,7 @@ pub struct TitleAlias {
     pub text: String,
 }
 
-/// SQL that is true when the item has a live file: something to play. `kind`
+/// SQL that is true when the film has a live file: something to play. `kind`
 /// and `id` are SQL expressions for the file's owner. Search and the title's
 /// library links read the same rule.
 pub fn has_live_file_sql(kind: &str, id: &str) -> String {
@@ -1252,9 +1257,15 @@ pub fn has_live_file_sql(kind: &str, id: &str) -> String {
     )
 }
 
+/// [`has_live_file_sql`] for an episode, whose file can hold others too.
+pub fn episode_has_live_file_sql(id: &str) -> String {
+    let files = episode_files_sql(id);
+    format!("EXISTS (SELECT 1 FROM {files} f WHERE f.removed_at IS NULL)")
+}
+
 /// [`has_live_file_sql`] for a series: true when one of its episodes has one.
-pub fn series_has_live_file_sql(episode_kind: &str, series_id: &str) -> String {
-    let file = has_live_file_sql(episode_kind, "le.id");
+pub fn series_has_live_file_sql(series_id: &str) -> String {
+    let file = episode_has_live_file_sql("le.id");
     format!("EXISTS (SELECT 1 FROM episodes le WHERE le.series_id = {series_id} AND {file})")
 }
 

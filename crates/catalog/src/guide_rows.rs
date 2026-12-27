@@ -212,24 +212,23 @@ impl Store {
         use std::collections::{BTreeMap, HashMap};
         let mut tx = self.db.begin().await?;
         let found = tx
-            .query(&self.q(
+            .query(&self.q(&format!(
                 "SELECT e.id, e.season_id, e.number, e.match_status, e.absolute_number, \
                  e.alt_season, e.alt_number, se.number AS season_number, \
                  se.monitored AS season_monitored, \
-                 EXISTS (SELECT 1 FROM video_files f WHERE f.owner_kind = ? AND f.owner_id = e.id) \
-                 AS filed \
+                 EXISTS (SELECT 1 FROM {} f WHERE f.owner_kind = ?) AS filed \
                  FROM episodes e JOIN seasons se ON se.id = e.season_id WHERE e.series_id = ? \
                  ORDER BY se.number, e.number",
-            ))
+                crate::episode_files_sql("e.id")
+            )))
             .bind(OWNER_EPISODE)
             .bind(series_id.to_string())
             .fetch_all_tx(&mut tx)
             .await?;
         // Whether any file of each filed row gives its season in its name.
         let files = tx
-            .query(&self.q("SELECT f.owner_id, f.rel_path FROM video_files f \
-                 JOIN episodes e ON e.id = f.owner_id \
-                 WHERE f.owner_kind = ? AND e.series_id = ?"))
+            .query(&self.q("SELECT f.owner_id, f.rel_path FROM owned_files f \
+                 WHERE f.owner_kind = ? AND f.owner_id IN (SELECT id FROM episodes WHERE series_id = ?)"))
             .bind(OWNER_EPISODE)
             .bind(series_id.to_string())
             .fetch_all_tx(&mut tx)
@@ -662,12 +661,12 @@ impl Store {
         }
         let mut tx = self.db.begin().await?;
         let rows = tx
-            .query(&self.q(
+            .query(&self.q(&format!(
                 "SELECT e.id, e.season_id, e.number, e.match_status, se.number AS season_number, \
-                 EXISTS (SELECT 1 FROM video_files f WHERE f.owner_kind = ? AND f.owner_id = e.id) \
-                 AS filed \
+                 EXISTS (SELECT 1 FROM {} f WHERE f.owner_kind = ?) AS filed \
                  FROM episodes e JOIN seasons se ON se.id = e.season_id WHERE e.series_id = ?",
-            ))
+                crate::episode_files_sql("e.id")
+            )))
             .bind(OWNER_EPISODE)
             .bind(series_id.to_string())
             .fetch_all_tx(&mut tx)
@@ -721,11 +720,12 @@ impl Store {
             let series_id: String = row.get("id")?;
             let mut tx = self.db.begin().await?;
             let rows = tx
-                .query(&self.q(
+                .query(&self.q(&format!(
                     "SELECT e.id, e.season_id FROM episodes e WHERE e.series_id = ? \
                      AND e.match_status <> ? AND NOT EXISTS ( \
-                     SELECT 1 FROM video_files f WHERE f.owner_kind = ? AND f.owner_id = e.id)",
-                ))
+                     SELECT 1 FROM {} f WHERE f.owner_kind = ?)",
+                    crate::episode_files_sql("e.id")
+                )))
                 .bind(series_id.clone())
                 .bind(MATCH_MANUAL)
                 .bind(OWNER_EPISODE)
