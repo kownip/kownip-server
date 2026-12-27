@@ -146,6 +146,13 @@ async fn answers_after_an_index_upgrade_match_the_checked_in_file() {
     let db = db::open_sqlite(&copy.to_string_lossy())
         .await
         .expect("open");
+    // moss migrates a database before it reads it. This one is from before the
+    // migrations, so it gets the one table that the index reads and it lacks.
+    let (_, double_episodes) = db::MIGRATIONS
+        .iter()
+        .find(|(version, _)| *version == "0022_double_episodes")
+        .expect("the migration");
+    db.execute(double_episodes).await.expect("migrate");
 
     let index = Index::new(db.clone());
     let rebuilt = index.ensure_schema().await.expect("ensure schema");
