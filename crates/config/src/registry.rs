@@ -495,7 +495,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             "Default audio language",
             "playback",
             SettingType::Str,
-            "ISO 639-1 language for audio when a playback request names none; none for no language. A request's own languages win.",
+            "ISO 639-1 language for audio when a playback request names none; none starts a title in the language it was made in. A request's own languages win.",
             |c| c.audio_default_language.clone(),
         )
         .default_value("none")
@@ -504,7 +504,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             "admin.settings.playback.audio_use_default_track",
             "Use the file's default audio track",
             "playback",
-            "When no preferred language matches, take the track the file marks as default (true) or the first audio track (false).",
+            "When the file has neither a preferred language nor the title's original one, take the track the file marks as default (true) or the first audio track (false).",
             |c| c.audio_use_default_track,
         )
         .default_value("true")

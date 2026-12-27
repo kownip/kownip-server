@@ -77,6 +77,8 @@ pub(crate) struct FakeItems {
     pub(crate) next: BTreeMap<String, NextEpisode>,
     /// item id -> display data.
     pub(crate) info: BTreeMap<String, ItemInfo>,
+    /// The original language of every item.
+    pub(crate) original_language: String,
 }
 
 #[async_trait]
@@ -87,6 +89,7 @@ impl Items for FakeItems {
                 owner_kind: OWNER_MOVIE.to_string(),
                 series_id: String::new(),
                 files: files.clone(),
+                original_language: self.original_language.clone(),
                 info: self.info.get(id).cloned().unwrap_or_default(),
             });
         }
@@ -95,6 +98,7 @@ impl Items for FakeItems {
                 owner_kind: OWNER_EPISODE.to_string(),
                 series_id: self.series.get(id).cloned().unwrap_or_default(),
                 files: files.clone(),
+                original_language: self.original_language.clone(),
                 info: self.info.get(id).cloned().unwrap_or_default(),
             });
         }

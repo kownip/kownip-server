@@ -2245,6 +2245,7 @@ fn community_sources(cfg: &Config) -> moss_metadata::segments::community::Source
 fn selection_defaults(cfg: &Config) -> selection::Defaults {
     selection::Defaults {
         audio_language: cfg.audio_default_language.clone(),
+        original_language: String::new(),
         audio_no_default_track: !cfg.audio_use_default_track,
         subtitle_language: cfg.subtitle_default_language.clone(),
         subtitle_mode: cfg.subtitle_default_mode.clone(),

@@ -16,20 +16,21 @@ export function SubtitleMode() {
 }
 
 /** A language menu shared by the account's audio and subtitle settings. */
-function LanguageSelect({ value, disabled, allowNone = false, onChange }: { value: string; disabled: boolean; allowNone?: boolean; onChange: (code: string) => void }) {
-  const label = value === 'none' ? 'None' : value === 'original' ? 'Original' : languages.find(({ code }) => code === value)?.name ?? (value || 'Choose a language')
+function LanguageSelect({ value, disabled, allowOriginal = false, onChange }: { value: string; disabled: boolean; allowOriginal?: boolean; onChange: (code: string) => void }) {
+  const label = value === 'original' ? 'Original' : value === 'none' ? 'None' : languages.find(({ code }) => code === value)?.name ?? (value || 'Choose a language')
   return <Select name="Preferred language" value={label} hideName disabled={disabled}
     items={[
-      ...(allowNone ? [{ label: 'None', checked: value === 'none', onSelect: () => onChange('none') }] : []),
+      ...(allowOriginal ? [{ label: 'Original', checked: value === 'original', onSelect: () => onChange('original') }] : []),
       { label: 'English', checked: value === 'en', onSelect: () => onChange('en') },
       'separator',
       ...languages.filter(({ code }) => code !== 'en').map(({ code, name }) => ({ label: name, checked: code === value, onSelect: () => onChange(code) })),
     ]} />
 }
 
+/** The language moss prefers for the sound. `none`, which this menu saved before, starts in the original language too. */
 export function AudioLanguage() {
   const { doc, loading, saving, save } = usePlaybackDoc()
-  return <LanguageSelect value={doc?.audio?.language ?? ''} disabled={loading || saving} allowNone
+  return <LanguageSelect value={doc?.audio?.language === 'none' ? 'original' : doc?.audio?.language ?? ''} disabled={loading || saving} allowOriginal
     onChange={(audio) => save({ audio })} />
 }
 

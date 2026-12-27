@@ -51,6 +51,9 @@ pub struct ItemFiles {
     pub files: Vec<VideoFile>,
     /// What the playback sessions show about the item.
     pub info: ItemInfo,
+    /// The language the film or series was made in, as its metadata writes it;
+    /// empty when that is not known.
+    pub original_language: String,
 }
 
 /// The display data of a movie or an episode. For an episode, `year` is the
@@ -118,6 +121,7 @@ impl Items for moss_catalog::Store {
                     owner_kind: OWNER_MOVIE.to_string(),
                     series_id: String::new(),
                     files,
+                    original_language: movie.original_language,
                     info: ItemInfo {
                         title: movie.title,
                         year: movie.year,
@@ -137,6 +141,7 @@ impl Items for moss_catalog::Store {
             owner_kind: OWNER_EPISODE.to_string(),
             series_id: episode.series_id.clone(),
             files,
+            original_language: series.original_language,
             info: ItemInfo {
                 title: episode.title,
                 series_id: episode.series_id,
@@ -164,6 +169,7 @@ impl Items for moss_catalog::Store {
                     owner_kind: OWNER_MOVIE.to_string(),
                     series_id: String::new(),
                     files,
+                    original_language: movie.original_language,
                     info: ItemInfo {
                         title: movie.title,
                         year: movie.year,
@@ -183,6 +189,7 @@ impl Items for moss_catalog::Store {
             owner_kind: OWNER_EPISODE.to_string(),
             series_id: episode.series_id.clone(),
             files,
+            original_language: series.original_language,
             info: ItemInfo {
                 title: episode.title,
                 series_id: episode.series_id,
@@ -994,6 +1001,9 @@ impl Service {
             .as_ref()
             .map(|holder| holder.get())
             .unwrap_or_default();
+        defaults
+            .original_language
+            .clone_from(&ask.original_language);
         // The user's choices sit between the server defaults and the request:
         // the request's own preferences still win inside selection.
         defaults = ask.user_choices.overlay(defaults, &info);
@@ -1244,6 +1254,7 @@ impl Service {
             save: false,
             user_choices,
             series_choices,
+            original_language: item.original_language.clone(),
             wait_until: Instant::now() + ENGINE_TEST_TIMEOUT.std(),
         };
         let Planned {
@@ -1845,6 +1856,7 @@ struct Ask {
     save: bool,
     user_choices: user_defaults::UserChoices,
     series_choices: user_defaults::UserChoices,
+    original_language: String,
     /// See [`EnginePlan::wait_until`]; one limit for every file it looks at.
     wait_until: Instant,
 }

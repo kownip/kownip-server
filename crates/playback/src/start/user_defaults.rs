@@ -7,6 +7,7 @@ use serde::Deserialize;
 use super::Service;
 use crate::selection::Defaults;
 use moss_accounts::preferences as userprefs;
+use moss_platform::languagecode;
 use moss_vodengine::{MediaInfo, TRACK_AUDIO};
 
 /// Reads the stored preference documents of a user. `Ok(None)` from [`get`]
@@ -114,8 +115,7 @@ impl UserPreferences for StoredPreferences {
 /// The longest language name taken from a stored document.
 const MAX_LANGUAGE_LEN: usize = 32;
 
-/// The stored language that means the file's own language: the language of its
-/// default audio track.
+/// The stored language that means the language the title was made in.
 const ORIGINAL_LANGUAGE: &str = "original";
 
 /// The part of the user's playback document moss reads. Every other field
@@ -351,25 +351,43 @@ struct SeriesDocument {
 
 impl UserChoices {
     /// Returns `defaults` with the saved choices in place of the server
-    /// defaults. `original` resolves to the language of `info`'s default audio
-    /// track, or to no language when the file has none.
+    /// defaults. `original` is the title's original language, which `defaults`
+    /// holds. For the audio it is what applies with no language at all, so it
+    /// takes away the server's. When the title's language is not known it is
+    /// that of `info`'s default audio track for the subtitles.
     pub(crate) fn overlay(&self, mut defaults: Defaults, info: &MediaInfo) -> Defaults {
         if !self.audio_language.is_empty() {
-            defaults.audio_language = resolve_original(&self.audio_language, info);
+            defaults.audio_language = match self.audio_language.as_str() {
+                ORIGINAL_LANGUAGE => "none".to_string(),
+                language => language.to_string(),
+            };
         }
         if !self.subtitle_mode.is_empty() {
             defaults.subtitle_mode = self.subtitle_mode.clone();
         }
         if !self.subtitle_language.is_empty() {
-            defaults.subtitle_language = resolve_original(&self.subtitle_language, info);
+            defaults.subtitle_language =
+                resolve_original(&self.subtitle_language, &defaults.original_language, info);
         }
         defaults
     }
 }
 
-fn resolve_original(language: &str, info: &MediaInfo) -> String {
+fn resolve_original(language: &str, original: &str, info: &MediaInfo) -> String {
     if language != ORIGINAL_LANGUAGE {
         return language.to_string();
+    }
+    // The code this file writes it with, so a subtitle in it is found.
+    let codes = languagecode::spoken_as(original);
+    let in_file = |code: &&String| {
+        let mut languages = info
+            .tracks
+            .iter()
+            .map(|t| languagecode::normalize(&t.language));
+        languages.any(|language| language == **code)
+    };
+    if let Some(code) = codes.iter().find(in_file).or(codes.first()) {
+        return code.clone();
     }
     for track in &info.tracks {
         if track.track_type == TRACK_AUDIO && track.default && !track.language.is_empty() {

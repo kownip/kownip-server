@@ -556,6 +556,7 @@ pub fn select_with_defaults(
         let audio = choose_audio(
             &info.tracks,
             &prefs.audio_languages,
+            &defaults.original_language,
             !defaults.audio_no_default_track,
         );
         let new_picture = burn > 0 || preset.is_some();
@@ -1509,35 +1510,33 @@ fn choose_video(tracks: &[Track], profile: &ClientProfile) -> i64 {
     first
 }
 
-/// Tries the preferred languages in order, then the container's default when
-/// `use_default` is set, then the first track. The codec is not looked at here:
-/// see [`playable_twin`].
-fn choose_audio(tracks: &[Track], languages: &[String], use_default: bool) -> i64 {
-    let mut first = 0;
-    let mut default_track = 0;
-    for track in tracks {
-        if track.track_type != TRACK_AUDIO {
-            continue;
-        }
-        if first == 0 {
-            first = track.number;
-        }
-        if default_track == 0 && track.default {
-            default_track = track.number;
-        }
+/// The audio track a title starts with: the first of the preferred `languages`
+/// that the file has, else the language the title was made in, else the
+/// container's default when `use_default` is set, else the first track. Of two
+/// tracks in one language the container's default wins. A commentary, an audio
+/// description or another track that is not the film's own sound is only taken
+/// when the file has nothing else. The codec is not looked at here: see
+/// [`playable_twin`].
+fn choose_audio(tracks: &[Track], languages: &[String], original: &str, use_default: bool) -> i64 {
+    let all = || tracks.iter().filter(|t| t.track_type == TRACK_AUDIO);
+    let mut spoken: Vec<&Track> = all().filter(|t| !is_spoken_extra(t)).collect();
+    if spoken.is_empty() {
+        spoken = all().collect();
     }
-    for want in languages {
-        let want = normalize_language(want);
-        for track in tracks {
-            if track.track_type == TRACK_AUDIO && normalize_language(&track.language) == want {
-                return track.number;
-            }
-        }
-    }
-    if use_default && default_track != 0 {
-        return default_track;
-    }
-    first
+    let in_language = |code: &str| {
+        let mut matching = spoken
+            .iter()
+            .filter(|t| normalize_language(&t.language) == code);
+        let first = matching.clone().next();
+        matching.find(|t| t.default).or(first)
+    };
+    let wanted = languages.iter().map(|want| normalize_language(want));
+    wanted
+        .chain(languagecode::spoken_as(original))
+        .find_map(|code| in_language(&code))
+        .or_else(|| spoken.iter().find(|t| use_default && t.default))
+        .or(spoken.first())
+        .map_or(0, |track| track.number)
 }
 
 /// The audio track to play in place of `audio` when the client cannot play that
@@ -1611,9 +1610,28 @@ fn playable_twin(
 /// has no flag for it.
 fn is_spoken_extra(track: &Track) -> bool {
     let title = track.title.to_lowercase();
-    ["comment", "descri", "director", "narrat", "isolated"]
-        .iter()
-        .any(|word| title.contains(word))
+    // Parts of words, for more than one language: commentary, Kommentar,
+    // comentario; description, descriptive, Audiodeskription.
+    [
+        "comment",
+        "kommentar",
+        "coment",
+        "descri",
+        "deskript",
+        "director",
+        "narrat",
+        "isolated",
+        "impaired",
+        "karaoke",
+        "sing-along",
+        "sing along",
+        "music and effects",
+    ]
+    .iter()
+    .any(|part| title.contains(part))
+        || title
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| matches!(word, "ad" | "score"))
 }
 
 /// Applies the three modes. Within one match a text track wins over a PGS track

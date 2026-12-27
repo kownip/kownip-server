@@ -223,3 +223,86 @@ async fn merged_read_keeps_the_same_choices() {
         assert_eq!(got.subtitle_language, want_subtitle, "{name}: subtitles");
     }
 }
+
+/// Sound 1 is English, 2 is Japanese and marked as the default. Every source of
+/// the choice, in its order.
+#[tokio::test]
+async fn a_title_starts_in_its_original_language_unless_one_is_chosen() {
+    const EN: &str = r#"{"version":1,"audio":{"language":"en"}}"#;
+    const JA: &str = r#"{"version":1,"audio":{"language":"ja"}}"#;
+    const ORIGINAL: &str = r#"{"version":1,"audio":{"language":"original"},"subtitles":{"mode":"always","language":"original"}}"#;
+    let server_ja = Defaults {
+        audio_language: "ja".to_string(),
+        ..Defaults::default()
+    };
+    // (name, original language, the account's document, server, request, sound, subtitle)
+    let cases = [
+        ("no choice", "en", "", Defaults::default(), NO_PREFS, 1, 0),
+        (
+            "not in the file",
+            "ko",
+            "",
+            Defaults::default(),
+            NO_PREFS,
+            2,
+            0,
+        ),
+        ("not known", "", "", Defaults::default(), NO_PREFS, 2, 0),
+        ("the account", "en", JA, Defaults::default(), NO_PREFS, 2, 0),
+        ("the server", "en", "", server_ja.clone(), NO_PREFS, 2, 0),
+        (
+            "the request",
+            "ja",
+            JA,
+            server_ja.clone(),
+            r#"{"audio_languages":["en"]}"#,
+            1,
+            0,
+        ),
+        (
+            "Original over the server",
+            "en",
+            ORIGINAL,
+            server_ja,
+            NO_PREFS,
+            1,
+            1,
+        ),
+        (
+            "Original, not known",
+            "",
+            ORIGINAL,
+            eng_defaults(),
+            NO_PREFS,
+            2,
+            2,
+        ),
+        (
+            "an account's language",
+            "ja",
+            EN,
+            Defaults::default(),
+            NO_PREFS,
+            1,
+            0,
+        ),
+    ];
+    for (name, original, document, server, request, sound, subtitle) in cases {
+        let items = FakeItems {
+            files: BTreeMap::from([("m1".to_string(), vec![two_language_file()])]),
+            original_language: original.to_string(),
+            ..FakeItems::default()
+        };
+        let stored: &[(&str, &str)] = match document {
+            "" => &[],
+            document => &[(PLAYBACK_KEY, document)],
+        };
+        let harness = Harness::new(start_handler(items, prefs(stored), server));
+        let got = play_with(&harness, request).await;
+        assert_eq!(
+            (got.tracks.audio, got.tracks.subtitle),
+            (sound, subtitle),
+            "{name}"
+        );
+    }
+}

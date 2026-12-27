@@ -1923,3 +1923,132 @@ fn every_reason_for_a_transcode_is_named() {
         assert_eq!(reasons(info, profile, quality), (first.to_string(), all));
     }
 }
+
+// --- the original language ----------------------------------------------
+
+/// The sound that `tracks` (language, title, marked as default) start with.
+fn sound_of(original: &str, wanted: &str, tracks: &[(&str, &str, bool)]) -> i64 {
+    let tracks: Vec<Track> = tracks
+        .iter()
+        .zip(1..)
+        .map(|(&(language, title, default), number)| Track {
+            title: title.to_string(),
+            default,
+            ..track(number, number, TRACK_AUDIO, "aac", language)
+        })
+        .collect();
+    let wanted: Vec<String> = wanted.split_whitespace().map(str::to_string).collect();
+    super::choose_audio(&tracks, &wanted, original, true)
+}
+
+#[test]
+fn the_original_language_comes_before_the_files_own_mark() {
+    // Casablanca as it lies on a disc: the Turkish dub is first and marked.
+    let casablanca = [("tur", "", true), ("eng", "", false)];
+    assert_eq!(sound_of("en", "", &casablanca), 2);
+    assert_eq!(
+        sound_of("en", "tr", &casablanca),
+        1,
+        "a chosen language wins"
+    );
+    assert_eq!(
+        sound_of("en", "de", &casablanca),
+        2,
+        "a chosen one it lacks"
+    );
+    assert_eq!(sound_of("fr", "", &casablanca), 1, "not in the file");
+    assert_eq!(sound_of("", "", &casablanca), 1, "not known");
+    assert_eq!(
+        sound_of("en", "", &[("tur", "", false), ("und", "", true)]),
+        2
+    );
+}
+
+#[test]
+fn a_language_counts_with_its_regions_and_other_codes() {
+    for (original, language) in [
+        ("pt", "pt-BR"),
+        ("es", "es-419"),
+        ("de", "ger"),
+        ("cn", "chi"),
+        ("cn", "yue"),
+        ("zh", "cmn"),
+        ("no", "nob"),
+    ] {
+        let tracks = [("eng", "", true), (language, "", false)];
+        assert_eq!(sound_of(original, "", &tracks), 2, "{original} {language}");
+    }
+    // Cantonese before Mandarin when the file has both.
+    assert_eq!(
+        sound_of("cn", "", &[("chi", "", true), ("yue", "", false)]),
+        2
+    );
+    // Of two in the language, the marked one.
+    let two = [
+        ("jpn", "Stereo", false),
+        ("eng", "", false),
+        ("jpn", "5.1", true),
+    ];
+    assert_eq!(sound_of("ja", "", &two), 3);
+}
+
+#[test]
+fn a_special_track_never_wins() {
+    for title in [
+        "Commentary by the director",
+        "Audiokommentar",
+        "Comentarios",
+        "Audio Description",
+        "Audiodeskription",
+        "English AD",
+        "Isolated Score",
+        "Music and Effects",
+        "For the visually impaired",
+        "Karaoke",
+    ] {
+        let marked = [("eng", title, true), ("eng", "Surround", false)];
+        assert_eq!(sound_of("en", "", &marked), 2, "{title}: original");
+        assert_eq!(sound_of("", "en", &marked), 2, "{title}: chosen");
+        assert_eq!(sound_of("", "", &marked), 2, "{title}: the file's mark");
+        // The only one in that language is not the film's sound.
+        let dub = [("eng", title, false), ("ger", "", true)];
+        assert_eq!(sound_of("en", "", &dub), 2, "{title}: only a special one");
+        assert_eq!(
+            sound_of("en", "", &[("eng", title, false)]),
+            1,
+            "{title}: alone"
+        );
+    }
+    // Ordinary titles are not special.
+    for title in ["DTS-HD MA 5.1", "Loaded Weapon", "Surround"] {
+        let tracks = [("tur", "", true), ("eng", title, false)];
+        assert_eq!(sound_of("en", "", &tracks), 2, "{title}");
+    }
+}
+
+#[test]
+fn foreign_only_follows_the_sound_that_was_chosen() {
+    let info = {
+        let mut info = defaults_info();
+        info.tracks.retain(|t| t.track_type != TRACK_AUDIO);
+        let mut dub = track(1, 1, TRACK_AUDIO, "aac", "eng");
+        dub.default = true;
+        info.tracks.push(dub);
+        info.tracks.push(track(2, 2, TRACK_AUDIO, "aac", "jpn"));
+        info
+    };
+    let defaults = |original: &str| Defaults {
+        original_language: original.to_string(),
+        subtitle_mode: "foreign_only".to_string(),
+        subtitle_language: "eng".to_string(),
+        ..Defaults::default()
+    };
+    let japanese = select_with_defaults_ok(&info, Preferences::default(), &defaults("ja"));
+    assert_eq!(
+        (japanese.audio, japanese.subtitle),
+        (2, 1),
+        "a Japanese film"
+    );
+    let english = select_with_defaults_ok(&info, Preferences::default(), &defaults("en"));
+    assert_eq!((english.audio, english.subtitle), (1, 0), "an English film");
+}

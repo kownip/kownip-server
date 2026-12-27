@@ -7,12 +7,16 @@ use super::Preferences;
 
 /// The server-wide track choices that apply when a request leaves them open.
 /// The zero value is the built-in behaviour: no language preference, the
-/// container's default audio track, subtitles off.
+/// title's original language, else the container's default audio track,
+/// subtitles off.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Defaults {
     /// The audio language to prefer when the request names none. `""` and
-    /// `"none"` mean no preference.
+    /// `"none"` mean no preference: the title's original language is first.
     pub audio_language: String,
+    /// The language the title was made in, as its metadata writes it; empty
+    /// when that is not known.
+    pub original_language: String,
     /// Skips the container's default audio track when no preferred language
     /// matches, and takes the first track instead.
     pub audio_no_default_track: bool,
