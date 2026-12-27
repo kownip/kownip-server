@@ -86,10 +86,13 @@ export interface SubtitleChoice {
 
 const PICTURE = /pgs|vobsub|dvd_sub|dvb_sub|xsub/i
 const PGS = /^(hdmv_pgs_subtitle|pgssub|pgs)$/i
-/** moss serves a PGS track (in `.sup` segments) only from Matroska and WebM; the player draws it with libpgs. */
-const drawsPgs = (file: VideoFile | undefined, t: Track) => PGS.test(t.codec ?? '') && /matroska|webm/i.test(file?.container ?? '')
+/** moss serves a PGS track (in `.sup` segments) only from Matroska, WebM and transport streams; the player draws it with libpgs. */
+const drawsPgs = (file: VideoFile | undefined, t: Track) => PGS.test(t.codec ?? '') && /matroska|webm|mpegts/i.test(file?.container ?? '')
 
 const names = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : undefined
+
+/** `und` is the code for "not known"; Intl calls it "root". */
+const languageName = ({ language }: Track) => (language && language !== 'und' ? (names?.of(language) ?? language) : 'Unknown')
 
 /** The name of a subtitle codec as people know it. */
 const FORMATS: Record<string, string> = {
@@ -104,7 +107,7 @@ const formatOf = (codec?: string) => (codec ? (FORMATS[codec.toLowerCase()] ?? c
 export function subtitleChoices(file: VideoFile | undefined): SubtitleChoice[] {
   const tracks = (file?.tracks ?? []).filter((t) => t.type === 'subtitle')
   const plain = tracks.map((t) => {
-    const lang = t.language ? (names?.of(t.language) ?? t.language) : 'Unknown'
+    const lang = languageName(t)
     return [lang, formatOf(t.codec), t.forced ? 'forced' : undefined].filter(Boolean).join(' · ')
   })
   return tracks.map((t, i) => {
@@ -112,7 +115,7 @@ export function subtitleChoices(file: VideoFile | undefined): SubtitleChoice[] {
     const titles = same.map((o) => o.title?.trim())
     const apart = same.length > 1 && titles.every((x) => x) && new Set(titles).size === titles.length
     const suffix = same.length < 2 ? '' : apart ? ` · ${t.title!.trim()}` : ` · ${same.indexOf(t) + 1}`
-    const lang = t.language ? (names?.of(t.language) ?? t.language) : 'Unknown'
+    const lang = languageName(t)
     const format = formatOf(t.codec)
     return {
       name: [lang, t.forced ? 'forced' : undefined].filter(Boolean).join(' · ') + suffix,
@@ -148,7 +151,7 @@ export interface AudioChoice {
     same ("English · AC-3 2.0" twice) get their titles when the titles differ ("Commentary"), and a count (1, 2) when not. */
 export function audioChoices(file: VideoFile | undefined): AudioChoice[] {
   const tracks = (file?.tracks ?? []).filter((t) => t.type === 'audio')
-  const langOf = (t: Track) => (t.language ? (names?.of(t.language) ?? t.language) : 'Unknown')
+  const langOf = languageName
   const plain = tracks.map((t) => [langOf(t), audioFormat(t)].filter(Boolean).join(' · '))
   return tracks.map((t, i) => {
     const same = tracks.filter((_, j) => plain[j] === plain[i])
