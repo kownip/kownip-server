@@ -56,6 +56,7 @@ export function plainReason(reason: string): string {
   const words = reason.trim()
     .replace(/\s*\(KOWNIP_[A-Z0-9_]+\)/g, '')
     .replace(/\bKOWNIP_[A-Z0-9_]+\b/g, (name) => NAMES[name] ?? settingLabel(name))
+    .replace(/^(?=(must|is|has) )/, 'this ')
   if (!words) return 'kownip refused that value.'
   const sentence = words.charAt(0).toUpperCase() + words.slice(1)
   return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`

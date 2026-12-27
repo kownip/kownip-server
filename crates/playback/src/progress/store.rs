@@ -204,9 +204,9 @@ impl Store {
         // is not newer than anything.
         let newer =
             "watch_progress.updated_at > excluded.updated_at AND watch_progress.updated_at <= ?";
-        let mut saved_any = 0;
+        let mut saved = 0;
         for item in &items {
-            let saved = tx
+            let written = tx
             .execute(
                 tx.query(&format!(
                     "INSERT INTO watch_progress
@@ -244,10 +244,9 @@ impl Store {
             )
             .await?;
             if *item == entry.owner_id {
-                saved_any = saved;
+                saved = written;
             }
         }
-        let saved = saved_any;
         if saved == 0 {
             return Ok(());
         }

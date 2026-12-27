@@ -693,6 +693,7 @@ struct Run {
     done: Arc<Done>,
     source: Arc<SourceHealth>,
     advance: Arc<Advance>,
+    intake: Arc<Intake>,
     /// The last segment, when the source was broken as its upload ended. It is
     /// whole if ffmpeg goes on to another segment, and cut if ffmpeg exits.
     held: Mutex<Option<(i64, store::Upload)>>,
@@ -843,12 +844,68 @@ impl SourceHealth {
     }
 }
 
+/// Whether a run takes more of an on-demand source. A paused ffmpeg reads
+/// nothing, but the system still takes bytes for it into the connection's
+/// buffers, some of them seconds after the pause. The loopback would read on for
+/// them, and a read at a place that the download left starts its read-ahead
+/// again, for nobody.
+#[derive(Default)]
+struct Intake {
+    state: Mutex<Taking>,
+    changed: Condvar,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Taking {
+    #[default]
+    Open,
+    Paused,
+    /// The run ends.
+    Ended,
+}
+
+impl Intake {
+    fn pause(&self) {
+        self.set(|s| if s == Taking::Open { Taking::Paused } else { s });
+    }
+    fn resume(&self) {
+        self.set(|s| if s == Taking::Paused { Taking::Open } else { s });
+    }
+    fn end(&self) {
+        self.set(|_| Taking::Ended);
+    }
+    /// Ends a paused run's reads. One that goes on may still read.
+    fn end_paused(&self) {
+        self.set(|s| {
+            if s == Taking::Paused {
+                Taking::Ended
+            } else {
+                s
+            }
+        });
+    }
+    fn set(&self, to: impl FnOnce(Taking) -> Taking) {
+        let mut state = self.state.lock().unwrap();
+        *state = to(*state);
+        self.changed.notify_all();
+    }
+    /// Waits while the run is paused. False when it ended.
+    fn wait(&self) -> bool {
+        let state = self
+            .changed
+            .wait_while(self.state.lock().unwrap(), |s| *s == Taking::Paused)
+            .unwrap();
+        *state == Taking::Open
+    }
+}
+
 /// The run's source, recording in its [`SourceHealth`] and its [`Advance`] how
-/// each read went.
+/// each read went. Over an on-demand file it reads only what its [`Intake`] lets it.
 struct WatchedFile {
     inner: Arc<dyn File>,
     health: Arc<SourceHealth>,
     advance: Arc<Advance>,
+    intake: Arc<Intake>,
 }
 impl WatchedFile {
     fn watch(
@@ -856,6 +913,9 @@ impl WatchedFile {
         off: i64,
         read: impl FnOnce() -> (usize, Option<Error>),
     ) -> (usize, Option<Error>) {
+        if self.inner.on_demand() && !self.intake.wait() {
+            return (0, Some(Error::new("transcode session: the run ended")));
+        }
         let id = self.health.start();
         let (n, err) = read();
         let short = n == 0 || err.is_some();
@@ -1351,6 +1411,7 @@ impl Manager {
             done: Done::new(),
             source: Arc::new(SourceHealth::default()),
             advance: Arc::new(Advance::default()),
+            intake: Arc::new(Intake::default()),
             held: Mutex::new(None),
             started_at: now,
             fmp4: key.fmp4,
@@ -1476,6 +1537,7 @@ impl Manager {
             inner: f,
             health: r.source.clone(),
             advance: r.advance.clone(),
+            intake: r.intake.clone(),
         });
         let upload = self.upload_func(r);
         let (lr, unregister) = self.registrar.register(f, mod_time, Some(upload));
@@ -1546,6 +1608,7 @@ impl Manager {
     /// launch took, ends the run with `START_FAILED` so its waiters return
     /// `err`, and drops the launch's count in `wg`.
     fn abandon(&self, r: &Arc<Run>, err: Error) {
+        r.intake.end();
         if let Some(unregister) = r.unregister.lock().unwrap().take() {
             unregister();
         }
@@ -2174,6 +2237,7 @@ impl Manager {
             Some(p) => p.wait(),
             None => None,
         };
+        r.intake.end();
         if wait_err.is_none() {
             // The bool is "the last segment settled" vs "exit_grace ran out";
             // the supervisor records the end either way.
@@ -2399,6 +2463,7 @@ impl Manager {
                 turn.pause();
             }
         }
+        r.intake.end_paused();
         r.s.runs.lock().unwrap().retain(|x| !Arc::ptr_eq(x, r));
         let p = r.proc.lock().unwrap().clone();
         if let Some(p) = p {
@@ -2419,6 +2484,7 @@ impl Manager {
             self.stop_locked(state, r, REASON_AHEAD);
             return;
         }
+        r.intake.pause();
         let p = r.proc.lock().unwrap().clone();
         let paused = match p {
             Some(p) => match p.pause() {
@@ -2460,6 +2526,7 @@ impl Manager {
             }
         }
         let mut f = r.fields();
+        r.intake.resume();
         f.paused = false;
         f.last_mark = self.now();
         if let Some(turn) = &mut f.turn {

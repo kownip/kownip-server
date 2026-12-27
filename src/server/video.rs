@@ -459,13 +459,13 @@ impl Answer {
     }
 }
 
-/// Copies vod's answer onto an axum response without changing a byte or a
-/// header value, and applies net/http's implicit framing for the pages vod
-/// leaves without a `Content-Length`.
 /// The reason that tells a film that can never be converted from a failure that
 /// can pass. Both are a 502, so a client that does not know it goes on as before.
 const CONVERSION_REFUSED: &str = "conversion_refused";
 
+/// Copies vod's answer onto an axum response without changing a byte or a
+/// header value, and applies net/http's implicit framing for the pages vod
+/// leaves without a `Content-Length`.
 fn vod_response(response: VodResponse, method: &http::Method) -> Response {
     let status = StatusCode::from_u16(response.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let body_allowed = body_allowed_for_status(response.status);

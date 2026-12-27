@@ -456,17 +456,14 @@ fn parse_change(setting: &Setting, raw: &RawValue) -> Result<Change, Failure> {
             let Some(n) = value.as_i64() else {
                 return Err(Failure::Api(invalid_value(
                     &setting.key,
-                    "must be an integer",
+                    "must be a whole number",
                 )));
             };
             setting.parse(&n.to_string())
         }
         _ => {
             let Some(text) = value.as_str() else {
-                return Err(Failure::Api(invalid_value(
-                    &setting.key,
-                    "must be a string",
-                )));
+                return Err(Failure::Api(invalid_value(&setting.key, "must be a text")));
             };
             setting.parse(text)
         }
@@ -510,8 +507,11 @@ fn lockout(fix: Fix, methods: bool) -> api::Error {
         .with_details(serde_json::json!({ "key": key, "fix": fix.as_str() }))
 }
 
+/// The refusal of the value for `key`. Apps show the message as it is, beside
+/// the field, so it does not name the setting: `details.key` does.
 pub(crate) fn invalid_value(key: &str, reason: &str) -> api::Error {
-    api::bad_request(crate::codes::INVALID_VALUE, format!("{key}: {reason}"))
+    let message = moss_platform::config::sentence(reason);
+    api::bad_request(crate::codes::INVALID_VALUE, message)
         .with_details(serde_json::json!({ "key": key, "reason": reason }))
 }
 

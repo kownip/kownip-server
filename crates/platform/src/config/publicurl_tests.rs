@@ -24,3 +24,47 @@ fn feature_table() {
         assert_eq!(u.features().oidc_provider, oidc, "{raw} oidc");
     }
 }
+
+#[test]
+fn a_refusal_is_a_sentence_for_the_person_who_typed_it() {
+    use crate::config::sentence;
+    let wrong = "This is not a valid address:";
+    for (raw, want) in [
+        (
+            "https://films.example.com:99999",
+            format!("{wrong} the port number is wrong."),
+        ),
+        (
+            "https://films.example.com:abc",
+            format!("{wrong} the port number is wrong."),
+        ),
+        ("https://", format!("{wrong} the server name is missing.")),
+        (
+            "https://films example.com",
+            format!("{wrong} the server name is wrong."),
+        ),
+        (
+            "films.example.com",
+            "This must start with https:// or http://.".to_string(),
+        ),
+        (
+            "ftp://films.example.com",
+            "This must start with https:// or http://.".to_string(),
+        ),
+        (
+            "https://me:pw@example.com",
+            "This must not contain a user name or password.".to_string(),
+        ),
+        (
+            "https://example.com/?a=1",
+            "This must not contain a ? or a #.".to_string(),
+        ),
+    ] {
+        let error = PublicUrl::parse(raw).unwrap_err();
+        assert_eq!(sentence(&error.to_string()), want, "{raw}");
+    }
+    assert_eq!(
+        sentence("This cron schedule never runs."),
+        "This cron schedule never runs."
+    );
+}

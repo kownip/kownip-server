@@ -12,19 +12,19 @@ pub struct PublicUrl {
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
     /// The text is not a URL.
-    #[error("not a URL: {0}")]
-    Invalid(String),
+    #[error("is not a valid address: {0}")]
+    Invalid(&'static str),
     /// The scheme is not http or https.
-    #[error("scheme {0:?} must be http or https")]
-    Scheme(String),
+    #[error("must start with https:// or http://")]
+    Scheme,
     /// The URL has no host.
-    #[error("has no host")]
+    #[error("is not a valid address: the server name is missing")]
     NoHost,
     /// The URL has a user name or password.
     #[error("must not contain a user name or password")]
     UserInfo,
     /// The URL has a query or fragment.
-    #[error("must not contain a query or fragment")]
+    #[error("must not contain a ? or a #")]
     Query,
 }
 
@@ -47,9 +47,15 @@ impl Features {
 impl PublicUrl {
     /// Check and normalize a public URL.
     pub fn parse(raw: &str) -> Result<PublicUrl, Error> {
-        let url = url::Url::parse(raw.trim()).map_err(|e| Error::Invalid(e.to_string()))?;
+        let url = url::Url::parse(raw.trim()).map_err(|e| match e {
+            // An address without its scheme, such as `films.example.com`.
+            url::ParseError::RelativeUrlWithoutBase => Error::Scheme,
+            url::ParseError::EmptyHost => Error::NoHost,
+            url::ParseError::InvalidPort => Error::Invalid("the port number is wrong"),
+            _ => Error::Invalid("the server name is wrong"),
+        })?;
         if url.scheme() != "http" && url.scheme() != "https" {
-            return Err(Error::Scheme(url.scheme().to_string()));
+            return Err(Error::Scheme);
         }
         if url.host_str().is_none_or(str::is_empty) {
             return Err(Error::NoHost);

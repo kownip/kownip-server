@@ -155,7 +155,7 @@ test('the RSS sync asks for minutes: it saves a number, and a refusal stays in t
   expect(field).toHaveValue('15')
   fireEvent.change(field, { target: { value: '5' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Must be 0 (off) or at least 10.')
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('This must be 0 (off) or at least 10.')
 
   patchSettings = accept
   fireEvent.change(field, { target: { value: '30' } })

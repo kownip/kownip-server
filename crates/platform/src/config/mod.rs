@@ -18,7 +18,7 @@ use crate::timestamp::{Duration, HOUR};
 
 pub use check::{BoxFuture, SettingsCheck};
 pub use list::Settings;
-pub use setting::{env_name, Resolved, Rule, Setting, SettingType, SettingValue, Source};
+pub use setting::{env_name, sentence, Resolved, Rule, Setting, SettingType, SettingValue, Source};
 
 /// The memory vod may keep parsed media files in, in bytes
 /// (KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES): 1 GiB.

@@ -90,7 +90,7 @@ const FIELDS: Record<string, Field> = {
   'subtitle-style.account.background.opacity': { area: 'Subtitles and languages', label: 'Subtitle background opacity', show: text },
   'subtitle-style.account.background.padding': { area: 'Subtitles and languages', label: 'Subtitle background padding', show: text },
 
-  'appearance.scheme': { area: 'Appearance', label: 'Color palette', show: words({ moss: 'Moss', ocean: 'Ocean', canyon: 'Canyon', nebula: 'Nebula', blossom: 'Blossom' }) },
+  'appearance.scheme': { area: 'Appearance', label: 'Color palette', show: words({ moss: 'Fern', ocean: 'Ocean', canyon: 'Canyon', nebula: 'Nebula', blossom: 'Blossom' }) },
   'appearance.cardSize': { area: 'Appearance', label: 'Poster size', show: words({ compact: 'Compact', medium: 'Medium', large: 'Large', 'x-large': 'Extra large' }) },
   'appearance.keyboardHelpButton': { area: 'Appearance', label: 'Keyboard help button', show: onOff },
   'appearance.keyboardTipsDisabled': { area: 'Appearance', label: 'Keyboard tips turned off', show: onOff },

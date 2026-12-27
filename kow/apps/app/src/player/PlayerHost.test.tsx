@@ -9,9 +9,10 @@ import { useLoadingId, useRawPlay } from './context'
 import { StageSlot } from './stage'
 import { useState } from 'react'
 import { loadEpisode, loadFiles, loadSeries, loadSeriesEpisodes, loadTitle } from '../queries/titleCalls'
-import { ApiError, Drawer, NetworkError, serverInfoKeys } from '@kow/shared'
+import { ApiError, Drawer, NetworkError, ToastProvider, serverInfoKeys } from '@kow/shared'
 import { SyncContext, type RoomSync } from './transport'
 import { WatchPartyContext, type WatchParty } from '../watch-party/useWatchParty'
+import { PageFarewell } from '../watch-party/PlayerWatchParty'
 import { makeWatchParty, makeMember, makeRoom } from '../watch-party/testing'
 import { Clock } from '../watch-party/clock'
 import { Driver } from '../watch-party/driver'
@@ -1528,6 +1529,27 @@ describe('a title that some members cannot open', () => {
     expect(party.dismissSharePrompt).toHaveBeenCalledTimes(2)
   })
 
+  it('asks about a person who wants to join, on the page of the room', async () => {
+    const party = asks()
+    party.sharePrompt = { t: 'share_prompt', kind: 'join', users: [{ user_id: 'u9', name: 'Kim' }], item_id: 'm2', shareable: true }
+    await open('/watch-party', null, party)
+    expect(screen.getByRole('alertdialog', { name: 'Share this title' })).toHaveTextContent('Kim wants to join and cannot see this title.')
+    fireEvent.click(screen.getByRole('button', { name: 'Share it' }))
+    expect(party.send).toHaveBeenLastCalledWith({ t: 'share_decision', user_id: 'u9', allow: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Do not share' }))
+    expect(party.send).toHaveBeenLastCalledWith({ t: 'share_decision', user_id: 'u9', allow: false })
+    expect(party.dismissSharePrompt).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers no way to share a title that cannot be shared', async () => {
+    const party = asks()
+    party.sharePrompt = { t: 'share_prompt', kind: 'join', users: [{ user_id: 'u9', name: 'Kim' }], item_id: 'm2', shareable: false }
+    await open('/watch-party', null, party)
+    expect(screen.queryByRole('button', { name: 'Share it' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Do not share' }))
+    expect(party.send).toHaveBeenLastCalledWith({ t: 'share_decision', user_id: 'u9', allow: false })
+  })
+
   it('asks once in the full player, which has its own prompt', async () => {
     await open(undefined, null, asks('paused'))
     expect(screen.getAllByRole('button', { name: 'Continue without them' })).toHaveLength(1)
@@ -1539,6 +1561,31 @@ describe('a title that some members cannot open', () => {
     party.room = { ...party.room!, host: 'u9' }
     await open('/title/m2', null, party)
     expect(screen.queryByText(/can't access/)).toBeNull()
+  })
+})
+
+describe('a person who is out of the room', () => {
+  const removed = 'The host removed you from the room. You can join again when the host invites you.'
+  const page = (path: string) => {
+    const tree = () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={[path]}><ToastProvider><PageFarewell /></ToastProvider></MemoryRouter>
+      </QueryClientProvider>
+    )
+    const view = render(tree())
+    farewellState.text = removed
+    view.rerender(tree())
+  }
+  afterEach(() => { farewellState.text = null })
+
+  it('reads it once on the Watch Party page, which has the words in place', () => {
+    page('/watch-party')
+    expect(screen.queryByText(removed)).toBeNull()
+  })
+
+  it('reads why on the page they are on', () => {
+    page('/title/m1')
+    expect(screen.getByText(removed)).toBeInTheDocument()
   })
 })
 

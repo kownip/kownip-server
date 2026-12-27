@@ -1493,6 +1493,7 @@ impl Store {
         let mut old_episode: Option<String> = None;
         // A read by a later episode of the file names that one as the owner.
         if !insert
+            && file.later.is_none()
             && later_episodes(&mut tx, &file.id)
                 .await?
                 .contains(&file.owner_id)
