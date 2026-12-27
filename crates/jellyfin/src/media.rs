@@ -211,6 +211,7 @@ pub fn media_sources(files: &[FileDetail]) -> Vec<MediaSource> {
 pub fn container(file: &FileDetail) -> String {
     match file.file.container.to_ascii_lowercase().as_str() {
         "matroska" | "mkv" => "mkv".to_string(),
+        "mpegts" => "ts".to_string(),
         "" => std::path::Path::new(&file.file.rel_path)
             .extension()
             .and_then(|e| e.to_str())

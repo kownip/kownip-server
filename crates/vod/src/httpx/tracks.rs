@@ -288,7 +288,7 @@ pub fn request_tracks<'a>(
         if mt >= media::MEDIA_TYPE_COUNT {
             continue;
         }
-        let embedded = (format == media::FormatId::MP4 || format == media::FormatId::MKV)
+        let embedded = format.has_embedded_subtitles()
             && track.media_info.media_type == media::MediaType::Subtitle;
         if embedded {
             if !embedded_subtitle_route_allows(route)
@@ -557,13 +557,14 @@ pub fn track_set_duration_millis(tracks: &[media::Track]) -> u64 {
 /// timeline, so that comes off too. 0 without video.
 pub fn presentation_origin_millis(tracks: &[media::Track]) -> u64 {
     first_video_pts(tracks).map_or(0, |(v, first)| {
-        media::rescale_time(
-            (first + v.start_shift)
-                .saturating_sub(v.timeline_late)
-                .saturating_sub(v.ffmpeg_skew),
-            v.media_info.timescale,
-            1000,
-        )
+        let first = (first + v.start_shift)
+            .saturating_sub(v.timeline_late)
+            .saturating_sub(v.ffmpeg_skew);
+        match v.media_info.packing {
+            // Its conversion drops what is before this time, to the tick.
+            media::Packing::Ts(_) => media::ticks_to_milliseconds(first, v.media_info.timescale),
+            _ => media::rescale_time(first, v.media_info.timescale, 1000),
+        }
     })
 }
 

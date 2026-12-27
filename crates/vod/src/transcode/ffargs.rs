@@ -12,6 +12,51 @@ pub use pace::*;
 pub use profile::*;
 pub use tonemap::*;
 
+/// How a conversion of a transport stream seeks. ffmpeg starts such a file at
+/// the first key frame after the position it is given, so all pictures between
+/// that position and the key frame are lost. It is therefore sent to a place
+/// before the key frame, and the filters cut what comes before the start.
+///
+/// The filters see the time stamps of the file (`-copyts`). ffmpeg's own shift
+/// to 0 depends on which streams are mapped, and is wrong when the first one to
+/// start is not.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TsSeek {
+    /// The time of the source's 0 in the time stamps of the file, in ms.
+    pub zero_ms: u64,
+    /// When the key frames of the video are presented, in ms from the source's
+    /// 0. `None` for a conversion without video.
+    pub keys: Option<std::sync::Arc<[u32]>>,
+}
+
+/// The way from the position to the key frame: the streams of one time are up to
+/// a second apart in the file.
+const TS_LEAD_MS: u64 = 1000;
+
+impl TsSeek {
+    /// The arguments before the input for an output that starts at `at_ms` in the
+    /// source.
+    fn input_args(&self, at_ms: u64) -> [String; 6] {
+        let key = match &self.keys {
+            Some(keys) => {
+                let after = keys.partition_point(|&key| u64::from(key) <= at_ms);
+                after.checked_sub(1).map_or(0, |i| u64::from(keys[i]))
+            }
+            None => at_ms,
+        };
+        let from = secs((self.zero_ms + key).saturating_sub(TS_LEAD_MS));
+        let args = ["-copyts", "-noaccurate_seek", "-seek_timestamp", "1", "-ss"];
+        let [a, b, c, d, e] = args.map(String::from);
+        [a, b, c, d, e, from]
+    }
+
+    /// The filters that make `at_ms` the time 0, for a picture or (`a`) sound.
+    fn cut(&self, kind: &str, at_ms: u64) -> String {
+        let at = secs(self.zero_ms + at_ms);
+        format!("{kind}trim=start={at},{kind}setpts=PTS-{at}/TB")
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Job {
     pub ffmpeg: String,
@@ -29,6 +74,8 @@ pub struct Job {
     /// demuxer's start skip to the first packet it reads), so the decoder is
     /// told to leave the skip to the output's own trimming.
     pub source_cut: bool,
+    /// How to seek in a transport stream; `None` for the other containers.
+    pub ts_seek: Option<TsSeek>,
     pub segment_ms: u64,
     pub video_pos: i64,
     pub audio_pos: i64,
@@ -101,14 +148,14 @@ pub fn build(j: &Job) -> Vec<String> {
     argv.extend(j.encoder.init_args());
     argv.extend(tone_map_init(&j.tone_map));
     let start_ms = (j.start_segment as u64).wrapping_mul(j.segment_ms);
-    if j.start_segment > 0 || j.source_start_ms > 0 {
+    let source_ms = start_ms.wrapping_add(j.source_start_ms);
+    if let Some(seek) = &j.ts_seek {
+        argv.extend(seek.input_args(source_ms));
+    } else if j.start_segment > 0 || j.source_start_ms > 0 {
         if j.source_cut {
             add(&mut argv, &["-flags2", "+skip_manual"]);
         }
-        add(
-            &mut argv,
-            &["-ss", &secs(start_ms.wrapping_add(j.source_start_ms))],
-        );
+        add(&mut argv, &["-ss", &secs(source_ms)]);
     }
     add(
         &mut argv,
@@ -142,17 +189,21 @@ pub fn build(j: &Job) -> Vec<String> {
     if tm != TONE_MAP_NONE && tone_map_hardware_output(tm) {
         px.clear();
     }
+    let cut = match &j.ts_seek {
+        Some(seek) => seek.cut("", source_ms) + ",",
+        None => String::new(),
+    };
     if burn {
         if !hdr.is_empty() {
             px = format!("{hdr},{px}");
         }
         let fc = format!(
-            "[0:{}][0:{}]overlay=eof_action=pass[ov];[ov]{size},{px}[v]",
+            "[0:{}][0:{}]overlay=eof_action=pass[ov];[ov]{cut}{size},{px}[v]",
             j.video_pos, j.burn_pos
         );
         add(&mut argv, &["-filter_complex", &fc, "-map", "[v]"]);
     } else {
-        let mut parts = vec![size.as_str(), hdr, px.as_str()];
+        let mut parts = vec![cut.trim_end_matches(','), size.as_str(), hdr, px.as_str()];
         parts.retain(|part| !part.is_empty());
         add(&mut argv, &["-map", &format!("0:{}", j.video_pos)]);
         if !parts.is_empty() {
@@ -161,6 +212,9 @@ pub fn build(j: &Job) -> Vec<String> {
     }
     if j.audio_pos >= 0 {
         add(&mut argv, &["-map", &format!("0:{}", j.audio_pos)]);
+        if let Some(seek) = &j.ts_seek {
+            add(&mut argv, &["-af", &seek.cut("a", source_ms)]);
+        }
     }
     let bitrate = if j.spec.max_bitrate_bps == 0 {
         spec::default_bitrate(h)
@@ -267,6 +321,8 @@ pub struct AudioJob {
     /// demuxer's start skip to the first packet it reads), so the decoder is
     /// told to leave the skip to the output's own trimming.
     pub source_cut: bool,
+    /// How to seek in a transport stream; `None` for the other containers.
+    pub ts_seek: Option<TsSeek>,
     pub segment_ms: u64,
     pub audio_pos: i64,
     pub spec: AudioSpec,
@@ -300,11 +356,14 @@ pub fn build_audio(j: &AudioJob) -> Vec<String> {
         argv.extend(["-threads".into(), j.threads.to_string()]);
     }
     let start_ms = (j.start_segment as u64).wrapping_mul(j.segment_ms);
-    if j.start_segment > 0 || j.source_start_ms > 0 {
+    let source_ms = start_ms.wrapping_add(j.source_start_ms);
+    if let Some(seek) = &j.ts_seek {
+        argv.extend(seek.input_args(source_ms));
+    } else if j.start_segment > 0 || j.source_start_ms > 0 {
         if j.source_cut {
             argv.extend(["-flags2".into(), "+skip_manual".into()]);
         }
-        argv.extend(["-ss".into(), secs(start_ms.wrapping_add(j.source_start_ms))]);
+        argv.extend(["-ss".into(), secs(source_ms)]);
     }
     argv.extend([
         "-reconnect".into(),
@@ -321,7 +380,10 @@ pub fn build_audio(j: &AudioJob) -> Vec<String> {
         "-sn".into(),
         "-dn".into(),
         "-af".into(),
-        FILL_SILENCE.into(),
+        match &j.ts_seek {
+            Some(seek) => format!("{},{FILL_SILENCE}", seek.cut("a", source_ms)),
+            None => FILL_SILENCE.into(),
+        },
         "-c:a".into(),
         j.spec.codec.clone(),
         "-ac".into(),
@@ -405,6 +467,61 @@ mod tests {
         j.spec.codec = "eac3".into();
         j.spec.bitrate_bps = 640_000;
         assert_eq!(build_audio(&j).join(" "), format!("ffmpeg -hide_banner -nostdin -loglevel error -y -threads 2 -ss 18.000 -reconnect 1 -reconnect_on_network_error 1 -reconnect_delay_max 5 -i <IN> -map 0:2 -vn -sn -dn -af aresample=async=1:first_pts=0 -c:a eac3 -ac 6 -b:a 640000 -output_ts_offset 18.000 {tail} -start_number 3 -hls_segment_filename <OUT>/seg-%d.m4s <OUT>/ffmpeg.m3u8"));
+    }
+
+    /// The input goes to a second before the last key frame at or before the
+    /// start, and the filters cut at the start.
+    #[test]
+    fn a_transport_stream_is_entered_before_the_key_frame() {
+        let mut job = Job {
+            start_segment: 2,
+            source_start_ms: 80,
+            segment_ms: 4000,
+            audio_pos: 1,
+            burn_pos: -1,
+            ts_seek: Some(TsSeek {
+                zero_ms: 10_000,
+                keys: Some([80, 5000, 8080, 9000].into()),
+            }),
+            ..Default::default()
+        };
+        let has = |argv: Vec<String>, want: &str| {
+            let argv = argv.join(" ");
+            assert!(argv.contains(want), "{want} in {argv}");
+        };
+        let input = "-copyts -noaccurate_seek -seek_timestamp 1 -ss";
+        has(build(&job), &format!("{input} 17.080 -reconnect"));
+        has(
+            build(&job),
+            "-vf trim=start=18.080,setpts=PTS-18.080/TB,crop",
+        );
+        has(
+            build(&job),
+            "-af atrim=start=18.080,asetpts=PTS-18.080/TB -",
+        );
+        has(build(&job), "-output_ts_offset 18.000");
+        job.source_start_ms = 70;
+        has(build(&job), &format!("{input} 14.000 -"));
+        job.burn_pos = 2;
+        has(
+            build(&job),
+            "[ov]trim=start=18.070,setpts=PTS-18.070/TB,crop",
+        );
+        job.start_segment = 0;
+        has(build(&job), &format!("{input} 9.000 -"));
+        let audio = AudioJob {
+            start_segment: 1,
+            ts_seek: Some(TsSeek {
+                zero_ms: 500,
+                keys: None,
+            }),
+            ..self::job()
+        };
+        has(build_audio(&audio), &format!("{input} 5.500 -"));
+        has(
+            build_audio(&audio),
+            "-af atrim=start=6.500,asetpts=PTS-6.500/TB,aresample=async=1:first_pts=0 -",
+        );
     }
 
     #[test]

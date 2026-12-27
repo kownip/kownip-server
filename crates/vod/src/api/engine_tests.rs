@@ -261,7 +261,7 @@ fn new_transcode_availability_matrix() {
     assert_eq!(section.audio_codecs, vec!["aac".to_string()]);
     assert_eq!(
         section.burn_in,
-        vec!["pgs".to_string(), "vobsub".to_string()]
+        vec!["pgs".to_string(), "vobsub".to_string(), "dvb".to_string()]
     );
     assert!(!section.hdr);
     assert_eq!(section.hwaccel, "");

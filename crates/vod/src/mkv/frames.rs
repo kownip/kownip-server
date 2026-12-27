@@ -727,7 +727,7 @@ impl FrameParser {
                     .checked_add(size as usize)
                     .and_then(|end| buf.get(rel..end));
                 let room = super::MAX_SUBTITLE_PAYLOAD_BYTES - tc.sub_data_bytes;
-                match stored.map(|stored| tc.packing.unpack_block(stored, room)) {
+                match stored.map(|stored| tc.packing.unpack_block(0, stored, room)) {
                     Some(Ok(data)) => {
                         tc.sub_data_bytes += data.len();
                         tc.sub_data.push(data);

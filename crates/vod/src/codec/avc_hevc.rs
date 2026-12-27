@@ -1,7 +1,8 @@
 //! SPS walkers behind [`transfer_characteristics`]: the full AVC and HEVC
-//! sequence-parameter-set field walks, keeping only the VUI
-//! transfer_characteristics (and, for HEVC, the sizes of the short-term RPS sets,
-//! which the walk needs to stay in sync).
+//! sequence-parameter-set field walks, keeping the VUI transfer_characteristics
+//! and the picture size (and, for HEVC, the sizes of the short-term RPS sets,
+//! which the walk needs to stay in sync). The AVC walk also keeps what a slice
+//! header needs: MPEG-TS has no table that says where a picture starts.
 
 use super::{
     bad, emulation_prevention_decode, hvcc_order, parse_avcc, parse_hvcc, rbsp_trailing_bits,
@@ -10,13 +11,18 @@ use super::{
 use crate::error::Result;
 use crate::media::{CodecId, FormatId, MediaInfo};
 
-/// Holds the one parsed value [`transfer_characteristics`] needs. The full
-/// sequence-parameter-set parse is ported (field order and skips match
-/// avc_parser_seq_parameter_set_rbsp, vod/avc_parser.c:172-314) but only the
-/// VUI transfer_characteristics is retained.
-#[derive(Default)]
+/// The parsed values that have a use here. The full sequence-parameter-set
+/// parse is ported (field order and skips match
+/// avc_parser_seq_parameter_set_rbsp, vod/avc_parser.c:172-314).
+#[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct AvcSps {
     pub(crate) transfer_characteristics: u8,
+    /// The cropped picture size.
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) separate_colour_plane: bool,
+    pub(crate) frame_num_bits: u32,
+    pub(crate) frame_mbs_only: bool,
 }
 
 fn avc_skip_scaling_list(r: &mut BitReader<'_>, size: i32) {
@@ -33,6 +39,20 @@ fn avc_skip_scaling_list(r: &mut BitReader<'_>, size: i32) {
             last = next;
         }
     }
+}
+
+/// The luma samples of one chroma sample, across and down.
+fn chroma_subsampling(chroma_format_idc: u32) -> (u64, u64) {
+    match chroma_format_idc {
+        1 => (2, 2),
+        2 => (2, 1),
+        _ => (1, 1),
+    }
+}
+
+/// `size` less its cropped border; 0 for a size that no picture has.
+fn cropped(size: u64, crop: u64) -> u32 {
+    u32::try_from(size.saturating_sub(crop)).unwrap_or(0)
 }
 
 /// Ports avc_parser_parse_vui_parameters (vod/avc_parser.c:70-150).
@@ -124,11 +144,12 @@ pub(crate) fn avc_parse_sps(data: &[u8]) -> Result<AvcSps> {
         // seq_parameter_set_id, MAX_SPS_COUNT
         return Err(bad("invalid AVC sps id"));
     }
+    let mut chroma_format_idc = 1;
     match profile_idc {
         100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135 => {
-            let chroma_format_idc = r.get_ue();
+            chroma_format_idc = r.get_ue();
             if chroma_format_idc == 3 {
-                r.get_one(); // separate_colour_plane_flag
+                sps.separate_colour_plane = r.get_one() != 0;
             }
             r.skip_ue(); // bit_depth_luma_minus8
             r.skip_ue(); // bit_depth_chroma_minus8
@@ -153,7 +174,7 @@ pub(crate) fn avc_parse_sps(data: &[u8]) -> Result<AvcSps> {
         }
         _ => {}
     }
-    r.skip_ue(); // log2_max_frame_num_minus4
+    sps.frame_num_bits = r.get_ue().min(12) + 4; // log2_max_frame_num_minus4
     let pic_order_cnt_type = r.get_ue();
     match pic_order_cnt_type {
         0 => {
@@ -174,20 +195,23 @@ pub(crate) fn avc_parse_sps(data: &[u8]) -> Result<AvcSps> {
     }
     r.skip_ue(); // num_ref_frames
     r.get_one(); // gaps_in_frame_num_value_allowed_flag
-    r.skip_ue(); // pic_width_in_mbs_minus1
-    r.skip_ue(); // pic_height_in_map_units_minus1
-    if r.get_one() == 0 {
-        // frame_mbs_only_flag
+    let width_mbs = u64::from(r.get_ue()) + 1; // pic_width_in_mbs_minus1
+    let height_units = u64::from(r.get_ue()) + 1; // pic_height_in_map_units_minus1
+    sps.frame_mbs_only = r.get_one() != 0; // frame_mbs_only_flag
+    if !sps.frame_mbs_only {
         r.get_one(); // mb_adaptive_frame_field_flag
     }
+    let fields = if sps.frame_mbs_only { 1 } else { 2 };
+    let (mut crop_x, mut crop_y) = (0, 0);
     r.get_one(); // direct_8x8_inference_flag
     if r.get_one() != 0 {
-        // frame_cropping_flag
-        r.skip_ue(); // frame_crop_left_offset
-        r.skip_ue(); // frame_crop_right_offset
-        r.skip_ue(); // frame_crop_top_offset
-        r.skip_ue(); // frame_crop_bottom_offset
+        // frame_cropping_flag: left and right, then top and bottom
+        crop_x = u64::from(r.get_ue()) + u64::from(r.get_ue());
+        crop_y = u64::from(r.get_ue()) + u64::from(r.get_ue());
     }
+    let (sub_x, sub_y) = chroma_subsampling(chroma_format_idc);
+    sps.width = cropped(width_mbs * 16, crop_x * sub_x);
+    sps.height = cropped(height_units * 16 * fields, crop_y * sub_y * fields);
     if r.get_one() != 0 {
         // vui_parameters_present_flag
         avc_parse_vui(&mut sps, &mut r);
@@ -210,6 +234,9 @@ pub(crate) struct HevcSps {
     pub(crate) max_sub_layers_minus1: u32,
     pub(crate) log2_max_pic_order_cnt_lsb: u32,
     pub(crate) num_delta_pocs: Vec<u32>,
+    /// The picture size inside the conformance window.
+    pub(crate) width: u32,
+    pub(crate) height: u32,
 }
 
 /// Ports hevc_parser_skip_profile_tier_level (vod/hevc_parser.c:350-409).
@@ -575,15 +602,17 @@ pub(crate) fn hevc_parse_sps(data: &[u8]) -> Result<HevcSps> {
     if sps.chroma_format_idc == 3 {
         r.get_one(); // separate_colour_plane_flag
     }
-    r.skip_ue(); // pic_width_in_luma_samples
-    r.skip_ue(); // pic_height_in_luma_samples
+    let width = u64::from(r.get_ue()); // pic_width_in_luma_samples
+    let height = u64::from(r.get_ue()); // pic_height_in_luma_samples
+    let (mut crop_x, mut crop_y) = (0, 0);
     if r.get_one() != 0 {
-        // conformance_window_flag
-        r.skip_ue();
-        r.skip_ue();
-        r.skip_ue();
-        r.skip_ue();
+        // conformance_window_flag: left and right, then top and bottom
+        crop_x = u64::from(r.get_ue()) + u64::from(r.get_ue());
+        crop_y = u64::from(r.get_ue()) + u64::from(r.get_ue());
     }
+    let (sub_x, sub_y) = chroma_subsampling(sps.chroma_format_idc);
+    sps.width = cropped(width, crop_x * sub_x);
+    sps.height = cropped(height, crop_y * sub_y);
     let (luma, chroma, order_cnt) = (r.get_ue(), r.get_ue(), r.get_ue());
     if luma > 8 || chroma > 8 || order_cnt > 12 {
         return Err(bad("invalid HEVC bit depth or picture order count size"));
@@ -698,8 +727,8 @@ fn sub_layer_ordering_info_flag(v: u32) -> bool {
 }
 
 /// The transfer characteristics of a video track, for the probe's `hdr`, the
-/// transcode HDR check and the master's VIDEO-RANGE. MP4 reads the parameter
-/// sets. MKV takes the Matroska Colour element when it names a transfer, and
+/// transcode HDR check and the master's VIDEO-RANGE. MP4 and TS read the
+/// parameter sets. MKV takes the Matroska Colour element when it names a transfer, and
 /// else the parameter sets: many HDR10 remuxes carry PQ only in the HEVC VUI,
 /// and without it Safari is given an HDR stream labelled SDR.
 pub fn track_transfer(format: FormatId, info: &MediaInfo) -> u8 {
@@ -713,7 +742,7 @@ pub fn track_transfer(format: FormatId, info: &MediaInfo) -> u8 {
         _ => 0,
     };
     let named = match format {
-        FormatId::MP4 => parameter_sets(),
+        FormatId::MP4 | FormatId::TS => parameter_sets(),
         // 2 is "unspecified".
         FormatId::MKV if !matches!(v.colour_transfer, 0 | 2) => v.colour_transfer,
         FormatId::MKV => match parameter_sets() {

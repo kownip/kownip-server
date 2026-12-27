@@ -1709,10 +1709,10 @@ where
 }
 
 /// Reports whether vod serves `track`, of a file in `container`, as picture
-/// segments: a PGS track in Matroska or WebM. PGS in another container stays
-/// unavailable.
+/// segments: a PGS track in Matroska, WebM or a transport stream. PGS in another
+/// container stays unavailable.
 pub fn is_served_pgs(container: &str, track: &Track) -> bool {
-    matches!(container, "matroska" | "webm")
+    matches!(container, "matroska" | "webm" | "mpegts")
         && [&track.subtitle_format, &track.codec_name]
             .iter()
             .any(|name| {

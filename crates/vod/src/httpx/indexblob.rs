@@ -8,11 +8,12 @@ use crate::{
         VideoInfo,
     },
     subtitles::{self, Cue, Doc},
+    tsdemux::{ClockStart, Part, Run, TsLayout, TsPacking, Units},
 };
-use std::{collections::HashMap, io::Read};
+use std::{collections::HashMap, io::Read, sync::Arc};
 
 sentinel!(pub ERR_INDEX_MISS, "httpx: index blob miss");
-sentinel!(pub ERR_INDEX_UNSUPPORTED, "httpx: index blob supports MKV assets only");
+sentinel!(pub ERR_INDEX_UNSUPPORTED, "httpx: index blob supports MKV and TS assets only");
 pub const INDEX_FORMAT_VERSION: u16 = 6;
 pub const INDEX_PARSER_VERSION: u16 = 9;
 pub const INDEX_MAGIC: &[u8; 8] = b"VODIDX\r\n";
@@ -117,6 +118,23 @@ impl Writer {
                 self.bytes(prefix);
             }
             Packing::Zlib => self.u8(2),
+            // The layout, which all tracks share, is at the end of the index.
+            Packing::Ts(ts) => {
+                self.u8(3);
+                self.uv(ts.pid.into());
+                let (part, extension) = match ts.part {
+                    Part::All => (0, 0),
+                    Part::Only(id) => (1, id),
+                    Part::Except(id) => (2, id),
+                };
+                self.u8(part);
+                self.u8(extension);
+                self.u8(match ts.units {
+                    Units::Raw => 0,
+                    Units::Avc => 1,
+                    Units::Hevc => 2,
+                });
+            }
         }
     }
     fn track(&mut self, t: &Track, presence: Option<&IndexTrackPresence>) {
@@ -223,7 +241,7 @@ pub fn encode_index(asset: &Asset) -> Result<Vec<u8>> {
 
 /// The field stream that `encode_index` compresses.
 pub(crate) fn encode_index_payload(asset: &Asset) -> Result<Vec<u8>> {
-    if asset.format != media::FormatId::MKV {
+    if !indexed(asset.format) {
         return Err(ERR_INDEX_UNSUPPORTED.clone());
     }
     let mut w = Writer::default();
@@ -246,8 +264,46 @@ pub(crate) fn encode_index_payload(asset: &Asset) -> Result<Vec<u8>> {
         w.iv(asset.mod_time.unix_nano());
     }
     w.docs(&asset.subtitle_docs);
+    if asset.format == media::FormatId::TS {
+        w.ts_layout(
+            asset
+                .ts_layout()
+                .ok_or_else(|| ERR_INDEX_UNSUPPORTED.clone())?,
+        );
+    }
     Ok(w.0)
 }
+impl Writer {
+    fn ts_layout(&mut self, layout: &TsLayout) {
+        self.u16(layout.stride);
+        self.uv(layout.runs.len() as u64);
+        let mut at = 0;
+        for run in &layout.runs {
+            self.uv(run.start - at);
+            self.uv(run.end - run.start);
+            at = run.end;
+        }
+        self.uv(layout.clocks.len() as u64);
+        let mut offset = 0;
+        for clock in &layout.clocks {
+            self.uv(clock.offset - offset);
+            self.iv(clock.delta);
+            self.iv(clock.at);
+            offset = clock.offset;
+        }
+        self.u16(layout.program.0);
+        self.u16(layout.program.1);
+        self.bool(layout.others);
+        self.iv(layout.zero);
+        self.iv(layout.last);
+    }
+}
+
+/// The formats whose whole-file parse is kept in the index store.
+pub fn indexed(format: media::FormatId) -> bool {
+    matches!(format, media::FormatId::MKV | media::FormatId::TS)
+}
+
 type PResult<T> = std::result::Result<T, ()>;
 struct Reader<'a> {
     buf: &'a [u8],
@@ -396,6 +452,22 @@ impl<'a> Reader<'a> {
             0 => Packing::None,
             1 => Packing::Strip(self.bytes()?),
             2 => Packing::Zlib,
+            3 => Packing::Ts(TsPacking {
+                layout: Default::default(),
+                pid: u16::try_from(self.uv()?).map_err(|_| ())?,
+                part: match (self.u8()?, self.u8()?) {
+                    (0, _) => Part::All,
+                    (1, id) => Part::Only(id),
+                    (2, id) => Part::Except(id),
+                    _ => return Err(()),
+                },
+                units: match self.u8()? {
+                    0 => Units::Raw,
+                    1 => Units::Avc,
+                    2 => Units::Hevc,
+                    _ => return Err(()),
+                },
+            }),
             _ => return Err(()),
         };
         Ok((
@@ -573,6 +645,46 @@ impl<'a> Reader<'a> {
         }
         Ok(docs)
     }
+    fn ts_layout(&mut self) -> PResult<TsLayout> {
+        let stride = self.u16()?;
+        let mut runs = Vec::new();
+        let mut at = 0u64;
+        for _ in 0..self.count(2)? {
+            let start = at.checked_add(self.uv()?).ok_or(())?;
+            at = start.checked_add(self.uv()?).ok_or(())?;
+            runs.push(Run { start, end: at });
+        }
+        // Offsets and times are in the range that the scan makes, so sums of
+        // them are too.
+        let mut clocks = Vec::new();
+        let mut offset = 0u64;
+        for _ in 0..self.count(3)? {
+            offset = offset.checked_add(self.uv()?).ok_or(())?;
+            clocks.push(ClockStart {
+                offset,
+                delta: self.time()?,
+                at: self.time()?,
+            });
+        }
+        if stride < 188 || at > i64::MAX as u64 {
+            return Err(());
+        }
+        Ok(TsLayout {
+            stride,
+            runs,
+            clocks,
+            program: (self.u16()?, self.u16()?),
+            others: self.bool()?,
+            zero: self.time()?,
+            last: self.time()?,
+        })
+    }
+    fn time(&mut self) -> PResult<i64> {
+        let time = self.iv()?;
+        (time.unsigned_abs() <= i64::MAX as u64 / 4)
+            .then_some(time)
+            .ok_or(())
+    }
     fn asset(&mut self) -> PResult<Asset> {
         let id = crate::source::Id::from(self.bytes()?);
         let file_size = self.iv()?;
@@ -599,8 +711,17 @@ impl<'a> Reader<'a> {
             Time::zero()
         };
         let subtitle_docs = self.docs()?;
-        if format != media::FormatId::MKV {
+        if !indexed(format) {
             return Err(());
+        }
+        if format == media::FormatId::TS {
+            let layout = Arc::new(self.ts_layout()?);
+            for track in &mut tracks {
+                let Packing::Ts(ts) = &mut track.media_info.packing else {
+                    return Err(());
+                };
+                ts.layout = layout.clone();
+            }
         }
         Ok(Asset {
             id,

@@ -433,7 +433,7 @@ pub(super) fn parse_cues(payload: &[u8]) -> Result<Vec<CueEntry>, Error> {
     Ok(cues)
 }
 
-pub(super) fn language_id(code: &[u8]) -> crate::media::LanguageId {
+pub(crate) fn language_id(code: &[u8]) -> crate::media::LanguageId {
     if code.len() < 3 {
         return 0;
     }
@@ -600,7 +600,7 @@ pub(super) fn build_tracks(
             Default::default()
         } else {
             private_packing
-                .unpack(&t.codec_private, MAX_UNPACKED_CODEC_PRIVATE)
+                .unpack(0, &t.codec_private, MAX_UNPACKED_CODEC_PRIVATE)
                 .unwrap_or_default()
         };
         if codec.extra_data_required && codec_private.is_empty() {

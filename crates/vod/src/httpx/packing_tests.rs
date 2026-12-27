@@ -172,6 +172,7 @@ fn first_frame_repairs_use_the_unpacked_frame() {
             Packing::None => frame.to_vec(),
             Packing::Strip(prefix) => frame.strip_prefix(&prefix[..]).unwrap().to_vec(),
             Packing::Zlib => zlib(frame),
+            Packing::Ts(_) => unreachable!("not in Matroska"),
         };
         let mut track = media::Track {
             frames: vec![media::Frame {
