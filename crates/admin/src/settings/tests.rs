@@ -254,7 +254,12 @@ async fn store_contract() {
 /// environment variable, for any setting.
 #[tokio::test]
 async fn a_refused_value_is_explained_without_the_settings_key() {
-    let (svc, _) = service();
+    let svc = service(
+        test_config(),
+        Arc::default(),
+        Arc::default(),
+        Options::default(),
+    );
     for setting in moss_config::settings().into_iter().filter(|s| s.writable) {
         for value in [json!("\u{1} no"), json!(-7), json!(true)] {
             let sent = patch(&[(setting.key.as_str(), value.clone())]);
@@ -574,7 +579,7 @@ async fn work_dir_patch_rejects_bad_paths() {
             "{name}: reason = {:?}",
             details["reason"]
         );
-        assert!(error.message.contains(WORK_DIR_KEY), "{name}");
+        assert_eq!(details["key"], json!(WORK_DIR_KEY), "{name}");
         assert!(
             !store.values().contains_key(WORK_DIR_KEY),
             "{name}: a rejected path was stored"

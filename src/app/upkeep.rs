@@ -415,13 +415,14 @@ pub fn snapshot_timer(live: Arc<moss_platform::schedule::Live>) -> Timer {
     .first(First::After(10 * MINUTE.std()))
 }
 
-/// Registers the four schedules and starts their timers. `snapshots` is
-/// whether the snapshot kind was registered.
+/// Registers the schedules and starts their timers. `snapshots` and `layouts`
+/// are whether the snapshot and the post list kinds were registered.
 pub fn start(
     scheduler: &Arc<Scheduler>,
     schedules: &Arc<Registry>,
     plans: Plans,
     snapshots: bool,
+    layouts: bool,
     background: &Background,
 ) {
     schedules.register(PRUNE.job, "Job history prune", &plans.prune.get(), true);

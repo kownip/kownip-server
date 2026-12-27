@@ -27,7 +27,7 @@ fn feature_table() {
 
 #[test]
 fn a_refusal_is_a_sentence_for_the_person_who_typed_it() {
-    use crate::config::setting::sentence;
+    use crate::config::sentence;
     let wrong = "This is not a valid address:";
     for (raw, want) in [
         (

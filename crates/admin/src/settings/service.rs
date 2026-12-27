@@ -510,7 +510,7 @@ fn lockout(fix: Fix, methods: bool) -> api::Error {
 /// The refusal of the value for `key`. Apps show the message as it is, beside
 /// the field, so it does not name the setting: `details.key` does.
 pub(crate) fn invalid_value(key: &str, reason: &str) -> api::Error {
-    let message = moss_platform::config::setting::sentence(reason);
+    let message = moss_platform::config::sentence(reason);
     api::bad_request(crate::codes::INVALID_VALUE, message)
         .with_details(serde_json::json!({ "key": key, "reason": reason }))
 }

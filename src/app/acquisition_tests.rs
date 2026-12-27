@@ -200,6 +200,7 @@ async fn off_starts_no_acquisition_timers_or_jobs() {
             "downloads.refresh",
             "requests.sweep",
             "usenet.health",
+            "usenet.layouts",
             "wanted.cutoff",
             "wanted.missing",
             "wanted.rss",
