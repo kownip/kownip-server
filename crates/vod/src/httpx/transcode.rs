@@ -1017,7 +1017,7 @@ pub(crate) fn transcode_durations(total_ms: u64, seg_ms: u64) -> segment::Segmen
 }
 
 /// transcodeHTTPError maps the session Manager's sentinels onto plan §8.
-fn transcode_http_error(err: &Error) -> Error {
+pub(super) fn transcode_http_error(err: &Error) -> Error {
     if err.is(&session::ERR_BUSY) {
         return super::retryable(503, 5, "transcode: concurrency cap reached");
     }
@@ -1026,6 +1026,9 @@ fn transcode_http_error(err: &Error) -> Error {
     }
     if session::untested_part(err).is_some() {
         return super::retryable(503, 2, "transcode: ffmpeg is still being tested");
+    }
+    if err.is(&session::ERR_REFUSED) {
+        return super::conversion_refused(err);
     }
     if err.is(&session::ERR_ENCODER) {
         return super::bad_gateway(format!("transcode: encoder failed: {}", err.message()));

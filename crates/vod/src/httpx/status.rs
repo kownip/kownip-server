@@ -52,6 +52,11 @@ pub fn retryable(code: u16, seconds: u32, message: impl Into<String>) -> Error {
 pub fn bad_gateway(message: impl Into<String>) -> Error {
     status_error(502, message, 0, None)
 }
+/// The film cannot be converted, now or later: a 502 like a passing failure of
+/// the encoder, told apart by its cause.
+pub fn conversion_refused(cause: &Error) -> Error {
+    status_error(502, cause.message().to_string(), 0, Some(cause))
+}
 pub fn not_implemented(message: impl Into<String>) -> Error {
     status_error(501, message, 0, None)
 }

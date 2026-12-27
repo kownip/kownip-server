@@ -347,6 +347,12 @@ impl Engine {
     pub fn transcode_enabled(&self) -> bool {
         self.transcode.get().is_some()
     }
+    /// The answer to every request for a conversion by a viewer whose film
+    /// cannot be converted (`transcode::session::ERR_REFUSED`).
+    pub(super) fn conversion_refused(&self, viewer: &str) -> Option<Error> {
+        let refusal = self.transcode.get()?.manager.refusal(viewer)?;
+        Some(super::transcode::transcode_http_error(&refusal))
+    }
     /// Install a transcode runtime built by an embedding caller (the public
     /// API configures the manager itself so the hardware policy is wired). It
     /// may come while the engine serves; an engine keeps its first one.

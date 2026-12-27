@@ -144,6 +144,9 @@ pub use vod::api::ERR_UNSUPPORTED_CODEC;
 pub use vod::api::ERR_UNSUPPORTED_FORMAT;
 /// The request's context was canceled.
 pub use vod::error::CONTEXT_CANCELED;
+/// The film cannot be converted, now or later (a 502's
+/// [`VodResponse::status_error`]).
+pub use vod::transcode::session::ERR_REFUSED as ERR_CONVERSION_REFUSED;
 
 /// vod's request and response values: what [`Engine::serve`] takes and returns.
 /// Re-exported so moss never names vod's internal `httpx` module.
