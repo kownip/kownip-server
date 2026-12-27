@@ -67,6 +67,14 @@ pub struct IndexTrackPresence {
     pub subtitle_blocks: Option<bool>,
 }
 impl Asset {
+    /// What the scan of a transport stream found; `None` for other formats.
+    pub fn ts_layout(&self) -> Option<&Arc<crate::tsdemux::TsLayout>> {
+        match &self.tracks.first()?.media_info.packing {
+            crate::media::Packing::Ts(ts) => Some(&ts.layout),
+            _ => None,
+        }
+    }
+
     pub fn from_loaded(id: Id, file: &dyn File, loaded: LoadedFile) -> Self {
         let (
             data,

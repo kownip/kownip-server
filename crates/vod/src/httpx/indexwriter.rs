@@ -1,4 +1,4 @@
-//! The one thread of an engine that saves parsed MKV indexes to the store.
+//! The one thread of an engine that saves parsed indexes to the store.
 
 use std::any::Any;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -7,6 +7,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
 use crate::indexstore::IndexStore;
+use crate::media::FormatId;
 use crate::source::Id;
 use crate::transcode::log::{attr, attr_bytes, Logger};
 
@@ -21,6 +22,7 @@ pub(super) struct SaveJob {
     pub store: Arc<dyn IndexStore>,
     pub id: Id,
     pub version: String,
+    pub format: FormatId,
     pub blob: Vec<u8>,
     pub logger: Logger,
     /// Called once with whether the save succeeded.
@@ -30,8 +32,11 @@ pub(super) struct SaveJob {
 impl SaveJob {
     fn run(mut self) {
         let put = catch_unwind(AssertUnwindSafe(|| {
-            self.store
-                .put(&self.id, &self.version, "matroska", &self.blob)
+            let format = match self.format {
+                FormatId::TS => "mpegts",
+                _ => "matroska",
+            };
+            self.store.put(&self.id, &self.version, format, &self.blob)
         }));
         let ok = match put {
             Ok(Ok(())) => true,
@@ -246,6 +251,7 @@ mod tests {
                 store: self.store.clone(),
                 id: id.into(),
                 version: "v".into(),
+                format: FormatId::MKV,
                 blob: vec![1],
                 logger: Logger::new(Arc::new(move |_: &str, line: &str| {
                     lines.lock().unwrap().push(line.to_string());

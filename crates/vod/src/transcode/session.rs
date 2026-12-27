@@ -243,6 +243,9 @@ pub struct StreamKey {
     pub served_start_ms: u64,
     /// The source's edit list cuts a track (see `ffargs::Job::source_cut`).
     pub source_cut: bool,
+    /// See `ffargs::Job::ts_seek`. It follows from `id` and `version`, so the hash
+    /// leaves it out.
+    pub ts_seek: Option<ffargs::TsSeek>,
     pub fmp4: bool,
     pub encoder: ffargs::Profile,
     pub hdr: bool,
@@ -1466,6 +1469,7 @@ impl Manager {
             source_start_ms: key.source_start_ms,
             served_start_ms: key.served_start_ms,
             source_cut: key.source_cut,
+            ts_seek: key.ts_seek.clone(),
             segment_ms: key.segment_ms,
             video_pos: key.video_pos,
             audio_pos: key.audio_pos,
@@ -1703,6 +1707,7 @@ impl Manager {
                 source_start_ms: key.source_start_ms,
                 served_start_ms: key.served_start_ms,
                 source_cut: key.source_cut,
+                ts_seek: key.ts_seek.clone(),
                 segment_ms: key.segment_ms,
                 audio_pos: key.audio_pos,
                 spec: key.audio.clone(),
@@ -1728,6 +1733,7 @@ impl Manager {
                 source_start_ms: key.source_start_ms,
                 served_start_ms: key.served_start_ms,
                 source_cut: key.source_cut,
+                ts_seek: key.ts_seek.clone(),
                 segment_ms: key.segment_ms,
                 audio_pos: key.audio_pos,
                 spec: key.audio.clone(),

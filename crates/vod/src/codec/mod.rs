@@ -1140,6 +1140,7 @@ pub fn track_name(id: CodecId) -> &'static str {
         CodecId::PCM => "pcm",
         CodecId::ALAC => "alac",
         CodecId::MP2 => "mp2",
+        CodecId::AACLatm => "aac_latm",
         CodecId::WebVTT => "webvtt",
         // Subtitle formats (task B1a). S_TEXT/SSA shares ffmpeg's ass decoder,
         // so ffprobe reports "ass" for it too; the image formats keep

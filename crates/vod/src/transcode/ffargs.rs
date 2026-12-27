@@ -12,6 +12,41 @@ pub use pace::*;
 pub use profile::*;
 pub use tonemap::*;
 
+/// How a conversion of a transport stream seeks. ffmpeg starts such a file at
+/// the first key frame after the position it is given, so all pictures between
+/// that position and the key frame are lost. It is therefore sent to a place
+/// before the key frame, and what comes before the start is cut from the output.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TsSeek {
+    /// The time of the source's 0 in the time stamps of the file, in ms.
+    pub zero_ms: u64,
+    /// When the key frames of the video are presented, in ms from the source's
+    /// 0. `None` for a conversion without video.
+    pub keys: Option<std::sync::Arc<[u32]>>,
+}
+
+/// The way from the position to the key frame: the streams of one time are up to
+/// a second apart in the file.
+const TS_LEAD_MS: u64 = 1000;
+
+impl TsSeek {
+    /// The arguments before and after the input that make the output start at
+    /// `at_ms` in the source.
+    fn args(&self, at_ms: u64) -> ([String; 4], [String; 2]) {
+        let key = match &self.keys {
+            Some(keys) => {
+                let after = keys.partition_point(|&key| u64::from(key) <= at_ms);
+                after.checked_sub(1).map_or(0, |i| u64::from(keys[i]))
+            }
+            None => at_ms,
+        };
+        let at = self.zero_ms + at_ms;
+        let from = (self.zero_ms + key).saturating_sub(TS_LEAD_MS);
+        let before = ["-seek_timestamp", "1", "-ss", &secs(from)].map(String::from);
+        (before, ["-ss".into(), secs(at - from)])
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Job {
     pub ffmpeg: String,
@@ -29,6 +64,8 @@ pub struct Job {
     /// demuxer's start skip to the first packet it reads), so the decoder is
     /// told to leave the skip to the output's own trimming.
     pub source_cut: bool,
+    /// How to seek in a transport stream; `None` for the other containers.
+    pub ts_seek: Option<TsSeek>,
     pub segment_ms: u64,
     pub video_pos: i64,
     pub audio_pos: i64,
@@ -101,7 +138,12 @@ pub fn build(j: &Job) -> Vec<String> {
     argv.extend(j.encoder.init_args());
     argv.extend(tone_map_init(&j.tone_map));
     let start_ms = (j.start_segment as u64).wrapping_mul(j.segment_ms);
-    if j.start_segment > 0 || j.source_start_ms > 0 {
+    let mut cut = None;
+    if let Some(seek) = &j.ts_seek {
+        let (before, after) = seek.args(start_ms.wrapping_add(j.source_start_ms));
+        argv.extend(before);
+        cut = Some(after);
+    } else if j.start_segment > 0 || j.source_start_ms > 0 {
         if j.source_cut {
             add(&mut argv, &["-flags2", "+skip_manual"]);
         }
@@ -123,6 +165,7 @@ pub fn build(j: &Job) -> Vec<String> {
             &j.input_url,
         ],
     );
+    argv.extend(cut.into_iter().flatten());
     let (_, h) = spec::output_size(j.src_width, j.src_height, j.spec.max_height);
     let on_gpu = j.encoder.full && j.encoder.backend == BACKEND_VIDEOTOOLBOX;
     let size = match (spec::scales_down(j.src_height, j.spec.max_height), on_gpu) {
@@ -267,6 +310,8 @@ pub struct AudioJob {
     /// demuxer's start skip to the first packet it reads), so the decoder is
     /// told to leave the skip to the output's own trimming.
     pub source_cut: bool,
+    /// How to seek in a transport stream; `None` for the other containers.
+    pub ts_seek: Option<TsSeek>,
     pub segment_ms: u64,
     pub audio_pos: i64,
     pub spec: AudioSpec,
@@ -300,7 +345,12 @@ pub fn build_audio(j: &AudioJob) -> Vec<String> {
         argv.extend(["-threads".into(), j.threads.to_string()]);
     }
     let start_ms = (j.start_segment as u64).wrapping_mul(j.segment_ms);
-    if j.start_segment > 0 || j.source_start_ms > 0 {
+    let mut cut = None;
+    if let Some(seek) = &j.ts_seek {
+        let (before, after) = seek.args(start_ms.wrapping_add(j.source_start_ms));
+        argv.extend(before);
+        cut = Some(after);
+    } else if j.start_segment > 0 || j.source_start_ms > 0 {
         if j.source_cut {
             argv.extend(["-flags2".into(), "+skip_manual".into()]);
         }
@@ -315,6 +365,9 @@ pub fn build_audio(j: &AudioJob) -> Vec<String> {
         "5".into(),
         "-i".into(),
         j.input_url.clone(),
+    ]);
+    argv.extend(cut.into_iter().flatten());
+    argv.extend([
         "-map".into(),
         format!("0:{}", j.audio_pos),
         "-vn".into(),

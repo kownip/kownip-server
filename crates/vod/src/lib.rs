@@ -46,6 +46,7 @@ pub mod dash;
 pub mod webm;
 
 pub mod mpegts;
+pub mod tsdemux;
 
 pub mod subtitles;
 

@@ -94,6 +94,10 @@ impl CodecId {
     pub const MPEG2: CodecId = CodecId(29);
     pub const MPEG4: CodecId = CodecId(30); // part 2: Xvid, DivX
     pub const VC1: CodecId = CodecId(31);
+
+    /// AAC in the form of a broadcast (LATM, or channels that only the stream
+    /// names): recognised only, as no sample entry can describe it.
+    pub const AACLatm: CodecId = CodecId(32);
 }
 
 /// Ports VOD_CODEC_FLAG (vod/media_format.h:121).
@@ -126,11 +130,20 @@ pub const MEDIA_TYPE_COUNT: usize = 3;
 pub struct FormatId(pub u32);
 
 impl FormatId {
+    /// A film's container, with subtitle tracks beside the picture and the sound.
+    pub fn has_embedded_subtitles(self) -> bool {
+        matches!(self, Self::MP4 | Self::MKV | Self::TS)
+    }
+}
+
+impl FormatId {
     pub const MP4: FormatId = FormatId(0);
     pub const MKV: FormatId = FormatId(1);
     pub const WebVTT: FormatId = FormatId(2);
     pub const CAP: FormatId = FormatId(3);
     pub const DFXP: FormatId = FormatId(4);
+    /// An MPEG transport stream (`.ts`, `.m2ts`).
+    pub const TS: FormatId = FormatId(5);
 }
 
 /// The reference's track_mask_t: a bitmap indexed by track index within a
