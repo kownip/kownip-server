@@ -110,9 +110,11 @@ pub fn sample_frame<'a>(src: &'a [u8], base: u64, frame: &Frame) -> Result<&'a [
 
 /// Replace `frames`, which point at stored bytes in `src` (a file span from
 /// `base`), with the unpacked frames: their bytes go to the end of `src` and
-/// the frames point there. `room` is what the segment may still unpack.
+/// the frames point there. `stored_at` has the place of each frame in the file.
+/// `room` is what the segment may still unpack.
 pub fn unpack_frames(
     packing: &Packing,
+    stored_at: &[u64],
     frames: &mut [Frame],
     src: &mut Vec<u8>,
     base: u64,
@@ -121,7 +123,7 @@ pub fn unpack_frames(
     if *packing == Packing::None {
         return Ok(());
     }
-    for frame in frames {
+    for (frame, &at) in frames.iter_mut().zip(stored_at) {
         // `sample_span` skips an empty frame, so `src` may not reach it.
         let stored = if frame.size == 0 {
             &[]
@@ -129,12 +131,9 @@ pub fn unpack_frames(
             sample_frame(src, base, frame)?
         };
         let data = packing
-            .unpack(stored, media::MAX_UNPACKED_FRAME.min(*room))
+            .unpack(at, stored, media::MAX_UNPACKED_FRAME.min(*room))
             .map_err(|e| {
-                super::not_found(format!(
-                    "frame at offset {} size {}: {e}",
-                    frame.offset, frame.size
-                ))
+                super::not_found(format!("frame at offset {} size {}: {e}", at, frame.size))
             })?
             .into_owned();
         *room -= data.len();

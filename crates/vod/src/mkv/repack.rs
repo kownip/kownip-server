@@ -68,6 +68,7 @@ impl PackedTrack {
             Packing::None => data.to_vec(),
             Packing::Strip(prefix) => data.strip_prefix(&prefix[..]).unwrap().into(),
             Packing::Zlib => zlib(data),
+            Packing::Ts(_) => unreachable!("not in Matroska"),
         }
     }
     fn encodings(&self) -> Vec<u8> {
@@ -79,6 +80,7 @@ impl PackedTrack {
             ]
             .concat(),
             Packing::Zlib => uint_element(ID_CONTENT_COMP_ALGO, 0),
+            Packing::Ts(_) => unreachable!("not in Matroska"),
         };
         let encoding = [
             uint_element(ID_CONTENT_ENCODING_SCOPE, self.scope),

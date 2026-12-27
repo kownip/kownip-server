@@ -237,6 +237,7 @@ pub fn image_based_subtitle(name: &str) -> bool {
             | "dvdsub"
             | "dvd_subtitle"
             | "vobsub"
+            | "dvb"
             | "dvb_subtitle"
             | "dvbsub"
             | "xsub"

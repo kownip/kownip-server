@@ -39,9 +39,9 @@ impl Engine {
                 media::Packing::None => 0,
                 media::Packing::Strip(prefix) => prefix.len() as u32,
                 media::Packing::Zlib if track.frames.is_empty() => 0,
-                media::Packing::Zlib => {
+                media::Packing::Zlib | media::Packing::Ts(_) => {
                     return Err(super::bad_request(
-                        "iframes playlist not supported for a zlib-compressed track",
+                        "iframes playlist not supported for a track whose frames are not stored as they are served",
                     ))
                 }
             });
@@ -1325,9 +1325,39 @@ impl Engine {
     }
 }
 
+/// The bytes a frame has in a segment. In a transport stream the size in the
+/// table is that of the frame's range in the file, with the packets of the other
+/// streams, so it counts with the share the track has in its ranges.
+struct FrameBytes {
+    bytes: u64,
+    stored: u64,
+}
+
+impl FrameBytes {
+    fn new(track: &media::Track) -> Self {
+        let stored = match track.media_info.packing {
+            media::Packing::Ts(_) => track.frames.iter().map(|f| u64::from(f.size)).sum(),
+            _ => 0,
+        };
+        Self {
+            bytes: track.total_frames_size,
+            stored,
+        }
+    }
+
+    fn of(&self, size: u32) -> u64 {
+        if self.stored == 0 {
+            return size.into();
+        }
+        let bytes = u128::from(size) * u128::from(self.bytes);
+        bytes.div_ceil(self.stored.into()) as u64
+    }
+}
+
 /// The highest rate over `window` ms of a playlist with the first frame of each
 /// of `parts` (consecutive, in ms) of `track`.
 fn key_frame_rate(track: &media::Track, parts: &[u64], window: u64) -> u64 {
+    let scale = FrameBytes::new(track);
     let ticks = |ms| media::milliseconds_to_ticks(ms, track.media_info.timescale);
     let mut dts = track.first_frame_time_offset;
     let mut frames = track.frames.iter().map(|f| {
@@ -1339,7 +1369,7 @@ fn key_frame_rate(track: &media::Track, parts: &[u64], window: u64) -> u64 {
     let keys = parts.iter().map(|&part| {
         let first = frames.find(|(at, _)| *at >= ticks(start));
         start += part;
-        let size = first.map_or(0, |(_, size)| u64::from(size));
+        let size = first.map_or(0, |(_, size)| scale.of(size));
         (mp4::fragment_size_bound(size, 1), part)
     });
     crate::hls::peak_rate(&keys.collect::<Vec<_>>(), window)
@@ -1359,6 +1389,7 @@ fn segment_sizes(
             track.media_info.timescale,
         ))
     });
+    let scale = FrameBytes::new(track);
     let mut sizes = Vec::with_capacity(parts.len());
     let (mut bytes, mut frames) = (0u64, 0u64);
     let mut end = ends.next().unwrap_or(u64::MAX);
@@ -1378,7 +1409,7 @@ fn segment_sizes(
             (bytes, frames) = (0, 0);
             end = ends.next().unwrap_or(u64::MAX);
         }
-        bytes += u64::from(frame.size);
+        bytes += scale.of(frame.size);
         frames += 1;
         dts += u64::from(frame.duration);
     }
@@ -1420,8 +1451,7 @@ pub fn hls_tracks(asset: &Asset, tracks: &[media::Track]) -> Vec<crate::hls::Tra
             );
             out.forced = track.forced;
             out.sdh = track.is_sdh();
-            out.embedded_subtitle = (asset.format == media::FormatId::MP4
-                || asset.format == media::FormatId::MKV)
+            out.embedded_subtitle = asset.format.has_embedded_subtitles()
                 && info.media_type == media::MediaType::Subtitle;
             if let Some(video) = &info.video {
                 out.is_dovi = video.needs_dovi_decoder();
@@ -1663,7 +1693,7 @@ impl Engine {
     pub fn dash_manifest_body(&self, route: &Route, asset: &Asset) -> Result<Vec<u8>> {
         let tracks =
             super::serve_tracks(route, asset.format, &asset.tracks, &asset.subtitle_offer())?;
-        let embedded = asset.format == media::FormatId::MP4 || asset.format == media::FormatId::MKV;
+        let embedded = asset.format.has_embedded_subtitles();
         let selection = &route.tokens.as_ref().expect("manifest has tokens").tracks;
         let selected = |kind: media::MediaType, number: u32| -> i32 {
             if number == 0 {
@@ -1685,7 +1715,7 @@ impl Engine {
         {
             duration = asset.duration_millis;
         }
-        if asset.format == media::FormatId::MKV
+        if matches!(asset.format, media::FormatId::MKV | media::FormatId::TS)
             || (asset.format == media::FormatId::MP4 && !asset.subtitle_docs.is_empty())
         {
             let av: Vec<_> = tracks

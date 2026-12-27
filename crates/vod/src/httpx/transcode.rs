@@ -222,6 +222,7 @@ impl Engine {
                 0
             },
             source_cut: asset.tracks.iter().any(|t| t.edit_cut),
+            ts_seek: ts_seek(asset, Some(&video)),
             fmp4: container == crate::hls::ContainerFormat::Fmp4,
             hdr,
             dovi,
@@ -311,6 +312,7 @@ impl Engine {
             source_start_ms,
             served_start_ms: self.served_start_ms(lease)?,
             source_cut: asset.tracks.iter().any(|t| t.edit_cut),
+            ts_seek: ts_seek(asset, None),
             fmp4: true,
             ..Default::default()
         };
@@ -703,7 +705,10 @@ impl Engine {
             let id = plan.key.id.clone();
             Arc::new(move |open_ctx: &crate::context::Context| {
                 let lease = engine.load_asset_id(&open_ctx.without_cancel(), &id)?;
-                let file = lease.file_arc();
+                let mut file = lease.file_arc();
+                if let Some(layout) = lease.asset().ts_layout() {
+                    file = crate::tsdemux::TsInput::wrap(file, layout);
+                }
                 let mod_time = lease.asset().mod_time;
                 Ok((
                     file,
@@ -890,7 +895,30 @@ fn text_subtitle(asset: &super::Asset, i: usize) -> bool {
 }
 
 fn embedded_subtitle_asset(asset: &super::Asset) -> bool {
-    asset.format == media::FormatId::MKV || asset.format == media::FormatId::MP4
+    asset.format.has_embedded_subtitles()
+}
+
+/// How a conversion of a transport stream seeks; `None` for the other formats.
+fn ts_seek(
+    asset: &super::Asset,
+    video: Option<&media::Track>,
+) -> Option<crate::transcode::ffargs::TsSeek> {
+    let layout = asset.ts_layout()?;
+    let mut keys = Vec::new();
+    if let Some(video) = video {
+        let mut dts = video.first_frame_time_offset + video.start_shift;
+        for frame in &video.frames {
+            if frame.key_frame != 0 {
+                let ms = (dts + u64::from(frame.pts_delay)).div_ceil(90);
+                keys.push(media::frame_ticks(ms));
+            }
+            dts += u64::from(frame.duration);
+        }
+    }
+    Some(crate::transcode::ffargs::TsSeek {
+        zero_ms: layout.input_zero_ms(),
+        keys: video.map(|_| keys.into()),
+    })
 }
 
 fn mask_any(m: &media::TrackMask) -> bool {
@@ -913,10 +941,12 @@ fn transcode_burn_track(asset: &super::Asset, number: i64) -> Result<Option<medi
             continue;
         }
         match t.media_info.codec_id {
-            media::CodecId::PGS | media::CodecId::VobSub => return Ok(Some(t.clone())),
+            media::CodecId::PGS | media::CodecId::VobSub | media::CodecId::DVBSub => {
+                return Ok(Some(t.clone()))
+            }
             _ => {
                 return Err(super::not_found(format!(
-                    "subtitle {} cannot be burned in; only pgs and vobsub are supported",
+                    "subtitle {} cannot be burned in; only pgs, vobsub and dvb are supported",
                     number
                 )))
             }

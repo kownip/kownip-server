@@ -28,7 +28,7 @@ pub fn first_frame_need(info: &media::MediaInfo) -> u32 {
 pub fn derive_from_first_frame(track: &mut media::Track, stored: &[u8]) -> Result<(), Error> {
     use media::CodecId as C;
     let packing = track.media_info.packing.clone();
-    let frame = packing.unpack(stored, MAX_FIRST_FRAME as usize)?;
+    let frame = packing.unpack(0, stored, MAX_FIRST_FRAME as usize)?;
     let info = &mut track.media_info;
     match info.codec_id {
         C::DTS => derive_dts(track, &frame),

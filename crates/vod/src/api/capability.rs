@@ -110,7 +110,7 @@ pub fn transcode_capabilities_for(info: &ffargs::Info) -> TranscodeCapabilities 
         audio_codecs: vec!["aac".into()],
         audio_only: audio_only_codecs(info),
         audio_inputs: audio_input_codecs(info),
-        burn_in: vec!["pgs".into(), "vobsub".into()],
+        burn_in: vec!["pgs".into(), "vobsub".into(), "dvb".into()],
         max_height: 2160,
         hdr: false,
         dolby_vision: false,
@@ -178,7 +178,7 @@ pub fn audio_convert_inputs() -> Vec<&'static str> {
 /// burnInFormats are the image subtitle formats the filter graph can draw into
 /// the picture (plan §6).
 pub fn burn_in_formats() -> Vec<&'static str> {
-    vec!["pgs", "vobsub"]
+    vec!["pgs", "vobsub", "dvb"]
 }
 
 /// CanServe reports whether `target` can serve `info`, with one TrackVerdict

@@ -287,6 +287,7 @@ pub fn map_demuxer_error(error: Error) -> Error {
     } else if error.is(&crate::mp4::ERR_FRAGMENTED)
         || error.is(&crate::media::ERR_PROTECTED)
         || error.is(&crate::media::ERR_UNSUPPORTED_COMPRESSION)
+        || error.is(&crate::tsdemux::ERR_NO_STREAMS)
     {
         super::unsupported_format(error.to_string())
     } else {

@@ -1,7 +1,7 @@
 # vod
 
-A video-on-demand engine in Rust. It serves HLS and DASH from MP4, MKV and WebM
-files by **remuxing**: compressed frames are copied out of the source, never
+A video-on-demand engine in Rust. It serves HLS and DASH from MP4, MKV, WebM
+and MPEG transport stream (`.ts`, `.m2ts`) files by **remuxing**: compressed frames are copied out of the source, never
 re-encoded. An optional transcode mode re-encodes to H.264/AAC HLS (MPEG-TS or
 fMP4) on demand, segment by segment, when ffmpeg is configured. It is a library
 crate: the moss media server embeds it, and there is no stand-alone server.

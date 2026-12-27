@@ -237,6 +237,8 @@ pub struct Engine {
     flights: Mutex<HashMap<Id, Arc<Flight>>>,
     loads: AtomicU64,
     index: Option<Arc<dyn crate::indexstore::IndexStore>>,
+    /// Interrupted reads of transport streams.
+    pub(super) ts_scans: crate::tsdemux::Shelf,
     pub(super) index_formats: Mutex<LruMap<(Id, String), crate::media::FormatId>>,
     index_hits: AtomicU64,
     index_misses: AtomicU64,
@@ -301,6 +303,7 @@ impl Engine {
             loads: AtomicU64::new(0),
             index: None,
             index_formats: Mutex::default(),
+            ts_scans: Default::default(),
             index_hits: AtomicU64::new(0),
             index_misses: AtomicU64::new(0),
             index_parses: AtomicU64::new(0),
@@ -806,7 +809,7 @@ impl Engine {
                 .lock()
                 .unwrap()
                 .touch(&memo_key)
-                .is_none_or(|f| *f == crate::media::FormatId::MKV)
+                .is_none_or(|f| super::indexed(*f))
         });
         if let Some(store) = store {
             match store.get(id, version) {
@@ -818,7 +821,7 @@ impl Engine {
                             // row key.
                             asset.version = file.version();
                             self.index_hits.fetch_add(1, Ordering::Relaxed);
-                            self.remember_format(memo_key.clone(), crate::media::FormatId::MKV);
+                            self.remember_format(memo_key.clone(), asset.format);
                             return Ok((
                                 asset,
                                 LoadOutcome {
@@ -855,6 +858,7 @@ impl Engine {
             self.max_metadata_size,
             self.ignore_edit_list,
             self.mkv_cues_min_size,
+            &self.ts_scans,
         )?;
         let asset = Asset::from_loaded(id.clone(), file, loaded);
         let mut save = None;
@@ -863,20 +867,21 @@ impl Engine {
         let store = store.filter(|_| asset.mkv_lazy.is_none());
         if let Some(store) = store {
             self.remember_format(memo_key, asset.format);
-            if asset.format == crate::media::FormatId::MKV {
+            if super::indexed(asset.format) {
                 match super::encode_index(&asset) {
                     Ok(blob) => {
                         save = Some(SaveJob {
                             store: store.clone(),
                             id: id.clone(),
                             version: version.to_string(),
+                            format: asset.format,
                             blob,
                             logger: self.logger.clone(),
                             then: None,
                         });
                     }
                     Err(error) => {
-                        // Only MKV reaches here, so this is a real encoder
+                        // Only an indexed format reaches here, so this is a real encoder
                         // failure.
                         if !error.is(&super::ERR_INDEX_UNSUPPORTED) {
                             self.logger.warn(
@@ -1011,6 +1016,10 @@ impl Engine {
         use std::borrow::Cow;
         let groups: Vec<_> = sliced.iter().map(|(f, _, _)| f.as_slice()).collect();
         let ranges = super::sample_ranges(&groups)?;
+        let stored_at: Vec<Vec<u64>> = groups
+            .iter()
+            .map(|frames| frames.iter().map(|f| f.offset).collect())
+            .collect();
         let read = |range: (u64, u64)| match kept.and_then(|k| k.get(range.0, range.1)) {
             Some(held) => Ok(Cow::Borrowed(held)),
             None => self.read_samples(lease, range).map(Cow::Owned),
@@ -1036,10 +1045,10 @@ impl Engine {
             }
         };
         let mut room = crate::media::MAX_UNPACKED_SEGMENT;
-        for (track, (frames, _, _)) in tracks.iter().zip(sliced) {
+        for ((track, (frames, _, _)), stored_at) in tracks.iter().zip(sliced).zip(&stored_at) {
             let packing = &track.media_info.packing;
             if *packing != crate::media::Packing::None {
-                super::unpack_frames(packing, frames, src.to_mut(), base, &mut room)?;
+                super::unpack_frames(packing, stored_at, frames, src.to_mut(), base, &mut room)?;
             }
         }
         Ok((src, base))

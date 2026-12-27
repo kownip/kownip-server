@@ -41,6 +41,7 @@ pub fn load_file(
     max_metadata_size: u64,
     ignore_edit_list: bool,
     mkv_cues_min_size: u64,
+    ts_scans: &crate::tsdemux::Shelf,
 ) -> Result<LoadedFile> {
     let head = counters.read_head(file, id)?;
     if let Some(container) = load_container_tracks(
@@ -52,6 +53,7 @@ pub fn load_file(
         max_metadata_size,
         ignore_edit_list,
         mkv_cues_min_size,
+        ts_scans,
     )? {
         return Ok(LoadedFile::Container(Box::new(container)));
     }
@@ -105,7 +107,7 @@ impl media::ReadCacheState for NullCache {
     fn reset(&mut self) {}
 }
 
-/// Returns `None` when the identification head belongs to neither container.
+/// Returns `None` when the identification head belongs to no container.
 /// Subtitle extraction, track enrichment, and asset caching are separate steps.
 pub fn load_container_tracks(
     counters: &ReadCounters,
@@ -116,9 +118,14 @@ pub fn load_container_tracks(
     max_metadata_size: u64,
     ignore_edit_list: bool,
     mkv_cues_min_size: u64,
+    ts_scans: &crate::tsdemux::Shelf,
 ) -> Result<Option<ContainerTracks>> {
     let Some((format, mut reader)) = identify_container(head, max_metadata_size)? else {
-        return Ok(None);
+        if crate::tsdemux::identify(head).is_none() {
+            return Ok(None);
+        }
+        return load_ts_tracks(counters, logger, file, id, head, ignore_edit_list, ts_scans)
+            .map(Some);
     };
     let is_mkv = format == media::FormatId::MKV;
     let parts = read_container_metadata(counters, file, reader.as_mut(), head, is_mkv)?;
@@ -231,6 +238,60 @@ pub fn load_container_tracks(
     }))
 }
 
+/// The tracks of an MPEG transport stream, from a read of the whole file. A read
+/// that ends early (a cancelled probe) goes on in the next load of the file.
+fn load_ts_tracks(
+    counters: &ReadCounters,
+    logger: &crate::transcode::log::Logger,
+    file: &dyn File,
+    id: &Id,
+    head: &[u8],
+    ignore_edit_list: bool,
+    scans: &crate::tsdemux::Shelf,
+) -> Result<ContainerTracks> {
+    use crate::tsdemux::{self, Scanner};
+    let version = file.version();
+    let mut scan = match scans.take(id, &version) {
+        Some(scan) => scan,
+        None => Box::new(Scanner::open(counters, file, head).map_err(map_demuxer_error)?),
+    };
+    if let Err(error) = scan.run(counters, file) {
+        if crate::source::read_context().is_some_and(|ctx| ctx.err().is_some()) {
+            scans.put(id, &version, scan);
+        }
+        return Err(map_demuxer_error(error));
+    }
+    let scanned = scan.finish().map_err(map_demuxer_error)?;
+    if scanned.cut_short {
+        logger.warn(
+            "video: the transport stream is damaged in too many places; its end is left out",
+            &crate::transcode::log::attr_bytes("id", id.as_bytes()),
+        );
+    }
+    let mut tracks = scanned.tracks;
+    if start_at_first_video_frame_applies(ignore_edit_list) {
+        tsdemux::start_at_first_video_frame(&mut tracks);
+    }
+    tracks.iter_mut().for_each(fill_bitrate);
+    let mut array = media::TrackArray {
+        total_track_count: tracks.len() as u32,
+        ..Default::default()
+    };
+    for t in &tracks {
+        array.track_count[t.media_info.media_type.0 as usize] += 1;
+    }
+    array.tracks = tracks;
+    Ok(ContainerTracks {
+        format: media::FormatId::TS,
+        doc_type: Vec::new(),
+        has_stss: false,
+        duration_millis: asset_total_duration(&array.tracks),
+        tracks: array,
+        subtitle_docs: Default::default(),
+        mkv_lazy: None,
+    })
+}
+
 /// Convert supported embedded subtitle tracks, coalescing nearby sample reads.
 pub fn extract_subtitle_docs(
     counters: &ReadCounters,
@@ -328,17 +389,25 @@ pub(super) fn read_subtitle_blocks(
 ) -> std::result::Result<Vec<Vec<u8>>, SubtitleReadError> {
     use SubtitleReadError::{OverCap, Unreadable};
     let mut room = crate::subtitles::MAX_CUE_BYTES;
-    if blocks.iter().map(|b| u64::from(b.size)).sum::<u64>() > room as u64 {
+    // The range of a block in a transport stream has the packets of the picture
+    // and the sound in it.
+    let stored = match packing {
+        media::Packing::Ts(_) => super::MAX_SEGMENT_BYTES,
+        _ => room as u64,
+    };
+    if blocks.iter().map(|b| u64::from(b.size)).sum::<u64>() > stored {
         return Err(OverCap);
     }
-    let mut unpack = |stored: &[u8]| {
-        let data = packing.unpack_block(stored, room).map_err(|_| OverCap)?;
+    let mut unpack = |offset: u64, stored: &[u8]| {
+        let data = packing
+            .unpack_block(offset, stored, room)
+            .map_err(|_| OverCap)?;
         room -= data.len();
         Ok(data)
     };
     let mut payloads = vec![Vec::new(); blocks.len()];
     for (payload, _) in payloads.iter_mut().zip(blocks).filter(|(_, b)| b.size == 0) {
-        *payload = unpack(&[])?;
+        *payload = unpack(0, &[])?;
     }
     let mut order: Vec<_> = (0..blocks.len()).filter(|&i| blocks[i].size > 0).collect();
     order.sort_by_key(|&i| blocks[i].offset);
@@ -372,7 +441,7 @@ pub(super) fn read_subtitle_blocks(
                 .checked_add(b.size as usize)
                 .and_then(|end| span.get(rel..end))
                 .ok_or(Unreadable)?;
-            payloads[i] = unpack(stored)?;
+            payloads[i] = unpack(b.offset, stored)?;
         }
         k = last + 1;
     }

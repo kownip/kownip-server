@@ -148,6 +148,7 @@ pub fn container_name(asset: &httpx::Asset) -> String {
                 "matroska".into()
             }
         }
+        media::FormatId::TS => "mpegts".into(),
         media::FormatId::WebVTT => "webvtt".into(),
         _ => String::new(),
     }
@@ -243,11 +244,11 @@ pub fn probe_title(format: media::FormatId, track: &media::Track) -> String {
 }
 
 /// probeDefault: Matroska parses TrackFlagDefault (0x88, default 1); ISO BMFF
-/// has no per-track default flag, so the first track of each type is the
+/// and transport streams have no per-track default flag, so the first track of each type is the
 /// documented convention.
 pub fn probe_default(format: media::FormatId, track: &media::Track) -> bool {
     match format {
-        media::FormatId::MP4 => track.index == 0,
+        media::FormatId::MP4 | media::FormatId::TS => track.index == 0,
         media::FormatId::MKV => track.media_info.tags.is_default,
         _ => false,
     }
@@ -257,13 +258,17 @@ pub fn probe_default(format: media::FormatId, track: &media::Track) -> bool {
 /// nanosecond frame duration, `MediaInfo::frame_duration_ns`), or 0 when the
 /// frame table proves the rate is variable. Matroska gets one tick of
 /// tolerance: its timescale is 1 ms, so a 33 1/3 ms frame is stored as
-/// alternating 33/34-tick durations.
+/// alternating 33/34-tick durations. So does a transport stream, whose 90 kHz
+/// clock has no whole number of ticks for a picture of a 23.976 fps film.
 pub fn probe_frame_rate(format: media::FormatId, track: &media::Track) -> f64 {
     let info = &track.media_info;
     if info.min_frame_duration == 0 || info.timescale == 0 || track.frames.is_empty() {
         return 0.0;
     }
-    let tol: u32 = if format == media::FormatId::MKV { 1 } else { 0 };
+    let tol: u32 = match format {
+        media::FormatId::MKV | media::FormatId::TS => 1,
+        _ => 0,
+    };
     let mut lo = track.frames[0].duration;
     let mut hi = track.frames[0].duration;
     for frame in &track.frames[1..] {

@@ -37,7 +37,7 @@ pub(super) fn derive_dts_in_window(track: &mut media::Track, window: &[u8], wind
     let end = (start + frame.size as u64).min(window.len() as u64);
     let stored = &window[start as usize..end as usize];
     let packing = &track.media_info.packing;
-    if let Ok(frame) = packing.unpack(stored, media::MAX_UNPACKED_FRAME) {
+    if let Ok(frame) = packing.unpack(frame.offset, stored, media::MAX_UNPACKED_FRAME) {
         derive_dts(track, &frame);
     }
 }
