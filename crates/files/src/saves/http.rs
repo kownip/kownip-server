@@ -468,7 +468,7 @@ impl Saves {
         let row = self
             .store
             .db()
-            .query("SELECT 1 FROM video_files WHERE owner_id = ? AND removed_at IS NULL LIMIT 1")
+            .query("SELECT 1 FROM owned_files WHERE owner_id = ? AND removed_at IS NULL LIMIT 1")
             .bind(item_id)
             .fetch_optional(self.store.db())
             .await
