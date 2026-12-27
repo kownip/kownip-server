@@ -63,8 +63,14 @@ async fn a_file_with_two_episodes_is_the_file_of_both() {
     f.scan().await;
     assert_eq!(episodes(&f).await, want);
     let (one, two) = (episode_id(&f, 1).await, episode_id(&f, 2).await);
-    assert_eq!(f.store.twins(&one).await.unwrap(), [two.clone()]);
-    assert_eq!(f.store.twins(&two).await.unwrap(), [one.clone()]);
+    assert_eq!(
+        f.store.twins(&one).await.unwrap(),
+        std::slice::from_ref(&two)
+    );
+    assert_eq!(
+        f.store.twins(&two).await.unwrap(),
+        std::slice::from_ref(&one)
+    );
 
     // A file of its own makes the second one an episode of its own.
     f.write("Show (2020)/Season 01/Show - S01E02.mkv", "cc");
@@ -97,7 +103,7 @@ async fn the_file_goes_and_comes_back_for_both_episodes() {
 
     // An administrator deletes it: neither has a file, neither is wanted.
     f.store
-        .mark_files_deleted(&[file.id.clone()], "ann", true)
+        .mark_files_deleted(std::slice::from_ref(&file.id), "ann", true)
         .await
         .unwrap();
     assert_eq!(episodes(&f).await, gone);
