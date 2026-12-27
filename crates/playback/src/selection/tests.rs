@@ -628,7 +628,12 @@ fn pgs_is_served_from_matroska_and_webm() {
     let stored: Track = serde_json::from_str(stored).expect("an older probe");
     let info = h264_aac_with_pgs();
     for track in [&stored, &info.tracks[2]] {
-        for (container, served) in [("matroska", true), ("webm", true), ("mp4", false)] {
+        for (container, served) in [
+            ("matroska", true),
+            ("webm", true),
+            ("mpegts", true),
+            ("mp4", false),
+        ] {
             assert_eq!(is_served_pgs(container, track), served, "{container}");
         }
     }

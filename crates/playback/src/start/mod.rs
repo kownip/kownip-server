@@ -1831,6 +1831,7 @@ fn direct_location(file: &VideoFile, info: &MediaInfo) -> String {
             "matroska" => "mkv",
             "webm" => "webm",
             "mp4" => "mp4",
+            "mpegts" => "ts",
             _ => "bin",
         }
         .to_string()
@@ -2033,7 +2034,7 @@ fn subtitle_document<'a>(
         .as_ref()
         .is_some_and(|t| t.burn_subtitle != 0);
     let number = selection.subtitle;
-    if burned || number == 0 || (info.container != "matroska" && info.container != "webm") {
+    if burned || number == 0 || !matches!(info.container.as_str(), "matroska" | "webm" | "mpegts") {
         return None;
     }
     let track = info

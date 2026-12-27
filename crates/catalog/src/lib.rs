@@ -90,7 +90,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// Video file extensions an import takes.
 pub const VIDEO_EXTENSIONS: &[&str] = &[
-    "mkv", "mp4", "m4v", "avi", "mov", "wmv", "webm", "ts", "m2ts", "mpg", "mpeg",
+    "mkv", "mp4", "m4v", "avi", "mov", "wmv", "webm", "ts", "m2ts", "mts", "mpg", "mpeg",
 ];
 
 /// A library kind.

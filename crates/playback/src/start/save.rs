@@ -263,7 +263,7 @@ pub(super) fn saved_target(info: &MediaInfo, selection: &selection::Selection) -
 /// The format of the whole file of a subtitle track; `None` when the engine
 /// makes none.
 fn saved_format(info: &MediaInfo, track: &Track) -> Option<&'static str> {
-    if !matches!(info.container.as_str(), "matroska" | "webm") {
+    if !matches!(info.container.as_str(), "matroska" | "webm" | "mpegts") {
         return None;
     }
     if selection::is_served_pgs(&info.container, track) {
