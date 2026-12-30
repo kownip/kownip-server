@@ -1,6 +1,6 @@
 import { everyFrame } from '@kow/shared'
 import { samePanes, unturned, pictureIn, sizeOf, type Pane } from './geometry'
-import { GlassRenderer, NoWebGL, PictureRefused, type Scene } from './renderer'
+import { GlassRenderer, NoWebGL, PictureEmpty, PictureRefused, type Scene } from './renderer'
 import { glassParams, type GlassLook } from './settings'
 import type { GlassSource } from './sources'
 import { Pace, type GlassLimit } from './support'
@@ -9,6 +9,7 @@ import { Pace, type GlassLimit } from './support'
 const BUTTONS = '.pl-btn[data-material="control"]'
 const STILL_MS = 120 // the buttons are at rest when nothing moved for this long
 const MOVES = /^(all|opacity|visibility|transform|scale|translate|rotate|zoom|width|height|min-width|gap|margin|padding|left|top|right|bottom)/
+const EMPTIES = 48 // so many frames without a picture: this browser does not give one
 const LOSSES = 2 // a context that is lost more often than this does not come back
 
 export interface GlassHosts {
@@ -41,6 +42,7 @@ export function startGlass(place: HTMLElement, source: GlassSource, first: Glass
   let dirty = true
   let live = false
   let refused = false
+  let empties = 0
   let stopped = false
   let losses = 0
   let drawn = 0
@@ -132,7 +134,11 @@ export function startGlass(place: HTMLElement, source: GlassSource, first: Glass
     }
     if (shown && (fresh || dirty)) {
       try { draw() } catch (e) {
-        if (!(e instanceof PictureRefused)) throw e
+        if (e instanceof PictureEmpty && ++empties < EMPTIES) { // the next frame can have one
+          setLive(false)
+          return false
+        }
+        if (!(e instanceof PictureRefused || e instanceof PictureEmpty)) throw e
         // Until another video comes in: the plain buttons.
         refused = true
         rest()
@@ -197,7 +203,7 @@ export function startGlass(place: HTMLElement, source: GlassSource, first: Glass
     if (++losses > LOSSES) giveUp('unsupported')
   }
   const onBack = () => { build(); panes = []; scene = undefined; fresh = true; stir() }
-  const offNew = source.follow?.(() => { refused = false; renderer?.forget(); fresh = true; stir() })
+  const offNew = source.follow?.(() => { refused = false; empties = 0; renderer?.forget(); fresh = true; stir() })
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onBack)
 
