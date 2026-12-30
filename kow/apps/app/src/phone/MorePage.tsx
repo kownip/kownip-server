@@ -3,7 +3,7 @@
 // screen of its own one step in.
 import type { ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import { ACCOUNT_ITEMS, HomeIcon, MoreGroup, NavIcon, MoreScreen, ProfileCard, revealFrom, useAcquisition, useAuth, useServerInfo, useSignOut, switchTab, type MoreGroupData } from '@kow/shared'
+import { ACCOUNT_ITEMS, MoreGroup, NavIcon, MoreScreen, ProfileCard, revealFrom, useAcquisition, useAuth, useServerInfo, useSignOut, switchTab, type MoreGroupData } from '@kow/shared'
 import { loadAdmin } from '../adminChunk'
 import { navGroups, NAV_GROUP_LABELS } from '../systemNav'
 import { PREFERENCE_LINKS } from '../preferences/PreferencesPage'
@@ -14,7 +14,7 @@ import './MorePage.css'
 export const MORE_PREFERENCES = '/more/preferences'
 export const MORE_SYSTEM = '/more/system'
 
-/** The groups of rows in order: every page of the bottom bar, in it or not, with My requests (without `openRequests` there is none), Settings (Preferences; System for an admin), then Sign out alone. */
+/** The groups of rows in order: every page a person can put in the bottom bar, in it or not, with My requests (without `openRequests` there is none), Settings (Preferences; System for an admin), then Sign out alone. */
 export function moreGroups({ admin, pages, openRequests, openPreferences, openSystem, signOut, signingOut = false }: { admin: boolean; pages: { key: string; label: string; icon: ReactNode; open: () => void }[]; openRequests?: () => void; openPreferences: () => void; openSystem: () => void; signOut: () => void; signingOut?: boolean }): MoreGroupData[] {
   return [
     { label: 'Pages', hideLabel: true, items: [
@@ -58,10 +58,7 @@ export function MorePage() {
     admin,
     // Each step in comes from the right and each step back leaves to the right, as a drawer does.
     // A page with a tab opens as a tap on it does; one without comes in from the right.
-    pages: [
-      { key: 'home', label: 'Home', icon: <HomeIcon />, open: () => void switchTab(navigate, '/', -1) },
-      ...available.map((key) => ({ ...PAGE_TABS[key], open: () => { const { to } = PAGE_TABS[key]; if (inBar.includes(key)) void switchTab(navigate, to, -1); else revealFrom(navigate, to, 'open') } })),
-    ],
+    pages: available.map((key) => ({ ...PAGE_TABS[key], open: () => { const { to } = PAGE_TABS[key]; if (inBar.includes(key)) void switchTab(navigate, to, -1); else revealFrom(navigate, to, 'open') } })),
     openRequests: acquisition ? () => revealFrom(navigate, ACCOUNT_ITEMS.requests.to, 'open') : undefined,
     openPreferences: () => revealFrom(navigate, MORE_PREFERENCES, 'open'),
     openSystem: () => revealFrom(navigate, MORE_SYSTEM, 'open'),

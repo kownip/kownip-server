@@ -109,10 +109,11 @@ test('a tap on a tab opens its page and makes it the only current one', async ()
   }
 })
 
-test('More lists every page, in the bar or not; one without a tab marks More and has Back to it', async () => {
+test('More lists every page that can be in the bar, but not Home, which always is; one without a tab marks More and has Back to it', async () => {
   mount('/more', <MorePage />)
   await screen.findByRole('heading', { name: 'More' })
-  for (const name of ['Home', 'Library', 'Search', 'Calendar', 'Watch Party']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Home' })).toBeNull()
+  for (const name of ['Library', 'Search', 'Calendar', 'Watch Party']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Watch Party' }))
   await waitFor(() => expect(where()).toBe('/watch-party'))
   expect(marked(screen.getByRole('navigation', { name: 'Main' }))).toEqual(['More'])

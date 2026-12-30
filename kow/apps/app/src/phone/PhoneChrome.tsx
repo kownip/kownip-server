@@ -1,7 +1,7 @@
 // The client's phone chrome, on a phone and a touch tablet: the floating Back button at the top left (PhoneTopBar in shared: Back), the mark on Home, and the bottom tab bar (Home, the pages the person chose, and More: three to five tabs, barPages.ts). Home, a title, More and the Shell pages (Library, Search, Preferences) all use it.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { Avatar, BrowseIcon, CalendarIcon, HomeIcon, KownipMark, SearchIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, revealFrom, useAuth, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, useTabLens, useStored, scrollBehavior } from '@kow/shared'
+import { BarsIcon, BrowseIcon, CalendarIcon, HomeIcon, KownipMark, SearchIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, revealFrom, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, useTabLens, useStored, scrollBehavior } from '@kow/shared'
 import type { SearchArrival } from '../search/SearchPages'
 import { BOTTOM_BAR, type BarPage } from '../storageKeys'
 import { useArrival } from '../useArrival'
@@ -27,13 +27,6 @@ export function currentTab(pathname: string): PhoneTab | null {
 
 interface Tab { key: PhoneTab; to: string; label: string; icon: ReactNode }
 
-/** The signed-in person's picture, or their initials, as More's icon. */
-function AccountFace() {
-  const { state } = useAuth()
-  const user = state.status === 'signedIn' ? state.user : null
-  return <span className="ph-face" aria-hidden="true"><Avatar name={user ? user.display_name || user.username : 'Account'} /></span>
-}
-
 const HOME_TAB: Tab = { key: 'home', to: '/', label: 'Home', icon: <HomeIcon /> }
 /** The pages a person can put between Home and More. */
 export const PAGE_TABS: Record<BarPage, Tab> = {
@@ -43,7 +36,7 @@ export const PAGE_TABS: Record<BarPage, Tab> = {
   watchParty: { key: 'watchParty', to: '/watch-party', label: 'Watch Party', icon: <WatchPartyIcon /> },
 }
 
-const MORE_TAB: Tab = { key: 'more', to: '/more', label: 'More', icon: <AccountFace /> }
+const MORE_TAB: Tab = { key: 'more', to: '/more', label: 'More', icon: <BarsIcon /> }
 
 /** Scrolls the page back to the top: the Shell's canvas when there is one, else the window. */
 function scrollToTop() {

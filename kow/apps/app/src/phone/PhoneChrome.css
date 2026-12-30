@@ -38,10 +38,3 @@ html:has(.pl[data-mode="full"]) .ph-rail { display: none; }
 /* The live dot of Watch Party's tab, or of More while Watch Party has no tab: you are in a room. It sits on the icon's top right and pulses. */
 .ph-live { position: absolute; top: 8px; left: calc(50% + 6px); width: 7px; height: 7px; border-radius: 50%; background: var(--positive); pointer-events: none; animation: ph-live var(--dur-loop) var(--ease-in-out) infinite alternate; }
 @keyframes ph-live { to { opacity: 0.35; } }
-
-/* More's icon: the person's picture or initials, as large as the other icons. */
-.ph-face { display: grid; place-items: center; }
-.ph-face .avatar-disc { width: 24px; height: 24px; border: 1.5px solid currentColor; background: none; color: inherit; font-size: 10px; line-height: 1; }
-@media (max-width: 480px) {
-  .ph-face .avatar-disc { width: 22px; height: 22px; margin-block: -0.5px; font-size: 9px; }
-}

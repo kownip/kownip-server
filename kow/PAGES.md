@@ -1513,8 +1513,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
   hides when the page scrolls down and comes back when it scrolls up; it stays while it has focus. A page with no Back has its
   title on that line (`--phone-lift`). The kownip mark is at the top left of Home only. It is part of the page, so it scrolls
   away with the artwork.
-- **Tab bar** (`PhoneTabs`): three to five tabs. Home (`#/`) and More (`more/*`, `requests`, `preferences/*`, `admin/*`; its icon is the
-  person's picture or initials) are always there. Between them are one to three pages that the person chooses in Preferences,
+- **Tab bar** (`PhoneTabs`): three to five tabs. Home (`#/`) and More (`more/*`, `requests`, `preferences/*`, `admin/*`) are always there. Between them are one to three pages that the person chooses in Preferences,
   General, Bottom bar (`BAR_PAGES`, on this device): Library (`library/*`), Search (`search`, `discover/*`), Calendar and Watch
   Party; the first three by default (`phone/barPages.ts`). A page without a tab opens from More, marks More and has Back to
   it. The Search tab puts the cursor in the page's field and opens the keyboard. It is the settings
@@ -1530,7 +1529,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
   `WindowPhoneChrome` through `TopBar`.
 - **From a page under More** (`more/*`, `requests`, `preferences/*`, `admin/*`) the More tab goes back to it: that page slides
   out to the right.
-- **More** (`#/more`, phone only; wider screens go to Home): a profile card, then every page of the bar, in it or not, and My requests (only with acquisition), the preference pages, System (admins), and Sign out last in the danger colour. Sign out asks first everywhere (`useSignOut` gives the `dialog`). The list, rows and card are the shared
+- **More** (`#/more`, phone only; wider screens go to Home): a profile card, then every page that can be in the bar (not Home, which always is), and My requests (only with acquisition), the preference pages, System (admins), and Sign out last in the danger colour. Sign out asks first everywhere (`useSignOut` gives the `dialog`). The list, rows and card are the shared
   `MoreScreen`, `ProfileCard` and `MoreGroup` (`packages/shared/src/components/MoreList.tsx`). The admin portal's More
   uses them too.
 - **Home hero** (`home/PhoneHero.tsx`): as tall as the smaller of 66% of the screen and 1.6 times its width, under
