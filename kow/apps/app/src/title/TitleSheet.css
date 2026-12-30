@@ -4,6 +4,8 @@
    would inset the picture from the sheet's sides and show the colour wash in the strips beside it. */
 /* While an episode's drawer rises over it, the title's is not seen: it is in place when the episode's covers it. */
 .drawer.td-sheet-page--under { visibility: hidden; }
+/* Its picture and its episodes arrive late, so its height is fixed (Drawer.css, a tablet's panel). */
+.td-sheet-page { --sheet-h: 100%; }
 .td-sheet-page .drawer-body { padding: 0; overscroll-behavior: contain; }
 /* A title stays in its sheet when the phone turns, so these rules hold at every width. */
 .hm.td.td--sheet { min-height: 0; padding-top: 0; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }

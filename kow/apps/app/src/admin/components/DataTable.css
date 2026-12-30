@@ -79,7 +79,7 @@ body.dt-resizing * { cursor: col-resize !important; }
   .dt-scroll[data-overflow] .dt:is(.dt-flat, .dt-phone) tbody tr[data-selected] td.pinned { position: static; right: auto; z-index: auto; background: none; box-shadow: none; }
   .dt:is(.dt-flat, .dt-phone) tbody tr[data-selected] td.pinned { background: var(--active); }
 }
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .dt-scroll { overflow-x: visible; }
   .dt-scroll > .dt { width: 100% !important; }
   .dt th .resize { display: none; }

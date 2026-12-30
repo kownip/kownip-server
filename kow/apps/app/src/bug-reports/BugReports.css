@@ -33,7 +33,7 @@ html:has(.pl[data-mode="full"]) .bug-btn { display: none; }
   html[data-shell] .bug-btn { --bug-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 }
 
-@media (max-width: 760px) {
+@media (--phone) {
   .bug-btn { --bug-right: var(--gap); --bug-bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px)); }
   .kb-help ~ .bug-btn { --bug-right: calc(var(--gap) + 52px); }
   /* Above the tab bar. When scrolling hides the bar, the button moves down into its place, and back up with it. */
@@ -58,7 +58,7 @@ html:has(.pl[data-mode="full"]) .bug-btn { display: none; }
 .bug-text { field-sizing: content; box-sizing: border-box; width: 100%; height: auto; min-height: 4lh; max-height: 45svh; padding: 4px; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); line-height: 1.5; resize: none; overflow-wrap: anywhere; }
 .bug-text::placeholder { color: var(--faint); }
 @media (hover: none) and (pointer: coarse) { .bug-text { font-size: max(var(--fs-input-touch), var(--fs-md)); } }
-@media (max-width: 760px) { .bug-text { max-height: 30svh; } }
+@media (--phone) { .bug-text { max-height: 30svh; } }
 .bug-tools { display: flex; align-items: center; gap: 10px; }
 .bug-tools .icon-btn { margin: 0; }
 .bug-saved { flex: 1; min-width: 0; color: var(--faint); font-size: var(--fs-sm); text-align: right; }

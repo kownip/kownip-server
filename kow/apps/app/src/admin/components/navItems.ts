@@ -26,7 +26,7 @@ export const DEFAULT_PRIMARY: string[] = ['/dashboard', '/library', '/requests',
 /** The same four on a server without acquisition. */
 export const LIBRARY_PRIMARY: string[] = ['/dashboard', '/library', '/users', '/settings']
 
-/** The admin destinations in the tab bar at 760px and below: Dashboard only, then More. Everything else is reached from
+/** The admin destinations in the tab bar in the phone layout: Dashboard only, then More. Everything else is reached from
     the More screen; the phone top bar's mark goes back to the app. */
 export const PHONE_PRIMARY: string[] = ['/dashboard']
 

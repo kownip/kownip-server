@@ -1,3 +1,4 @@
+import { RAIL_BAR_QUERY } from '@kow/shared'
 import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
 
 const HOLD_MS = 450
@@ -18,7 +19,7 @@ export function useLongPress(onHold: () => void, enabled = true) {
       onPointerDown: (event: PointerEvent) => {
         swallowClick.current = false
         if (!enabled || document.querySelector('[role="menu"]')) return
-        if (event.pointerType !== 'touch' && !(event.button === 0 && window.matchMedia?.('(max-width: 860px)').matches)) return
+        if (event.pointerType !== 'touch' && !(event.button === 0 && window.matchMedia?.(RAIL_BAR_QUERY).matches)) return
         cancel()
         hold.current = {
           x: event.clientX,

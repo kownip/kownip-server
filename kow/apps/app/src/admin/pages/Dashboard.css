@@ -62,8 +62,8 @@
    take the menu's solid fill: they lie over text, and over the widgets Chromium drew the blur only in places. */
 .dash-edit-bar, .dash-edit-tools, .dash-edit-measure { --mat-chrome-live: ; --mat-chrome-solid: initial; }
 .dash-edit-bar {
-  position: sticky; top: calc(var(--chips-top, 0px) + var(--space-lg)); z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs);
-  margin-bottom: var(--gap); padding: var(--space-2xs); animation: dash-edit-in var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade);
+  position: sticky; bottom: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs);
+  margin-top: var(--gap); padding: var(--space-2xs); animation: dash-edit-in var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade);
 }
 .dash-edit-bar:focus { outline: none; }
 .dash-edit-bar .btn svg { inline-size: var(--icon); block-size: var(--icon); flex: none; }
@@ -379,7 +379,7 @@
 .dash-sketch-mark { fill: var(--accent); opacity: 0.85; }
 .dash-sketch-line { fill: none; stroke: var(--accent); stroke-width: var(--chart-line-w); stroke-linejoin: round; stroke-linecap: round; }
 
-@media (max-width: 760px) {
+@media (--phone) {
   .dash-actions { flex-wrap: wrap; margin-bottom: 8px; }
   .dash-updated { display: none; }
   .dash-sizes-steps { display: none; }
@@ -389,7 +389,7 @@
   .dash-gallery-item:not([data-figure]) > :not(.dash-gallery-sketch) { grid-column: 2; }
   .dash-gallery-present { margin: 0; padding: 0; }
   /* one row: the long labels keep their words for a screen reader only */
-  .dash-edit-bar { top: calc(var(--chips-top, 0px) + var(--gap)); gap: var(--chart-gap); }
+  .dash-edit-bar { gap: var(--chart-gap); }
   .dash-edit-bar .btn { padding-inline: var(--gap); }
   .dash-edit-more { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: pre; }
   .dash-w { padding: var(--space-md); }

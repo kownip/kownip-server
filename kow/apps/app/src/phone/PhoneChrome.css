@@ -1,4 +1,4 @@
-/* The client's phone chrome (PhoneChrome.tsx), at 760px and below only. The top bar is shared (shell/PhoneTopBar.css);
+/* The client's phone chrome (PhoneChrome.tsx), in the phone layout only. The top bar is shared (shell/PhoneTopBar.css);
    the tab bar is the Shell's phone side rail (Shell.css). */
 
 /* ---- bottom tab bar ---- */
@@ -9,9 +9,14 @@ html:has(.pl[data-mode="full"]) .ph-rail { display: none; }
 /* As on the settings pages, scrolling down fades the bar out with the top bar; it stays while one of its tabs has focus. */
 .ph-rail[data-hidden] .side-rail:not(:focus-within) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-base) var(--ease-soft), visibility 0s var(--dur-base); }
 
+/* A touch tablet: the bar is as wide as its tabs, in the middle, unless the person asked for the full width (Preferences, General). */
+@media (--tablet) {
+  .ph-rail:not([data-wide]) .side-rail { width: fit-content; margin-inline: auto; }
+  .ph-rail:not([data-wide]) .side-rail-list li { flex: none; width: 112px; }
+}
+
 /* Things that float at the bottom of the page sit above the strip. */
-@media (max-width: 760px) {
-  html[data-phone-tabs] .toast { bottom: calc(var(--phone-tabs-h) + env(safe-area-inset-bottom, 0px) + 12px); }
+@media (--phone) {
   html[data-phone-tabs] .pl[data-mode="mini"] { bottom: calc(var(--phone-tabs-h) + env(safe-area-inset-bottom, 0px) + 12px); }
 }
 

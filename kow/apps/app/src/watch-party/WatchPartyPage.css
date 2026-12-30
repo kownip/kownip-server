@@ -13,7 +13,7 @@
    short page puts them at the bottom edge, a long page keeps them pinned while the content scrolls under them. */
 /* minmax(0, 1fr): a text field's own width must not widen the foot past a 320px phone. */
 .wpp-foot { display: grid; grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 760px) {
+@media (--phone) {
   .lgp { display: flex; flex-direction: column; }
   .wpp-main { display: flex; flex: 1; flex-direction: column; width: 100%; }
   .wpp-foot { position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); z-index: 5; margin-top: auto; }
@@ -28,6 +28,6 @@
 
 /* Above the phone layout the page grows with the window by --hero-scale, as every page does (its header bar is scaled
    in HomePage.css). */
-@media (min-width: 761px) {
+@media (--wide) {
   .hm.lgp > :not(.hm-bar) { zoom: var(--hero-scale, 1); }
 }

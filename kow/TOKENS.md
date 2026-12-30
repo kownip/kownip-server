@@ -548,7 +548,7 @@ People status uses `--positive`, `--warning` and `--muted`. The player in stage 
 `AccountMenu` (`packages/shared/src/components/`, styles in `Avatar.css`): no new tokens. On desktop it is a
 `control` glass pill: a 32px `--accent` disc with `--surface` initials (`--fs-xs`), the first word of the display name
 (`--fs-sm`) and a `--muted` chevron. The chevron turns when the menu opens, and the disc grows a little on hover
-(`--dur-base` / `--ease-elastic`). Hover and open add the `--glass-row-hover` wash. At phone width (860px and less) it is
+(`--dur-base` / `--ease-elastic`). Hover and open add the `--glass-row-hover` wash. At phone width (860px and less, and touch tablets) it is
 a 44px glass circle with the initials right on the glass in `--text`, and no name or chevron. A photo fills 34px.
 
 ## Added with the sign-in redesign
@@ -557,7 +557,8 @@ a 44px glass circle with the initials right on the glass in `--text`, and no nam
   `--font`. For the pre-app display title only; nothing else uses it.
 - `--phone-bar-h`: `52px`, the phone's flush top bar (`PhoneChrome.css`), without the top safe area.
 - `--phone-tabs-h`: `70px`, the room the phone's floating tab bar takes at the bottom (the 60px bar and its 10px
-  margin), without the bottom safe area. Pages pad their foot by it; the mini player and toasts sit above it.
+  margin), without the bottom safe area. Pages pad their foot by it; the mini player sits above it.
+- `--sheet-w`: `720px`, the width of a bottom sheet on a touch tablet, where it is a panel in the middle (`Drawer.css`).
 - `--fs-input-touch`: `16px`, the smallest text in a field on a touch screen (`base.css` applies it under `(hover: none) and (pointer: coarse)`). iOS Safari zooms the whole page into a focused field with smaller text. Do not block zoom in the viewport meta instead.
 - `--fs-display`: `clamp(34px, 3vw, 44px)`, the sign-in title. The one size above `--fs-title`.
 - `--radius-art`: 28px, the sign-in picture panel. `--inset-art`: 12px, its gap from the window edge.

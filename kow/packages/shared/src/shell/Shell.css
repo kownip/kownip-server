@@ -9,7 +9,7 @@
 /* the page scrolls inside the canvas; the top 28px fades out so no text reaches the header */
 .canvas { grid-row: 2; grid-column: 2; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 20px var(--pad) 40px; -webkit-mask-image: linear-gradient(#0000, #000 28px); mask-image: linear-gradient(#0000, #000 28px); } /* taste-skill-ignore: mask fade, not a fill */
 
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .app { display: flex; flex-direction: column; }
   /* The header floats over the canvas on a phone, so the canvas leaves room for it at the top. */
   .canvas { flex: 1; padding: calc(var(--header-h) + 24px) 16px calc(104px + env(safe-area-inset-bottom, 0px)); -webkit-mask-image: none; mask-image: none; overflow-x: hidden; scrollbar-width: none; }
@@ -82,7 +82,7 @@
 .app[data-side-rail="open"] .side-rail-list li.gap { width: calc(100% - var(--pad) - 12px); margin-left: var(--pad); margin-right: 12px; }
 
 /* The toggle sits at the foot of the side rail, in the same box as a destination. */
-@media (min-width: 861px) {
+@media (--rail) {
   .side-rail { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   .side-rail-list { flex: 1; min-height: 0; padding-block: 12px 16px; scroll-padding-block: 12px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), #0000 100%); mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), #0000 100%); }
   .side-rail-list::-webkit-scrollbar { display: none; }
@@ -105,7 +105,7 @@
 .side-rail-toggle:hover .hint, .side-rail-toggle:focus-visible:where([data-input-mode="keyboard"] *) .hint { opacity: 1; }
 
 /* phone: a floating glass tab bar with five destinations; the current one in its own capsule */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .side-rail { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); height: 68px; margin: 0; padding: 6px; z-index: 20; }
   /* The phone bar is the one place the side rail role paints a box; its shape is wider than the token. */
   .side-rail[data-material="side-rail"] { border-radius: 34px; }
@@ -131,7 +131,7 @@
    says how far it is out of the bar: at 0 it looks as the tab's own glass does. It holds a copy of the bar, larger and in the accent, and
    the bar has a hole in its place, so it enlarges what is under it. */
 .rail-lens { display: none; }
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .side-rail[data-lens="moving"] .rail-lens { display: block; position: absolute; z-index: 1; top: 0; left: 0; overflow: hidden; border-radius: 27px; pointer-events: none; box-shadow: 0 calc(var(--lift) * 8px) calc(var(--lift) * 22px) calc(var(--lift) * -4px) rgba(0, 0, 0, calc(var(--lift) * 0.6)); } /* material-allow: the lens over the bar, not a material role */
   /* The tab's own glass, which gets clearer as it lifts, and over the copy the bright rim that a thick piece of glass has. */
   .rail-lens::before, .rail-lens::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
@@ -154,7 +154,7 @@
 
 /* Scrolling down fades the tab bar out with the header; scrolling up brings both back. It stays while
    one of its tabs has focus. Hidden, it cannot be tapped. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .side-rail { transition: opacity var(--dur-base) var(--ease-soft), visibility 0s; }
   .app[data-header="hidden"] .side-rail:not(:focus-within) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-base) var(--ease-soft), visibility 0s var(--dur-base); }
 }
@@ -179,7 +179,7 @@
 
 /* The wide side rail is a flush column: only its inner edge is a visible border, so the sheen stays off the
    top and bottom (and the viewport side) and lights that edge alone. */
-@media (min-width: 861px) {
+@media (--rail) {
   .side-rail::after { clip-path: inset(0 0 0 calc(100% - 2px)); }
 }
 
@@ -205,7 +205,7 @@
 /* Above the phone layout the whole frame grows with the window by --hero-scale (the app sets it: cardSize.ts), as Home
    and the title page do. The side rail's column and the header's height are scaled, and what is in them is zoomed to
    fill them; the page is zoomed inside the canvas, whose padding keeps its size. */
-@media (min-width: 861px) {
+@media (--rail) {
   .app { grid-template-columns: calc(var(--side-rail, var(--side-rail-w)) * var(--hero-scale, 1)) minmax(0, 1fr); }
   .side-rail { zoom: var(--hero-scale, 1); }
   .topbar { height: calc(var(--header-h) * var(--hero-scale, 1)); }
@@ -215,7 +215,7 @@
 
 /* phone: the header floats over the body (which carries matching top padding), so tucking it away moves
    nothing else. It stays down while something inside it has focus. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .topbar { padding: 0 12px; gap: 4px; }
   .brand { padding: 0 4px; }
   /* No margin: a fixed box adds it to its place, and the bar would then reach into the room the canvas leaves for it. */
@@ -224,9 +224,9 @@
   &[data-reduced-motion] .app .topbar.topbar { transform: none; }
 }
 
-/* The client's phone chrome (the `phone` prop) takes over at 760px and below: its own flush top bar and bottom tab
+/* The client's phone chrome (the `phone` prop) takes over in the phone layout: its own flush top bar and bottom tab
    strip replace the header and the side rail, and the canvas leaves room for both. */
-@media (max-width: 760px) {
+@media (--phone) {
   .app[data-phone-chrome] > .topbar, .app[data-phone-chrome] > .side-rail { display: none; }
   .app[data-phone-chrome] > .canvas { padding-top: calc(var(--phone-bar-h) + env(safe-area-inset-top, 0px) + 16px); padding-bottom: calc(var(--phone-tabs-h) + env(safe-area-inset-bottom, 0px) + 24px); }
   /* The phone top bar alone (`phoneBar`, the admin portal): it replaces the header; the side rail stays. */
@@ -251,7 +251,7 @@
 /* The root and body sit outside the wrapper above, so they are scoped here by the html attribute.
    The page scrolls only inside the canvas. The body's 100vh is the tall viewport on iOS, taller than the
    100svh shell, so without this the document itself scrolls and draws a second scroll indicator. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   html[data-shell], html[data-shell] body { overflow: hidden; min-height: 0; height: 100%; }
 }
 

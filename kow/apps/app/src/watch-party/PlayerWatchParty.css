@@ -40,7 +40,7 @@
 .pl-tap { padding: 8px 14px; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 
 /* On mobile, centre notifications in the upper middle of the player instead of hanging them off the right chip. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .pl-watch-party-stack {
     top: 62px;
     left: 50%;

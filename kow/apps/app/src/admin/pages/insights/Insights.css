@@ -210,7 +210,7 @@
   .ins-split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
   .ins-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 760px) {
+@media (--phone) {
   .ins-card { padding: var(--space-md); }
   /* the same room under the title row on both pages, with or without a settings button (SectionNav.css) */
   .page-head.ins-page { row-gap: var(--space-2xs); }

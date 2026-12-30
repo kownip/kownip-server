@@ -2,7 +2,8 @@
 // pill that shows what the room plays.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, growFrom, useMenuEntry, usePhone, usePhoneLayout, usePop } from '@kow/shared'
+import { useNavigate } from 'react-router'
+import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, growFrom, slideTo, useMenuEntry, usePhone, usePhoneLayout, usePop } from '@kow/shared'
 import { useJoinNotice } from './WatchPartyBridge'
 import { readHeroScale } from '../cardSize'
 import { WatchPartyPanel } from './WatchPartyViews'
@@ -17,9 +18,9 @@ import { useWatchPartySession } from './session'
 import { useWatchParty, type WatchParty } from './useWatchParty'
 import './WatchPartyWidget.css'
 
-/** `header` is the button beside the account menu (a pill in a room; a bottom sheet on a phone); `player` is the glass pill
+/** `header` is the button beside the account menu (a pill in a room); where the side rail is a bottom bar it opens the Watch Party page. `player` is the glass pill
     in the player's top bar, whose panel opens downward inside the player so it stays visible in fullscreen. On a phone
-    both open the bottom sheet. Nothing while this user has Watch Party off (enabled.ts). */
+    it opens the bottom sheet. Nothing while this user has Watch Party off (enabled.ts). */
 export function WatchPartyWidget({ variant = 'header', onOpenChange }: { variant?: 'header' | 'player'; onOpenChange?: (open: boolean) => void }) {
   return useWatchPartyEnabled() ? <Widget variant={variant} onOpenChange={onOpenChange} /> : null
 }
@@ -41,7 +42,7 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
   // On a phone the panel is the shared bottom sheet, also in the player (a modal dialog: it draws over the player, and
   // over a player in fullscreen).
   const phoneLayout = usePhoneLayout()
-  const narrow = variant === 'header' ? phone : phoneLayout
+  const narrow = variant === 'player' && phoneLayout
   // An open one keeps its shape when the phone turns, and with it its page and what is typed there.
   const [sheet, setSheet] = useState(narrow)
   if (!open && sheet !== narrow) setSheet(narrow)
@@ -167,7 +168,7 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
   }
   return (
     <>
-      <Pill trigger={trigger} label={label} open={open} prompt={prompt} onToggle={() => setOpen(!open)} />
+      <Pill trigger={trigger} label={label} open={open} prompt={prompt} page={phone} onToggle={() => setOpen(!open)} />
       {body}
     </>
   )
@@ -227,7 +228,8 @@ function useOverflow(box: RefObject<HTMLElement | null>, text: RefObject<HTMLEle
   return over
 }
 
-function Pill({ trigger, label, open, prompt, onToggle }: { trigger: RefObject<HTMLButtonElement | null>; label: string; open: boolean; prompt: boolean; onToggle: () => void }) {
+function Pill({ trigger, label, open, page, prompt, onToggle }: { trigger: RefObject<HTMLButtonElement | null>; label: string; open: boolean; /** It opens the Watch Party page, not a panel. */ page: boolean; prompt: boolean; onToggle: () => void }) {
+  const navigate = useNavigate()
   const watchParty = useWatchParty()
   const join = useJoinNotice()
   const title = useRoomTitle()
@@ -250,8 +252,8 @@ function Pill({ trigger, label, open, prompt, onToggle }: { trigger: RefObject<H
   return (
     <span className="wp-pill" data-material="control" data-state={state} data-needs={needsYou || undefined} data-marquee={over > 0 || undefined} style={style}>
       <span ref={inner} className="wp-pill-in">
-        <button ref={trigger} type="button" className="icon-btn hm-round wp-btn" aria-label={label} aria-expanded={open} aria-haspopup="dialog"
-          title={room && text ? text : undefined} data-pulse={prompt || undefined} onClick={onToggle}>
+        <button ref={trigger} type="button" className="icon-btn hm-round wp-btn" aria-label={label} aria-expanded={page ? undefined : open} aria-haspopup={page ? undefined : 'dialog'}
+          title={room && text ? text : undefined} data-pulse={prompt || undefined} onClick={() => { if (page) void slideTo(navigate, '/watch-party', 'fade'); else onToggle() }}>
           {!room ? <span key="out" className="wp-fade"><WatchPartyIcon /></span> : (
             <>
               <Still key={`still-${String(room.item_id)}`} srcs={state === 'idle' ? undefined : title.info?.posters} className="wp-still wp-fade" />

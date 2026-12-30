@@ -10,7 +10,7 @@
 .running-jobs .rj-title:hover { text-decoration: underline; }
 .running-jobs .rj-time { color: var(--faint); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; text-align: end; }
 .running-jobs .rj-none, .running-jobs .rj-more { margin: 0; color: var(--faint); font-size: var(--fs-sm); }
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .running-jobs ul { grid-template-columns: minmax(0, 1fr) auto; }
   .running-jobs .rj-bar { grid-column: 1 / -1; grid-row: 2; }
 }

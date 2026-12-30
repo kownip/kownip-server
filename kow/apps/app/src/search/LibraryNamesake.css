@@ -3,6 +3,6 @@
 .sr-namesake a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 /* In the list the line starts where the row's text does: after its padding, the poster and the gap. */
 .sr-namesake--row { padding-left: calc(8px + 80px + 14px); }
-@media (max-width: 760px) {
+@media (--phone) {
   .sr-namesake--row { padding-left: calc(48px + 12px); }
 }

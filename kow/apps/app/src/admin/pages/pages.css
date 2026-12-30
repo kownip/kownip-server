@@ -7,17 +7,17 @@
 .pill.negative { background: var(--pill-negative-bg); color: var(--pill-negative-ink); }
 .pill.warning { background: var(--pill-warning-bg); color: var(--pill-warning-ink); }
 .pill.neutral { background: var(--pill-neutral-bg); color: var(--pill-neutral-ink); }
-/* Phone (760px and below): a title row with no toolbar takes the whole first row of the page head. The title row's own
+/* Phone (the phone layout): a title row with no toolbar takes the whole first row of the page head. The title row's own
    layout is the shared PageHeader's (PageHeader.css); the settings button is last (SectionNav.css). */
-@media (max-width: 760px) {
+@media (--phone) {
   .page-head > .kow-page-title:not(:has(.toolbar)) { grid-column: 1 / -1; }
 }
 /* An empty page's message is the shared EmptyState: on a phone it fills the free height and centres itself. Here it
    keeps each class's wide-screen look (the dashed box, the plain line under a table) and is centred on a phone. The
    wide-screen rules (here and in ListPage.css) stop at the phone breakpoint, so they do not fight the phone rule. */
 .kow-empty:is(.live-none, .acq-empty) { align-items: flex-start; text-align: start; }
-@media (min-width: 761px) { .list-page .kow-empty.empty { flex-direction: row; flex-wrap: wrap; } }
-@media (max-width: 760px) {
+@media (--wide) { .list-page .kow-empty.empty { flex-direction: row; flex-wrap: wrap; } }
+@media (--phone) {
   .kow-empty:is(.live-none, .acq-empty, .empty) { flex-direction: column; align-items: center; margin: 0; border: 0; text-align: center; }
 }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { SPRING, glide, glideAt, scrollAtEdge, scrollerOf, stopGlide, swallowNextClick } from '@kow/shared'
+import { RAIL_BAR_QUERY, SPRING, glide, glideAt, scrollAtEdge, scrollerOf, stopGlide, swallowNextClick } from '@kow/shared'
 import { widgetDef, type WidgetSize } from './catalog'
 import { arrange, makeRoom, snapSize, spanOf, type Cell, type Shown, type Span } from './layout'
 
@@ -318,7 +318,7 @@ export function useWidgetDrag(grid: RefObject<HTMLElement | null>, items: readon
     // The other buttons of a widget are buttons.
     if (!corner && !grip && target.closest('.dash-edit-tools')) return
     const mouse = event.pointerType === 'mouse'
-    if (!editing && ((mouse && !window.matchMedia?.('(max-width: 860px)').matches) || document.querySelector('[role="menu"]'))) return
+    if (!editing && ((mouse && !window.matchMedia?.(RAIL_BAR_QUERY).matches) || document.querySelector('[role="menu"]'))) return
     window.clearTimeout(press.current?.timer)
     const now = !!corner || !!grip || (mouse && editing)
     press.current = {

@@ -230,6 +230,24 @@ export function useListAfterPage(list: RefObject<HTMLElement | null>, on: boolea
   useLayoutEffect(() => { if (!on) ended.current = false }, [on])
 }
 
+/** Ends the list in the middle of a row, so that it shows there is more below: `--td-cut` (TitleDetail.css) takes off what is over.
+    The rows are looked at where the list stands now. A list with nothing more below is not cut. */
+export function cutMidRow(el: HTMLElement) {
+  el.style.removeProperty('--td-cut')
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1) return
+  const box = el.getBoundingClientRect()
+  // The list may be zoomed: the cut is a length inside the zoom.
+  const zoom = box.height / el.offsetHeight || 1
+  let end: number | undefined
+  for (const row of el.querySelectorAll('[data-ep]')) {
+    const { top, height } = row.getBoundingClientRect()
+    const middle = top + height / 2
+    if (middle > box.bottom) break
+    if (middle > box.top + box.height / 2) end = middle
+  }
+  if (end !== undefined) el.style.setProperty('--td-cut', `${((box.bottom - end) / zoom).toFixed(1)}px`)
+}
+
 /** The dialog behind "File info": what is on disk, for the person who asks. */
 /* ---- the episode list ---- */
 

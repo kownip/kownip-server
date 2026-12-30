@@ -135,6 +135,6 @@
 }
 .icon-btn.menu-trigger[aria-expanded="true"] { background: rgba(255, 255, 255, 0.12); }
 
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .menu { max-width: calc(100vw - 16px); }
 }

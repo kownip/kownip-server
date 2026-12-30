@@ -29,7 +29,7 @@
 .acquisition-page .rule-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Phone: the cards take the full width. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .acquisition-page ul.acq-cards { grid-template-columns: minmax(0, 1fr); }
 }
 }

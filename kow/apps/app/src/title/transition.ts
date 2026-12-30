@@ -1,4 +1,4 @@
-import { goBack, reducedMotion } from '@kow/shared'
+import { PHONE_QUERY, goBack, reducedMotion } from '@kow/shared'
 import { flushSync } from 'react-dom'
 import type { NavigateFunction } from 'react-router'
 
@@ -28,7 +28,7 @@ export function dropPeekEpisode(id: string) {
 let focusOrigin: Origin | null = null
 /** Phone only: the card a title was opened from, while Back shrinks the title's header into it. */
 let shrinkTo: Origin | null = null
-const phoneWidth = () => !!window.matchMedia?.('(max-width: 760px)').matches
+const phoneWidth = () => !!window.matchMedia?.(PHONE_QUERY).matches
 
 /** Remember the source card before navigation away from Home. */
 export function rememberCardFocus(origin: Origin) { focusOrigin = origin }

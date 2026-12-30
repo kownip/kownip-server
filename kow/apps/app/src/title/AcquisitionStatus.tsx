@@ -162,13 +162,13 @@ export function ProgressButton({ a, admin, actions }: { a: EpisodeActivity; admi
 
 /** The film hero's main control while the episode is not here yet: the download's progress, Search now or Approve
     for an administrator, or a pill that says what moss waits for. */
-export function AcquisitionPrimary({ a, admin, actions }: { a: EpisodeActivity; admin: boolean; actions: AcquisitionActions }) {
+export function AcquisitionPrimary({ a, admin, actions, search }: { a: EpisodeActivity; admin: boolean; actions: AcquisitionActions; /** The Search now action (`useAcquisitionControls`). */ search?: StatusAction }) {
   const req = a.request
   const cls = 'btn acq-primary'
-  if (a.kind === 'searching') return <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><Spinner />Searching</button>
+  if (a.kind === 'searching' || search?.busy) return <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><Spinner />Searching<BarMark kind="searching" mode="indeterminate" fill={1} className="acq-bar acq-sbar" /></button>
   if (a.kind === 'not_found') {
-    return admin && req
-      ? <button type="button" className={`${cls} primary`} onClick={() => void actions.searchNow(req.id)}><SearchIcon />Search now</button>
+    return search
+      ? <button type="button" className={`${cls} primary`} onClick={search.run}>{search.icon}{search.label}</button>
       : <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><ClockIcon />Not found yet</button>
   }
   if (a.kind === 'requested') {
@@ -218,6 +218,8 @@ export interface StatusAction {
   /** Left out of the dialog and the menu, which have the same action under another name (Choose a release is Manual
       Search). */
   unlisted?: boolean
+  /** It runs: its button says so and cannot be pressed. */
+  busy?: boolean
   run: () => void
 }
 
@@ -225,6 +227,9 @@ export interface StatusAction {
     row, the film's hero and the phone sheet show the `row` ones; the status dialog and the "…" menu show all of them. */
 export function useAcquisitionControls(a: EpisodeActivity | null, admin: boolean, actions: AcquisitionActions, onChoose?: () => void) {
   const [confirm, setConfirm] = useState(false)
+  /** The request whose Search now was pressed and that moss has not answered: every button of it says so at once, as an episode's Search does. */
+  const [asked, setAsked] = useState<string>()
+  const searchNow = (id: string) => { setAsked(id); void actions.searchNow(id).finally(() => setAsked(undefined)) }
   const navigate = useNavigate()
   const controls: StatusAction[] = []
   const grab = a?.grab
@@ -241,7 +246,8 @@ export function useAcquisitionControls(a: EpisodeActivity | null, admin: boolean
     controls.push({ key: 'downloads', label: 'Open in Downloads', short: 'Downloads', icon: <ExternalIcon />, group: 'download', run: () => void navigate(grabDownloadsPath(grab.id)) })
     if (a.kind !== 'importing' && a.kind !== 'adding') controls.push({ key: 'cancel', label: 'Cancel download…', short: 'Cancel', icon: <CloseIcon />, group: 'download', danger: true, row: true, run: () => setConfirm(true) })
   } else if (a && admin && req && (a.kind === 'searching' || a.kind === 'not_found')) {
-    if (a.kind === 'not_found') controls.push({ key: 'search-now', label: 'Search now', short: 'Search now', icon: <SearchIcon />, group: 'release', lead: true, primary: true, run: () => void actions.searchNow(req.id) })
+    const busy = asked === req.id
+    if (a.kind === 'not_found') controls.push({ key: 'search-now', label: busy ? 'Searching' : 'Search now', short: busy ? 'Searching' : 'Search now', icon: busy ? <Spinner /> : <SearchIcon />, group: 'release', lead: true, primary: true, busy, run: () => searchNow(req.id) })
     if (onChoose) controls.push({ key: 'choose', label: 'Choose a release', short: 'Choose release', icon: <UserIcon />, group: 'release', row: true, unlisted: true, run: onChoose })
     controls.push({ key: 'stop', label: 'Stop searching', short: 'Stop', icon: <StopIcon />, group: 'request', row: true, run: () => void actions.cancelRequest(req.id, 'Search stopped') })
   } else if (a && admin && req && a.kind === 'requested') {
@@ -309,7 +315,7 @@ export function RowAcquisition({ a, admin, controls, onStatus }: { a: EpisodeAct
     <div className="td-acts">
       <StatusPill a={a} onOpen={onStatus} />
       <span className="td-grp">
-        {controls.filter((c) => c.lead).map((c) => (
+        {controls.filter((c) => c.lead).map((c) => c.busy ? <SearchingButton key={c.key} /> : (
           <button key={c.key} type="button" className="td-ibtn td-details quiet" data-material="control" onClick={c.run}>{c.icon}<span>{c.label}</span></button>
         ))}
         {controls.filter((c) => c.row).map((c) => (
@@ -336,7 +342,7 @@ export function statusMenu(controls: StatusAction[], onStatus: () => void, extra
   for (const g of ACTION_GROUPS) {
     const items: MenuEntry[] = [
       ...(extra[g.key] ?? []),
-      ...controls.filter((c) => c.group === g.key && !c.unlisted).map((c): MenuEntry => ({ label: c.label, icon: c.icon, onSelect: c.run })),
+      ...controls.filter((c) => c.group === g.key && !c.unlisted).map((c): MenuEntry => ({ label: c.label, icon: c.icon, onSelect: c.run, disabled: c.busy })),
     ]
     if (items.length) out.push({ group: g.name }, ...items)
   }
@@ -351,7 +357,7 @@ export function FilmAcquisition({ a, admin, actions }: { a: EpisodeActivity; adm
   const { controls, dialog } = useAcquisitionControls(a, admin, actions)
   return (
     <>
-      <AcquisitionPrimary a={a} admin={admin} actions={actions} />
+      <AcquisitionPrimary a={a} admin={admin} actions={actions} search={controls.find((c) => c.key === 'search-now')} />
       {controls.filter((c) => c.row).map((c) => <HeroIconButton key={c.key} label={c.label} tip onClick={c.run}>{c.icon}</HeroIconButton>)}
       {dialog}
     </>

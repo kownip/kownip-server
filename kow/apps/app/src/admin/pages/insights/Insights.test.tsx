@@ -1,3 +1,4 @@
+import { PHONE_QUERY } from '@kow/shared'
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -137,8 +138,8 @@ test('choosing a range preset asks again for that range', async () => {
   expect(rangeButton('Last 90 days')).toBeInTheDocument()
 })
 
-/** Puts the page at phone width: usePhoneLayout asks for 760px. */
-const phoneWidth = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 760px)', media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+/** Puts the page at phone width: usePhoneLayout asks for PHONE_QUERY. */
+const phoneWidth = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE_QUERY, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
 
 test('on a phone the header has icon buttons, with the short range and a link to the play history', async () => {
   stub({ '/api/v1/admin/insights/playback': () => json(playback()) })

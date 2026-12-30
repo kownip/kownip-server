@@ -1,3 +1,4 @@
+import { PHONE_QUERY } from '@kow/shared'
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -171,8 +172,8 @@ test('Reset clears the range and the history filters, and an empty answer says w
   expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument()
 })
 
-/** Puts the page at phone width: usePhoneLayout asks for 760px. */
-const phoneWidth = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 760px)', media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+/** Puts the page at phone width: usePhoneLayout asks for PHONE_QUERY. */
+const phoneWidth = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE_QUERY, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
 
 const header = () => screen.getByRole('heading', { level: 1 }).parentElement!
 const headerButtons = () => within(header()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)

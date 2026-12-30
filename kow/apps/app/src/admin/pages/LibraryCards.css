@@ -41,11 +41,14 @@
   pointer-events: none;
   transition: opacity var(--dur-fast) var(--ease-soft), clip-path var(--dur-instant) var(--ease-soft) var(--dur-fast);
 }
-.library-card-header:hover > .library-card-hl,
 .library-card-header:has(:focus-visible:where([data-input-mode="keyboard"] *)) > .library-card-hl,
 .library-card-header:has(.row-menu[aria-expanded="true"]) > .library-card-hl {
   opacity: 1;
   transition: opacity var(--dur-fast) var(--ease-soft), clip-path var(--dur-base) var(--ease-elastic);
+}
+/* A tap leaves :hover on the row, so only a pointer that hovers lights it. */
+@media (hover: hover) {
+  .library-card-header:hover > .library-card-hl { opacity: 1; transition: opacity var(--dur-fast) var(--ease-soft), clip-path var(--dur-base) var(--ease-elastic); }
 }
 /* Under reduced motion the shape cannot wait for the fade (base.css keeps only the fade), so the highlight goes at once. */
 .library-card-header:not(:hover) > .library-card-hl:where(html[data-reduced-motion] *) { transition: none; }
@@ -142,10 +145,10 @@
     .lib-details { padding-inline-start: 16px; }
   }
 }
-/* Phone (760px and below): a compact grouped list. One row of about 60px: a small type icon, the name, and under it
+/* Phone (the phone layout): a compact grouped list. One row of about 60px: a small type icon, the name, and under it
    the count and the state as a coloured dot with its word (no pill); no path and no chevron. A tap opens the details in
    a bottom sheet. In select mode a check circle leads the row. */
-@media (max-width: 760px) {
+@media (--phone) {
   .library-cards { gap: 0; overflow: hidden; border-radius: var(--radius-panel); background: var(--surface-fill); box-shadow: inset 0 0 0 1px var(--surface-line); }
   .library-card { --mat-panel-fill: transparent; --mat-panel-base: transparent; border-radius: 0; }
   .library-card + .library-card { border-top: 1px solid var(--surface-line); }

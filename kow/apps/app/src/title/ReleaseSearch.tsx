@@ -250,21 +250,21 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
                     const cfCount = r.custom_formats.length
                     return (
                       <tr key={key} data-grabbed={done || undefined}>
-                        <td className="rs-num">{formatAge(ageMinutes(r))}</td>
+                        <td className="rs-num rs-age">{formatAge(ageMinutes(r))}</td>
                         <td className="rs-source">
                           <span className="rs-tag">{protocolTag(r.protocol)}</span>
                           <span className="rs-dim">{r.indexer_name}</span>
                         </td>
-                        <td className="rs-title">{r.info_url ? <a href={r.info_url} target="_blank" rel="noreferrer noopener">{r.title}</a> : r.title}</td>
-                        <td><span className="rs-tag">{qualityName(r.quality)}</span></td>
-                        <td>
+                        <td className="rs-title" title={r.title}>{r.info_url ? <a className="rs-name" href={r.info_url} target="_blank" rel="noreferrer noopener">{r.title}</a> : <span className="rs-name">{r.title}</span>}</td>
+                        <td className="rs-quality"><span className="rs-tag">{qualityName(r.quality)}</span></td>
+                        <td className="rs-langs">
                           <span className="rs-tags">
                             {r.languages.length
                               ? r.languages.map((l) => <span key={l} className="rs-tag">{l}</span>)
                               : '—'}
                           </span>
                         </td>
-                        <td className="rs-num">
+                        <td className="rs-num rs-score">
                           <button type="button" className="rs-cf" popoverTarget={cfPop} style={cfAnchor}
                             aria-label={`Score ${signed.format(r.score)}: ${cfCount} custom ${cfCount === 1 ? 'format' : 'formats'}`}>{r.score}</button>
                           <div id={cfPop} popover="auto" className="rs-pop rs-cf-pop" data-material="menu" style={cfAnchored}>
@@ -274,8 +274,8 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
                               : <ul>{r.custom_formats.map((cf) => <li key={cf.name}><span>{cf.name}</span><span className="rs-cf-score">{signed.format(cf.score)}</span></li>)}</ul>}
                           </div>
                         </td>
-                        <td className="rs-num">{formatSize(r.size)}</td>
-                        <td className="rs-num">{r.protocol === 'torrent' ? `${r.seeders ?? '—'} / ${r.peers ?? '—'}` : '—'}</td>
+                        <td className="rs-num rs-size">{formatSize(r.size)}</td>
+                        <td className="rs-num rs-peers" data-none={r.protocol !== 'torrent' || undefined}>{r.protocol === 'torrent' ? `${r.seeders ?? '—'} / ${r.peers ?? '—'}` : '—'}</td>
                         <td className="rs-verdict">
                           {r.accepted
                             ? <span className="rs-ok" role="img" aria-label={r.rank ? `Accepted, rank ${r.rank}` : 'Accepted'}><CheckIcon /></span>

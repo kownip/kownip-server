@@ -8,7 +8,7 @@
   /* A fixed height: a new step, kind, engine or tab never resizes the dialog; the body scrolls when it needs more.
      A phone shows it full screen already. */
   @media (min-width: 521px) {
-    .drawer-modal.acq-client-modal { height: min(calc(var(--modal-h-form-nav) * var(--hero-scale, 1)), calc(100vh - 2 * var(--drawer-inset))); }
+    .drawer-modal.acq-client-modal { height: min(calc(var(--modal-h-form-nav) * var(--hero-scale, 1)), calc(100dvh - 2 * var(--drawer-inset))); }
   }
   /* The steps slide sideways; the body never scrolls that way. */
   .acq-client-modal .drawer-body { overflow-x: hidden; }

@@ -2,7 +2,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { RAIL_BAR_QUERY } from '@kow/shared'
 
 // Read from disk because vitest blanks imported CSS, and jsdom has no layout to measure.
 const css = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
@@ -19,7 +18,7 @@ test('on a phone the job page actions shrink to the row and wrap, against the ti
 test('the page selector shows at every width where the side rail is a bottom bar with no sub pages', () => {
   const shell = css('../../../../packages/shared/src/shell/Shell.css')
   const bar = /@media (\([^{]*\)) \{\s*\.side-rail \{ position: fixed;[\s\S]*?\.side-rail-sub \{ display: none; \}/.exec(shell)
-  expect(bar?.[1]).toBe(RAIL_BAR_QUERY)
+  expect(bar?.[1]).toBe('(--rail-bar)')
   expect(css('components/SectionNav.tsx')).toMatch(/const bar = usePhone\(\)\n[\s\S]*if \(!bar \|\| pages\.length < 2\) return null/)
 })
 

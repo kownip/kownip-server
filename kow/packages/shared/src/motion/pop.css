@@ -15,7 +15,7 @@
 
 /* On a phone the panel is nearer to the size of the window and the finger hides the button: it grows from smaller, and
    passes its size by a hair. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .kow-pop:not([data-closing], [data-closing] > *) { transition-timing-function: var(--ease-soft), var(--ease-overshoot); }
   .kow-pop:is([data-closing], [data-closing] > *) { scale: 0.92; }
   @starting-style { .kow-pop { opacity: 0; scale: 0.85; } }

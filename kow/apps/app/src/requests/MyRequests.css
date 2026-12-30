@@ -37,7 +37,7 @@
 .mr-text .mr-detail { padding-left: 21px; }
 
 /* A phone: the action goes under the words, so they keep the width. */
-@media (max-width: 760px) {
+@media (--phone) {
   .mr-page { gap: 22px; }
   .mr-list { margin: 0; gap: 0; }
   .mr-row { grid-template-columns: 60px minmax(0, 1fr); gap: 10px 12px; padding: 12px 0; border-radius: 0; }

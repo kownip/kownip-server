@@ -105,7 +105,7 @@ function Frame() {
   const waitingAccounts = useSignInApprovals().data?.length ?? 0
   const groups = useMemo(() => groupsFor(nav, section, openIssues, waitingRequests, waitingAccounts), [nav, section, openIssues, waitingRequests, waitingAccounts])
   const adminPrimary = useMemo(() => new Set([...navPrimary].map(adminPath)), [navPrimary])
-  // At 760px and below the portal wears the app's phone chrome: the top bar and the app's tab strip (Home, Library),
+  // In the phone layout the portal wears the app's phone chrome: the top bar and the app's tab strip (Home, Library),
   // with no tab current. The System pages are one step in from More → System (`#/more/system`): on a page itself (or one of
   // its own views or settings) Back goes to that list; deeper in (a job of Jobs, a file under Segments) Back goes up to the page.
   const phone = usePhoneLayout()

@@ -82,7 +82,7 @@
 .seg-read { flex: 1 1 100%; font-size: var(--fs-xs); }
 .seg-library .form-error { flex: 1 1 100%; margin: 0; }
 
-@media (max-width: 760px) {
+@media (--phone) {
   .seg-episodes a { grid-template-columns: 3ch minmax(0, 1fr); }
   .seg-episodes .seg-chips, .seg-episodes .seg-none { grid-column: 2; }
   .seg-kinds { grid-template-columns: minmax(0, 1fr); }

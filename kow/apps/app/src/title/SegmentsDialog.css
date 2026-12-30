@@ -34,6 +34,6 @@
 .sgd-progress i { display: block; height: 100%; background: var(--accent); transition: width var(--dur-fast) var(--ease-out); }
 .sgd-auto { justify-items: start; padding-top: var(--space-lg); border-top: 1px solid var(--surface-line); }
 
-@media (max-width: 760px) {
+@media (--phone) {
   .sgd-acts .btn { flex: 1 1 auto; justify-content: center; }
 }

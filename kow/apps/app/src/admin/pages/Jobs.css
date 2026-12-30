@@ -1,7 +1,7 @@
 :where(html[data-app="admin"]) {
 /* Running jobs take the width; the queue is the one card, a third of the row. */
 .list-page .jobs-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 32px; margin-bottom: 24px; align-items: stretch; }
-@media (max-width: 860px) { .list-page .jobs-top { grid-template-columns: minmax(0, 1fr); } }
+@media (--rail-bar) { .list-page .jobs-top { grid-template-columns: minmax(0, 1fr); } }
 /* Jobs: the page-specific bits. The table, toolbar and states come from the shared pieces. */
 .list-page .jobs-table td.name .nm { overflow: hidden; text-overflow: ellipsis; }
 .list-page .jobs-table td.result { white-space: normal; }

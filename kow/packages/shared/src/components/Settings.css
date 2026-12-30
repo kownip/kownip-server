@@ -65,7 +65,7 @@ html[data-reduced-motion] .kow-set-fade { translate: none; }
 }
 
 /* Narrow: the control drops under its text and takes the row. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .kow-set-row { gap: 12px; padding: 16px; }
   .kow-set-row > :is(.kow-set-text, .kow-set-control) { flex-basis: 100%; }
   .kow-set-control { justify-content: flex-start; flex-wrap: wrap; }
@@ -80,7 +80,7 @@ html[data-reduced-motion] .kow-set-fade { translate: none; }
   .kow-set-control .kow-segmented:not(.kow-segmented-icons):has(label:nth-of-type(5)) span { padding-inline: clamp(4px, 4vw - 9.6px, 10px); }
 }
 /* Phone: the stamp sits on the setting's name row, at the right, inside the card; it takes no height. */
-@media (max-width: 760px) {
+@media (--phone) {
   .kow-set-row:has(> .kow-set-control > .kow-set-stamp) { position: relative; }
   .kow-set-row:has(> .kow-set-control > .kow-set-stamp) > .kow-set-control { position: static; }
   .kow-set-row:has(> .kow-set-control > .kow-set-stamp) .kow-set-namerow { padding-right: 52px; }
@@ -89,7 +89,7 @@ html[data-reduced-motion] .kow-set-fade { translate: none; }
 
 @keyframes kow-set-stamp-in { from { opacity: 0; } }
 /* Narrow, with an icon: the icon keeps its column; the control drops under the text. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .kow-set-row[data-icon] { grid-template-columns: auto minmax(0, 1fr); }
   .kow-set-row[data-icon] > .kow-set-control { grid-column: 2; margin-left: 0; }
 }

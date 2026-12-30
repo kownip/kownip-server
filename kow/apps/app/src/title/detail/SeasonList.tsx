@@ -19,7 +19,7 @@ import { type SwipeChoices } from '../SwipeRow'
 import { useSwipes, type SwipeSlot } from '../swipeActions'
 import { type Episode, type EpisodeListItem, type OwnedEpisode, type Play, type RowMonitor, type Season, type Series, episodeEyebrow, episodeKey, episodePlace, isHeldSeason, isOwned, seasonLabel } from './model'
 import { useEpisodeSearches } from './episodeSearches'
-import { useEpisodesWatched, useListAfterPage, useListedSeasons, useSeriesGuide, useWatchedToggle } from './hooks'
+import { cutMidRow, useEpisodesWatched, useListAfterPage, useListedSeasons, useSeriesGuide, useWatchedToggle } from './hooks'
 import { EpisodeDetails, SeasonDetails, episodeLinks, seasonCurrent } from './EpisodeDetails'
 import { EpisodeSheet, PhoneEpisodeRow, SWIPE_KEYS, episodeSwipe } from './PhoneEpisode'
 import { EpisodeRow, MissingRow, revealRow, type ClickMods } from './EpisodeRow'
@@ -350,6 +350,8 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
       placed.current = season?.number
       el.scrollTop = row ? restTop(row) : 0
     }
+    const cut = () => { if (!phone && !fillViewport) cutMidRow(el) }
+    cut()
     if (reveal && !underSheet && focus && row && !revealed.current) {
       revealed.current = true
       requestAnimationFrame(() => {
@@ -365,10 +367,14 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     }
     set()
     el.addEventListener('scroll', set, { passive: true })
-    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(set)
+    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
+      set()
+      // The room for the list changes as the page above it settles, and with the window.
+      cut()
+    })
     watch?.observe(el)
     return () => { watch?.disconnect(); el.removeEventListener('scroll', set) }
-  }, [settled, season?.number, selectedId, reveal, underSheet, focus, series.id, table])
+  }, [settled, season?.number, selectedId, reveal, underSheet, focus, series.id, table, phone, fillViewport])
 
   if (!season) return null
   const onRowFocus = (key: string) => { stopFollowing.current(); setPicked({ season: season.number, id: key }); if (isKeyboardInput()) followFocused() }
@@ -404,17 +410,17 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
       <div className="td-lhead">
         <div className="td-chips" role="group" aria-label="Season">
           {seasons.map((s) => {
-            // The counts, bars and checks belong to the table, an administrator's view for work on the library.
+            // The counts, bars and checks are for an administrator, in both views, so a switch of the view moves nothing.
             const count = admin ? countOf(s.number) : undefined
             const on = s.number === season.number
             return (
               <span key={s.number} className="td-chip-slot" data-on={on || undefined}>
                 {/* The chosen chip opens the season's details. */}
-                <button type="button" className={`td-chip quiet${count ? ' acq-chip' : ''}`} data-counted={(table && !!count) || undefined} data-material="control" aria-pressed={on}
-                  aria-label={table && count ? `${seasonLabel(s.number)}, ${count.owned} of ${count.total}` : undefined}
+                <button type="button" className={`td-chip quiet${count ? ' acq-chip' : ''}`} data-material="control" aria-pressed={on}
+                  aria-label={count ? `${seasonLabel(s.number)}, ${count.owned} of ${count.total}` : undefined}
                   aria-haspopup={on ? 'dialog' : undefined} data-tip={on ? 'Click for season info' : undefined} data-tip-side="top"
                   onClick={() => (on ? setSeasonInfo(s.number) : chooseSeason(s.number))}>
-                  {seasonLabel(s.number)}{count && <span className="td-chip-more"><span><ChipCount count={count} /></span></span>}
+                  {seasonLabel(s.number)}{count && <ChipCount count={count} />}
                 </button>
               </span>
             )
@@ -423,7 +429,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
         <span className="td-lhead-end">
           {/* A phone's table has no header row: the box that marks all sits before the count. */}
           {admin && narrow && <span className="td-all" data-open={table || undefined} inert={!table}><span><Checkbox aria-label="Select all episodes" checked={allMarked} indeterminate={!allMarked && marked.size > 0} onChange={() => markAll(!allMarked)} /></span></span>}
-          <span key={String(table)} className="td-count" data-moved={shownView.moved || undefined}>{table && seasonCount ? <SeasonSummary count={seasonCount} /> : guide.data ? <>{items.length} {items.length === 1 ? 'episode' : 'episodes'}</> : !guide.isError && <SkeletonBar width={80} />}</span>
+          <span className="td-count">{admin && seasonCount ? <SeasonSummary count={seasonCount} /> : guide.data ? <>{items.length} {items.length === 1 ? 'episode' : 'episodes'}</> : !guide.isError && <SkeletonBar width={80} />}</span>
           {(phone || !fillViewport) && viewSwitch}
         </span>
       </div>

@@ -116,26 +116,6 @@ function Widgets({ data, items, page, draft, setDraft, onStart, onEnd, saveOptio
   return (
     <>
       <AttentionBand items={attention} />
-      {draft && (
-        <div ref={focusOnMount} className="dash-edit-bar" data-material="menu" role="group" aria-label="Edit the Dashboard" tabIndex={-1}>
-          <button ref={addButton} type="button" className="btn" onClick={() => setGallery(true)}><AddIcon /><span>Add{' '}<span className="dash-edit-more">widget</span></span></button>
-          <Menu
-            label="More for the layout" triggerLabel="More for the layout" triggerTitle="More" triggerClassName="icon-btn" alignStart
-            items={[
-              { label: 'Share this layout', icon: <UploadIcon />, onSelect: () => setTransfer('share') },
-              { label: 'Use a shared layout', icon: <DownloadIcon />, onSelect: () => setTransfer('use') },
-              'separator',
-              { label: 'Reset to default', icon: <ResetIcon />, onSelect: () => { setDraft(withKeys(DEFAULT_LAYOUT)); setSaid('The default layout is back. Done saves it.') } },
-            ]}
-          >
-            <MoreIcon />
-          </Menu>
-          <span className="dash-edit-end">
-            <button type="button" className="btn" onClick={() => onEnd(false)}>Cancel</button>
-            <button type="button" className="btn primary" onClick={() => onEnd(true)}>Done</button>
-          </span>
-        </div>
-      )}
       {items.length === 0 ? (
         <EmptyState icon={<LayoutIcon />}>
           {draft ? 'There are no widgets. Select Add widget to choose one.' : 'There are no widgets. Select Edit to add some, or to go back to the default.'}
@@ -157,6 +137,26 @@ function Widgets({ data, items, page, draft, setDraft, onStart, onEnd, saveOptio
             setSaid(`${widgetDef(id).name} shows the ${widgetDef(id).choice?.titles[option]}.`)
           }}
         />
+      )}
+      {draft && (
+        <div ref={focusOnMount} className="dash-edit-bar" data-material="menu" role="group" aria-label="Edit the Dashboard" tabIndex={-1}>
+          <button ref={addButton} type="button" className="btn" onClick={() => setGallery(true)}><AddIcon /><span>Add{' '}<span className="dash-edit-more">widget</span></span></button>
+          <Menu
+            label="More for the layout" triggerLabel="More for the layout" triggerTitle="More" triggerClassName="icon-btn" alignStart
+            items={[
+              { label: 'Share this layout', icon: <UploadIcon />, onSelect: () => setTransfer('share') },
+              { label: 'Use a shared layout', icon: <DownloadIcon />, onSelect: () => setTransfer('use') },
+              'separator',
+              { label: 'Reset to default', icon: <ResetIcon />, onSelect: () => { setDraft(withKeys(DEFAULT_LAYOUT)); setSaid('The default layout is back. Done saves it.') } },
+            ]}
+          >
+            <MoreIcon />
+          </Menu>
+          <span className="dash-edit-end">
+            <button type="button" className="btn" onClick={() => onEnd(false)}>Cancel</button>
+            <button type="button" className="btn primary" onClick={() => onEnd(true)}>Done</button>
+          </span>
+        </div>
       )}
       {draft && gallery && (
         <Gallery

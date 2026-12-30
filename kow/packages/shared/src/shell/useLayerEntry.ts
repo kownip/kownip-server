@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
-import { TOUCH_QUERY } from '../hooks/usePhoneLayout'
+import { TOUCH_QUERY } from '../layoutQueries'
 import { addLayer } from './layerHistory'
 
 /** Back closes this layer, and not the page under it (layerHistory.ts). `ModalLayer` calls it, so only a layer that is not one needs

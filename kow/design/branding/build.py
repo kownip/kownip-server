@@ -237,7 +237,7 @@ def main():
     big = png("web", fav, [("favicon-16.png", 16), ("favicon-32.png", 32), ("favicon-48.png", 48)])
     big.save(os.path.join(KIT, "web/favicon.ico"), sizes=[(16, 16), (32, 32), (48, 48)])
     write("web/mask-icon.svg", tile("black", 1.2))
-    png("web", tile("glass", 0.7, BLACK), [("apple-touch-icon.png", 180), ("icon-192.png", 192), ("icon-512.png", 512)], opaque=True)
+    png("web", tile("glass", 0.86, BLACK), [("apple-touch-icon.png", 180), ("icon-192.png", 192), ("icon-512.png", 512)], opaque=True)
     png("web", tile("glass", 0.62, BLACK), [("icon-maskable-512.png", 512)], opaque=True)
 
     # 4. Apple: one 1024 image per appearance (default, dark, tinted).

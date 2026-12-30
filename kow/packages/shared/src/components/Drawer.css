@@ -27,7 +27,7 @@
 .drawer-foot .drawer-foot-start { margin-right: auto; }
 
 /* The modal variant: wide, in the middle of the window, as tall as its content up to the window. */
-.drawer-modal { top: 50%; left: 50%; right: auto; bottom: auto; width: min(var(--modal-w, 1240px), calc(100vw - 2 * var(--drawer-inset))); max-height: calc(100vh - 2 * var(--drawer-inset)); transform: translate(-50%, -50%); animation: modal-in var(--dur-base) var(--ease-out); }
+.drawer-modal { top: 50%; left: 50%; right: auto; bottom: auto; width: min(var(--modal-w, 1240px), calc(100vw - 2 * var(--drawer-inset))); max-height: calc(100dvh - 2 * var(--drawer-inset)); transform: translate(-50%, -50%); animation: modal-in var(--dur-base) var(--ease-out); }
 
 /* The modal panel has more room: a header with no line until the body scrolls under it. The title, the body and the buttons of a
    modal or a bottom sheet start on one line, --modal-pad from the side (16px on a phone). */
@@ -124,8 +124,16 @@ html[data-reduced-motion] .drawer.drawer-bottom { scale: none; }
 /* No slide in: something else moves into the sheet (a picture growing into it). */
 .drawer.drawer-bottom[data-enter="none"] { animation: none; --reduced-animation: none; }
 
+/* A touch tablet has the room to float: the sheet is a panel in the middle, as tall as its content up to the window. It comes from
+   below and is dragged down as on a phone. `--sheet-w` is its width. A panel whose content arrives late has a fixed height
+   (`--sheet-h: 100%`), so it does not change size. */
+@media (--tablet) {
+  .drawer.drawer-bottom { inset: 0; margin: auto; width: min(var(--sheet-w), calc(100vw - 2 * var(--space-lg))); height: var(--sheet-h, fit-content); max-height: calc(100dvh - 2 * var(--space-lg) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); padding-bottom: 0; border-width: 1px; border-radius: var(--radius-panel); }
+  .drawer-bottom .drawer-body { padding-bottom: var(--space-lg); }
+}
+
 /* Room for a thumb: on a phone the buttons at the end of a dialog are as tall as a phone action. */
-@media (max-width: 760px) {
+@media (--phone) {
   .drawer-modal, .drawer-bottom { --modal-pad: var(--space-md); }
   .drawer-foot .btn { height: var(--phone-action); }
 }

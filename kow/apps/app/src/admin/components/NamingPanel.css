@@ -18,7 +18,7 @@
 .naming-token:hover { color: var(--text); border-color: var(--muted); }
 .naming-actions { padding: 8px 0 28px; }
 
-@media (max-width: 760px) {
+@media (--phone) {
   .naming-panel .form-row { grid-template-columns: minmax(0, 1fr); }
 }
 }

@@ -7,7 +7,7 @@
 .lb-skeleton { display: grid; gap: 16px; padding: 20px; }
 
 .lb-split { display: grid; grid-template-columns: var(--pane) 12px minmax(0, 1fr); gap: 0; align-items: start; }
-@media (min-width: 861px) {
+@media (--rail) {
   .lb-split { height: var(--split-h, 70vh); align-items: stretch; }
   .lb-split > .lb-group { align-self: start; max-height: 100%; overflow-y: auto; }
   .lb-split > .lb-shelf-list { height: 100%; overflow-y: auto; padding-right: 4px; scrollbar-width: thin; }
@@ -77,7 +77,7 @@ html[data-reduced-motion] .lb-open:active { transform: none !important; }
 .lb-facts dt { color: var(--muted); font-size: var(--fs-xs); }
 .lb-facts dd { margin: 0; }
 
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .lb-split { grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
   .lb-handle { display: none; }
   .lb-scope { display: block; }

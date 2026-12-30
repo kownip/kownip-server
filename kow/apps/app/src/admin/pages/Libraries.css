@@ -66,7 +66,7 @@
 }
 
 
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .list-page .tabs { overflow-x: auto; gap: 20px; scrollbar-width: none; }
   .list-page .tabs button { white-space: nowrap; }
   .list-page .legend { margin-left: 0; flex-wrap: wrap; gap: 4px 14px; }

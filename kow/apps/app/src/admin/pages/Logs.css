@@ -33,7 +33,7 @@
   .dt.logs-table tbody td.name { grid-row: 2; }
   .dt.logs-table tbody td.name .sub { white-space: normal; overflow-wrap: anywhere; }
 }
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .logs-page .logs-files li { grid-template-columns: minmax(0, 1fr) auto; }
   .logs-page .logs-files li > .dim:last-of-type { grid-column: 1; }
   .logs-page .logs-file-actions { grid-column: 1 / -1; }

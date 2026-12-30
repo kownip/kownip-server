@@ -32,7 +32,7 @@
 .client-row-note[data-tone="warning"] { color: var(--pill-warning-ink); }
 .client-add { justify-self: center; }
 .client-add svg { width: 18px; height: 18px; }
-@media (max-width: 760px) {
+@media (--phone) {
   .client-row { grid-template-columns: minmax(0, 1fr) auto 20px; grid-template-areas: "main action go" "state state state" "note note note"; }
   .client-row-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px var(--space-md); margin-top: var(--space-2xs); }
   .client-row-state:empty { display: none; }

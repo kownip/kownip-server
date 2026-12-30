@@ -27,7 +27,10 @@
 .rs-arrow[data-dir] { opacity: 1; }
 .rs-arrow[data-dir='ascending'] { transform: translateY(2px) rotate(-135deg); }
 
+/* Every row has one height: a name takes two lines at most, and its tooltip has all of it. */
+.rs-table tbody td { height: 58px; padding-block: 0; }
 .rs-title { min-width: 280px; max-width: 520px; white-space: normal !important; overflow-wrap: anywhere; color: var(--text); }
+.rs-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 20px; }
 .rs-title a { color: inherit; text-decoration: none; }
 .rs-title a:hover { text-decoration: underline; }
 
@@ -68,17 +71,40 @@
 .rs-grab:disabled { cursor: default; opacity: 0.6; }
 tr[data-grabbed] .rs-grab { color: var(--positive); opacity: 1; }
 
-/* Narrow: the Grab column stays at the end of the scrolling table, on an opaque cell so the columns pass under it. */
-@media (max-width: 760px) { /* PHONE_QUERY */
-  .rs-table .rs-grab-col { position: sticky; inset-inline-end: 0; background: var(--surface); box-shadow: -1px 0 0 var(--surface-line); }
-  .rs-title { min-width: 220px; }
+/* The phone layout: a release is a card of one height, not a row of ten columns. Its name (always two lines high), then its facts on
+   one line, with the verdict and Grab at the end. The column names become a line of sort buttons. */
+.rs { --sheet-w: 860px; --sheet-h: 100%; }
+@media (--phone) {
+  .rs-table, .rs-table :is(thead, tbody) { display: block; }
+  .rs-table thead tr { display: flex; gap: var(--space-md); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--surface-line); }
+  .rs-table th { flex: none; padding: var(--space-2xs) 0; border: 0; }
+  .rs-table th.rs-grab-col { display: none; }
+  .rs-sort { min-height: var(--control-height); }
+  .rs-table tbody tr { display: grid; grid-template-columns: repeat(5, auto) minmax(0, 1fr) auto auto; grid-template-areas: "name name name name name name verdict grab" "quality size age score source langs verdict grab"; align-items: center; column-gap: 12px; row-gap: 6px; box-sizing: border-box; height: 92px; border-bottom: 1px solid var(--surface-line); }
+  .rs-table tbody td { height: auto; padding: 0; border: 0; }
+  .rs-table tbody .rs-title { grid-area: name; min-width: 0; max-width: none; height: 40px; }
+  .rs-table tbody :is(.rs-age, .rs-size, .rs-score, .rs-source, .rs-langs) { color: var(--muted); font-size: var(--fs-xs); }
+  .rs-quality { grid-area: quality; }
+  .rs-size { grid-area: size; }
+  .rs-age { grid-area: age; }
+  .rs-score { grid-area: score; }
+  .rs-source { grid-area: source; display: flex; align-items: center; gap: 6px; }
+  .rs-langs { grid-area: langs; overflow: hidden; }
+  .rs-peers { display: none; }
+  .rs-table tbody .rs-verdict { grid-area: verdict; width: auto; }
+  .rs-table tbody .rs-grab-col { grid-area: grab; width: auto; }
   .rs-grab { height: var(--control-height); }
+}
+/* A phone held upright: the source and the languages have a line of their own. */
+@media (max-width: 760px) {
+  .rs-table tbody tr { grid-template-columns: repeat(3, auto) minmax(0, 1fr) auto auto; grid-template-areas: "name name name name verdict grab" "quality size age score verdict grab" "source langs langs langs verdict grab"; height: 118px; }
+  .rs-score { text-align: start; }
 }
 
 /* Search again, in the header before the close X, with the age of a cached answer beside it. */
 .rs-again { display: flex; align-items: center; gap: 10px; }
 .rs-again-btn { height: var(--control-height-sm); padding: 0 12px; font-size: var(--fs-xs); }
-@media (max-width: 760px) { .rs-again-btn { height: var(--control-height); } } /* PHONE_QUERY */
+@media (--phone) { .rs-again-btn { height: var(--control-height); } } /* PHONE_QUERY */
 .rs-again-btn svg { width: 14px; height: 14px; }
 .rs-again-btn[aria-busy] svg { animation: rs-spin var(--dur-loop) var(--ease-in-out) infinite; --reduced-animation: var(--reduced-pulse); }
 .rs-again-btn:disabled { cursor: default; }

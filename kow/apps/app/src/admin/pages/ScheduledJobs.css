@@ -28,7 +28,7 @@
 .scheduled-jobs .sj-result a { color: var(--text); }
 .scheduled-jobs .sj-error { color: var(--pill-negative-ink); }
 /* Narrow: three short lines (the name, how often, the times) with the button beside them. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .scheduled-jobs .sj-head { display: none; }
   .scheduled-jobs .sj-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-md); padding: 10px 0; border-radius: 0; }
   .scheduled-jobs .sj-row:hover { background: none; }
