@@ -46,6 +46,10 @@ html:has(.pl[data-mode="full"]) .bug-btn { display: none; }
   html:has(.pl[data-mode="mini"]) dialog.modal-layer > .bug-btn.icon-btn { --bug-bottom: calc(var(--bug-mini) + env(safe-area-inset-bottom, 0px)); }
 }
 
+/* While the Dashboard is edited: above its bar at the bottom (Dashboard.css), whose Done is in this corner. */
+html:has(.dash-edit-bar) .bug-btn { --bug-bottom: 120px; }
+html[data-phone-tabs]:has(.dash-edit-bar) .bug-btn { --bug-bottom: calc(var(--phone-tabs-h) + env(safe-area-inset-bottom, 0px) + 92px); }
+
 /* ---- the form ---- */
 .drawer.bug-dialog { --modal-w: var(--modal-w-form); }
 .bug-note { margin: 12px 4px 0; color: var(--faint); font-size: var(--fs-sm); line-height: 21px; overflow-wrap: anywhere; }

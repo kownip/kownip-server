@@ -11,7 +11,7 @@
 .key-form-modal { --modal-w: var(--modal-w-form); }
 /* Phone and tablet: the card layout. Name and menu first, then the user and the revoked pill, then when the key was
    made and last used, each with its column's name. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .keys-table td.name { grid-column: 1; grid-row: 1; }
   .keys-table td.act { grid-column: 2; grid-row: 1; justify-self: end; }
   .keys-table td.user { grid-column: 1; grid-row: 2; }

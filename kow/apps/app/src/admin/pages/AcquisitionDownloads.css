@@ -134,7 +134,7 @@
     }
     /* The card layout: the title with the actions beside it, then the episode on one line, the quality, the status
        (or the result) and when it was grabbed, each a full-width row in table order. Empty cells take no row. */
-    @media (max-width: 1320px) {
+    @media (--cards) {
       .dt.dl-table {
         tbody tr { row-gap: var(--space-2xs); }
         tbody td { height: auto; padding: 0; }

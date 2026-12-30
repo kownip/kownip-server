@@ -350,8 +350,6 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
       placed.current = season?.number
       el.scrollTop = row ? restTop(row) : 0
     }
-    const cut = () => { if (!phone && !fillViewport) cutMidRow(el) }
-    cut()
     if (reveal && !underSheet && focus && row && !revealed.current) {
       revealed.current = true
       requestAnimationFrame(() => {
@@ -367,14 +365,22 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     }
     set()
     el.addEventListener('scroll', set, { passive: true })
-    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
-      set()
-      // The room for the list changes as the page above it settles, and with the window.
-      cut()
-    })
+    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(set)
     watch?.observe(el)
     return () => { watch?.disconnect(); el.removeEventListener('scroll', set) }
-  }, [settled, season?.number, selectedId, reveal, underSheet, focus, series.id, table, phone, fillViewport])
+  }, [settled, season?.number, selectedId, reveal, underSheet, focus, series.id, table])
+
+  // The list ends in the middle of a row. Not measured again when another row opens: its foot would move at each choice.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el || !settled || phone || fillViewport) return
+    cutMidRow(el)
+    if (typeof ResizeObserver === 'undefined') return
+    // The room for the list changes as the page above it settles, and with the window.
+    const watch = new ResizeObserver(() => cutMidRow(el))
+    watch.observe(el)
+    return () => { watch.disconnect(); el.style.removeProperty('--td-cut') }
+  }, [settled, season?.number, series.id, table, phone, fillViewport])
 
   if (!season) return null
   const onRowFocus = (key: string) => { stopFollowing.current(); setPicked({ season: season.number, id: key }); if (isKeyboardInput()) followFocused() }

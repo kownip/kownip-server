@@ -10,11 +10,15 @@ export const RAIL_BAR_QUERY = `(max-width: 860px), ${TABLET_QUERY}`
 /** The phone layout, or a touch screen with no fine pointer (a phone on its side too). */
 export const TOUCH_QUERY = '(max-width: 760px), (hover: none) and (pointer: coarse)'
 
+/** Where the wide admin tables are cards. A touch tablet has the cards at any width, as the rest of its layout is the phone's. */
+export const CARDS_QUERY = `(max-width: 1320px), ${TABLET_QUERY}`
+
 const above = (width: number) => `(min-width: ${width}px) and (hover: hover), (min-width: ${width}px) and (not (pointer: coarse)), (min-width: ${width}px) and (max-height: 599.98px)`
 
-/** The opposites of `PHONE_QUERY` and `RAIL_BAR_QUERY`. */
+/** The opposites of `PHONE_QUERY`, `RAIL_BAR_QUERY` and `CARDS_QUERY`. */
 export const WIDE_QUERY = above(761)
 export const RAIL_QUERY = above(861)
+export const COLUMNS_QUERY = above(1321)
 
 /** The names for `@media`. */
 export const LAYOUT_MEDIA: Record<string, string> = {
@@ -23,4 +27,6 @@ export const LAYOUT_MEDIA: Record<string, string> = {
   '--tablet': TABLET_QUERY,
   '--rail-bar': RAIL_BAR_QUERY,
   '--rail': RAIL_QUERY,
+  '--cards': CARDS_QUERY,
+  '--columns': COLUMNS_QUERY,
 }

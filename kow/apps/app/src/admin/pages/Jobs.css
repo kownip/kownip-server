@@ -10,7 +10,7 @@
 .list-page .jobs-table .job-error { color: var(--pill-negative-ink); }
 /* The card layout: the name and the line under it say the kind, the start, the time and the result, so the cells that say
    them again are gone. A running job adds its bar; its figures are in the line. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .list-page .jobs-table td:is(.kind, .last, .elapsed, .result) { display: none; }
   .list-page .jobs-table td.name { grid-column: 1; grid-row: 1 / span 2; }
   .list-page .jobs-table td.name .p { display: none; }

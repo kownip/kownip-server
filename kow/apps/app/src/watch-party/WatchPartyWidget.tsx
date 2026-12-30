@@ -2,7 +2,7 @@
 // pill that shows what the room plays.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { Avatar, BackIcon, CloseIcon, Drawer, Glass, SlidersIcon, WatchPartyIcon, PauseIcon, growFrom, slideTo, useMenuEntry, usePhone, usePhoneLayout, usePop } from '@kow/shared'
 import { useJoinNotice } from './WatchPartyBridge'
 import { readHeroScale } from '../cardSize'
@@ -230,6 +230,7 @@ function useOverflow(box: RefObject<HTMLElement | null>, text: RefObject<HTMLEle
 
 function Pill({ trigger, label, open, page, prompt, onToggle }: { trigger: RefObject<HTMLButtonElement | null>; label: string; open: boolean; /** It opens the Watch Party page, not a panel. */ page: boolean; prompt: boolean; onToggle: () => void }) {
   const navigate = useNavigate()
+  const here = useLocation().pathname === '/watch-party'
   const watchParty = useWatchParty()
   const join = useJoinNotice()
   const title = useRoomTitle()
@@ -252,8 +253,8 @@ function Pill({ trigger, label, open, page, prompt, onToggle }: { trigger: RefOb
   return (
     <span className="wp-pill" data-material="control" data-state={state} data-needs={needsYou || undefined} data-marquee={over > 0 || undefined} style={style}>
       <span ref={inner} className="wp-pill-in">
-        <button ref={trigger} type="button" className="icon-btn hm-round wp-btn" aria-label={label} aria-expanded={page ? undefined : open} aria-haspopup={page ? undefined : 'dialog'}
-          title={room && text ? text : undefined} data-pulse={prompt || undefined} onClick={() => { if (page) void slideTo(navigate, '/watch-party', 'fade'); else onToggle() }}>
+        <button ref={trigger} type="button" className="icon-btn hm-round wp-btn" aria-label={label} aria-current={page && here ? 'page' : undefined} aria-expanded={page ? undefined : open} aria-haspopup={page ? undefined : 'dialog'}
+          title={room && text ? text : undefined} data-pulse={prompt || undefined} onClick={() => { if (!page) onToggle(); else if (!here) void slideTo(navigate, '/watch-party', 'fade') }}>
           {!room ? <span key="out" className="wp-fade"><WatchPartyIcon /></span> : (
             <>
               <Still key={`still-${String(room.item_id)}`} srcs={state === 'idle' ? undefined : title.info?.posters} className="wp-still wp-fade" />

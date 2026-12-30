@@ -1500,7 +1500,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
 
 - **Which layout** (`packages/shared/src/layoutQueries.ts`, the one place with the widths). CSS writes the names, which the build
   expands (`layoutMedia.ts`): `@media (--phone)`, `(--wide)` (its opposite), `(--tablet)`, `(--rail-bar)` (the side rail is a
-  bottom bar: also 761 to 860px) and `(--rail)`. A name stands alone in its `@media`. Code uses `usePhoneLayout`, `usePhone` (rail
+  bottom bar: also 761 to 860px) and `(--rail)`, `(--cards)` (admin tables are cards: 1320px and below, and a tablet) and `(--columns)`. A name stands alone in its `@media`. Code uses `usePhoneLayout`, `usePhone` (rail
   bar), `useTabletLayout` or the exported queries. Where this file says "760px and below" or "on a phone", it means the phone layout, and
   "860px and below" the rail bar. A tablet is a touch screen with no pointer that hovers, at least 761px wide and 600px high:
   an iPad with a trackpad has the wide layout.

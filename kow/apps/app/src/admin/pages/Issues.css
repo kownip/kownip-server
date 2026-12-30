@@ -5,7 +5,7 @@
 .issues-table td.name .nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* As cards, the title is the card's first line across its width, at most two lines; the status comes first in the
    table, and would otherwise share a line with the title's content-sized column (DataTable.css, cards). */
-@media (max-width: 1320px) {
+@media (--cards) {
   .issues-table tbody td.name { grid-column: 1 / -1; order: -1; }
   .issues-table tbody td.name .nm { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 }

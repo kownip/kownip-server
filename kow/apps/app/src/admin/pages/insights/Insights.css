@@ -104,12 +104,12 @@
 /* the People table: a head stands over its cells, the figures at the right and the rest at the left. */
 .ins-people :is(th, td) { text-align: start; }
 .ins-people .n { font-variant-numeric: tabular-nums; }
-@media (min-width: 1321px) {
+@media (--columns) {
   .ins-people :is(th, td).n { text-align: end; }
 }
 /* Every Insights table in the card layout: the first cell (the person) has the first line, and each other value is under
    its name, as many across as fit. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .dt.dt-flat.ins-table tbody tr { grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: var(--gap); padding-inline: 0; }
   .dt.dt-flat.ins-table tbody td { padding-inline: 0; font-size: var(--fs-sm); line-height: 1.4; }
   .dt.dt-flat.ins-table tbody td:first-child { grid-column: 1 / -1; }
@@ -142,7 +142,7 @@
 /* The session tables, while they are tables (the card layout under 1321px wraps its lines instead): every row has the
    flat table's one height, every header and cell is left-aligned and centred in the row, and the text is the size of
    the Download tables. Each line stays on one line and ends in "…" when it is too long; its hover text has it whole. */
-@media (min-width: 1321px) {
+@media (--columns) {
   .dt.dt-flat.ins-sessions thead th { text-align: start; }
   .dt.dt-flat.ins-sessions tbody td { font-size: var(--fs-sm); line-height: 1.35; vertical-align: middle; }
   .ins-sessions .ins-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

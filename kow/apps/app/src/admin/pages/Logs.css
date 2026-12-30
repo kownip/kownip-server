@@ -26,7 +26,7 @@
 .log-row-drawer .log-row-message { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 /* Phone and tablet: the card layout. Time and level on the first line, then the message with all its fields,
    then the other columns that are shown, one per line. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .dt.logs-table tbody td { grid-column: 1 / -1; }
   .dt.logs-table tbody td.time { grid-column: 1; grid-row: 1; }
   .dt.logs-table tbody td.level { grid-column: 2; grid-row: 1; justify-self: end; }

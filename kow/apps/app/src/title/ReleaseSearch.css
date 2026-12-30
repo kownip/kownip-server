@@ -1,6 +1,5 @@
 /* Manual Search (ReleaseSearch.tsx): a sortable table of releases in the modal panel. Tokens and material roles only.
-   At phone width the panel is a bottom sheet (Drawer) and the table scrolls sideways, with the Grab column held at
-   the end so it is always in reach. */
+   In the phone layout the panel is a bottom sheet (Drawer) and each release is a card, with Grab at its end. */
 
 .rs-state { display: grid; justify-items: start; gap: 12px; margin: 0; padding: 24px 0; color: var(--muted); font-size: var(--fs-sm); }
 .rs-state p { margin: 0; }
@@ -90,7 +89,11 @@ tr[data-grabbed] .rs-grab { color: var(--positive); opacity: 1; }
   .rs-score { grid-area: score; }
   .rs-source { grid-area: source; display: flex; align-items: center; gap: 6px; }
   .rs-langs { grid-area: langs; overflow: hidden; }
-  .rs-peers { display: none; }
+  /* Seeders and peers, of a torrent only. */
+  .rs-peers[data-none] { display: none; }
+  .rs-table tbody .rs-peers { grid-area: peers; color: var(--muted); font-size: var(--fs-xs); }
+  .rs-table tbody .rs-peers::before { content: "Peers "; }
+  .rs-table tbody tr:has(.rs-peers:not([data-none])) { grid-template-columns: repeat(6, auto) minmax(0, 1fr) auto auto; grid-template-areas: "name name name name name name name verdict grab" "quality size age score peers source langs verdict grab"; }
   .rs-table tbody .rs-verdict { grid-area: verdict; width: auto; }
   .rs-table tbody .rs-grab-col { grid-area: grab; width: auto; }
   .rs-grab { height: var(--control-height); }
@@ -98,6 +101,8 @@ tr[data-grabbed] .rs-grab { color: var(--positive); opacity: 1; }
 /* A phone held upright: the source and the languages have a line of their own. */
 @media (max-width: 760px) {
   .rs-table tbody tr { grid-template-columns: repeat(3, auto) minmax(0, 1fr) auto auto; grid-template-areas: "name name name name verdict grab" "quality size age score verdict grab" "source langs langs langs verdict grab"; height: 118px; }
+  .rs-table tbody tr:has(.rs-peers:not([data-none])) { grid-template-columns: repeat(3, auto) minmax(0, 1fr) auto auto; grid-template-areas: "name name name name verdict grab" "quality size age score verdict grab" "source peers peers langs verdict grab"; }
+  .rs-table tbody .rs-peers { text-align: start; }
   .rs-score { text-align: start; }
 }
 

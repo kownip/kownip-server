@@ -69,7 +69,7 @@ body.dt-resizing * { cursor: col-resize !important; }
 /* The narrow card layout has no header row and no column widths, so there is nothing to drag and
    nothing to scroll sideways. A dt-flat table is cards from 1320px down; a plain one is a table until the phone's card
    layout (Libraries.css), and until then it scrolls in its box as on a wide screen. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .dt-scroll:has(> .dt-flat), .dt-scroll:has(> .dt-phone) { overflow-x: visible; }
   .dt-scroll > :is(.dt-flat, .dt-phone) { width: 100% !important; }
   .dt:is(.dt-flat, .dt-phone) th .resize { display: none; }
@@ -122,7 +122,7 @@ body.dt-resizing * { cursor: col-resize !important; }
 .dt.dt-flat tbody tr[aria-expanded="true"] td { border-bottom-color: transparent; }
 
 /* The wide table becomes a card list before its first column gets squeezed. */
-@media (max-width: 1320px) {
+@media (--cards) {
   /* Cards never scroll sideways, so the wrapper must not be a scroll container at all: overflow-x:auto
      makes it one in both directions, and a vertical swipe that starts on a row is then taken by this
      inner box instead of the page (it stalls at its edges). Rows pan vertically only. */
@@ -178,7 +178,7 @@ body.dt-resizing * { cursor: col-resize !important; }
    edge mask next to the action column while the action column painted its own, leaving a seam. The
    strip sits behind the action column's buttons and over the (masked) cells, so it is the same
    colour from end to end. */
-@media (min-width: 1321px) {
+@media (--columns) {
   .dt-scroll[data-overflow] .dt.dt-flat tbody tr:hover td,
   .dt-scroll[data-overflow] .dt.dt-flat tbody tr[data-selected] td,
   .dt-scroll[data-overflow] .dt.dt-flat tbody tr[data-selected]:hover td,

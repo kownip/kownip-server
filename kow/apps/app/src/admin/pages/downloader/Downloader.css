@@ -83,7 +83,7 @@
 .dlr-detail-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dlr-detail-link:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 2px; border-radius: var(--radius-item); }
 
-@media (max-width: 1320px) {
+@media (--cards) {
   /* The card: the name; the state with the time left; the bar; then the figures, each with its small caption. */
   .dt.dl-table.dlr-table tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dt.dl-table.dlr-table td.dlr-name { grid-column: 1 / -1; padding: 0; }

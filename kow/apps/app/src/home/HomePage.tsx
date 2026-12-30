@@ -85,8 +85,7 @@ function Main({ embedded, children }: { embedded?: boolean; children: ReactNode 
   return embedded ? <div className="hm-main">{children}</div> : <main className="hm-main">{children}</main>
 }
 
-/** Where the hero is the page's backdrop with the first shelf over its foot (the same query is in HomePage.css). */
-
+/** Where the hero is the page's backdrop with the first shelf over its foot (HomePage.css, `--wide`). */
 function useBackdropHero(embedded?: boolean) {
   const [wide, setWide] = useState(() => !embedded && !!window.matchMedia?.(WIDE_QUERY).matches)
   useEffect(() => {
