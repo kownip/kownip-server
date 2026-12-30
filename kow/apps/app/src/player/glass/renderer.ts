@@ -1,3 +1,4 @@
+import { isWebKit } from '../engine'
 import { CEIL, LIMIT } from '../scrim'
 import { blurHeight, canvasScale, sizeOf, type Box, type Pane } from './geometry'
 import { REFERENCE, type GlassParams } from './settings'
@@ -21,12 +22,15 @@ export interface Picture { image: CanvasImageSource; w: number; h: number }
 export class NoWebGL extends Error {}
 /** The browser does not let the page read this picture (another site's, or a protected one). */
 export class PictureRefused extends Error {}
+/** The picture is see-through: the browser has no frame of the video yet (WebKit, before it plays), or it copies nothing and says
+    nothing. */
+export class PictureEmpty extends Error {}
 
 const FLOATS = 5 // x y w h alpha
 const MARGIN = 26 // CSS pixels around a pane for its shadow, at the reference size
 
-/** Draws every glass button of one player in one WebGL2 context. The picture goes to the GPU once for a frame, small, and is blurred
-    once; each button then reads that. */
+/** Draws every glass button of one player in one WebGL2 context. The picture goes to the GPU once for a frame and is blurred once, small;
+    each button then reads that. */
 export class GlassRenderer {
   private readonly gl: WebGL2RenderingContext
   private readonly small: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
@@ -37,6 +41,10 @@ export class GlassRenderer {
   private targetSize = ''
   private proven = false
   private filled = false
+  /** The rows of the picture that the blur reads. */
+  private rows = 0
+  /** WebKit gives a video straight to WebGL (`take`). */
+  private readonly straight = isWebKit()
   private timers: { query: WebGLQuery; ext: { TIME_ELAPSED_EXT: number } }[] = []
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -88,37 +96,61 @@ export class GlassRenderer {
     return texture
   }
 
-  /** Takes the frame that the picture shows now. Throws PictureRefused when the page may not read it. */
+  /** Takes the frame that the picture shows now. Throws PictureRefused when the page may not read it, and PictureEmpty when it got
+      nothing. */
   take({ image, w, h }: Picture, sigma: number, pictureHeight: number): void {
     const { gl, small } = this
     const height = blurHeight(pictureHeight, sigma, h), width = Math.max(1, Math.round((height * w) / h))
-    if (small.canvas.width !== width || small.canvas.height !== height) {
-      small.canvas.width = width
-      small.canvas.height = height
-      small.imageSmoothingQuality = 'medium' // a 4K frame made small in one step of `low` would flicker
-      small.globalCompositeOperation = 'copy'
-    }
+    this.rows = height
     gl.bindTexture(gl.TEXTURE_2D, this.source)
-    // Through a 2D canvas, and not straight from the video: that way Chrome maps an HDR video to the colours it shows. The
-    // direct way gives grey, washed out ones.
     try {
-      small.drawImage(image, 0, 0, width, height)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, small.canvas as HTMLCanvasElement)
+      const video = this.straight && image instanceof HTMLVideoElement ? image : undefined
+      if (!(video && this.takeStraight(video, w, h))) {
+        if (small.canvas.width !== width || small.canvas.height !== height) {
+          small.canvas.width = width
+          small.canvas.height = height
+          small.imageSmoothingQuality = 'medium' // a 4K frame made small in one step of `low` would flicker
+          small.globalCompositeOperation = 'copy'
+        }
+        // Through a 2D canvas, and not straight from the video: that way Chrome maps an HDR video to the colours it shows. The
+        // direct way gives grey, washed out ones.
+        small.drawImage(image, 0, 0, width, height)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, small.canvas as HTMLCanvasElement)
+        if (!this.proven && this.empty(width, height)) throw new PictureEmpty('the browser gave an empty picture')
+        this.proven = !video // this proves nothing for the direct way, which is tried again with the next frame
+      }
     } catch (e) {
+      if (e instanceof PictureEmpty) throw e
       throw new PictureRefused(String(e))
     }
-    if (!this.proven && !gl.isContextLost()) {
-      // Some browsers copy nothing and say nothing. A frame of a video has no see-through pixel, so one is the proof.
-      const pixel = new Uint8Array(4)
-      const frame = gl.createFramebuffer()
-      gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.source, 0)
-      gl.readPixels(width >> 1, height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
-      gl.deleteFramebuffer(frame)
-      if (pixel[3] === 0) throw new PictureRefused('the browser gave an empty picture')
-      this.proven = true
-    }
     this.filled = true
+  }
+
+  /** WebKit takes 10 to 28 ms to read a 2D canvas into WebGL, which is too slow for each frame, and 1 to 5 ms for the video itself
+      (iOS 27, 1080p to 4K). The colours are right that way too, also of HDR. The mipmaps make the frame small. False: the video
+      has no frame for WebGL yet, as before it plays. */
+  private takeStraight(video: HTMLVideoElement, w: number, h: number): boolean {
+    const { gl } = this
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video)
+    if (!this.proven && this.empty(w, h)) return false
+    this.proven = true
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    return true
+  }
+
+  /** A frame of a video has no see-through pixel, so one proves that nothing was copied. */
+  private empty(width: number, height: number): boolean {
+    const { gl } = this
+    if (gl.isContextLost()) return false
+    const pixel = new Uint8Array(4)
+    const frame = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.source, 0)
+    gl.readPixels(width >> 1, height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+    gl.deleteFramebuffer(frame)
+    return pixel[3] === 0
   }
 
   /** The next picture is another video's: forget this one, and check the next one again. */
@@ -135,7 +167,7 @@ export class GlassRenderer {
 
     const size = sizeOf(picture), sigma = params.sigma * size
     // Texels of the blur are as large as those of the picture, over the whole player.
-    const rows = blurHeight(picture.h, sigma, this.filled ? this.small.canvas.height : 0) / picture.h
+    const rows = blurHeight(picture.h, sigma, this.filled ? this.rows : 0) / picture.h
     const bw = Math.max(1, Math.min(2048, Math.round(w * rows))), bh = Math.max(1, Math.min(2048, Math.round(h * rows)))
     if (this.targetSize !== `${bw}x${bh}`) {
       this.targetSize = `${bw}x${bh}`

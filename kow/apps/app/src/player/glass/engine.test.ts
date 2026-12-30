@@ -3,19 +3,20 @@ import { startGlass } from './engine'
 import { BALANCED } from './settings'
 import type { GlassSource } from './sources'
 
-const gl = vi.hoisted(() => ({ take: vi.fn(), draw: vi.fn(), forget: vi.fn(), dispose: vi.fn(), ms: [] as number[], fail: false, refuse: false }))
+const gl = vi.hoisted(() => ({ take: vi.fn(), draw: vi.fn(), forget: vi.fn(), dispose: vi.fn(), ms: [] as number[], fail: false, refuse: false, empty: 0 }))
 vi.mock('./renderer', () => {
   class NoWebGL extends Error {}
   class PictureRefused extends Error {}
+  class PictureEmpty extends Error {}
   class GlassRenderer {
     constructor() { if (gl.fail) throw new NoWebGL() }
-    take(...a: unknown[]) { if (gl.refuse) throw new PictureRefused(); gl.take(...a) }
+    take(...a: unknown[]) { if (gl.refuse) throw new PictureRefused(); if (gl.empty-- > 0) throw new PictureEmpty(); gl.take(...a) }
     draw = gl.draw
     forget = gl.forget
     dispose = gl.dispose
     timed(work: () => void) { work(); return gl.ms }
   }
-  return { GlassRenderer, NoWebGL, PictureRefused }
+  return { GlassRenderer, NoWebGL, PictureEmpty, PictureRefused }
 })
 
 beforeEach(() => {
@@ -25,7 +26,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(225)
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.matches('.pl-btn') ? new DOMRect(10, 10, 40, 40) : new DOMRect(0, 0, 400, 225) })
-  Object.assign(gl, { ms: [], fail: false, refuse: false })
+  Object.assign(gl, { ms: [], fail: false, refuse: false, empty: 0 })
 })
 afterEach(() => { document.body.innerHTML = ''; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks() })
 
@@ -100,6 +101,24 @@ test('a film that may not be read gives the plain buttons, and the next film is 
   p.newVideo()
   frames(30)
   expect(p.root).toHaveAttribute('data-glass')
+})
+
+test('an empty first frame, as Safari gives before the film plays, is not the end: the next one is tried', () => {
+  gl.empty = 3
+  const p = player()
+  frames(30)
+  for (let i = 0; i < 3; i++) p.film()
+  expect(p.root).toHaveAttribute('data-glass')
+  expect(p.on.limit).not.toHaveBeenCalled()
+})
+
+test('a browser that gives only empty frames is not asked for ever', () => {
+  gl.empty = Infinity
+  const p = player()
+  frames(30)
+  for (let i = 0; i < 60; i++) p.film()
+  expect(p.root).not.toHaveAttribute('data-glass')
+  expect(p.watched()).toBe(false)
 })
 
 test('without WebGL, and when drawing is too slow, it gives up and says why', () => {
