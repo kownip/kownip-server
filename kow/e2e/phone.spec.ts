@@ -118,10 +118,10 @@ test('390 px: the Watch Party drawer closes by its X and by a swipe; a member is
   const made = await context.request.post(`${servers().appUrl}/api/v1/watch-party/rooms`, { data: { name: 'Phone room' } })
   expect(made.ok()).toBeTruthy()
   await page.reload()
-  await expect(page.getByRole('banner').getByRole('button', { name: /^Watch Party, 1 member/ })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'More, in a Watch Party room' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0)
 
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'More' }).tap()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^More/ }).tap()
   await page.getByRole('main').getByRole('button', { name: 'Watch Party', exact: true }).tap()
   await expect(page).toHaveURL(/#\/watch-party$/)
   await expect(page.getByRole('heading', { name: 'Phone room', level: 1 })).toBeVisible()

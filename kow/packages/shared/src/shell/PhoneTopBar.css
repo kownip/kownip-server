@@ -1,43 +1,13 @@
-/* The phone's top bar (PhoneTopBar.tsx), shared by the client and the admin portal. It is the `bar` role, flush with the
-   screen edge: square corners and one hairline on its lower edge. */
-/* ---- top bar ---- */
-.ph-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; gap: 10px; height: calc(var(--phone-bar-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); transition: transform var(--dur-slow) var(--ease-in-out); }
-.ph-bar[data-material="bar"] { border-radius: 0; }
-.ph-bar[data-material="bar"]::before { border-width: 0 0 1px; box-shadow: none; }
-/* Scrolling down tucks the bar away; scrolling up brings it back. It stays while something in it has focus. */
-.ph-bar[data-hidden]:not(:focus-within) { transform: translateY(-100%); pointer-events: none; }
+/* The Back button that floats at the top left in the phone layout (PhoneTopBar.tsx), shared by the client and the admin portal.
+   Its row is not drawn and takes no taps: the page shows through, and can be used, beside the button. */
+.ph-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; box-sizing: border-box; height: calc(var(--phone-bar-h) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); pointer-events: none; transition: transform var(--dur-slow) var(--ease-in-out); }
+/* Scrolling down tucks it away; scrolling up brings it back. It stays while it has focus. */
+.ph-bar[data-hidden]:not(:focus-within) { transform: translateY(-100%); }
+.ph-bar .ph-back { justify-content: center; width: var(--control-height); height: var(--control-height); margin-left: 0; padding: 0; border: 0; pointer-events: auto; }
+.ph-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-.ph-brand { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-item); color: var(--text); }
-.ph-brand svg { width: auto; height: 26px; }
-
-/* The search field takes the free space. Off the Search page it is a button that opens Search. */
-.ph-search { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: var(--control-height); margin: 0; padding: 0 14px; border: 0; border-radius: var(--radius-control); background: var(--active); box-shadow: inset 0 0 0 1px var(--glass-line); color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: text; transition: box-shadow var(--dur-fast) var(--ease-soft), scale var(--dur-base) var(--ease-elastic); }
-.ph-search svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.ph-search span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ph-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
-.ph-search input::placeholder { color: var(--muted); }
-.ph-search:focus-within, .ph-search:focus-visible:where([data-input-mode="keyboard"] *) { outline: 0; box-shadow: inset 0 0 0 1px var(--text); }
-button.ph-search:active { scale: 0.98; }
-
-/* The round buttons at the right (the avatar, the Watch Party button) are as tall as the search field, and sit the bar's gap
-   apart, so every item in the bar has the same space between it and the next. */
-.ph-bar .account-btn { width: var(--control-height); height: var(--control-height); margin-left: 0; }
-.ph-bar .account-btn .avatar-disc:has(img) { width: 30px; height: 30px; }
-/* The buttons sit in a one-column grid so that opening search can ease the column from its content's width (1fr) to
-   nothing (0fr): the width follows the curve from the first frame, with no dead time and no snap at the end. */
-.ph-tools { display: grid; grid-template-columns: 1fr; flex: none; transition: grid-template-columns var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), margin var(--dur-slow) var(--ease-in-out); }
-.ph-tools-in { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.ph-brand { transition: scale var(--dur-slow) var(--ease-press), width var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), margin var(--dur-slow) var(--ease-in-out); }
-
-/* Open search: the field takes the bar's width, and the mark and the buttons at the right step aside. Its X closes it. */
-.ph-bar[data-searching] .ph-brand { width: 0; margin-right: -10px; overflow: hidden; opacity: 0; pointer-events: none; }
-.ph-bar[data-searching] .ph-tools { grid-template-columns: 0fr; margin-left: -10px; overflow: hidden; opacity: 0; pointer-events: none; }
-.ph-clear { display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: var(--active); color: var(--muted); cursor: pointer; animation: ph-clear-in var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); }
-.ph-clear svg { width: 14px; height: 14px; }
-.ph-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
-
-.ph-back { padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
-.ph-back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-
-/* The X arrives with the open field. */
-@keyframes ph-clear-in { from { opacity: 0; scale: 0.6; } }
+/* A page with no Back starts here: its title is on the line where Back would be. */
+:root { --phone-lift: calc(env(safe-area-inset-top, 0px) + (var(--phone-bar-h) - var(--control-height)) / 2); }
+@media (--phone) {
+  .app[data-phone-chrome]:not(:has(> .ph-bar)) > .canvas { padding-top: var(--phone-lift); }
+}

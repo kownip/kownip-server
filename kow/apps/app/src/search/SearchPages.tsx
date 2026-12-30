@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ApiError, Drawer, ErrorPanel, SlidersIcon, describeError, Panel, PosterGrid, SearchIcon, ViewSwitch, getConfig,
+  ApiError, CloseIcon, Drawer, ErrorPanel, SlidersIcon, describeError, Panel, PosterGrid, SearchIcon, ViewSwitch, getConfig,
   imageWidthFor, posterSrc, titleMetadataQuery, rememberSearch, searchHitPath, useAcquisition, useServerInfo, useStored,
   SEARCH_MAX, searchText, goBack, type SearchHit, type SearchKind,
 } from '@kow/shared'
@@ -93,6 +93,9 @@ function unique(hits: SearchHit[]): SearchHit[] {
   })
 }
 
+/** Router state that asks the Search page to put the cursor in its field. */
+export interface SearchArrival { focusSearch?: boolean }
+
 /** The full search page searches the catalog and, when applicable, the metadata providers. It shows the results
     of both as one set, in two sections: titles a library holds and titles no library holds. Without acquisition nobody
     can request a title, so it searches the catalog only. */
@@ -105,6 +108,11 @@ export function SearchPage() {
   const libraryId = params.get('library') ?? ''
   const acquisition = useAcquisition()
   const year = (acquisition && Number(params.get('year'))) || undefined
+  const field = useRef<HTMLInputElement>(null)
+  // The phone's Search tab asks for the cursor in the field.
+  const { state: arrival } = useLocation()
+  const focus = (arrival as SearchArrival | null)?.focusSearch === true
+  useEffect(() => { if (focus) field.current?.focus() }, [focus])
   const [draft, setDraft] = useState(q)
   const [seen, setSeen] = useState(q)
   // A query set from somewhere else (a link, back and forward) replaces the draft.
@@ -126,6 +134,8 @@ export function SearchPage() {
     const next = draft.trim()
     if (next) rememberSearch(next)
     patch({ q: next || undefined })
+    // Puts the phone's keyboard away, so the results show.
+    if (phone) field.current?.blur()
   }
   const toggleKind = (id: string) => patch({ kind: (kinds.includes(id) ? kinds.filter((k) => k !== id) : [...kinds, id]).join(',') || undefined })
 
@@ -196,7 +206,12 @@ export function SearchPage() {
     <Frame title="Search">
       <div className="sr-bar sr-wide">
         <form className="sr-form" role="search" onSubmit={submit}>
-          <label className="sr-field"><SearchIcon /><input type="search" aria-label="Search" maxLength={SEARCH_MAX} placeholder="Title, library or setting" value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
+          <label className="sr-field"><SearchIcon /><input ref={field} type="search" enterKeyHint="search" aria-label="Search" maxLength={SEARCH_MAX} placeholder="Title, library or setting" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            {phone && draft && (
+              <button type="button" className="sr-clear" aria-label="Clear search" onPointerDown={(e) => e.preventDefault()}
+                onClick={() => { setDraft(''); patch({ q: undefined }); field.current?.focus() }}><CloseIcon /></button>
+            )}
+          </label>
           <button type="submit" className="btn primary">Search</button>
           {!phone && <button type="button" className="btn" aria-expanded={advanced} aria-controls="sr-advanced" onClick={() => setAdvanced((v) => !v)}>Advanced</button>}
         </form>

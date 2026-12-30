@@ -15,11 +15,12 @@ import { LinkedAccounts } from './LinkedAccounts'
 import { SettingPreview } from './SettingPreview'
 import { SwipeSetting } from './SwipeSettings'
 import { SwipeDemo } from './SwipeDemo'
-import { BottomBarSetting } from './BottomBar'
-import { WatchPartyPlaceSetting, WatchPartySwitch } from './WatchParty'
+import type { BarPage } from '../storageKeys'
+import { useBarPages } from '../phone/barPages'
+import { BarPageSwitch, BottomBarSetting } from './BottomBar'
+import { WatchPartySwitch } from './WatchParty'
 import { CalendarSpecialsSwitch, CalendarSwitch, CalendarViewSetting, CalendarWeekStartSetting } from './Calendar'
 import { useCalendarEnabled } from '../calendar/settings'
-import { useWatchPartyEnabled } from '../watch-party/enabled'
 import { useHelpButton } from '../help/helpButton'
 import { CALENDAR_ENABLED } from '../storageKeys'
 import { SWIPES } from '../title/swipeActions'
@@ -35,7 +36,7 @@ interface Section {
 const SECTIONS: Section[] = [
   {
     key: 'general', label: 'General', icon: <GearIcon />, body: () => <General />,
-    lead: 'Everyday behaviour: whether keyboard tips appear, and what a short or long swipe on a list row does.', summary: 'Keyboard tips and swipe actions.',
+    lead: 'Everyday behaviour: whether keyboard tips appear, and what a short or long swipe on a list row does.', summary: 'The bottom bar, keyboard tips and swipe actions.',
   },
   {
     key: 'layout', label: 'Layout', icon: <LayoutIcon />, body: () => <Layout />,
@@ -74,16 +75,30 @@ function Appearance() {
   return <PreferenceTabs label="Appearance areas" tabs={APPEARANCE} />
 }
 
+const BAR_NAMES: Record<BarPage, string> = { library: 'Library', search: 'Search', calendar: 'Calendar', watchParty: 'Watch Party' }
+const BAR_ABOUT: Record<BarPage, string> = {
+  library: 'Every library on this server.',
+  search: 'Find a title, a library or a setting.',
+  calendar: 'When the next episodes air.',
+  watchParty: 'Watch in sync with other people.',
+}
+
 function General() {
   const help = useHelpButton()
   const tablet = useTabletLayout()
+  const phone = usePhoneLayout()
+  const { available } = useBarPages()
+  const barRows = [
+    ...(phone ? available.map((page) => ({ id: `bottom-bar-${page.toLowerCase()}`, name: BAR_NAMES[page], desc: BAR_ABOUT[page], control: <BarPageSwitch page={page} name={BAR_NAMES[page]} /> })) : []),
+    ...(tablet ? [{ id: 'bottom-bar-width', name: 'Width', desc: 'Compact keeps the bar as wide as its tabs. Full width spreads it across the screen.', control: <BottomBarSetting /> }] : []),
+  ]
   // One settings section per entry, in this order.
   const sections: Tab[] = [
-    ...(tablet ? [{
+    ...(barRows.length ? [{
       id: 'bottom-bar',
       label: 'Bottom bar',
-      about: 'The bar with Home and Library at the bottom of the screen. ' + SAVED_HERE,
-      groups: [{ rows: [{ id: 'bottom-bar-width', name: 'Width', desc: 'Compact keeps the bar as wide as its tabs. Full width spreads it across the screen.', control: <BottomBarSetting /> }] }],
+      about: 'Choose one to three pages for the bar, between Home and More. When it has three, turn one off to add another. More always lists every page. ' + SAVED_HERE,
+      groups: [{ rows: barRows }],
     }] : []),
     {
       id: 'keyboard-tips',
@@ -121,8 +136,6 @@ function General() {
 }
 
 function WatchParty() {
-  const watchPartyOn = useWatchPartyEnabled()
-  const phone = usePhoneLayout()
   const tab: Tab = {
     id: 'watch-party',
     label: 'Watch Party',
@@ -132,12 +145,7 @@ function WatchParty() {
       name: 'Watch Party',
       desc: 'Watch titles in sync with other people. Turning this off leaves the room you\'re in and hides Watch Party in this app.',
       control: <WatchPartySwitch />,
-    }, ...(watchPartyOn && phone ? [{
-      id: 'watch-party-place',
-      name: 'Placement',
-      desc: 'Where Watch Party sits on this phone: a tab in the bottom bar, or a button in the top bar beside your profile.',
-      control: <WatchPartyPlaceSetting />,
-    }] : [])] }],
+    }] }],
   }
   return <SettingsArea area="watch-party">{() => <TabSection tab={tab} />}</SettingsArea>
 }

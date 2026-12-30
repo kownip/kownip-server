@@ -1,13 +1,27 @@
-/* The client's phone chrome (PhoneChrome.tsx), in the phone layout only. The top bar is shared (shell/PhoneTopBar.css);
+/* The client's phone chrome (PhoneChrome.tsx), in the phone layout only. The floating Back button is shared (shell/PhoneTopBar.css);
    the tab bar is the Shell's phone side rail (Shell.css). */
+
+/* The mark on Home, where other pages have Back. It is in the page, so it scrolls away. */
+.ph-mark { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + (var(--phone-bar-h) - 26px) / 2); left: max(16px, env(safe-area-inset-left, 0px)); width: auto; height: 26px; color: var(--text); pointer-events: none; }
+
+/* The unseen field that opens the keyboard for the Search tab. 16px: iOS zooms in on a field with smaller text. */
+.ph-keyboard { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
 
 /* ---- bottom tab bar ---- */
 /* The bar itself is the Shell's phone side rail (Shell.css), so it matches the settings pages exactly; this box only
    lifts it above the page. The full player covers the page, and the bar goes with it. */
 .ph-rail { position: relative; z-index: 30; }
 html:has(.pl[data-mode="full"]) .ph-rail { display: none; }
-/* As on the settings pages, scrolling down fades the bar out with the top bar; it stays while one of its tabs has focus. */
+/* As on the settings pages, scrolling down fades the bar out with the Back button; it stays while one of its tabs has focus. */
 .ph-rail[data-hidden] .side-rail:not(:focus-within) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-base) var(--ease-soft), visibility 0s var(--dur-base); }
+
+/* Five tabs: a phone has room for "Party", a tablet for "Watch Party". */
+@media (--phone) {
+  .ph-wide { display: none; }
+}
+@media (--tablet) {
+  .ph-wide { display: inline; }
+}
 
 /* A touch tablet: the bar is as wide as its tabs, in the middle, unless the person asked for the full width (Preferences, General). */
 @media (--tablet) {
@@ -21,18 +35,6 @@ html:has(.pl[data-mode="full"]) .ph-rail { display: none; }
 }
 
 
-/* The Watch Party tab's live dot: you are in a room. It sits on the icon's top right and pulses. */
+/* The live dot of Watch Party's tab, or of More while Watch Party has no tab: you are in a room. It sits on the icon's top right and pulses. */
 .ph-live { position: absolute; top: 8px; left: calc(50% + 6px); width: 7px; height: 7px; border-radius: 50%; background: var(--positive); pointer-events: none; animation: ph-live var(--dur-loop) var(--ease-in-out) infinite alternate; }
 @keyframes ph-live { to { opacity: 0.35; } }
-
-/* The account button takes taps in the bar's whole corner: to the screen's edge, the bar's height, and half the gap beside
-   it. Only the round part inside is drawn and pressed in, so the area stays whole under the finger. */
-.ph-account { --tap: calc((var(--phone-bar-h) - var(--control-height)) / 2); flex: none; margin: calc(-1 * var(--tap)) -12px calc(-1 * var(--tap)) -5px; padding: var(--tap) 12px var(--tap) 5px; border: 0; background: none; color: inherit; cursor: pointer; }
-.ph-account:active .account-btn { scale: 0.9; transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
-.ph-account:focus-visible:where([data-input-mode="keyboard"] *) { outline: 0; }
-.ph-account:focus-visible:where([data-input-mode="keyboard"] *) .account-btn { outline: 2px solid var(--text); outline-offset: 2px; }
-
-/* The Watch Party button in the top bar: the account button's box, holding an icon. Its live dot sits on the icon's top right. */
-.ph-watch-party-btn { position: relative; justify-content: center; padding: 0; }
-.ph-watch-party-btn svg { width: 18px; height: 18px; }
-.ph-watch-party-btn .ph-live { top: 7px; left: calc(50% + 4px); }

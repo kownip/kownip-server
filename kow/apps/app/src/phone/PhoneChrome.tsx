@@ -1,48 +1,42 @@
-// The client's phone chrome, on a phone and a touch tablet: the shared top bar (PhoneTopBar in shared: the mark, a search field, the
-// buttons at the right) and the bottom tab bar (Home, Library, Calendar while it is on, and Watch Party while it is on and placed in the bottom bar). More opens from the avatar in the top bar. Home, a title, More and the Shell pages (Library, Search, Preferences) all use it.
+// The client's phone chrome, on a phone and a touch tablet: the floating Back button at the top left (PhoneTopBar in shared: Back), the mark on Home, and the bottom tab bar (Home, the pages the person chose, and More: three to five tabs, barPages.ts). Home, a title, More and the Shell pages (Library, Search, Preferences) all use it.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { BrowseIcon, CalendarIcon, HomeIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, useTabLens, useStored, scrollBehavior } from '@kow/shared'
-import { useCalendarEnabled } from '../calendar/settings'
-import { useWatchPartyEnabled, useWatchPartyPlace } from '../watch-party/enabled'
-import { BOTTOM_BAR } from '../storageKeys'
+import { BarsIcon, BrowseIcon, CalendarIcon, HomeIcon, KownipMark, SearchIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, revealFrom, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, useTabLens, useStored, scrollBehavior } from '@kow/shared'
+import type { SearchArrival } from '../search/SearchPages'
+import { BOTTOM_BAR, type BarPage } from '../storageKeys'
 import { useArrival } from '../useArrival'
 import { useWatchParty } from '../watch-party/useWatchParty'
-import { PhoneAccount } from './PhoneAccount'
-import { PhoneWatchPartyButton } from './PhoneWatchParty'
+import { useBarPages } from './barPages'
 import './PhoneChrome.css'
 
 export { PHONE_QUERY, PhoneTopBar, usePhoneLayout }
 
-export type PhoneTab = 'home' | 'library' | 'calendar' | 'watchParty'
+export type PhoneTab = 'home' | 'library' | 'search' | 'calendar' | 'watchParty' | 'more'
 
-/** The buttons at the right of the phone top bar, on every page and in the admin portal: the Watch Party button (only while Watch Party is on and placed in the top bar), then the account button. */
-function PhoneBarButtons() {
-  return <><PhoneWatchPartyButton /><PhoneAccount /></>
-}
-
-/** The phone top bar's right slot (App gives it through PhoneBarActions). */
-export const PHONE_BAR_ACTIONS = <PhoneBarButtons />
-
-/** The tab to mark for a route: Library for `library/*`, Calendar for `calendar`, Watch Party for `watch-party/*`, Home for `/`. Other pages (More and the pages under it, a title,
-    Search) mark none. */
+/** The tab to mark for a route: Library for `library/*`, Search for `search` and `discover/*`, Calendar for `calendar`, Watch Party for `watch-party/*`, More for More and the pages under it (My requests,
+    Preferences, System), Home for `/`. A title marks none. */
 export function currentTab(pathname: string): PhoneTab | null {
   if (pathname === '/' || pathname === '') return 'home'
   if (pathname === '/library' || pathname.startsWith('/library/')) return 'library'
+  if (pathname === '/search' || pathname.startsWith('/discover/')) return 'search'
   if (pathname === '/calendar') return 'calendar'
   if (pathname === '/watch-party' || pathname.startsWith('/watch-party/')) return 'watchParty'
+  if (/^\/(more|requests|preferences|admin)\//.test(`${pathname}/`)) return 'more'
   return null
 }
 
 interface Tab { key: PhoneTab; to: string; label: string; icon: ReactNode }
 
-const TABS: Tab[] = [
-  { key: 'home', to: '/', label: 'Home', icon: <HomeIcon /> },
-  { key: 'library', to: '/library', label: 'Library', icon: <BrowseIcon /> },
-]
+const HOME_TAB: Tab = { key: 'home', to: '/', label: 'Home', icon: <HomeIcon /> }
+/** The pages a person can put between Home and More. */
+export const PAGE_TABS: Record<BarPage, Tab> = {
+  library: { key: 'library', to: '/library', label: 'Library', icon: <BrowseIcon /> },
+  search: { key: 'search', to: '/search', label: 'Search', icon: <SearchIcon /> },
+  calendar: { key: 'calendar', to: '/calendar', label: 'Calendar', icon: <CalendarIcon /> },
+  watchParty: { key: 'watchParty', to: '/watch-party', label: 'Watch Party', icon: <WatchPartyIcon /> },
+}
 
-const CALENDAR_TAB: Tab = { key: 'calendar', to: '/calendar', label: 'Calendar', icon: <CalendarIcon /> }
-const WATCH_PARTY_TAB: Tab = { key: 'watchParty', to: '/watch-party', label: 'Watch Party', icon: <WatchPartyIcon /> }
+const MORE_TAB: Tab = { key: 'more', to: '/more', label: 'More', icon: <BarsIcon /> }
 
 /** Scrolls the page back to the top: the Shell's canvas when there is one, else the window. */
 function scrollToTop() {
@@ -51,20 +45,35 @@ function scrollToTop() {
   target.scrollTo?.({ top: 0, behavior: scrollBehavior() })
 }
 
-/** The bottom tab bar: Home, Library, and Calendar and Watch Party while they are on. It is the settings pages' phone tab bar (the Shell's side rail CSS): a floating
+/** iOS opens the keyboard only for a field that takes the focus during the tap. The Search page's field comes a moment after it,
+    so an unseen field takes the focus first and hands the keyboard on. */
+function openKeyboard() {
+  const field = document.createElement('input')
+  field.type = 'search'
+  field.className = 'ph-keyboard'
+  field.tabIndex = -1
+  field.setAttribute('aria-hidden', 'true')
+  document.body.append(field)
+  field.focus({ preventScroll: true })
+  field.addEventListener('blur', () => field.remove(), { once: true })
+}
+
+/** The bottom tab bar: Home, the pages the person chose, and More. It is the settings pages' phone tab bar (the Shell's side rail CSS): a floating
     rounded bar in which the current tab has a glass. The glass goes to the tab that is tapped, and follows a finger as a lens (`useTabLens`). */
 export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const current = currentTab(pathname)
+  const { inBar } = useBarPages()
+  const tabs = [HOME_TAB, ...inBar.map((key) => PAGE_TABS[key]), MORE_TAB]
+  const page = currentTab(pathname)
+  // A page without a tab of its own is under More.
+  const current = page && !tabs.some((tab) => tab.key === page) ? 'more' : page
   const arrived = useArrival('phone tabs', current)
-  const [calendarOn] = useCalendarEnabled()
-  const enabled = useWatchPartyEnabled()
-  const placement = useWatchPartyPlace()
-  const watchPartyOn = enabled && placement === 'bottom'
   const inRoom = !!useWatchParty()?.room
   const [bar] = useStored(BOTTOM_BAR)
-  const tabs = [...TABS, ...(calendarOn ? [CALENDAR_TAB] : []), ...(watchPartyOn ? [WATCH_PARTY_TAB] : [])]
+
+  // While you are in a room, the way to it has the live dot: its tab, or More.
+  const live = (key: PhoneTab) => inRoom && key === (inBar.includes('watchParty') ? 'watchParty' : 'more')
 
   const nav = useRef<HTMLElement>(null)
   const lens = useRef<HTMLDivElement>(null)
@@ -79,10 +88,18 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
   }, [])
 
   const go = (to: string) => {
-    if (currentTab(to) === current && to === pathname) { scrollToTop(); return }
-    // A page with no tab of its own (a title, Search) is at the left of them all.
+    if (currentTab(to) === current && to === pathname) {
+      scrollToTop()
+      if (to === '/search') document.querySelector<HTMLInputElement>('.sr-field input')?.focus({ preventScroll: true })
+      return
+    }
+    // From a page under More, its tab goes back to it: that page slides out to the right.
+    if (to === '/more' && current === 'more') { revealFrom(navigate, to, 'close'); return }
+    // A page with no tab of its own (a title) is at the left of them all.
     const place = (key: PhoneTab | null) => tabs.findIndex((tab) => tab.key === key)
-    void switchTab(navigate, to, place(currentTab(to)) >= place(current) ? 1 : -1)
+    const search = to === '/search'
+    if (search) openKeyboard()
+    void switchTab(navigate, to, place(currentTab(to)) >= place(current) ? 1 : -1, search ? { focusSearch: true } satisfies SearchArrival : undefined)
   }
 
   // The same bar as the settings pages: the Shell's phone side rail (Shell.css), in a `.ph-rail` box.
@@ -92,15 +109,15 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
         <ul className="side-rail-list">
           {tabs.map((tab) => (
             <li key={tab.key}>
-              <Link to={tab.to} data-to={tab.to} aria-label={tab.key === 'watchParty' && inRoom ? 'Watch Party, in a room' : undefined} aria-current={current === tab.key ? 'page' : undefined}
+              <Link to={tab.to} data-to={tab.to} aria-label={live(tab.key) ? `${tab.label}, in a Watch Party room` : tab.label} aria-current={current === tab.key ? 'page' : undefined}
                 onClick={(event) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey) return
                   event.preventDefault()
                   go(tab.to)
                 }}>
                 {tab.icon}
-                {tab.key === 'watchParty' && inRoom && <span className="ph-live" aria-hidden="true" />}
-                <span className="lbl">{tab.label}</span>
+                {live(tab.key) && <span className="ph-live" aria-hidden="true" />}
+                <span className="lbl">{tab.key === 'watchParty' ? <><span className="ph-wide">Watch </span>Party</> : tab.label}</span>
               </Link>
             </li>
           ))}
@@ -111,12 +128,15 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
   )
 }
 
-/** The top bar and the tab strip, in the phone layout only. */
+/** The floating Back button and the tab strip, in the phone layout only. Home has the mark at the top left: it is part of the page, so
+    it scrolls away with the artwork. */
 export function PhoneChrome({ hidden, onBack }: { hidden: boolean; onBack?: () => void }) {
   const phone = usePhoneLayout()
+  const { pathname } = useLocation()
   if (!phone) return null
   return (
     <>
+      {pathname === '/' && <KownipMark className="ph-mark" />}
       <PhoneTopBar hidden={hidden} onBack={onBack} />
       <PhoneTabs hidden={hidden} />
     </>

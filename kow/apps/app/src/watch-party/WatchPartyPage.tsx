@@ -10,12 +10,11 @@ import { TopBar } from '../home/page/TopBar'
 import { ChromeProvider } from '../home/chrome'
 import { tokensChrome } from '../home/TokensChrome'
 import { usePhoneLayout } from '../phone/PhoneChrome'
-import { closeWatchParty } from '../phone/PhoneWatchParty'
+import { useBackToMore } from '../phone/barPages'
 import { BrowseActions, Farewell, RoomList } from './views/Browse'
 import { InviteBody } from './views/Invite'
 import { RoomHome } from './views/RoomHome'
 import { SettingsFields, SettingsList, useSettingsTabs } from './views/RoomSettings'
-import { useWatchPartyPlace } from './enabled'
 import { DraftProvider } from './draft'
 import { WatchPartyDesk } from './desk/WatchPartyDesk'
 import { useWatchPartySession } from './session'
@@ -82,12 +81,13 @@ export function WatchPartyPage() {
 function PhonePage() {
   const navigate = useNavigate()
   const watchParty = useWatchParty()
-  const place = useWatchPartyPlace()
+  // Without a tab of its own it is one step in from More.
+  const back = useBackToMore('watchParty')
   const inRoom = !!watchParty?.room
   return (
     <ChromeProvider value={tokensChrome}>
       <div className="hm lgp">
-        <TopBar onBack={place === 'top' ? () => closeWatchParty(navigate) : undefined} current={null} />
+        <TopBar onBack={back} current={null} />
         <main className="wpp-main">
           <div className="wpp-subhead">
             <h1 className="wpp-title">{inRoom ? watchParty.room!.name : 'Watch Party'}</h1>

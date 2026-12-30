@@ -2,6 +2,8 @@
    hairline that starts after the icon. */
 .plb { display: grid; gap: 18px; }
 .plb-title { margin: 4px 4px 0; font-size: var(--fs-title); line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
+/* On the line where other pages have Back (PhoneTopBar.css). */
+.plb > .plb-title { margin-top: 0; overflow: hidden; line-height: var(--control-height); white-space: nowrap; text-overflow: ellipsis; }
 .plb-group { display: grid; gap: 8px; }
 .plb-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0 16px; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
 .plb-host { overflow: hidden; color: var(--faint); font-weight: 400; letter-spacing: 0; text-transform: none; white-space: nowrap; text-overflow: ellipsis; }

@@ -235,3 +235,15 @@ test('General has the width of the bottom bar on a touch tablet only', () => {
   fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Bottom bar' })).getByRole('radio', { name: 'Full width' }))
   expect(localStorage.getItem('kow.bottomBar')).toBe('"full"')
 })
+
+test('on a phone General chooses the pages of the bottom bar: a full bar takes no more, and the last page stays', () => {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  renderAt('/preferences/general')
+  const page = (name: string) => screen.getByRole('switch', { name: `${name} in the bottom bar` })
+  expect(page('Watch Party')).toBeDisabled()
+  fireEvent.click(page('Calendar'))
+  expect(page('Watch Party')).toBeEnabled()
+  fireEvent.click(page('Library'))
+  expect(localStorage.getItem('kow.barPages')).toBe('["search"]')
+  expect(page('Search')).toBeDisabled()
+})

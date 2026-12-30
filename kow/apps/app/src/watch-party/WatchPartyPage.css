@@ -31,3 +31,11 @@
 @media (--wide) {
   .hm.lgp > :not(.hm-bar) { zoom: var(--hero-scale, 1); }
 }
+
+/* A phone's Watch Party page with no Back has its title where Back would be (PhoneTopBar.css). */
+@media (--phone) {
+  .hm.lgp:not(:has(> .ph-bar)) { padding-top: var(--phone-lift); }
+  .hm.lgp:not(:has(> .ph-bar)) .wpp-main { padding-top: 0; }
+  .hm.lgp:not(:has(> .ph-bar)) .wpp-subhead { min-height: var(--control-height); }
+  .hm.lgp:not(:has(> .ph-bar)) .wpp-subhead > * { margin-top: 0; }
+}

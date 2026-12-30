@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
-import { AuthProvider, PhoneBarActions, RequireAuth, writeStored } from '@kow/shared'
-import { BOTTOM_BAR, CALENDAR_ENABLED } from '../storageKeys'
-import { setWatchPartyPlace } from '../watch-party/enabled'
-import { PHONE_BAR_ACTIONS, PhoneChrome } from './PhoneChrome'
+import { AuthProvider, RequireAuth, writeStored } from '@kow/shared'
+import { BAR_PAGES, BOTTOM_BAR, CALENDAR_ENABLED, type BarPage } from '../storageKeys'
+import { useBackToMore } from './barPages'
+import { PhoneChrome } from './PhoneChrome'
 import { MorePage, MorePreferencesPage, MoreSystemPage, systemGroups } from './MorePage'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
@@ -31,14 +31,17 @@ function Where() {
   const { pathname, search } = useLocation()
   return <output data-testid="where">{pathname + search}</output>
 }
+function Arrival() {
+  return <output data-testid="arrival">{JSON.stringify(useLocation().state)}</output>
+}
 const where = () => screen.getByTestId('where').textContent
 
-function mount(at: string, page = <PhoneChrome hidden={false} />, actions = PHONE_BAR_ACTIONS) {
+function mount(at: string, page = <PhoneChrome hidden={false} />) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AuthProvider>
         <MemoryRouter initialEntries={[at]}>
-          <PhoneBarActions.Provider value={actions}><Routes><Route path="*" element={page} /></Routes></PhoneBarActions.Provider>
+          <Routes><Route path="*" element={page} /></Routes>
           <Where />
         </MemoryRouter>
       </AuthProvider>
@@ -80,92 +83,54 @@ test('for an admin, System on More opens its own screen, which goes back to More
   await waitFor(() => expect(where()).toBe('/more'))
 })
 
-test('the bar has Home, Library, Calendar and Watch Party in that order, and Watch Party opens /watch-party marked current', async () => {
-  mount('/', <RequireAuth><PhoneChrome hidden={false} /></RequireAuth>)
-  const bar = await screen.findByRole('navigation', { name: 'Main' })
-  expect(within(bar).getAllByRole('link').map((t) => t.textContent)).toEqual(['Home', 'Library', 'Calendar', 'Watch Party'])
-  fireEvent.click(within(bar).getByRole('link', { name: 'Watch Party' }))
-  await waitFor(() => expect(where()).toBe('/watch-party'))
-  expect(within(bar).getByRole('link', { name: 'Watch Party' })).toHaveAttribute('aria-current', 'page')
-})
-
 const signedIn = <RequireAuth><PhoneChrome hidden={false} /></RequireAuth>
+const tabs = (bar: HTMLElement) => within(bar).getAllByRole('link').map((t) => t.getAttribute('aria-label'))
+const marked = (bar: HTMLElement) => within(bar).getAllByRole('link').filter((t) => t.getAttribute('aria-current') === 'page').map((t) => t.getAttribute('aria-label'))
 
-test('a tap on a tab makes it the only current one', async () => {
+test('the bar has Home, the chosen pages and More: three at most between them, and at least one', async () => {
   mount('/', signedIn)
   const bar = await screen.findByRole('navigation', { name: 'Main' })
-  const current = () => within(bar).getAllByRole('link').filter((tab) => tab.getAttribute('aria-current') === 'page').map((tab) => tab.textContent)
-  expect(current()).toEqual(['Home'])
-  fireEvent.click(within(bar).getByRole('link', { name: 'Library' }))
-  await waitFor(() => expect(current()).toEqual(['Library']))
+  expect(tabs(bar)).toEqual(['Home', 'Library', 'Search', 'Calendar', 'More'])
+  act(() => writeStored<BarPage[]>(BAR_PAGES, ['watchParty', 'search']))
+  expect(tabs(bar)).toEqual(['Home', 'Search', 'Watch Party', 'More'])
+  act(() => writeStored<BarPage[]>(BAR_PAGES, ['library', 'search', 'calendar', 'watchParty']))
+  expect(tabs(bar)).toEqual(['Home', 'Library', 'Search', 'Calendar', 'More'])
+  act(() => { writeStored<BarPage[]>(BAR_PAGES, ['calendar']); writeStored(CALENDAR_ENABLED, false) })
+  expect(tabs(bar)).toEqual(['Home', 'Library', 'More'])
 })
 
-test('place top: the bottom bar has Home, Library and Calendar, and the top bar has Watch Party left of Account', async () => {
-  setWatchPartyPlace('u2', 'top')
+test('a tap on a tab opens its page and makes it the only current one', async () => {
   mount('/', signedIn)
   const bar = await screen.findByRole('navigation', { name: 'Main' })
-  expect(within(bar).getAllByRole('link').map((t) => t.textContent)).toEqual(['Home', 'Library', 'Calendar'])
-  const buttons = within(screen.getByRole('banner')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-  expect(buttons.slice(-2)).toEqual(['Watch Party', 'Account'])
+  for (const [name, to] of [['Library', '/library'], ['Calendar', '/calendar'], ['More', '/more'], ['Home', '/']] as const) {
+    fireEvent.click(within(bar).getByRole('link', { name }))
+    await waitFor(() => expect(where()).toBe(to))
+    expect(marked(bar)).toEqual([name])
+  }
 })
 
-test('the Calendar tab opens /calendar marked current, and goes when the calendar is off', async () => {
-  mount('/', signedIn)
-  const bar = await screen.findByRole('navigation', { name: 'Main' })
-  fireEvent.click(within(bar).getByRole('link', { name: 'Calendar' }))
-  await waitFor(() => expect(where()).toBe('/calendar'))
-  expect(within(bar).getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
-  act(() => writeStored(CALENDAR_ENABLED, false))
-  expect(within(bar).getAllByRole('link').map((t) => t.textContent)).toEqual(['Home', 'Library', 'Watch Party'])
-})
-
-test('place top: the button opens /watch-party and is marked there; tapping it again goes back', async () => {
-  setWatchPartyPlace('u2', 'top')
-  mount('/', signedIn)
-  const button = await screen.findByRole('button', { name: 'Watch Party' })
-  expect(button).not.toHaveAttribute('aria-current')
-  fireEvent.click(button)
-  await waitFor(() => expect(where()).toBe('/watch-party'))
-  expect(screen.getByRole('button', { name: 'Watch Party' })).toHaveAttribute('aria-current', 'page')
-  fireEvent.click(screen.getByRole('button', { name: 'Watch Party' }))
-  await waitFor(() => expect(where()).toBe('/'))
-})
-
-
-test('the avatar in the top bar opens More, where the mark is Back and the avatar stays', async () => {
-  mount('/', <PhoneChrome hidden={false} />)
-  const bar = screen.getByRole('banner')
-  expect(within(bar).queryByRole('button', { name: 'Account menu' })).toBeNull()
-  fireEvent.click(within(bar).getByRole('button', { name: 'Account' }))
-  await waitFor(() => expect(where()).toBe('/more'))
-  cleanup()
+test('More lists every page that can be in the bar, but not Home, which always is; one without a tab marks More and has Back to it', async () => {
   mount('/more', <MorePage />)
-  const moreBar = await screen.findByRole('banner')
-  expect(within(moreBar).getByRole('button', { name: 'Back' })).toBeInTheDocument()
-  expect(within(moreBar).queryByRole('link', { name: 'kownip home' })).toBeNull()
-  expect(within(moreBar).getByRole('button', { name: 'Account' })).toHaveAttribute('aria-current', 'page')
-  // Without view transitions the avatar closes More by plain navigation (no in-app history, so to Home).
-  fireEvent.click(within(moreBar).getByRole('button', { name: 'Account' }))
-  await waitFor(() => expect(where()).not.toBe('/more'))
+  await screen.findByRole('heading', { name: 'More' })
+  expect(screen.queryByRole('button', { name: 'Home' })).toBeNull()
+  for (const name of ['Library', 'Search', 'Calendar', 'Watch Party']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Watch Party' }))
+  await waitFor(() => expect(where()).toBe('/watch-party'))
+  expect(marked(screen.getByRole('navigation', { name: 'Main' }))).toEqual(['More'])
+  cleanup()
+  const Back = () => { const back = useBackToMore('search'); return <PhoneChrome hidden={false} onBack={back} /> }
+  mount('/search', <Back />)
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+  act(() => writeStored<BarPage[]>(BAR_PAGES, ['library']))
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  await waitFor(() => expect(where()).toBe('/more'))
 })
 
-test('Back on More always goes Home, even with in-app history', async () => {
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider>
-        <MemoryRouter initialEntries={['/library', '/more/preferences', '/more']} initialIndex={2}>
-          <PhoneBarActions.Provider value={PHONE_BAR_ACTIONS}><Routes><Route path="*" element={<MorePage />} /></Routes></PhoneBarActions.Provider>
-          <Where />
-        </MemoryRouter>
-      </AuthProvider>
-    </QueryClientProvider>,
-  )
-  const bar = await screen.findByRole('banner')
-  fireEvent.click(within(bar).getByRole('button', { name: 'Back' }))
-  await waitFor(() => expect(where()).toBe('/'))
-})
-
-test('from a page under More the avatar slides back to More, and from More it then goes Home, not into that page again', async () => {
+test('More has no Back; from a page under it the tab slides back to it', async () => {
+  mount('/more', <MorePage />)
+  await screen.findByRole('heading', { name: 'More' })
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+  cleanup()
   const modes: (string | undefined)[] = []
   Object.defineProperty(document, 'startViewTransition', { configurable: true, value: (update: () => void) => {
     modes.push(document.documentElement.dataset.reveal)
@@ -173,20 +138,15 @@ test('from a page under More the avatar slides back to More, and from More it th
     return { finished: Promise.resolve(), skipTransition: () => {} }
   } })
   try {
-    for (const at of ['/more/preferences', '/preferences/player', '/admin/jobs']) {
-      mount(at, <PhoneChrome hidden={false} />)
-      fireEvent.click(await screen.findByRole('button', { name: 'Account' }))
+    for (const at of ['/more/preferences', '/preferences/player', '/admin/jobs', '/requests', '/watch-party']) {
+      mount(at)
+      const bar = screen.getByRole('navigation', { name: 'Main' })
+      expect(marked(bar)).toEqual(['More'])
+      fireEvent.click(within(bar).getByRole('link', { name: 'More' }))
       await waitFor(() => expect(where()).toBe('/more'))
-      fireEvent.click(screen.getByRole('button', { name: 'Account' }))
-      await waitFor(() => expect(where()).toBe('/'))
       cleanup()
     }
-    expect(modes).toEqual(Array(6).fill('close'))
-    modes.length = 0
-    mount('/library', <PhoneChrome hidden={false} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Account' }))
-    await waitFor(() => expect(where()).toBe('/more'))
-    expect(modes).toEqual(['open'])
+    expect(modes).toEqual(Array(5).fill('close'))
   } finally {
     Reflect.deleteProperty(document, 'startViewTransition')
   }
@@ -198,4 +158,22 @@ test('the bottom bar is as wide as its tabs, and spreads out when the person cho
   expect(bar).not.toHaveAttribute('data-wide')
   act(() => writeStored(BOTTOM_BAR, 'full'))
   expect(bar).toHaveAttribute('data-wide')
+})
+
+test('the Search tab opens the search page marked current, and asks for the cursor in its field', async () => {
+  mount('/', <><PhoneChrome hidden={false} /><Arrival /></>)
+  const bar = screen.getByRole('navigation', { name: 'Main' })
+  fireEvent.click(within(bar).getByRole('link', { name: 'Search' }))
+  await waitFor(() => expect(where()).toBe('/search'))
+  expect(within(bar).getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByTestId('arrival').textContent).toBe('{"focusSearch":true}')
+})
+
+test('the mark is on Home only, and nothing else is at the top of a page without Back', () => {
+  for (const [at, marks] of [['/', 1], ['/library', 0], ['/search', 0], ['/calendar', 0]] as const) {
+    mount(at)
+    expect(screen.queryAllByRole('img', { name: 'kownip' })).toHaveLength(marks)
+    expect(screen.queryByRole('banner')).toBeNull()
+    cleanup()
+  }
 })

@@ -1,6 +1,12 @@
 /* The client's More page (MorePage.tsx): the page frame around the shared More list (components/MoreList.css). */
 .mo { position: relative; z-index: 1; min-height: 100svh; padding: calc(var(--phone-bar-h) + env(safe-area-inset-top, 0px) + 12px) max(var(--gap), env(safe-area-inset-right, 0px)) calc(var(--phone-tabs-h) + env(safe-area-inset-bottom, 0px) + 24px) max(var(--gap), env(safe-area-inset-left, 0px)); }
 
+/* More has no Back, so its title is on the line of the floating top buttons (PhoneTopBar.css). */
+.mo--tab { padding-top: var(--phone-lift); }
+
+/* More has no Back, so its title is where Back would be (PhoneTopBar.css). */
+.mo--tab { padding-top: var(--phone-lift); }
+
 /* More ↔ More › Preferences ↔ a preference page: in a forward or back slide (slideTo) the page body is the Shell's
    `shell-page`, so it swipes as the settings pages do while the bars stay put. */
 :root:is([data-slide='forward'], [data-slide='back']) .mo-main { view-transition-name: shell-page; }

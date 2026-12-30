@@ -4,6 +4,7 @@ import { ACCOUNT_ITEMS, AccountMenu, BrowseIcon, SearchIcon, SettingsIcon, Shell
 import { loadAdmin } from './adminChunk'
 import { ChromeProvider } from './home/chrome'
 import { tokensChrome } from './home/TokensChrome'
+import { useBackToMore } from './phone/barPages'
 import { TopNav } from './home/page/TopBar'
 import { WatchPartyWidget } from './watch-party/WatchPartyWidget'
 import { LibraryTree } from './libraries/LibraryTree'
@@ -58,8 +59,12 @@ function AppFrame({ children }: { children: ReactNode }) {
   }, [admin])
   // Only an admin sees System; it slides over, and the system chunk is fetched first.
   const openSystem = () => void slideTo(navigate, '/admin/dashboard', 'fade', loadAdmin)
+  // On a phone, Library and Search without a tab of their own are one step in from More.
+  const libraryBack = useBackToMore('library')
+  const searchBack = useBackToMore('search')
   // On a phone a library is one step in from the libraries, and My requests one step in from More.
   const back = pathname.startsWith('/library/') ? () => void slideTo(navigate, '/library', 'fade')
+    : pathname === '/library' ? libraryBack : current === 'search' ? searchBack
     : pathname === ACCOUNT_ITEMS.requests.to ? () => revealFrom(navigate, '/more', 'close') : undefined
   return (
     <ChromeProvider value={tokensChrome}>
