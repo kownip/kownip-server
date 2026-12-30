@@ -14,8 +14,8 @@ use tokio_util::task::TaskTracker;
 use super::deps::{Clock, Deps};
 use super::room::{
     Caps, Command, Event, Gate, ListEntry, Listing, MemberId, MemberView, NamedUser, NextChoice,
-    NextItem, Out, Phase, QueueEntry, QueueIntent, Room, SavedRoom, Snapshot, Suggested, UserId,
-    SUGGESTED_MAX,
+    NextItem, Out, Phase, QueueEntry, QueueIntent, Room, SavedPhase, SavedRoom, Snapshot,
+    Suggested, UserId, SUGGESTED_MAX,
 };
 use super::store::RoomStore;
 use moss_platform::changes::{Bus, Change};
@@ -341,6 +341,7 @@ struct ConnEntry {
 /// What a saved room is compared by: a change in any part is worth a save.
 type Fingerprint = (
     u64,
+    SavedPhase,
     Vec<UserId>,
     Vec<UserId>,
     Vec<UserId>,
@@ -355,6 +356,7 @@ type SuggestKey = (Option<String>, Vec<u64>, UserId);
 fn fingerprint(saved: &SavedRoom) -> Fingerprint {
     (
         saved.rev,
+        saved.phase,
         saved.members.iter().map(|m| m.user_id.clone()).collect(),
         saved.invited.clone(),
         saved.removed.clone(),

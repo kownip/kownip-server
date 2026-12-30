@@ -10,7 +10,7 @@ use crate::watch_party::actor::{ConnectRequest, Connection, JoinError, JoinOutco
 use crate::watch_party::deps::fake::FakeDeps;
 use crate::watch_party::deps::ItemFile;
 use crate::watch_party::mem_store::MemStore;
-use crate::watch_party::room::{Access, Caps, Command, Phase, SettingsPatch};
+use crate::watch_party::room::{Access, Caps, Command, Phase, SavedPhase, SettingsPatch};
 use crate::watch_party::store::Store;
 use moss_platform::changes::Batch;
 use moss_platform::db::dbtest;
@@ -221,6 +221,46 @@ async fn the_idle_sweep_ends_a_room_idle_for_eight_days() {
     assert!(fx.store.load_all().await.expect("load").is_empty());
     assert!(fx.reg.by_id(&id).is_none());
     assert!(room.is_closed());
+}
+
+/// The room plays on for a while, but a server that starts again finds it
+/// paused where the line was cut.
+#[tokio::test(start_paused = true)]
+async fn a_cut_line_is_saved_as_a_pause_and_goes_on_when_it_is_back() {
+    let fx = fixture();
+    let room = make(&fx, "u1").await;
+    let mut a = room.connect(req("a", "u1")).await.expect("a");
+    a.send(Command::Here { auto: false }).await;
+    let rev = a.snapshot.borrow().rev;
+    a.send(Command::Ready {
+        rev,
+        position_ms: 0,
+    })
+    .await;
+    a.snapshot.changed().await.expect("changed");
+    let playing = a.snapshot.borrow().clone();
+    assert_eq!(playing.phase, Phase::Playing);
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    drop(a);
+    settle().await;
+    let saved = fx.store.load_all().await.expect("load").remove(0);
+    assert_eq!(saved.phase, SavedPhase::Paused);
+    assert!((9_900..=10_100).contains(&saved.position_ms), "{saved:?}");
+
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    let a = room.connect(req("a", "u1")).await.expect("a");
+    assert_eq!(*a.snapshot.borrow(), playing);
+    a.send(Command::Here { auto: true }).await;
+    let at = (fx.clock)();
+    a.send(Command::Report {
+        position_ms: at.0 - playing.anchor.0,
+        at,
+    })
+    .await;
+    settle().await;
+    assert_eq!(*a.snapshot.borrow(), playing);
+    let saved = fx.store.load_all().await.expect("load").remove(0);
+    assert_eq!(saved.phase, SavedPhase::Playing);
 }
 
 /// Real time, real SQLite: create, connect, play, and the new rev is stored.

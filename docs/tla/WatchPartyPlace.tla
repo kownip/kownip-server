@@ -7,7 +7,7 @@
 (*  - crates/playback/src/watch_party/room.rs: Room::here (take, auto),    *)
 (*    Room::away, Room::disconnect, Room::join (a device that returns),    *)
 (*    Room::ready, the gate over watching devices, Room::presence_changed, *)
-(*    Command::is_from_player, Room::clear_item;                           *)
+(*    Command::is_from_player, Room::clear_item, Room::stop_waiting;       *)
 (*  - kow/apps/app/src/watch-party/presence.ts (useRoomPresence),          *)
 (*    PlayerHost.tsx (the close on a take-over, `asked`), session.tsx      *)
 (*    (claim, release), WatchPartyBridge.tsx (the next title).             *)
@@ -127,17 +127,24 @@ PageReads(p) ==
 
 \* ---- The network ----
 
-\* Room::disconnect: the device is Away, and `watching` stays set for a quick return.
+\* Room::disconnect: the device is Away, and `watching` stays set for a quick return. A room that nobody watches now
+\* plays on until StopWaiting.
 Drop(p) ==
     /\ faults < MaxFaults /\ faults' = faults + 1
     /\ linked[p]
     /\ linked' = [linked EXCEPT ![p] = FALSE]
     /\ up' = [up EXCEPT ![p] = <<>>]
     /\ down' = [down EXCEPT ![p] = <<>>]
-    /\ phase' = IF phase = "playing" /\ WatcherSet(watching, linked') = {} THEN "paused"
-                ELSE IF phase = "waiting" /\ WatcherSet(watching, linked') # {} /\ WatcherSet(watching, linked') \subseteq ready THEN "playing"
+    /\ phase' = IF phase = "waiting" /\ WatcherSet(watching, linked') # {} /\ WatcherSet(watching, linked') \subseteq ready THEN "playing"
                 ELSE phase
     /\ UNCHANGED <<otherWatches, watching, ready, player, moved, stolen, cleared, ghostReady, acts>>
+
+\* Room::stop_waiting: the time is over or somebody did something. Here it may come at any moment; WatchPartyReturn has
+\* the rules.
+StopWaiting ==
+    /\ phase = "playing" /\ Watchers = {}
+    /\ phase' = "paused"
+    /\ UNCHANGED <<otherWatches, linked, watching, ready, up, down, player, moved, stolen, cleared, ghostReady, acts, faults>>
 
 \* Room::join of a device that was Away: it does not watch. Its open player says `here` again, by itself. In a room with
 \* no title the page closes the player.
@@ -220,7 +227,7 @@ OtherReady ==
 
 Next ==
     \/ \E p \in Pages : PageReads(p) \/ Return(p) \/ MossReads(p) \/ SayReady(p)
-    \/ OtherReady
+    \/ OtherReady \/ StopWaiting
     \/ \E p \in Pages : Open(p) \/ OpenByItself(p) \/ Stop(p) \/ Drop(p)
     \/ Gate
 
