@@ -105,6 +105,10 @@ fn error_response(error: &crate::error::Error) -> Response {
     response
         .headers
         .insert("x-content-type-options".into(), "nosniff".into());
+    // As on the good answers, so that a player on another origin can read why.
+    response
+        .headers
+        .insert("access-control-allow-origin".into(), "*".into());
     // The HTTP server sets Content-Length.
     let retry = super::retry_after(error);
     if retry > 0 {
@@ -115,17 +119,9 @@ fn error_response(error: &crate::error::Error) -> Response {
     response
 }
 /// The answer when the payload read failed after the success headers were set:
-/// the error page, with the CORS header kept and the ETag of the body that was
-/// not sent withdrawn.
-fn fail_body_response(mut response: Response, error: &crate::error::Error) -> Response {
-    response.headers.remove("etag");
-    response.headers.remove("accept-ranges");
-    response.headers.remove("content-range");
+/// the error page, and nothing of the headers that described the body.
+fn fail_body_response(error: &crate::error::Error) -> Response {
     let mut page = error_response(error);
-    if let Some(cors) = response.headers.remove("access-control-allow-origin") {
-        page.headers
-            .insert("access-control-allow-origin".into(), cors);
-    }
     page.fail_body = true;
     page
 }
@@ -291,7 +287,7 @@ where
         match read(span.0, span.1) {
             Ok(body) => response.body = body,
             // The success headers are already set.
-            Err(error) => return Ok(fail_body_response(response, &error)),
+            Err(error) => return Ok(fail_body_response(&error)),
         }
     }
     response

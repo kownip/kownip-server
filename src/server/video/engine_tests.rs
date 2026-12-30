@@ -128,3 +128,56 @@ async fn a_media_request_names_its_session() {
         [of(&resumed, 163_000), of("5e55", 0), of("", 0)]
     );
 }
+
+/// A player on a page of another origin (a Cast receiver) can read that its
+/// link is dead, also in the answer to a preflight.
+#[tokio::test]
+async fn a_refused_link_is_readable_from_another_origin() {
+    use moss_platform::timestamp::{Timestamp, HOUR};
+    use std::sync::Arc;
+    use tower::ServiceExt as _;
+
+    let source = Arc::new(Asked::default()) as Arc<dyn Source>;
+    let engine = adapter::VodAdapter::new(adapter::engine_over_source(source).expect("engine"));
+    let key = moss_platform::secrets::Secret::new("test-signing-key-0123456789");
+    let signer = Arc::new(moss_playback::signedlink::Signer::new(&key).expect("signer"));
+    let mut mux = moss_platform::api::Mux::new();
+    Arc::new(crate::server::video::VideoMount::new(
+        Arc::clone(&signer),
+        Arc::new(engine),
+        moss_playback::mediabytes::Counter::new(None),
+        None,
+    ))
+    .routes(&mut mux);
+    let router = mux.router();
+    let now = Timestamp::now();
+    let good = signer.issue("own", HOUR, now);
+    let ended = signer.issue("own", HOUR, Timestamp(now.0 - 2 * 60 * 60 * 1000));
+    for (method, path, status) in [
+        ("GET", format!("/video/{ended}/hls/own/master.m3u8"), 401),
+        ("HEAD", format!("/video/{ended}/hls/own/master.m3u8"), 401),
+        ("OPTIONS", format!("/video/{ended}/hls/own/seg-1.ts"), 401),
+        ("GET", format!("/video/{good}/hls/other/master.m3u8"), 403),
+        ("GET", "/video/".to_string(), 404),
+        ("GET", format!("/video/{good}/hls/own/master.m3u8"), 404),
+    ] {
+        let request = http::Request::builder()
+            .method(method)
+            .uri(&path)
+            .header("origin", "https://receiver.example")
+            .header("access-control-request-method", "GET")
+            .body(axum::body::Body::empty())
+            .expect("request");
+        let response = router.clone().oneshot(request).await.expect("response");
+        assert_eq!(response.status(), status, "{method}");
+        let headers = response.headers();
+        assert_eq!(
+            headers
+                .get("access-control-allow-origin")
+                .map(|v| v.as_bytes()),
+            Some(&b"*"[..]),
+            "{method} {status}"
+        );
+        assert!(!headers.contains_key("access-control-allow-credentials"));
+    }
+}

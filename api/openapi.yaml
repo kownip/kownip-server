@@ -8907,7 +8907,9 @@ paths:
         `share`) with their id the room is not in their list and they cannot
         join it, also not with the code (`error {code: "removed"}`). Join errors are
         `error {code}` then a close: `need_code`, `need_share`, `removed`, `full`,
-        `refused`, `bad_hello`, `rate_limited`. A frame that does not parse or
+        `user_in_room` (the user is a member of another room, also while
+        offline there, and has to leave it first), `refused`, `bad_hello`,
+        `rate_limited`. A frame that does not parse or
         is unknown gets `error {code: "bad_message"}` and the socket stays
         open. `removed` and `ended` are followed by a close.
 

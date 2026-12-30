@@ -646,3 +646,43 @@ async fn a_room_can_start_from_a_place_inside_the_title() {
         "the end of the title: {end}"
     );
 }
+
+/// A user is in one room at a time: the socket says so in the code that
+/// creating a room answers with, and the person can leave and join.
+#[tokio::test]
+async fn a_member_of_another_room_hears_that_they_are_in_a_room() {
+    let fx = fixture().await;
+    let mut guest = guest_on(&fx, &fx.guest_token, "phone").await;
+    let (status, other, _) = fx
+        ._env
+        .call_with(
+            Some(&fx.outsider_token),
+            http::Method::POST,
+            "/api/v1/watch-party/rooms",
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, 201, "{other}");
+    let (other, code) = (other["id"].as_str().unwrap(), other["code"].as_str());
+    let join = || async {
+        let mut ws = dial_with(fx.addr, other, &fx.guest_token, None, code)
+            .await
+            .expect("dial");
+        hello(&mut ws, "phone").await;
+        ws
+    };
+    let mut refused = join().await;
+    assert_eq!(
+        recv(&mut refused).await,
+        json!({"t":"error","code":"user_in_room"})
+    );
+    assert_eq!(closed_with(&mut refused).await, Some(CloseCode::Policy));
+
+    send(&mut guest, json!({"t":"leave"})).await;
+    while recv_t(&mut guest, "members").await["members"]
+        .as_array()
+        .map(Vec::len)
+        != Some(1)
+    {}
+    assert_eq!(recv(&mut join().await).await["t"], "welcome");
+}
