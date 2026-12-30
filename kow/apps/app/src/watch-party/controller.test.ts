@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BUFFERED_LEAD, DRIFT_CONFIRM, HARD_SEEK, MAX_LEAD, NUDGE_LIMIT, OFFSET_REST, PLAY_GRACE, READY_TOL, RELAND_CONFIRM, START_TOL,
   expectedPosition, initialState, step,
-  type Effect, type Input, type State,
+  type Effect, type Input, type LocalPlayer, type State,
 } from './controller'
 import type { Room } from './protocol'
 
@@ -353,5 +353,30 @@ describe('the end of the media', () => {
     expect(new Run().step(input({ room: ended, durationMs: 30_000, local: { positionMs: 30_000, paused: true } }), 0)).toEqual([])
     expect(new Run().step(input({ room: ended, durationMs: 30_000, local: { positionMs: 20_000, paused: true } }), 0))
       .toEqual([{ kind: 'seek', toMs: 30_000 }])
+  })
+
+  // moss ends a title by its own clock, so no element is exactly there. A pause would leave it just before its end, and
+  // its title would never be over: no Up next, and not watched.
+  const over = (positionMs: number, local: Partial<LocalPlayer> = {}) =>
+    new Run().step(input({ room: room({ phase: 'ended', position_ms: 30_000 }), durationMs: 30_000, local: { positionMs, paused: false, ended: false, ...local } }), 0)
+
+  it('an element that is a little behind when the room ends plays on to its own end', () => {
+    expect(over(29_950)).toEqual([])
+    expect(over(28_100)).toEqual([])
+    expect(over(29_000, { rate: 1.05 })).toEqual([{ kind: 'rate', rate: 1 }])
+  })
+
+  it('an element that stands just before its end when the room ends is started for the rest', () => {
+    expect(over(29_950, { paused: true })).toEqual([{ kind: 'finish' }])
+    expect(over(29_950, { paused: true, seeking: true })).toEqual([])
+  })
+
+  it('an element that has ended is not started again', () => {
+    expect(over(30_000, { paused: true, ended: true })).toEqual([])
+    expect(over(29_980, { paused: true, ended: true })).toEqual([])
+  })
+
+  it('an element far from the end goes there', () => {
+    expect(over(20_000)).toEqual([{ kind: 'pause' }, { kind: 'seek', toMs: 30_000 }])
   })
 })

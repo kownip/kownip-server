@@ -54,7 +54,7 @@ export function Joining() {
     <section className="wp-view" aria-label="Joining">
       <Head title="Room" />
       <p className="wp-note" role="status">{failed ? joinErrorText(failed) : watchParty?.pending ? 'Asking the host…' : 'Joining…'}</p>
-      <div className="wp-actions"><button type="button" className="btn" onClick={session.exit}>{failed ? 'Back' : 'Cancel'}</button></div>
+      <div className="wp-actions"><button type="button" className="btn" onClick={() => session.exit()}>{failed ? 'Back' : 'Cancel'}</button></div>
     </section>
   )
 }

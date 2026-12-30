@@ -79,6 +79,8 @@ export const APP_KEYS = {
   prefsOwner: 'kow.prefs.owner',
   watchPartyPrefs: 'kownip.watchParty.prefs',
   watchPartyEnabledPrefix: 'kownip.watchParty.enabled.',
+  /** The Watch Party rooms that the user left and that moss may still count them in. One key for each user id. */
+  watchPartyLeavesPrefix: 'kownip.watchParty.leaves.',
   watchPartyPlacePrefix: 'kownip.watchParty.place.',
   watchPartySeekPrefix: 'kownip.watchParty.seekMs.',
 } as const

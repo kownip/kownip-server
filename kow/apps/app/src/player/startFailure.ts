@@ -38,7 +38,7 @@ const LOST_SOURCES = ['provider_removed', 'torrent_removed']
 export function startFailure(err: unknown, kind: ItemKind, onDemandOff = false): PlaybackFailure {
   if (err instanceof PrepareTimeout) return { message: err.message }
   if (err instanceof NetworkError) {
-    return { message: err.timedOut ? 'The server did not answer in time. Try again.' : "The server can't be reached. Check your connection and try again." }
+    return { away: 'silent', message: err.timedOut ? 'The server did not answer in time. Try again.' : "The server can't be reached. Check your connection and try again." }
   }
   if (!(err instanceof ApiError)) return { message: "The player can't use the answer of the server. Reload the page and try again.", retry: false }
   const details = err.details as { reason?: string; resource?: string } | undefined

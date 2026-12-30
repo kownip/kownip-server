@@ -34,6 +34,7 @@ import { canControl, findMe, isHostLike, sameId } from '../watch-party/roster'
 import { PageFarewell, PageSharePrompt, PlayerWatchParty, StageUpNext } from '../watch-party/PlayerWatchParty'
 import { useRoomPresence } from '../watch-party/presence'
 import { episodeQuery, filesQuery, itemAudioKeys, itemAudioQuery, itemSubtitleKeys, itemSubtitleQuery, progressKeys, seriesEpisodesQuery, seriesProgressKeys, seriesQuery } from '../queries/titles'
+import { serverAnswers } from '../queries/playback'
 import { DEFAULT_HIDE_CONTROLS, PLAYBACK_DEFAULTS, playbackDocQuery } from '../preferences/playbackDoc'
 import { PLAYER_DEBUG_INFO, PLAYER_VOLUME } from '../storageKeys'
 import './PlayerHost.css'
@@ -128,6 +129,7 @@ function Player({ session, full, stage, asked, onMinimize, onStop, onBack, onExp
     onDemandOff: () => queryClient.getQueryData(serverInfoQuery().queryKey)?.acquisition === false,
     notify: setToast,
     report: reportPlayback,
+    back: serverAnswers,
     stop: stopPlayback,
     save: (positionMs, durationMs) => { keepPlace(session.id, positionMs, durationMs); void saveProgress(session.id, positionMs, durationMs).then(() => {
       void queryClient.invalidateQueries({ queryKey: progressKeys.item(session.id) })

@@ -8893,7 +8893,12 @@ paths:
         whole `gate_timeout_ms` since its `here` is `catch_up`, one that came
         later is `joining`. While only one device watches and can play, the
         room waits for it past the `deadline` (which starts again), follows
-        its `report`, and never sets it to `catch_up`. `away` stops any gate
+        its `report`, and never sets it to `catch_up`. When its stream opens
+        again (`restarting`: a new quality, or the stream was lost) the room
+        is `waiting` until its `ready`, at the position of its last
+        `buffering` when it stood still, else where the room is, so nothing
+        is left out. While others watch, `restarting` makes the device
+        `joining` and the room plays on. `away` stops any gate
         from waiting on the device. When the last watching device stops
         watching (`away`) while the room plays, the room pauses at its current
         position. When it only loses its connection, its player plays on from
