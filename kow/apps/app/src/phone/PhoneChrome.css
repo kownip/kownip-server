@@ -23,7 +23,7 @@ html:has(.pl[data-mode="full"]) .ph-rail { display: none; }
   .ph-wide { display: inline; }
 }
 
-/* A touch tablet: the bar is as wide as its tabs, in the middle, unless the person asked for the full width (Preferences, General). */
+/* A touch tablet: the bar is as wide as its tabs, in the middle, unless the person asked for the full width (Preferences, Layout). */
 @media (--tablet) {
   .ph-rail:not([data-wide]) .side-rail { width: fit-content; margin-inline: auto; }
   .ph-rail:not([data-wide]) .side-rail-list li { flex: none; width: 112px; }

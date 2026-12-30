@@ -5,10 +5,11 @@ import { CARD_SIZE } from '../cardSize'
 import { PLAYER_GLASS } from '../player/glass/settings'
 import { HOME_LAYOUT } from '../storageKeys'
 import { BadgesDesign, BadgesSwitch } from './Badges'
+import { BarPageCount, BarPageList, BottomBarPreview, BottomBarWidth } from './BottomBar'
 import { ColorPalette } from './ColorPalette'
 import { EmbeddedStyle } from './EmbeddedStyle'
 import { SaveProblem } from './follow/SaveProblem'
-import { SAVED_TO_ACCOUNT, savedText } from './follow/saved'
+import { SAVED_HERE, SAVED_TO_ACCOUNT, savedText } from './follow/saved'
 import { HomePicture } from './home/HomePicture'
 import { ContinueWatchingSwitch, HeroBannerSwitch, RowOrderChoice } from './home/HomeSettings'
 import { RowOrderList } from './home/RowOrderList'
@@ -142,6 +143,17 @@ export const LAYOUT: Tab[] = [
     ],
   },
 ]
+
+/** The tab of Layout for the phone layout's bottom bar. A wide screen has no such bar. */
+export const bottomBarTab = (tablet: boolean): Tab => ({
+  id: 'bottom-bar',
+  label: 'Bottom bar',
+  about: 'The bar at the bottom of the screen. Home and More are always in it, and More lists every page. ' + SAVED_HERE,
+  groups: [{ demo: <BottomBarPreview />, rows: [
+    { id: 'bottom-bar-pages', name: 'Pages', desc: 'Tick one to three pages, and drag them into the order you like.', control: <BarPageCount />, below: <BarPageList /> },
+    ...(tablet ? [{ id: 'bottom-bar-width', name: 'Width', desc: '**Compact** keeps the bar as wide as its tabs. **Full width** spreads it across the screen.', control: <BottomBarWidth /> }] : []),
+  ] }],
+})
 
 /** How kownip looks outside the player: colors, text and effects. */
 export const APPEARANCE: Tab[] = [

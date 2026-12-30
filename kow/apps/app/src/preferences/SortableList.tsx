@@ -1,0 +1,205 @@
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { Checkbox, DisclosureChevronIcon, MenuIcon, SPRING, glide, glideAt, scrollBehavior, stopGlide, useDebounced, useHandleDrag } from '@kow/shared'
+import { useClickRun } from './useClickRun'
+import './SortableList.css'
+
+/** How long the screen reader has to say what has the focus, before it hears where the row is now (ms). */
+const SAY_AFTER_MS = 500
+/** How far past the first and the last place a held row can go (px of the page). */
+const SLACK = 12
+const move = ([y = 0]: number[]): Keyframe => ({ translate: `0px ${y}px` })
+const zoomOf = (el: HTMLElement) => el.currentCSSZoom ?? 1
+
+/** A row. `note` is a line under the name. With `pick` the row can also be ticked: a tap on its name or its box does it. */
+export interface SortableRow {
+  key: string; name: string; note?: string; icon?: ReactNode
+  pick?: { label: string; on: boolean; disabled: boolean; onChange: (on: boolean) => void }
+}
+
+/** `room` is how far the other rows step aside for the held one (px of the page). */
+interface Drag { key: string; from: number; to: number; room: number }
+
+/** The list. A row moves by its handle (a mouse, a pen or a finger, or the up and down keys) and by its two buttons. The
+    held row follows the pointer and the others make room; the order changes once, when the row is let go. */
+export function SortableList({ label, rows, onPlace, onReset, reset = 'Reset order', resetSaid = 'The rows are in the default order.' }: {
+  /** The name of the list for screen readers. */
+  label: string
+  rows: SortableRow[]
+  /** Moves a row. `place` gives its new place from the one it has. */
+  onPlace: (key: string, place: (from: number) => number) => void
+  onReset?: () => void
+  /** The words of the reset button, and what is said after it. */
+  reset?: string
+  resetSaid?: string
+}) {
+  const list = useRef<HTMLOListElement>(null)
+  const [drag, setDrag] = useState<Drag>()
+  /** Where the rows are at rest, from the top of the list, and where on the held row the pointer is. Pixels of the page. */
+  const rest = useRef<{ tops: number[]; heights: number[]; grab: number }>({ tops: [], heights: [], grab: 0 })
+  const [said, setSaid] = useState<{ text: string }>()
+  const say = useDebounced(said, SAY_AFTER_MS)
+
+  const rowEls = () => [...(list.current?.children ?? [])] as HTMLElement[]
+  const rowEl = (key: string) => rowEls().find((el) => el.dataset.row === key)
+
+  /** Changes the order, and lets every row travel from where it is on the screen to its new place. */
+  const rearrange = (commit: () => void, held?: string) => {
+    const focused = document.activeElement
+    const before = new Map(rowEls().map((el) => [el.dataset.row, { top: el.getBoundingClientRect().top, speed: glideAt(el, 1).speed }]))
+    for (const el of rowEls()) stopGlide(el)
+    flushSync(commit)
+    for (const el of rowEls()) {
+      el.style.translate = ''
+      const was = before.get(el.dataset.row)
+      if (!was) continue
+      const away = (was.top - el.getBoundingClientRect().top) / zoomOf(el)
+      if (Math.abs(away) < 0.5) continue
+      const mine = el.dataset.row === held
+      const flight = glide(el, { from: [away], speed: was.speed, spring: mine ? SPRING.settle : SPRING.travel, frame: move })
+      if (!mine || !flight) continue
+      // It stays over the others until it lands.
+      el.dataset.settling = ''
+      const land = () => { delete el.dataset.settling }
+      flight.addEventListener('finish', land)
+      flight.addEventListener('cancel', land)
+    }
+    // The browser drops the focus of an element that moves in the page.
+    if (focused instanceof HTMLElement && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true })
+  }
+
+  const placeIn = (key: string) => rowEls().findIndex((el) => el.dataset.row === key)
+  const tell = (row: SortableRow) => setSaid({ text: `${row.name}: place ${placeIn(row.key) + 1} of ${rows.length}.` })
+
+  const step = (row: SortableRow, by: 1 | -1) => {
+    const from = placeIn(row.key)
+    if (from + by < 0 || from + by >= rows.length) return
+    rearrange(() => onPlace(row.key, (at) => at + by))
+    rowEl(row.key)?.scrollIntoView?.({ block: 'nearest', behavior: scrollBehavior() })
+    tell(row)
+  }
+
+  const run = useClickRun<string>((key, by) => {
+    const row = rows.find((one) => one.key === key)
+    if (row) step(row, by)
+  })
+
+  /** Where the held row is for a pointer at `y`: how far it is from its place, and the place it asks for. */
+  const aim = (from: number, y: number) => {
+    const box = list.current!
+    const { tops, heights, grab } = rest.current
+    const last = tops.length - 1
+    const top = Math.max(tops[0]! - SLACK, Math.min(tops[last]! + heights[last]! - heights[from]! + SLACK, (y - box.getBoundingClientRect().top) / zoomOf(box) - box.clientTop - grab))
+    // Another row makes room when the edge of the held one passes its middle.
+    const middle = (i: number) => tops[i]! + heights[i]! / 2
+    let to = from
+    while (to > 0 && top < middle(to - 1)) to--
+    while (to < last && top + heights[from]! > middle(to + 1)) to++
+    return { away: top - tops[from]!, to }
+  }
+
+  const { held, handle } = useHandleDrag<string>({
+    list: () => list.current,
+    onStart: (key, at) => {
+      const els = rowEls()
+      for (const el of els) stopGlide(el)
+      const from = placeIn(key)
+      const el = els[from]!
+      const tops = els.map((e) => e.offsetTop)
+      const heights = els.map((e) => e.offsetHeight)
+      rest.current = { tops, heights, grab: (at.y - el.getBoundingClientRect().top) / zoomOf(el) }
+      setDrag({ key, from, to: from, room: heights[from]! + (tops.length > 1 ? tops[1]! - tops[0]! - heights[0]! : 0) })
+    },
+    onMove: (key, at) => {
+      const el = rowEl(key)
+      if (!el || !drag) return
+      const { away, to } = aim(drag.from, at.y)
+      el.style.translate = `0px ${away}px`
+      if (to !== drag.to) setDrag({ ...drag, to })
+    },
+    onEnd: (key, at, dropped) => {
+      const to = dropped && drag ? aim(drag.from, at.y).to : undefined
+      rearrange(() => {
+        setDrag(undefined)
+        if (to !== undefined && to !== drag?.from) onPlace(key, () => to)
+      }, key)
+      const row = rows.find((r) => r.key === key)
+      if (row) tell(row)
+    },
+  })
+
+  // A row that comes or goes while one is held (another tab turned Continue watching off) ends the places the drag counts with.
+  const shape = rows.map((row) => row.key).join()
+  const drawn = useRef(shape)
+  useLayoutEffect(() => {
+    if (drawn.current === shape) return
+    drawn.current = shape
+    const els = [...(list.current?.children ?? [])] as HTMLElement[]
+    rest.current = { ...rest.current, tops: els.map((e) => e.offsetTop), heights: els.map((e) => e.offsetHeight) }
+    setDrag((now) => {
+      const at = now ? els.findIndex((el) => el.dataset.row === now.key) : -1
+      return now && at >= 0 ? { ...now, from: at, to: at } : undefined
+    })
+  }, [shape])
+
+  const aside = (i: number) => {
+    if (!drag || i === drag.from) return undefined
+    if (i > drag.from && i <= drag.to) return `0px ${-drag.room}px`
+    if (i < drag.from && i >= drag.to) return `0px ${drag.room}px`
+    return undefined
+  }
+
+  const keys = (event: KeyboardEvent, row: SortableRow) => {
+    const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+    if (by === 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    event.preventDefault()
+    if (held === undefined) step(row, by)
+  }
+
+  return (
+    <div className="ro">
+      <ol ref={list} className="ro-list" aria-label={label} data-dragging={drag ? '' : undefined} onClickCapture={run.again}>
+        {rows.map((row, i) => (
+          <Row key={row.key} row={row} shift={aside(i)} held={drag?.key === row.key} first={i === 0} last={i === rows.length - 1}
+            handle={{ ...handle(row.key), onKeyDown: (event: KeyboardEvent) => keys(event, row) }} onStep={(event, by) => run.press(event, row.key, by)} />
+        ))}
+      </ol>
+      {onReset && <button type="button" className="btn ro-reset" onClick={() => {
+        rearrange(onReset)
+        list.current?.querySelector<HTMLElement>('.ro-handle')?.focus({ preventScroll: true })
+        setSaid({ text: resetSaid })
+      }}>{reset}</button>}
+      <p className="ro-said" role="status">{say?.text}</p>
+    </div>
+  )
+}
+
+function Row({ row, held, shift, first, last, handle, onStep }: {
+  row: SortableRow
+  held: boolean
+  shift?: string
+  first: boolean
+  last: boolean
+  handle: ComponentProps<'button'>
+  onStep: (event: MouseEvent, by: 1 | -1) => void
+}) {
+  const about = useId()
+  const { note, icon, pick } = row
+  const text = (
+    <span className="ro-text">
+      <span className="ro-name">{row.name}</span>
+      {note && <span className="ro-note" id={about}>{note}</span>}
+    </span>
+  )
+  return (
+    <li className="ro-row" data-row={row.key} data-held={held || undefined} data-pick={pick ? '' : undefined} style={{ translate: shift }}>
+      <button type="button" className="icon-btn ro-handle" aria-label={`Move ${row.name}`} aria-describedby={note ? about : undefined} aria-keyshortcuts="ArrowUp ArrowDown" {...handle}><MenuIcon /></button>
+      {pick
+        ? <label className="ro-pick" data-off={pick.disabled || undefined}>{icon}{text}<Checkbox aria-label={pick.label} checked={pick.on} disabled={pick.disabled} onChange={(event) => pick.onChange(event.target.checked)} /></label>
+        : <>{icon}{text}</>}
+      {/* At an end the button stays, so that the focus does. */}
+      <button type="button" className="icon-btn ro-step" aria-label={`Move ${row.name} up`} aria-disabled={first} onClick={(event) => onStep(event, -1)}><DisclosureChevronIcon /></button>
+      <button type="button" className="icon-btn ro-step" data-down aria-label={`Move ${row.name} down`} aria-disabled={last} onClick={(event) => onStep(event, 1)}><DisclosureChevronIcon /></button>
+    </li>
+  )
+}
