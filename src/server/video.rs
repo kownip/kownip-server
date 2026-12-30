@@ -515,7 +515,9 @@ fn body_allowed_for_status(status: u16) -> bool {
 }
 
 /// Go's `http.Error` page for a refused link: the status text with a newline,
-/// `text/plain`, and `nosniff`.
+/// `text/plain`, and `nosniff`. Like the streams it is open to other origins, so
+/// that a player on another page (a Cast receiver) can tell a dead link from a
+/// server that is away.
 fn reject_page(reject: Reject, method: &http::Method) -> Response {
     let (status, text) = match reject {
         Reject::NotFound => (StatusCode::NOT_FOUND, "404 page not found"),
@@ -537,6 +539,10 @@ fn reject_page(reject: Reject, method: &http::Method) -> Response {
     headers.insert(
         HeaderName::from_static("x-content-type-options"),
         HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
     );
     if method != http::Method::HEAD {
         if let Ok(value) = HeaderValue::from_str(&body.len().to_string()) {
