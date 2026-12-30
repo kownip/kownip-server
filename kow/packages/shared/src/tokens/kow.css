@@ -208,7 +208,7 @@
   --drawer-inset: 10px;      /* the drawer floats this far from the window edge, like the header */
   --header-h: 68px;
   --sheet-w: 720px;          /* a phone sheet on a touch tablet: a panel in the middle, this wide */
-  --phone-bar-h: 52px;       /* the phone's flush top bar, without the top safe area */
+  --phone-bar-h: 52px;       /* the row of the phone's floating Back button, without the top safe area */
   --phone-tabs-h: 70px;      /* the room the phone's floating tab bar takes at the bottom (60px bar, 10px margin), without the safe area */
   --phone-btn-h: 40px;       /* a compact phone action (the Home hero's Play and its round icon buttons) */
   --phone-action: 44px;      /* a round phone action with a label under it (LabelledActions) */

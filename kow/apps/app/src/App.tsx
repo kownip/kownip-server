@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Route, Routes, matchPath, useLocation, useNavigate, unstable_HistoryRouter as HistoryRouter, type Location } from 'react-router'
-import { AuthPending, AuthProvider, Backdrop, createLayerHistory, createQueryClient, ErrorBoundary, Login, onSessionEnd, PhoneBarActions, RequireAuth, ShellBar, ToastProvider, useAuth, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
+import { AuthPending, AuthProvider, Backdrop, createLayerHistory, createQueryClient, ErrorBoundary, Login, onSessionEnd, RequireAuth, ShellBar, ToastProvider, useAuth, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
 import { AppLayout, SYSTEM_BAR } from './AppShell'
 import { HomePage } from './home/HomePage'
 import { NotFoundPage } from './NotFoundPage'
@@ -36,7 +36,7 @@ import { CalendarPage } from './calendar/CalendarPage'
 import { CalendarGate } from './calendar/CalendarGate'
 import { MyRequestsPage } from './requests/MyRequestsPage'
 import { useCalendarEnabled } from './calendar/settings'
-import { PHONE_BAR_ACTIONS, usePhoneLayout } from './phone/PhoneChrome'
+import { usePhoneLayout } from './phone/PhoneChrome'
 
 /** The admin portal is its own chunk: a viewer who never opens /admin never downloads it. Once it is loaded (a
     page transition into it loads it first) it renders at once; otherwise it suspends until it arrives. */
@@ -205,7 +205,7 @@ export function App() {
             <WatchPartyRoot>
               <PlayerProvider>
                 {/* The phone top bar's right slot (the account menu; on a phone Watch Party is on the More page) and the header's middle and actions, for the app and the admin portal alike. */}
-                <PhoneBarActions.Provider value={PHONE_BAR_ACTIONS}><ShellBar.Provider value={SYSTEM_BAR}><WatchPartyBridge><AppRoutes /></WatchPartyBridge></ShellBar.Provider></PhoneBarActions.Provider>
+                <ShellBar.Provider value={SYSTEM_BAR}><WatchPartyBridge><AppRoutes /></WatchPartyBridge></ShellBar.Provider>
                 <KeyboardTip />
                 {/* After KeyboardTip: its place depends on the `?` button (BugReports.css). */}
                 {__BUG_REPORTS__ && BugButton && <ErrorBoundary fallback={() => null}><Suspense><BugButton /></Suspense></ErrorBoundary>}

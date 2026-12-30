@@ -164,6 +164,8 @@ button.cal-soon-card { cursor: pointer; }
 
 /* ---- phone ---- */
 @media (--phone) {
+  /* With no Back, the month is where Back would be (PhoneTopBar.css). */
+  .hm.cal:not(:has(> .ph-bar)) { padding-top: var(--phone-lift); }
   .cal-find input { font-size: var(--fs-input-touch); }
   .cal-soon-grid { --card: calc((100% - 2 * var(--gap)) / 3); max-width: none; }
   .cal-empty { padding-top: var(--space-lg); gap: calc(1.5 * var(--space-lg)); }

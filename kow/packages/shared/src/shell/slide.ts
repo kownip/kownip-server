@@ -80,9 +80,9 @@ const pageArea = () => document.querySelector<HTMLElement>('.canvas > .page') ??
 
 /** Goes to another tab of a phone's bottom bar. The old page fades at once and the new one comes in from the side of its tab: `side` is 1 for
     a tab at the right of the current one, -1 for one at the left. It is no view transition: the bar stays live, so its glass goes
-    to the new tab at the same time. Under reduced motion it is a fade. */
-export async function switchTab(navigate: NavigateFunction, to: string, side: 1 | -1) {
-  if (reducedMotion()) return slideTo(navigate, to, 'fade')
+    to the new tab at the same time. Under reduced motion it is a fade. `state` is the router state for the new page. */
+export async function switchTab(navigate: NavigateFunction, to: string, side: 1 | -1, state?: unknown) {
+  if (reducedMotion()) return slideTo(((at: string) => navigate(at, { state })) as NavigateFunction, to, 'fade')
   const old = pageArea()
   const duration = tokenMs('--dur-instant') || 70
   const easing = getComputedStyle(document.documentElement).getPropertyValue('--ease-soft').trim() || 'ease'
@@ -90,21 +90,19 @@ export async function switchTab(navigate: NavigateFunction, to: string, side: 1 
     ? old.animate({ opacity: [1, 0] }, { duration, easing, fill: 'forwards' })
     : undefined
   await out?.finished.catch(() => undefined)
-  flushSync(() => navigate(to))
+  flushSync(() => navigate(to, { state }))
   out?.cancel()
   const page = pageArea()
   if (page) glide(page, { from: [side * TAB_IN], spring: SPRING.travel, frame: ([x = 0]) => ({ translate: `${x}px`, opacity: 1 - Math.min(1, Math.abs(x) / TAB_IN) }) })
 }
 
-/** The phone account button opens More as a drawer that comes in from the right, and closes it back out. The whole screen is one snapshot (`data-reveal` names no parts), so this works on phone pages, which have no shell
-    `.page`. `to` is a route (with the router `state` for it), or a history step such as -1. Without view transitions, or with reduced motion, it just navigates.
-    `pressed` is the bar button that was tapped: the slide shows a picture of the bar, so the button springs back as a part of its own. */
-export function revealFrom(navigate: NavigateFunction, to: string | number, mode: 'open' | 'close', state?: unknown, pressed?: Element | null) {
+/** A page one step in from the phone's More tab comes in from the right as a drawer, and closes back out. The whole screen is one snapshot (`data-reveal` names no parts), so this works on phone pages, which have no shell
+    `.page`. `to` is a route (with the router `state` for it), or a history step such as -1. Without view transitions, or with reduced motion, it just navigates. */
+export function revealFrom(navigate: NavigateFunction, to: string | number, mode: 'open' | 'close', state?: unknown) {
   const go = () => (typeof to === 'number' ? navigate(to) : flushSync(() => navigate(to, { state })))
   if (!('startViewTransition' in document) || reducedMotion()) { go(); return }
   const root = document.documentElement
   root.dataset.reveal = mode
-  pressed?.setAttribute('data-reveal-press', '')
   const update = typeof to === 'number'
     // History applies later, on popstate, and the router may redraw inside its own popstate handler, before a listener
     // added here would run. Rendering is paused during this update (no animation frames). So watch the DOM from before
@@ -122,7 +120,6 @@ export function revealFrom(navigate: NavigateFunction, to: string | number, mode
   endOnInput(transition)
   void transition.finished.finally(() => {
     delete root.dataset.reveal
-    pressed?.removeAttribute('data-reveal-press')
   })
 }
 

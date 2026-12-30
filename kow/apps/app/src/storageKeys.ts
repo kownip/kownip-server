@@ -60,6 +60,13 @@ export const PLAYER_VOLUME = defineKey<number>('kow.player.volume', 1, (raw) =>
 /** On a touch tablet, how wide the bottom bar is: as wide as its tabs, or the whole screen. On this device. */
 export const BOTTOM_BAR = defineKey<'compact' | 'full'>('kow.bottomBar', 'compact', (raw) => (raw === 'compact' || raw === 'full' ? raw : undefined))
 
+/** The pages a person can put in the phone's bottom bar, in the order the bar and More show them. */
+export const BAR_CHOICES = ['library', 'search', 'calendar', 'watchParty'] as const
+export type BarPage = (typeof BAR_CHOICES)[number]
+
+/** The pages with a tab in the phone's bottom bar, between Home and More (phone/barPages.ts). On this device. */
+export const BAR_PAGES = defineKey<BarPage[]>('kow.barPages', ['library', 'search', 'calendar'], (raw) => (Array.isArray(raw) ? BAR_CHOICES.filter((page) => raw.includes(page)) : undefined))
+
 /** Whether the player shows its debug info panel, on this device. */
 export const PLAYER_DEBUG_INFO = defineKey<boolean>('kow.player.debugInfo', false, (raw) => (typeof raw === 'boolean' ? raw : undefined))
 
@@ -84,7 +91,6 @@ export const APP_KEYS = {
   watchPartyEnabledPrefix: 'kownip.watchParty.enabled.',
   /** The Watch Party rooms that the user left and that moss may still count them in. One key for each user id. */
   watchPartyLeavesPrefix: 'kownip.watchParty.leaves.',
-  watchPartyPlacePrefix: 'kownip.watchParty.place.',
   watchPartySeekPrefix: 'kownip.watchParty.seekMs.',
 } as const
 

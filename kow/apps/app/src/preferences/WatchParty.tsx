@@ -1,7 +1,7 @@
-// The Watch Party switch and the placement choice in Preferences. Turning it off in a room asks first, then leaves the room.
+// The Watch Party switch in Preferences. Turning it off in a room asks first, then leaves the room.
 import { useState } from 'react'
-import { ConfirmDialog, Segmented, Switch } from '@kow/shared'
-import { setWatchPartyEnabled, setWatchPartyPlace, useWatchPartyEnabled, useWatchPartyPlace, useUserKey } from '../watch-party/enabled'
+import { ConfirmDialog, Switch } from '@kow/shared'
+import { setWatchPartyEnabled, useWatchPartyEnabled, useUserKey } from '../watch-party/enabled'
 import { leaveHandover } from '../watch-party/roster'
 import { useWatchPartySession } from '../watch-party/session'
 import { useWatchParty } from '../watch-party/useWatchParty'
@@ -40,16 +40,3 @@ export function WatchPartySwitch() {
     </>
   )
 }
-
-const OPTIONS = ['Bottom bar', 'Top bar']
-
-/** Where Watch Party sits on a phone: a tab in the bottom bar, or a button in the top bar. */
-export function WatchPartyPlaceSetting() {
-  const user = useUserKey()
-  const place = useWatchPartyPlace()
-  return (
-    <Segmented label="Watch Party placement" options={OPTIONS} value={place === 'top' ? 'Top bar' : 'Bottom bar'} disabled={!user}
-      onChange={(label) => { if (user) setWatchPartyPlace(user, label === 'Top bar' ? 'top' : 'bottom') }} />
-  )
-}
-

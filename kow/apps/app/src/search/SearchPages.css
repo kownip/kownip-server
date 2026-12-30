@@ -1,4 +1,4 @@
-.sr-page { display: grid; gap: var(--gap); align-content: start; }
+.sr-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); align-content: start; }
 /* Inputs and hints stay in a reading column; result panels (.sr-wide) use the full width. */
 .sr-page > * { width: 100%; max-width: 820px; }
 .sr-page > .sr-wide { max-width: none; }
@@ -34,25 +34,24 @@
 .sr-check { display: inline-flex; align-items: center; gap: 8px; margin-right: 16px; cursor: pointer; }
 .sr-check[data-off] { opacity: 0.5; cursor: default; }
 
-/* Phone: the top bar's field is the search field (PhoneChrome), so the page keeps only Advanced and the view toggle. */
+/* Phone: the keyboard's Search key sends the form, so it has no button. No List/Cards switch (always the list), Advanced is a
+   gear at the end of the field that opens a bottom sheet, and the rows are compact. */
 @media (--phone) {
-  .sr-form .sr-field, .sr-form button[type="submit"] { display: none; }
-}
-
-/* Phone: no List/Cards switch (always the list), Advanced is a gear at the end of the "Search" heading row (centred on it)
-   that opens a bottom sheet, and the
-   rows are compact. */
-@media (--phone) {
-  .sr-page { position: relative; }
-  .sr-page h1 { padding-right: 52px; }
-  .sr-bar { min-height: 0; }
-  .sr-gear { position: absolute; top: 5px; right: 0; width: 44px; height: 44px; margin: 0; }
+  /* On the line where other pages have Back (PhoneTopBar.css). */
+  .sr-page h1 { margin: 0; font-size: var(--fs-title); line-height: var(--control-height); }
+  .sr-form button[type="submit"] { display: none; }
+  .sr-bar .sr-form { flex: 1; min-width: 0; }
+  .sr-field { flex-basis: 0; min-width: 0; border-radius: var(--radius-control); }
+  .sr-field input::-webkit-search-cancel-button { display: none; }
+  .sr-gear { flex: none; width: 44px; height: 44px; margin: 0; }
   .sr-list { gap: 0; }
   .sr-list li + li .sr-hit { border-top: 1px solid var(--surface-line); border-radius: 0; }
   .sr-hit { gap: 12px; padding: 8px 0; }
   .sr-poster { width: 48px; height: 72px; }
   .sr-text b { overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; text-overflow: ellipsis; }
 }
+.sr-clear { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-right: -14px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.sr-field .sr-clear svg { width: 16px; height: 16px; }
 .sr-gear svg { width: 20px; height: 20px; }
 .sr-gear-dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--ground); }
 .sr-adv-sheet .sr-adv { padding-top: 4px; }

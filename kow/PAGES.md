@@ -751,7 +751,7 @@ An address that names no page shows "There is no such page." with a link to Home
   shows `CrashPanel`: "This screen stopped working" with Reload and Details. The route boundary clears when the
   route changes. A page needs no boundary of its own.
 - A failed action shows `useErrorToast()(err, "Couldn't save …")`: a toast with a "Details" button. The toast
-  stays while the pointer or focus is on it. Every toast is at the top (under the header, or the phone's top bar) and has an X that
+  stays while the pointer or focus is on it. Every toast is at the top (under the header, or the phone's Back button) and has an X that
   closes it, also a sticky one.
 - Work that is still running (a search job) shows `toast(text, { sticky: true })`: the toast stays until the next
   toast replaces it, so the result toast must always follow.
@@ -1508,14 +1508,16 @@ At 760px and below, and on a touch tablet held either way, every client page has
   arrives late sets `--sheet-h: 100%`), poster grids fill the width with as many columns as fit, and the tab bar is as wide as
   its tabs. Preferences, General, Bottom bar can spread it over the width (`BOTTOM_BAR`, on this device).
 
-- **Top bar** (`PhoneTopBar`, the `bar` role): flush with the top edge, `--phone-bar-h` tall plus the top safe area. Left:
-  the kownip mark (it opens Home), or Back on a title, a library and Watch Party. Middle: a search field. Right: the
-  Watch Party button (`WatchPartyWidget`). It hides when the page scrolls down and comes back when it scrolls up; it stays while
-  something in it has focus. Off the Search page the field is a button that opens Search with the field focused. On
-  the Search page it is the live field (`?q=`) and the page hides its own field. Focus opens it to the full width; the
-  mark and the Watch Party button step aside. One X at its right end clears the text ("Clear search", the focus stays),
-  or, when the field is empty, closes search and goes back ("Close search").
-- **Tab bar** (`PhoneTabs`): Home (`#/`), Library (`library/*`), Calendar (`calendar`, while it is on in Preferences), More (`more` and `preferences/*`). It is the settings
+- **Top of the page**: there is no top bar. A round glass Back button (`PhoneTopBar`) floats at the top left on a title, a library,
+  and the pages under More, in a row `--phone-bar-h` tall under the top safe area. The row takes no taps beside it. It
+  hides when the page scrolls down and comes back when it scrolls up; it stays while it has focus. A page with no Back has its
+  title on that line (`--phone-lift`). The kownip mark is at the top left of Home only. It is part of the page, so it scrolls
+  away with the artwork.
+- **Tab bar** (`PhoneTabs`): three to five tabs. Home (`#/`) and More (`more/*`, `requests`, `preferences/*`, `admin/*`; its icon is the
+  person's picture or initials) are always there. Between them are one to three pages that the person chooses in Preferences,
+  General, Bottom bar (`BAR_PAGES`, on this device): Library (`library/*`), Search (`search`, `discover/*`), Calendar and Watch
+  Party; the first three by default (`phone/barPages.ts`). A page without a tab opens from More, marks More and has Back to
+  it. The Search tab puts the cursor in the page's field and opens the keyboard. It is the settings
   pages' phone tab bar: the markup and CSS of the Shell's phone side rail (`Shell.css`, the `.ph-rail` box). The page
   keeps `--phone-tabs-h` (plus the bottom safe area) free at the bottom. The mini player sits above it; the
   full player hides it. A swipe up or down on the mini player scrolls the page; a sideways drag moves the player
@@ -1526,10 +1528,9 @@ At 760px and below, and on a touch tablet held either way, every client page has
 - **Shell pages** (Library, Search, Shortcuts, Preferences) pass the chrome through `Shell`'s `phone` prop. The Shell then
   hides its own header and side rail at 760px and below. Home, a title, More and Watch Party render
   `WindowPhoneChrome` through `TopBar`.
-- **The account button** opens More over the page, from the right. On a page under More (`more/*`, `requests`, `preferences/*`,
-  `admin/*`) More is the way back, so that page slides out to the right instead.
-- **More** (`#/more`, phone only; wider screens go to Home): a profile card, then My requests (only with acquisition), the preference pages, System (admins),
-  Watch Party (opens `#/watch-party`), and Sign out last in the danger colour. Sign out asks first everywhere (`useSignOut` gives the `dialog`). The list, rows and card are the shared
+- **From a page under More** (`more/*`, `requests`, `preferences/*`, `admin/*`) the More tab goes back to it: that page slides
+  out to the right.
+- **More** (`#/more`, phone only; wider screens go to Home): a profile card, then every page of the bar, in it or not, and My requests (only with acquisition), the preference pages, System (admins), and Sign out last in the danger colour. Sign out asks first everywhere (`useSignOut` gives the `dialog`). The list, rows and card are the shared
   `MoreScreen`, `ProfileCard` and `MoreGroup` (`packages/shared/src/components/MoreList.tsx`). The admin portal's More
   uses them too.
 - **Home hero** (`home/PhoneHero.tsx`): as tall as the smaller of 66% of the screen and 1.6 times its width, under
@@ -1646,10 +1647,8 @@ At 760px and below, and on a touch tablet held either way, every client page has
 - **Continue watching on a phone**: a card of an episode brings in one drawer, the episode's. The title's drawer is put under it, unseen
   (`title/askedEpisode.ts`). A swipe down closes the episode, and a second one closes the title. A card of a movie opens the title's drawer.
 - **Search page**: no List/Cards switch (always the list, the saved choice stays for wide screens), compact rows, and
-  Advanced as a gear at the end of the heading row that opens a bottom sheet (a dot while a filter is set).
-- **Admin portal at phone width**: the header is the shared `PhoneTopBar` (`packages/shared/src/shell/PhoneTopBar.tsx`,
-  through `Shell`'s `phoneBar` prop): the mark goes back to the app, the field opens the app's Search, and the right slot
-  has the app's own buttons (Watch Party and the account), given through `PhoneBarActions`. The tab bar is Dashboard and More; a page opened from More becomes a
+  Advanced as a gear at the end of the search field that opens a bottom sheet (a dot while a filter is set).
+- **Admin portal at phone width**: the app's own chrome: the floating Back (`packages/shared/src/shell/PhoneTopBar.tsx`) and the app's tab bar with More current. On the rail bar without the phone layout: The tab bar is Dashboard and More; a page opened from More becomes a
   middle tab until the portal is left. More is the shared More list built from `NAV_GROUPS`.
 - **Admin page headers at phone width**: header controls sit on the title row at the right; the section's settings
   button (`SectionGear`, the same `SlidersIcon` as the wide Settings button) is last. A section's other pages are one
