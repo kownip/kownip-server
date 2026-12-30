@@ -10,7 +10,7 @@ import { SessionContext, type WatchPartySession } from '../watch-party/session'
 import { WatchPartyContext } from '../watch-party/useWatchParty'
 import { TitleDetail } from './TitleDetail'
 import { type LoadedTitle, loadSeriesEpisodes } from '../queries/titleCalls'
-import { ReleaseSearch } from './ReleaseSearch'
+import { ReleaseSearch, splitRelease } from './ReleaseSearch'
 import { searchTiming } from './searches'
 import type { FoundRelease, GrabTarget, ReleaseSearchResult } from '../queries/releases'
 import { acquisitionClient } from '../testAcquisition'
@@ -203,29 +203,44 @@ const qualityList: Record<string, Answer> = { 'GET /api/v1/admin/qualities': [20
   { key: 'cam', name: 'CAM' }, { key: 'hdtv-720p', name: 'HDTV-720p' }, { key: 'webdl-1080p', name: 'WEBDL-1080p' },
 ] }] }
 
-test('Manual Search: a row reads as Sonarr does: Age first, the verdict last, badges for the source, quality and languages', async () => {
+test('Manual Search: quality, name, language and size come first, then the group, the indexer and the numbers', async () => {
   server(true, qualityList)
-  mountModal()
+  mountModal(vi.fn(async () => ({ ...found, releases: found.releases.map((r, i) => (i ? r : { ...r, title: 'Ashfall.S01E02.1080p.WEB-VARYG' })) })))
   const table = await screen.findByRole('table')
   expect(within(table).getAllByRole('columnheader').map((th) => th.textContent))
-    .toEqual(['Age', 'Source', 'Release', 'Quality', 'Languages', 'Score', 'Size', 'Peers', 'Verdict', 'Grab'])
-  const cells = (title: string) => within(within(table).getByText(title).closest('tr')!).getAllByRole('cell')
-  const torrent = cells('Ashfall.S01E02.1080p.WEB')
-  const usenet = cells('Ashfall.S01E02.720p.HDTV')
-  const refused = cells('Ashfall.S01E02.CAM')
-  // Age is the first cell, and the source is a badge in the second: `torrent`, or `nzb` for a Usenet release.
-  expect(torrent[0]).toHaveTextContent('—')
-  expect(torrent[1]).toHaveTextContent('torrent')
-  expect(torrent[1]).toHaveTextContent('Alpha')
-  expect(usenet[1]).toHaveTextContent('nzb')
-  expect(usenet[1]).toHaveTextContent('Beta')
-  // Quality is the list's name, as Sonarr spells it, in a badge of its own.
-  await waitFor(() => expect(torrent[3]!.textContent).toBe('WEBDL-1080p'))
-  expect(usenet[3]!.textContent).toBe('HDTV-720p')
-  // Each language is a badge of its own.
-  expect(within(torrent[4]!).getAllByText(/^(German|English)$/).map((b) => b.textContent)).toEqual(['German', 'English'])
+    .toEqual(['Quality', 'Release', 'Language', 'Size', 'Group', 'Indexer', 'Age', 'Score', 'Peers', 'Verdict', 'Grab'])
+  const cells = (name: string) => within(within(table).getByRole('button', { name }).closest('tr')!).getAllByRole('cell')
+  const torrent = cells('Ashfall.S01E02.1080p.WEB-VARYG')
+  await waitFor(() => expect(torrent[0]!.textContent).toBe('WEBDL-1080p'))
+  // The name is without its group, which has a column; a press on it shows all of it.
+  expect(within(torrent[1]!).getByRole('button').textContent).toBe('Ashfall.S01E02.1080p.WEB')
+  expect(torrent[1]!.querySelector('.rs-name-pop')).toHaveTextContent('Ashfall.S01E02.1080p.WEB-VARYG')
+  expect(torrent[2]!.textContent).toBe('German, English')
+  expect(torrent[4]!.textContent).toBe('VARYG')
+  // This list has both protocols, so each row says its own.
+  expect(torrent[5]!.textContent).toBe('Alphatorrent')
+  expect(cells('Ashfall.S01E02.720p.HDTV')[5]!.textContent).toBe('Betanzb')
   // The verdict is the last cell before Grab.
-  expect(refused[8]!.querySelector('button')).toHaveAttribute('aria-label', 'Refused: 1 reason')
+  expect(cells('Ashfall.S01E02.CAM')[9]!.querySelector('button')).toHaveAttribute('aria-label', 'Refused: 1 reason')
+})
+
+test('Manual Search: a list with one protocol does not name it, and has no Peers without a torrent', async () => {
+  server(true)
+  mountModal(vi.fn(async () => ({ ...found, releases: found.releases.filter((r) => r.protocol === 'usenet') })))
+  const table = await screen.findByRole('table')
+  expect(within(table).queryByText('nzb')).toBeNull()
+  expect(within(table).queryByRole('columnheader', { name: 'Peers' })).toBeNull()
+})
+
+test.each([
+  ['[SubsPlease] Kusuriya no Hitorigoto - 02 (1080p) [ABCD1234].mkv', 'Kusuriya no Hitorigoto - 02 (1080p) [ABCD1234].mkv', 'SubsPlease'],
+  ['Show.S01E02.1080p.WEB-DL.H.264-VARYG', 'Show.S01E02.1080p.WEB-DL.H.264', 'VARYG'],
+  ['Show.S01E02.1080p-GROUP[rarbg].mkv', 'Show.S01E02.1080p', 'GROUP'],
+  ['Show.S01E02.1080p.WEB-DL', 'Show.S01E02.1080p.WEB-DL', null],
+  ['Show S01E01-E02', 'Show S01E01-E02', null],
+  ['Show.S01E02.720p.HDTV', 'Show.S01E02.720p.HDTV', null],
+])('the release group of %s', (title, name, group) => {
+  expect(splitRelease(title)).toEqual({ name, group })
 })
 
 test('Manual Search: the table opens sorted by Score, best first', async () => {
@@ -234,7 +249,7 @@ test('Manual Search: the table opens sorted by Score, best first', async () => {
   await screen.findByRole('table')
   expect(screen.getByRole('button', { name: 'Score' }).closest('th')).toHaveAttribute('aria-sort', 'descending')
   expect(screen.getByRole('button', { name: 'Quality' }).closest('th')).not.toHaveAttribute('aria-sort')
-  const scores = () => screen.getAllByRole('row').slice(1).map((row) => within(within(row).getAllByRole('cell')[5]!).getByRole('button').textContent)
+  const scores = () => screen.getAllByRole('row').slice(1).map((row) => within(within(row).getAllByRole('cell')[7]!).getByRole('button').textContent)
   expect(scores()).toEqual(['5', '0', '0'])
   fireEvent.click(screen.getByRole('button', { name: 'Score' }))
   expect(scores()).toEqual(['0', '0', '5'])
@@ -244,9 +259,9 @@ test('Manual Search: the Quality column sorts by its place in moss\'s list', asy
   server(true, qualityList)
   mountModal()
   await screen.findByRole('table')
-  const qualities = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[3]!.textContent)
+  const qualities = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent)
   const column = screen.getByRole('button', { name: 'Quality' })
-  await waitFor(() => expect(within(screen.getAllByRole('row')[1]!).getAllByRole('cell')[3]!.textContent).toBe('WEBDL-1080p'))
+  await waitFor(() => expect(within(screen.getAllByRole('row')[1]!).getAllByRole('cell')[0]!.textContent).toBe('WEBDL-1080p'))
   // The list is worst first, so ascending puts the worst quality on top.
   fireEvent.click(column)
   expect(column.closest('th')).toHaveAttribute('aria-sort', 'ascending')
@@ -256,16 +271,13 @@ test('Manual Search: the Quality column sorts by its place in moss\'s list', asy
   expect(qualities()).toEqual(['WEBDL-1080p', 'WEBDL-1080p', 'HDTV-720p'])
 })
 
-test('Manual Search: the Languages column lists the languages of each release and sorts by them', async () => {
+test('Manual Search: the Language column lists the languages of each release and sorts by them', async () => {
   server(true)
   mountModal()
   await screen.findByRole('table')
-  const languages = () => screen.getAllByRole('row').slice(1).map((row) => {
-    const cell = within(row).getAllByRole('cell')[4]!
-    return Array.from(cell.querySelectorAll('.rs-tag')).map((tag) => tag.textContent).join(', ') || '—'
-  })
+  const languages = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[2]!.textContent)
   expect(languages()).toEqual(['German, English', 'French', '—'])
-  const column = screen.getByRole('button', { name: 'Languages' })
+  const column = screen.getByRole('button', { name: 'Language' })
   fireEvent.click(column)
   expect(column.closest('th')).toHaveAttribute('aria-sort', 'ascending')
   expect(languages()).toEqual(['French', 'German, English', '—'])

@@ -12,28 +12,43 @@ import { useQualityName, useQualityRank } from './qualityNames'
 import { formatBytes } from '../bytes'
 import './ReleaseSearch.css'
 
-type SortKey = 'verdict' | 'source' | 'title' | 'quality' | 'languages' | 'score' | 'size' | 'age' | 'peers'
+type SortKey = 'verdict' | 'source' | 'title' | 'quality' | 'languages' | 'score' | 'size' | 'age' | 'peers' | 'group'
 type Sort = { key: SortKey; dir: 'ascending' | 'descending' }
 type Filter = 'all' | 'accepted'
 
-/** The columns in order: age at the far left; the verdict at the right, beside the grab, as Sonarr has it. */
+/** The columns in order: what tells two releases apart comes first, the verdict stands beside the grab. Peers are there only
+    when a torrent is in the list. */
 const COLUMNS: Array<{ key: SortKey; label: string; numeric?: boolean }> = [
-  { key: 'age', label: 'Age', numeric: true },
-  { key: 'source', label: 'Source' },
-  { key: 'title', label: 'Release' },
   { key: 'quality', label: 'Quality' },
-  { key: 'languages', label: 'Languages' },
-  { key: 'score', label: 'Score', numeric: true },
+  { key: 'title', label: 'Release' },
+  { key: 'languages', label: 'Language' },
   { key: 'size', label: 'Size', numeric: true },
+  { key: 'group', label: 'Group' },
+  { key: 'source', label: 'Indexer' },
+  { key: 'age', label: 'Age', numeric: true },
+  { key: 'score', label: 'Score', numeric: true },
   { key: 'peers', label: 'Peers', numeric: true },
   { key: 'verdict', label: 'Verdict' },
 ]
+
+/** Ends of a name after a hyphen that are no group: WEB-DL, Blu-Ray, DTS-HD, an episode number. */
+const NO_GROUP = /^(dl|rip|ray|hd|ma|es|x|\d+|s\d+(e\d+)?|e\d+)$/i
+
+/** The name without its release group, and the group: "[SubsPlease] Show - 02" or "Show.S01E02.1080p-VARYG". */
+export function splitRelease(title: string): { name: string; group: string | null } {
+  const first = /^\[([^\]]+)\]\s*(?=\S)/.exec(title)
+  if (first) return { name: title.slice(first[0].length), group: first[1]! }
+  // The file's extension, and a tag that a site puts after the group, are not part of it.
+  const last = /-([A-Za-z0-9_]{2,24})(?:\[[^\]]*\])?(?:\.(?:mkv|mp4|avi|nzb))?$/.exec(title)
+  if (last && !NO_GROUP.test(last[1]!)) return { name: title.slice(0, last.index), group: last[1]! }
+  return { name: title, group: null }
+}
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 /** A score with its sign: +10, -5, 0. */
 const signed = new Intl.NumberFormat(undefined, { signDisplay: 'exceptZero' })
 const languageList = (r: FoundRelease) => r.languages.join(', ')
-/** The badge in the Source column: the protocol as Sonarr names it, `nzb` for a Usenet release. */
+/** The word beside the indexer when the list has both protocols: the protocol as Sonarr names it, `nzb` for a Usenet release. */
 const protocolTag = (p: FoundRelease['protocol']) => (p === 'torrent' ? 'torrent' : 'nzb')
 
 /** The release's age in minutes: moss gives it for usenet, and a publish date for both. */
@@ -60,7 +75,8 @@ function sortValue(r: FoundRelease, key: SortKey, qualityRank: (key: string) => 
   switch (key) {
     case 'verdict': return r.accepted ? (r.rank ?? 0) : Number.MAX_SAFE_INTEGER
     case 'source': return `${r.protocol} ${r.indexer_name}`
-    case 'title': return r.title
+    case 'title': return splitRelease(r.title).name
+    case 'group': return splitRelease(r.title).group
     case 'quality': return qualityRank(r.quality)
     case 'languages': return languageList(r) || null
     case 'score': return r.score
@@ -174,6 +190,10 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
   const result = search.data
   const all = result?.releases ?? []
   const accepted = all.filter((r) => r.accepted).length
+  const torrents = all.some((r) => r.protocol === 'torrent')
+  /** One protocol for the whole list says nothing about a row. */
+  const mixed = torrents && all.some((r) => r.protocol !== 'torrent')
+  const columns = torrents ? COLUMNS : COLUMNS.filter((c) => c.key !== 'peers')
   const shown = sortReleases(filter === 'accepted' ? all.filter((r) => r.accepted) : all, sort, qualityRank)
   const summary = result && `${all.length} ${all.length === 1 ? 'release' : 'releases'} from ${result.indexers_asked} ${result.indexers_asked === 1 ? 'indexer' : 'indexers'} · ${accepted} accepted`
 
@@ -224,11 +244,11 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
             // The region scrolls sideways on a narrow screen; it takes focus so the keyboard can scroll it too.
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region must be reachable by keyboard
             <div className="rs-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-              <table className="rs-table">
+              <table className="rs-table" data-mixed={mixed || undefined}>
                 <thead>
                   <tr>
-                    {COLUMNS.map((c) => (
-                      <th key={c.key} scope="col" className={c.numeric ? 'rs-num' : undefined} aria-sort={sort?.key === c.key ? sort.dir : undefined}>
+                    {columns.map((c) => (
+                      <th key={c.key} scope="col" className={`rs-${c.key}${c.numeric ? ' rs-num' : ''}`} aria-sort={sort?.key === c.key ? sort.dir : undefined}>
                         <button type="button" className="rs-sort" onClick={() => sortBy(c.key)}>
                           {c.label}<span className="rs-arrow" aria-hidden="true" data-dir={sort?.key === c.key ? sort.dir : undefined} />
                         </button>
@@ -248,22 +268,29 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
                     const cfAnchor = { anchorName: `--rs-cf-${i}` } as CSSProperties
                     const cfAnchored = { positionAnchor: `--rs-cf-${i}` } as CSSProperties
                     const cfCount = r.custom_formats.length
+                    const namePop = `${popId}-name-${i}`
+                    const nameAnchor = { anchorName: `--rs-name-${i}` } as CSSProperties
+                    const nameAnchored = { positionAnchor: `--rs-name-${i}` } as CSSProperties
+                    const { name, group } = splitRelease(r.title)
                     return (
                       <tr key={key} data-grabbed={done || undefined}>
-                        <td className="rs-num rs-age">{formatAge(ageMinutes(r))}</td>
-                        <td className="rs-source">
-                          <span className="rs-tag">{protocolTag(r.protocol)}</span>
-                          <span className="rs-dim">{r.indexer_name}</span>
-                        </td>
-                        <td className="rs-title" title={r.title}>{r.info_url ? <a className="rs-name" href={r.info_url} target="_blank" rel="noreferrer noopener">{r.title}</a> : <span className="rs-name">{r.title}</span>}</td>
                         <td className="rs-quality"><span className="rs-tag">{qualityName(r.quality)}</span></td>
-                        <td className="rs-langs">
-                          <span className="rs-tags">
-                            {r.languages.length
-                              ? r.languages.map((l) => <span key={l} className="rs-tag">{l}</span>)
-                              : '—'}
-                          </span>
+                        <td className="rs-title">
+                          {/* One line. A press shows all of the name, also on a touch screen, which has no tooltip. */}
+                          <button type="button" className="rs-name" title={r.title} aria-label={r.title} popoverTarget={namePop} style={nameAnchor}>{name}</button>
+                          {/* The phone layout has room for the protocol here, a wide window beside the indexer (ReleaseSearch.css). */}
+                          {mixed && <span className="rs-proto">{protocolTag(r.protocol)}</span>}
+                          <div id={namePop} popover="auto" className="rs-pop rs-name-pop" data-material="menu" style={nameAnchored}>
+                            <p>{r.title}</p>
+                            {r.protocol === 'torrent' && <p className="rs-dim">Torrent · {r.seeders ?? '—'} seeders · {r.peers ?? '—'} peers</p>}
+                            {r.info_url && <a href={r.info_url} target="_blank" rel="noreferrer noopener">Open on {r.indexer_name}</a>}
+                          </div>
                         </td>
+                        <td className="rs-languages" title={languageList(r) || undefined}>{languageList(r) || '—'}</td>
+                        <td className="rs-num rs-size">{formatSize(r.size)}</td>
+                        <td className="rs-group" title={group ?? undefined}>{group ?? '—'}</td>
+                        <td className="rs-source">{r.indexer_name}{mixed && <span className="rs-proto">{protocolTag(r.protocol)}</span>}</td>
+                        <td className="rs-num rs-age">{formatAge(ageMinutes(r))}</td>
                         <td className="rs-num rs-score">
                           <button type="button" className="rs-cf" popoverTarget={cfPop} style={cfAnchor}
                             aria-label={`Score ${signed.format(r.score)}: ${cfCount} custom ${cfCount === 1 ? 'format' : 'formats'}`}>{r.score}</button>
@@ -274,8 +301,7 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
                               : <ul>{r.custom_formats.map((cf) => <li key={cf.name}><span>{cf.name}</span><span className="rs-cf-score">{signed.format(cf.score)}</span></li>)}</ul>}
                           </div>
                         </td>
-                        <td className="rs-num rs-size">{formatSize(r.size)}</td>
-                        <td className="rs-num rs-peers" data-none={r.protocol !== 'torrent' || undefined}>{r.protocol === 'torrent' ? `${r.seeders ?? '—'} / ${r.peers ?? '—'}` : '—'}</td>
+                        {torrents && <td className="rs-num rs-peers">{r.protocol === 'torrent' ? `${r.seeders ?? '—'} / ${r.peers ?? '—'}` : '—'}</td>}
                         <td className="rs-verdict">
                           {r.accepted
                             ? <span className="rs-ok" role="img" aria-label={r.rank ? `Accepted, rank ${r.rank}` : 'Accepted'}><CheckIcon /></span>
