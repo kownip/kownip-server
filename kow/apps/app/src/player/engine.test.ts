@@ -64,6 +64,32 @@ describe('attachPlayback with HLS.js', () => {
   })
 })
 
+describe('what a lost stream says of the server', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  // `code`: the HTTP status of the answer, 0 for none.
+  it.each<[string, object, string | undefined]>([
+    ['no answer', { response: { code: 0, text: '' } }, 'silent'],
+    ['no answer in time', { details: Hls.ErrorDetails.FRAG_LOAD_TIMEOUT }, 'silent'],
+    ['a proxy without its server', { response: { code: 502, text: '' } }, 'silent'],
+    ['a session that is gone', { response: { code: 404, text: '' } }, 'forgotten'],
+    ['an error in the server', { response: { code: 500, text: '' } }, undefined],
+    ['a stream that cannot be decoded', { type: Hls.ErrorTypes.MEDIA_ERROR }, undefined],
+  ])('%s', (_why, data, away) => {
+    vi.spyOn(Hls, 'isSupported').mockReturnValue(true)
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    const loadSource = vi.spyOn(Hls.prototype, 'loadSource').mockImplementation(() => {})
+    vi.spyOn(Hls.prototype, 'attachMedia').mockImplementation(() => {})
+    const failed = vi.fn()
+    const detach = attachPlayback(document.createElement('video'), '/hls/master.m3u8', 0, failed)
+    const hls = loadSource.mock.contexts[0] as Hls
+    hls.emit(Hls.Events.ERROR, Hls.Events.ERROR, { type: Hls.ErrorTypes.NETWORK_ERROR, details: Hls.ErrorDetails.FRAG_LOAD_ERROR, fatal: true, ...data } as never)
+    expect((failed.mock.lastCall![0] as { away?: string }).away).toBe(away)
+    detach()
+  })
+})
+
 describe('a hole in front of a paused video', () => {
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 

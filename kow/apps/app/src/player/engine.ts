@@ -1,6 +1,6 @@
 import Hls from 'hls.js'
 import { afterSilence } from '@kow/shared'
-import type { PlaybackFailure } from './mediaError'
+import { NETWORK_PROBLEM, type PlaybackFailure } from './mediaError'
 import { registerTimelineOffset, stepForward, trackHlsOffset } from './timelineOffset'
 
 export type PlaybackEngine = 'hlsjs' | 'native'
@@ -110,6 +110,12 @@ function answeredReason(details: unknown): string | null {
   return details instanceof XMLHttpRequest && details.readyState >= XMLHttpRequest.HEADERS_RECEIVED ? details.getResponseHeader(REASON_HEADER) : null
 }
 
+/** What a request that failed says of the server, from the HTTP status of the answer (0 or nothing: there was none). */
+function awayAfter(status = 0): PlaybackFailure['away'] {
+  if (status === 0 || (status >= 502 && status <= 504)) return 'silent' // also a proxy that waits for its server
+  return status === 404 || status === 410 ? 'forgotten' : undefined
+}
+
 /** Native HLS does not show the answers of the server. After a refusal the playlist gives the same one, so ask for that. */
 function askWhenStuck(video: HTMLVideoElement, src: string, signal: AbortSignal, onFailure: (failure: PlaybackFailure) => void): void {
   const ask = () => void fetch(src, { signal }).then((res) => { if (isRefusal(res.headers.get(REASON_HEADER))) onFailure(CONVERSION_REFUSED) }, () => {})
@@ -145,12 +151,13 @@ export function attachPlayback(video: HTMLVideoElement, src: string, startAt: nu
       }
       if (!data.fatal) return // HLS.js handles retryable failures itself.
       const message = data.type === Hls.ErrorTypes.NETWORK_ERROR
-        ? 'The video could not be loaded because of a network problem. Check your connection and try again.'
+        ? NETWORK_PROBLEM
         : data.type === Hls.ErrorTypes.MEDIA_ERROR
           ? 'The browser could not decode the video or audio stream. Try a lower video quality.'
           : 'The player could not load this stream. Try again or choose a lower video quality.'
       // Avoid exposing signed stream URLs from loader errors.
-      onFailure({ message, details: `HLS.js: ${data.type} (${data.details})` })
+      const away = data.type === Hls.ErrorTypes.NETWORK_ERROR ? awayAfter(data.response?.code) : undefined
+      onFailure({ message, details: `HLS.js: ${data.type} (${data.details})`, ...(away && { away }) })
       player?.stopLoad()
     })
     registerTimelineOffset(video, trackHlsOffset(player, Hls.Events))

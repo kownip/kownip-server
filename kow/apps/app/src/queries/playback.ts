@@ -22,6 +22,9 @@ export const stopPlayback = (session: string) =>
 /** A signed link to the original file of a movie or an episode, relative to the server. */
 export const fileDownload = (id: string) => api.post('/api/v1/files/{id}/download', { path: { id } })
 
+/** Resolves when the server answers, after it was away. */
+export const serverAnswers = () => api.get('/api/v1/server', { timeoutMs: 5000 })
+
 /** The saved position, or `null` when there is none. */
 export const loadProgress = (id: string, timeoutMs?: number) => api.get('/api/v1/items/{id}/progress', { path: { id }, timeoutMs }).catch(on404(null))
 export const putProgress = (id: string, body: components['schemas']['ProgressUpdate'], keepalive?: boolean) =>

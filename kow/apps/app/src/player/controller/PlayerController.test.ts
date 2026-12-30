@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '@kow/shared'
+import { ApiError, NetworkError } from '@kow/shared'
 import { attachPlayback } from '../engine'
 import { UNAVAILABLE } from '../startFailure'
 import { Clock } from '../../watch-party/clock'
@@ -581,6 +581,133 @@ describe('the stream', () => {
     vid.fire('error')
     await flush()
     expect(controller.snapshot().failed).toEqual(UNAVAILABLE)
+  })
+
+  describe('the server is away', () => {
+    const AWAY = { message: 'network', away: 'silent' } as const
+    let up: boolean
+    let asked: number
+    const back = () => { asked++; return up ? Promise.resolve() : Promise.reject(new NetworkError('x')) }
+    const breaks = (failed: Parameters<Parameters<typeof attachPlayback>[3]>[0]) => vi.mocked(attachPlayback).mock.calls.at(-1)![3](failed)
+    const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+    beforeEach(() => {
+      up = false
+      asked = 0
+      let n = 0
+      fetch.mockImplementation(async () => { if (!up) throw new NetworkError('x'); return answer(`/${++n}.m3u8`, { session_id: `s${n}`, resume_position_ms: 5000 }) })
+    })
+    const plays = async (o: Partial<PlayerOptions> = {}) => {
+      up = true
+      await loaded({ startMs: undefined, back, ...o })
+      vid.fire('loadedmetadata')
+      vid.fire('loadeddata')
+      void controller.play('user')
+      vid.currentTime = 90
+      up = false
+    }
+
+    it('a stream that lost the server goes on by itself when the server is back, at its place and playing', async () => {
+      await plays()
+      breaks(AWAY)
+      await wait(20_000)
+      expect(controller.snapshot().failed).toEqual(AWAY)
+      expect(streams()).toEqual(['/1.m3u8'])
+      expect(asked).toBeGreaterThan(5)
+      up = true
+      await wait(2500)
+      expect(controller.snapshot().failed).toBeUndefined()
+      expect(streams()).toEqual(['/1.m3u8', '/2.m3u8'])
+      expect(starts().at(-1)).toBe(90)
+      vid.pause()
+      vid.currentTime = 0
+      vid.fire('loadedmetadata')
+      expect(vid.currentTime).toBe(90)
+      expect(vid.paused).toBe(false)
+      const before = asked
+      await wait(20_000)
+      expect(asked).toBe(before)
+    })
+
+    it('a paused stream comes back paused', async () => {
+      await plays()
+      vid.pause()
+      breaks(AWAY)
+      up = true
+      await wait(2500)
+      vid.currentTime = 0
+      vid.fire('loadedmetadata')
+      expect(vid.currentTime).toBe(90)
+      expect(vid.paused).toBe(true)
+    })
+
+    it('Retry keeps the place too', async () => {
+      await plays()
+      breaks({ message: 'broken' })
+      up = true
+      controller.retry()
+      await flush()
+      expect(starts().at(-1)).toBe(90)
+    })
+
+    it('a first stream that found no server starts by itself', async () => {
+      await loaded({ back })
+      expect(controller.snapshot().failed?.message).toMatch(/can't be reached/)
+      up = true
+      await wait(2500)
+      expect(streams()).toEqual(['/1.m3u8'])
+      expect(controller.snapshot().failed).toBeUndefined()
+    })
+
+    it('a server that goes away again is waited for again', async () => {
+      await plays()
+      breaks(AWAY)
+      up = true
+      await wait(2500)
+      up = false
+      breaks(AWAY)
+      await wait(10_000)
+      up = true
+      await wait(2500)
+      expect(streams()).toHaveLength(3)
+    })
+
+    it('a session that the server does not know any more is replaced once', async () => {
+      await plays()
+      up = true
+      breaks({ message: 'gone', away: 'forgotten' })
+      await wait(2500)
+      expect(streams()).toHaveLength(2)
+      breaks({ message: 'gone', away: 'forgotten' })
+      await wait(20_000)
+      expect(streams()).toHaveLength(2)
+      expect(controller.snapshot().failed?.message).toBe('gone')
+    })
+
+    it('any other failure waits for the person', async () => {
+      await plays()
+      up = true
+      breaks({ message: 'broken' })
+      await wait(20_000)
+      expect(asked).toBe(0)
+      expect(streams()).toHaveLength(1)
+    })
+
+    it('nothing is asked for after the player closed', async () => {
+      await plays()
+      breaks(AWAY)
+      controller.dispose()
+      await wait(20_000)
+      expect(asked).toBe(0)
+    })
+
+    it('in a room the room says where the stream goes on', async () => {
+      await plays()
+      controller.attachSync({ attach: () => {}, release: () => undefined, startsAt: () => 64, userPlay: async () => {}, userPause: () => {}, userSeek: () => {}, userSkip: () => 0 })
+      breaks(AWAY)
+      up = true
+      await wait(2500)
+      expect(starts().at(-1)).toBe(64)
+    })
   })
 
   it("a member with only the room's pass asks with the room, and its broken stream is not called removed", async () => {

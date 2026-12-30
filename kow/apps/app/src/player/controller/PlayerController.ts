@@ -1,6 +1,6 @@
 // The one owner of the player's video element: the engine, the media events, the commands and the saved progress.
 // React reads it with useSyncExternalStore and calls its methods. Every timer and listener it starts ends in dispose().
-import { ApiError, getConfig } from '@kow/shared'
+import { ApiError, getConfig, untilAnswer } from '@kow/shared'
 import type { PlaybackReport, Quality, requestPlayback } from '../../title/playback'
 import { fileOfPick, type AudioPick, type SubtitlePick } from '../../title/picks'
 import { attachPlayback } from '../engine'
@@ -24,6 +24,7 @@ const MAX_STEP = 5 // seconds; a larger move between two timeupdates is not play
 const STALLS = 2 // a conversion that stops to buffer this often within STALL_WINDOW does not keep up
 const STALL_WINDOW = 60_000 // ms
 const STALL_AFTER = 1 // seconds of play before a stop counts: a new place or stream fills its buffer first
+const BACK_EVERY = 2000 // ms between two questions to a server that is away
 const LOWEST = 480 // the smallest height moss converts to by itself
 
 export type Phase = 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'upnext' | 'missing'
@@ -129,6 +130,8 @@ export interface PlayerOptions {
   onDemandOff?(): boolean
   /** After a stream broke: is the title gone, or out of the person's reach, since it started? */
   gone?(): Promise<boolean>
+  /** Resolves when the server answers. While it is away, a stream that broke waits for that, and is then asked for again. */
+  back?(): Promise<unknown>
   /** Saves the position. Called only with a known duration. */
   save(positionMs: number, durationMs: number): void
   /** A short message for the viewer. */
@@ -187,6 +190,8 @@ export class PlayerController implements EventListenerObject {
   private reported: string | undefined // the session whose failure was reported: one report for each
   private reportFailure: ((reason: string) => void) | undefined
   private rate = 1
+  private endWait: (() => void) | null = null // the server is away, and is asked until it answers
+  private renewed = false // the player asked for this stream by itself, and it has no picture yet
   private scrimHost: HTMLElement | null = null
   private stopScrim: (() => void) | null = null
 
@@ -279,6 +284,7 @@ export class PlayerController implements EventListenerObject {
     this.seekSave = undefined
     this.stopRequest?.abort()
     this.stopRequest = null
+    this.endWait?.()
     // The player closes: its session ends. Started again (strict mode), it asks for a new stream.
     this.endSession(this.session)
     this.session = undefined
@@ -326,7 +332,7 @@ export class PlayerController implements EventListenerObject {
         if (this.played >= SAVE_EVERY) this.save()
         break
       }
-      case 'loadeddata': this.set({ started: true }); break
+      case 'loadeddata': this.renewed = false; this.set({ started: true }); break
       // Playing again after the end offers the next episode again. A pause and play inside the final credits does not: the
       // viewer said no to this block (findSegment clears the no when the position leaves it).
       case 'play': this.lastTime = el.currentTime; this.set({ playing: true, ended: false, ...(this.state.ended ? { nextDeclined: false } : {}) }); break
@@ -504,6 +510,7 @@ export class PlayerController implements EventListenerObject {
     const fail = (kind: ItemKind) => {
       const failed = startFailure(err, kind, this.options.onDemandOff?.())
       this.set({ failed })
+      this.waitForServer(failed)
       this.reportFailure?.(failed.message)
     }
     // Only a lost source is named as an episode or a film.
@@ -514,6 +521,7 @@ export class PlayerController implements EventListenerObject {
   /** Shows a failure of the loaded stream, and tells moss once for the session. */
   private fail(failed: PlaybackFailure): void {
     this.set({ failed })
+    this.waitForServer(failed)
     // A title that was removed while it played breaks its stream like a network problem does.
     // A member with only the room's pass (nothing is saved) never sees the title itself, so its 404 says nothing.
     if (this.saving) void this.options.gone?.().then((gone) => { if (gone && this.state.failed === failed) this.set({ failed: UNAVAILABLE }) })
@@ -537,6 +545,7 @@ export class PlayerController implements EventListenerObject {
       else if (this.handoff) this.handoff.play ||= !el.paused
     }
     this.src = src
+    this.endWait?.()
     this.set({ failed: undefined })
     if (el) this.attach(src)
   }
@@ -609,11 +618,25 @@ export class PlayerController implements EventListenerObject {
 
   /** After a failure: asks for the stream again, with the ring until it plays. */
   retry(): void {
+    this.endWait?.()
+    // The new stream goes on where the broken one stood. In a room it goes on where the room is, and the room plays it.
+    if (this.el && this.src && this.placed && this.sync?.startsAt() === undefined) this.parked ??= { at: this.el.currentTime, play: !this.sync && !this.el.paused }
     this.applied = null
     this.set({ failed: undefined, waiting: true })
     this.request()
   }
 
+  /** The server is away: asks for the stream again as soon as it answers. A session that it does not know any more gets
+      one new stream; when that one breaks before its first picture too, only the person tries again. */
+  private waitForServer({ away }: PlaybackFailure): void {
+    this.endWait?.()
+    const { back } = this.options
+    if (!away || !back || (away === 'forgotten' && this.renewed)) return
+    this.endWait = untilAnswer(BACK_EVERY, () => back(), () => {
+      this.retry()
+      this.renewed = true
+    })
+  }
 
   // Skip segments
 
