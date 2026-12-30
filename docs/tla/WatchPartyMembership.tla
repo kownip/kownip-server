@@ -236,21 +236,29 @@ HostShareCurrentToU3 ==
                    upNext, upNextNoAccess, pendingItem, pendingBy, pendingNoAccess,
                    autoNext, restoredOnce>>
 
-\* Device d disconnects (Event::Disconnect)
+\* Device d disconnects (Event::Disconnect). A room that only it watches plays on until StopWaiting (Room::wait_for_return).
 DisconnectDevice(d) ==
     /\ ~over
     /\ conn[d] = "connected"
     /\ LET newConn == [conn EXCEPT ![d] = "away"]
            newActing == UpdateActing(host, actingHost, newConn, watching, memberOwnAccess, joinOrder, hostGoneElapsed, actingGoneElapsed)
-           anyWatching == \E x \in Devices : newConn[x] = "connected" /\ watching[x]
-           newPhase == IF phase = "playing" /\ ~anyWatching THEN "paused" ELSE phase
        IN /\ conn' = newConn
           /\ actingHost' = newActing
-          /\ phase' = newPhase
+          /\ phase' = phase
           /\ actingGoneElapsed' = IF newActing # actingHost THEN FALSE ELSE actingGoneElapsed
           /\ UNCHANGED <<host, item, over, watching, memberOwnAccess, passes, nextPasses,
                          joinOrder, hostGoneElapsed, upNext, upNextNoAccess, pendingItem,
                          pendingBy, pendingNoAccess, autoNext, restoredOnce>>
+
+\* Room::stop_waiting: the time is over or somebody did something. Here it may come at any moment; WatchPartyReturn has
+\* the rules.
+StopWaiting ==
+    /\ ~over /\ phase = "playing"
+    /\ ~\E x \in Devices : conn[x] = "connected" /\ watching[x]
+    /\ phase' = "paused"
+    /\ UNCHANGED <<host, actingHost, item, over, conn, watching, memberOwnAccess, passes, nextPasses,
+                   joinOrder, hostGoneElapsed, actingGoneElapsed, upNext, upNextNoAccess, pendingItem,
+                   pendingBy, pendingNoAccess, autoNext, restoredOnce>>
 
 \* HANDOFF_DELAY passes (Room::tick -> update_acting)
 HandoffTick ==
@@ -368,6 +376,7 @@ StartPlaying ==
 EndItemAndNextCandidate ==
     /\ ~over
     /\ phase = "playing"
+    /\ \E d \in ConnectedDevices : watching[d]    \* Room::ends_at: not while the room waits for its only watcher
     /\ item # "none"
     /\ pendingItem' = "none"
     /\ pendingBy' = "none"
@@ -578,6 +587,7 @@ StepDiscU1a == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ DisconnectDevi
 StepDiscU1b == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ DisconnectDevice("u1b") /\ KeepUpNextItem
 StepDiscU2a == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ DisconnectDevice("u2a") /\ KeepUpNextItem
 StepDiscU3a == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ DisconnectDevice("u3a") /\ KeepUpNextItem
+StepStopWaiting == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ StopWaiting /\ KeepUpNextItem
 StepHandoffTick == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ HandoffTick /\ KeepUpNextItem
 StepLeaveU1 == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ UserLeave("u1") /\ KeepUpNextItem
 StepLeaveU2 == ~over /\ steps < MaxSteps /\ steps' = steps + 1 /\ UserLeave("u2") /\ KeepUpNextItem
@@ -599,6 +609,7 @@ Next ==
     \/ StepHere
     \/ StepShareU3
     \/ StepDiscU1a \/ StepDiscU1b \/ StepDiscU2a \/ StepDiscU3a
+    \/ StepStopWaiting
     \/ StepHandoffTick
     \/ StepLeaveU1 \/ StepLeaveU2 \/ StepLeaveU3
     \/ StepTransferU2 \/ StepTransferU3

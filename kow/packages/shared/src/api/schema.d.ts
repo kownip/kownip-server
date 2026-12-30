@@ -5720,8 +5720,18 @@ export interface paths {
          *     room waits for it past the `deadline` (which starts again), follows
          *     its `report`, and never sets it to `catch_up`. `away` stops any gate
          *     from waiting on the device. When the last watching device stops
-         *     watching (by `away` or a disconnect) while the room plays, the room
-         *     pauses at its current position. The acting-host handoff follows the
+         *     watching (`away`) while the room plays, the room pauses at its current
+         *     position. When it only loses its connection, its player plays on from
+         *     the buffer, and so does the room, for 30 s. If the device comes back in
+         *     that time and sends `here {auto: true}`, nothing has changed: no pause,
+         *     no gate, and the room follows its `report` at once. The room pauses at
+         *     the position of the loss when the time is over, or as soon as somebody
+         *     plays, pauses, seeks or sets a title, another device watches (`here`),
+         *     somebody else takes the host's role, or the member goes. A player that
+         *     did not play on (the person closed or stopped it meanwhile) sends
+         *     `here {}`, which also finds the room paused there, or `restarting` when
+         *     its stream was lost: the room then waits for it there and plays. After
+         *     a restart of the server the room is paused. The acting-host handoff follows the
          *     connections of the account only, not watching; among the accounts
          *     that qualify, one that watches is picked first.
          *

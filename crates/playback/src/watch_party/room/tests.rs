@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod lost;
 mod place;
 mod start;
 
@@ -34,6 +35,14 @@ impl Sim {
 
     fn new() -> Sim {
         Sim::with(Settings::default(), 0)
+    }
+
+    /// The same room at the same moment, to try something else in it.
+    fn fork(&self) -> Sim {
+        Sim {
+            room: self.room.clone(),
+            now: self.now,
+        }
     }
 
     fn advance(&mut self, ms: i64) {

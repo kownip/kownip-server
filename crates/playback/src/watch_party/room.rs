@@ -38,7 +38,8 @@ pub const REPEAT_WINDOW: i64 = 120_000;
 
 /// How long the host (or the acting host) must be away before the role moves, in ms.
 pub const HANDOFF_DELAY: i64 = 5_000;
-/// A reconnect after at least this long (ms) away shows the join prompt.
+/// A device that is back sooner than this (ms) never really left: it gets no
+/// join prompt, and a room that only it watched plays on (`Lost`).
 pub const AWAY_GRACE: i64 = 30_000;
 /// How long the join prompt stays open, in ms.
 pub const JOIN_PROMPT: i64 = 10_000;
@@ -65,6 +66,9 @@ pub const SUGGESTED_MAX: usize = 5;
 pub const HISTORY_MAX: usize = 20;
 /// A room nobody touched for this long (ms) is ended and deleted: 7 days.
 pub const ROOM_IDLE_END: i64 = 7 * 24 * 60 * 60 * 1000;
+/// A player that runs reports its position at least this often, in ms. One that
+/// came back and reported nothing for this long does not run any more.
+pub const RETURN_REPORT: i64 = 5_000;
 /// Stands for "never seen" when a host has no device in the room.
 const NEVER_SEEN: i64 = i64::MIN / 2;
 
@@ -984,6 +988,22 @@ struct Toggle {
     play: bool,
 }
 
+/// The only watcher of a playing room lost the connection. Its player plays on
+/// from the buffer, so for `AWAY_GRACE` the room plays on too: a device that
+/// comes back never reads "paused", which would stop its player. The room holds
+/// this until the player says where it is. When anybody does something first, or
+/// the time is over, the room is paused at the place of the loss.
+///
+/// Only in memory: a restored room is paused, whoever paused it.
+#[derive(Debug, Clone)]
+struct Lost {
+    device: MemberId,
+    user: UserId,
+    /// The room's position when the connection was lost.
+    position_ms: i64,
+    until: Timestamp,
+}
+
 /// One room.
 #[derive(Debug, Clone)]
 pub struct Room {
@@ -1002,6 +1022,7 @@ pub struct Room {
     /// Every device, with at most one watching for each account.
     members: BTreeMap<MemberId, Member>,
     acting_host: Option<UserId>,
+    lost: Option<Lost>,
     changed_by: Option<Author>,
     last_toggle: Option<Toggle>,
     /// When the seek that created the current Waiting was applied.
@@ -1039,6 +1060,11 @@ impl Member {
     /// Connected and showing the room's player.
     pub fn is_watching(&self) -> bool {
         self.conn == Conn::Connected && self.watching
+    }
+
+    /// Watching, and able to play the file.
+    fn can_show(&self) -> bool {
+        self.is_watching() && self.cant_play.is_none()
     }
 
     /// Which device of an account stands for it: the highest one.
@@ -1213,6 +1239,7 @@ impl Room {
             created_at: now,
             members: BTreeMap::new(),
             acting_host: None,
+            lost: None,
             changed_by: None,
             last_toggle: None,
             last_seek: None,
@@ -1245,6 +1272,7 @@ impl Room {
         let before = self.snapshot();
         let before_members = self.member_views();
         let before_prompt = self.prompt_ids();
+        let before_charge = self.lost.is_some().then(|| self.in_charge().cloned());
         let mut outs = self.apply(now, event);
         if outs.iter().any(|o| matches!(o, Out::Ended { .. })) {
             // The devices go on alone: a last state, which says that the title
@@ -1253,6 +1281,7 @@ impl Room {
             return outs;
         }
         self.update_acting(now);
+        self.review_lost(now, before_charge);
         self.prune_requests();
         let after = self.snapshot();
         if after != before {
@@ -1333,6 +1362,13 @@ impl Room {
                         | Command::WaitFor { .. }
                         | Command::ClearItem
                 );
+                if matches!(
+                    command,
+                    Command::Play { .. } | Command::Pause { .. } | Command::Seek { .. }
+                ) && self.may_control(&member)
+                {
+                    self.stop_waiting(now);
+                }
                 let rev_before = self.rev;
                 let outs = match command {
                     Command::Ready { rev, position_ms } => {
@@ -1459,6 +1495,7 @@ impl Room {
             duration_ms: self.duration_ms,
             settings: self.settings.clone(),
             phase: match self.phase {
+                _ if self.lost.is_some() => SavedPhase::Paused,
                 Phase::Idle => SavedPhase::Idle,
                 Phase::Paused => SavedPhase::Paused,
                 Phase::Playing => SavedPhase::Playing,
@@ -1470,7 +1507,10 @@ impl Room {
                 Phase::Waiting { .. } => SavedPhase::Waiting,
                 Phase::Ended => SavedPhase::Ended,
             },
-            position_ms: self.position_ms,
+            position_ms: self
+                .lost
+                .as_ref()
+                .map_or(self.position_ms, |lost| lost.position_ms),
             anchor: self.anchor,
             rev: self.rev,
             created_at: self.created_at,
@@ -1560,6 +1600,7 @@ impl Room {
             created_at: saved.created_at,
             members,
             acting_host: None,
+            lost: None,
             changed_by: None,
             last_toggle: None,
             last_seek: None,
@@ -1673,8 +1714,6 @@ impl Room {
             .iter()
             .map(|(_, at)| *at)
             .min_by_key(|t| t.0);
-        let end = (self.phase == Phase::Playing)
-            .then(|| Timestamp(self.anchor.0 + self.duration_ms - self.position_ms));
         let next = self.up_next.as_ref().and_then(|u| u.at);
         let request = self
             .join_requests
@@ -1686,7 +1725,8 @@ impl Room {
             gate,
             stall,
             prompt,
-            end,
+            self.ends_at(),
+            self.lost.as_ref().map(|lost| lost.until),
             next,
             request,
             item,
@@ -1695,6 +1735,21 @@ impl Room {
         .into_iter()
         .flatten()
         .min_by_key(|t| t.0)
+    }
+
+    /// When a playing title ends. Not while the room waits for its only watcher,
+    /// and after the return not before its player had the time to say that it
+    /// is behind: the end starts the next title.
+    fn ends_at(&self) -> Option<Timestamp> {
+        if self.phase != Phase::Playing {
+            return None;
+        }
+        let end = Timestamp(self.anchor.0 + self.duration_ms - self.position_ms);
+        let Some(lost) = &self.lost else {
+            return Some(end);
+        };
+        let back = self.members.get(&lost.device).filter(|m| m.can_show())?;
+        Some(Timestamp(end.0.max(back.here_at.0 + RETURN_REPORT)))
     }
 
     /// The members, one entry for each account, by join order.
@@ -1849,9 +1904,10 @@ impl Room {
     }
 
     /// After a device stopped watching: a gate waiting only on it passes,
-    /// and a playing room nobody watches any more pauses where it is. A
-    /// CatchUp member left alone is Normal again: no other member goes on
-    /// without it, and the room must follow it (`report`).
+    /// and a playing room nobody watches any more pauses where it is, unless it
+    /// waits for its only watcher to come back (`Lost`). A CatchUp member left
+    /// alone is Normal again: no other member goes on without it, and the room
+    /// must follow it (`report`).
     fn presence_changed(&mut self, now: Timestamp) {
         if let Some(m) = self
             .sole_watcher()
@@ -1863,13 +1919,96 @@ impl Room {
         if matches!(self.phase, Phase::Waiting { .. }) && self.gate_satisfied() {
             self.pass_gate(now);
         }
-        if self.phase == Phase::Playing && !self.has_playable_watcher() {
-            self.position_ms = self.position_at(now);
-            self.phase = Phase::Paused;
-            self.anchor = now;
-            self.last_seek = None;
-            self.changed_by = None;
-            self.bump(false);
+        if self.phase == Phase::Playing && !self.has_playable_watcher() && self.lost.is_none() {
+            self.pause_at(now, self.position_at(now));
+        }
+    }
+
+    /// The room pauses by itself.
+    fn pause_at(&mut self, now: Timestamp, position_ms: i64) {
+        self.position_ms = position_ms;
+        self.phase = Phase::Paused;
+        self.anchor = now;
+        self.last_seek = None;
+        self.changed_by = None;
+        self.bump(false);
+    }
+
+    /// The room waits at `position_ms` by itself, and then plays.
+    fn wait_at(&mut self, now: Timestamp, position_ms: i64) {
+        self.position_ms = position_ms;
+        self.phase = Phase::Waiting {
+            resume: true,
+            deadline: Timestamp(now.0 + self.gate_timeout_ms()),
+            starting: false,
+        };
+        self.anchor = now;
+        self.last_seek = None;
+        self.changed_by = None;
+        self.bump(false);
+    }
+
+    /// The connection of the device is lost: a room that only it watches waits
+    /// for it. A device that is lost again before its player spoke keeps the
+    /// first place and limit.
+    fn wait_for_return(&mut self, now: Timestamp, id: &str) {
+        if self.phase != Phase::Playing
+            || self.lost.is_some()
+            || self.sole_watcher().as_deref() != Some(id)
+        {
+            return;
+        }
+        if let Some(user) = self.user_of(id) {
+            self.lost = Some(Lost {
+                device: id.to_string(),
+                user,
+                position_ms: self.position_at(now),
+                until: Timestamp(now.0 + AWAY_GRACE),
+            });
+        }
+    }
+
+    fn waits_for_return_of(&self, id: &str) -> bool {
+        self.lost.as_ref().is_some_and(|lost| lost.device == id)
+    }
+
+    /// Ends the wait for the only watcher. When its player is not back, the room
+    /// is paused where the connection was lost.
+    fn stop_waiting(&mut self, now: Timestamp) {
+        let Some(lost) = self.lost.take() else {
+            return;
+        };
+        let back = self.members.get(&lost.device).is_some_and(Member::can_show);
+        if self.phase == Phase::Playing && !back {
+            self.pause_at(now, lost.position_ms);
+        }
+    }
+
+    /// After an event: ends the wait when it has lost its reason, because the
+    /// room does not play any more, the person is no longer in it, somebody else
+    /// watches, or somebody else has the host's role now (`before`: who had it).
+    fn review_lost(&mut self, now: Timestamp, before: Option<Option<UserId>>) {
+        let Some(lost) = &self.lost else {
+            return;
+        };
+        let charge = self.in_charge();
+        let new_charge = before.is_some_and(|b| b.as_ref() != charge)
+            && charge.is_some_and(|user| *user != lost.user);
+        if self.phase != Phase::Playing
+            || new_charge
+            || !self.is_member_user(&lost.user)
+            || self.playable_watchers().any(|m| m.id != lost.device)
+        {
+            self.stop_waiting(now);
+        }
+    }
+
+    /// Who has the host's role: the host while connected, else the acting host.
+    fn in_charge(&self) -> Option<&UserId> {
+        if self.gone_since(&self.host).is_none() {
+            Some(&self.host)
+        } else {
+            self.acting_host.as_ref()
         }
     }
 
@@ -2012,9 +2151,7 @@ impl Room {
     }
 
     fn playable_watchers(&self) -> impl Iterator<Item = &Member> {
-        self.members
-            .values()
-            .filter(|m| m.is_watching() && m.cant_play.is_none())
+        self.members.values().filter(|m| m.can_show())
     }
 
     fn has_playable_watcher(&self) -> bool {
@@ -2064,8 +2201,12 @@ impl Room {
         })
     }
 
+    fn may_control(&self, member: &str) -> bool {
+        self.settings.control != Control::Host || self.is_host(member)
+    }
+
     fn controlled(&mut self, member: &str, f: impl FnOnce(&mut Room) -> Vec<Out>) -> Vec<Out> {
-        if self.settings.control == Control::Host && !self.is_host(member) {
+        if !self.may_control(member) {
             return vec![Out::Error {
                 member: member.to_string(),
                 code: "not_allowed",
@@ -2108,6 +2249,9 @@ impl Room {
         own_access: bool,
         via_code: bool,
     ) -> Vec<Out> {
+        // A new connection can come before the loss of the old one is noticed.
+        self.wait_for_return(now, &id);
+        let returns = self.waits_for_return_of(&id);
         let was_member = self.is_member_user(&user_id);
         // A device of this user takes over the restored placeholder, which
         // never sent anything, and keeps its place in the join order.
@@ -2126,7 +2270,7 @@ impl Room {
         for m in &stale {
             self.members.remove(&m.id);
         }
-        let quiet = stale.iter().any(|m| m.watched_until_lately(now));
+        let quiet = returns || stale.iter().any(|m| m.watched_until_lately(now));
         let place = stale
             .iter()
             .map(|m| m.joined_at)
@@ -2137,8 +2281,9 @@ impl Room {
             self.invited.insert(user_id.clone());
         }
         // An idle room has nothing to catch up with: late-join rules start
-        // with the first title.
-        let entry_gate = if self.phase == Phase::Idle {
+        // with the first title. And a room that waited for this device follows
+        // it.
+        let entry_gate = if self.phase == Phase::Idle || returns {
             Gate::Normal
         } else {
             Gate::Joining
@@ -2203,9 +2348,10 @@ impl Room {
     /// had it stops watching and is told. An `auto` request does not take the
     /// place from a device that is connected and watches. Both devices change
     /// before the room looks at who watches, so a room that plays goes on.
+    ///
+    /// In a room that waits for its only watcher, `auto` from that device says
+    /// that its player played on. Any other request finds the room paused.
     fn here(&mut self, now: Timestamp, id: &str, auto: bool) -> Vec<Out> {
-        let idle = self.phase == Phase::Idle;
-        let waiting = matches!(self.phase, Phase::Waiting { .. });
         let Some(user) = self
             .members
             .get(id)
@@ -2214,6 +2360,12 @@ impl Room {
         else {
             return Vec::new();
         };
+        let returns = auto && self.waits_for_return_of(id);
+        if !returns {
+            self.stop_waiting(now);
+        }
+        let idle = self.phase == Phase::Idle;
+        let waiting = matches!(self.phase, Phase::Waiting { .. });
         let holder = self
             .members
             .values_mut()
@@ -2247,7 +2399,11 @@ impl Room {
         if idle {
             return outs;
         }
-        m.gate = if waiting { Gate::Normal } else { Gate::Joining };
+        m.gate = if waiting || returns {
+            Gate::Normal
+        } else {
+            Gate::Joining
+        };
         m.ready_rev = None;
         m.stalled_since = None;
         if !waiting && !quiet {
@@ -2261,6 +2417,9 @@ impl Room {
 
     /// The device stops watching; nothing waits for it any more.
     fn away(&mut self, now: Timestamp, id: &str) -> Vec<Out> {
+        if self.waits_for_return_of(id) {
+            self.stop_waiting(now);
+        }
         let Some(m) = self.members.get_mut(id) else {
             return Vec::new();
         };
@@ -2317,6 +2476,7 @@ impl Room {
     }
 
     fn disconnect(&mut self, now: Timestamp, id: &str) -> Vec<Out> {
+        self.wait_for_return(now, id);
         match self.members.get_mut(id) {
             Some(m) if m.conn == Conn::Connected => {
                 m.conn = Conn::Away { since: now };
@@ -2768,6 +2928,9 @@ impl Room {
         if self.phase != Phase::Playing {
             return Vec::new();
         }
+        if self.waits_for_return_of(id) {
+            self.lost = None; // the player says where it is
+        }
         let ceiling = self.position_at(now);
         if let Some(m) = self.members.get_mut(id) {
             if m.gate == Gate::Normal && m.cant_play.is_none() && m.stalled_since.is_none() {
@@ -2793,6 +2956,7 @@ impl Room {
         if !follows {
             return Vec::new();
         }
+        self.lost = None; // the player says where it is
         let clamped = position_ms.clamp(0, self.duration_ms.max(0));
         if (clamped - self.position_at(at)).abs() <= SOLO_REANCHOR_TOLERANCE_MS {
             return Vec::new();
@@ -2841,16 +3005,8 @@ impl Room {
             }
         }
         if pause {
-            self.position_ms = solo_pause_pos.unwrap_or_else(|| self.position_at(now));
-            self.phase = Phase::Waiting {
-                resume: true,
-                deadline: Timestamp(now.0 + self.gate_timeout_ms()),
-                starting: false,
-            };
-            self.anchor = now;
-            self.last_seek = None;
-            self.changed_by = None;
-            self.bump(false);
+            let position_ms = solo_pause_pos.unwrap_or_else(|| self.position_at(now));
+            self.wait_at(now, position_ms);
         }
     }
 
@@ -2867,9 +3023,10 @@ impl Room {
             });
         }
         self.join_requests.retain(|r| now < r.expires);
-        if self.phase == Phase::Playing
-            && now.0 >= self.anchor.0 + self.duration_ms - self.position_ms
-        {
+        if self.lost.as_ref().is_some_and(|lost| now >= lost.until) {
+            self.stop_waiting(now);
+        }
+        if self.ends_at().is_some_and(|end| now >= end) {
             outs.extend(self.end_item(now));
             return outs;
         }
@@ -3315,6 +3472,7 @@ impl Room {
     /// not started) waits for everybody and then plays. The room's old passes end; `passes` are the users who get
     /// one for the new item.
     fn apply_item(&mut self, now: Timestamp, by: Author, item: NextItem, passes: BTreeSet<UserId>) {
+        self.stop_waiting(now);
         let was_idle = self.phase == Phase::Idle;
         let starting = was_idle || self.is_starting();
         let resume = matches!(
@@ -3483,8 +3641,14 @@ impl Room {
     }
 
     fn restarting(&mut self, now: Timestamp, id: &str) -> Vec<Out> {
+        // The stream was lost with the connection, so the player did not play
+        // on: the room waits for it where the connection was lost.
+        let lost = self.lost.take_if(|lost| lost.device == id);
+        if let Some(lost) = &lost {
+            self.wait_at(now, lost.position_ms);
+        }
         // The first film waits for this device all the same.
-        let gate = if self.is_starting() {
+        let gate = if self.is_starting() || lost.is_some() {
             Gate::Normal
         } else {
             Gate::Joining
