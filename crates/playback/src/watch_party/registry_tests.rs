@@ -822,3 +822,71 @@ async fn a_room_is_announced_when_its_list_entry_can_change() {
     assert!(fx.reg.listed_revs("u2").await.is_empty());
     drop(b);
 }
+
+/// A user is in one room at a time. A room that let in a member of another room
+/// could not be saved any more, and a restart lost all that happened in it.
+#[tokio::test(start_paused = true)]
+async fn a_member_of_one_room_is_not_let_into_another() {
+    let fx = fixture();
+    let first = make(&fx, "u1").await;
+    let second = make(&fx, "u2").await;
+    let host = fx.reg.connect(&second, req("h", "u2")).await.expect("host");
+    let guest = fx.reg.connect(&first, req("g", "g")).await.expect("guest");
+    let refused = fx.reg.connect(&second, req("g2", "g")).await.err();
+    assert_eq!(refused, Some(JoinError::UserInRoom));
+    host.send(Command::SetSettings(SettingsPatch {
+        name: Some("Renamed".into()),
+        ..SettingsPatch::default()
+    }))
+    .await;
+    settle().await;
+    let saved = fx.store.load_all().await.expect("load");
+    let stored = saved.iter().find(|r| r.id == second.id()).expect("room");
+    assert_eq!(stored.settings.name, "Renamed");
+
+    // Offline the person keeps their place, and comes back to it. Another
+    // device of the person is in the same room.
+    drop(guest);
+    settle().await;
+    let refused = fx.reg.connect(&second, req("g2", "g")).await.err();
+    assert_eq!(refused, Some(JoinError::UserInRoom));
+    let _again = fx.reg.connect(&first, req("g", "g")).await.expect("again");
+    let _tv = fx.reg.connect(&first, req("g-tv", "g")).await.expect("tv");
+    assert_eq!(fx.reg.current("g").await.expect("room").id(), first.id());
+}
+
+/// The apps send `leave` and may ask for the next room at once.
+#[tokio::test(start_paused = true)]
+async fn a_person_who_left_or_whose_room_ended_joins_the_next_at_once() {
+    let fx = fixture();
+    let first = make(&fx, "u1").await;
+    let second = make(&fx, "u2").await;
+    let guest = fx.reg.connect(&first, req("g", "g")).await.expect("guest");
+    guest.send(Command::Leave).await;
+    let _guest = fx.reg.connect(&second, req("g", "g")).await.expect("left");
+    let host = fx.reg.connect(&first, req("h", "u1")).await.expect("host");
+    host.send(Command::End).await;
+    let _host = fx.reg.connect(&second, req("h", "u1")).await.expect("over");
+    let saved = fx.store.load_all().await.expect("load");
+    let rooms: Vec<(&str, usize)> = saved
+        .iter()
+        .map(|r| (r.id.as_str(), r.members.len()))
+        .collect();
+    assert_eq!(rooms, [(second.id(), 3)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_joins_at_once_put_a_person_in_one_room() {
+    let fx = fixture();
+    let first = make(&fx, "u1").await;
+    let second = make(&fx, "u2").await;
+    let (a, b) = tokio::join!(
+        fx.reg.connect(&first, req("a", "g")),
+        fx.reg.connect(&second, req("b", "g")),
+    );
+    assert_eq!(
+        [a.err(), b.err()],
+        [None, Some(JoinError::UserInRoom)],
+        "the first one is in"
+    );
+}

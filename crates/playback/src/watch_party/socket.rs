@@ -15,7 +15,7 @@ use tokio::time::{interval_at, sleep_until, timeout, Instant, MissedTickBehavior
 
 use super::actor::{ConnectRequest, Connection, JoinError, JoinOutcome, RoomHandle, ServerEvent};
 use super::http::Handler;
-use super::registry::normalize_code;
+use super::registry::{normalize_code, Registry};
 use super::wire::{ClientMsg, RoomOut, ServerMsg};
 use moss_accounts::ws::{
     close, send_within, Session, GOING_AWAY, NORMAL, PING_EVERY, POLICY, PONG_TIMEOUT,
@@ -76,6 +76,7 @@ fn join_error_code(e: JoinError) -> &'static str {
         JoinError::NeedCode => "need_code",
         JoinError::NeedShare => "need_share",
         JoinError::Removed => "removed",
+        JoinError::UserInRoom => crate::codes::USER_IN_ROOM.as_str(),
         JoinError::Refused => "refused",
     }
 }
@@ -147,6 +148,7 @@ async fn ws(
     if !session.open().await {
         return Err(identity::sign_in_required());
     }
+    let rooms = h.registry.clone();
     let tunnel = request
         .extensions()
         .get::<moss_platform::http::idle::Tunnel>()
@@ -162,7 +164,7 @@ async fn ws(
         .on_upgrade(move |socket| async move {
             // The stream is a request in flight until the tunnel ends.
             let _tunnel = tunnel;
-            let task = run(room, user, session, has_code, socket);
+            let task = run(rooms, room, user, session, has_code, socket);
             if let Err(panic) = AssertUnwindSafe(task).catch_unwind().await {
                 let message = panic
                     .downcast_ref::<&str>()
@@ -194,6 +196,7 @@ async fn read_hello(socket: &mut WebSocket, bucket: &mut Bucket) -> Option<Clien
 }
 
 async fn run(
+    rooms: Registry,
     room: RoomHandle,
     user: User,
     mut session: Session,
@@ -224,7 +227,7 @@ async fn run(
         caps: ClientMsg::caps(caps),
         has_code,
     };
-    let mut conn = match room.connect(request.clone()).await {
+    let mut conn = match rooms.connect(&room, request.clone()).await {
         Ok(conn) => conn,
         Err(JoinError::NeedShare) if has_code => {
             if !send(
@@ -257,7 +260,7 @@ async fn run(
             if outcome == JoinOutcome::Denied {
                 return refuse(socket, "need_share", POLICY).await;
             }
-            match room.connect(request).await {
+            match rooms.connect(&room, request).await {
                 Ok(conn) => conn,
                 Err(e) => return refuse(socket, join_error_code(e), POLICY).await,
             }

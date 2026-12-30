@@ -83,13 +83,23 @@ async fn fixture(env: &mut Env) -> (Fx, String, String, String) {
         )
         .await
         .expect("room");
-    let host_conn = handle.connect(connect("h", &host)).await.expect("host");
+    let host_conn = env
+        .app
+        .watch_party
+        .connect(&handle, connect("h", &host))
+        .await
+        .expect("host");
     host_conn
         .send(Command::Share {
             user_ids: vec![guest.clone(), invitee.clone()],
         })
         .await;
-    let guest_conn = handle.connect(connect("g", &guest)).await.expect("guest");
+    let guest_conn = env
+        .app
+        .watch_party
+        .connect(&handle, connect("g", &guest))
+        .await
+        .expect("guest");
     (
         Fx {
             lib,

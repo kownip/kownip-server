@@ -87,6 +87,8 @@ pub enum JoinError {
     NeedShare,
     /// The host removed the user, and has not invited them again.
     Removed,
+    /// The user is a member of another room.
+    UserInRoom,
     /// The room is over or gone.
     Refused,
 }
@@ -169,8 +171,9 @@ impl RoomHandle {
         &self.code
     }
 
-    /// Connects a device. The room decides whether the user may join.
-    pub async fn connect(&self, req: ConnectRequest) -> Result<Connection, JoinError> {
+    /// Connects a device. The room decides whether the user may join. It knows
+    /// no other room: connect through [`super::registry::Registry::connect`].
+    pub(super) async fn connect(&self, req: ConnectRequest) -> Result<Connection, JoinError> {
         let (member, user) = (req.member_id.clone(), req.user_id.clone());
         let (reply, rx) = oneshot::channel();
         self.tx
@@ -223,6 +226,12 @@ impl RoomHandle {
             return Vec::new();
         }
         rx.await.unwrap_or_default()
+    }
+
+    /// Whether the user is a member. False when the room has stopped, and then
+    /// the room is no longer in the store either.
+    pub(super) async fn has_member(&self, user_id: &str) -> bool {
+        self.members().await.iter().any(|m| m.user_id == user_id)
     }
 
     /// The room's current item and file, and whether `user_id` is a member

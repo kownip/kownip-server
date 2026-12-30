@@ -9,7 +9,7 @@ use thiserror::Error;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use super::actor::{self, RoomHandle};
+use super::actor::{self, ConnectRequest, Connection, JoinError, RoomHandle};
 use super::deps::{Clock, Deps};
 use super::metrics::Metrics;
 use super::names;
@@ -55,8 +55,9 @@ struct Index {
 
 struct Shared {
     index: Mutex<Index>,
-    /// Serializes `create` so two requests cannot take the same code or host.
-    create_lock: tokio::sync::Mutex<()>,
+    /// Serializes `create` and `connect`, so two requests cannot take the same
+    /// code, or put one user in two rooms.
+    entry_lock: tokio::sync::Mutex<()>,
     store: Arc<dyn RoomStore>,
     deps: Arc<dyn Deps>,
     clock: Clock,
@@ -105,7 +106,7 @@ impl Registry {
         Registry {
             shared: Arc::new(Shared {
                 index: Mutex::new(Index::default()),
-                create_lock: tokio::sync::Mutex::new(()),
+                entry_lock: tokio::sync::Mutex::new(()),
                 store,
                 deps,
                 clock,
@@ -212,7 +213,7 @@ impl Registry {
         start_ms: i64,
         name: Option<String>,
     ) -> Result<RoomHandle, CreateError> {
-        let _guard = self.shared.create_lock.lock().await;
+        let _guard = self.shared.entry_lock.lock().await;
         let store = &self.shared.store;
         if store
             .room_of_user(&host)
@@ -284,6 +285,27 @@ impl Registry {
         }
         let (room, ended) = Room::restore(saved, now);
         Ok(self.spawn(room, ended))
+    }
+
+    /// Connects a device to `room`, which decides whether the user may join. A
+    /// member of another room gets [`JoinError::UserInRoom`]: a user is in at
+    /// most one room, and the store saves no room that breaks this.
+    pub async fn connect(
+        &self,
+        room: &RoomHandle,
+        req: ConnectRequest,
+    ) -> Result<Connection, JoinError> {
+        // The room has saved a new member when it answers, so the next one to
+        // hold the lock finds them.
+        let _guard = self.shared.entry_lock.lock().await;
+        if let Some(other) = self.current(&req.user_id).await {
+            // The other room answers after what it got before, so a `leave`
+            // that is not in the store yet counts.
+            if other.id() != room.id() && other.has_member(&req.user_id).await {
+                return Err(JoinError::UserInRoom);
+            }
+        }
+        room.connect(req).await
     }
 
     /// The room with this join code (case-insensitive, dashes ignored).
