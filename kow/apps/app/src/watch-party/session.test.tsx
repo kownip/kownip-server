@@ -4,7 +4,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { WATCH_PARTY_KEYS } from '../queries/watchParty'
 import { farewellText, WatchPartyRoot, useWatchPartySession, type WatchPartySession } from './session'
-import { makeWatchParty } from './testing'
+import { makeRoom, makeWatchParty } from './testing'
 import { WatchPartyContext, type WatchParty } from './useWatchParty'
 
 const auth = vi.hoisted(() => ({ state: { status: 'signedIn', user: { id: 1 } } as unknown }))
@@ -122,4 +122,103 @@ test('release makes the room one that the page entered by itself, and claim take
   expect(session.entered).toEqual({ id: 'r1', auto: true })
   act(() => session.claim())
   expect(session.entered).toEqual({ id: 'r1', auto: false })
+})
+
+/** The room as moss has it: the person is a member until a connection of theirs says `leave`. */
+const mossWith = (o: { member: boolean; up?: boolean }) => {
+  const moss = { up: true, ...o, said: [] as string[][] }
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    if (!moss.up) throw new TypeError('Failed to fetch')
+    if (String(input).endsWith('/watch-party/rooms/current') && moss.member) return new Response(JSON.stringify({ id: 'r1', code: 'C', name: 'weebers', item: null }), { status: 200 })
+    return new Response(JSON.stringify({ error: { code: 'not_found', message: 'no' } }), { status: 404 })
+  }))
+  vi.stubGlobal('WebSocket', class {
+    onopen?: () => void
+    onmessage?: (e: { data: string }) => void
+    onclose?: () => void
+    private frames: string[] = []
+    constructor(readonly url: string) {
+      if (!url.includes('/rooms/r1/ws')) throw new Error(url)
+      moss.said.push(this.frames)
+      queueMicrotask(() => (moss.up ? this.onopen?.() : this.onclose?.()))
+    }
+    send(data: string) {
+      const { t } = JSON.parse(data) as { t: string }
+      this.frames.push(t)
+      if (t === 'hello') this.onmessage?.({ data: JSON.stringify({ t: 'welcome', member_id: 'u:x', user_id: 'u', server_now: 1, room: makeRoom() }) })
+      if (t === 'leave') { moss.member = false; this.onclose?.() }
+    }
+    close() {}
+  })
+  return moss
+}
+const next = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+const lines = () => { localStorage.clear(); vi.useFakeTimers({ shouldAdvanceTime: true }) }
+const linesEnd = () => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear() }
+
+test('a room left without a line is not entered again, also by a new page, and moss hears it when it is back', async () => {
+  lines()
+  const moss = mossWith({ member: true })
+  render(tree())
+  await next(100)
+  expect(session.entered).toEqual({ id: 'r1', auto: true })
+  moss.up = false
+  act(() => session.exit('left'))
+  await next(20_000)
+  expect(moss.said.flat()).toEqual([])
+  // The page is loaded again, and moss still counts the person in the room.
+  cleanup()
+  client.clear()
+  moss.up = true
+  render(tree())
+  await next(50)
+  expect(session.entered).toBeNull()
+  await next(12_000)
+  expect(moss.said).toEqual([['hello', 'leave']])
+  expect(session.entered).toBeNull()
+  // Moss does not count them any more: that is the end of it.
+  const asked = vi.mocked(fetch).mock.calls.length
+  await next(60_000)
+  expect(moss.said).toHaveLength(1)
+  expect(vi.mocked(fetch).mock.calls.length - asked).toBeLessThan(3)
+  linesEnd()
+})
+
+test('a leave that moss has heard opens no connection', async () => {
+  lines()
+  const moss = mossWith({ member: true })
+  render(tree())
+  await next(100)
+  moss.member = false
+  act(() => session.exit('left'))
+  await next(30_000)
+  expect(moss.said).toEqual([])
+  linesEnd()
+})
+
+test('a person who enters the room again has not left it', async () => {
+  lines()
+  const moss = mossWith({ member: true })
+  render(tree())
+  await next(100)
+  moss.up = false
+  act(() => session.exit('left'))
+  await next(100)
+  act(() => session.enter({ id: 'r1' }))
+  moss.up = true
+  await next(30_000)
+  expect(moss.said).toEqual([])
+  expect(session.entered).toEqual({ id: 'r1' })
+  linesEnd()
+})
+
+test('a page that only closes the room does not leave it', async () => {
+  lines()
+  const moss = mossWith({ member: true })
+  render(tree())
+  await next(100)
+  act(() => session.exit())
+  await next(30_000)
+  expect(moss.said).toEqual([])
+  linesEnd()
 })

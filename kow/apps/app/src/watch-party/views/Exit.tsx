@@ -27,7 +27,7 @@ function LeaveDialog({ onCancel, done }: { onCancel: () => void; done: () => voi
   const watchParty = useWatchParty()!
   const session = useWatchPartySession()
   const { imHost, heir } = leaveHandover(watchParty.room!, watchParty)
-  const leave = () => { onCancel(); watchParty.send({ t: 'leave' }); session.exit(); done() }
+  const leave = () => { onCancel(); watchParty.send({ t: 'leave' }); session.exit('left'); done() }
   const end = () => { onCancel(); watchParty.send({ t: 'end' }); done() }
   return (
     <ConfirmDialog layer="page" title={imHost ? 'Leave or end the room?' : 'Leave the room?'} confirmLabel="Leave" onCancel={onCancel} onConfirm={leave}

@@ -1,7 +1,8 @@
 // Binds the sync controller to one video element and one Watch Party socket.
 // The driver is the only code that changes play state or position inside a room.
 import type { Clock } from './clock'
-import { END_MARGIN, LAND_BUFFER, READY_TOL, expectedPosition, initialState, step, type Effect, type LocalPlayer, type State } from './controller'
+import { END_MARGIN, HARD_SEEK, LAND_BUFFER, READY_TOL, expectedPosition, initialState, step, type Effect, type LocalPlayer, type State } from './controller'
+import { stillCounts, wantsPlay, type Press } from './press'
 import type { ClientMsg, GateState, Id, Member, Room, ServerMsg } from './protocol'
 import { isWebKit } from '../player/engine'
 import { mediaFailure } from '../player/mediaError'
@@ -14,8 +15,12 @@ import { Average, EVENTS, type FrameMeta, type Probe, type StreamKind, type Vide
 import { EARLY_MS, EXPECT_MS, FIRST_START_TOL, HAVE_CURRENT_DATA, HAVE_FUTURE_DATA, HAVE_METADATA, HLSJS_PLAY_DELAY, HOLD_MS, IDLE_MS, LEARNED_START_TOL, MAX_DISPLAY_LEAD, MAX_PLAY_DELAY, MEDIAN, MIN_PLAY_DELAY, NATIVE_PLAY_DELAY, PERSON_FROZEN, PERSON_SEEK_WAIT, PERSON_SETTLE, PROBE_PLAY, PROBE_SETTLE, PROBE_TIMEOUT, PROBE_VOLUME, RATE_JUMP_MS, RATE_JUMP_WAIT_MS, REPORT_MS, RESIDUAL_WAIT, SAMPLE_STALE_MS, SOLO_REPORT_COOLDOWN_MS, SOLO_REPORT_DRIFT_MS, STALL_MS, STEP_MS, STUCK_MS, STUCK_PROBE_TIMEOUT } from './driverTiming'
 
 export interface DriverSocket {
+  /** False: the line is gone, and the message is lost. */
   send(msg: ClientMsg): boolean
   refreshClock(): void
+  /** A play or pause went out, and nothing says yet that the server has it: the line can be dead. True until the server
+      answers, or until the next welcome. */
+  unheard?(): boolean
 }
 
 export interface DriverListeners {
@@ -62,6 +67,8 @@ export class Driver implements EventListenerObject {
   // What the person does in Safari's own full-screen player, until it settles into room commands.
   private act: PersonAct | null = null
   private holdUntil = 0
+  private press: Press | null = null // holds the element too, until the server can have heard it
+  private freshMembers = false // the members came after the last welcome: before that they are an old list
   private stepTimer: ReturnType<typeof setInterval> | null = null
   private reportTimer: ReturnType<typeof setInterval> | null = null
   private stallTimer: ReturnType<typeof setTimeout> | null = null
@@ -93,6 +100,7 @@ export class Driver implements EventListenerObject {
   private noDataSince: number | null = null // the element should play and has no current data
   private playsInFlight = 0
   private restartSent = false
+  private restartOwed = false // the room did not hear that the stream opened again
   private stallSince: number | null = null
   private stallSent = false
   private disposed = false
@@ -121,6 +129,8 @@ export class Driver implements EventListenerObject {
   startsAt(): number | undefined {
     const room = this.room
     if (!room || room.item_id === null || room.phase === 'idle' || room.phase === 'ended') return undefined
+    // The room hears the person's press at the place of the player: a new stream goes on there.
+    if (this.isKept() && this.isSolo() && this.press!.at !== null) return this.press!.at / 1000
     if (room.phase === 'playing' && !this.clock.ready) return undefined
     return expectedPosition(room, this.clock.serverNow()) / 1000
   }
@@ -131,7 +141,7 @@ export class Driver implements EventListenerObject {
     const el = this.el
     const room = this.room
     if (!el || !room || el === this.staleEl) return undefined
-    const own = this.act !== null || this.clock.now() < this.holdUntil // the person's change, which the room did not answer yet
+    const own = this.act !== null || this.isHeld() // the person's change, which the room did not answer yet
     const plays = own && !this.probing ? !el.paused : room.phase === 'playing' && !this.cannotSync && !el.ended
     const at = this.probing ? this.clock.ready ? this.clock.serverNow() : room.anchor : null // the warm-up moved it
     this.cancelPlay()
@@ -205,7 +215,14 @@ export class Driver implements EventListenerObject {
       this.userId = msg.user_id
       this.room = msg.room
       this.resetController() // a new welcome is a fresh join
-      this.holdUntil = 0
+      this.freshMembers = false
+      this.stallSent = false // `here` lets the room forget the stall: say it again
+      this.stallSince = null
+      this.restartOwed ||= this.restartSent // the line can have been dead then
+      // Everything that the room has not answered is lost with the old line.
+      const kept = this.press && stillCounts(this.press, msg.room, this.memberId) ? { ...this.press, sent: false, placed: false } : null
+      this.endHold()
+      this.press = kept
     } else if (msg.t === 'state') {
       const byOther = msg.room.changed_by_device !== undefined && !sameId(msg.room.changed_by_device, this.memberId)
       const itemChanged = String(msg.room.item_id) !== String(this.lastItem)
@@ -214,16 +231,21 @@ export class Driver implements EventListenerObject {
       // player would go back to the old position and then jump forward again when the answer comes.
       const newRev = !this.room || msg.room.rev > this.room.rev
       this.room = msg.room
-      if ((newRev && !byOther) || itemChanged || msg.room.phase === 'ended' || msg.room.phase === 'idle') {
-        this.holdUntil = 0
+      const p = this.press
+      const ofPlace = !!p?.placed && p.play !== wantsPlay(msg.room) // the place that went before the press has its own answer
+      if (p && !p.sent) {
+        if (!stillCounts(p, msg.room, this.memberId)) this.endHold()
+      } else if ((newRev && !byOther && !ofPlace) || itemChanged || msg.room.phase === 'ended' || msg.room.phase === 'idle') {
+        this.endHold()
       }
     } else if (msg.t === 'members') {
       this.members = msg.members
+      this.freshMembers = true
     } else if (msg.t === 'resync') {
       this.resetController()
-      this.holdUntil = 0
-    } else if (msg.t === 'error') {
-      this.holdUntil = 0
+      this.endHold()
+    } else if (msg.t === 'error' || msg.t === 'taken_over') {
+      this.endHold()
     }
     if (this.room && String(this.room.item_id) !== String(this.lastItem)) {
       // A title set or changed. The element that plays the old one must not answer for the new one: the page opens a
@@ -265,6 +287,8 @@ export class Driver implements EventListenerObject {
     const el = this.element()
     const room = this.room
     if (this.disposed || !el || !room || el === this.staleEl) return
+    this.keepPress(el, room)
+    this.oweRestart()
     // Only a playing room has a position that depends on the time. A room that waits or is paused counts on this
     // device's `ready`, so that does not wait for the clock.
     if (room.phase === 'playing' && !this.clock.ready) return
@@ -272,7 +296,8 @@ export class Driver implements EventListenerObject {
     this.readStart(el)
     this.checkRateJump(el)
     this.checkStall()
-    if (this.clock.now() < this.holdUntil) return
+    if (this.isHeld()) return
+    this.press = null
     if (this.act) return // the person's change is the room's next command, not a drift to undo
     if (this.probing) return // the warm-up owns the element until it has paused and sought back
     if (this.shouldProbe(el, room)) {
@@ -340,6 +365,7 @@ export class Driver implements EventListenerObject {
     if (!el || !room || el === this.staleEl) return false
     if (this.cannotSync || room.item_id === null || room.phase === 'ended' || room.phase === 'idle') return true
     if (this.probing || el.seeking) return false
+    if (this.isKept()) return true // the person's own choice, which the room does not know yet
     const now = this.clock.serverNow()
     const pos = this.position(el)
     if (room.phase !== 'playing' || now < room.anchor) return el.paused && Math.abs(pos - room.position_ms) <= READY_TOL
@@ -588,7 +614,7 @@ export class Driver implements EventListenerObject {
           this.warmed.delete(el) // a new source starts cold
           this.restartSent = true
           this.resetController()
-          this.socket.send({ t: 'restarting' })
+          this.restartOwed = !this.socket.send({ t: 'restarting' })
         }
         break
       case 'error':
@@ -690,12 +716,12 @@ export class Driver implements EventListenerObject {
     // The timer is late when the page was frozen. Wall time, because the monotonic clock stops while the phone sleeps.
     const frozen = Date.now() - a.wall > a.waitMs + PERSON_FROZEN
     if (!frozen && this.personCanCommand(el)) {
-      const plays = room.phase === 'playing' || (room.phase === 'waiting' && room.resume === true)
+      const plays = wantsPlay(room)
       const pause = a.playState && el.paused && plays
       const play = a.playState && !el.paused && !plays
-      if (pause) this.socket.send({ t: 'pause', seen_rev: room.rev })
+      if (pause) this.tell(room, false)
       if (a.seekMs !== null) this.socket.send({ t: 'seek', position_ms: Math.round(a.seekMs) })
-      if (play) this.socket.send({ t: 'play', seen_rev: room.rev })
+      if (play) this.tell(room, true)
       // Hold the element until moss answers, as for a command from the page's own controls. A play with others watching
       // is the exception: the element goes back to the room's position at once and waits for the common start.
       if (pause || a.seekMs !== null || (play && !this.othersWatching())) this.holdUntil = this.clock.now() + HOLD_MS
@@ -977,7 +1003,7 @@ export class Driver implements EventListenerObject {
       this.state.landing !== null ||
       this.startCheck !== null ||
       this.act !== null ||
-      this.clock.now() < this.holdUntil ||
+      this.isHeld() ||
       this.clock.serverNow() < this.room.anchor
     ) return
     this.socket.send({
@@ -1093,14 +1119,87 @@ export class Driver implements EventListenerObject {
     this.state = { ...this.state, relanded: false }
   }
 
+  // The person's play or pause while the line is gone (press.ts)
+
+  /** Sends the person's play or pause, or keeps it for the return. False when it is kept. */
+  private tell(room: Room, play: boolean): boolean {
+    const sent = this.socket.send({ t: play ? 'play' : 'pause', seen_rev: room.rev })
+    this.freshMembers &&= sent
+    this.press = { play, seen: room, sent, placed: false, at: null }
+    return sent
+  }
+
+  /** The person's press waits for the return. */
+  private isKept(): boolean {
+    return this.press !== null && !this.press.sent
+  }
+
+  /** The person's command is newer than what the room says. */
+  private isHeld(): boolean {
+    return this.clock.now() < this.holdUntil || this.isKept() || (this.press !== null && !!this.socket.unheard?.())
+  }
+
+  private endHold(): void {
+    this.holdUntil = 0
+    this.press = null
+  }
+
+  // A kept press: the element does it, whatever becomes of its stream. The room hears it as soon as it has this device
+  // back in its place, and not before: `here` comes first, and the members say who watches now.
+  private keepPress(el: HTMLVideoElement, room: Room): void {
+    const p = this.press
+    if (!p || p.sent || this.probing || el.seeking || el.readyState < HAVE_CURRENT_DATA) return
+    const at = Math.round(this.position(el))
+    p.at = at
+    if (!p.play) this.pause(el)
+    else if (el.paused && !el.ended && !this.cannotSync && this.playsInFlight === 0) void this.startPlay()
+    if (!this.freshMembers) return
+    const me = this.own()
+    if (!me?.watching) {
+      // Another device of the person has the place. The press was for the player here.
+      if (this.members.some((m) => sameId(m.user_id, this.userId) && !sameId(m.id, this.memberId) && m.connected && m.watching)) this.endHold()
+      return
+    }
+    if (!this.canControl() || (p.play && el.ended)) return this.endHold()
+    if (this.isSolo()) {
+      // Alone the room is this person's own player: the press belongs to the place where that is now.
+      const left = Number.isFinite(el.duration) ? roomMs(el.duration * 1000, timelineOffsetMs(el)) - at : Infinity
+      if (room.phase === 'playing') {
+        if (!this.clock.ready) return
+        this.socket.send({ t: 'report', position_ms: at, at: Math.round(this.clock.serverNow()) })
+      } else if (p.play && room.phase === 'paused' && left > HARD_SEEK && Math.abs(at - room.position_ms) > SOLO_REPORT_DRIFT_MS) {
+        p.placed = this.socket.send({ t: 'seek', position_ms: at })
+      }
+    }
+    const { placed } = p
+    if (this.tell(room, p.play)) this.holdUntil = this.clock.now() + HOLD_MS
+    this.press!.placed = placed
+  }
+
+  // A stream that opened again while the line was gone. Alone the room waits for it, from where the last one stopped. A
+  // kept press goes first: it says where the player is.
+  private oweRestart(): void {
+    if (!this.restartOwed || this.isKept() || !this.freshMembers || !this.own()?.watching) return
+    this.restartOwed = !this.socket.send({ t: 'restarting' })
+  }
+
   // User commands (called by the Watch Party transport)
 
   userPlay(): Promise<void> {
     if (!this.canControl()) return Promise.resolve()
-    this.socket.send({ t: 'play', seen_rev: this.room!.rev })
+    const room = this.room!
+    if (!this.tell(room, true)) {
+      // The others play on without this device. The way back to them needs no server.
+      if (room.phase === 'playing' && this.othersWatching()) {
+        this.endHold()
+        this.run()
+        return Promise.resolve()
+      }
+      return this.startPlay()
+    }
     // A waiting room (a new title, or a member who is still loading) starts when every member is ready. A local
     // play now ran only until the room's answer, which paused it again until the start.
-    if (this.room!.phase === 'waiting') return Promise.resolve()
+    if (room.phase === 'waiting') return Promise.resolve()
     // When another member is watching, moss replies with a coordinated future anchor (now + lead_ms). Starting locally
     // before that reply plays past position_ms during the RTT, causing a pause + seek backward + forward landing seek.
     // Unlock audio/autoplay inside the tap gesture only if needed, then let the coordinated playAt start cleanly.
@@ -1116,7 +1215,7 @@ export class Driver implements EventListenerObject {
 
   userPause(): void {
     if (!this.canControl()) return
-    this.socket.send({ t: 'pause', seen_rev: this.room!.rev })
+    this.tell(this.room!, false)
     this.holdUntil = this.clock.now() + HOLD_MS
     const el = this.element()
     if (!el) return
@@ -1135,8 +1234,9 @@ export class Driver implements EventListenerObject {
     if (!el) return
     // `seconds` is on the element's timeline (the seek bar); the room gets the stream's.
     const position = roomMs(seconds * 1000, timelineOffsetMs(el))
+    // Without the line nobody would follow, and the room would take this device back.
+    if (!this.socket.send({ t: 'seek', position_ms: Math.round(position) })) return
     if (this.probing) this.endProbe(this.probing, 'abort')
-    this.socket.send({ t: 'seek', position_ms: Math.round(position) })
     this.holdUntil = this.clock.now() + HOLD_MS
     this.seekTo(el, position)
   }

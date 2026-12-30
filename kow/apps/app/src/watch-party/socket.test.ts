@@ -127,4 +127,76 @@ describe('WatchPartySocket', () => {
     vi.advanceTimersByTime(60_000)
     expect(socks.length).toBe(2)
   })
+
+  /** Connected and in the room. */
+  const inRoom = (n: number) => {
+    at(n).open()
+    at(n).recv({ t: 'welcome', member_id: 1, user_id: 1, server_now: 1, room })
+  }
+  const lastPing = (n: number) => at(n).sent.findLast((m) => m.t === 'ping')!.c0
+  const pong = (n: number, c0 = lastPing(n)) => at(n).recv({ t: 'pong', c0, s1: 0, s2: 0 })
+
+  it('a line that is silent for 5 s after a pause is dead: it is replaced, and the pause stays unheard until the next welcome', () => {
+    sock.connect()
+    inRoom(0)
+    const old = lastPing(0)
+    vi.advanceTimersByTime(500)
+    expect(sock.send({ t: 'pause', seen_rev: 1 })).toBe(true)
+    expect(sock.unheard()).toBe(true)
+    pong(0, old) // the answer to an older question says nothing about the pause
+    expect(sock.unheard()).toBe(true)
+    vi.advanceTimersByTime(4900)
+    expect(socks).toHaveLength(1)
+    vi.advanceTimersByTime(200)
+    expect(at(0).closed).toBe(true)
+    expect(sock.send({ t: 'pause', seen_rev: 1 })).toBe(false)
+    vi.advanceTimersByTime(500)
+    expect(socks).toHaveLength(2)
+    at(1).open()
+    expect(sock.unheard()).toBe(true)
+    at(1).recv({ t: 'welcome', member_id: 1, user_id: 1, server_now: 1, room })
+    expect(sock.unheard()).toBe(false)
+  })
+
+  it('a line that answers is kept, and the server has the play', () => {
+    sock.connect()
+    inRoom(0)
+    vi.advanceTimersByTime(500)
+    sock.send({ t: 'play', seen_rev: 1 })
+    pong(0)
+    expect(sock.unheard()).toBe(false)
+    vi.advanceTimersByTime(60_000)
+    expect(socks).toHaveLength(1)
+  })
+
+  it('a report asks for no answer', () => {
+    sock.connect()
+    inRoom(0)
+    sock.send({ t: 'report', position_ms: 1, at: 1 })
+    expect(sock.unheard()).toBe(false)
+    vi.advanceTimersByTime(60_000)
+    expect(socks).toHaveLength(1)
+  })
+
+  it('a page that is shown again replaces a line that is dead', () => {
+    sock.connect()
+    inRoom(0)
+    vi.advanceTimersByTime(500)
+    sock.refreshClock()
+    vi.advanceTimersByTime(5600)
+    expect(socks).toHaveLength(2)
+  })
+
+  it('a connection that does not open, or says nothing, is tried again after 10 s', () => {
+    sock.connect()
+    vi.advanceTimersByTime(10_600)
+    expect(socks).toHaveLength(2)
+    at(1).open()
+    vi.advanceTimersByTime(11_100)
+    expect(socks).toHaveLength(3)
+    at(2).open()
+    at(2).recv({ t: 'pending' }) // the host is asked: that can take long
+    vi.advanceTimersByTime(60_000)
+    expect(socks).toHaveLength(3)
+  })
 })

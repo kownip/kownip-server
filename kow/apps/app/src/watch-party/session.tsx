@@ -5,6 +5,7 @@ import { useAuth } from '@kow/shared'
 import { randomId } from '../randomId'
 import { WATCH_PARTY_KEYS, watchPartySocketUrl, useCurrentWatchPartyRoom, useRefreshWatchPartyRooms } from '../queries/watchParty'
 import { useWatchPartyEnabled } from './enabled'
+import { forgetLeave, rememberLeave, useLeaves } from './leaves'
 import { WatchPartyProvider } from './WatchPartyProvider'
 import { useWatchParty, type WatchParty } from './useWatchParty'
 
@@ -27,8 +28,9 @@ export interface WatchPartySession {
   claim(): void
   /** Another device took the person's place: the room drives no player here until the person joins again (`claim`). */
   release(): void
-  /** Close it: the page plays on its own again. Send `leave` first to give the membership up. */
-  exit(): void
+  /** Close it: the page plays on its own again. To give the membership up, send `leave` first and say `left`: moss then
+      hears it also when that message got lost (leaves.ts). */
+  exit(how?: 'left'): void
   /** What to tell the person after the room ended or removed them; null when nothing. */
   farewell: string | null
   clearFarewell(): void
@@ -71,16 +73,25 @@ export function WatchPartyRoot({ children }: { children: ReactNode }) {
   const refresh = useRefreshWatchPartyRooms()
   // Two open pages are two devices of the person in the room, also in one browser: the id lives as long as the page.
   const [device] = useState(randomId)
-  const enter = useCallback((room: Entered) => setOwn((o) => ({ owner: userId, entered: room, farewell: null, left: o.owner === userId ? o.left.filter((id) => id !== room.id) : [] })), [userId])
+  const leaves = useLeaves(userId, on)
+  const enter = useCallback((room: Entered) => {
+    if (userId) forgetLeave(userId, room.id)
+    setOwn((o) => ({ owner: userId, entered: room, farewell: null, left: o.owner === userId ? o.left.filter((id) => id !== room.id) : [] }))
+  }, [userId])
   const claim = useCallback(() => setOwn((o) => (o.owner === userId && o.entered?.auto ? { ...o, entered: { ...o.entered, auto: false } } : o)), [userId])
   const release = useCallback(() => setOwn((o) => (o.owner === userId && o.entered && !o.entered.auto ? { ...o, entered: { ...o.entered, auto: true } } : o)), [userId])
-  const exit = useCallback(() => { setOwn((o) => (o.owner === userId ? { ...o, entered: null, left: withLeft(o) } : o)); void refresh() }, [refresh, userId])
+  const room = entered?.id
+  const exit = useCallback((how?: 'left') => {
+    if (how === 'left' && userId && room) rememberLeave(userId, room)
+    setOwn((o) => (o.owner === userId ? { ...o, entered: null, left: withLeft(o) } : o))
+    void refresh()
+  }, [refresh, userId, room])
   const say = useCallback((text: string) => setOwn((o) => (o.owner === userId ? { ...o, entered: null, farewell: text, left: withLeft(o) } : o)), [userId])
 
   // A member of a room is in it: the page enters it by itself while this user is signed in. Only asked while signed in
   // (a signed-out request gets a 401, and each 401 clears the cache), and only for the user who owns this state.
   const current = useCurrentWatchPartyRoom(on && !!userId && mine && !entered).data
-  if (on && userId && mine && !entered && current && !own.left.includes(String(current.id))) setOwn({ ...own, entered: { id: String(current.id), auto: true } })
+  if (on && userId && mine && !entered && current && !own.left.includes(String(current.id)) && !(String(current.id) in leaves)) setOwn({ ...own, entered: { id: String(current.id), auto: true } })
   const clearFarewell = useCallback(() => setOwn((o) => ({ ...o, farewell: null })), [])
   const session = useMemo<WatchPartySession>(() => (on ? { entered, enter, claim, release, exit, farewell, clearFarewell } : none), [on, entered, enter, claim, release, exit, farewell, clearFarewell])
   const url = on && entered ? watchPartySocketUrl(entered.id, entered.code) : null

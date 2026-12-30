@@ -19,7 +19,7 @@ export const previewWatchPartyRoom = (code: string) => api.get('/api/v1/watch-pa
 
 export const createWatchPartyRoom = (body: components['schemas']['WatchPartyCreate']) => api.post('/api/v1/watch-party/rooms', { body })
 
-export const WATCH_PARTY_KEYS = { list: ['watch-party-rooms'], current: ['watch-party-current'], preview: ['watch-party-preview'], invitable: ['watch-party-invitable'] } as const
+export const WATCH_PARTY_KEYS = { list: ['watch-party-rooms'], current: ['watch-party-current'], preview: ['watch-party-preview'], invitable: ['watch-party-invitable'], leaves: ['watch-party-leaves'] } as const
 
 /** The rooms this user may join. The event stream says when they change (`watch_party`, events/refresh.ts); the read on
     window focus is for a page whose stream is down. */
