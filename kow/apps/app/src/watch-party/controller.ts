@@ -22,6 +22,8 @@ export const SYNC_CONFIRM = 2000
 export const START_TOL = 100
 export const RELAND_CONFIRM = 1000 // an offset after our own landing must last this long before it is corrected
 export const END_MARGIN = 250 // a landing stays this far before the end of the media
+/** When the room ends its title, an element this near its own end ends too, by itself. */
+export const NEAR_END = 2000
 export const PLAY_GRACE = 2000 // a landing that has not started playing this long after its target instant has failed
 // Small drift is corrected by playing a little faster or slower, which people do not notice (the browser keeps the
 // pitch). The rate is 1 + drift / RATE_WINDOW, at most MAX_NUDGE from 1 (proportional): the drift halves in about
@@ -53,6 +55,7 @@ export interface LocalPlayer {
   /** Buffered ms ahead of the room's expected position (when known); lets a buffered catch-up seek use BUFFERED_LEAD. */
   expectedBufferedAheadMs?: number
   seeking: boolean
+  ended?: boolean // it has come to the end of its media
   rate?: number // the element's playback rate; 1 when unset
 }
 
@@ -76,6 +79,7 @@ export type Effect =
   | { kind: 'pause' }
   | { kind: 'seek'; toMs: number }
   | { kind: 'playAt'; serverMs: number; positionMs: number } // positionMs: room position at serverMs
+  | { kind: 'finish' } // play the rest, up to the end of the media
   | { kind: 'send'; msg: SendMsg }
   | { kind: 'prompt'; driftMs: number }
   | { kind: 'closePrompt' }
@@ -236,10 +240,23 @@ export function step(
     }
   }
 
+  // moss ends a title by its own clock and by the length that it knows, so no element is exactly there. A pause or a seek
+  // would leave the element just before its end, and its title would never be over. Near the end it runs on to it, and one
+  // that has ended stays: a play would start it from 0. False: the element is far from its end, and goes there first.
+  const endsWithRoom = (): boolean => {
+    if (room.phase !== 'ended' || local.ended === undefined || input.durationMs === undefined) return false
+    if (local.ended) return true
+    if (input.durationMs - local.positionMs > NEAR_END) return false
+    setRate(1)
+    if (local.paused && !local.seeking) effects.push({ kind: 'finish' })
+    return true
+  }
+
   if (room.phase !== 'playing') {
     s.landing = null
     s.driftSince = null
     s.syncSince = null
+    if (endsWithRoom()) return { state: s, effects }
     holdAtRoomPosition()
     if (room.phase !== 'ended' && room.phase !== 'idle' && settled() && s.readyRev !== room.rev) {
       effects.push({ kind: 'send', msg: { t: 'ready', rev: room.rev, position_ms: room.position_ms } })

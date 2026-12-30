@@ -376,6 +376,9 @@ export class Driver implements EventListenerObject {
       case 'playAt':
         this.schedulePlay(e.serverMs, e.positionMs)
         break
+      case 'finish':
+        if (this.playsInFlight === 0 && !this.cannotSync) void this.startPlay()
+        break
       case 'rate': {
         const before = !el.paused && !el.seeking ? this.position(el) : null
         el.playbackRate = e.rate
@@ -430,6 +433,7 @@ export class Driver implements EventListenerObject {
       bufferedAheadMs: this.bufferedAhead(el, t),
       expectedBufferedAheadMs: expectedMs !== undefined ? this.bufferedAhead(el, elementMs(expectedMs, off)) : undefined,
       seeking: el.seeking,
+      ended: el.ended,
       rate: el.playbackRate,
     }
   }
