@@ -1,10 +1,11 @@
-// The client's phone chrome, at 760px and below: the shared top bar (PhoneTopBar in shared: the mark, a search field, the
+// The client's phone chrome, on a phone and a touch tablet: the shared top bar (PhoneTopBar in shared: the mark, a search field, the
 // buttons at the right) and the bottom tab bar (Home, Library, Calendar while it is on, and Watch Party while it is on and placed in the bottom bar). More opens from the avatar in the top bar. Home, a title, More and the Shell pages (Library, Search, Preferences) all use it.
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { BrowseIcon, CalendarIcon, HomeIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, useTabLens, scrollBehavior } from '@kow/shared'
+import { BrowseIcon, CalendarIcon, HomeIcon, WatchPartyIcon, PHONE_QUERY, PhoneTopBar, usePhoneLayout, switchTab, useHideOnScroll, usePressSpring, useTabLens, useStored, scrollBehavior } from '@kow/shared'
 import { useCalendarEnabled } from '../calendar/settings'
 import { useWatchPartyEnabled, useWatchPartyPlace } from '../watch-party/enabled'
+import { BOTTOM_BAR } from '../storageKeys'
 import { useArrival } from '../useArrival'
 import { useWatchParty } from '../watch-party/useWatchParty'
 import { PhoneAccount } from './PhoneAccount'
@@ -62,6 +63,7 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
   const placement = useWatchPartyPlace()
   const watchPartyOn = enabled && placement === 'bottom'
   const inRoom = !!useWatchParty()?.room
+  const [bar] = useStored(BOTTOM_BAR)
   const tabs = [...TABS, ...(calendarOn ? [CALENDAR_TAB] : []), ...(watchPartyOn ? [WATCH_PARTY_TAB] : [])]
 
   const nav = useRef<HTMLElement>(null)
@@ -85,7 +87,7 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
 
   // The same bar as the settings pages: the Shell's phone side rail (Shell.css), in a `.ph-rail` box.
   return (
-    <div className="ph-rail" data-hidden={hidden || undefined}>
+    <div className="ph-rail" data-hidden={hidden || undefined} data-wide={bar === 'full' || undefined}>
       <nav ref={nav} className="side-rail" aria-label="Main" data-material="side-rail" data-arrived={arrived || undefined} onDragStart={(event) => event.preventDefault()}>
         <ul className="side-rail-list">
           {tabs.map((tab) => (
@@ -109,7 +111,7 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
   )
 }
 
-/** The top bar and the tab strip, at phone width only (nothing above 760px). */
+/** The top bar and the tab strip, in the phone layout only. */
 export function PhoneChrome({ hidden, onBack }: { hidden: boolean; onBack?: () => void }) {
   const phone = usePhoneLayout()
   if (!phone) return null

@@ -150,12 +150,12 @@ button.cal-soon-card { cursor: pointer; }
 .icon-btn.cal-toggle[data-on] { color: var(--accent); }
 .cal-add .cal-note { margin-top: var(--space-lg); }
 /* One height, so the window does not jump as the lists change under the typing. (The phone's sheet always has one.) */
-@media (min-width: 761px) {
-  .drawer-modal.cal-add { height: min(calc(var(--cal-add-h) * var(--hero-scale, 1)), calc(100vh - 2 * var(--drawer-inset))); }
+@media (--wide) {
+  .drawer-modal.cal-add { height: min(calc(var(--cal-add-h) * var(--hero-scale, 1)), calc(100dvh - 2 * var(--drawer-inset))); }
 }
 
 /* ---- above the phone layout: the page is as high as the window, and the month fills it ---- */
-@media (min-width: 761px) {
+@media (--wide) {
   .hm.cal { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: var(--pad); }
   .cal-main { flex: 1; }
   /* The page grows with the window by --hero-scale, as every page does. */
@@ -163,7 +163,7 @@ button.cal-soon-card { cursor: pointer; }
 }
 
 /* ---- phone ---- */
-@media (max-width: 760px) {
+@media (--phone) {
   .cal-find input { font-size: var(--fs-input-touch); }
   .cal-soon-grid { --card: calc((100% - 2 * var(--gap)) / 3); max-width: none; }
   .cal-empty { padding-top: var(--space-lg); gap: calc(1.5 * var(--space-lg)); }
@@ -193,3 +193,4 @@ button.cal-soon-card { cursor: pointer; }
 .cal-agenda-top { display: flex; align-items: center; gap: 12px; min-height: var(--control-height); }
 .cal-agenda-top .cal-day-head { flex: 1; min-width: 0; }
 .btn.cal-today { height: 32px; padding: 0 14px; font-size: var(--fs-sm); }
+@media (--tablet) { .cal-soon-grid { --card: 150px; } }

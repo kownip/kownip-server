@@ -70,6 +70,7 @@ button.acq-pbtn:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2
 .acq-primary { gap: 8px; white-space: nowrap; }
 .acq-primary.is-wide { width: 100%; height: var(--phone-action); }
 .acq-primary svg { width: 18px; height: 18px; }
+.acq-pill { position: relative; }
 .acq-pill:disabled { color: var(--muted); cursor: default; opacity: 1; }
 /* A selected row's Search while it runs: the button keeps its place and colour, with a thin hatched bar along its foot. */
 .td-ibtn.acq-searching { position: relative; color: var(--text); }

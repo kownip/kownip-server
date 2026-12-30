@@ -57,6 +57,9 @@ export const LIBRARIES_PANE = defineKey<number>('kow.libraries.pane', 240, (raw)
 export const PLAYER_VOLUME = defineKey<number>('kow.player.volume', 1, (raw) =>
   (typeof raw === 'number' && raw >= 0 && raw <= 1 ? raw : undefined))
 
+/** On a touch tablet, how wide the bottom bar is: as wide as its tabs, or the whole screen. On this device. */
+export const BOTTOM_BAR = defineKey<'compact' | 'full'>('kow.bottomBar', 'compact', (raw) => (raw === 'compact' || raw === 'full' ? raw : undefined))
+
 /** Whether the player shows its debug info panel, on this device. */
 export const PLAYER_DEBUG_INFO = defineKey<boolean>('kow.player.debugInfo', false, (raw) => (typeof raw === 'boolean' ? raw : undefined))
 

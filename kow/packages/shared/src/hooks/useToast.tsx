@@ -93,6 +93,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
   }, [show])
 
+  const close = useCallback(() => {
+    clearTimeout(timer.current)
+    lasting.current = undefined
+    // The button goes away with the toast, so no blur or mouse leave says that it is let go.
+    held.current = false
+    sticky.current = false
+    setToast({ message: null })
+  }, [])
+
   const value = useMemo<ToastApi>(() => ({ show, details: setError }), [show])
   const action = toast.action && {
     ...toast.action,
@@ -105,7 +114,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <Toast message={toast.message} action={action} onHold={onHold} />
+      <Toast message={toast.message} action={action} onClose={close} onHold={onHold} />
       {error && <ErrorDialog error={error} onClose={() => setError(null)} onDone={(text) => show(text)} />}
     </ToastContext.Provider>
   )

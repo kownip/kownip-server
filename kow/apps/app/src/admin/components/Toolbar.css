@@ -70,7 +70,7 @@
 /* An open menu sits in the same place as the tip; the panel is the only label shown then. */
 .toolbar .icon-btn[aria-expanded="true"] .tip { opacity: 0; visibility: hidden; }
 
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .toolbar { min-height: 0; }
   /* On a phone the right-hand cluster needs the room the "N selected" text took. The count is still
      in the live region and in every action's accessible name, so nothing is lost to a screen reader. */
@@ -86,7 +86,7 @@
 /* Phone header (opt in with the page-head class on the page root): the title and the toolbar's
    icons share one row. The toolbar's own box is dissolved so its lead (count and note) drops under
    the title while its tools join the title's row. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .page-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; }
   .page-head > * { grid-column: 1 / -1; }
   .page-head > .kow-page-title { grid-column: 1; grid-row: 1; flex-direction: row; align-items: center; gap: 4px; margin-bottom: 0; padding-top: 0; }
@@ -123,7 +123,7 @@
 /* Floating selection actions: on a phone the group marked `float` (the selection's actions, which only
    exist while something is selected) is never part of the title row. It is a glass pill centred above the bottom
    nav, dropping to the screen's bottom edge once the nav has faded away. Its icons are a size up, since they are the thing being reached for. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   /* The selection's floating group is toast-like glass but not the toast recipe: its radius is the
      chrome one and its shadow is tucked (-20px spread), so the toast role cannot reproduce it without
      a third visual change. It keeps its own recipe until the contract grows a role for it. */
@@ -151,8 +151,8 @@
   .page-head .toolbar .tool-group.float .icon-btn svg { width: 24px; height: 24px; }
   .page-head .toolbar .tool-group.float .sel-count { display: inline; padding: 0 6px 0 4px; font-size: var(--fs-md); color: var(--text); }
 }
-/* Phone (760px and below): no page arrows at the top; the pager under the table is the only one. */
-@media (max-width: 760px) { .toolbar .lead-pager { display: none; } }
+/* Phone (the phone layout): no page arrows at the top; the pager under the table is the only one. */
+@media (--phone) { .toolbar .lead-pager { display: none; } }
 }
 
 @keyframes tools-float { from { opacity: 0; } to { opacity: 1; } }

@@ -13,7 +13,7 @@
 .kow-set-tabstrip[data-open] .kow-set-tabstrip-sub { grid-template-columns: 1fr; }
 .kow-set-tabstrip-in { display: flex; align-items: center; min-width: 0; }
 .kow-set-tabstrip-div { flex: none; align-self: stretch; width: 1px; margin: 12px 4px; background: var(--mat-control-edge); }
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .kow-set-tabbar[data-levels='1'] { flex-direction: column; align-items: stretch; }
   .kow-set-tabstrip { width: 100%; }
   .kow-set-tabstrip-sub { flex: 1 1 0; }
@@ -23,7 +23,7 @@
 
 /* Phone, two levels: the main tabs take the full width, each an equal share, and the open tab's sub tabs are a row of
    chips under them (Chips, sticky: the bar steps aside so the row can stick, see Chips.css). */
-@media (max-width: 760px) {
+@media (--phone) {
   .kow-set-tabbar[data-levels='2'] > .kow-tabs { width: 100%; }
   /* With chips under it the bar steps aside (display: contents), so the space under the tabs is their own. */
   .kow-set-tabbar[data-levels='2'] > .kow-tabs:has(+ .kow-chips-bar) { margin-bottom: 12px; }

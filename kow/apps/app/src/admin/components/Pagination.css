@@ -47,7 +47,7 @@
 .pager-size:hover, .pager-size[aria-expanded="true"] { background: var(--raised); color: var(--text); }
 
 /* Phone: Prev and Next the same width with the page between them; no page-size menu (a phone shows ten rows). */
-@media (max-width: 760px) {
+@media (--phone) {
   .pager { gap: 10px; }
   .pager .pager-prev, .pager .pager-next { justify-content: center; flex: 0 1 96px; padding-inline: 8px; }
   .pager-where { min-width: 64px; }

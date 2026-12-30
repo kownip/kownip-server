@@ -66,15 +66,15 @@ html[data-reduced-motion] .lp-item :is(.lp-art, .lp-card-more) { transform: none
 .lp-az button:disabled { opacity: 0.35; cursor: default; }
 .lp-more { display: flex; justify-content: center; margin-top: 12px; }
 
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .lp-layout { grid-template-columns: minmax(0, 1fr); }
   .lp-az { display: none; }
   .lp-find input { width: 100%; }
 }
 
-/* Phone (760px and below): Back is in the top bar, so no crumb; the pin is in the … menu; one Sort and filter chip opens
+/* Phone (the phone layout): Back is in the top bar, so no crumb; the pin is in the … menu; one Sort and filter chip opens
    a bottom sheet; three posters a row, the title on one line under each. */
-@media (max-width: 760px) {
+@media (--phone) {
   .lp-crumb { display: none; }
   .lp-top h1 { font-size: var(--fs-title); line-height: 1.15; }
   .lp-top .lb-actions > .icon-btn[aria-pressed] { display: none; }
@@ -82,6 +82,11 @@ html[data-reduced-motion] .lp-item :is(.lp-art, .lp-card-more) { transform: none
   .lp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
   .lp-year { display: none; }
   .lp-name { font-size: var(--fs-xs); }
+}
+/* A touch tablet has room for more than three. */
+@media (--tablet) {
+  .lp-grid { grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--cs, 1)), 1fr)); gap: 18px 14px; }
+  .lp-name { font-size: var(--fs-sm); }
 }
 .lp-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 14px; border: 1px solid var(--glass-line); border-radius: var(--radius-control); background: var(--active); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .lp-chip svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

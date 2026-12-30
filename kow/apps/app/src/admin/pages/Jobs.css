@@ -1,7 +1,7 @@
 :where(html[data-app="admin"]) {
 /* Running jobs take the width; the queue is the one card, a third of the row. */
 .list-page .jobs-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 32px; margin-bottom: 24px; align-items: stretch; }
-@media (max-width: 860px) { .list-page .jobs-top { grid-template-columns: minmax(0, 1fr); } }
+@media (--rail-bar) { .list-page .jobs-top { grid-template-columns: minmax(0, 1fr); } }
 /* Jobs: the page-specific bits. The table, toolbar and states come from the shared pieces. */
 .list-page .jobs-table td.name .nm { overflow: hidden; text-overflow: ellipsis; }
 .list-page .jobs-table td.result { white-space: normal; }
@@ -10,7 +10,7 @@
 .list-page .jobs-table .job-error { color: var(--pill-negative-ink); }
 /* The card layout: the name and the line under it say the kind, the start, the time and the result, so the cells that say
    them again are gone. A running job adds its bar; its figures are in the line. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .list-page .jobs-table td:is(.kind, .last, .elapsed, .result) { display: none; }
   .list-page .jobs-table td.name { grid-column: 1; grid-row: 1 / span 2; }
   .list-page .jobs-table td.name .p { display: none; }

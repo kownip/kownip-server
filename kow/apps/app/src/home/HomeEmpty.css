@@ -1,6 +1,6 @@
 /* Home with no titles (HomeEmpty.tsx): centred in the window under the bar (less the page's own padding, see HomePage.css). */
 .hm-empty { min-height: calc(100dvh - var(--bar-h) - var(--gap) * 2 - 96px); padding-block: var(--pad); }
-@media (max-width: 760px) {
+@media (--phone) {
   .hm-empty { min-height: calc(100svh - var(--phone-bar-h) - var(--phone-tabs-h) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 32px); }
 }
 .hm-empty .btn { height: 48px; padding-inline: 24px; }

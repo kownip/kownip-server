@@ -100,7 +100,7 @@
 }
 
 /* A phone: one card across. */
-@media (max-width: 760px) {
+@media (--phone) {
   .requests-page {
     .rq-cards { grid-template-columns: minmax(0, 1fr); }
     .rq-rows, .rq-closed { padding-inline: var(--gap); }

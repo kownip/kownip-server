@@ -1,8 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { ToastProvider } from '@kow/shared'
+import { PHONE_QUERY, ToastProvider } from '@kow/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { MemoryRouter, useLocation } from 'react-router'
 import { WatchPartyWidget } from './WatchPartyWidget'
 import { WatchPartyContext, type WatchParty } from './useWatchParty'
 import { SessionContext, type WatchPartySession } from './session'
@@ -36,7 +37,7 @@ function mount(ui: ReactNode, o: { watchParty?: WatchParty | null; session?: Par
 <ToastProvider>
       <OpenItemContext.Provider value={o.openItem ?? null}>
         <SessionContext.Provider value={session}>
-          <WatchPartyContext.Provider value={o.watchParty ?? null}>{ui}</WatchPartyContext.Provider>
+          <WatchPartyContext.Provider value={o.watchParty ?? null}><MemoryRouter>{ui}</MemoryRouter></WatchPartyContext.Provider>
         </SessionContext.Provider>
       </OpenItemContext.Provider>
     </ToastProvider>
@@ -393,10 +394,10 @@ test('phone drawer over the player that shows the room title: no Now Playing car
 
 const phoneWidth = () => vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
 
-async function openSheet(watchParty: WatchParty, variant: 'header' | 'player' = 'player') {
+async function openSheet(watchParty: WatchParty) {
   phoneWidth()
   api({ '/watch-party/rooms/current': { id: 'r1', code: 'C', name: 'Movie night', item: ref }, '/watch-party/rooms/r1/invitable': people })
-  const session = mount(<WatchPartyWidget variant={variant} />, { watchParty, session: { entered: { id: 'r1' } } })
+  const session = mount(<WatchPartyWidget variant="player" />, { watchParty, session: { entered: { id: 'r1' } } })
   open()
   return { session, sheet: await screen.findByRole('dialog', { name: 'Movie night' }) }
 }
@@ -405,13 +406,12 @@ const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Nod
 const key = (name: string) => fireEvent.keyDown(document.activeElement!, { key: name })
 
 test('phone drawer: the members, the Invite chip, then the queue with what plays first; Settings is in the header and Leave is not here', async () => {
-  const { sheet } = await openSheet(inRoom(), 'header')
+  const { sheet } = await openSheet(inRoom())
   const parts = [
     within(sheet).getByRole('button', { name: 'Settings' }),
     within(sheet).getByRole('list', { name: 'Members' }),
     within(sheet).getByRole('button', { name: 'Invite' }),
     within(sheet).getByRole('region', { name: 'Queue' }),
-    await within(sheet).findByRole('button', { name: /^Open player/ }),
   ]
   for (let i = 1; i < parts.length; i++) expect(before(parts[i - 1]!, parts[i]!)).toBe(true)
   expect(within(sheet).queryByRole('button', { name: /Leave|End/ })).toBeNull()
@@ -574,10 +574,10 @@ test('invite: copying works on a plain http address too, where the browser has n
   } finally { Reflect.deleteProperty(document, 'execCommand') }
 })
 
-test('on a phone the panel is a bottom drawer: it has a grab bar, and the close button and the backdrop close it', async () => {
+test('on a phone the player\'s panel is a bottom drawer: it has a grab bar, and the close button and the backdrop close it', async () => {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   api({ '/watch-party/rooms': { items: [entry()] }, '/watch-party/rooms/current': null })
-  mount(<WatchPartyWidget />)
+  mount(<WatchPartyWidget variant="player" />)
   open()
   const sheet = await screen.findByRole('dialog', { name: 'Watch Party' })
   expect(sheet.querySelector('.drawer-bottom .drawer-grab')).not.toBeNull()
@@ -590,6 +590,15 @@ test('on a phone the panel is a bottom drawer: it has a grab bar, and the close 
   fireEvent.pointerDown(backdrop)
   fireEvent.click(backdrop)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Watch Party' })).toBeNull())
+})
+
+test('where the side rail is a bottom bar, the header button opens the Watch Party page and no panel', async () => {
+  phoneWidth()
+  const Where = () => <output>{useLocation().pathname}</output>
+  mount(<><WatchPartyWidget /><Where /></>)
+  open()
+  await waitFor(() => expect(document.querySelector('output')).toHaveTextContent('/watch-party'))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('host crown sits next to host name and state text marks sync vs behind', async () => {
@@ -636,7 +645,7 @@ test('player variant: renders member faces pill and hides now-playing card when 
 test('an open panel in the player keeps its shape and the typed code when the phone turns', async () => {
   let upright = false
   const heard = new Set<() => void>()
-  vi.stubGlobal('matchMedia', (query: string) => ({ get matches() { return upright && query === '(max-width: 760px)' }, media: query, addEventListener: (_: string, f: () => void) => heard.add(f), removeEventListener: (_: string, f: () => void) => heard.delete(f) }))
+  vi.stubGlobal('matchMedia', (query: string) => ({ get matches() { return upright && query === PHONE_QUERY }, media: query, addEventListener: (_: string, f: () => void) => heard.add(f), removeEventListener: (_: string, f: () => void) => heard.delete(f) }))
   api({ '/watch-party/rooms': { items: [] } })
   mount(<WatchPartyWidget variant="player" />)
   open()

@@ -7,7 +7,7 @@ html[data-reduced-motion] .kb-help { scale: none !important; }
 .kb-help .tip { position: absolute; right: 0; bottom: calc(100% + 10px); padding: 4px 8px; color: var(--text); font-size: var(--fs-sm); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
 .kb-help:hover .tip, .kb-help:focus-visible:where([data-input-mode="keyboard"] *) .tip { opacity: 1; visibility: visible; }
 .kb-error { margin: 0 0 12px; color: var(--pill-negative-ink); font-size: var(--fs-md); }
-@media (max-width: 760px) { .icon-btn.kb-help { right: var(--gap); bottom: var(--gap); } }
+@media (--phone) { .icon-btn.kb-help { right: var(--gap); bottom: var(--gap); } }
 @media (hover: none) { .kb-help .tip { display: none; } } /* a phone has no `?` key, and no hover for a tip */
 
 .kb-keys { margin: 0; display: grid; gap: 10px; }
@@ -23,7 +23,7 @@ a.kb-poster-hint-content:hover, a.kb-poster-hint-content:focus-visible:where([da
 .kb-poster-hint--standalone { right: var(--pad); gap: 8px; }
 .kb-poster-hint > i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--muted); }
 .kb-poster-hint > i svg { width: var(--icon); height: var(--icon); }
-@media (max-width: 760px) { .kb-poster-hint { right: calc(var(--gap) + 52px); } .kb-poster-hint--standalone { right: var(--gap); } }
+@media (--phone) { .kb-poster-hint { right: calc(var(--gap) + 52px); } .kb-poster-hint--standalone { right: var(--gap); } }
 
 /* A preview uses the live tip's position, above the Spotlight vignette. */
 .kb-preview-example { pointer-events: none; z-index: auto; opacity: 0; transition: opacity var(--dur-fast) var(--ease-soft); }

@@ -11,7 +11,7 @@
 .key-form-modal { --modal-w: var(--modal-w-form); }
 /* Phone and tablet: the card layout. Name and menu first, then the user and the revoked pill, then when the key was
    made and last used, each with its column's name. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .keys-table td.name { grid-column: 1; grid-row: 1; }
   .keys-table td.act { grid-column: 2; grid-row: 1; justify-self: end; }
   .keys-table td.user { grid-column: 1; grid-row: 2; }
@@ -75,7 +75,7 @@
 .settings-page .oa-status-body .kow-set-error { margin: 0; }
 
 /* Phone: the fields take the row; a fact's name sits over its value. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .settings-page .kow-set-control .oa-text { flex: 1 1 100%; width: auto; }
   .settings-page .kow-set-control .oa-select { flex: 1 1 100%; max-width: none; }
   .settings-page .oa-status-body, .settings-page .oa-connect { padding: 16px; }

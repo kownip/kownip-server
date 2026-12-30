@@ -143,16 +143,12 @@ html[data-reduced-motion] .td-chip-slot { scale: none !important; }
 .td-chip[aria-pressed='true'] { background: transparent; backdrop-filter: none; color: var(--ground); border-color: transparent; }
 .td-count { flex: none; color: var(--muted); font-size: var(--fs-sm); }
 .td-count-coming { color: var(--text); }
-/* Between the list and the table (SeasonList.tsx): the parts that only the table has open and close in place, so the chips beside
-   them move over and do not jump, and the count that changes its words comes up. */
-.td-chip-more, .td-all { display: inline-grid; grid-template-columns: 0fr; opacity: 0; transition: grid-template-columns var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), margin var(--dur-slow) var(--ease-in-out); }
-:is(.td-chip-more, .td-all) > span { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; }
-.td-chip[data-counted] .td-chip-more, .td-all[data-open] { grid-template-columns: 1fr; opacity: 1; }
+/* The box that marks all (SeasonList.tsx) is the table's only: it opens and closes in place. */
+.td-all { display: inline-grid; grid-template-columns: 0fr; opacity: 0; transition: grid-template-columns var(--dur-slow) var(--ease-in-out), opacity var(--dur-base) var(--ease-soft), margin var(--dur-slow) var(--ease-in-out); }
+.td-all > span { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; }
+.td-all[data-open] { grid-template-columns: 1fr; opacity: 1; }
 /* A closed part takes no gap of the row it is in. */
-.td-chip:not([data-counted]) .td-chip-more { margin-left: -8px; }
 .td-all:not([data-open]) { margin-right: -12px; }
-.td-count[data-moved] { animation: td-count-in var(--dur-slow) var(--ease-out); --reduced-animation: var(--reduced-fade); }
-@keyframes td-count-in { from { opacity: 0; translate: 0 6px; } }
 /* Beside the count, the strip keeps its gap on the right (no bleed there) and fades out over its last 48px, so a chip
    cut off by the scroll fades away before the count instead of running into it. */
 .td:not(.td--phone) .td-chips { margin-right: 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
@@ -167,7 +163,7 @@ html:has(.td[data-hero-collapsed]) body { min-height: 0; }
 .td[data-hero-collapsed] .td-scroll { flex: 1; min-height: 0; max-height: none; overscroll-behavior-y: contain; }
 
 /* ---- the scroller: fades before its top and its bottom edge ---- */
-.td-scroll { position: relative; --ft: 0px; --fb: 0px; list-style: none; margin: 0; padding: 6px var(--td-row-inset) 16px; scroll-padding-block: calc(var(--ft) + 8px) calc(var(--fb) + 16px); max-height: max(320px, calc(100dvh - var(--bar-h) - var(--gap) - var(--td-list-top) - var(--chips-h) - var(--td-steps, 0px) - var(--pad))); overflow-y: auto; overflow-anchor: none; scrollbar-width: none;
+.td-scroll { position: relative; --ft: 0px; --fb: 0px; list-style: none; margin: 0; padding: 6px var(--td-row-inset) 16px; scroll-padding-block: calc(var(--ft) + 8px) calc(var(--fb) + 16px); max-height: calc(max(320px, 100dvh - var(--bar-h) - var(--gap) - var(--td-list-top) - var(--chips-h) - var(--td-steps, 0px) - var(--pad)) - var(--td-cut, 0px)); overflow-y: auto; overflow-anchor: none; scrollbar-width: none;
   -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - var(--fb)), transparent 100%);
   mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - var(--fb)), transparent 100%);
   transition: --ft var(--dur-fast) var(--ease-out), --fb var(--dur-fast) var(--ease-out); }
@@ -227,7 +223,8 @@ html:has(.td[data-hero-collapsed]) body { min-height: 0; }
 .td-disc:hover, .td-disc:focus-visible:where([data-input-mode="keyboard"] *) { background: var(--accent); color: var(--ground); scale: 1.08; }
 html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-disc:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 2px; }
-@media (hover: none) { .td-disc { opacity: 0.9; scale: 1; } }
+/* A finger does not hover: the disc would lie over every still. The open row has its Play button. */
+@media (hover: none) { .td-disc { display: none; } }
 
 .td-txt { min-width: 0; align-self: start; }
 /* Clicking anywhere else on the row selects it: the title button stretches over the whole row, under the other controls. */
@@ -359,7 +356,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 /* It grows with the window (most of a desktop screen's width), from 1040px up to a ceiling for very wide screens. */
 .td-details-panel { --modal-w: clamp(1040px, 86vw, 1600px); }
 @media (min-width: 521px) {
-  .drawer-modal.td-details-panel { height: min(var(--modal-h-title), calc(100vh - 2 * var(--drawer-inset))); }
+  .drawer-modal.td-details-panel { height: min(var(--modal-h-title), calc(100dvh - 2 * var(--drawer-inset))); }
   /* An information modal (this one, the season's, the request card) keeps its share of the window: its width is not
      multiplied by --hero-scale as other panels' are (Drawer.css). What is in it still grows by the zoom. */
   .drawer-modal.td-details-panel { width: min(var(--modal-w), calc(100vw - 2 * var(--drawer-inset))); }
@@ -497,7 +494,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
    spread across the card: the colours follow the picture instead of running in flat bands. Every width but the phone
    (it has its own header); a user request. will-change gives the blur a layer of its own. Without it Safari blurs
    each paint tile apart, and the soft art shows as a grid of blocks. */
-@media (min-width: 761px) {
+@media (--wide) {
   .td:not(.td--sheet) .hero-fill > .hero-blur { display: none; }
   .td:not(.td--sheet) .hero-fill > .hero-wide-blur { display: block; inset: -80px; background-position: center !important; background-size: 100% 100% !important; filter: blur(80px); will-change: transform; }
 }
@@ -530,7 +527,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
   .td:not(.td--sheet):not(.td--phone) .hero-copy { padding-inline: var(--copy-x); }
   .td:not(.td--sheet):not(.td--phone) .hero-top { left: calc(var(--copy-x) + var(--gap) - var(--hero-inset)); }
   .td:not(.td--sheet):not(.td--phone):not([data-hero-collapsed]) .td-list { min-height: calc((100dvh - var(--bar-h) - var(--gap) - var(--td-list-top) - var(--pad)) / var(--hero-scale, 1)); }
-  .td:not(.td--sheet):not(.td--phone):not([data-hero-collapsed]) .td-scroll { max-height: max(320px, calc((100dvh - var(--bar-h) - var(--gap) - var(--td-list-top) - var(--pad)) / var(--hero-scale, 1) - var(--chips-h) - var(--td-steps, 0px))); }
+  .td:not(.td--sheet):not(.td--phone):not([data-hero-collapsed]) .td-scroll { max-height: calc(max(320px, calc((100dvh - var(--bar-h) - var(--gap) - var(--td-list-top) - var(--pad)) / var(--hero-scale, 1) - var(--chips-h) - var(--td-steps, 0px))) - var(--td-cut, 0px)); }
 }
 
 /* ---- ultrawide (21:9 and wider): no hero card. As on Home (HomePage.css), the art is the page's backdrop: it runs
@@ -603,7 +600,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
   .td:not(.td--sheet) :is(.td-list, .td-sec) { position: relative; z-index: 1; }
 }
 
-/* ---- phone (760px and below, and a title sheet at any width: these classes are on the phone's markup alone): no hero.
+/* ---- phone (the phone layout, and a title sheet at any width: these classes are on the phone's markup alone): no hero.
    One page that scrolls: the header, the season chips, the episodes, then the rest. The phone chrome's top bar and tab
    strip frame it (HomePage.css pads the page for them). ---- */
 .hm.td.td--phone { --td-inset: 0px; --td-row-inset: 0px; }
@@ -666,7 +663,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td--phone .td-sec .hm-row { padding-left: var(--gap); scroll-padding-left: var(--gap); }
 
 /* The episode sheet (EpisodeSheet, a bottom Drawer). */
-.td-sheet { --ef-bleed: var(--gap); }
+.td-sheet { --ef-bleed: var(--gap); --sheet-h: 100%; }
 /* The hero (head="float": no header row, only the round X over it): the still runs to the sheet's top edge and fades out
    into the sheet, and the season and episode, the title and the facts sit over its faded foot, as on the title page. */
 .td-sheet.drawer-float .drawer-body { padding: 0 var(--gap) calc(20px + env(safe-area-inset-bottom, 0px)); }
@@ -688,7 +685,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 /* The modal's body padding narrows on a phone-width window (Drawer.css); the hero's bleed follows it. */
 @media (max-width: 520px) { .td-details-panel { --td-pad: 20px; } }
 /* As a bottom sheet (the season details, the request card), the body's padding is --gap. */
-.td-details-panel.drawer-bottom { --td-pad: var(--gap); }
+.td-details-panel.drawer-bottom { --td-pad: var(--gap); --sheet-h: 100%; }
 
 /* ---- the episode view switch (the shared Segmented capsule) ---- */
 .td-lhead-end { display: flex; flex: none; align-items: center; gap: 16px; }
@@ -846,7 +843,7 @@ td.td-tc-lead .kow-check { opacity: 0; transition: opacity var(--dur-fast) var(-
 
 /* A phone: two lines per episode (the title, then its facts), the status and the menu at the end. There is no
    header row: the box that marks all sits before the episode count (SeasonList). */
-@media (max-width: 760px) {
+@media (--phone) {
   .td-table, .td-table tbody { display: block; }
   .td-table thead, .td-table-glass { display: none; }
   .td-tr { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto auto; grid-template-areas: "lead title status mon act" "lead meta status mon act"; align-items: center; column-gap: 12px; padding: 10px 8px 10px 14px; border-radius: var(--radius-item); transition: background-color var(--dur-fast) var(--ease-soft); }

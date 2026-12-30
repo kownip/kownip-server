@@ -9,7 +9,7 @@
 .rt-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .rt-actions .btn[aria-pressed="true"] { border-color: var(--faint); }
 
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .running-list li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .rt-actions { justify-content: flex-start; }
 }

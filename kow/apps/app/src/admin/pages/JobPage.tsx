@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Crumb } from '../components/Crumb'
 import { AppLink, Link, libraryPath } from '../router'
-import { ApiError, ErrorPanel, isActiveState, Surface, useAcquisition, useNow, useServerInfo, type components } from '@kow/shared'
+import { ApiError, ErrorPanel, RAIL_BAR_QUERY, isActiveState, Surface, useAcquisition, useNow, useServerInfo, type components } from '@kow/shared'
 import { JobReportActions } from '../components/JobReportActions'
 import { useCancelJob, useJob, useJobLogs, useJobTasks, usePromoteJob, useSchedulerQueue, useRetryTask } from '../api/queries/jobs'
 import { useLibraries } from '../api/queries/libraries'
@@ -272,7 +272,7 @@ export function JobPage() {
   function openTaskLog(task: RunningTask) {
     setTaskLog(task)
     setStoredLog(false)
-    if (window.matchMedia?.('(max-width: 860px)').matches) {
+    if (window.matchMedia?.(RAIL_BAR_QUERY).matches) {
       logPanel.current?.scrollIntoView?.({ block: 'start' })
     }
   }

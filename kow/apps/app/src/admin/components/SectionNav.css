@@ -9,7 +9,7 @@
 .section-gear { justify-content: center; margin: 0; }
 .section-gear[aria-pressed="true"] { color: var(--accent); }
 /* At phone width the gear and the selector replace the title row's labelled toggles (they render nothing there). */
-@media (max-width: 760px) {
+@media (--phone) {
   /* The settings button is the far-right control of the title row (pages.css lays the row out). */
   .kow-page-title .section-gear { order: 99; margin-right: 0; }
   /* A page header with a gear (Toolbar.css's .page-head) gives the title and the gear the first row to themselves, and the

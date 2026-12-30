@@ -1,4 +1,5 @@
-.toast { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100vw - 32px)); padding: 12px 16px; color: var(--text); font-size: var(--fs-md); line-height: 18px; }
+/* At the top right, under the header; under the top bar in the phone layout. */
+.toast { position: fixed; right: 16px; top: calc(2 * var(--gap) + var(--header-h) * var(--hero-scale, 1)); z-index: 50; display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100vw - 32px)); padding: 12px 16px; color: var(--text); font-size: var(--fs-md); line-height: 18px; }
 .toast[hidden] { display: none; }
 /* inside a dialog it lies over the sheet (Drawer.css), which covers the whole screen on a phone */
 dialog > .toast { z-index: 52; }
@@ -7,6 +8,9 @@ dialog > .toast { z-index: 52; }
 .toast-action { flex: none; padding: 4px 8px; margin: -4px -8px -4px 0; border: 0; border-radius: var(--radius-item); background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .toast-action:hover { background: var(--active); }
 .toast-action:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--accent); --focus-ring-rest: 1px; }
-@media (max-width: 860px) {
-  .toast { left: 12px; right: 12px; bottom: 92px; max-width: none; }
+.toast-close.icon-btn { flex: none; width: 32px; height: 32px; margin: -7px -8px -7px -4px; }
+.toast-close svg { width: 16px; height: 16px; }
+@media (--phone) {
+  .toast { top: calc(var(--phone-bar-h) + env(safe-area-inset-top, 0px) + var(--gap)); left: 12px; right: 12px; width: fit-content; max-width: min(480px, calc(100vw - 24px)); margin-inline: auto; }
+  .toast-close.icon-btn { width: 40px; height: 40px; margin-block: -11px; }
 }

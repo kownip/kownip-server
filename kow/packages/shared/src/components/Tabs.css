@@ -13,7 +13,7 @@
 /* Inside a tab strip the strip is the capsule. */
 .kow-tabs[data-bare] { margin: 0; }
 
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .kow-tabs { width: 100%; }
   .kow-tabs [role='tab'] { flex: 1 0 auto; padding: 0 14px; }
 }

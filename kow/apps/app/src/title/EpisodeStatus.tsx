@@ -252,7 +252,7 @@ export function SheetAcquisition({ a, title, admin, actions, onChoose, searches 
     <>
       <div className="acq-sheet-main">
         {lead
-          ? <button type="button" className="btn acq-primary is-wide primary" onClick={lead.run}>{lead.icon}{lead.label}</button>
+          ? <button type="button" className={`btn acq-primary is-wide ${lead.busy ? 'acq-pill' : 'primary'}`} data-material={lead.busy ? 'control' : undefined} disabled={lead.busy} onClick={lead.run}>{lead.icon}{lead.label}</button>
           : <StatusPill a={a} onOpen={onStatus} wide />}
       </div>
       {(row.length > 0 || link || more.length > 0 || others) && (

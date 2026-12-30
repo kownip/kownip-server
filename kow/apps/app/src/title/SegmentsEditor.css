@@ -97,7 +97,7 @@
 .sge-foot-start { display: flex; flex-wrap: wrap; gap: 10px; }
 .sge-foot-start .btn svg { flex: none; width: 16px; height: 16px; }
 
-@media (max-width: 760px) {
+@media (--phone) {
   .sge-times { grid-template-columns: 1fr; }
   .sge-card { grid-template-columns: 120px 1fr; }
   .sge-foot-start { flex: 1 1 100%; }

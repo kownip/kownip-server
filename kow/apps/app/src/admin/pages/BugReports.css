@@ -27,7 +27,7 @@
 .bug-title form { display: flex; flex: 1; flex-wrap: wrap; gap: 10px; }
 .bug-title:has(form) { justify-self: stretch; }
 .bug-title .kow-input { flex: 1 1 240px; height: var(--field-h); }
-@media (max-width: 760px) {
+@media (--phone) {
   .bug-title h1 { font-size: var(--fs-title); line-height: 32px; }
   .bug-title .kow-input { flex-basis: 100%; }
 }

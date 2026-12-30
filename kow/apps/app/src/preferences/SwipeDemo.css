@@ -24,7 +24,7 @@
 .pf-swipe-says > div[data-now] { opacity: 1; }
 .pf-swipe-says dt { color: var(--muted); font-size: var(--fs-xs); }
 .pf-swipe-says dd { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .pf-swipe { grid-template-columns: minmax(0, 1fr); }
   .pf-swipe-screen { max-width: 380px; width: 100%; }
   .pf-swipe-says { grid-template-columns: 1fr 1fr; flex: 1; }

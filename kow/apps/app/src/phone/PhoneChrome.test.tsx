@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { AuthProvider, PhoneBarActions, RequireAuth, writeStored } from '@kow/shared'
-import { CALENDAR_ENABLED } from '../storageKeys'
+import { BOTTOM_BAR, CALENDAR_ENABLED } from '../storageKeys'
 import { setWatchPartyPlace } from '../watch-party/enabled'
 import { PHONE_BAR_ACTIONS, PhoneChrome } from './PhoneChrome'
 import { MorePage, MorePreferencesPage, MoreSystemPage, systemGroups } from './MorePage'
@@ -190,4 +190,12 @@ test('from a page under More the avatar slides back to More, and from More it th
   } finally {
     Reflect.deleteProperty(document, 'startViewTransition')
   }
+})
+
+test('the bottom bar is as wide as its tabs, and spreads out when the person chose the full width', async () => {
+  mount('/', signedIn)
+  const bar = (await screen.findByRole('navigation', { name: 'Main' })).parentElement!
+  expect(bar).not.toHaveAttribute('data-wide')
+  act(() => writeStored(BOTTOM_BAR, 'full'))
+  expect(bar).toHaveAttribute('data-wide')
 })

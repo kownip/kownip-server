@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { AuthProvider, ToastProvider, applyLook } from '@kow/shared'
+import { AuthProvider, TABLET_QUERY, ToastProvider, applyLook } from '@kow/shared'
 import { PreferencesPage } from './PreferencesPage'
 import { acquisitionClient } from '../testAcquisition'
 
@@ -224,4 +224,14 @@ test('search link for seek_seconds spotlights Seek interval on Player Video', as
   const spot = await screen.findByRole('dialog', { name: 'Setting: Seek interval' })
   expect(spot.textContent).toContain('skip buttons and double-tap jump')
   expect(document.querySelector('[data-setting="seek-seconds"][data-spot-target]')).toBeTruthy()
+})
+
+test('General has the width of the bottom bar on a touch tablet only', () => {
+  const { unmount } = renderAt('/preferences/general')
+  expect(screen.queryByRole('radiogroup', { name: 'Bottom bar' })).toBeNull()
+  unmount()
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes(TABLET_QUERY), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  renderAt('/preferences/general')
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Bottom bar' })).getByRole('radio', { name: 'Full width' }))
+  expect(localStorage.getItem('kow.bottomBar')).toBe('"full"')
 })

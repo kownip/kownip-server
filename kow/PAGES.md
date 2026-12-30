@@ -215,7 +215,7 @@ for approval, and the last check failure in plain words. With no public URL a wa
 - A row whose `restart_required` is true says "Restart needed" under its value. The portal also shows
   `RestartPrompt` (`components/`, mounted in `SystemShell`) on every page while any row waits: "N settings need a
   restart to apply." with **Later** and **Restart now**. It sits bottom right on wide screens and above the
-  tab bar on a phone, one step above where toasts show, in the `toast` material.
+  tab bar on a phone, clear of the help button, in the `toast` material. Toasts are at the top.
 - Restart now calls `useRestartServer` (`POST /api/v1/admin/server/restart`), then asks the dashboard until
   `server.started_at` changes, and reads every answer again. It shows "Restarting the server…" meanwhile, then the
   toast "The server restarted". A failure is an error toast with Details.
@@ -751,7 +751,8 @@ An address that names no page shows "There is no such page." with a link to Home
   shows `CrashPanel`: "This screen stopped working" with Reload and Details. The route boundary clears when the
   route changes. A page needs no boundary of its own.
 - A failed action shows `useErrorToast()(err, "Couldn't save …")`: a toast with a "Details" button. The toast
-  stays while the pointer or focus is on it.
+  stays while the pointer or focus is on it. Every toast is at the top (under the header, or the phone's top bar) and has an X that
+  closes it, also a sticky one.
 - Work that is still running (a search job) shows `toast(text, { sticky: true })`: the toast stays until the next
   toast replaces it, so the result toast must always follow.
 - Details opens `ErrorDialog`: code, status, request id (click to copy), time, "View report" (a preview with
@@ -1387,7 +1388,7 @@ administrator too (never `all=true`): the portal's Requests page has everybody's
 
 `WatchPartyWidget` sits in the Shell `actions` slot (and the Home top bar). Not in a room it lists rooms (a locked room asks for
 its code in place), takes a code, and says "Start a room from a title's page." On a phone the panel is a bottom sheet
-(`Drawer variant="bottom"`): each view hands its title, Back and Settings to the sheet's header (`SheetHeadContext`).
+(`Drawer variant="bottom"`) in the player; where the side rail is a bottom bar the header button opens the Watch Party page instead. Each view hands its title, Back and Settings to the sheet's header (`SheetHeadContext`).
 **The room in the phone drawer and in the player's dropdown** (`RoomSheet` in `WatchPartyViews.tsx`, `views/RoomHome.tsx`) is one view.
 The dropdown (the player's button on a wide window) is the drawer in small: its own header (`.wp-pop-head`: Close or Back on the left,
 the room's name in the middle, Settings on the right) and a body that scrolls under it. From the top: the members on a panel, then the
@@ -1492,10 +1493,20 @@ in it: when the page loads or the user signs in and `/watch-party/rooms/current`
 notice asks, and a player already open stays the person's own until they join (Join, Open player, or a Play of the
 room's title). After Leave or End the page does not enter that room again by itself. Notices name who paused, resumed or skipped (`changed_by`), and stay silent for your own change. The Edit library dialog has the switch "Allow sharing in Watch Party" (`watch_party_sharing`, sent only when changed).
 
-## Phone layout (760px and below)
+## Phone layout (760px and below, and touch tablets)
 
-At 760px and below every client page has the phone chrome (`apps/app/src/phone/PhoneChrome.tsx`). Desktop does not
-change. The admin portal keeps its own frame.
+At 760px and below, and on a touch tablet held either way, every client page has the phone chrome
+(`apps/app/src/phone/PhoneChrome.tsx`). Desktop does not change. The admin portal keeps its own frame.
+
+- **Which layout** (`packages/shared/src/layoutQueries.ts`, the one place with the widths). CSS writes the names, which the build
+  expands (`layoutMedia.ts`): `@media (--phone)`, `(--wide)` (its opposite), `(--tablet)`, `(--rail-bar)` (the side rail is a
+  bottom bar: also 761 to 860px) and `(--rail)`, `(--cards)` (admin tables are cards: 1320px and below, and a tablet) and `(--columns)`. A name stands alone in its `@media`. Code uses `usePhoneLayout`, `usePhone` (rail
+  bar), `useTabletLayout` or the exported queries. Where this file says "760px and below" or "on a phone", it means the phone layout, and
+  "860px and below" the rail bar. A tablet is a touch screen with no pointer that hovers, at least 761px wide and 600px high:
+  an iPad with a trackpad has the wide layout.
+- **On a tablet** the phone layout uses the room: a bottom sheet is a panel in the middle, `--sheet-w` wide (`Drawer.css`; a panel whose content
+  arrives late sets `--sheet-h: 100%`), poster grids fill the width with as many columns as fit, and the tab bar is as wide as
+  its tabs. Preferences, General, Bottom bar can spread it over the width (`BOTTOM_BAR`, on this device).
 
 - **Top bar** (`PhoneTopBar`, the `bar` role): flush with the top edge, `--phone-bar-h` tall plus the top safe area. Left:
   the kownip mark (it opens Home), or Back on a title, a library and Watch Party. Middle: a search field. Right: the
@@ -1506,7 +1517,7 @@ change. The admin portal keeps its own frame.
   or, when the field is empty, closes search and goes back ("Close search").
 - **Tab bar** (`PhoneTabs`): Home (`#/`), Library (`library/*`), Calendar (`calendar`, while it is on in Preferences), More (`more` and `preferences/*`). It is the settings
   pages' phone tab bar: the markup and CSS of the Shell's phone side rail (`Shell.css`, the `.ph-rail` box). The page
-  keeps `--phone-tabs-h` (plus the bottom safe area) free at the bottom. The mini player and toasts sit above it; the
+  keeps `--phone-tabs-h` (plus the bottom safe area) free at the bottom. The mini player sits above it; the
   full player hides it. A swipe up or down on the mini player scrolls the page; a sideways drag moves the player
   and keeps its size: 340px, or the width of a small phone less its margins.
   Over a sheet or a dialog the mini player stays on top and in use (`player/host/overModal.ts`): it takes a place that covers no

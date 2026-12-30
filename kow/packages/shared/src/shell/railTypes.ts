@@ -50,10 +50,10 @@ export interface ShellProps {
       to give every destination a tab. */
   primary?: ReadonlySet<string>
   morePath?: string
-  /** The client's phone chrome (a top bar and a bottom tab strip). At 760px and below it replaces the header and the
+  /** The client's phone chrome (a top bar and a bottom tab strip). In the phone layout it replaces the header and the
       side rail. `hidden` is true while the page scrolls down. Admin leaves it out and keeps its own frame. */
   phone?: (hidden: boolean) => ReactNode
-  /** The phone top bar alone (the admin portal): at 760px and below it replaces the header, and the side rail stays.
+  /** The phone top bar alone (the admin portal): in the phone layout it replaces the header, and the side rail stays.
       `hidden` is true while the page scrolls down. */
   phoneBar?: (hidden: boolean) => ReactNode
 }

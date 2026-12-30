@@ -25,6 +25,7 @@
 /* Why a hit matched when its title did not: moss's excerpt, the matched words in --text. */
 .sr-text .sr-snippet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .sr-snippet mark { background: none; color: var(--text); font-weight: 600; }
+.sr-gear { position: relative; }
 .sr-adv { display: grid; gap: 16px; }
 .sr-group { display: grid; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .sr-group legend, .sr-legend { padding: 0; color: var(--muted); font-size: var(--fs-xs); }
@@ -34,14 +35,14 @@
 .sr-check[data-off] { opacity: 0.5; cursor: default; }
 
 /* Phone: the top bar's field is the search field (PhoneChrome), so the page keeps only Advanced and the view toggle. */
-@media (max-width: 760px) {
+@media (--phone) {
   .sr-form .sr-field, .sr-form button[type="submit"] { display: none; }
 }
 
 /* Phone: no List/Cards switch (always the list), Advanced is a gear at the end of the "Search" heading row (centred on it)
    that opens a bottom sheet, and the
    rows are compact. */
-@media (max-width: 760px) {
+@media (--phone) {
   .sr-page { position: relative; }
   .sr-page h1 { padding-right: 52px; }
   .sr-bar { min-height: 0; }
@@ -52,7 +53,6 @@
   .sr-poster { width: 48px; height: 72px; }
   .sr-text b { overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; text-overflow: ellipsis; }
 }
-.sr-gear { position: relative; }
 .sr-gear svg { width: 20px; height: 20px; }
 .sr-gear-dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--ground); }
 .sr-adv-sheet .sr-adv { padding-top: 4px; }

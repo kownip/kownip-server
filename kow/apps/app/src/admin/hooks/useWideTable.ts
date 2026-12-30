@@ -1,7 +1,8 @@
+import { COLUMNS_QUERY } from '@kow/shared'
 import { useSyncExternalStore } from 'react'
 
 /** The width from which a `DataTable` is a table. Under it each row is a small card (see DataTable.css). */
-export const WIDE_TABLE = '(min-width: 1321px)'
+export const WIDE_TABLE = COLUMNS_QUERY
 
 const subscribe = (notify: () => void) => {
   const list = window.matchMedia?.(WIDE_TABLE)

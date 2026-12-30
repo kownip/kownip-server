@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Navigate, useParams } from 'react-router'
 import {
   AppearanceIcon, CalendarIcon, GearIcon, LayoutIcon, LockIcon, WatchPartyIcon, PageHeader, Panel, PlayIcon, SettingsArea, Switch,
-  TextInput, changePassword, passwordProblem, passwordRefusal, usePhoneLayout, useToast, PASSWORD_HINT, type PasswordField,
+  TextInput, changePassword, passwordProblem, passwordRefusal, usePhoneLayout, useTabletLayout, useToast, PASSWORD_HINT, type PasswordField,
   type PasswordRefusal,
 } from '@kow/shared'
 import { APPEARANCE, LAYOUT, PLAYBACK, type Tab } from './plan'
@@ -15,6 +15,7 @@ import { LinkedAccounts } from './LinkedAccounts'
 import { SettingPreview } from './SettingPreview'
 import { SwipeSetting } from './SwipeSettings'
 import { SwipeDemo } from './SwipeDemo'
+import { BottomBarSetting } from './BottomBar'
 import { WatchPartyPlaceSetting, WatchPartySwitch } from './WatchParty'
 import { CalendarSpecialsSwitch, CalendarSwitch, CalendarViewSetting, CalendarWeekStartSetting } from './Calendar'
 import { useCalendarEnabled } from '../calendar/settings'
@@ -75,8 +76,15 @@ function Appearance() {
 
 function General() {
   const help = useHelpButton()
+  const tablet = useTabletLayout()
   // One settings section per entry, in this order.
   const sections: Tab[] = [
+    ...(tablet ? [{
+      id: 'bottom-bar',
+      label: 'Bottom bar',
+      about: 'The bar with Home and Library at the bottom of the screen. ' + SAVED_HERE,
+      groups: [{ rows: [{ id: 'bottom-bar-width', name: 'Width', desc: 'Compact keeps the bar as wide as its tabs. Full width spreads it across the screen.', control: <BottomBarSetting /> }] }],
+    }] : []),
     {
       id: 'keyboard-tips',
       label: 'Keyboard tips',

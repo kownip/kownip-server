@@ -6,7 +6,7 @@
    a focusable role="separator" is an ARIA window splitter, and a selectable table row is a standard
    grid affordance; both need keys and focus even though the elements are not natively interactive. */
 
-import { SkeletonBar, usePhoneLayout } from '@kow/shared'
+import { RAIL_BAR_QUERY, RAIL_QUERY, SkeletonBar, usePhoneLayout } from '@kow/shared'
 import {
   Fragment,
   useEffect,
@@ -363,7 +363,7 @@ export function DataTable<Row, Id extends string = string>({
     if (document.querySelector('[role="menu"]')) return
     // Touch anywhere; a mouse only at phone width, so responsive-design modes that send mouse
     // events can try it, while a desktop drag never selects a row.
-    if (event.pointerType !== 'touch' && !(event.button === 0 && window.matchMedia?.('(max-width: 860px)').matches)) return
+    if (event.pointerType !== 'touch' && !(event.button === 0 && window.matchMedia?.(RAIL_BAR_QUERY).matches)) return
     if ((event.target as Element).closest('td.act')) return
     cancelHold()
     hold.current = {
@@ -401,7 +401,7 @@ export function DataTable<Row, Id extends string = string>({
     const cells = Array.from(wrap.querySelectorAll<HTMLElement>('th:not(.pinned), td:not(.pinned)'))
     const pin = wrap.querySelector<HTMLElement>('td.pinned, th.pinned')
     // Only a table that is not cards scrolls sideways: a dt-flat one from the wide width, a plain one above the phone's.
-    const tableFrom = wrap.querySelector('table.dt-flat') ? WIDE_TABLE : '(min-width: 861px)'
+    const tableFrom = wrap.querySelector('table.dt-flat') ? WIDE_TABLE : RAIL_QUERY
     const wide = typeof window.matchMedia === 'function' && window.matchMedia(tableFrom).matches
     const pinLeft = pin && wide && wrap.hasAttribute('data-overflow') ? pin.getBoundingClientRect().left : undefined
     // Read every box first, then write, so the pass is one layout.
@@ -551,7 +551,7 @@ export function DataTable<Row, Id extends string = string>({
                 onDoubleClick={(event) => {
                   if ((event.target as Element).closest('td.act')) return
                   // On a phone, two quick taps in select mode are two toggles, not an edit.
-                  if (plainClickOpens && selecting && window.matchMedia?.('(max-width: 860px)').matches) return
+                  if (plainClickOpens && selecting && window.matchMedia?.(RAIL_BAR_QUERY).matches) return
                   onRowDoubleClick?.(id)
                 }}
                 onKeyDown={(event) => {

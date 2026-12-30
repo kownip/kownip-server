@@ -36,7 +36,7 @@
 
 /* Phone and tablet: the card layout. Name and menu on the first lines, the last time seen under the username,
    access and status last. Created stays in the table settings menu only. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .users-table td.name { grid-column: 1; grid-row: 1 / span 2; }
   .users-table td.act { grid-column: 2; grid-row: 1; justify-self: end; }
   .users-table td.seen { grid-column: 1 / -1; grid-row: 3; font-size: var(--fs-sm); color: var(--faint); }

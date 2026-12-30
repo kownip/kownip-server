@@ -2,7 +2,7 @@
    (title/TitleDetail.css), as wide. Its height is fixed, up to the window, so details that arrive later never resize
    it. These rules name two classes, so they win over that sheet's whichever of the two loads first. */
 .td-details-panel.rqc-panel { --modal-w: var(--modal-w-title); --rqc-poster-w: 168px; --rqc-art-h: 440px; }
-.drawer-modal.rqc-panel { height: min(var(--modal-h-title), calc(100vh - 2 * var(--drawer-inset))); }
+.drawer-modal.rqc-panel { height: min(var(--modal-h-title), calc(100dvh - 2 * var(--drawer-inset))); }
 .td-details-panel.drawer-bottom.rqc-panel { --rqc-poster-w: 112px; --rqc-art-h: 340px; }
 
 /* The panel darkens from the top, fading out lower down, from its first frame: it is glass, and without this base the

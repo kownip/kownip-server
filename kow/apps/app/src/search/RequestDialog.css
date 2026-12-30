@@ -42,6 +42,6 @@
 .rqd-more-sum[data-error] { color: var(--pill-negative-ink); }
 .rqd-more svg { width: var(--icon); height: var(--icon); color: var(--muted); }
 
-@media (max-width: 760px) { /* PHONE_QUERY */
+@media (--phone) { /* PHONE_QUERY */
   .rqd-grid { grid-template-columns: minmax(0, 1fr); }
 }

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Drawer } from '../components/Drawer'
 import { Menu } from '../components/Menu'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { TOUCH_QUERY } from '../hooks/usePhoneLayout'
+import { TOUCH_QUERY } from '../layoutQueries'
 import { createLayerHistory, pageIndex, replaceAddress } from './layerHistory'
 
 /** A page with a panel, a dialog over the panel, and the ways out of both. */

@@ -3,7 +3,7 @@
 .usr-activity { display: grid; gap: var(--space-md); min-width: 0; }
 .usr-sk { display: grid; gap: var(--space-2xs); }
 /* Below this width a table row is a small card (DataTable.css). The card around it has the side padding. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .usr-activity .dt.dt-flat tbody tr { padding-inline: 0; }
   .usr-activity .dt.dt-flat tbody td { padding-inline: 0; }
 }

@@ -37,7 +37,7 @@
 .facts.setup .setup-v { min-width: 0; overflow-wrap: anywhere; }
 
 /* Phone and tablet: the card layout. Name and menu on the first line, the id under the name, type last. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .apps-table td.name { grid-column: 1; grid-row: 1; }
   .apps-table td.act { grid-column: 2; grid-row: 1; justify-self: end; }
   .apps-table td.cid { grid-column: 1 / -1; grid-row: 2; }

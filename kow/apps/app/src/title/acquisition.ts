@@ -400,7 +400,8 @@ export function useAcquisitionActions(titleId: string) {
       else showError(err, failure)
       return false
     } finally {
-      void refreshAcquisition(client)
+      // Waited for, so that a button that shows "Searching" until this ends goes straight to the new state.
+      await refreshAcquisition(client)
     }
   }, [client, toast, showError])
 

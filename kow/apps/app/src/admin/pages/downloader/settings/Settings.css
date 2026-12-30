@@ -4,7 +4,7 @@
 .dlr-settings { --modal-w: var(--modal-w-form-nav); }
 /* A fixed height: a section never resizes the dialog; the body scrolls when it needs more. A phone shows it full screen. */
 @media (min-width: 521px) {
-  .drawer-modal.dlr-settings { height: min(calc(var(--modal-h-form-nav) * var(--hero-scale, 1)), calc(100vh - 2 * var(--drawer-inset))); }
+  .drawer-modal.dlr-settings { height: min(calc(var(--modal-h-form-nav) * var(--hero-scale, 1)), calc(100dvh - 2 * var(--drawer-inset))); }
 }
 .dlr-settings .drawer-body { overflow-x: hidden; }
 /* The footer's buttons are the buttons of the section that shows: they come in through a portal, so the slot takes no box. */

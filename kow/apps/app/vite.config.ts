@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import basicSsl from '@vitejs/plugin-basic-ssl'
+import { layoutMediaPlugin } from '../../packages/shared/src/layoutMedia'
 
 // base "./" keeps asset URLs relative so dist/ works under any path (embedded in moss or in a
 // static container). The router is a hash router for the same reason.
@@ -19,6 +20,7 @@ export default defineConfig({
   base: './',
   // False in tests too, so they see the release; a test of the bug reports turns it on.
   define: { __BUG_REPORTS__: JSON.stringify(bugReports && !process.env.VITEST) },
+  css: { postcss: { plugins: [layoutMediaPlugin] } },
   build: { outDir: '../../dist/app', emptyOutDir: true },
   plugins: [react(), ...(https ? [basicSsl()] : [])],
   server: {

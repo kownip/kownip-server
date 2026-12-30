@@ -51,6 +51,6 @@
 }
 
 /* Room for a thumb, as in a Drawer's footer. */
-@media (max-width: 760px) {
+@media (--phone) {
   .confirm-actions .btn { height: var(--phone-action); }
 }

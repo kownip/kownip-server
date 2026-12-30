@@ -9,7 +9,7 @@
 /* The dashed box. An EmptyState (.kow-empty) has it on wide screens only: on a phone it fills the free height, centred
    and unboxed (pages.css). Same breakpoint as that phone rule, so the two never apply together. */
 .list-page .empty:where(:not(.kow-empty)) { border: 1px dashed var(--control); }
-@media (min-width: 761px) { .list-page .empty { border: 1px dashed var(--control); } }
+@media (--wide) { .list-page .empty { border: 1px dashed var(--control); } }
 .list-page .banner { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 10px 16px; border-radius: 14px; background: rgba(229, 169, 59, 0.10); color: #fff; font-size: var(--fs-md); }
 .list-page .banner svg { color: var(--warning); }
 .list-page .banner .btn { margin-left: auto; height: 28px; }

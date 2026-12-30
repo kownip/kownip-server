@@ -52,7 +52,7 @@
 
 
 /* Narrow: the control drops under its text and takes the row. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .settings-page .kow-set-control .duration-input .kow-input { flex: 0 0 88px; }
   /* Under the choice, so the choice stays where it was pressed. */
   .settings-page .kow-set-control .set-limit { order: 1; }
@@ -65,7 +65,7 @@
   .settings-page .kow-set-control:has(.set-reset) .kow-set-stamp { right: auto; left: 0; }
 }
 /* Phone: the stamp sits on the name row (shared), also beside a reset button. */
-@media (max-width: 760px) {
+@media (--phone) {
   .settings-page .kow-set-control:has(.set-reset) .kow-set-stamp { top: 16px; right: 16px; left: auto; }
 }
 

@@ -4,5 +4,5 @@
 .canvas > .page { width: 100%; max-width: var(--admin-page-w); margin-inline: auto; }
 /* The room beside the side rail, for what depends on how much of it the page leaves free (Crumb.css). Above the phone
    layout only: there no page is wide enough to ask. */
-@media (min-width: 861px) { .canvas { container: canvas / inline-size; } }
+@media (--rail) { .canvas { container: canvas / inline-size; } }
 }

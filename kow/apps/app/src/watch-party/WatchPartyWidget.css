@@ -52,7 +52,7 @@
 /* With no poster (no title yet) the icon sits right on the glass, like the out-of-room button, not in a dark well. */
 .wp-pill .wp-still:not(:has(img)) { background: none; color: var(--text); }
 .wp-pill .wp-still svg { width: var(--icon); height: var(--icon); }
-@media (min-width: 861px) {
+@media (--rail) {
   /* Beside the name the bare icon takes only its own size: the 30px poster circle around it pushed the name away. */
   .wp-pill .wp-still:not(:has(img)) { width: var(--icon); height: var(--icon); margin-left: 9px; }
   /* The name ends the chip (no one else in the room): the same room after it as before the icon. */
@@ -94,7 +94,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-more { margin-left: 4px; color: var(--muted); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
 .wp-pill-join { position: relative; z-index: 1; flex: none; height: 30px; margin-right: 7px; padding: 0 14px; font-size: var(--fs-xs); }
 
-@media (max-width: 860px) {
+@media (--rail-bar) {
   /* A narrow window keeps the still, the status and Join; the amber edge stays. */
   .wp-txt, .wp-avs { display: none; }
   .wp-pill:not([data-state="out"]) .wp-btn { gap: 6px; height: 100%; padding: 0 9px 0 4px; }
@@ -109,7 +109,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 /* Above the phone layout the panel from the header grows with the window by --hero-scale, as every page does: its size by
    the scale, what is in the glass by a zoom. The boxes are not zoomed, because the panel is placed in screen pixels
    (WatchPartyWidget.tsx). The player's panel (inside .pl, not on the body) is left to the player. */
-@media (min-width: 761px) {
+@media (--wide) {
   body > .wp-pop { width: min(calc(380px * var(--hero-scale, 1)), calc(100vw - 24px)); max-height: min(72vh, calc(560px * var(--hero-scale, 1))); }
   body > .wp-pop > .wp-glass > * { zoom: var(--hero-scale, 1); }
 }
@@ -158,7 +158,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-head { display: flex; align-items: center; gap: 8px; min-height: var(--control-height); }
 .wp-head h2 { flex: 1; min-width: 0; margin: 0; padding-left: 4px; font-size: var(--fs-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wp-back { width: var(--control-height); height: var(--control-height); }
-@media (max-width: 760px) { .wp-back { width: 42px; height: 42px; } } /* PHONE_QUERY: a finger needs the whole button */
+@media (--phone) { .wp-back { width: 42px; height: 42px; } } /* PHONE_QUERY: a finger needs the whole button */
 .wp-title { margin: 0; color: var(--muted); }
 .wp-note { margin: 0; padding: 0 4px; color: var(--muted); }
 .wp-hint { margin: 0; padding: 0 4px; color: var(--faint); font-size: var(--fs-xs); }
@@ -297,7 +297,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-progress i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .wp-now-times { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
 .wp-act { width: var(--control-height); height: var(--control-height); margin: 0; }
-@media (max-width: 760px) { .wp-act { width: 42px; height: 42px; } } /* PHONE_QUERY */
+@media (--phone) { .wp-act { width: 42px; height: 42px; } } /* PHONE_QUERY */
 .wp-act svg { width: var(--icon); height: var(--icon); }
 .wp-act:hover { background: var(--glass-row-hover); color: var(--text); }
 .wp-act:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 2px; }
@@ -323,7 +323,7 @@ html[data-reduced-motion] .wp-marq { display: block; overflow: hidden; text-over
 .wp-code .wp-act { flex: none; }
 
 /* On a phone, simplify the room card to room name + profile icons on the left and a large icon-only Join button on the right. */
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .wp-room { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; padding: 12px 12px 12px 14px; }
   .wp-room-art, .wp-main .wp-room-title, .wp-room-who, .wp-room-join-label { display: none; }
   .wp-room .wp-main { grid-column: 1; grid-row: 1; }

@@ -4,7 +4,7 @@
 .usr-request-links { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
 /* Below this width a table row is a small card (`ins-table`, Insights.css). The state, with its reason, and the links have a
    line of their own. A request with no links has no empty line. */
-@media (max-width: 1320px) {
+@media (--cards) {
   .usr-requests .usr-request-wide { grid-column: 1 / -1; }
   .usr-requests .usr-request-wide:has(> .usr-request-links:empty) { display: none; }
 }

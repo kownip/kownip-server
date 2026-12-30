@@ -33,7 +33,7 @@ html:has(.pl[data-mode="full"]) .bug-btn { display: none; }
   html[data-shell] .bug-btn { --bug-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 }
 
-@media (max-width: 760px) {
+@media (--phone) {
   .bug-btn { --bug-right: var(--gap); --bug-bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px)); }
   .kb-help ~ .bug-btn { --bug-right: calc(var(--gap) + 52px); }
   /* Above the tab bar. When scrolling hides the bar, the button moves down into its place, and back up with it. */
@@ -45,6 +45,10 @@ html:has(.pl[data-mode="full"]) .bug-btn { display: none; }
   html dialog.modal-layer > .bug-btn.icon-btn { --bug-bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px)); z-index: 52; translate: none; }
   html:has(.pl[data-mode="mini"]) dialog.modal-layer > .bug-btn.icon-btn { --bug-bottom: calc(var(--bug-mini) + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* While the Dashboard is edited: above its bar at the bottom (Dashboard.css), whose Done is in this corner. */
+html:has(.dash-edit-bar) .bug-btn { --bug-bottom: 120px; }
+html[data-phone-tabs]:has(.dash-edit-bar) .bug-btn { --bug-bottom: calc(var(--phone-tabs-h) + env(safe-area-inset-bottom, 0px) + 92px); }
 
 /* ---- the form ---- */
 .drawer.bug-dialog { --modal-w: var(--modal-w-form); }
@@ -58,7 +62,7 @@ html:has(.pl[data-mode="full"]) .bug-btn { display: none; }
 .bug-text { field-sizing: content; box-sizing: border-box; width: 100%; height: auto; min-height: 4lh; max-height: 45svh; padding: 4px; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); line-height: 1.5; resize: none; overflow-wrap: anywhere; }
 .bug-text::placeholder { color: var(--faint); }
 @media (hover: none) and (pointer: coarse) { .bug-text { font-size: max(var(--fs-input-touch), var(--fs-md)); } }
-@media (max-width: 760px) { .bug-text { max-height: 30svh; } }
+@media (--phone) { .bug-text { max-height: 30svh; } }
 .bug-tools { display: flex; align-items: center; gap: 10px; }
 .bug-tools .icon-btn { margin: 0; }
 .bug-saved { flex: 1; min-width: 0; color: var(--faint); font-size: var(--fs-sm); text-align: right; }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { HeroActions, HeroButton, Hero, HeroTitle, InfoIcon, PlayIcon, isKeyboardInput, useAuth, scrollBehavior } from '@kow/shared'
+import { WIDE_QUERY, HeroActions, HeroButton, Hero, HeroTitle, InfoIcon, PlayIcon, isKeyboardInput, useAuth, scrollBehavior } from '@kow/shared'
 import { ChromeProvider, type Chrome } from './chrome'
 import { useHeroIntent } from './heroIntent'
 import { FIRST_ROWS, orderedRows, useContinueWatching, useDeferredRows, useHomeRows, type DeferredRow, type HomeRow } from './useHomeRows'
@@ -85,13 +85,11 @@ function Main({ embedded, children }: { embedded?: boolean; children: ReactNode 
   return embedded ? <div className="hm-main">{children}</div> : <main className="hm-main">{children}</main>
 }
 
-/** Where the hero is the page's backdrop with the first shelf over its foot (the same query is in HomePage.css). */
-const HERO_BACKDROP_QUERY = '(min-width: 761px)'
-
+/** Where the hero is the page's backdrop with the first shelf over its foot (HomePage.css, `--wide`). */
 function useBackdropHero(embedded?: boolean) {
-  const [wide, setWide] = useState(() => !embedded && !!window.matchMedia?.(HERO_BACKDROP_QUERY).matches)
+  const [wide, setWide] = useState(() => !embedded && !!window.matchMedia?.(WIDE_QUERY).matches)
   useEffect(() => {
-    const media = window.matchMedia?.(HERO_BACKDROP_QUERY)
+    const media = window.matchMedia?.(WIDE_QUERY)
     const update = () => setWide(!embedded && !!media?.matches)
     update()
     media?.addEventListener?.('change', update)

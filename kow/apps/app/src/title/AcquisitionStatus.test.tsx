@@ -187,16 +187,16 @@ test('the actions follow the stage: Pause while it downloads, nothing to cancel 
   expect(within(sel).queryByRole('button', { name: 'Pause download' })).toBeNull()
 })
 
-test('the table view counts each season on its chip and says how many are in the library and on the way; the list does not', async () => {
+test('an administrator sees each season\'s count on its chip and the season\'s summary, the same in the list and the table', async () => {
   server(true, downloading)
   mount()
-  // The list: the counts, bars and checks of the chips are folded away.
-  expect(await screen.findByRole('button', { name: 'Season 1' })).not.toHaveAttribute('data-counted')
-  expect(screen.getByRole('button', { name: 'Season 2' })).not.toHaveAttribute('data-counted')
-  fireEvent.click(await screen.findByRole('radio', { name: 'Table' }))
+  const look = () => [...document.querySelectorAll('.td-chip, .td-count')].map((el) => el.textContent)
   expect(await screen.findByRole('button', { name: 'Season 1, 1 of 3' })).toHaveTextContent('1/3')
-  expect(screen.getByRole('button', { name: 'Season 1, 1 of 3' })).toHaveAttribute('data-counted')
   await waitFor(() => expect(document.querySelector('.td-count')).toHaveTextContent('1 of 3 in the library · 1 on the way'))
+  const list = look()
+  fireEvent.click(await screen.findByRole('radio', { name: 'Table' }))
+  await waitFor(() => expect(document.querySelector('.td-scroll--table')).toBeInTheDocument())
+  expect(look()).toEqual(list)
 })
 
 test('when a grab goes away the episodes are read again, and the imported row says Added just now', async () => {
@@ -410,7 +410,8 @@ test('phone: Approve and Search now keep the main button, and the summary opens 
     expect(await screen.findByRole('dialog', { name: 'Status' })).toBeInTheDocument()
     expect(moss.actions()).toEqual([])
     fireEvent.click(sheet.querySelector('.acq-sheet-main button')!)
-    expect(sheet.querySelector('.acq-sheet-main')).toHaveTextContent(name)
+    // Search now says at once that it searches.
+    expect(sheet.querySelector('.acq-sheet-main')).toHaveTextContent(name === 'Search now' ? 'Searching' : name)
     await waitFor(() => expect(moss.actions()[0]!.url).toMatch(new RegExp(`/r1/${url}$`)))
   }
 })
@@ -426,4 +427,22 @@ test('phone: the status sheet closes when the episode arrives in the library', a
   moss.set([])
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Status' })).toBeNull())
   expect(screen.getByRole('dialog', { name: 'S1 · E2' })).toBeInTheDocument()
+})
+
+test.each([['wide', false], ['phone', true]])('%s film: Search now turns into Searching until moss answers', async (_, phone) => {
+  if (phone) phoneWidth()
+  server(true, filmItem({ request: request({ state: 'wanted', searching: false, reason: 'no releases were found' }) as never }))
+  const answer = fetch
+  let done = () => {}
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') await new Promise<void>((resolve) => { done = resolve })
+    return answer(url, init)
+  }))
+  mount(film)
+  fireEvent.click(await screen.findByRole('button', { name: 'Search now' }))
+  expect(await screen.findByRole('button', { name: 'Searching' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Search now' })).toBeNull()
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true))
+  done()
+  expect(await screen.findByRole('button', { name: 'Search now' })).toBeEnabled()
 })

@@ -10,7 +10,7 @@
 .schedule-note { font-size: var(--fs-sm); color: var(--muted); min-height: 1.2em; }
 .schedule-note p { margin: 0; overflow-wrap: anywhere; }
 .schedule-note .schedule-error { color: var(--pill-negative-ink); }
-@media (max-width: 860px) {
+@media (--rail-bar) {
   .kow-set-control .schedule-input { inline-size: 100%; }
 }
 }

@@ -10,7 +10,7 @@
     /* A request's title links to its title page when a library holds it. */
     .acq-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
     /* A phone's card: the actions take a line of their own, so they sit side by side. */
-    @media (max-width: 860px) {
+    @media (--rail-bar) {
       .acq-requests td.acq-act { grid-column: 1 / -1; }
     }
     .acq-card-error { color: var(--pill-negative-ink); font-size: var(--fs-sm); overflow-wrap: anywhere; }
@@ -19,7 +19,7 @@
     /* A tab's own toolbar (the Blocklist's select mode) is in the tab panel, not under the page title. On a phone it
        keeps its own row: the phone header (Toolbar.css) would put its icons in the title's row. The floating selection
        group still floats above the bottom nav. */
-    @media (max-width: 860px) {
+    @media (--rail-bar) {
       .acq-view > .toolbar { display: flex; }
       .acq-view > .toolbar .toolbar-lead { margin: 0; }
       .acq-view > .toolbar .toolbar-tools { margin-left: auto; }
@@ -134,7 +134,7 @@
     }
     /* The card layout: the title with the actions beside it, then the episode on one line, the quality, the status
        (or the result) and when it was grabbed, each a full-width row in table order. Empty cells take no row. */
-    @media (max-width: 1320px) {
+    @media (--cards) {
       .dt.dl-table {
         tbody tr { row-gap: var(--space-2xs); }
         tbody td { height: auto; padding: 0; }

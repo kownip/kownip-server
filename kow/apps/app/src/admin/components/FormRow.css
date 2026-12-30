@@ -13,7 +13,7 @@
 .form-row--stacked .form-row-hint { font-size: var(--fs-xs); line-height: 18px; }
 
 /* Narrow: the label sits above the control and reads left to right. */
-@media (max-width: 760px) {
+@media (--phone) {
   .form-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .list-page .form-row .form-row-label { padding-top: 0; text-align: left; }
 }
