@@ -7,11 +7,11 @@ description: "Formally verify kownip Watch Party room state logic (multi-user me
 
 This skill verifies the concurrent and state-machine invariants of kownip Watch Party rooms across the Rust room state machine (`moss`) and the TypeScript playback driver/controller (`kow`) using bounded TLA+ models checked by TLC.
 
-**Sync commit:** `2824436b` (branch `feat/watch-party-ready`: the first film starts when everybody is ready, and a removed person stays out). The sync before it was `196ef5a8`.
+**Sync commit:** `0635bef1` (branch `fix/dec30-web-room`: a cut line in the web player, and a room that waits for the stream of its only watcher). The sync before it was `2824436b`.
 
 ## When this skill applies
 
-Run `git diff --name-only 2824436b..HEAD` (and `git status --short` for uncommitted edits). If any file in the **Coverage record** below changed, follow this skill before calling the change done.
+Run `git diff --name-only 0635bef1..HEAD` (and `git status --short` for uncommitted edits). If any file in the **Coverage record** below changed, follow this skill before calling the change done.
 
 ## Coverage record
 
