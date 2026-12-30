@@ -38,6 +38,14 @@ export const PAGE_TABS: Record<BarPage, Tab> = {
 
 const MORE_TAB: Tab = { key: 'more', to: '/more', label: 'More', icon: <BarsIcon /> }
 
+/** The tabs of the bar for the pages in it. */
+export const barTabs = (inBar: BarPage[]): Tab[] => [HOME_TAB, ...inBar.map((key) => PAGE_TABS[key]), MORE_TAB]
+
+/** The name of a tab in the bar: a phone has room for "Party". */
+export function TabName({ tab }: { tab: Tab }) {
+  return <span className="lbl">{tab.key === 'watchParty' ? <><span className="ph-wide">Watch </span>Party</> : tab.label}</span>
+}
+
 /** Scrolls the page back to the top: the Shell's canvas when there is one, else the window. */
 function scrollToTop() {
   const canvas = document.querySelector<HTMLElement>('.app > .canvas')
@@ -64,7 +72,7 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { inBar } = useBarPages()
-  const tabs = [HOME_TAB, ...inBar.map((key) => PAGE_TABS[key]), MORE_TAB]
+  const tabs = barTabs(inBar)
   const page = currentTab(pathname)
   // A page without a tab of its own is under More.
   const current = page && !tabs.some((tab) => tab.key === page) ? 'more' : page
@@ -117,7 +125,7 @@ export function PhoneTabs({ hidden = false }: { hidden?: boolean } = {}) {
                 }}>
                 {tab.icon}
                 {live(tab.key) && <span className="ph-live" aria-hidden="true" />}
-                <span className="lbl">{tab.key === 'watchParty' ? <><span className="ph-wide">Watch </span>Party</> : tab.label}</span>
+                <TabName tab={tab} />
               </Link>
             </li>
           ))}

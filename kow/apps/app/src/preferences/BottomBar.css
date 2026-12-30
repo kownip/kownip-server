@@ -1,0 +1,12 @@
+/* Layout > Bottom bar (BottomBar.tsx). */
+.bb-count { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+/* The picture is only as high as the bar needs, so that the list is in view with it. */
+.pf-stage-art:has(.bb-bar) { height: 112px; }
+.pf-stage-scene:has(> .bb-bar) { position: relative; padding-inline: 6px; }
+.bb-art { position: absolute; inset: 0; opacity: 0.55; }
+/* The real bar (Shell.css) floats over the page and hides when it scrolls; this one lies in its picture and stays. */
+.bb-bar { z-index: auto; width: 100%; max-width: 480px; }
+.bb-bar .side-rail, .app[data-header="hidden"] .bb-bar .side-rail:not(:focus-within) { position: relative; inset: auto; z-index: auto; opacity: 1; visibility: visible; }
+@media (--tablet) {
+  .bb-bar { max-width: none; }
+}

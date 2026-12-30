@@ -116,7 +116,8 @@ settings Sharing tab) use one set of parts from `packages/shared/src/components/
     Continue watching, else from Just added, else from Top rated. The order and the Continue watching setting do not change that.
   - Home draws no banner and no row until the layout is known. That takes one answer from moss, and only at the first sign-in of a person in a
     browser. When the answer takes more than 300 ms, `LayoutWaits` shows rows of blocks with no names.
-  - `RowOrderList` shows below the setting (`below` in `plan.tsx`). Drag a row by its handle, press the up and down buttons, or use the Up and
+  - `RowOrderList` shows below the setting (`below` in `plan.tsx`). It is a `SortableList`, the one list for an order that a person sets; Layout, Bottom bar has it
+    too, with a tick box in each row (`pick`). Drag a row by its handle, press the up and down buttons, or use the Up and
     Down arrow keys on the handle. A status line says the new place. A button at an end is `aria-disabled`, so it keeps the focus.
   - A save that moss refuses is taken back, and the message shows at its own setting (`SaveProblem`).
   - `HomePicture` is the one drawing in the previews of all three settings.
@@ -1506,15 +1507,15 @@ At 760px and below, and on a touch tablet held either way, every client page has
   an iPad with a trackpad has the wide layout.
 - **On a tablet** the phone layout uses the room: a bottom sheet is a panel in the middle, `--sheet-w` wide (`Drawer.css`; a panel whose content
   arrives late sets `--sheet-h: 100%`), poster grids fill the width with as many columns as fit, and the tab bar is as wide as
-  its tabs. Preferences, General, Bottom bar can spread it over the width (`BOTTOM_BAR`, on this device).
+  its tabs. Preferences, Layout, Bottom bar can spread it over the width (`BOTTOM_BAR`, on this device).
 
 - **Top of the page**: there is no top bar. A round glass Back button (`PhoneTopBar`) floats at the top left on a title, a library,
   and the pages under More, in a row `--phone-bar-h` tall under the top safe area. The row takes no taps beside it. It
   hides when the page scrolls down and comes back when it scrolls up; it stays while it has focus. A page with no Back has its
   title on that line (`--phone-lift`). The kownip mark is at the top left of Home only. It is part of the page, so it scrolls
   away with the artwork.
-- **Tab bar** (`PhoneTabs`): three to five tabs. Home (`#/`) and More (`more/*`, `requests`, `preferences/*`, `admin/*`) are always there. Between them are one to three pages that the person chooses in Preferences,
-  General, Bottom bar (`BAR_PAGES`, on this device): Library (`library/*`), Search (`search`, `discover/*`), Calendar and Watch
+- **Tab bar** (`PhoneTabs`): three to five tabs. Home (`#/`) and More (`more/*`, `requests`, `preferences/*`, `admin/*`) are always there. Between them are one to three pages that the person chooses and orders in Preferences,
+  Layout, Bottom bar (`BAR_PAGES`, `BAR_ORDER`, on this device; that tab is there in the phone layout only): Library (`library/*`), Search (`search`, `discover/*`), Calendar and Watch
   Party; the first three by default (`phone/barPages.ts`). A page without a tab opens from More, marks More and has Back to
   it. The Search tab puts the cursor in the page's field and opens the keyboard. It is the settings
   pages' phone tab bar: the markup and CSS of the Shell's phone side rail (`Shell.css`, the `.ph-rail` box). The page

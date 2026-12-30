@@ -5,7 +5,7 @@ import {
   TextInput, changePassword, passwordProblem, passwordRefusal, usePhoneLayout, useTabletLayout, useToast, PASSWORD_HINT, type PasswordField,
   type PasswordRefusal,
 } from '@kow/shared'
-import { APPEARANCE, LAYOUT, PLAYBACK, type Tab } from './plan'
+import { APPEARANCE, LAYOUT, PLAYBACK, bottomBarTab, type Tab } from './plan'
 import { PreferencesShell } from './PreferencesShell'
 import { PreferenceTabs, TabSection } from './PreferenceTabs'
 import { Passkeys } from './Passkeys'
@@ -15,9 +15,6 @@ import { LinkedAccounts } from './LinkedAccounts'
 import { SettingPreview } from './SettingPreview'
 import { SwipeSetting } from './SwipeSettings'
 import { SwipeDemo } from './SwipeDemo'
-import type { BarPage } from '../storageKeys'
-import { useBarPages } from '../phone/barPages'
-import { BarPageSwitch, BottomBarSetting } from './BottomBar'
 import { WatchPartySwitch } from './WatchParty'
 import { CalendarSpecialsSwitch, CalendarSwitch, CalendarViewSetting, CalendarWeekStartSetting } from './Calendar'
 import { useCalendarEnabled } from '../calendar/settings'
@@ -36,7 +33,7 @@ interface Section {
 const SECTIONS: Section[] = [
   {
     key: 'general', label: 'General', icon: <GearIcon />, body: () => <General />,
-    lead: 'Everyday behaviour: whether keyboard tips appear, and what a short or long swipe on a list row does.', summary: 'The bottom bar, keyboard tips and swipe actions.',
+    lead: 'Everyday behaviour: whether keyboard tips appear, and what a short or long swipe on a list row does.', summary: 'Keyboard tips and swipe actions.',
   },
   {
     key: 'layout', label: 'Layout', icon: <LayoutIcon />, body: () => <Layout />,
@@ -52,7 +49,7 @@ const SECTIONS: Section[] = [
   },
   {
     key: 'watch-party', label: 'Watch Party', icon: <WatchPartyIcon />, body: () => <WatchParty />,
-    lead: 'Watch titles in sync with other people. Turn Watch Party on or off, and choose which bar it sits in on a phone. ' + SAVED_HERE, summary: 'Watch titles in sync with other people.',
+    lead: 'Watch titles in sync with other people. Turn Watch Party on or off. ' + SAVED_HERE, summary: 'Watch titles in sync with other people.',
   },
   {
     key: 'calendar', label: 'Calendar', icon: <CalendarIcon />, body: () => <Calendar />,
@@ -68,38 +65,19 @@ const SECTIONS: Section[] = [
 export const PREFERENCE_LINKS = SECTIONS.map(({ key, label, icon }) => ({ to: `/preferences/${key}`, label, icon }))
 
 function Layout() {
-  return <PreferenceTabs label="Layout pages" tabs={LAYOUT} />
+  const phone = usePhoneLayout()
+  const tablet = useTabletLayout()
+  return <PreferenceTabs label="Layout pages" tabs={phone ? [...LAYOUT, bottomBarTab(tablet)] : LAYOUT} />
 }
 
 function Appearance() {
   return <PreferenceTabs label="Appearance areas" tabs={APPEARANCE} />
 }
 
-const BAR_NAMES: Record<BarPage, string> = { library: 'Library', search: 'Search', calendar: 'Calendar', watchParty: 'Watch Party' }
-const BAR_ABOUT: Record<BarPage, string> = {
-  library: 'Every library on this server.',
-  search: 'Find a title, a library or a setting.',
-  calendar: 'When the next episodes air.',
-  watchParty: 'Watch in sync with other people.',
-}
-
 function General() {
   const help = useHelpButton()
-  const tablet = useTabletLayout()
-  const phone = usePhoneLayout()
-  const { available } = useBarPages()
-  const barRows = [
-    ...(phone ? available.map((page) => ({ id: `bottom-bar-${page.toLowerCase()}`, name: BAR_NAMES[page], desc: BAR_ABOUT[page], control: <BarPageSwitch page={page} name={BAR_NAMES[page]} /> })) : []),
-    ...(tablet ? [{ id: 'bottom-bar-width', name: 'Width', desc: 'Compact keeps the bar as wide as its tabs. Full width spreads it across the screen.', control: <BottomBarSetting /> }] : []),
-  ]
   // One settings section per entry, in this order.
   const sections: Tab[] = [
-    ...(barRows.length ? [{
-      id: 'bottom-bar',
-      label: 'Bottom bar',
-      about: 'Choose one to three pages for the bar, between Home and More. When it has three, turn one off to add another. More always lists every page. ' + SAVED_HERE,
-      groups: [{ rows: barRows }],
-    }] : []),
     {
       id: 'keyboard-tips',
       label: 'Keyboard tips',
