@@ -8,7 +8,9 @@
 (* that counts: the room is paused then, and only a person starts it       *)
 (* again. A room that nobody watches does not play longer than the limit.  *)
 (* What is seen of the film is not skipped: a player that did not play on  *)
-(* finds the room at the place of the loss.                                *)
+(* finds the room at the place of the loss. The same holds after the       *)
+(* return: a stream that opens again alone finds the room where its player *)
+(* stopped, and nobody else waits for it.                                  *)
 (*                                                                         *)
 (* Models crates/playback/src/watch_party/room.rs: `Lost`,                 *)
 (* `wait_for_return` (from `disconnect` and from `join`, when the new      *)
@@ -74,9 +76,10 @@ Lose ==
           /\ phase' = IF phase = "playing" /\ ~lost /\ ~sole /\ ~Watched(watch, FALSE, broken) THEN "paused" ELSE phase
     /\ UNCHANGED <<watch, broken, place, plays, stopped, readBad, skipped>>
 
-\* The buffer is empty, the app stopped the player, or the stream was lost too.
+\* The buffer is empty, the app stopped the player, or the stream was lost too. With a line also when its stream goes
+\* while the room knows the player: a new quality, or a loss that shows only after the return.
 PlayerStops ==
-    /\ Step /\ ~line /\ plays /\ plays' = FALSE
+    /\ Step /\ (~line \/ (Back /\ ~lost)) /\ plays /\ plays' = FALSE
     /\ UNCHANGED <<cut, phase, line, watch, broken, lost, late, place, touched, stopped, readBad, skipped>>
 
 \* Room::tick at the limit.
@@ -122,6 +125,22 @@ ReturnBroken ==
     /\ cut' = FALSE
     /\ UNCHANGED <<lost, late, place, plays, touched, stopped, readBad, skipped>>
 
+\* Room::restarting after the player spoke: alone the room waits where the player stopped. It waits already when it acted
+\* on the stall first (Room::tick_stalls). With another watcher it plays on, and the tv catches up.
+Alone == watch = {"tv"}
+Reopen ==
+    /\ Step /\ Back /\ ~lost /\ ~plays /\ plays' = TRUE
+    /\ phase' = IF phase = "playing" /\ (Alone \/ Fault = "all_wait") /\ Fault # "reopen_runs" THEN "waiting"
+                ELSE IF phase = "waiting" /\ Alone /\ Fault = "reopen_passes" THEN "playing" ELSE phase
+    /\ skipped' = (skipped \/ (Alone /\ phase' = "playing"))
+    /\ UNCHANGED <<cut, line, watch, broken, lost, late, place, touched, stopped, readBad>>
+
+\* Room::tick_stalls: the room waits for its only watcher, whose player stands still.
+Stall ==
+    /\ Step /\ Back /\ Alone /\ ~lost /\ ~plays /\ phase = "playing"
+    /\ phase' = "waiting"
+    /\ UNCHANGED <<cut, line, watch, broken, lost, late, place, plays, touched, stopped, readBad, skipped>>
+
 \* Room::report: the room is where the player is.
 Speak ==
     /\ Step /\ Back /\ lost /\ phase = "playing"
@@ -130,7 +149,7 @@ Speak ==
 
 \* The gate of a stream that opened again passes.
 Ready ==
-    /\ Step /\ phase = "waiting" /\ Back
+    /\ Step /\ phase = "waiting" /\ Back /\ plays
     /\ phase' = "playing" /\ place' = "live"
     /\ UNCHANGED <<cut, line, watch, broken, lost, late, plays, touched, stopped, readBad, skipped>>
 
@@ -188,7 +207,7 @@ Restart ==
     /\ UNCHANGED <<cut, broken, late, plays, stopped, readBad, skipped>>
 
 Next ==
-    \/ Lose \/ PlayerStops \/ Limit \/ Return \/ ReturnAnew \/ ReturnBroken \/ Speak \/ Ready
+    \/ Lose \/ PlayerStops \/ Limit \/ Return \/ ReturnAnew \/ ReturnBroken \/ Reopen \/ Stall \/ Speak \/ Ready
     \/ Pause \/ Play \/ Act \/ Restart
     \/ \E d \in Devices : Here(d) \/ Leave(d)
 
@@ -211,4 +230,6 @@ NothingSkipped == ~skipped
 WaitsForOne == lost => (phase = "playing" /\ \A d \in watch : d = "tv")
 \* 6. A room that stopped by itself starts again only by a person or for a stream that opens again.
 StoppedStays == [][(phase = "paused" /\ phase' # "paused") => Play]_vars
+\* 7. Who watches too does not wait for a stream that opens again.
+OthersPlayOn == [][(Reopen /\ ~Alone) => phase' = phase]_vars
 =============================================================================

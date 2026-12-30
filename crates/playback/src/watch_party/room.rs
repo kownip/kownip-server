@@ -3640,24 +3640,32 @@ impl Room {
         }
     }
 
+    /// The stream of the device opens again: a new quality, or the old stream
+    /// was lost. Others who watch do not wait for it, and it catches up with
+    /// them. Alone the room waits for its player, at the place where that one
+    /// stopped: the room would else play what nobody sees.
     fn restarting(&mut self, now: Timestamp, id: &str) -> Vec<Out> {
-        // The stream was lost with the connection, so the player did not play
-        // on: the room waits for it where the connection was lost.
         let lost = self.lost.take_if(|lost| lost.device == id);
-        if let Some(lost) = &lost {
-            self.wait_at(now, lost.position_ms);
+        let mut stood = None;
+        if let Some(m) = self.members.get_mut(id) {
+            stood = m.stalled_pos.take();
+            m.cant_play = None;
+            m.ready_rev = None;
+            m.stalled_since = None;
         }
+        let alone = self.sole_watcher().as_deref() == Some(id);
         // The first film waits for this device all the same.
-        let gate = if self.is_starting() || lost.is_some() {
+        let gate = if self.is_starting() || alone {
             Gate::Normal
         } else {
             Gate::Joining
         };
         if let Some(m) = self.members.get_mut(id) {
             m.gate = gate;
-            m.cant_play = None;
-            m.ready_rev = None;
-            m.stalled_since = None;
+        }
+        if alone && self.phase == Phase::Playing {
+            let place = lost.map(|lost| lost.position_ms).or(stood);
+            self.wait_at(now, place.unwrap_or_else(|| self.position_at(now)));
         }
         if matches!(self.phase, Phase::Waiting { .. }) && self.gate_satisfied() {
             self.pass_gate(now);

@@ -54,7 +54,7 @@ must_fail() {
   "$JAVA_BIN" -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
       -workers 3 -nowarning -noGenerateSpecTE -metadir "$WORK_DIR/meta_${variant}" \
       "$ROOT/docs/tla/${name}.tla" -config "$ROOT/docs/tla/${variant}.cfg" > "$out" 2>&1 || true
-  if grep -q "Invariant $invariant is violated" "$out"; then
+  if grep -qE "(Invariant|Action property) $invariant is violated" "$out"; then
     echo "  PASS  caught"
   else
     printf "  FAIL  not caught: %s\n" "$(grep -E "Error:|No error" "$out" | head -n 3 | tr '\n' ' ')"
@@ -76,6 +76,9 @@ must_fail WatchPartyReturn WatchPartyReturnNoLimit NotForNobody
 must_fail WatchPartyReturn WatchPartyReturnSkips NothingSkipped
 must_fail WatchPartyReturn WatchPartyReturnAnyDevice NothingSkipped
 must_fail WatchPartyReturn WatchPartyReturnDropsPause PauseStays
+must_fail WatchPartyReturn WatchPartyReturnReopenRuns NothingSkipped
+must_fail WatchPartyReturn WatchPartyReturnReopenPasses NothingSkipped
+must_fail WatchPartyReturn WatchPartyReturnAllWait OthersPlayOn
 check_spec WatchPartySyncGate
 check_spec WatchPartyRateNudge
 check_spec WatchPartyPlayerSession

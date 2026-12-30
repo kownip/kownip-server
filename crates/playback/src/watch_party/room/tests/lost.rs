@@ -120,6 +120,113 @@ fn a_stream_that_was_lost_too_opens_again_at_the_place_of_the_cut() {
     }
 }
 
+/// An original file has a short buffer, so the player ran dry during the cut and
+/// its stream is lost too. It says where it stands, and then opens the stream
+/// again: before the room acts on the stall, or after it.
+#[test]
+fn a_stream_that_opens_again_after_the_player_spoke_leaves_nothing_out() {
+    for reopens_after in [500, STALL_GRACE + 500, 10_000] {
+        for says_its_place in [false, true] {
+            let (mut sim, place) = cut_alone();
+            let position_ms = place + 5_000;
+            sim.pass(LINE_CUT);
+            sim.come_back("a");
+            if says_its_place {
+                sim.report("a", position_ms);
+                sim.pass(500);
+            }
+            sim.cmd("a", Command::Buffering { position_ms });
+            sim.pass(reopens_after);
+            sim.cmd("a", Command::Restarting);
+            assert!(is_waiting_resume(&sim), "after {reopens_after} ms");
+            assert_eq!(sim.pos(), position_ms);
+            // However long the stream takes.
+            sim.pass(20_000);
+            assert!(is_waiting_resume(&sim));
+            sim.ready("a");
+            assert_eq!(sim.snap().phase, Phase::Playing);
+            assert_eq!(sim.here_now(), position_ms);
+            assert_eq!(sim.room.member("a").unwrap().gate, Gate::Normal);
+        }
+    }
+}
+
+/// The same without a cut: a new quality, or a stream that broke.
+#[test]
+fn alone_the_room_waits_for_a_stream_that_opens_again() {
+    let mut sim = Sim::playing_with(&["a"]);
+    // Who only looks at the room does not miss anything.
+    sim.join_only("b");
+    let place = sim.here_now();
+    sim.cmd("a", Command::Restarting);
+    assert!(is_waiting_resume(&sim));
+    assert_eq!(sim.pos(), place);
+    sim.pass(8_000);
+    sim.ready("a");
+    assert_eq!(sim.snap().phase, Phase::Playing);
+    assert_eq!(sim.here_now(), place);
+}
+
+#[test]
+fn alone_a_paused_room_stays_paused_when_the_stream_opens_again() {
+    let mut sim = Sim::playing_with(&["a"]);
+    sim.pause("a");
+    let place = sim.here_now();
+    sim.cmd("a", Command::Restarting);
+    sim.pass(8_000);
+    assert_paused_at(&sim, place);
+    // Play before the new stream has a picture.
+    sim.play("a");
+    assert!(is_waiting_resume(&sim));
+    sim.pass(8_000);
+    sim.ready("a");
+    assert_eq!(sim.snap().phase, Phase::Playing);
+    assert_eq!(sim.here_now(), place);
+}
+
+/// Nobody waits for the stream of one of several watchers, also not when that
+/// one had the connection cut or had said that it stands still.
+#[test]
+fn the_others_do_not_wait_for_a_stream_that_opens_again() {
+    for cut in [false, true] {
+        for stalls in [false, true] {
+            let mut sim = Sim::playing_with(&["a", "b"]);
+            if cut {
+                sim.drop_member("a");
+                sim.pass(LINE_CUT);
+                sim.come_back("a");
+            }
+            if stalls {
+                let position_ms = sim.here_now();
+                sim.cmd("a", Command::Buffering { position_ms });
+                sim.pass(500);
+            }
+            let before = sim.snap();
+            sim.cmd("a", Command::Restarting);
+            let after = sim.snap();
+            assert_eq!((after.phase, after.rev), (before.phase, before.rev));
+            assert_eq!(sim.room.member("a").unwrap().gate, Gate::Joining);
+            sim.pass(20_000);
+            assert_eq!(sim.snap().phase, Phase::Playing);
+            assert_eq!(sim.snap().rev, before.rev);
+        }
+    }
+}
+
+/// Somebody opens the film while the room waits for the only watcher: they
+/// start together, and one of them alone holds the other no longer than a gate.
+#[test]
+fn who_joins_the_wait_for_a_stream_is_not_held_for_ever() {
+    let mut sim = Sim::playing_with(&["a"]);
+    sim.cmd("a", Command::Restarting);
+    sim.join("b");
+    sim.ready("b");
+    assert!(is_waiting_resume(&sim));
+    sim.pass(ms(Settings::default().gate_timeout));
+    assert_eq!(sim.snap().phase, Phase::Playing);
+    assert_eq!(sim.room.member("b").unwrap().gate, Gate::Normal);
+}
+
 #[test]
 fn a_player_that_comes_back_broken_pauses_the_room_at_the_place_of_the_cut() {
     let (mut sim, place) = cut_alone();
