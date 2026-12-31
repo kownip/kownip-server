@@ -817,6 +817,18 @@ async fn webdav_on_the_plain_port_is_refused_while_https_is_on() {
     }
 }
 
+#[tokio::test]
+async fn searching_apps_are_sent_to_https_only_when_the_plain_port_sends_them() {
+    for redirect in [false, true] {
+        let (env, _) = https_env(|cfg| cfg.tls_redirect = redirect).await;
+        let listeners = Listeners::bind(&env.app).await.expect("bind");
+        let http = listeners.for_apps(&env.app).expect("addresses");
+        assert_eq!(http.addr, listeners.plain_addr().expect("plain"));
+        let https = listeners.https_addr().expect("https").port();
+        assert_eq!(http.https_only, redirect.then_some(https));
+    }
+}
+
 /// The key is in the address, so no redirect repeats it, and the app shows what
 /// to change.
 #[tokio::test]
