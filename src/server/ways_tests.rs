@@ -1,5 +1,5 @@
 use axum::body::Body;
-use http::{header, Method, Request};
+use http::{header, HeaderValue, Method, Request};
 use serde_json::json;
 
 use super::*;
@@ -146,6 +146,7 @@ async fn a_house_address_is_not_proven_to_the_internet() {
         ("203.0.113.7", "http://kownip.localhost", 403),
         ("203.0.113.7", "http://localhost:23976", 403),
         ("203.0.113.7", "http://kownip.localdomain", 403),
+        ("203.0.113.7", "http://kownip.fritz.box", 403),
         ("203.0.113.7", "http://192.168.1.10.:23976", 403),
         ("192.168.1.20", "http://nas.local", 200),
         ("100.100.1.2", "https://nas", 200),
@@ -176,6 +177,7 @@ async fn a_house_address_is_not_proven_to_the_internet() {
 async fn a_house_address_is_not_proven_through_a_proxy_to_the_internet() {
     let server = server().await;
     let (xff, forwarded) = ("x-forwarded-for", "forwarded");
+    let (real, cloudflare, akamai) = ("x-real-ip", "cf-connecting-ip", "true-client-ip");
     for (peer, headers, address, status) in [
         ("172.18.0.5:5000", vec![(xff, "203.0.113.7")], HOUSE, 403),
         ("172.18.0.5:5000", vec![(xff, "2001:db8::7")], HOUSE, 403),
@@ -199,7 +201,34 @@ async fn a_house_address_is_not_proven_through_a_proxy_to_the_internet() {
             403,
         ),
         ("172.18.0.5:5000", vec![(xff, "unknown")], HOUSE, 403),
-        ("172.18.0.5:5000", vec![(xff, "")], HOUSE, 403),
+        // Bytes that are not text do not hide the rest.
+        (
+            "172.18.0.5:5000",
+            vec![(xff, "\u{e9}, 203.0.113.7")],
+            HOUSE,
+            403,
+        ),
+        ("172.18.0.5:5000", vec![(xff, "\u{e9}")], HOUSE, 403),
+        (
+            "172.18.0.5:5000",
+            vec![(forwarded, "for=192.168.1.20;for=203.0.113.7")],
+            HOUSE,
+            403,
+        ),
+        ("172.18.0.5:5000", vec![(real, "203.0.113.7")], HOUSE, 403),
+        (
+            "172.18.0.5:5000",
+            vec![(cloudflare, "203.0.113.7")],
+            HOUSE,
+            403,
+        ),
+        ("172.18.0.5:5000", vec![(akamai, "203.0.113.7")], HOUSE, 403),
+        (
+            "127.0.0.1:5000",
+            vec![(xff, "192.168.1.20"), (real, "203.0.113.7")],
+            HOUSE,
+            403,
+        ),
         (
             "172.18.0.5:5000",
             vec![(forwarded, "proto=http;For=203.0.113.7")],
@@ -243,6 +272,21 @@ async fn a_house_address_is_not_proven_through_a_proxy_to_the_internet() {
         ("172.18.0.5:5000", vec![(xff, "203.0.113.7")], PUBLIC, 200),
         ("127.0.0.1:5000", vec![(xff, "192.168.1.20")], PUBLIC, 200),
         ("172.18.0.5:5000", vec![(xff, "192.168.1.20")], PUBLIC, 200),
+        ("172.18.0.5:5000", vec![(real, "203.0.113.7")], PUBLIC, 200),
+        // An empty header names nobody.
+        (
+            "172.18.0.5:5000",
+            vec![
+                (xff, ""),
+                (forwarded, ""),
+                (real, " "),
+                (cloudflare, ""),
+                (akamai, ""),
+            ],
+            HOUSE,
+            200,
+        ),
+        ("172.18.0.5:5000", vec![(real, "192.168.1.20")], HOUSE, 200),
         // The house itself: directly, and through a proxy in it.
         ("192.168.1.20:5000", vec![], HOUSE, 200),
         ("127.0.0.1:5000", vec![(xff, "192.168.1.20")], HOUSE, 200),
@@ -263,13 +307,82 @@ async fn a_house_address_is_not_proven_through_a_proxy_to_the_internet() {
     ] {
         let mut request = proof_request(CHALLENGE, address);
         for (name, value) in &headers {
-            request
-                .headers_mut()
-                .append(*name, value.parse().expect("header"));
+            request.headers_mut().append(
+                *name,
+                HeaderValue::from_bytes(value.as_bytes()).expect("header"),
+            );
         }
         let answer = server.send_from(peer, None, request).await;
         assert_eq!(answer.status, status, "{peer} {headers:?} {address}");
     }
+}
+
+/// A phone at home often comes over its public IPv6 address. It is at home when
+/// the server's own address is of the same network.
+#[tokio::test]
+async fn a_public_ipv6_address_of_the_house_is_inside() {
+    let server = server().await;
+    let xff = "x-forwarded-for";
+    let (own, name) = ("[2001:db8:1:2::10]:23976", "http://nas.local:23976");
+    for (local, peer, hops, status) in [
+        (Some(own), "[2001:db8:1:2:aaaa::20]:5000", None, 200),
+        (Some(own), "[2001:db8:1:3::20]:5000", None, 403),
+        (Some(own), "203.0.113.7:5000", None, 403),
+        (None, "[2001:db8:1:2::20]:5000", None, 403),
+        // The address of the connection is the proxy's; the hops decide too.
+        (
+            Some(own),
+            "[2001:db8:1:2::5]:5000",
+            Some("2001:db8:1:2::20"),
+            200,
+        ),
+        (
+            Some(own),
+            "[2001:db8:1:2::5]:5000",
+            Some("2001:db8:9::20"),
+            403,
+        ),
+        (
+            Some(own),
+            "[2001:db8:1:2::5]:5000",
+            Some("2001:db8:1:2::20, 2001:db8:9::20"),
+            403,
+        ),
+        (
+            Some("[::1]:23976"),
+            "[::1]:5000",
+            Some("2001:db8:1:2::20"),
+            403,
+        ),
+        (Some("[fd00::10]:23976"), "[fd00::20]:5000", None, 200),
+        // IPv4 has no such network: neighbours of a provider are strangers.
+        (Some("203.0.113.5:23976"), "203.0.113.7:5000", None, 403),
+        (
+            Some("[::ffff:203.0.113.5]:23976"),
+            "[::ffff:203.0.113.7]:5000",
+            None,
+            403,
+        ),
+    ] {
+        let mut request = proof_request(CHALLENGE, name);
+        if let Some(local) = local {
+            let local = LocalAddr(local.parse().expect("address"));
+            request.extensions_mut().insert(local);
+        }
+        if let Some(hops) = hops {
+            let hops = hops.parse().expect("header");
+            request.headers_mut().insert(xff, hops);
+        }
+        let answer = server.send_from(peer, None, request).await;
+        assert_eq!(answer.status, status, "{peer} {hops:?} to {local:?}");
+    }
+    // They share one network, so they also share the higher limit.
+    let house = House {
+        net: Some([0x2001, 0xdb8, 1, 2]),
+    };
+    let limit = |ip: &str| house.proofs_per_second(ip.parse().expect("ip"));
+    assert_eq!(limit("2001:db8:1:2::"), 5_000);
+    assert_eq!(limit("2001:db8:1:3::"), 10);
 }
 
 /// Behind a proxy that is not in the list, or Docker's gateway, all have one
@@ -284,8 +397,8 @@ async fn a_shared_address_gets_many_proofs() {
         }
     }
     // But not any number, and a stranger with an address of its own far fewer.
-    let limit = |ip: &str| proofs_per_second(ip.parse().expect("ip"));
-    assert_eq!((limit("172.17.0.1"), limit("203.0.113.7")), (200, 10));
+    let limit = |ip: &str| House { net: None }.proofs_per_second(ip.parse().expect("ip"));
+    assert_eq!((limit("172.17.0.1"), limit("203.0.113.7")), (5_000, 10));
 }
 
 #[tokio::test]
@@ -333,6 +446,10 @@ async fn a_server_without_its_key_starts_and_proves_nothing() {
     let asked = json!({ "challenge": CHALLENGE, "address": PUBLIC });
     let (status, body, _) = env.call(Method::POST, PROOF, Some(asked)).await;
     assert_eq!((status, &body["error"]["code"]), (500, &json!("internal")));
+    // The cause was told at the start: each request has its own line only.
+    let log = env.logs.captured();
+    let lines = log.lines().filter(|line| line.contains(PROOF)).count();
+    assert_eq!(lines, 1, "{log}");
 }
 
 #[test]

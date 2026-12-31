@@ -121,12 +121,15 @@ export interface paths {
          *     from the internet: then a machine with that address in another network
          *     passes the question on. Inside a house are the private, link-local,
          *     loopback and unique-local addresses, 100.64.0.0/10, and the names that
-         *     no public DNS server has: one without a dot, or one that ends in
-         *     `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, `.localdomain` or
-         *     `.localhost`. The request comes from the internet when the sender or
-         *     any address in `X-Forwarded-For` or `Forwarded` is not private, or
-         *     cannot be read. This holds for every proxy, also one that is not in the
-         *     list of trusted proxies.
+         *     only the DNS of a house has: one without a dot, or one that ends in
+         *     `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, `.localdomain`,
+         *     `.localhost` or `.fritz.box`. The request comes from the internet when
+         *     the sender or any address in `X-Forwarded-For`, `Forwarded`,
+         *     `X-Real-IP`, `CF-Connecting-IP` or `True-Client-IP` is not private, or
+         *     cannot be read; an empty header counts for nothing. This holds for
+         *     every proxy, also one that is not in the list of trusted proxies. An
+         *     IPv6 address in the /64 of the server's own public address, the one the
+         *     request came to, is in the house too.
          *
          *     What a proof does not stop: someone in the same network who takes the
          *     server's address and passes everything on, or one whose way to this
@@ -135,8 +138,8 @@ export interface paths {
          *     the server its gateway instead of the sender. Over plain http such a
          *     machine reads the session. Only https stops that.
          *
-         *     One client address (for IPv6 its /64) gets 10 proofs a second. A
-         *     private one or one of 100.64.0.0/10 gets 200: it may be a proxy or a
+         *     One client address (for IPv6 its /64) gets 10 proofs a second. One
+         *     in the house or of 100.64.0.0/10 gets 5,000: it may be a proxy or a
          *     gateway that many share.
          *
          *     The vector to test an app with (hex, except the address and the id):
@@ -17797,6 +17800,19 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            /**
+             * @description An internal error (`internal`). Also when the server could not read
+             *     or make its key at its start. It goes on without one, and the app
+             *     keeps the addresses it has.
+             */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     proveServer: {
@@ -17844,6 +17860,19 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait. */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description An internal error (`internal`). Also when the server could not read
+             *     or make its key at its start. It goes on without one, and the app
+             *     keeps the addresses it has.
+             */
+            500: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

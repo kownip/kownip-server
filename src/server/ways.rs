@@ -20,7 +20,7 @@ use super::Deps;
 use moss_accounts::signin::SignIn;
 use moss_platform::api::{self, Failure, Level};
 use moss_platform::config::publicurl::PublicUrl;
-use moss_platform::http::client_addr;
+use moss_platform::http::{client_addr, LocalAddr};
 use moss_platform::ratelimit::{retry_after_secs, SlidingWindow};
 use moss_platform::server_key::{ServerKey, CHALLENGE_LEN};
 
@@ -28,8 +28,10 @@ use moss_platform::server_key::{ServerKey, CHALLENGE_LEN};
 /// anyone may ask.
 const PROOFS_PER_SECOND: usize = 10;
 /// The same for an address that is not of the internet. Everybody behind a
-/// proxy that is not in the list, or behind Docker's gateway, has the same one.
-const SHARED_PROOFS_PER_SECOND: usize = 200;
+/// proxy that is not in the list, or behind Docker's gateway, has the same one,
+/// so it is more than a stranger there can use up: a signature takes a few
+/// microseconds.
+const SHARED_PROOFS_PER_SECOND: usize = 5_000;
 /// The most client addresses counted at once.
 const MAX_CLIENTS: usize = 1024;
 /// The longest address a proof is given for.
@@ -48,9 +50,12 @@ struct Ctx {
 impl Ctx {
     fn key(&self) -> Result<&ServerKey, Failure> {
         self.key.as_deref().ok_or_else(|| {
-            Failure::internal(std::io::Error::other(
-                "no key: the database could not give it at the start",
-            ))
+            // The cause is one line in the log of the start.
+            api::error(
+                api::codes::INTERNAL,
+                "this server has no key to prove itself with",
+            )
+            .into()
         })
     }
 }
@@ -149,16 +154,17 @@ struct ProofBody {
 /// app reaches this server at.
 async fn prove(State(ctx): State<Ctx>, request: Request) -> Result<Response, Failure> {
     let client = client_addr::client_addr(&request);
+    let house = House::of(&request);
     // Without an address (no real connection) all share one limit.
     let counted = client.map_or(IpAddr::from([0, 0, 0, 0]), counted_as);
-    if let Err(wait) = ctx.proofs.take(&counted, proofs_per_second(counted)) {
+    if let Err(wait) = ctx.proofs.take(&counted, house.proofs_per_second(counted)) {
         return Err(
             api::error(api::codes::RATE_LIMITED, "too many proofs; try again later")
                 .with_retry_after(retry_after_secs(wait))
                 .into(),
         );
     }
-    let outside = from_internet(client, request.headers());
+    let outside = house.came_from_outside(client, request.headers());
     let body: ProofRequest = api::decode_json(request).await?;
     let challenge = challenge(&body.challenge)
         .ok_or_else(|| invalid("challenge", "challenge must be 64 hex characters"))?;
@@ -189,14 +195,6 @@ fn invalid(field: &'static str, message: &str) -> api::Error {
         crate::codes::INVALID_PROOF_REQUEST,
         message.to_string(),
     )
-}
-
-fn proofs_per_second(client: IpAddr) -> usize {
-    if is_internet(client) {
-        PROOFS_PER_SECOND
-    } else {
-        SHARED_PROOFS_PER_SECOND
-    }
 }
 
 /// One home has a whole /64 of IPv6 addresses.
@@ -233,9 +231,9 @@ fn is_inside(url: &PublicUrl) -> bool {
     }
 }
 
-/// A name that no public DNS server has. `name` is in lower case.
+/// A name that only the DNS of a house has. `name` is in lower case.
 fn is_house_name(name: &str) -> bool {
-    const ENDS: [&str; 7] = [
+    const ENDS: [&str; 8] = [
         ".local",
         ".lan",
         ".home",
@@ -243,37 +241,96 @@ fn is_house_name(name: &str) -> bool {
         ".home.arpa",
         ".localhost",
         ".localdomain",
+        // Routers of FRITZ!Box answer for it themselves.
+        ".fritz.box",
     ];
     let name = name.strip_suffix('.').unwrap_or(name);
     !name.contains('.') || ENDS.iter().any(|end| name.ends_with(end))
 }
 
-/// Whether the request came in from the internet, as far as the server sees.
-/// A proxy need not be in the list for that: it takes nothing from the headers
-/// but a reason to refuse. A sender can add addresses to them, but cannot
-/// remove the one that the proxy adds.
-fn from_internet(client: Option<IpAddr>, headers: &HeaderMap) -> bool {
-    client.is_some_and(is_internet) || hops(headers).any(|hop| hop.is_none_or(is_internet))
+/// The house the server is in, as far as a request shows it.
+struct House {
+    /// The first half of the server's own public IPv6 address, when the
+    /// request came to one. Every device of the house has the same.
+    net: Option<[u16; 4]>,
+}
+
+impl House {
+    fn of(request: &Request) -> House {
+        let local = request.extensions().get::<LocalAddr>();
+        let ip = local.map(|local| local.0.ip().to_canonical());
+        House {
+            net: ip.filter(|ip| is_internet(*ip)).and_then(ipv6_net),
+        }
+    }
+
+    fn is_outside(&self, ip: IpAddr) -> bool {
+        is_internet(ip) && (self.net.is_none() || ipv6_net(ip.to_canonical()) != self.net)
+    }
+
+    /// Whether the request came in from the internet, as far as the server
+    /// sees. A proxy need not be in the list for that: it takes nothing from
+    /// the headers but a reason to refuse. A sender can add addresses to them,
+    /// but cannot remove the one that the proxy adds.
+    fn came_from_outside(&self, client: Option<IpAddr>, headers: &HeaderMap) -> bool {
+        let hops = hops(headers);
+        client.is_some_and(|ip| self.is_outside(ip))
+            || hops
+                .into_iter()
+                .any(|hop| hop.is_none_or(|ip| self.is_outside(ip)))
+    }
+
+    fn proofs_per_second(&self, client: IpAddr) -> usize {
+        if self.is_outside(client) {
+            PROOFS_PER_SECOND
+        } else {
+            SHARED_PROOFS_PER_SECOND
+        }
+    }
+}
+
+fn ipv6_net(ip: IpAddr) -> Option<[u16; 4]> {
+    match ip {
+        IpAddr::V4(_) => None,
+        IpAddr::V6(ip) => ip.segments().first_chunk().copied(),
+    }
 }
 
 /// Every address that proxies name in the headers; `None` for one that cannot
-/// be read.
-fn hops(headers: &HeaderMap) -> impl Iterator<Item = Option<IpAddr>> + '_ {
-    let listed = |name: &'static str| {
-        headers
-            .get_all(name)
-            .iter()
-            .flat_map(|value| value.to_str().unwrap_or_default().split(','))
+/// be read. An empty entry names nobody.
+fn hops(headers: &HeaderMap) -> Vec<Option<IpAddr>> {
+    const PLAIN: [&str; 4] = [
+        "x-forwarded-for",
+        "x-real-ip",
+        "cf-connecting-ip",
+        "true-client-ip",
+    ];
+    let mut hops = Vec::new();
+    let mut each = |name: &str, read: &dyn Fn(&str, &mut Vec<Option<IpAddr>>)| {
+        for value in headers.get_all(name) {
+            // Bytes that are not text hide only the entry they are in.
+            let value = String::from_utf8_lossy(value.as_bytes());
+            for entry in value.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+                read(entry, &mut hops);
+            }
+        }
     };
-    listed("x-forwarded-for")
-        .map(hop)
-        .chain(listed("forwarded").map(|element| {
-            let node = element.split(';').find_map(|pair| {
-                let (key, value) = pair.split_once('=')?;
-                key.trim().eq_ignore_ascii_case("for").then_some(value)
-            });
-            hop(node?.trim().trim_matches('"'))
-        }))
+    for name in PLAIN {
+        each(name, &|entry, hops| hops.push(hop(entry)));
+    }
+    each("forwarded", &|entry, hops| {
+        let before = hops.len();
+        for (key, value) in entry.split(';').filter_map(|pair| pair.split_once('=')) {
+            if key.trim().eq_ignore_ascii_case("for") {
+                hops.push(hop(value.trim().trim_matches('"')));
+            }
+        }
+        // It names a proxy's request, but not who sent it.
+        if hops.len() == before {
+            hops.push(None);
+        }
+    });
+    hops
 }
 
 /// `192.0.2.1`, `192.0.2.1:80`, `2001:db8::1`, `[2001:db8::1]` or
