@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { layoutMediaPlugin } from '../../packages/shared/src/layoutMedia'
+import { openingPlugin } from '../../packages/shared/src/opening/plugin'
 
 // base "./" keeps asset URLs relative so dist/ works under any path (embedded in moss or in a
 // static container). The router is a hash router for the same reason.
@@ -22,7 +23,7 @@ export default defineConfig({
   define: { __BUG_REPORTS__: JSON.stringify(bugReports && !process.env.VITEST) },
   css: { postcss: { plugins: [layoutMediaPlugin] } },
   build: { outDir: '../../dist/app', emptyOutDir: true },
-  plugins: [react(), ...(https ? [basicSsl()] : [])],
+  plugins: [react(), openingPlugin(), ...(https ? [basicSsl()] : [])],
   server: {
     // Listen on every interface so a phone on the same network can open the dev server.
     host: '0.0.0.0',

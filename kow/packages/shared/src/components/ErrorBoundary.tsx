@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { openingReady } from '../opening/ready'
 import { ErrorPanel } from './ErrorPanel'
 import './ErrorBoundary.css'
 
@@ -34,6 +35,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error('kownip: render error', error, info.componentStack)
+    openingReady() // the error is what there is to see
   }
 
   render() {

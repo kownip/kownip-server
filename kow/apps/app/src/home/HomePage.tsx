@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { WIDE_QUERY, HeroActions, HeroButton, Hero, HeroTitle, InfoIcon, PlayIcon, isKeyboardInput, useAuth, scrollBehavior } from '@kow/shared'
+import { WIDE_QUERY, HeroActions, HeroButton, Hero, HeroTitle, InfoIcon, PlayIcon, isKeyboardInput, openingReady, useAuth, scrollBehavior } from '@kow/shared'
 import { ChromeProvider, type Chrome } from './chrome'
 import { useHeroIntent } from './heroIntent'
 import { FIRST_ROWS, orderedRows, useContinueWatching, useDeferredRows, useHomeRows, type DeferredRow, type HomeRow } from './useHomeRows'
@@ -358,6 +358,9 @@ export function HomePage({ chrome }: { chrome: Chrome }) {
   const { rows, ready: rowsReady, waiting } = useHomeRows(scope, known ? first : NO_ROWS, known && heroBanner && resumeReady && resuming.length === 0)
   useState(() => seedHeroes(client, scope))
   useSaveHomeCopy(scope, custom)
+  // With its first titles, or with nothing left to wait for, there is something to see.
+  const shows = known && (resuming.length > 0 || rows.length > 0 || (resumeReady && rowsReady && orderReady))
+  useEffect(() => { if (shows) openingReady() }, [shows])
   // Not a banner and not a named row: it can be one that the person turned off. The rows are where they are without a banner.
   if (!known) return <ChromeProvider value={chrome}><div className="hm" data-size={size} data-skin={chrome.skin} data-bare><TopBar /><main className="hm-main" aria-busy="true"><LayoutWaits /></main></div></ChromeProvider>
   return <><SetItemAnswers /><HomeBody chrome={chrome} top={<TopBar />} hero={heroBanner} data={{ resuming, resumeReady, rows, rowsReady, waiting, order, first, orderReady, scope }} /></>

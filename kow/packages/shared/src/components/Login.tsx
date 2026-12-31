@@ -7,6 +7,7 @@ import { conditionalSupported, passkeysSupported } from '../api/webauthn'
 import { ApiError } from '../api/request'
 import { ExternalIcon, KeyIcon, KownipName, LockIcon } from '../icons'
 import { callbackErrorText, leaveForProvider, signInProviders, startErrorText, startExternalSignIn, type SignInProvider } from '../api/externalSignIn'
+import { openingReady } from '../opening/ready'
 import { AuthCard, AuthField, AuthPending } from './AuthCard'
 
 /** `next` is a path inside KOW. Anything else (another site, the login page itself) goes `home`. */
@@ -78,6 +79,8 @@ export function Login({ home = '/', setupPath }: LoginProps) {
     : passwordOn ? 'password'
     : 'none'
   useEffect(() => usernameField.current?.focus(), [loading, view])
+  const shows = !loading && view !== null
+  useEffect(() => { if (shows) openingReady() }, [shows])
   const providers = signInProviders(info.data)
 
   const signedIn = state.status === 'signedIn'
