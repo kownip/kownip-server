@@ -183,7 +183,8 @@ pub struct App {
     /// The id the server keeps for its whole life.
     pub server_id: String,
     /// The key with which it proves that it is this server.
-    pub server_key: Arc<moss_platform::server_key::ServerKey>,
+    /// `None` when the database could not give it.
+    pub server_key: Option<Arc<moss_platform::server_key::ServerKey>>,
     /// Answers apps that search for a server (`KOWNIP_LOCAL_DISCOVERY*`,
     /// live). It opens nothing before the web server listens.
     pub discovery: Arc<moss_discovery::Discovery>,
@@ -1345,16 +1346,11 @@ impl App {
             engine: Arc::clone(&engine),
             counter: Arc::clone(&media_bytes),
         });
-        let own = async {
-            let id = moss_platform::server_values::server_id(&database).await?;
-            let key = moss_platform::server_key::ServerKey::load(&database).await?;
-            Ok::<_, moss_platform::db::Error>((id, Arc::new(key)))
-        };
-        let (server_id, server_key) = match own.await {
-            Ok(own) => own,
+        let server_id = match moss_platform::server_values::server_id(&database).await {
+            Ok(id) => id,
             Err(e) => {
                 return Err(fail_engine(
-                    format!("app: server id and key: {e}"),
+                    format!("app: server id: {e}"),
                     &engine,
                     owns_engine,
                     &recorder,
@@ -1364,6 +1360,17 @@ impl App {
                 .await);
             }
         };
+        // Without it the apps stay with the address they have. A key for this
+        // run only would be worse: they would keep it and trust nothing else.
+        let server_key = moss_platform::server_key::ServerKey::load(&database)
+            .await
+            .inspect_err(|e| {
+                tracing::warn!(
+                    "app: no key to prove this server with: {e}; apps get no other address of it"
+                );
+            })
+            .ok()
+            .map(Arc::new);
         let jellyfin = jellyfin_listener(
             &cfg,
             &server_id,

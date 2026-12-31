@@ -38,18 +38,28 @@ const ADDRESS_MAX: usize = 512;
 #[derive(Clone)]
 struct Ctx {
     id: String,
-    key: Arc<ServerKey>,
+    key: Option<Arc<ServerKey>>,
     /// The addresses in the house.
     local: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     signin: Arc<SignIn>,
     proofs: Arc<SlidingWindow<IpAddr>>,
 }
 
+impl Ctx {
+    fn key(&self) -> Result<&ServerKey, Failure> {
+        self.key.as_deref().ok_or_else(|| {
+            Failure::internal(std::io::Error::other(
+                "no key: the database could not give it at the start",
+            ))
+        })
+    }
+}
+
 /// Mounts both routes.
 pub(super) fn routes(mux: &mut api::Mux, deps: &Deps) {
     let ctx = Ctx {
         id: deps.server_id.clone(),
-        key: Arc::clone(&deps.server_key),
+        key: deps.server_key.clone(),
         local: Arc::clone(&deps.local_urls),
         signin: Arc::clone(&deps.signin),
         proofs: Arc::new(SlidingWindow::new(Duration::from_secs(1), MAX_CLIENTS)),
@@ -74,16 +84,17 @@ struct AddressBody {
 
 /// `GET /api/v1/server/addresses`. Signed in only: it names addresses inside
 /// the house, and the key that the app trusts from then on.
-async fn addresses(State(ctx): State<Ctx>) -> Response {
+async fn addresses(State(ctx): State<Ctx>) -> Result<Response, Failure> {
+    let key = ctx.key()?;
     let public = ctx.signin.public_url();
-    no_store(api::write_json(
+    Ok(no_store(api::write_json(
         StatusCode::OK,
         &AddressesBody {
             id: ctx.id.clone(),
-            public_key: ctx.key.public(),
+            public_key: key.public(),
             addresses: ways(public.as_ref(), (ctx.local)()),
         },
-    ))
+    )))
 }
 
 /// The address the administrator set, then those of the house.
@@ -167,7 +178,7 @@ async fn prove(State(ctx): State<Ctx>, request: Request) -> Result<Response, Fai
     Ok(no_store(api::write_json(
         StatusCode::OK,
         &ProofBody {
-            signature: ctx.key.prove(&challenge, &body.address, &ctx.id),
+            signature: ctx.key()?.prove(&challenge, &body.address, &ctx.id),
         },
     )))
 }
@@ -242,7 +253,7 @@ fn is_house_name(name: &str) -> bool {
 /// but a reason to refuse. A sender can add addresses to them, but cannot
 /// remove the one that the proxy adds.
 fn from_internet(client: Option<IpAddr>, headers: &HeaderMap) -> bool {
-    client.is_some_and(is_internet) || hops(headers).any(|hop| hop.is_none_or(|ip| is_internet(ip)))
+    client.is_some_and(is_internet) || hops(headers).any(|hop| hop.is_none_or(is_internet))
 }
 
 /// Every address that proxies name in the headers; `None` for one that cannot

@@ -130,7 +130,7 @@ pub struct Deps {
     /// The id the server keeps for its whole life.
     pub server_id: String,
     /// The key with which it proves that it is this server.
-    pub server_key: Arc<moss_platform::server_key::ServerKey>,
+    pub server_key: Option<Arc<moss_platform::server_key::ServerKey>>,
     /// Its addresses in the house, for people who are signed in.
     pub local_urls: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     /// The build version clients show.
@@ -1291,7 +1291,7 @@ pub async fn from_app(app: &Arc<crate::app::App>) -> Server {
         web_dir: app.config.web_dir.clone(),
         server_name,
         server_id: app.server_id.clone(),
-        server_key: Arc::clone(&app.server_key),
+        server_key: app.server_key.clone(),
         local_urls: {
             let discovery = Arc::clone(&app.discovery);
             Arc::new(move || discovery.local_urls())

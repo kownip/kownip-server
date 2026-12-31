@@ -3,6 +3,7 @@ use http::{header, Method, Request};
 use serde_json::json;
 
 use super::*;
+use crate::server::app_tests::new_env_with;
 use crate::server::tests::{test_server_with, TestResponse, TestServer};
 
 const HOUSE: &str = "http://192.168.1.10:23976";
@@ -303,6 +304,35 @@ async fn one_address_gets_only_so_many_proofs() {
     assert!(limited > 0);
     let other = ask(&server, "198.51.100.9", CHALLENGE, PUBLIC).await;
     assert_eq!(other.status, 200, "another address is not held back");
+}
+
+/// Finding and proving never stop the start of the server.
+#[tokio::test]
+async fn a_server_without_its_key_starts_and_proves_nothing() {
+    let folder = tempfile::tempdir().expect("folder");
+    let path = folder.path().join("moss.db").to_string_lossy().into_owned();
+    let db = moss_platform::db::open("sqlite", &path)
+        .await
+        .expect("open");
+    db.migrate().await.expect("migrate");
+    // The database takes everything but the key.
+    db.query(
+        "CREATE TRIGGER no_key BEFORE INSERT ON server_values WHEN NEW.key = 'server_key' \
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )
+    .execute(&db)
+    .await
+    .expect("trigger");
+    db.close().await;
+
+    let env = new_env_with(|cfg| cfg.db_dsn = path).await;
+    let (status, _, _) = env.call(Method::GET, "/api/v1/server", None).await;
+    assert_eq!(status, 200);
+    let (status, body, _) = env.call(Method::GET, ADDRESSES, None).await;
+    assert_eq!((status, &body["error"]["code"]), (500, &json!("internal")));
+    let asked = json!({ "challenge": CHALLENGE, "address": PUBLIC });
+    let (status, body, _) = env.call(Method::POST, PROOF, Some(asked)).await;
+    assert_eq!((status, &body["error"]["code"]), (500, &json!("internal")));
 }
 
 #[test]
