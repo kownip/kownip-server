@@ -11018,7 +11018,7 @@ export interface components {
              * @enum {string|null}
              */
             KOWNIP_LOCAL_DISCOVERY?: "true" | "false" | null;
-            /** @description The UDP port of the apps' search question. Default 0, the number of the HTTP port. The apps ask on 23976. Applies at once; a port in use is a warning in the log. */
+            /** @description The UDP port of the apps' search question. Default 0, the number of the HTTP port. The apps ask on 23976 and on 8080. Applies at once; a port in use is a warning in the log. */
             KOWNIP_LOCAL_DISCOVERY_PORT?: number | null;
             /**
              * @description The reverse proxies whose `X-Forwarded-For` header kownip reads:

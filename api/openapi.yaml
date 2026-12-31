@@ -16600,7 +16600,7 @@ components:
           type: [integer, "null"]
           minimum: 0
           maximum: 65535
-          description: The UDP port of the apps' search question. Default 0, the number of the HTTP port. The apps ask on 23976. Applies at once; a port in use is a warning in the log.
+          description: The UDP port of the apps' search question. Default 0, the number of the HTTP port. The apps ask on 23976 and on 8080. Applies at once; a port in use is a warning in the log.
         KOWNIP_SERVER_TRUSTED_PROXIES:
           type: [string, "null"]
           description: |

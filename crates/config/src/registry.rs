@@ -575,7 +575,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             "admin.settings.local.discovery_port",
             "Search port",
             "server",
-            "The UDP port on which kownip answers searching apps; 0 uses the number of the HTTP port. The apps ask on 23976. A change applies at once.",
+            "The UDP port on which kownip answers searching apps; 0 uses the number of the HTTP port. The apps ask on 23976 and on 8080. A change applies at once.",
             |c| i64::from(c.local_discovery_port),
         )
         .default_value("0")
