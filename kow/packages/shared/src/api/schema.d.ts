@@ -6545,7 +6545,12 @@ export interface paths {
          *     no request is reading from, instead of waiting about a minute for them
          *     to go idle; segments already made stay cached. The signed link keeps
          *     working until it expires, so a late request is still served, but it is
-         *     not listed or counted. Only the session's own user may call it;
+         *     not listed or counted. With `end_link=true` the link ends too: each
+         *     later request with it answers 401, also for its subtitles, until the
+         *     server starts again. One that is already being answered goes on. A
+         *     player sends it when somebody else may have read the link, such as
+         *     another machine that took the server's address, also for a session it
+         *     stopped before. Only the session's own user may call it;
          *     another user's session answers 404 as if it did not exist. A session
          *     that already ended is not an error for its own user. Players call it
          *     when the user closes the player or moves on to another title; a player
@@ -26032,7 +26037,10 @@ export interface operations {
     };
     stopPlaybackSession: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Whether the signed link of the session ends too. */
+                end_link?: boolean;
+            };
             header?: never;
             path: {
                 /** @description The playback session id (the `session` claim of the signed media link). */

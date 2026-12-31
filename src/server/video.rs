@@ -21,6 +21,9 @@
 //! watches it through a Watch Party room pass). The answer is kept for
 //! [`GATE_TTL_MS`], so a disabled user and a removed library stop within
 //! that time.
+//!
+//! A player can also end the link of its session itself, when somebody else
+//! may have read it ([`Registry::end_link`]).
 
 mod saves;
 
@@ -243,6 +246,13 @@ impl VideoMount {
                 Some(Ok(link)) => return self.save_request(link, request).await,
             },
         };
+
+        // Its player said that somebody else may have it.
+        if let Some(sessions) = &self.sessions {
+            if sessions.is_link_ended(&authorized.session_id) {
+                return reject_page(Reject::Unauthorized, request.method());
+            }
+        }
 
         // A download is served only to a link made for one, and a link
         // made for a download serves nothing else.
