@@ -19,15 +19,19 @@ async fn server() -> TestServer {
     test_server_with(false, Some(url(PUBLIC))).await
 }
 
-/// Asks for a proof as an app at `client` does, behind this computer's proxy.
-async fn ask(server: &TestServer, client: &str, challenge: &str, address: &str) -> TestResponse {
+fn proof_request(challenge: &str, address: &str) -> Request<Body> {
     let body = json!({ "challenge": challenge, "address": address }).to_string();
-    let request = Request::builder()
+    Request::builder()
         .method(Method::POST)
         .uri(PROOF)
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(body))
-        .expect("request");
+        .expect("request")
+}
+
+/// Asks for a proof as an app at `client` does, behind this computer's proxy.
+async fn ask(server: &TestServer, client: &str, challenge: &str, address: &str) -> TestResponse {
+    let request = proof_request(challenge, address);
     server
         .send_from("127.0.0.1:5000", Some(client), request)
         .await
@@ -118,7 +122,7 @@ async fn a_wrong_question_gets_no_proof() {
 #[tokio::test]
 async fn a_house_address_is_not_proven_to_the_internet() {
     let server = server().await;
-    for (client, address, status) in [
+    for (n, (client, address, status)) in [
         ("203.0.113.7", HOUSE, 403),
         ("2001:db8::7", HOUSE, 403),
         ("203.0.113.7", "http://[fd00::7]:23976", 403),
@@ -128,13 +132,159 @@ async fn a_house_address_is_not_proven_to_the_internet() {
         ("192.168.1.20", HOUSE, 200),
         ("fd00::20", "http://[fd00::7]:23976", 200),
         ("100.100.1.2", HOUSE, 200),
-    ] {
-        let answer = ask(&server, client, CHALLENGE, address).await;
+        // Names that mean another machine in each house.
+        ("203.0.113.7", "http://nas.local", 403),
+        ("203.0.113.7", "http://NAS.Local.:23976", 403),
+        ("203.0.113.7", "http://nas%2elocal", 403),
+        ("203.0.113.7", "http://nas:23976", 403),
+        ("203.0.113.7", "https://nas.", 403),
+        ("203.0.113.7", "http://kownip.lan", 403),
+        ("203.0.113.7", "http://kownip.home", 403),
+        ("203.0.113.7", "http://kownip.internal", 403),
+        ("203.0.113.7", "http://kownip.home.arpa", 403),
+        ("203.0.113.7", "http://kownip.localhost", 403),
+        ("203.0.113.7", "http://localhost:23976", 403),
+        ("203.0.113.7", "http://kownip.localdomain", 403),
+        ("203.0.113.7", "http://192.168.1.10.:23976", 403),
+        ("192.168.1.20", "http://nas.local", 200),
+        ("100.100.1.2", "https://nas", 200),
+        ("203.0.113.7", "https://local.example.com", 200),
+        ("203.0.113.7", "https://notlocal.lan.example", 200),
+        // An address of a provider's or a VPN's shared network.
+        ("203.0.113.7", "http://100.64.0.1:23976", 403),
+        ("203.0.113.7", "http://100.127.255.254:23976", 403),
+        ("203.0.113.7", "http://100.128.0.1:23976", 200),
+        ("100.100.1.2", "http://100.64.0.1:23976", 200),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // Each from another address: one gets only a few proofs a second.
+        let client = client.replace("203.0.113.7", &format!("203.0.113.{n}"));
+        let answer = ask(&server, &client, CHALLENGE, address).await;
         assert_eq!(answer.status, status, "{client} {address}");
         if status == 403 {
             assert_eq!(answer.error_code(), "proof_refused");
         }
     }
+}
+
+/// A proxy that is not in the list still names the sender, and one that is may
+/// name it in a way the server does not read elsewhere.
+#[tokio::test]
+async fn a_house_address_is_not_proven_through_a_proxy_to_the_internet() {
+    let server = server().await;
+    let (xff, forwarded) = ("x-forwarded-for", "forwarded");
+    for (peer, headers, address, status) in [
+        ("172.18.0.5:5000", vec![(xff, "203.0.113.7")], HOUSE, 403),
+        ("172.18.0.5:5000", vec![(xff, "2001:db8::7")], HOUSE, 403),
+        (
+            "172.18.0.5:5000",
+            vec![(xff, "203.0.113.7:443")],
+            HOUSE,
+            403,
+        ),
+        // What the sender wrote itself does not hide what the proxy added.
+        (
+            "172.18.0.5:5000",
+            vec![(xff, "192.168.1.20, 203.0.113.7")],
+            HOUSE,
+            403,
+        ),
+        (
+            "172.18.0.5:5000",
+            vec![(xff, "192.168.1.20"), (xff, "203.0.113.7")],
+            HOUSE,
+            403,
+        ),
+        ("172.18.0.5:5000", vec![(xff, "unknown")], HOUSE, 403),
+        ("172.18.0.5:5000", vec![(xff, "")], HOUSE, 403),
+        (
+            "172.18.0.5:5000",
+            vec![(forwarded, "proto=http;For=203.0.113.7")],
+            HOUSE,
+            403,
+        ),
+        (
+            "172.18.0.5:5000",
+            vec![(forwarded, r#"for="[2001:db8::7]:4711""#)],
+            HOUSE,
+            403,
+        ),
+        (
+            "172.18.0.5:5000",
+            vec![(forwarded, "for=192.168.1.20, for=203.0.113.7")],
+            HOUSE,
+            403,
+        ),
+        (
+            "172.18.0.5:5000",
+            vec![(forwarded, "for=_hidden")],
+            HOUSE,
+            403,
+        ),
+        (
+            "172.18.0.5:5000",
+            vec![(forwarded, "proto=http")],
+            HOUSE,
+            403,
+        ),
+        // A listed proxy.
+        ("127.0.0.1:5000", vec![(xff, "unknown")], HOUSE, 403),
+        (
+            "127.0.0.1:5000",
+            vec![(xff, "192.168.1.20"), (forwarded, "for=203.0.113.7")],
+            HOUSE,
+            403,
+        ),
+        // Everyday use: the public name from outside and from the house.
+        ("127.0.0.1:5000", vec![(xff, "203.0.113.7")], PUBLIC, 200),
+        ("172.18.0.5:5000", vec![(xff, "203.0.113.7")], PUBLIC, 200),
+        ("127.0.0.1:5000", vec![(xff, "192.168.1.20")], PUBLIC, 200),
+        ("172.18.0.5:5000", vec![(xff, "192.168.1.20")], PUBLIC, 200),
+        // The house itself: directly, and through a proxy in it.
+        ("192.168.1.20:5000", vec![], HOUSE, 200),
+        ("127.0.0.1:5000", vec![(xff, "192.168.1.20")], HOUSE, 200),
+        ("172.18.0.5:5000", vec![(xff, "192.168.1.20")], HOUSE, 200),
+        (
+            "172.18.0.5:5000",
+            vec![(xff, "192.168.1.20:4711")],
+            HOUSE,
+            200,
+        ),
+        ("172.18.0.5:5000", vec![(xff, "fd00::20")], HOUSE, 200),
+        (
+            "172.18.0.5:5000",
+            vec![(forwarded, r#"for="[fd00::20]";proto=http, for=10.0.0.3"#)],
+            HOUSE,
+            200,
+        ),
+    ] {
+        let mut request = proof_request(CHALLENGE, address);
+        for (name, value) in &headers {
+            request
+                .headers_mut()
+                .append(*name, value.parse().expect("header"));
+        }
+        let answer = server.send_from(peer, None, request).await;
+        assert_eq!(answer.status, status, "{peer} {headers:?} {address}");
+    }
+}
+
+/// Behind a proxy that is not in the list, or Docker's gateway, all have one
+/// address: a stranger must not use up what the others need.
+#[tokio::test]
+async fn a_shared_address_gets_many_proofs() {
+    let server = server().await;
+    for client in ["172.17.0.1", "100.64.0.7", "fd00::1"] {
+        for n in 0..100 {
+            let answer = ask(&server, client, CHALLENGE, PUBLIC).await;
+            assert_eq!(answer.status, 200, "{client}, proof {n}");
+        }
+    }
+    // But not any number, and a stranger with an address of its own far fewer.
+    let limit = |ip: &str| proofs_per_second(ip.parse().expect("ip"));
+    assert_eq!((limit("172.17.0.1"), limit("203.0.113.7")), (200, 10));
 }
 
 #[tokio::test]

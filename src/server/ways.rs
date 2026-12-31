@@ -5,13 +5,13 @@
 //! sends its session to one, the server there proves with its key that it is
 //! the server the app signed in to.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Request, State};
 use axum::response::Response;
-use http::StatusCode;
+use http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use url::Host;
 
@@ -27,6 +27,9 @@ use moss_platform::server_key::{ServerKey, CHALLENGE_LEN};
 /// The proofs one client address gets a second: each costs a signature, and
 /// anyone may ask.
 const PROOFS_PER_SECOND: usize = 10;
+/// The same for an address that is not of the internet. Everybody behind a
+/// proxy that is not in the list, or behind Docker's gateway, has the same one.
+const SHARED_PROOFS_PER_SECOND: usize = 200;
 /// The most client addresses counted at once.
 const MAX_CLIENTS: usize = 1024;
 /// The longest address a proof is given for.
@@ -137,13 +140,14 @@ async fn prove(State(ctx): State<Ctx>, request: Request) -> Result<Response, Fai
     let client = client_addr::client_addr(&request);
     // Without an address (no real connection) all share one limit.
     let counted = client.map_or(IpAddr::from([0, 0, 0, 0]), counted_as);
-    if let Err(wait) = ctx.proofs.take(&counted, PROOFS_PER_SECOND) {
+    if let Err(wait) = ctx.proofs.take(&counted, proofs_per_second(counted)) {
         return Err(
             api::error(api::codes::RATE_LIMITED, "too many proofs; try again later")
                 .with_retry_after(retry_after_secs(wait))
                 .into(),
         );
     }
+    let outside = from_internet(client, request.headers());
     let body: ProofRequest = api::decode_json(request).await?;
     let challenge = challenge(&body.challenge)
         .ok_or_else(|| invalid("challenge", "challenge must be 64 hex characters"))?;
@@ -153,7 +157,7 @@ async fn prove(State(ctx): State<Ctx>, request: Request) -> Result<Response, Fai
             "address must be the server's address, http or https",
         )
     })?;
-    if passed_on(&url, client) {
+    if outside && is_inside(&url) {
         return Err(api::error(
             crate::codes::PROOF_REFUSED,
             "the address is inside a house, but the request came from the internet",
@@ -174,6 +178,14 @@ fn invalid(field: &'static str, message: &str) -> api::Error {
         crate::codes::INVALID_PROOF_REQUEST,
         message.to_string(),
     )
+}
+
+fn proofs_per_second(client: IpAddr) -> usize {
+    if is_internet(client) {
+        PROOFS_PER_SECOND
+    } else {
+        SHARED_PROOFS_PER_SECOND
+    }
 }
 
 /// One home has a whole /64 of IPv6 addresses.
@@ -197,16 +209,75 @@ fn address(text: &str) -> Option<PublicUrl> {
     fits.then(|| PublicUrl::parse(text).ok()).flatten()
 }
 
-/// Whether the app speaks to an address inside a house while the request came
-/// in from the internet. Then the machine at that address is another one,
-/// which passes the question on to get this server's signature.
-fn passed_on(url: &PublicUrl, client: Option<IpAddr>) -> bool {
-    let inside = literal_ip(url).is_some_and(moss_discovery::is_near);
-    inside && client.is_some_and(is_internet)
+/// Whether `url` leads to a machine in the house of whoever uses it: another
+/// machine in each house. If the app speaks to one while its request comes in
+/// from the internet, that machine is not this server: it passes the question
+/// on to get this server's signature.
+fn is_inside(url: &PublicUrl) -> bool {
+    match Host::parse(url.host()) {
+        Ok(Host::Domain(name)) => is_house_name(&name),
+        Ok(Host::Ipv4(ip)) => !is_internet(ip.into()),
+        Ok(Host::Ipv6(ip)) => !is_internet(ip.into()),
+        Err(_) => true,
+    }
 }
 
-/// An address that only a request from outside the house has. 100.64.0.0/10 is
-/// left out: private networks such as Tailscale use it.
+/// A name that no public DNS server has. `name` is in lower case.
+fn is_house_name(name: &str) -> bool {
+    const ENDS: [&str; 7] = [
+        ".local",
+        ".lan",
+        ".home",
+        ".internal",
+        ".home.arpa",
+        ".localhost",
+        ".localdomain",
+    ];
+    let name = name.strip_suffix('.').unwrap_or(name);
+    !name.contains('.') || ENDS.iter().any(|end| name.ends_with(end))
+}
+
+/// Whether the request came in from the internet, as far as the server sees.
+/// A proxy need not be in the list for that: it takes nothing from the headers
+/// but a reason to refuse. A sender can add addresses to them, but cannot
+/// remove the one that the proxy adds.
+fn from_internet(client: Option<IpAddr>, headers: &HeaderMap) -> bool {
+    client.is_some_and(is_internet) || hops(headers).any(|hop| hop.is_none_or(|ip| is_internet(ip)))
+}
+
+/// Every address that proxies name in the headers; `None` for one that cannot
+/// be read.
+fn hops(headers: &HeaderMap) -> impl Iterator<Item = Option<IpAddr>> + '_ {
+    let listed = |name: &'static str| {
+        headers
+            .get_all(name)
+            .iter()
+            .flat_map(|value| value.to_str().unwrap_or_default().split(','))
+    };
+    listed("x-forwarded-for")
+        .map(hop)
+        .chain(listed("forwarded").map(|element| {
+            let node = element.split(';').find_map(|pair| {
+                let (key, value) = pair.split_once('=')?;
+                key.trim().eq_ignore_ascii_case("for").then_some(value)
+            });
+            hop(node?.trim().trim_matches('"'))
+        }))
+}
+
+/// `192.0.2.1`, `192.0.2.1:80`, `2001:db8::1`, `[2001:db8::1]` or
+/// `[2001:db8::1]:80`.
+fn hop(text: &str) -> Option<IpAddr> {
+    let text = text.trim();
+    let bare = text.strip_prefix('[').and_then(|t| t.strip_suffix(']'));
+    bare.unwrap_or(text)
+        .parse()
+        .ok()
+        .or_else(|| Some(text.parse::<SocketAddr>().ok()?.ip()))
+}
+
+/// An address that is not of a private network. 100.64.0.0/10 counts as
+/// private here: providers and networks such as Tailscale use it.
 fn is_internet(ip: IpAddr) -> bool {
     let shared = match ip.to_canonical() {
         IpAddr::V4(v4) => v4.octets()[0] == 100 && v4.octets()[1] & 0xc0 == 64,

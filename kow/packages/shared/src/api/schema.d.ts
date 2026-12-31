@@ -117,14 +117,27 @@ export interface paths {
          *     The app builds the text itself, from its own challenge, the address it
          *     uses and the id it kept.
          *
-         *     A proof for a private address is refused when the request comes from
-         *     the internet: then a machine with that address in another network
-         *     passes the question on. What a proof does not stop: someone in the same
-         *     network who takes the server's address and passes everything on, or one
-         *     whose way to this server hides that it comes from the internet. Over
-         *     plain http such a machine reads the session. Only https stops that.
+         *     A proof for an address inside a house is refused when the request comes
+         *     from the internet: then a machine with that address in another network
+         *     passes the question on. Inside a house are the private, link-local,
+         *     loopback and unique-local addresses, 100.64.0.0/10, and the names that
+         *     no public DNS server has: one without a dot, or one that ends in
+         *     `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, `.localdomain` or
+         *     `.localhost`. The request comes from the internet when the sender or
+         *     any address in `X-Forwarded-For` or `Forwarded` is not private, or
+         *     cannot be read. This holds for every proxy, also one that is not in the
+         *     list of trusted proxies.
          *
-         *     One client address (for IPv6 its /64) gets 10 proofs a second.
+         *     What a proof does not stop: someone in the same network who takes the
+         *     server's address and passes everything on, or one whose way to this
+         *     server hides that it comes from the internet: a proxy or a tunnel that
+         *     adds no such header, a VPN into the house, or a Docker setup that shows
+         *     the server its gateway instead of the sender. Over plain http such a
+         *     machine reads the session. Only https stops that.
+         *
+         *     One client address (for IPv6 its /64) gets 10 proofs a second. A
+         *     private one or one of 100.64.0.0/10 gets 200: it may be a proxy or a
+         *     gateway that many share.
          *
          *     The vector to test an app with (hex, except the address and the id):
          *
@@ -17817,7 +17830,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The address is inside a house, but the request came from the internet (`proof_refused`). */
+            /** @description The address is inside a house, but the request came from the internet, or names a sender that cannot be read (`proof_refused`). */
             403: {
                 headers: {
                     [name: string]: unknown;
