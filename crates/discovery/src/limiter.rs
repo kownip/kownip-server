@@ -5,8 +5,9 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-/// Answers for one address in any second; for IPv6 its /64, as one device has
-/// all addresses of it.
+/// Answers for one address in any second. An IPv6 address counts whole: all
+/// link-local and unique-local senders of a house have one /64, so a limit for
+/// that lets one device silence the others.
 pub(crate) const PER_ADDRESS: u32 = 20;
 
 /// At most `n` hits in any second: half of them at once, then one every
@@ -66,7 +67,7 @@ impl Limiter {
 
     /// Whether `ip` may have an answer `now`.
     pub(crate) fn take(&mut self, ip: IpAddr, now: Instant) -> bool {
-        let ip = counted_as(ip);
+        let ip = ip.to_canonical();
         // First, so a flood of made-up addresses does not fill the table.
         if !self.all.is_free(self.next_of_all, now) {
             return false;
@@ -90,17 +91,6 @@ impl Limiter {
         self.swept = Some(now);
         self.next.retain(|_, next| *next > now);
         self.next.len() < self.most
-    }
-}
-
-fn counted_as(ip: IpAddr) -> IpAddr {
-    match ip.to_canonical() {
-        IpAddr::V6(v6) => {
-            let mut parts = v6.segments();
-            parts[4..].fill(0);
-            IpAddr::from(parts)
-        }
-        v4 => v4,
     }
 }
 
@@ -157,16 +147,23 @@ mod tests {
         // The flood is over: a new address is answered again.
         assert!(limiter.take(ip(9_999_999), start + Duration::from_secs(10)));
     }
+    /// fe80::1 asks fifty times a second, fe80::2 five times.
     #[test]
-    fn an_ipv6_device_does_not_get_more_with_more_addresses() {
-        let start = Instant::now();
-        let mut limiter = Limiter::new(TOGETHER, start);
-        let mut take = |ip: &str| limiter.take(ip.parse().expect("ip"), start);
-        let passed = (0..50)
-            .filter(|n| take(&format!("fd00:0:0:1::{n:x}")))
-            .count();
-        assert_eq!(passed, 10);
-        assert!(take("fd00:0:0:2::1"), "another network");
+    fn one_ipv6_device_does_not_silence_the_others_of_its_network() {
+        for net in ["fe80::", "fd00:0:0:1::"] {
+            let ip = |n: u32| format!("{net}{n}").parse::<IpAddr>().expect("ip");
+            let start = Instant::now();
+            let mut limiter = Limiter::new(TOGETHER, start);
+            let mut answered = 0;
+            for n in 0..100 {
+                let now = start + Duration::from_millis(20 * n);
+                limiter.take(ip(1), now);
+                if n % 10 == 9 {
+                    answered += u32::from(limiter.take(ip(2), now));
+                }
+            }
+            assert_eq!(answered, 10, "of 10 at {net}");
+        }
     }
 
     /// Made-up senders come faster than the table forgets them.
