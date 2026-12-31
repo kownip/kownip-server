@@ -587,7 +587,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             "Public URL",
             "server",
             SettingType::Str,
-            "The address people use to reach this server, such as https://media.example.com. Passkeys and signing in to other apps need an https address with a host name (or localhost); an IP address cannot have passkeys. Empty for none. A change applies at once.",
+            "The address people use to reach this server, such as https://media.example.com. Passkeys and signing in to other apps need an https address with a host name (or localhost); an IP address cannot have passkeys. The kownip apps use an https address when they are away from home. Empty for none. A change applies at once.",
             |c| c.public_url.clone(),
         )
         .rule(Rule::PublicUrl)

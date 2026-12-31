@@ -2,6 +2,7 @@
 //! it reports to other apps. They are not settings: nobody changes them.
 
 use crate::db::{Db, Error};
+use crate::secrets::Secret;
 use crate::timestamp::Timestamp;
 
 /// The id the server reports to other apps: 32 lower-case hex characters.
@@ -34,6 +35,39 @@ pub async fn get_or_insert(
 /// The server id ([`SERVER_ID`]), made on the first call.
 pub async fn server_id(db: &Db) -> Result<String, Error> {
     get_or_insert(db, SERVER_ID, || crate::random::hex(16)).await
+}
+
+/// The secret stored under `key`: 32 random bytes as hex, made on the first
+/// call and kept, sealed when the server seals its secrets. One that cannot be
+/// opened (`secret.key` was replaced) is made anew, with a warning that says
+/// what that ends (`ends`).
+pub async fn secret(db: &Db, key: &str, ends: &str) -> Result<Secret, Error> {
+    let sealing = db.sealing_key();
+    let make = || {
+        let secret = Secret::new(crate::random::hex(32));
+        match &sealing {
+            Some(sealing) => sealing.seal(key, &secret),
+            None => secret.reveal().to_string(),
+        }
+    };
+    let stored = get_or_insert(db, key, make).await?;
+    let Some(sealing) = &sealing else {
+        return Ok(Secret::new(stored));
+    };
+    match sealing.open(key, &stored) {
+        Ok(secret) => Ok(secret),
+        Err(error) => {
+            tracing::warn!(%error, "{key}: a new key is made; {ends}");
+            db.query("DELETE FROM server_values WHERE key = ?")
+                .bind(key.to_string())
+                .execute(db)
+                .await?;
+            let stored = get_or_insert(db, key, make).await?;
+            sealing
+                .open(key, &stored)
+                .map_err(|e| Error::Column(format!("server_values.{key}: {e}")))
+        }
+    }
 }
 
 #[cfg(test)]

@@ -23,6 +23,7 @@ mod interfaces;
 mod limiter;
 mod mdns;
 mod question;
+mod reach;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Mutex;
@@ -152,6 +153,14 @@ impl Discovery {
         self.running.lock().await.as_ref().and_then(|r| r.question)
     }
 
+    /// The addresses at which other devices of the house reach the web server,
+    /// also while the search is off. None before [`Discovery::open`], and none
+    /// in a container.
+    pub fn local_urls(&self) -> Vec<String> {
+        let http = self.state().http;
+        http.map(reach::local_urls).unwrap_or_default()
+    }
+
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -233,7 +242,7 @@ impl Running {
 /// Whether a packet from `ip` may be answered: this computer, or a private,
 /// link-local or unique-local address. Everything not listed here is refused,
 /// so an address that only carries a private one (NAT64, 6to4) is too.
-fn is_near(ip: IpAddr) -> bool {
+pub fn is_near(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(ip) => ip.is_private() || ip.is_link_local() || ip.is_loopback(),
         IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),

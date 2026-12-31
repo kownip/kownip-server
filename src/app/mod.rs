@@ -182,6 +182,8 @@ pub struct App {
     pub jellyfin: Arc<moss_jellyfin::listener::Listener>,
     /// The id the server keeps for its whole life.
     pub server_id: String,
+    /// The key with which it proves that it is this server.
+    pub server_key: Arc<moss_platform::server_key::ServerKey>,
     /// Answers apps that search for a server (`KOWNIP_LOCAL_DISCOVERY*`,
     /// live). It opens nothing before the web server listens.
     pub discovery: Arc<moss_discovery::Discovery>,
@@ -1343,11 +1345,16 @@ impl App {
             engine: Arc::clone(&engine),
             counter: Arc::clone(&media_bytes),
         });
-        let server_id = match moss_platform::server_values::server_id(&database).await {
-            Ok(id) => id,
+        let own = async {
+            let id = moss_platform::server_values::server_id(&database).await?;
+            let key = moss_platform::server_key::ServerKey::load(&database).await?;
+            Ok::<_, moss_platform::db::Error>((id, Arc::new(key)))
+        };
+        let (server_id, server_key) = match own.await {
+            Ok(own) => own,
             Err(e) => {
                 return Err(fail_engine(
-                    format!("app: server id: {e}"),
+                    format!("app: server id and key: {e}"),
                     &engine,
                     owns_engine,
                     &recorder,
@@ -1650,6 +1657,7 @@ impl App {
             nfs,
             jellyfin,
             server_id,
+            server_key,
             discovery,
             background,
             closed: Mutex::new(false),

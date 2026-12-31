@@ -21,6 +21,7 @@ pub mod openapi;
 mod passkeys;
 pub mod playback;
 pub mod video;
+mod ways;
 pub mod webapp;
 
 use std::sync::Arc;
@@ -128,6 +129,10 @@ pub struct Deps {
     pub server_name: Arc<dyn Fn() -> String + Send + Sync>,
     /// The id the server keeps for its whole life.
     pub server_id: String,
+    /// The key with which it proves that it is this server.
+    pub server_key: Arc<moss_platform::server_key::ServerKey>,
+    /// Its addresses in the house, for people who are signed in.
+    pub local_urls: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     /// The build version clients show.
     pub version: String,
     /// When the app was built; the dashboard reports uptime from it.
@@ -391,6 +396,7 @@ impl Server {
             attributions: deps.attributions.clone(),
         };
         api::routes(&mut mux, Arc::new(info)).add("GET /api/v1/server", Level::Public, server_info);
+        ways::routes(&mut mux, &deps);
         if let (Some(art), Some(store)) = (signin_art, deps.catalog.clone()) {
             let posters = SigninPosters {
                 art,
@@ -1285,6 +1291,11 @@ pub async fn from_app(app: &Arc<crate::app::App>) -> Server {
         web_dir: app.config.web_dir.clone(),
         server_name,
         server_id: app.server_id.clone(),
+        server_key: Arc::clone(&app.server_key),
+        local_urls: {
+            let discovery = Arc::clone(&app.discovery);
+            Arc::new(move || discovery.local_urls())
+        },
         version: crate::app::build_version(),
         started_at: app.started_at,
         metadata_providers: {
