@@ -12,6 +12,13 @@ file**. Nothing here is history; `git log` is. Not-yet-important work lives in
   `make check`, kow's checks, a whole film saved over a server restart that plays. Branch: feat/saved-titles,
   worktree: /Users/littlerandom/.worktrees/kownip-server/saved-titles
 
+- [ ] **FS. Apps find a server nearby, and know every way to it** (owner, 2026-12-30). The server's part. (1) A stable `id` in
+  `GET /api/v1/server`; answers to searching apps over UDP and mDNS (`crates/discovery`, `KOWNIP_LOCAL_DISCOVERY`); the
+  server only listens: no timer, no announcement. (2) `GET /api/v1/server/addresses` for signed-in people, and a proof
+  with the server's own key (`POST /api/v1/server/proof`). Gate: `make check`, kow's checks, the wire examples on the
+  loopback interface, and an idle server that costs the same with it on and off. Branch: feat/find-server,
+  worktree: /Users/littlerandom/.worktrees/kownip-server/find-server
+
 - [ ] **NC. Native clients play every codec the device decodes** (owner, 2026-12-23). The server converts only what the
   device cannot play. First: no lost or late frames from an MKV, and QuickTime films in Chrome. Then the 13 server
   fixes of the Apple player spike, in its order (AV1 and VP9 from Matroska, Opus, a copyable audio track first, audio
