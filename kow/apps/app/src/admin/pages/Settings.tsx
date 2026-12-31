@@ -444,7 +444,7 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
           </SettingsSection>
         )}
         {open.id === 'network' && open.rows.some(isPublicUrl) && (
-          <SettingsSection title="Public address" about="The address people type to open kownip. Passkeys, sign-in providers and signing in to other apps need it.">
+          <SettingsSection title="Public address" about="The address people type to open kownip. Passkeys, sign-in providers and signing in to other apps need it. If it starts with https, the kownip apps use it away from home.">
             {rowsPanel(open.rows.filter(isPublicUrl))}
           </SettingsSection>
         )}
