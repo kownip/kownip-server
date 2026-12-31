@@ -1,9 +1,11 @@
 // Paints the backdrop once into a canvas, blending the three glows and the left vignette in floating
 // point and dithering before rounding to 8 bits, so there are no colour bands where fields overlap.
 const FIELD = { k: 3.2, peak: 0.62 }
+/** The left vignette, as `paintBackdrop` draws it: how black it is, and at which px from the left edge. */
+const VIGNETTE = [[0.75, 0], [0.35, 160], [0, 420]] as const
 
 type Rgba = [number, number, number, number]
-type Blob = { cx: number; cy: number; rx: number; ry: number }
+export type Blob = { cx: number; cy: number; rx: number; ry: number }
 
 /**
  * A CSS colour string as 0-255 channels and a 0-1 alpha. Reads hex (#rgb, #rgba, #rrggbb, #rrggbbaa),
@@ -26,7 +28,7 @@ export function parseColor(text: string): Rgba {
 }
 
 /** The three glow boxes, with fixed pixel sizes and offsets, grown by the blur reach. */
-function blobs(vw: number, vh: number): Blob[] {
+export function blobs(vw: number, vh: number): Blob[] {
   const small = vw <= 1200
   const pad = small ? 450 : 600
   const boxes = small
@@ -41,6 +43,24 @@ function blobs(vw: number, vh: number): Blob[] {
         { w: 880, h: 620, x: 0.22 * vw, y: vh + 0.26 * vh - 620 },
       ]
   return boxes.map((b) => ({ cx: b.x + b.w / 2, cy: b.y + b.h / 2, rx: b.w / 2 + pad, ry: b.h / 2 + pad }))
+}
+
+/** How much of a field's colour lies at `d2`, the square of the distance from its middle (1 is its edge), in a window `w` px wide. */
+export function fieldStrength(d2: number, w: number): number {
+  const edge = Math.exp(-FIELD.k)
+  return d2 >= 1 ? 0 : ((w <= 600 ? 0.7 : 1) * FIELD.peak * (Math.exp(-FIELD.k * d2) - edge)) / (1 - edge)
+}
+
+/** The same picture as `paintBackdrop`, as a CSS background with no script for each pixel and no dither. `colors` are the
+    three fields, bottom first; the ground is black. The opening fades it in over a page whose backdrop is not painted yet. */
+export function backdropCss(colors: readonly string[], w: number, h: number): string {
+  const steps = 14
+  const fields = blobs(w, h).map((f, i) => {
+    const [r, g, b, a] = parseColor(colors[i] ?? '')
+    const stops = Array.from({ length: steps + 1 }, (_, n) => `rgba(${r},${g},${b},${+(a * fieldStrength((n / steps) ** 2, w)).toFixed(4)})`)
+    return `radial-gradient(${f.rx}px ${f.ry}px at ${f.cx}px ${f.cy}px,${stops.join()})`
+  })
+  return [`linear-gradient(90deg,${VIGNETTE.map(([a, x]) => `rgba(0,0,0,${a}) ${x}px`).join()})`, ...fields.reverse()].join() + ' #000'
 }
 
 export function paintBackdrop(canvas: HTMLCanvasElement, root: HTMLElement) {

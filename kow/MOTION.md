@@ -183,6 +183,14 @@ Older rules use raw values (`150ms ease`, `cubic-bezier(0.32, 0.72, 0, 1)` and s
 touch one, swap it for the matching token; don't do a drive-by rewrite of files you aren't
 otherwise changing.
 
+## The opening of a fresh start
+
+The one film in kow, and the one exception to the tokens: its curves and times are the numbers of a finished design, the same as in the
+iPhone and iPad app, and it runs before any stylesheet is there. They are all in `packages/shared/src/opening/script.ts`; do not use them
+elsewhere. It moves only `transform` and `opacity` with the Web Animations API, so it goes on while the app loads. What it copies from the app
+(the scheme colours, the outlines of the name) is checked by a test. A page that is ready to be seen calls `openingReady()`.
+Which starts have an opening: `playsOpening` in the same file. The browser journey is `opening` (verify-kownip).
+
 ## The glass of the phone's bottom bar
 
 It works as an iOS tab bar (`shell/useTabLens.ts`). A finger that touches the bar calls the glass at once:

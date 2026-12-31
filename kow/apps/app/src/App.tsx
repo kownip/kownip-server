@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Route, Routes, matchPath, useLocation, useNavigate, unstable_HistoryRouter as HistoryRouter, type Location } from 'react-router'
-import { AuthPending, AuthProvider, Backdrop, createLayerHistory, createQueryClient, ErrorBoundary, Login, onSessionEnd, RequireAuth, ShellBar, ToastProvider, useAuth, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
+import { AuthPending, AuthProvider, Backdrop, createLayerHistory, createQueryClient, ErrorBoundary, Login, onSessionEnd, openingReady, RequireAuth, ShellBar, ToastProvider, useAuth, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
 import { AppLayout, SYSTEM_BAR } from './AppShell'
 import { HomePage } from './home/HomePage'
 import { NotFoundPage } from './NotFoundPage'
@@ -57,6 +57,9 @@ export function AppRoutes() {
   const location = useLocation()
   const { pathname } = location
   const [calendar] = useCalendarEnabled()
+  // Home and the sign-in page say it themselves, when they have more to show than a frame. The first-run setup page follows from both.
+  const elsewhereNow = state.status !== 'loading' && pathname !== '/' && pathname !== '/login'
+  useEffect(() => { if (elsewhereNow) openingReady() }, [elsewhereNow])
   // At phone width a title is a sheet over the page it was opened from (the background location). That page keeps
   // rendering underneath, so closing the sheet finds it as it was. A direct load or a reload has Home underneath. The
   // player's address has no page of its own: a sheet that the person comes back to from the player keeps the page it had.
