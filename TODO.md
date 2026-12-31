@@ -30,9 +30,9 @@ file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 
 - [ ] **IB. Faster image builds** (owner, 2026-12-15). `.github/workflows/image.yml`: a registry build cache in GHCR
   (`:buildcache-amd64`, `:buildcache-arm64`, written on `main` only) instead of the 10 GB GitHub Actions cache; amd64 and
-  arm64 built in parallel jobs (arm64 on `ubuntu-24.04-arm`) and merged into one `:unstable` and `:sha-<7>` manifest.
+  arm64 built in parallel jobs (arm64 on `ubuntu-24.04-arm`) and merged into one `:dev` and `:sha-<7>` manifest.
   Gate: a real run on `main`; the manifest lists amd64 and arm64; a second run shows the cooked dependency layer
-  `CACHED`; kn-unstable pulls it. Follow-ups: time `cargo build --release --timings` and check `lto = "thin"` with
+  `CACHED`; kn-dev pulls it. Follow-ups: time `cargo build --release --timings` and check `lto = "thin"` with
   `codegen-units = 1`; credit Jellyfin for jellyfin-ffmpeg and check the GPL notice duty (`docs/backlog.md`, ffmpeg).
 
 - [ ] **SL. On-demand files in the database, post lists in a blob store** (owner, 2026-12-14). Replaces the
@@ -202,8 +202,8 @@ are merged. X3 and U7 share one WebDAV server (design 6.4).
   2026-12-01, not yet tried by anyone). Before it ships: Linux release builds and any official Docker image need
   `--features fuse` (the Makefile builds with no features today), and the compose file needs a real image name.
   Decided 2026-12-09: the image is `ghcr.io/kownip/kownip-server` (renamed from `ghcr.io/kownip/kownip` 2026-12-15 with the repo; GitHub Container Registry, in the `kownip` org we own;
-  no Docker Hub for now, no paid registry). Tags: `:unstable` = rebuilt on every push to `main` (the docs use this; was `:edge`,
-  renamed 2026-12-14; no nightly build for now); `:sha-<7 chars>` per commit for pinning; `:stable` and version tags are held until versioning starts
+  no Docker Hub for now, no paid registry). Tags: `:dev` = rebuilt on every push to `main` (the docs use this; was `:edge`, then
+  `:unstable`; no nightly build for now); `:sha-<7 chars>` per commit for pinning; `:stable` and version tags are held until versioning starts
   (backlog, "Versioning from commit messages"). The org namespace is already
   ours, but push a first image (or placeholder) before the docs are published so the pull line works.
 

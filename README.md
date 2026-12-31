@@ -8,7 +8,7 @@
 <p align="center">
   <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-orange">
   <img alt="Rust 1.100" src="https://img.shields.io/badge/rust-1.100-b7410e">
-  <img alt="Image: ghcr.io/kownip/kownip:unstable" src="https://img.shields.io/badge/image-ghcr.io%2Fkownip%2Fkownip%3Aunstable-2496ed">
+  <img alt="Image: ghcr.io/kownip/kownip-server:dev" src="https://img.shields.io/badge/image-ghcr.io%2Fkownip%2Fkownip--server%3Adev-2496ed">
 </p>
 
 <p align="center">
@@ -67,7 +67,7 @@
 
 ## Run it with Docker
 
-Every push to `main` publishes `ghcr.io/kownip/kownip:unstable` for amd64 and arm64, and `:sha-<7 chars>` to pin one
+Every push to `main` publishes `ghcr.io/kownip/kownip-server:dev` for amd64 and arm64, and `:sha-<7 chars>` to pin one
 commit. There is no `:stable` tag until the first release.
 
 ```bash
@@ -77,7 +77,7 @@ docker run -d --name kownip \
   -v /path/to/kownip-config:/config \
   -v /path/to/media:/media:ro \
   -e PUID=1000 -e PGID=1000 \
-  ghcr.io/kownip/kownip:unstable
+  ghcr.io/kownip/kownip-server:dev
 ```
 
 Or with Compose:
@@ -85,7 +85,7 @@ Or with Compose:
 ```yaml
 services:
   kownip:
-    image: ghcr.io/kownip/kownip:unstable
+    image: ghcr.io/kownip/kownip-server:dev
     ports:
       - "23976:23976"
       - "23976:23976/udp"

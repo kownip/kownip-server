@@ -134,10 +134,10 @@ missing library obvious; it needs an API spec change, so it is a separate decisi
 Decided 2026-12-09 (owner): the owner hopes kownip is later packaged by linuxserver.io. Design our own image so that
 move is easy, and because these are good habits anyway:
 
-- **Image name and tags:** `ghcr.io/kownip/kownip`; `:unstable` rebuilt on every push to `main` (no nightly build for now), `:sha-<7>` per commit;
-  `:stable` and version tags once versioning starts (decided 2026-12-09, X4e; `:edge` renamed to `:unstable` and
-  `:latest` replaced by `:stable` 2026-12-14). Open: whether `:latest` also points at `:stable`, so a pull with no tag
-  works (with no `:latest`, `docker pull ghcr.io/kownip/kownip` fails).
+- **Image name and tags:** `ghcr.io/kownip/kownip-server`; `:dev` rebuilt on every push to `main` (no nightly build for now), `:sha-<7>` per commit;
+  `:stable` and version tags once versioning starts (decided 2026-12-09, X4e; `:edge` renamed to `:unstable`,
+  `:latest` replaced by `:stable` 2026-12-14, `:unstable` renamed to `:dev` 2026-12-17). Open: whether `:latest` also points at `:stable`, so a pull with no tag
+  works (with no `:latest`, `docker pull ghcr.io/kownip/kownip-server` fails).
 - **Versioned releases** that an outside builder can track (release tags and notes).
 - **All state in one data folder** (`/config` in the image), media mounted on their own paths, nothing written elsewhere.
 - **Runs as any user:** no root needed at run time; works with the host user and group IDs (`PUID`/`PGID` style) and
@@ -149,7 +149,7 @@ move is easy, and because these are good habits anyway:
 
 Decided 2026-12-14 (owner): versions come from Conventional Commit messages, checked by commitlint. Parked because
 kownip is pre-alpha: no version numbers, release tags or `:stable` image until the owner says versioning starts. Until
-then `main` builds publish only `:unstable` and `:sha-<7>` (see "Image goals" above).
+then `main` builds publish only `:dev` and `:sha-<7>` (see "Image goals" above).
 
 The rules when it starts:
 
@@ -172,7 +172,7 @@ Open decisions:
 
 Gate: commitlint fails a commit message with no type and passes this repo's last 300 messages; in a test repo the tool
 turns a `fix:` into a patch bump, a `feat:` into a minor bump and a `feat!:` into the bump chosen above, and writes the
-tag and notes; a release build pushes `:X.Y.Z`, `:X.Y` and `:stable` next to `:unstable`.
+tag and notes; a release build pushes `:X.Y.Z`, `:X.Y` and `:stable` next to `:dev`.
 
 ## Gates for the open playback items
 
