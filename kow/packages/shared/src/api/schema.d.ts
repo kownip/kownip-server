@@ -34,7 +34,8 @@ export interface paths {
         };
         /**
          * Server name, version and spec version
-         * @description What a client shows before anyone signs in. `name` is the
+         * @description What a client shows before anyone signs in. `id` is the server's own
+         *     id. `name` is the
          *     `KOWNIP_SERVER_NAME` setting, an empty string when it is unset; a client
          *     then shows `kownip`. `version` is the kownip build and `spec_version` the
          *     version of this spec the server serves. Read-only: it says nothing
@@ -10892,6 +10893,31 @@ export interface components {
             /** @description The name of this server, shown on the admin dashboard. Empty for none. */
             KOWNIP_SERVER_NAME?: string | null;
             /**
+             * @description Whether the server answers when a kownip app on the same network
+             *     searches for one. Default `true`. Applies at once. The server
+             *     sends nothing by itself; it answers two kinds of question, and only
+             *     a sender on a private, link-local or unique-local address (or on
+             *     this computer), at most 20 times a second for one address:
+             *
+             *     - **UDP**, on `KOWNIP_LOCAL_DISCOVERY_PORT`. The question is
+             *       `{"q":"kownip","v":1,"n":"<32 hex characters>"}`, filled with
+             *       spaces to 512 bytes. The answer, never longer than the question, is
+             *       `{"a":"kownip","v":1,"n":"<the same>","id":"<server id>","name":"<server name>","port":23976,"https":false}`.
+             *     - **mDNS**, for the service `_kownip._tcp`, with the TXT entries
+             *       `id`, `name`, `v=1` and `https` (`0` or `1`). Not while the
+             *       server listens on this computer only.
+             *
+             *     `name` is empty when the server has none, has no control
+             *     characters and is cut to 200 bytes. `port` is the HTTP port; when
+             *     that port sends its clients to HTTPS (`KOWNIP_SERVER_TLS_REDIRECT`),
+             *     it is the HTTPS port and `https` is true. An answer is a hint: the
+             *     app asks `GET /api/v1/server` at the address it came from.
+             * @enum {string|null}
+             */
+            KOWNIP_LOCAL_DISCOVERY?: "true" | "false" | null;
+            /** @description The UDP port of the apps' search question. Default 0, the number of the HTTP port. The apps ask on 23976. Applies at once; a port in use is a warning in the log. */
+            KOWNIP_LOCAL_DISCOVERY_PORT?: number | null;
+            /**
              * @description The reverse proxies whose `X-Forwarded-For` header kownip reads:
              *     IP addresses or CIDR ranges, separated by commas, spaces or new
              *     lines. Empty trusts no proxy. Default `127.0.0.0/8, ::1`. A request
@@ -12706,6 +12732,13 @@ export interface components {
             include: boolean | null;
         };
         ServerInfo: {
+            /**
+             * @description The server's own id, made at its first start and kept in its
+             *     database. It stays the same when the name or the address changes,
+             *     so an app knows the server by it. It is not a secret and proves
+             *     nothing.
+             */
+            id: string;
             /** @description The `KOWNIP_SERVER_NAME` setting; empty when unset. */
             name: string;
             /** @description The kownip build version, or `dev`. */

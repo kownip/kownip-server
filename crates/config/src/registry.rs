@@ -562,6 +562,26 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         )
         .default_value("")
         .writable(|c, v| c.server_name = v),
+        flag(
+            "admin.settings.local.discovery",
+            "Let apps find this server on the local network",
+            "server",
+            "Whether kownip answers when a kownip app on the same network searches for a server. The answer has the server's name, id and port, and only senders on a private network get one. kownip sends nothing by itself. In Docker, publish the UDP port too (-p 23976:23976/udp) or use host networking. A change applies at once.",
+            |c| c.local_discovery,
+        )
+        .default_value("true")
+        .writable(|c, v| c.local_discovery = v),
+        int(
+            "admin.settings.local.discovery_port",
+            "Search port",
+            "server",
+            "The UDP port on which kownip answers searching apps; 0 uses the number of the HTTP port. The apps ask on 23976. A change applies at once.",
+            |c| i64::from(c.local_discovery_port),
+        )
+        .default_value("0")
+        .max(65535)
+        .advanced()
+        .writable(|c, v| c.local_discovery_port = u16::try_from(v).unwrap_or(0)),
         text(
             "admin.settings.server.public_url",
             "Public URL",

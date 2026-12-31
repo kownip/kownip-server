@@ -220,6 +220,7 @@ async fn search_server(providers: Option<Vec<Arc<dyn OnlineProvider>>>) -> TestS
         data_dir: String::new(),
         web_dir: String::new(),
         server_name: Arc::new(String::new) as Arc<dyn Fn() -> String + Send + Sync>,
+        server_id: "0123456789abcdef0123456789abcdef".to_string(),
         started_at: moss_platform::timestamp::Timestamp::now(),
         metadata_providers: Arc::new(Vec::new),
         memory: None,

@@ -45,6 +45,8 @@ const ALL_ENV: &[&str] = &[
     "KOWNIP_PLAYBACK_RESUME_MAX_PERCENT",
     "KOWNIP_PLAYBACK_SAVE_TITLES",
     "KOWNIP_SERVER_NAME",
+    "KOWNIP_LOCAL_DISCOVERY",
+    "KOWNIP_LOCAL_DISCOVERY_PORT",
     "KOWNIP_SERVER_PUBLIC_URL",
     "KOWNIP_SERVER_TRUSTED_PROXIES",
     "KOWNIP_SERVER_TLS",
@@ -157,6 +159,7 @@ fn defaults() -> Config {
         save_titles: true,
         resume_max_percent: 90,
         server_name: String::new(),
+        local_discovery: true,
         trusted_proxies: moss_platform::http::client_addr::DEFAULT_TRUSTED_PROXIES.into(),
         library_scan_schedule: "manual".into(),
         metadata_language: "en-US".into(),
@@ -686,4 +689,22 @@ fn metrics_token_loads_from_the_variable_or_its_file() {
     .unwrap_err()
     .to_string();
     assert!(err.contains("KOWNIP_METRICS_TOKEN"), "{err}");
+}
+
+#[test]
+fn apps_find_the_server_unless_told_otherwise() {
+    let home = TempDir::new().unwrap();
+    let load = |vars: &[(&str, &str)]| load_with(&test_env(vars, home.path()));
+    let cfg = load(&[]).unwrap();
+    assert!(cfg.local_discovery);
+    assert_eq!(cfg.local_discovery_port, 0);
+    let cfg = load(&[
+        ("KOWNIP_LOCAL_DISCOVERY", "false"),
+        ("KOWNIP_LOCAL_DISCOVERY_PORT", "23976"),
+    ])
+    .unwrap();
+    assert!(!cfg.local_discovery);
+    assert_eq!(cfg.local_discovery_port, 23976);
+    assert!(load(&[("KOWNIP_LOCAL_DISCOVERY_PORT", "65536")]).is_err());
+    assert!(!Config::default().local_discovery, "tests stay silent");
 }

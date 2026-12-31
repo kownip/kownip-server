@@ -227,9 +227,29 @@ async fn serve_until(
     if let Some(local) = listeners.https_addr() {
         note(&format!("https listening addr={local}"), false);
     }
-    let served = listeners
-        .serve(&app, router, shutdown, SHUTDOWN_GRACE)
+    app.discovery
+        .open(moss_discovery::Http {
+            addr: local,
+            https_only: listeners
+                .https_addr()
+                .filter(|_| app.config.tls_redirect)
+                .map(|addr| addr.port()),
+        })
         .await;
+    // Searching apps hear of the stop at once, not after the open streams.
+    let stopping = {
+        let (discovery, stop) = (Arc::clone(&app.discovery), shutdown.clone());
+        tokio::spawn(async move {
+            stop.cancelled().await;
+            discovery.close().await;
+        })
+    };
+    let served = listeners
+        .serve(&app, router, shutdown.clone(), SHUTDOWN_GRACE)
+        .await;
+    // Also when serving ended by itself.
+    shutdown.cancel();
+    let _ = stopping.await;
 
     let restart = restarting.load(Ordering::SeqCst);
     note(

@@ -1,7 +1,7 @@
 //! Sends a saved setting to the component that uses it, without a restart.
 
 use moss_admin::settings::service::Applier;
-use moss_platform::config::{jellyfin, nfs, Resolved, SettingValue, LOGS_DEBUG_UNTIL};
+use moss_platform::config::{discovery, jellyfin, nfs, Resolved, SettingValue, LOGS_DEBUG_UNTIL};
 use moss_platform::logging::Level;
 use moss_platform::secrets::Secret;
 use moss_platform::timestamp::Duration;
@@ -30,6 +30,7 @@ enum Target {
     Sabnzbd,
     Nfs,
     Jellyfin,
+    Discovery,
     Hardware,
     Secret,
 }
@@ -104,6 +105,7 @@ fn target(key: &str) -> Option<Target> {
         "KOWNIP_EXPORT_SABNZBD_ENABLED" | "KOWNIP_EXPORT_SABNZBD_CATEGORIES" => Target::Sabnzbd,
         nfs::ENABLED_KEY | nfs::PORT_KEY | nfs::MOUNT_KEY_KEY | nfs::PATH_KEY => Target::Nfs,
         jellyfin::ENABLED_KEY | jellyfin::PORT_KEY => Target::Jellyfin,
+        discovery::ENABLED_KEY | discovery::PORT_KEY => Target::Discovery,
         "KOWNIP_TRANSCODE_HWACCEL"
         | "KOWNIP_TRANSCODE_HWACCEL_DEVICE"
         | "KOWNIP_TRANSCODE_HWACCEL_DECODE"
@@ -166,6 +168,8 @@ pub(super) trait Components: Send + Sync {
     /// A setting of the listener for Jellyfin apps:
     /// `KOWNIP_EXPORT_JELLYFIN_ENABLED` or `KOWNIP_EXPORT_JELLYFIN_PORT`.
     fn set_jellyfin_setting(&self, key: &str, value: &SettingValue);
+    /// `KOWNIP_LOCAL_DISCOVERY` or `KOWNIP_LOCAL_DISCOVERY_PORT`.
+    fn set_discovery_setting(&self, key: &str, value: &SettingValue);
 }
 
 /// Sends each saved setting to its component.
@@ -204,6 +208,7 @@ impl<C: Components> Applier for LiveSettings<C> {
                 Target::Sabnzbd => to.set_sabnzbd_setting(key, value),
                 Target::Nfs => to.set_nfs_setting(key, value),
                 Target::Jellyfin => to.set_jellyfin_setting(key, value),
+                Target::Discovery => to.set_discovery_setting(key, value),
                 Target::Hardware => hardware = true,
                 // A resolved secret carries no value; set_secret has it.
                 Target::Secret => {}
