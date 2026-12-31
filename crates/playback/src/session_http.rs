@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, RawQuery, Request, State};
 use axum::response::Response;
 use http::StatusCode;
 use serde::Deserialize;
@@ -107,14 +107,20 @@ fn no_content() -> Response {
 }
 
 /// The player says it stopped. A session that already ended (its link expired
-/// and the registry dropped it) is not an error for its own user.
+/// and the registry dropped it) is not an error for its own user. With
+/// `end_link=true` its signed link serves nothing any more.
 async fn stop(
     State(h): State<Arc<Handler>>,
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
+    RawQuery(query): RawQuery,
 ) -> Result<Response, Failure> {
     if !h.owns(&id, &user.id).await? {
         return Err(not_found(&id));
+    }
+    let ends_link = |query: String| query.split('&').any(|pair| pair == "end_link=true");
+    if query.is_some_and(ends_link) {
+        h.registry.end_link(&id);
     }
     if let Some(stopped) = h.registry.stop(&id, &user.id, (h.now)()) {
         if let Some(on_stop) = &h.on_stop {

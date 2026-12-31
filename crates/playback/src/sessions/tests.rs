@@ -148,6 +148,21 @@ fn only_the_owner_stops_a_session_and_it_stays_stopped() {
 }
 
 #[test]
+fn a_link_ends_only_when_it_is_asked_for_and_stays_ended() {
+    let registry = new_registry();
+    let id = start_at(&registry, t0(), "remux");
+    registry.stop(&id, "local", t0()).expect("stopped");
+    assert!(!registry.is_link_ended(&id), "a stop alone keeps it");
+    registry.end_link(&id);
+    // Long after the registry forgot the session.
+    let late = Timestamp(t0().0 + 100 * GRACE_MS);
+    registry.counts(late);
+    assert!(registry.states(late).is_empty());
+    assert!(registry.is_link_ended(&id));
+    assert!(!registry.is_link_ended(""));
+}
+
+#[test]
 fn stop_ends_the_callers_session() {
     let registry = new_registry();
     let first = start_at(&registry, t0(), "transcode");

@@ -10,7 +10,7 @@
 //! clock. The registry is lost on restart, like the activity ring. Port of
 //! `internal/playback/sessions`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use moss_platform::changes::{Bus, Change};
@@ -263,6 +263,10 @@ pub struct Registry {
 #[derive(Default)]
 struct Inner {
     sessions: HashMap<String, Session>,
+    /// The sessions whose link serves nothing any more
+    /// ([`Registry::end_link`]). They stay until the server stops: a link can
+    /// live longer than its session does here.
+    ended_links: HashSet<String>,
     /// When the sessions whose link has expired were last dropped.
     last_sweep: Option<Timestamp>,
 }
@@ -317,6 +321,20 @@ impl Registry {
             bus.publish(vec![Change::progress(&session.user.id, &session.item.id)]);
         }
         Some(Stopped { session })
+    }
+
+    /// From now on the link of session `id` serves nothing. A plain
+    /// [`Registry::stop`] does not do that: players still read the subtitles
+    /// of a session that they stopped. The caller checked whose it is.
+    pub fn end_link(&self, id: &str) {
+        let mut inner = self.inner.lock().expect("sessions: lock");
+        inner.ended_links.insert(id.to_string());
+    }
+
+    /// Whether [`Registry::end_link`] ended the link of session `id`.
+    pub fn is_link_ended(&self, id: &str) -> bool {
+        let inner = self.inner.lock().expect("sessions: lock");
+        inner.ended_links.contains(id)
     }
 
     /// The newest play of item `item_id` by the user `user_id` that the

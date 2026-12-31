@@ -159,6 +159,34 @@ async fn a_link_stops_when_its_user_is_disabled() {
     assert_eq!(get(&f.env, &download).await, 403);
 }
 
+/// A player stops a session and still reads its subtitles, so only
+/// `end_link` ends the link. It does so also for a session that was stopped
+/// before, and nobody ends the link of somebody else.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_stops_when_its_player_ends_it() {
+    let f = fixture().await;
+    let started = f.play(&f.viewer).await;
+    let link = str_at(&started, &["url"]).to_string();
+    let session = str_at(&started, &["session_id"]).to_string();
+    let other = f.play_link(&f.viewer).await;
+    let stop = async |token: &str, query: &str| {
+        let path = format!("/api/v1/playback/sessions/{session}{query}");
+        let (status, _, _) = f
+            .env
+            .call_with(Some(token), Method::DELETE, &path, None)
+            .await;
+        status
+    };
+    assert_eq!(stop(&f.env.token, "?end_link=true").await, 404);
+    for query in ["", "?end_link=false"] {
+        assert_eq!(stop(&f.viewer, query).await, 204);
+        assert_eq!(get(&f.env, &link).await, 200, "{query}");
+    }
+    assert_eq!(stop(&f.viewer, "?end_link=true").await, 204);
+    assert_eq!(get(&f.env, &link).await, 401);
+    assert_eq!(get(&f.env, &other).await, 200, "another session's");
+}
+
 /// The gate keeps an answer for [`GATE_TTL_MS`] and no longer: a link in use
 /// stops within that time.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
