@@ -25,9 +25,10 @@ mod mdns;
 mod question;
 mod reach;
 
-use std::net::{IpAddr, SocketAddr};
-use std::sync::Mutex;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::{Arc, Mutex};
 
+use ipnet::Ipv4Net;
 use tokio::net::UdpSocket;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -206,8 +207,25 @@ impl Running {
                     "local discovery: answers searching apps on UDP {}",
                     plan.question
                 );
-                let answer = question::Answer::new(&plan.identity);
-                tasks.spawn(question::serve(socket, answer, stop.clone()));
+                let desk = Arc::new(question::Desk::new(socket, &plan.identity));
+                let ears =
+                    addr.map_or_else(Vec::new, |addr| ears(addr, &interfaces::private(false)));
+                for (ear, net) in ears {
+                    match UdpSocket::bind(ear).await {
+                        Ok(ear) => {
+                            let (desk, stop) = (Arc::clone(&desk), stop.clone());
+                            tasks.spawn(
+                                async move { desk.serve_broadcasts(&ear, net, &stop).await },
+                            );
+                        }
+                        // Not every system can do it (macOS).
+                        Err(e) => {
+                            tracing::debug!("local discovery: cannot listen on UDP {ear}: {e}")
+                        }
+                    }
+                }
+                let stop = stop.clone();
+                tasks.spawn(async move { desk.serve(&stop).await });
                 addr
             }
             Err(e) => {
@@ -237,6 +255,19 @@ impl Running {
             }
         }
     }
+}
+
+/// Where a server on the one address `on` hears what apps send to everybody,
+/// and the network whose senders may ask there: a socket on one address does
+/// not get broadcasts.
+fn ears(on: SocketAddr, interfaces: &[interfaces::Interface]) -> Vec<(SocketAddr, Ipv4Net)> {
+    let nets = interfaces.iter().flat_map(|i| &i.nets);
+    let Some(net) = nets.into_iter().find(|net| on.ip() == net.addr()) else {
+        return Vec::new();
+    };
+    [net.broadcast(), Ipv4Addr::BROADCAST]
+        .map(|all| (SocketAddr::from((all, on.port())), *net))
+        .to_vec()
 }
 
 /// Whether a packet from `ip` may be answered: this computer, or a private,

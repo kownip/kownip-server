@@ -162,3 +162,60 @@ fn the_plan_follows_the_web_server() {
     let near = plan(http("127.0.0.1:8080"), 0);
     assert!(near.mdns.is_none() && near.question.ip().is_loopback());
 }
+
+#[test]
+fn a_server_on_one_address_also_listens_where_broadcasts_arrive() {
+    let interface = |nets: &[&str]| interfaces::Interface {
+        name: "eth0".into(),
+        nets: nets.iter().map(|n| n.parse().expect("net")).collect(),
+        v6: Vec::new(),
+    };
+    let house = [interface(&["10.0.0.2/8"]), interface(&["192.168.1.10/24"])];
+    let ears = |on: &str| -> Vec<String> {
+        ears(on.parse().expect("address"), &house)
+            .into_iter()
+            .map(|(ear, net)| format!("{ear} from {}", net.trunc()))
+            .collect()
+    };
+    assert_eq!(
+        ears("192.168.1.10:23976"),
+        [
+            "192.168.1.255:23976 from 192.168.1.0/24",
+            "255.255.255.255:23976 from 192.168.1.0/24"
+        ]
+    );
+    // A socket on all addresses gets them itself.
+    for on in [
+        "0.0.0.0:23976",
+        "[::]:23976",
+        "[fd00::7]:23976",
+        "127.0.0.1:23976",
+    ] {
+        assert!(ears(on).is_empty(), "{on}");
+    }
+}
+
+/// The clock stands still but for the waits, so this takes no time.
+#[tokio::test(start_paused = true)]
+async fn a_socket_that_only_fails_is_given_up() {
+    let error = std::io::Error::other("broken");
+    let mut faults = Faults::default();
+    let start = tokio::time::Instant::now();
+    let mut waits = 0;
+    while faults.go_on("a test", &error).await {
+        waits += 1;
+        assert!(waits < 1000, "it never ends");
+    }
+    assert_eq!(waits, 99);
+    let per_wait = start.elapsed() / waits;
+    assert!(
+        per_wait >= std::time::Duration::from_millis(100),
+        "it spins"
+    );
+    // A packet in between shows that the socket still works.
+    let mut faults = Faults::default();
+    for _ in 0..1000 {
+        assert!(faults.go_on("a test", &error).await);
+        faults.clear();
+    }
+}

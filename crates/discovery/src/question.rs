@@ -8,9 +8,11 @@
 //! address gains nothing from it, and an answer is not a question, so two
 //! servers never talk to each other.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Mutex;
 use std::time::Instant;
 
+use ipnet::Ipv4Net;
 use serde::Deserialize;
 use tokio::net::UdpSocket;
 use tokio_util::sync::CancellationToken;
@@ -23,6 +25,11 @@ use crate::{is_near, Faults};
 pub const QUESTION_LEN: usize = 512;
 
 const NONCE_LEN: usize = 32;
+
+/// Answers for all senders together in any second. An answer is never longer
+/// than its question, so the limit is only for this computer's own sake: high
+/// enough that a flood with false senders does not drown the real ones.
+const TOGETHER: u32 = 10_000;
 
 #[derive(Deserialize)]
 struct Question<'a> {
@@ -79,33 +86,86 @@ impl Answer {
     }
 }
 
-/// Answers questions on `socket` until `stop`.
-pub(crate) async fn serve(socket: UdpSocket, answer: Answer, stop: CancellationToken) {
-    let mut limiter = Limiter::new(Instant::now());
-    let mut faults = Faults::default();
-    // One byte more shows a packet that is too long.
-    let mut buf = [0u8; QUESTION_LEN + 1];
-    loop {
-        let received = tokio::select! {
-            () = stop.cancelled() => return,
-            received = socket.recv_from(&mut buf) => received,
-        };
-        let (len, from) = match received {
-            Ok(received) => received,
-            Err(e) => {
-                if !faults.go_on("the UDP port", &e).await {
-                    return;
+/// What answers the questions of all sockets.
+pub(crate) struct Desk {
+    /// Every answer leaves from here, so it has the address of the server.
+    socket: UdpSocket,
+    answer: Answer,
+    limiter: Mutex<Limiter>,
+}
+
+impl Desk {
+    pub(crate) fn new(socket: UdpSocket, identity: &Identity) -> Desk {
+        Desk {
+            socket,
+            answer: Answer::new(identity),
+            limiter: Mutex::new(Limiter::new(TOGETHER, Instant::now())),
+        }
+    }
+
+    /// Answers the questions that arrive on the server's address until `stop`.
+    pub(crate) async fn serve(&self, stop: &CancellationToken) {
+        self.listen(&self.socket, None, stop).await;
+    }
+
+    /// Answers the questions of the senders in `net` that arrive on `ear`
+    /// until `stop`.
+    pub(crate) async fn serve_broadcasts(
+        &self,
+        ear: &UdpSocket,
+        net: Ipv4Net,
+        stop: &CancellationToken,
+    ) {
+        self.listen(ear, Some(net), stop).await;
+    }
+
+    async fn listen(&self, ear: &UdpSocket, net: Option<Ipv4Net>, stop: &CancellationToken) {
+        // tokio tries to send only after the system said once that it can.
+        if self.socket.writable().await.is_err() {
+            return;
+        }
+        let mut faults = Faults::default();
+        // One byte more shows a packet that is too long.
+        let mut buf = [0u8; QUESTION_LEN + 1];
+        loop {
+            let received = tokio::select! {
+                () = stop.cancelled() => return,
+                received = ear.recv_from(&mut buf) => received,
+            };
+            let (len, from) = match received {
+                Ok(received) => received,
+                Err(e) => {
+                    if !faults.go_on("the UDP port", &e).await {
+                        return;
+                    }
+                    continue;
                 }
+            };
+            faults.clear();
+            if net.is_some_and(|net| !is_in(net, from)) {
                 continue;
             }
-        };
-        faults.clear();
-        if let Some(answer) = reply(&answer, &mut limiter, &buf[..len], from, Instant::now()) {
-            if let Err(e) = socket.send_to(answer.as_bytes(), from).await {
+            let answer = {
+                let mut limiter = self.limiter.lock().unwrap_or_else(|e| e.into_inner());
+                reply(
+                    &self.answer,
+                    &mut limiter,
+                    &buf[..len],
+                    from,
+                    Instant::now(),
+                )
+            };
+            // An answer that the system cannot take now is dropped: waiting
+            // for it would hold up the others, and the app asks again.
+            if let Some(Err(e)) = answer.map(|a| self.socket.try_send_to(a.as_bytes(), from)) {
                 tracing::debug!(%from, "local discovery: answer not sent: {e}");
             }
         }
     }
+}
+
+fn is_in(net: Ipv4Net, from: SocketAddr) -> bool {
+    matches!(from.ip().to_canonical(), IpAddr::V4(ip) if net.contains(&ip))
 }
 
 /// What `from` gets for `packet`.
@@ -120,9 +180,7 @@ fn reply(
         return None;
     }
     let answer = answer.to(packet)?;
-    limiter
-        .take(from.ip().to_canonical(), now)
-        .then_some(answer)
+    limiter.take(from.ip(), now).then_some(answer)
 }
 
 #[cfg(test)]

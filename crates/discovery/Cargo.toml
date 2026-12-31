@@ -23,6 +23,8 @@ rustix = { workspace = true, features = ["net"] }
 
 [dev-dependencies]
 moss-discovery = { path = ".", features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [[example]]
 name = "listen"

@@ -129,3 +129,178 @@ fn a_place_names_the_addresses_the_web_server_answers_on() {
     assert_eq!(addrs("fd00::7"), [v6]);
     assert!(addrs("10.0.0.1").is_empty(), "another interface");
 }
+
+fn interface(name: &str, nets: &[&str], v6: &[&str]) -> Interface {
+    Interface {
+        name: name.into(),
+        nets: nets.iter().map(|n| n.parse().expect("net")).collect(),
+        v6: v6.iter().map(|ip| ip.parse().expect("ip")).collect(),
+    }
+}
+
+#[test]
+fn only_a_sender_on_the_link_gets_an_answer() {
+    let start = Instant::now();
+    let nets = ["192.168.1.10/24", "8.8.8.1/24"].map(|n| n.parse().expect("net"));
+    let who = |from: &str| Gate::new(PORT, start).who(&nets, from.parse().expect("from"), start);
+    assert_eq!(who("192.168.1.20:5353"), Some(To::Group));
+    let simple = "192.168.1.20:4000";
+    assert_eq!(who(simple), Some(To::Sender(simple.parse().expect("from"))));
+    for from in [
+        // Another private network, and an address that is not private.
+        "192.168.2.20:5353",
+        "10.0.0.5:4000",
+        "8.8.8.8:5353",
+        "8.8.8.8:4000",
+        "192.168.1.20:0",
+        "[fd00::7]:5353",
+        "[::ffff:192.168.1.20]:5353",
+    ] {
+        assert_eq!(who(from), None, "{from}");
+    }
+}
+
+#[test]
+fn the_group_gets_one_answer_a_second_and_simple_resolvers_have_a_limit() {
+    let start = Instant::now();
+    let nets = ["192.168.1.10/16".parse().expect("net")];
+    let mut gate = Gate::new(PORT, start);
+    let mut who = |from: String, ms: u64| {
+        let at = start + Duration::from_millis(ms);
+        gate.who(&nets, from.parse().expect("from"), at)
+    };
+    let group: Vec<u64> = (0..3000)
+        .step_by(100)
+        .filter(|ms| who(format!("192.168.1.{}:5353", ms % 200), *ms).is_some())
+        .collect();
+    assert_eq!(group, [0, 1000, 2000]);
+    // They do not wait for the group's pause.
+    let one = (0..100).filter(|n| who(format!("192.168.1.20:{}", 4000 + n), 2000).is_some());
+    assert_eq!(one.count(), 10);
+    let all = (0..1000)
+        .filter(|n| who(format!("192.168.{}.{}:4000", 2 + n / 250, n % 250), 5000).is_some());
+    assert_eq!(all.count(), 100);
+}
+
+#[tokio::test]
+async fn a_change_of_the_interfaces_is_followed() {
+    let eth0 = || interface("eth0", &["192.168.1.10/24"], &[]);
+    let mut links = Vec::new();
+    let open = |links: &mut Vec<Link>, now: Vec<Interface>, change| {
+        let new = update(links, now, change);
+        let names: Vec<String> = new.iter().map(|i| i.name.clone()).collect();
+        let mut receivers = Vec::new();
+        for interface in new {
+            let (sender, receiver) = watch::channel(interface);
+            links.push(Link { interface: sender });
+            receivers.push(receiver);
+        }
+        (names, receivers)
+    };
+    let (names, mut tasks) = open(&mut links, vec![eth0()], Change::V4);
+    assert_eq!(names, ["eth0"]);
+    let task = &mut tasks[0];
+
+    // Another interface: the first keeps its task, but opens its socket again,
+    // as it may have been away in between.
+    let wlan0 = interface("wlan0", &["10.0.0.2/8"], &[]);
+    let (names, _wlan0) = open(&mut links, vec![eth0(), wlan0], Change::V4);
+    assert_eq!(names, ["wlan0"]);
+    assert!(task.has_changed().expect("goes on"));
+    task.borrow_and_update();
+
+    // A router repeats its IPv6 networks all the time: nothing to do.
+    let (names, _) = open(&mut links, vec![eth0()], Change::V6);
+    assert!(names.is_empty() && !task.has_changed().expect("goes on"));
+    assert_eq!(links.len(), 1, "wlan0 is gone");
+
+    // A new IPv6 address: the task goes on with it.
+    let more = interface("eth0", &["192.168.1.10/24"], &["fd00::7"]);
+    open(&mut links, vec![more.clone()], Change::V6);
+    assert!(task.has_changed().expect("goes on"));
+    assert_eq!(*task.borrow_and_update(), more);
+
+    // Another own address: the old task ends, a new one starts.
+    let moved = interface("eth0", &["192.168.1.11/24"], &[]);
+    let (names, _) = open(&mut links, vec![moved], Change::V4);
+    assert_eq!(names, ["eth0"]);
+    assert!(task.has_changed().is_err());
+}
+
+/// The whole path: an interface comes, and goes.
+#[tokio::test]
+async fn an_interface_that_comes_later_is_answered_on() {
+    let port = free_port();
+    let stop = CancellationToken::new();
+    let there = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let notice = std::sync::Arc::new(tokio::sync::Notify::new());
+    let server = tokio::spawn({
+        let (stop, there, notice) = (stop.clone(), there.clone(), notice.clone());
+        async move {
+            let identity = Identity::new(ID, "Home", 23976, false);
+            let interfaces = || match there.load(std::sync::atomic::Ordering::SeqCst) {
+                true => interfaces::private(true),
+                false => Vec::new(),
+            };
+            let notice = &notice;
+            let changed = || async move {
+                notice.notified().await;
+                Change::V4
+            };
+            follow(Place::loopback(port), &identity, stop, interfaces, changed).await;
+        }
+    });
+    let own = Ipv4Addr::LOCALHOST;
+    let app = listen(own, port).expect("app socket");
+    let ask = || send(own, port, SocketAddrV4::new(GROUP, port), &question(12)).expect("ask");
+
+    let nothing = tokio::time::timeout(Duration::from_millis(400), answer(&app, ask)).await;
+    assert!(nothing.is_err());
+    there.store(true, std::sync::atomic::Ordering::SeqCst);
+    notice.notify_one();
+    assert!(answer(&app, ask).await.is_some());
+    there.store(false, std::sync::atomic::Ordering::SeqCst);
+    notice.notify_one();
+    let (packet, _) = answer(&app, || {}).await.expect("a goodbye");
+    assert_eq!(
+        packet[12 + 20 + 4..12 + 20 + 8],
+        [0, 0, 0, 0],
+        "no time left"
+    );
+    stop.cancel();
+    server.await.expect("the end");
+}
+
+/// An interface that was made again has the same address, but its old socket
+/// is in no group any more.
+#[tokio::test]
+async fn a_deaf_socket_is_replaced_after_a_change() {
+    let port = free_port();
+    let own = Ipv4Addr::LOCALHOST;
+    let (link, receiver) = watch::channel(interface("lo", &["127.0.0.1/8"], &[]));
+    let opened = std::sync::atomic::AtomicUsize::new(0);
+    let open = |own, port| match opened.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+        0 => {
+            let socket = shared_socket()?;
+            #[cfg(target_os = "linux")]
+            socket.set_multicast_all_v4(false)?;
+            socket.bind(&SocketAddrV4::new(GROUP, port).into())?;
+            UdpSocket::from_std(socket.into())
+        }
+        _ => listen(own, port),
+    };
+    let identity = Identity::new(ID, "Home", 23976, false);
+    let server = answer_on(Place::loopback(port), identity, receiver, open);
+    let app = listen(own, port).expect("app socket");
+    let asked = async {
+        let ask = || send(own, port, SocketAddrV4::new(GROUP, port), &question(12)).expect("ask");
+        let deaf = tokio::time::timeout(Duration::from_millis(600), answer(&app, ask)).await;
+        assert!(deaf.is_err(), "the test's socket hears nothing");
+        link.send_modify(|_| {});
+        assert!(answer(&app, ask).await.is_some());
+    };
+    tokio::select! {
+        () = server => panic!("ended"),
+        () = asked => {}
+    }
+}

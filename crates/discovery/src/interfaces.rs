@@ -6,11 +6,11 @@ use std::net::Ipv4Addr;
 
 use ipnet::Ipv4Net;
 
-/// One interface with an IPv4 address that may answer.
+/// One interface with an address on a private network.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Interface {
     pub(crate) name: String,
-    /// Its IPv4 addresses with their networks, in order; never empty.
+    /// Its IPv4 addresses with their networks, in order.
     pub(crate) nets: Vec<Ipv4Net>,
     /// Its unique-local IPv6 addresses, in order.
     pub(crate) v6: Vec<std::net::Ipv6Addr>,
@@ -52,13 +52,13 @@ fn of(
             std::net::IpAddr::V4(ip) if wanted(ip, loopback) => {
                 nets.extend(Ipv4Net::new(ip, prefix));
             }
-            std::net::IpAddr::V6(ip) if ip.is_unique_local() => v6.push(ip),
+            std::net::IpAddr::V6(ip) if ip.is_unique_local() && !loopback => v6.push(ip),
             _ => {}
         }
     }
     nets.sort();
     v6.sort();
-    (!nets.is_empty()).then(|| Interface {
+    (!nets.is_empty() || !v6.is_empty()).then(|| Interface {
         name: name.to_string(),
         nets,
         v6,
@@ -73,32 +73,55 @@ fn wanted(ip: Ipv4Addr, loopback: bool) -> bool {
     }
 }
 
-/// Wakes when an IPv4 address of this computer comes or goes. The kernel says
-/// so (netlink on Linux, a routing socket on macOS); nothing is polled.
+/// Which addresses changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Change {
+    V4,
+    V6,
+}
+
+/// Wakes when an address of this computer comes or goes. The kernel says so
+/// (netlink on Linux, a routing socket on macOS); nothing is polled.
 ///
-/// tokio reads the kernel's messages from the socket as it reads datagrams.
-pub(crate) struct Notice(tokio::net::UdpSocket);
+/// tokio reads the kernel's messages from the sockets as it reads datagrams.
+pub(crate) struct Notice {
+    v4: tokio::net::UdpSocket,
+    v6: tokio::net::UdpSocket,
+}
 
 impl Notice {
     /// Fails where the system has no such notice.
     pub(crate) fn open() -> io::Result<Notice> {
-        let socket = open_socket()?;
-        socket.set_nonblocking(true)?;
-        Ok(Notice(tokio::net::UdpSocket::from_std(socket.into())?))
+        let open = |change| {
+            let socket = open_socket(change)?;
+            socket.set_nonblocking(true)?;
+            tokio::net::UdpSocket::from_std(socket.into())
+        };
+        Ok(Notice {
+            v4: open(Change::V4)?,
+            v6: open(Change::V6)?,
+        })
     }
 
     /// Returns after the next change.
-    pub(crate) async fn changed(&self) -> io::Result<()> {
-        let mut buf = [0u8; 2048];
-        loop {
-            match self.0.recv(&mut buf).await {
-                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-                Ok(len) if is_address_change(&buf[..len]) => return Ok(()),
-                Ok(_) => {}
-                // The kernel dropped messages: one of them may be a change.
-                Err(e) if e.raw_os_error() == Some(NO_BUFFER) => return Ok(()),
-                Err(e) => return Err(e),
-            }
+    pub(crate) async fn changed(&self) -> io::Result<Change> {
+        tokio::select! {
+            changed = next_change(&self.v4) => changed.map(|()| Change::V4),
+            changed = next_change(&self.v6) => changed.map(|()| Change::V6),
+        }
+    }
+}
+
+async fn next_change(socket: &tokio::net::UdpSocket) -> io::Result<()> {
+    let mut buf = [0u8; 2048];
+    loop {
+        match socket.recv(&mut buf).await {
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(len) if is_address_change(&buf[..len]) => return Ok(()),
+            Ok(_) => {}
+            // The kernel dropped messages: one of them may be a change.
+            Err(e) if e.raw_os_error() == Some(NO_BUFFER) => return Ok(()),
+            Err(e) => return Err(e),
         }
     }
 }
@@ -109,13 +132,16 @@ const NO_BUFFER: i32 = 105;
 const NO_BUFFER: i32 = 55;
 
 #[cfg(target_os = "linux")]
-fn open_socket() -> io::Result<socket2::Socket> {
+fn open_socket(change: Change) -> io::Result<socket2::Socket> {
     use rustix::net::netlink::SocketAddrNetlink;
-    // AF_NETLINK, NETLINK_ROUTE, and its group of IPv4 address changes only.
+    // AF_NETLINK, NETLINK_ROUTE, and its group of address changes only.
     const FAMILY: i32 = 16;
-    const IPV4_ADDRESSES: u32 = 0x10;
+    let group = match change {
+        Change::V4 => 0x10,
+        Change::V6 => 0x100,
+    };
     let socket = socket2::Socket::new(socket2::Domain::from(FAMILY), socket2::Type::DGRAM, None)?;
-    rustix::net::bind(&socket, &SocketAddrNetlink::new(0, IPV4_ADDRESSES))?;
+    rustix::net::bind(&socket, &SocketAddrNetlink::new(0, group))?;
     Ok(socket)
 }
 
@@ -126,14 +152,17 @@ fn is_address_change(_message: &[u8]) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn open_socket() -> io::Result<socket2::Socket> {
-    // PF_ROUTE, for AF_INET messages only.
+fn open_socket(change: Change) -> io::Result<socket2::Socket> {
+    // PF_ROUTE, for the messages of AF_INET or AF_INET6 only.
     const FAMILY: i32 = 17;
-    const IPV4: i32 = 2;
+    let about = match change {
+        Change::V4 => 2,
+        Change::V6 => 30,
+    };
     socket2::Socket::new(
         socket2::Domain::from(FAMILY),
         socket2::Type::from(3),
-        Some(socket2::Protocol::from(IPV4)),
+        Some(socket2::Protocol::from(about)),
     )
 }
 
@@ -144,7 +173,7 @@ fn is_address_change(message: &[u8]) -> bool {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn open_socket() -> io::Result<socket2::Socket> {
+fn open_socket(_change: Change) -> io::Result<socket2::Socket> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
@@ -185,6 +214,13 @@ mod tests {
         );
         assert!(of("eth1", addrs(&["203.0.113.5/24"]).into_iter(), false).is_none());
         assert!(of("eth1", addrs(&["100.64.0.5/10"]).into_iter(), false).is_none());
+        let only_v6 = of(
+            "eth1",
+            addrs(&["203.0.113.5/24", "fd00::7/64"]).into_iter(),
+            false,
+        );
+        assert_eq!(only_v6.map(|i| (i.nets.len(), i.v6.len())), Some((0, 1)));
+        assert!(of("eth1", addrs(&["fd00::7/64"]).into_iter(), true).is_none());
         assert!(of("lo", addrs(&["127.0.0.1/8"]).into_iter(), false).is_none());
         assert!(of("lo", addrs(&["127.0.0.1/8"]).into_iter(), true).is_some());
     }

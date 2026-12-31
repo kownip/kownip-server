@@ -10,10 +10,22 @@ use crate::Http;
 /// `http://192.168.1.10:23976`. None in a container: its interfaces are not
 /// the ones that other devices reach, and it cannot see those.
 pub(crate) fn local_urls(http: Http) -> Vec<String> {
-    if in_container() {
+    let kubernetes = std::env::var_os("KUBERNETES_SERVICE_HOST").is_some();
+    seen_from(Path::new("/"), kubernetes, http, || {
+        interfaces::private(false)
+    })
+}
+
+fn seen_from(
+    root: &Path,
+    kubernetes: bool,
+    http: Http,
+    interfaces: impl FnOnce() -> Vec<Interface>,
+) -> Vec<String> {
+    if is_container(root, kubernetes) {
         return Vec::new();
     }
-    urls(http, &interfaces::private(false))
+    urls(http, &interfaces())
 }
 
 fn urls(http: Http, interfaces: &[Interface]) -> Vec<String> {
@@ -73,11 +85,11 @@ fn is_inside(name: &str) -> bool {
 
 /// Docker and Podman leave a file; Kubernetes sets a variable. A system
 /// container (LXC) has an address of its own in the house and is not meant.
-fn in_container() -> bool {
-    ["/.dockerenv", "/run/.containerenv"]
-        .iter()
-        .any(|path| Path::new(path).exists())
-        || std::env::var_os("KUBERNETES_SERVICE_HOST").is_some()
+fn is_container(root: &Path, kubernetes: bool) -> bool {
+    kubernetes
+        || [".dockerenv", "run/.containerenv"]
+            .iter()
+            .any(|file| root.join(file).exists())
 }
 
 #[cfg(test)]
@@ -131,5 +143,32 @@ mod tests {
         assert_eq!(on("192.168.1.10:80"), ["http://192.168.1.10:80"]);
         assert!(on("127.0.0.1:80").is_empty());
         assert!(on("203.0.113.5:80").is_empty());
+    }
+    #[test]
+    fn a_container_names_no_address() {
+        let root = tempfile::tempdir().expect("folder");
+        let seen = |kubernetes| {
+            let http = http("0.0.0.0:80", None);
+            seen_from(root.path(), kubernetes, http, house).len()
+        };
+        assert_eq!(seen(false), 2, "a computer or an LXC");
+        assert_eq!(seen(true), 0);
+        std::fs::create_dir(root.path().join("run")).expect("folder");
+        for file in [".dockerenv", "run/.containerenv"] {
+            let file = root.path().join(file);
+            std::fs::write(&file, "").expect("file");
+            assert_eq!(seen(false), 0, "{file:?}");
+            std::fs::remove_file(&file).expect("remove");
+        }
+    }
+
+    #[test]
+    fn a_network_with_only_ipv6_counts() {
+        let only_v6 = [interface("eth0", &[], &["fd00::7"])];
+        assert_eq!(
+            urls(http("[::]:80", None), &only_v6),
+            ["http://[fd00::7]:80"]
+        );
+        assert!(urls(http("0.0.0.0:80", None), &only_v6).is_empty());
     }
 }

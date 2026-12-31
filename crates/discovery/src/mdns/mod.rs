@@ -12,16 +12,20 @@
 
 mod wire;
 
+use std::future::Future;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
+use ipnet::Ipv4Net;
 use socket2::{Domain, Protocol, Socket, Type};
+use tokio::net::UdpSocket;
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::identity::Identity;
-use crate::interfaces::{self, Interface, Notice};
+use crate::interfaces::{self, Change, Interface, Notice};
 use crate::limiter::Limiter;
 use crate::{is_near, Faults};
 use wire::Service;
@@ -32,6 +36,9 @@ const PORT: u16 = 5353;
 const KEEP: Duration = Duration::from_secs(120);
 /// How often the group gets an answer (RFC 6762, 6: once a second).
 const PAUSE: Duration = Duration::from_secs(1);
+/// Answers for all simple resolvers together in any second: such an answer is
+/// longer than its question.
+const SIMPLE_TOGETHER: u32 = 200;
 /// How long the addresses may settle after a change: one change is several
 /// messages.
 const SETTLE: Duration = Duration::from_secs(1);
@@ -88,82 +95,200 @@ pub(crate) async fn serve(place: Place, identity: Identity, stop: CancellationTo
             tracing::debug!("local discovery: no notice of address changes ({e}); a new network counts after a restart");
         })
         .ok();
-    let mut links: Vec<(Interface, CancellationToken)> = Vec::new();
-    let mut tasks = JoinSet::new();
-    loop {
-        let now = interfaces::private(place.loopback);
-        links.retain(|(interface, link)| {
-            let stays = now.contains(interface);
-            if !stays {
-                link.cancel();
-            }
-            stays
-        });
-        for interface in now {
-            if links.iter().any(|(there, _)| *there == interface) {
-                continue;
-            }
-            let addrs = place.addrs(&interface);
-            if addrs.is_empty() {
-                continue;
-            }
-            let link = stop.child_token();
-            let service = Service::new(&identity, &addrs);
-            tasks.spawn(answer_on(place, interface.clone(), service, link.clone()));
-            links.push((interface, link));
-        }
-        let changed = async {
-            match &notice {
-                Some(notice) => {
-                    if let Err(e) = notice.changed().await {
-                        tracing::debug!("local discovery: no more notice of address changes: {e}");
-                        std::future::pending::<()>().await;
-                    }
-                    tokio::time::sleep(SETTLE).await;
-                }
-                None => std::future::pending().await,
-            }
+    let notice = notice.as_ref();
+    let changed = || async move {
+        let Some(notice) = notice else {
+            return std::future::pending().await;
         };
+        match notice.changed().await {
+            Ok(change) => {
+                tokio::time::sleep(SETTLE).await;
+                change
+            }
+            Err(e) => {
+                tracing::debug!("local discovery: no more notice of address changes: {e}");
+                std::future::pending().await
+            }
+        }
+    };
+    let interfaces = || interfaces::private(place.loopback);
+    follow(place, &identity, stop, interfaces, changed).await;
+}
+
+/// One interface with its task. Dropping it ends the task.
+struct Link {
+    interface: watch::Sender<Interface>,
+}
+
+/// Answers on `interfaces`, and looks at them again after each `changed`.
+async fn follow<F: Future<Output = Change>>(
+    place: Place,
+    identity: &Identity,
+    stop: CancellationToken,
+    interfaces: impl Fn() -> Vec<Interface>,
+    changed: impl Fn() -> F,
+) {
+    let mut links: Vec<Link> = Vec::new();
+    let mut tasks = JoinSet::new();
+    let mut change = Change::V4;
+    loop {
+        let mut now = interfaces();
+        now.retain(|interface| !interface.nets.is_empty() && !place.addrs(interface).is_empty());
+        for interface in update(&mut links, now, change) {
+            let (sender, receiver) = watch::channel(interface);
+            tasks.spawn(answer_on(place, identity.clone(), receiver, listen));
+            links.push(Link { interface: sender });
+        }
         tokio::select! {
             () = stop.cancelled() => break,
-            () = changed => {}
+            what = changed() => change = what,
         }
         while tasks.try_join_next().is_some() {}
     }
+    drop(links);
     // Each says goodbye.
     while tasks.join_next().await.is_some() {}
 }
 
-/// Answers the questions that arrive on `interface` until `stop`.
-async fn answer_on(place: Place, interface: Interface, service: Service, stop: CancellationToken) {
-    let own = interface.nets[0].addr();
-    let socket = match listen(own, place.port) {
+/// Ends the links whose interface or address is gone, tells the others what is
+/// `now`, and returns the interfaces that have no link yet.
+fn update(links: &mut Vec<Link>, now: Vec<Interface>, change: Change) -> Vec<Interface> {
+    let same = |a: &Interface, b: &Interface| a.name == b.name && own(a) == own(b);
+    links.retain(|link| now.iter().any(|i| same(i, &link.interface.borrow())));
+    let mut new = Vec::new();
+    for interface in now {
+        let link = links
+            .iter()
+            .find(|link| same(&interface, &link.interface.borrow()));
+        match link {
+            // An address that went and came back within a moment looks the
+            // same, but the system forgot that the socket is in the group.
+            Some(link) => {
+                link.interface.send_if_modified(|there| {
+                    let differs = change == Change::V4 || *there != interface;
+                    *there = interface;
+                    differs
+                });
+            }
+            None => new.push(interface),
+        }
+    }
+    new
+}
+
+/// The address that the interface's packets come from.
+fn own(interface: &Interface) -> Option<Ipv4Addr> {
+    interface.nets.first().map(|net| net.addr())
+}
+
+/// Who gets an answer.
+#[derive(Debug, PartialEq, Eq)]
+enum To {
+    /// Everybody on the link: an mDNS device asked.
+    Group,
+    /// The sender alone: a simple resolver that takes no part in mDNS
+    /// (RFC 6762, 6.7).
+    Sender(SocketAddrV4),
+}
+
+/// Decides who gets an answer on one interface.
+struct Gate {
+    /// The mDNS port: who asks from another one is a simple resolver.
+    port: u16,
+    limiter: Limiter,
+    /// When the group had its last answer.
+    last: Option<Instant>,
+}
+
+impl Gate {
+    fn new(port: u16, now: Instant) -> Gate {
+        Gate {
+            port,
+            limiter: Limiter::new(SIMPLE_TOGETHER, now),
+            last: None,
+        }
+    }
+
+    /// Whom to answer when `from` asked on the link of `nets`; `None` for
+    /// nobody.
+    fn who(&mut self, nets: &[Ipv4Net], from: SocketAddr, now: Instant) -> Option<To> {
+        // RFC 6762, 11: only a sender on this link.
+        let SocketAddr::V4(from) = from else {
+            return None;
+        };
+        let ip = *from.ip();
+        if !is_near(ip.into()) || from.port() == 0 || !nets.iter().any(|net| net.contains(&ip)) {
+            return None;
+        }
+        if from.port() != self.port {
+            return self
+                .limiter
+                .take(ip.into(), now)
+                .then_some(To::Sender(from));
+        }
+        if self.last.is_some_and(|last| now - last < PAUSE) {
+            return None;
+        }
+        self.last = Some(now);
+        Some(To::Group)
+    }
+}
+
+/// Answers the questions that arrive on `interface` until its sender is gone.
+/// Each change opens the socket again.
+async fn answer_on(
+    place: Place,
+    identity: Identity,
+    mut interface: watch::Receiver<Interface>,
+    listen: impl Fn(Ipv4Addr, u16) -> io::Result<UdpSocket>,
+) {
+    let mut gate = Gate::new(place.port, Instant::now());
+    loop {
+        let now = interface.borrow_and_update().clone();
+        let Some(own) = own(&now) else { return };
+        let service = Service::new(&identity, &place.addrs(&now));
+        let more = tokio::select! {
+            more = interface.changed() => more.is_ok(),
+            () = answer_questions(own, &now.nets, &service, &mut gate, &listen) => {
+                interface.changed().await.is_ok()
+            }
+        };
+        if !more {
+            if gate.last.is_some_and(|last| last.elapsed() < KEEP) {
+                let group = SocketAddrV4::new(GROUP, place.port);
+                let _ = send(own, place.port, group, &service.answer(Duration::ZERO));
+            }
+            return;
+        }
+    }
+}
+
+/// Answers on one socket. Returns only when that is not possible (any more).
+async fn answer_questions(
+    own: Ipv4Addr,
+    nets: &[Ipv4Net],
+    service: &Service,
+    gate: &mut Gate,
+    listen: &impl Fn(Ipv4Addr, u16) -> io::Result<UdpSocket>,
+) {
+    let port = gate.port;
+    let socket = match listen(own, port) {
         Ok(socket) => socket,
         Err(e) => {
-            tracing::warn!(
-                interface = interface.name,
-                "local discovery: cannot answer mDNS on {own}: {e}; apps do not find this server that way"
-            );
+            tracing::warn!("local discovery: cannot answer mDNS on {own}: {e}; apps do not find this server that way");
             return;
         }
     };
-    let group = SocketAddrV4::new(GROUP, place.port);
     let answer = service.answer(KEEP);
-    let mut limiter = Limiter::new(Instant::now());
     let mut faults = Faults::default();
-    let mut last: Option<Instant> = None;
     // The size of an Ethernet packet; a longer question is not for us.
     let mut buf = [0u8; 1500];
     loop {
-        let received = tokio::select! {
-            () = stop.cancelled() => break,
-            received = socket.recv_from(&mut buf) => received,
-        };
-        let (len, from) = match received {
+        let (len, from) = match socket.recv_from(&mut buf).await {
             Ok(received) => received,
             Err(e) => {
                 if !faults.go_on("mDNS", &e).await {
-                    break;
+                    return;
                 }
                 continue;
             }
@@ -173,36 +298,14 @@ async fn answer_on(place: Place, interface: Interface, service: Service, stop: C
         let Some(question) = service.question(&buf[..len], KEEP) else {
             continue;
         };
-        // RFC 6762, 11: only a sender on this link.
-        let SocketAddr::V4(from) = from else { continue };
-        if !is_near((*from.ip()).into())
-            || from.port() == 0
-            || !interface.nets.iter().any(|net| net.contains(from.ip()))
-        {
-            continue;
-        }
-        let now = Instant::now();
-        let sent = if from.port() == place.port {
-            if last.is_some_and(|last| now - last < PAUSE) {
-                continue;
-            }
-            last = Some(now);
-            send(own, place.port, group, &answer)
-        } else if limiter.take((*from.ip()).into(), now) {
-            // A simple resolver that takes no part in mDNS (RFC 6762, 6.7).
-            send(own, place.port, from, &service.simple_answer(&question))
-        } else {
-            continue;
+        let sent = match gate.who(nets, from, Instant::now()) {
+            Some(To::Group) => send(own, port, SocketAddrV4::new(GROUP, port), &answer),
+            Some(To::Sender(from)) => send(own, port, from, &service.simple_answer(&question)),
+            None => continue,
         };
         if let Err(e) = sent {
-            tracing::debug!(
-                interface = interface.name,
-                "local discovery: mDNS answer not sent: {e}"
-            );
+            tracing::debug!("local discovery: mDNS answer on {own} not sent: {e}");
         }
-    }
-    if last.is_some_and(|last| last.elapsed() < KEEP) {
-        let _ = send(own, place.port, group, &service.answer(Duration::ZERO));
     }
 }
 
@@ -217,14 +320,14 @@ fn shared_socket() -> io::Result<Socket> {
 }
 
 /// A socket that gets what is sent to the group on the interface of `own`.
-fn listen(own: Ipv4Addr, port: u16) -> io::Result<tokio::net::UdpSocket> {
+fn listen(own: Ipv4Addr, port: u16) -> io::Result<UdpSocket> {
     let socket = shared_socket()?;
     // Linux gives a socket the groups that others on this computer joined too.
     #[cfg(target_os = "linux")]
     socket.set_multicast_all_v4(false)?;
     socket.bind(&SocketAddrV4::new(GROUP, port).into())?;
     socket.join_multicast_v4(&GROUP, &own)?;
-    tokio::net::UdpSocket::from_std(socket.into())
+    UdpSocket::from_std(socket.into())
 }
 
 /// Sends `packet` from the mDNS port of `own`. The socket lives for this one

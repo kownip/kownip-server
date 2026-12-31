@@ -5,13 +5,9 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-/// Answers for one address in any second.
+/// Answers for one address in any second; for IPv6 its /64, as one device has
+/// all addresses of it.
 pub(crate) const PER_ADDRESS: u32 = 20;
-/// Answers for all addresses together in any second.
-pub(crate) const TOGETHER: u32 = 200;
-/// The most addresses remembered. While the table is full of busy addresses,
-/// a new one waits.
-const MAX_ADDRESSES: usize = 1024;
 
 /// At most `n` hits in any second: half of them at once, then one every
 /// `2 / n` seconds. It remembers only when the next hit would be on time.
@@ -48,27 +44,34 @@ pub(crate) struct Limiter {
     all: Pace,
     next: HashMap<IpAddr, Instant>,
     next_of_all: Instant,
+    /// The most addresses remembered. An address enters the table only with
+    /// an answer and is forgotten within two seconds, so a table for the
+    /// answers of two seconds never holds back a new address.
+    most: usize,
     swept: Option<Instant>,
 }
 
 impl Limiter {
-    pub(crate) fn new(now: Instant) -> Limiter {
+    /// `together`: the answers for all addresses in any second.
+    pub(crate) fn new(together: u32, now: Instant) -> Limiter {
         Limiter {
             one: Pace::new(PER_ADDRESS),
-            all: Pace::new(TOGETHER),
+            all: Pace::new(together),
             next: HashMap::new(),
             next_of_all: now,
+            most: together as usize * 2,
             swept: None,
         }
     }
 
     /// Whether `ip` may have an answer `now`.
     pub(crate) fn take(&mut self, ip: IpAddr, now: Instant) -> bool {
+        let ip = counted_as(ip);
         // First, so a flood of made-up addresses does not fill the table.
         if !self.all.is_free(self.next_of_all, now) {
             return false;
         }
-        if self.next.len() >= MAX_ADDRESSES && !self.next.contains_key(&ip) && !self.sweep(now) {
+        if self.next.len() >= self.most && !self.next.contains_key(&ip) && !self.sweep(now) {
             return false;
         }
         let next = self.next.entry(ip).or_insert(now);
@@ -86,13 +89,26 @@ impl Limiter {
         }
         self.swept = Some(now);
         self.next.retain(|_, next| *next > now);
-        self.next.len() < MAX_ADDRESSES
+        self.next.len() < self.most
+    }
+}
+
+fn counted_as(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(v6) => {
+            let mut parts = v6.segments();
+            parts[4..].fill(0);
+            IpAddr::from(parts)
+        }
+        v4 => v4,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const TOGETHER: u32 = 200;
 
     fn ip(n: u32) -> IpAddr {
         IpAddr::V4((0x0a00_0000 + n).into())
@@ -115,7 +131,7 @@ mod tests {
     #[test]
     fn one_address_gets_at_most_its_share_in_any_second() {
         let start = Instant::now();
-        let mut limiter = Limiter::new(start);
+        let mut limiter = Limiter::new(TOGETHER, start);
         let passed: Vec<Duration> = (0..5000)
             .map(Duration::from_millis)
             .filter(|at| limiter.take(ip(1), start + *at))
@@ -129,7 +145,7 @@ mod tests {
     #[test]
     fn all_addresses_share_one_limit_and_the_table_stays_small() {
         let start = Instant::now();
-        let mut limiter = Limiter::new(start);
+        let mut limiter = Limiter::new(TOGETHER, start);
         let passed: Vec<Duration> = (0..300_000u32)
             .map(|n| (n, Duration::from_micros(u64::from(n) * 10)))
             .filter(|(n, at)| limiter.take(ip(*n), start + *at))
@@ -137,8 +153,36 @@ mod tests {
             .collect();
         let most = busiest(&passed);
         assert!((190..=TOGETHER as usize).contains(&most), "{most}");
-        assert!(limiter.next.len() <= MAX_ADDRESSES);
+        assert!(limiter.next.len() <= limiter.most);
         // The flood is over: a new address is answered again.
         assert!(limiter.take(ip(9_999_999), start + Duration::from_secs(10)));
+    }
+    #[test]
+    fn an_ipv6_device_does_not_get_more_with_more_addresses() {
+        let start = Instant::now();
+        let mut limiter = Limiter::new(TOGETHER, start);
+        let mut take = |ip: &str| limiter.take(ip.parse().expect("ip"), start);
+        let passed = (0..50)
+            .filter(|n| take(&format!("fd00:0:0:1::{n:x}")))
+            .count();
+        assert_eq!(passed, 10);
+        assert!(take("fd00:0:0:2::1"), "another network");
+    }
+
+    /// Made-up senders come faster than the table forgets them.
+    #[test]
+    fn a_new_address_is_answered_during_a_flood_below_the_limit() {
+        let start = Instant::now();
+        let mut limiter = Limiter::new(10_000, start);
+        let mut answered = 0;
+        for n in 0..40_000u32 {
+            // 4,000 a second for ten seconds.
+            let now = start + Duration::from_micros(u64::from(n) * 250);
+            limiter.take(ip(n), now);
+            if n % 400 == 0 {
+                answered += u32::from(limiter.take(ip(1_000_000 + n), now));
+            }
+        }
+        assert_eq!(answered, 100, "of 100 real questions");
     }
 }

@@ -18,7 +18,7 @@ fn ask(from: &str) -> Option<String> {
     let now = Instant::now();
     reply(
         &answer("Home"),
-        &mut Limiter::new(now),
+        &mut Limiter::new(TOGETHER, now),
         &question(),
         from.parse().expect("address"),
         now,
@@ -133,7 +133,7 @@ fn anything_else_gets_no_answer() {
 #[test]
 fn an_address_that_asks_too_often_waits() {
     let start = Instant::now();
-    let mut limiter = Limiter::new(start);
+    let mut limiter = Limiter::new(TOGETHER, start);
     let answer = answer("Home");
     let mut ask = |from: &str, at: Duration| {
         let from = from.parse().expect("address");
@@ -159,5 +159,70 @@ fn broken_questions_do_not_panic() {
         if let Some(text) = answer.to(&packet) {
             assert!(text.len() <= packet.len());
         }
+    }
+}
+
+/// 200 questions a second with false private senders, and 1,000.
+#[test]
+fn false_senders_do_not_drown_the_real_ones() {
+    for flood in [200u32, 1_000, 4_000] {
+        let start = Instant::now();
+        let mut limiter = Limiter::new(TOGETHER, start);
+        let answer = answer("Home");
+        let mut ask = |from: String, at: Duration| {
+            let from = from.parse().expect("address");
+            reply(&answer, &mut limiter, &question(), from, start + at).is_some()
+        };
+        let mut answered = 0;
+        for n in 0..flood * 3 {
+            let at = Duration::from_secs(3) * n / (flood * 3);
+            ask(format!("10.{}.{}.1:4000", n / 256, n % 256), at);
+            // Three phones, each four times a second.
+            if n % (flood / 12).max(1) == 0 {
+                answered += u32::from(ask(format!("192.168.1.{}:4000", n % 3), at));
+            }
+        }
+        assert!(answered >= 36, "{answered} at {flood} a second");
+    }
+}
+
+/// A server on one address does not get what is sent to all: another socket
+/// hears it, and the answer still comes from the server's address.
+#[tokio::test]
+async fn a_question_to_all_is_answered_from_the_servers_address() {
+    let bind = || async { UdpSocket::bind("127.0.0.1:0").await.expect("bind") };
+    let (own, ear, app) = (bind().await, bind().await, bind().await);
+    let addr = |socket: &UdpSocket| socket.local_addr().expect("address");
+    let (server, all) = (addr(&own), addr(&ear));
+    let desk = std::sync::Arc::new(Desk::new(own, &Identity::new(ID, "Home", 23976, false)));
+    let stop = CancellationToken::new();
+    let task = |net: &str| {
+        let (desk, stop, net) = (desk.clone(), stop.clone(), net.parse().expect("net"));
+        (desk, stop, net)
+    };
+
+    let mut buf = [0u8; QUESTION_LEN];
+    {
+        let (desk, stop, net) = task("127.0.0.0/8");
+        let serve = desk.serve_broadcasts(&ear, net, &stop);
+        let asked = async {
+            app.send_to(&question(), all).await.expect("send");
+            app.recv_from(&mut buf).await.expect("an answer")
+        };
+        tokio::select! {
+            () = serve => panic!("ended"),
+            (_, from) = asked => assert_eq!(from, server),
+        }
+    }
+    // A sender of another network, whose question a router passed on.
+    let (desk, stop, net) = task("10.0.0.0/8");
+    let serve = desk.serve_broadcasts(&ear, net, &stop);
+    let asked = async {
+        app.send_to(&question(), all).await.expect("send");
+        tokio::time::timeout(Duration::from_millis(300), app.recv_from(&mut buf)).await
+    };
+    tokio::select! {
+        () = serve => panic!("ended"),
+        got = asked => assert!(got.is_err()),
     }
 }
