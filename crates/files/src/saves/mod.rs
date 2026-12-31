@@ -51,36 +51,9 @@ pub fn claim_id(claim: &str) -> Option<&str> {
     claim.strip_prefix(CLAIM_PREFIX).filter(|id| !id.is_empty())
 }
 
-/// The key that signs the links of saves. It is made once and kept, sealed when
-/// the server seals its secrets. A key that cannot be opened (`secret.key` was
-/// replaced) is made anew: the old links end, and the apps ask for new ones.
+/// The key that signs the links of saves ([`server_values::secret`]).
 pub async fn signing_key(db: &Db) -> Result<Secret, db::Error> {
-    let sealing = db.sealing_key();
-    let make = || {
-        let key = Secret::new(moss_platform::random::hex(32));
-        match &sealing {
-            Some(sealing) => sealing.seal(SIGNING_KEY, &key),
-            None => key.reveal().to_string(),
-        }
-    };
-    let stored = server_values::get_or_insert(db, SIGNING_KEY, make).await?;
-    let Some(sealing) = &sealing else {
-        return Ok(Secret::new(stored));
-    };
-    match sealing.open(SIGNING_KEY, &stored) {
-        Ok(key) => Ok(key),
-        Err(error) => {
-            tracing::warn!(%error, "saves: a new signing key; the links of saved titles end");
-            db.query("DELETE FROM server_values WHERE key = ?")
-                .bind(SIGNING_KEY)
-                .execute(db)
-                .await?;
-            let stored = server_values::get_or_insert(db, SIGNING_KEY, make).await?;
-            sealing
-                .open(SIGNING_KEY, &stored)
-                .map_err(|e| db::Error::Column(format!("server_values.{SIGNING_KEY}: {e}")))
-        }
-    }
+    server_values::secret(db, SIGNING_KEY, "the links of saved titles end").await
 }
 
 /// The administrator's switches, changed while the server runs.

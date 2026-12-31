@@ -32,6 +32,8 @@ test.each([
   ['KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES', 'downloads'],
   ['KOWNIP_ACQUISITION_USENET_CACHE_BYTES', 'downloads'],
   ['KOWNIP_SERVER_PUBLIC_URL', 'network'],
+  ['KOWNIP_LOCAL_DISCOVERY', 'network'],
+  ['KOWNIP_LOCAL_DISCOVERY_PORT', 'network'],
   ['KOWNIP_SERVER_TLS', 'network'],
   ['KOWNIP_SERVER_TLS_PORT', 'network'],
   ['KOWNIP_SERVER_TRUSTED_PROXIES', 'network'],

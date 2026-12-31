@@ -3,6 +3,7 @@
 //! moss-config.
 
 mod check;
+pub mod discovery;
 pub mod jellyfin;
 mod list;
 pub mod nfs;

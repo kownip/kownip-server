@@ -227,9 +227,22 @@ async fn serve_until(
     if let Some(local) = listeners.https_addr() {
         note(&format!("https listening addr={local}"), false);
     }
+    let for_apps = listeners.for_apps(&app).map_err(|e| e.to_string())?;
+    app.discovery.open(for_apps).await;
+    // Searching apps hear of the stop at once, not after the open streams.
+    let stopping = {
+        let (discovery, stop) = (Arc::clone(&app.discovery), shutdown.clone());
+        tokio::spawn(async move {
+            stop.cancelled().await;
+            discovery.close().await;
+        })
+    };
     let served = listeners
-        .serve(&app, router, shutdown, SHUTDOWN_GRACE)
+        .serve(&app, router, shutdown.clone(), SHUTDOWN_GRACE)
         .await;
+    // Also when serving ended by itself.
+    shutdown.cancel();
+    let _ = stopping.await;
 
     let restart = restarting.load(Ordering::SeqCst);
     note(

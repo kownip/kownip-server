@@ -3144,10 +3144,12 @@ name = "moss"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "aws-lc-rs",
  "axum",
  "base64 0.22.1",
  "chrono-tz",
  "futures-util",
+ "hex",
  "http",
  "http-body-util",
  "hyper",
@@ -3159,6 +3161,7 @@ dependencies = [
  "moss-admin",
  "moss-catalog",
  "moss-config",
+ "moss-discovery",
  "moss-download",
  "moss-files",
  "moss-jellyfin",
@@ -3353,6 +3356,23 @@ dependencies = [
  "chrono-tz",
  "moss-platform",
  "tempfile",
+]
+
+[[package]]
+name = "moss-discovery"
+version = "0.1.0"
+dependencies = [
+ "ipnet",
+ "moss-discovery",
+ "rustix",
+ "serde",
+ "serde_json",
+ "socket2",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

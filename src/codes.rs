@@ -6,6 +6,7 @@ moss_platform::error_codes! {
     INVALID_DEVICE = "invalid_device", BAD_REQUEST, "A device field is empty, longer than 128 characters or has a control character; `details.field` names it.";
     INVALID_PASSKEY_NAME = "invalid_passkey_name", BAD_REQUEST, "The passkey name must be 1 to 64 characters.";
     INVALID_PASSWORD = "invalid_password", BAD_REQUEST, "The new password does not meet the rules.";
+    INVALID_PROOF_REQUEST = "invalid_proof_request", BAD_REQUEST, "The challenge or the address of a proof is invalid; `details.field` names it.";
     INVALID_PROVIDER_FIELD = "invalid_provider_field", BAD_REQUEST, "A sign-in provider field is invalid; `details.field` names it and the message says why.";
     INVALID_TTL = "invalid_ttl", BAD_REQUEST, "ttl_minutes must be 1 to 10080.";
     INVALID_USERNAME = "invalid_username", BAD_REQUEST, "The username does not meet the rules.";
@@ -16,6 +17,7 @@ moss_platform::error_codes! {
     // 403
     DAV_NEEDS_HTTPS = "dav_needs_https", FORBIDDEN, "HTTPS is on and WebDAV was asked for on the plain HTTP port; use the https address.";
     PASSWORD_SIGNIN_OFF = "password_signin_off", FORBIDDEN, "Password sign-in is off. Sign in with a passkey or a one-time code.";
+    PROOF_REFUSED = "proof_refused", FORBIDDEN, "The proof is for an address inside a house, but the request came from the internet.";
     PUBLIC_URL_MISMATCH = "public_url_mismatch", FORBIDDEN, "Outside sign-ins start only from a page on KOWNIP_SERVER_PUBLIC_URL; `details.public_url` names it.";
     // 404
     DEVICE_SIGN_IN_NOT_FOUND = "device_sign_in_not_found", NOT_FOUND, "No device sign-in has the code or secret: it is unknown, denied or expired.";

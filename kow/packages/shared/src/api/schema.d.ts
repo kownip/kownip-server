@@ -34,7 +34,8 @@ export interface paths {
         };
         /**
          * Server name, version and spec version
-         * @description What a client shows before anyone signs in. `name` is the
+         * @description What a client shows before anyone signs in. `id` is the server's own
+         *     id. `name` is the
          *     `KOWNIP_SERVER_NAME` setting, an empty string when it is unset; a client
          *     then shows `kownip`. `version` is the kownip build and `spec_version` the
          *     version of this spec the server serves. Read-only: it says nothing
@@ -48,6 +49,110 @@ export interface paths {
         get: operations["getServerInfo"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every way to this server
+         * @description For an app that signed in: the addresses it can reach this server at,
+         *     and the key it knows the server by from then on. The app keeps both,
+         *     and before it sends its session to an address it did not sign in at, it
+         *     asks for a proof there (`proveServer`). Ask again after each sign-in
+         *     and once a day.
+         *
+         *     `addresses` holds first the address the administrator set
+         *     (`KOWNIP_SERVER_PUBLIC_URL`), then the server's own addresses in the
+         *     house. The first is `public` when it is an https address; a private IP
+         *     address is `local`; any other plain http address is left out. The
+         *     server's own addresses are those of its private networks; bridges of
+         *     containers and virtual machines, VPNs and link-local addresses are left
+         *     out. A server in a container cannot know the address other devices use,
+         *     so it names none. The list can be empty: the app keeps the address it
+         *     used.
+         */
+        get: operations["getServerAddresses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prove that this is the server the app knows
+         * @description A private address is another machine in another network. So an app sends
+         *     32 random bytes and the address it speaks to, and checks the signature
+         *     with the `public_key` it kept from its sign-in (`getServerAddresses`).
+         *     Without a right proof it sends no session, no link and no password
+         *     there. It needs no credentials.
+         *
+         *     The signature is Ed25519 (RFC 8032) over these bytes, one after the
+         *     other:
+         *
+         *     1. the 22 ASCII characters `kownip-server-proof-v1` and one zero byte
+         *     2. the challenge, 32 bytes (not its hex)
+         *     3. `address`, exactly as it was sent
+         *     4. the server id, 32 ASCII characters
+         *
+         *     The app builds the text itself, from its own challenge, the address it
+         *     uses and the id it kept.
+         *
+         *     A proof for an address inside a house is refused when the request comes
+         *     from the internet: then a machine with that address in another network
+         *     passes the question on. Inside a house are the private, link-local,
+         *     loopback and unique-local addresses, 100.64.0.0/10, and the names that
+         *     only the DNS of a house has: one without a dot, or one that ends in
+         *     `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, `.localdomain`,
+         *     `.localhost` or `.fritz.box`. The request comes from the internet when
+         *     the sender or any address in `X-Forwarded-For`, `Forwarded`,
+         *     `X-Real-IP`, `CF-Connecting-IP` or `True-Client-IP` is not private, or
+         *     cannot be read; an empty header counts for nothing. This holds for
+         *     every proxy, also one that is not in the list of trusted proxies. An
+         *     IPv6 address in the /64 of the server's own public address, the one the
+         *     request came to, is in the house too.
+         *
+         *     What a proof does not stop: someone in the same network who takes the
+         *     server's address and passes everything on, or one whose way to this
+         *     server hides that it comes from the internet: a proxy or a tunnel that
+         *     adds no such header, a VPN into the house, or a Docker setup that shows
+         *     the server its gateway instead of the sender. Over plain http such a
+         *     machine reads the session. Only https stops that.
+         *
+         *     One client address (for IPv6 its /64) gets 10 proofs a second. One
+         *     in the house or of 100.64.0.0/10 gets 5,000: it may be a proxy or a
+         *     gateway that many share.
+         *
+         *     The vector to test an app with (hex, except the address and the id):
+         *
+         *     - seed of the key: `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`
+         *     - public key: `03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8`
+         *     - challenge: `a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf`
+         *     - address: `http://192.168.1.10:23976`
+         *     - id: `0123456789abcdef0123456789abcdef`
+         *     - signed text: `6b6f776e69702d7365727665722d70726f6f662d763100a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf687474703a2f2f3139322e3136382e312e31303a32333937363031323334353637383961626364656630313233343536373839616263646566`
+         *     - signature: `d42e77a2467be4d4edf87cf01bf2ad92ccd77ac4044cd6ca257c2e70bae99c2e96e0e5bbb4e61a3da0dc74076d068d90e6f8e32a54ee44a1276b918210288c02`
+         */
+        post: operations["proveServer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9585,6 +9690,7 @@ export interface components {
          *     - `invalid_preferences` (400): The preferences document is invalid.
          *     - `invalid_priority` (400): The priority is not one of the allowed values.
          *     - `invalid_profile` (400): The quality profile is invalid.
+         *     - `invalid_proof_request` (400): The challenge or the address of a proof is invalid; `details.field` names it.
          *     - `invalid_provider_field` (400): A sign-in provider field is invalid; `details.field` names it and the message says why.
          *     - `invalid_quality` (400): The quality definition is invalid.
          *     - `invalid_query` (400): The search query is invalid.
@@ -9635,6 +9741,7 @@ export interface components {
          *     - `online_search_disabled` (403): Online search is turned off for users.
          *     - `password_signin_off` (403): Password sign-in is off. Sign in with a passkey or a one-time code.
          *     - `permission_denied` (403): The server may not read the path.
+         *     - `proof_refused` (403): The proof is for an address inside a house, but the request came from the internet.
          *     - `public_url_mismatch` (403): Outside sign-ins start only from a page on KOWNIP_SERVER_PUBLIC_URL; `details.public_url` names it.
          *     - `recent_sign_in_required` (403): The action (adding a passkey, creating a user, an access key or a login code, making a user an admin, setting a password, changing or verifying an email, changing a setting that controls access, adding or changing an app or its secrets, linking an outside account, changing a sign-in provider, approving or refusing a waiting account, unlinking a user's outside account) needs a sign-in in the last 10 minutes; confirm with POST /api/v1/auth/reauthenticate and retry.
          *     - `removed` (403): The host removed the caller from this Watch Party room. Only an invite of the host lets them in again.
@@ -9733,7 +9840,7 @@ export interface components {
          *     - `unhealthy` (503): The database is unreachable.
          * @enum {string}
          */
-        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_id" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_save" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "public_url_mismatch" | "recent_sign_in_required" | "removed" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
+        ErrorCode: "dotted_setting_name" | "empty_patch" | "invalid_access" | "invalid_after" | "invalid_audio" | "invalid_client" | "invalid_client_field" | "invalid_client_name" | "invalid_client_version" | "invalid_collection_id" | "invalid_cursor" | "invalid_date" | "invalid_delay_profile" | "invalid_dependents" | "invalid_device" | "invalid_download_client" | "invalid_email" | "invalid_format" | "invalid_genre" | "invalid_grab" | "invalid_id" | "invalid_indexer" | "invalid_items" | "invalid_json" | "invalid_kind" | "invalid_last_event_id" | "invalid_level" | "invalid_library_id" | "invalid_limit" | "invalid_min_items" | "invalid_name" | "invalid_naming" | "invalid_note" | "invalid_offset" | "invalid_passkey_name" | "invalid_password" | "invalid_path" | "invalid_path_mapping" | "invalid_player_id" | "invalid_player_report" | "invalid_position" | "invalid_preference" | "invalid_preferences" | "invalid_priority" | "invalid_profile" | "invalid_proof_request" | "invalid_provider_field" | "invalid_quality" | "invalid_query" | "invalid_query_string" | "invalid_release_name" | "invalid_removal" | "invalid_replacement" | "invalid_report" | "invalid_request" | "invalid_root_path" | "invalid_rule_file" | "invalid_save" | "invalid_scan_interval" | "invalid_scan_schedule" | "invalid_schedule" | "invalid_season" | "invalid_segments" | "invalid_setting" | "invalid_size_limits" | "invalid_sort" | "invalid_state" | "invalid_step" | "invalid_stream_layout" | "invalid_subtitle" | "invalid_tag" | "invalid_time" | "invalid_title" | "invalid_ttl" | "invalid_user" | "invalid_username" | "invalid_value" | "invalid_width" | "invalid_window" | "invalid_year" | "not_a_directory" | "passkey_rejected" | "secret_required" | "too_many_shortcuts" | "unknown_format" | "unsafe_root" | "invalid_credentials" | "invalid_login_code" | "unauthenticated" | "dav_needs_https" | "files_not_writable" | "forbidden" | "forbidden_origin" | "missing_permission" | "online_search_disabled" | "password_signin_off" | "permission_denied" | "proof_refused" | "public_url_mismatch" | "recent_sign_in_required" | "removed" | "device_sign_in_not_found" | "file_not_found" | "no_preference" | "no_progress" | "not_found" | "not_in_room" | "path_not_found" | "session_not_found" | "unknown_preference" | "body_timeout" | "already_running" | "already_set_up" | "client_has_dependents" | "client_in_use" | "client_is_public" | "detection_off" | "device_sign_in_approved" | "device_sign_in_pending" | "download_client_name_taken" | "email_taken" | "export_off" | "folder_taken" | "format_in_naming" | "format_name_taken" | "frames_unreadable" | "grab_closed" | "grab_exists" | "held_release_gone" | "history_not_failable" | "indexer_limit_reached" | "indexer_name_taken" | "issuer_has_links" | "issuer_taken" | "job_inactive" | "last_admin" | "last_sign_in_method" | "library_busy" | "library_exists" | "no_download_client" | "no_playable_file" | "no_profile" | "not_failed" | "not_builtin_client" | "not_in_library" | "not_outside_job" | "not_pausable" | "not_paused" | "not_probed" | "not_runnable" | "not_running" | "oidc_unavailable" | "passkey_exists" | "passkeys_unavailable" | "pause_unsupported" | "profile_in_use" | "profile_name_taken" | "provider_has_dependents" | "provider_label_taken" | "public_url_required" | "reauthentication_required" | "request_exists" | "request_state" | "sign_in_lockout" | "signin_provider_off" | "too_many_secrets" | "torrent_client_exists" | "user_in_room" | "username_taken" | "body_too_large" | "unsupported_media_type" | "bad_name" | "cannot_play" | "field_not_for_mode" | "mode_fixed" | "no_file" | "probe_failed" | "issues_full" | "rate_limited" | "too_many_attempts" | "files_not_deleted" | "internal" | "not_implemented" | "download_client_error" | "indexer_error" | "provider_error" | "signin_provider_unreachable" | "no_providers" | "preparing" | "signin_busy" | "source_unavailable" | "transcode_busy" | "unhealthy";
         User: {
             id: string;
             username: string;
@@ -10891,6 +10998,31 @@ export interface components {
             KOWNIP_PLAYBACK_MEDIA_CACHE_BYTES?: number | null;
             /** @description The name of this server, shown on the admin dashboard. Empty for none. */
             KOWNIP_SERVER_NAME?: string | null;
+            /**
+             * @description Whether the server answers when a kownip app on the same network
+             *     searches for one. Default `true`. Applies at once. The server
+             *     sends nothing by itself; it answers two kinds of question, and only
+             *     a sender on a private, link-local or unique-local address (or on
+             *     this computer), at most 20 times a second for one address:
+             *
+             *     - **UDP**, on `KOWNIP_LOCAL_DISCOVERY_PORT`. The question is
+             *       `{"q":"kownip","v":1,"n":"<32 hex characters>"}`, filled with
+             *       spaces to 512 bytes. The answer, never longer than the question, is
+             *       `{"a":"kownip","v":1,"n":"<the same>","id":"<server id>","name":"<server name>","port":23976,"https":false}`.
+             *     - **mDNS**, for the service `_kownip._tcp`, with the TXT entries
+             *       `id`, `name`, `v=1` and `https` (`0` or `1`). Not while the
+             *       server listens on this computer only.
+             *
+             *     `name` is empty when the server has none, has no control
+             *     characters and is cut to 200 bytes. `port` is the HTTP port; when
+             *     that port sends its clients to HTTPS (`KOWNIP_SERVER_TLS_REDIRECT`),
+             *     it is the HTTPS port and `https` is true. An answer is a hint: the
+             *     app asks `GET /api/v1/server` at the address it came from.
+             * @enum {string|null}
+             */
+            KOWNIP_LOCAL_DISCOVERY?: "true" | "false" | null;
+            /** @description The UDP port of the apps' search question. Default 0, the number of the HTTP port. The apps ask on 23976 and on 8080. Applies at once; a port in use is a warning in the log. */
+            KOWNIP_LOCAL_DISCOVERY_PORT?: number | null;
             /**
              * @description The reverse proxies whose `X-Forwarded-For` header kownip reads:
              *     IP addresses or CIDR ranges, separated by commas, spaces or new
@@ -12705,7 +12837,44 @@ export interface components {
             /** @description true = always read, false = never, null = the library decides. */
             include: boolean | null;
         };
+        ServerAddresses: {
+            /** @description The server's id, as in `ServerInfo`. */
+            id: string;
+            /**
+             * @description The server's Ed25519 public key, 32 bytes as hex. It changes only
+             *     when the server lost its `secret.key`; then no address proves
+             *     itself any more, and the app asks the person to sign in again.
+             */
+            public_key: string;
+            addresses: components["schemas"]["ServerAddress"][];
+        };
+        ServerAddress: {
+            /** @description The base address, without a slash at the end. A path of the API follows it. */
+            url: string;
+            /**
+             * @description Whether it works inside the house only, or from the internet too.
+             * @enum {string}
+             */
+            kind: "local" | "public";
+        };
+        ServerProofRequest: {
+            /** @description 32 random bytes as hex, new for each proof. */
+            challenge: string;
+            /** @description The base address the app speaks to, in ASCII, such as `http://192.168.1.10:23976`. http or https, without user name, query or fragment. */
+            address: string;
+        };
+        ServerProof: {
+            /** @description The Ed25519 signature, 64 bytes as hex. */
+            signature: string;
+        };
         ServerInfo: {
+            /**
+             * @description The server's own id, made at its first start and kept in its
+             *     database. It stays the same when the name or the address changes,
+             *     so an app knows the server by it. It is not a secret and proves
+             *     nothing.
+             */
+            id: string;
             /** @description The `KOWNIP_SERVER_NAME` setting; empty when unset. */
             name: string;
             /** @description The kownip build version, or `dev`. */
@@ -17608,6 +17777,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+        };
+    };
+    getServerAddresses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ways to this server. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerAddresses"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /**
+             * @description An internal error (`internal`). Also when the server could not read
+             *     or make its key at its start. It goes on without one, and the app
+             *     keeps the addresses it has.
+             */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    proveServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerProofRequest"];
+            };
+        };
+        responses: {
+            /** @description The proof. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerProof"];
+                };
+            };
+            /** @description The body is malformed (`invalid_json`), or the challenge or the address is invalid (`invalid_proof_request`; `details.field` names it). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The address is inside a house, but the request came from the internet, or names a sender that cannot be read (`proof_refused`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many proofs (`rate_limited`). Wait `Retry-After` seconds. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /**
+             * @description An internal error (`internal`). Also when the server could not read
+             *     or make its key at its start. It goes on without one, and the app
+             *     keeps the addresses it has.
+             */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

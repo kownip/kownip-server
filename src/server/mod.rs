@@ -21,6 +21,7 @@ pub mod openapi;
 mod passkeys;
 pub mod playback;
 pub mod video;
+mod ways;
 pub mod webapp;
 
 use std::sync::Arc;
@@ -126,6 +127,12 @@ pub struct Deps {
     /// `KOWNIP_SERVER_NAME`; empty for none. Read per request, so a settings
     /// change shows at once.
     pub server_name: Arc<dyn Fn() -> String + Send + Sync>,
+    /// The id the server keeps for its whole life.
+    pub server_id: String,
+    /// The key with which it proves that it is this server.
+    pub server_key: Option<Arc<moss_platform::server_key::ServerKey>>,
+    /// Its addresses in the house, for people who are signed in.
+    pub local_urls: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     /// The build version clients show.
     pub version: String,
     /// When the app was built; the dashboard reports uptime from it.
@@ -378,6 +385,7 @@ impl Server {
             .clone()
             .map(|store| Arc::new(moss_catalog::signin_art::SigninArt::new(store)));
         let info = ServerInfo {
+            id: deps.server_id.clone(),
             name: Arc::clone(&deps.server_name),
             version: deps.version.clone(),
             signin: Arc::clone(&deps.signin),
@@ -388,6 +396,7 @@ impl Server {
             attributions: deps.attributions.clone(),
         };
         api::routes(&mut mux, Arc::new(info)).add("GET /api/v1/server", Level::Public, server_info);
+        ways::routes(&mut mux, &deps);
         if let (Some(art), Some(store)) = (signin_art, deps.catalog.clone()) {
             let posters = SigninPosters {
                 art,
@@ -1281,6 +1290,12 @@ pub async fn from_app(app: &Arc<crate::app::App>) -> Server {
         data_dir: app.config.data_dir.clone(),
         web_dir: app.config.web_dir.clone(),
         server_name,
+        server_id: app.server_id.clone(),
+        server_key: app.server_key.clone(),
+        local_urls: {
+            let discovery = Arc::clone(&app.discovery);
+            Arc::new(move || discovery.local_urls())
+        },
         version: crate::app::build_version(),
         started_at: app.started_at,
         metadata_providers: {
@@ -1587,6 +1602,7 @@ struct StatusBody {
 
 /// What `GET /api/v1/server` answers from.
 struct ServerInfo {
+    id: String,
     name: Arc<dyn Fn() -> String + Send + Sync>,
     version: String,
     signin: Arc<moss_accounts::signin::SignIn>,
@@ -1599,6 +1615,7 @@ struct ServerInfo {
 
 #[derive(Serialize)]
 struct ServerInfoBody {
+    id: String,
     name: String,
     version: String,
     spec_version: String,
@@ -1678,6 +1695,7 @@ async fn server_info(State(info): State<Arc<ServerInfo>>) -> Response {
     api::write_json(
         StatusCode::OK,
         &ServerInfoBody {
+            id: info.id.clone(),
             name: (info.name)(),
             version: info.version.clone(),
             spec_version: SPEC_VERSION.to_string(),
@@ -2193,6 +2211,8 @@ mod app_tests;
 mod app_tests_acquisition;
 #[cfg(test)]
 mod app_tests_deleted_titles;
+#[cfg(test)]
+mod app_tests_discovery;
 #[cfg(test)]
 mod app_tests_enforce;
 #[cfg(test)]

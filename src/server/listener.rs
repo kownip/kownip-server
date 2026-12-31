@@ -148,6 +148,16 @@ impl Listeners {
             .and_then(|(listener, _)| listener.local_addr().ok())
     }
 
+    /// Where apps are sent that find this server: to the plain port, or to
+    /// HTTPS when the plain port sends them there anyway.
+    pub fn for_apps(&self, app: &App) -> io::Result<moss_discovery::Http> {
+        let https = self.https_addr().filter(|_| app.config.tls_redirect);
+        Ok(moss_discovery::Http {
+            addr: self.plain_addr()?,
+            https_only: https.map(|addr| addr.port()),
+        })
+    }
+
     /// The router of the plain port: `router`, or the way to HTTPS in front of
     /// it.
     pub(super) fn plain_router(&self, app: &App, router: Router) -> Router {

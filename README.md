@@ -8,7 +8,7 @@
 <p align="center">
   <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-orange">
   <img alt="Rust 1.100" src="https://img.shields.io/badge/rust-1.100-b7410e">
-  <img alt="Image: ghcr.io/kownip/kownip:unstable" src="https://img.shields.io/badge/image-ghcr.io%2Fkownip%2Fkownip%3Aunstable-2496ed">
+  <img alt="Image: ghcr.io/kownip/kownip-server:dev" src="https://img.shields.io/badge/image-ghcr.io%2Fkownip%2Fkownip--server%3Adev-2496ed">
 </p>
 
 <p align="center">
@@ -67,16 +67,17 @@
 
 ## Run it with Docker
 
-Every push to `main` publishes `ghcr.io/kownip/kownip:unstable` for amd64 and arm64, and `:sha-<7 chars>` to pin one
+Every push to `main` publishes `ghcr.io/kownip/kownip-server:dev` for amd64 and arm64, and `:sha-<7 chars>` to pin one
 commit. There is no `:stable` tag until the first release.
 
 ```bash
 docker run -d --name kownip \
   -p 23976:23976 \
+  -p 23976:23976/udp \
   -v /path/to/kownip-config:/config \
   -v /path/to/media:/media:ro \
   -e PUID=1000 -e PGID=1000 \
-  ghcr.io/kownip/kownip:unstable
+  ghcr.io/kownip/kownip-server:dev
 ```
 
 Or with Compose:
@@ -84,9 +85,10 @@ Or with Compose:
 ```yaml
 services:
   kownip:
-    image: ghcr.io/kownip/kownip:unstable
+    image: ghcr.io/kownip/kownip-server:dev
     ports:
       - "23976:23976"
+      - "23976:23976/udp"
     volumes:
       - /path/to/kownip-config:/config
       - /path/to/media:/media:ro
@@ -104,6 +106,10 @@ Then open `http://<host>:23976/app/` and create the first admin.
 - **ffmpeg is in the image** (jellyfin-ffmpeg, with `zscale` and `tonemap`), so transcoding and HDR tone mapping work
   with no GPU. For hardware transcoding pass the device in, for example `--device /dev/dri` (Intel and AMD) or
   `--gpus all` with the NVIDIA runtime.
+- **The apps find the server by themselves** on the local network through the UDP port (`-p 23976:23976/udp`). Keep the
+  number 23976 for both ports on the host: the apps ask there, and connect to the port the server names. With host
+  networking (`network_mode: host`, no `ports`) they also find it through mDNS (Bonjour), which does not pass Docker's
+  own network. Without either, people may have to type the address. Do not forward the UDP port in your router.
 - **The local mount** needs `--device /dev/fuse --cap-add SYS_ADMIN`.
 
 Build the image yourself with `docker build -t kownip .` (see `Dockerfile`).
@@ -229,7 +235,7 @@ the web app. These names are internal; anything a user installs or sees says kow
 Cargo.toml, Cargo.lock    the workspace: the moss package at the root and the crates under crates/
 src/                      the app and HTTP server (src/lib.rs), the moss binary (src/main.rs), extra binaries (src/bin/)
 crates/                   library crates, one per area: platform, config, accounts, catalog, scan, metadata,
-                          search, playback, files, jobs, acquisition, download, release, usenet, par2, admin
+                          search, playback, files, jobs, acquisition, download, release, usenet, par2, admin, discovery
 crates/vod/               the vod engine (remux to HLS and DASH, optional transcode); see crates/vod/README.md
 crates/vodengine/         the one crate that depends on vod (scripts/check-vod-boundary.sh)
 mocks/                    kownip-mocks: stand-ins for tests and offline development; never product code

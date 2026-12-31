@@ -77,7 +77,7 @@ export const RSS_INTERVAL = 'KOWNIP_ACQUISITION_RSS_INTERVAL_MINUTES'
 /** Which tab a moss key is shown in.`KOWNIP_` is stripped first; the first word left is moss's settings page. An unknown key goes to `maintenance`. */
 export function areaOf(setting: Pick<ServerSetting, 'key'>): SettingArea {
   const name = settingsKey(setting.key).replace(/^KOWNIP_/, '')
-  if (/^SERVER_(PUBLIC_URL$|TRUSTED_PROXIES$|TLS(_|$))/.test(name)) return 'network'
+  if (/^SERVER_(PUBLIC_URL$|TRUSTED_PROXIES$|TLS(_|$))/.test(name) || name.startsWith('LOCAL_DISCOVERY')) return 'network'
   if (name === 'ACCOUNTS_SIGNIN_METHODS' || name.startsWith('SIGNIN_')) return 'signin'
   if (name.startsWith('LIBRARIES_') || name === 'MEDIA_DIR') return 'defaults'
   if (name === 'ACQUISITION_ENABLED') return 'general'
@@ -127,6 +127,8 @@ const PAGE_WORD = /^(SERVER_(?!NAME$)|ACCOUNTS_|METADATA_(?=T[MV]DB_)|PLAYBACK_(
 const LABELS: Record<string, string> = {
   KOWNIP_METADATA_PROVIDER: 'Metadata Server',
   KOWNIP_SERVER_PUBLIC_URL: 'Public URL',
+  KOWNIP_LOCAL_DISCOVERY: 'Let Apps Find This Server on the Local Network',
+  KOWNIP_LOCAL_DISCOVERY_PORT: 'Search Port',
   KOWNIP_ACCOUNTS_SIGNIN_METHODS: 'Sign-in Methods',
   KOWNIP_SIGNIN_ARTWORK: 'Sign-in Artwork',
   KOWNIP_ACQUISITION_ENABLED: 'Find and Download Media',

@@ -4,7 +4,7 @@
 # with the ffmpeg that transcoding needs. One data folder, /config.
 #
 #   docker build -t kownip .
-#   docker run -p 23976:23976 -v kownip-config:/config kownip
+#   docker run -p 23976:23976 -p 23976:23976/udp -v kownip-config:/config kownip
 #
 # moss is cross-compiled on the build host for each target platform, so a
 # multi-platform build does not run the compiler under emulation.
@@ -126,6 +126,7 @@ ENV KOWNIP_SERVER_HTTP_ADDR=0.0.0.0:23976 \
     HOME=/config
 
 VOLUME /config
-EXPOSE 23976
+# TCP: the web app, the API and video. UDP: apps that search for this server.
+EXPOSE 23976/tcp 23976/udp
 ENTRYPOINT ["/usr/local/bin/kownip-entrypoint"]
 CMD ["moss"]

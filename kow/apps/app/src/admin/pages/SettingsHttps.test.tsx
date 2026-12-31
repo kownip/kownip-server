@@ -74,3 +74,16 @@ test('turning HTTPS on warns first, and saves only after it is confirmed', async
   fireEvent.click(within(dialog).getByRole('button', { name: 'Turn on HTTPS' }))
   await waitFor(() => expect(patched).toEqual([{ KOWNIP_SERVER_TLS: 'true' }]))
 })
+
+test('the same page turns the answers for searching apps off', async () => {
+  items = [...httpsRows(),
+    setting({ key: 'KOWNIP_LOCAL_DISCOVERY', type: 'enum', options: ['true', 'false'], value: 'true', default: 'true', restart_required: false }),
+    setting({ key: 'KOWNIP_LOCAL_DISCOVERY_PORT', type: 'integer', value: 0, default: 0, minimum: 0, restart_required: false }),
+  ]
+  mount()
+  const local = (await screen.findByRole('heading', { name: 'Local network' })).closest('section')!
+  expect(within(local).getByText('Search Port')).toBeInTheDocument()
+  const answers = within(local).getByRole('radiogroup', { name: 'Let Apps Find This Server on the Local Network' })
+  fireEvent.click(within(answers).getByRole('radio', { name: 'Off' }))
+  await waitFor(() => expect(patched).toEqual([{ KOWNIP_LOCAL_DISCOVERY: 'false' }]))
+})

@@ -311,6 +311,8 @@ async fn routes() {
         "GET /healthz",
         "GET /metrics",
         "GET /api/v1/server",
+        "GET /api/v1/server/addresses",
+        "POST /api/v1/server/proof",
         "GET /openapi.json",
         "GET /openapi.yaml",
         "GET /api/v1/libraries",

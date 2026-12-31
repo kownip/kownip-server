@@ -109,3 +109,62 @@ fn restart_hook_marks_the_run_and_stops_the_server() {
     assert!(restarting.load(Ordering::SeqCst));
     assert!(shutdown.is_cancelled());
 }
+
+/// The server answers a searching app on the number of its HTTP port, and the
+/// port is free again after the stop. Loopback only.
+#[tokio::test]
+async fn a_searching_app_finds_the_running_server() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let cfg = Config {
+        local_discovery: true,
+        server_name: "Living room".to_string(),
+        ..test_config(dir.path())
+    };
+    let notes = Notes::default();
+    let shutdown = CancellationToken::new();
+    let served = tokio::spawn(serve_until(
+        cfg,
+        Arc::new(NoLevel),
+        notes.note(),
+        shutdown.clone(),
+        false,
+    ));
+    let question = format!(
+        "{:<512}",
+        r#"{"q":"kownip","v":1,"n":"00112233445566778899aabbccddeeff"}"#
+    );
+    let app = tokio::net::UdpSocket::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let mut buf = [0u8; 512];
+    let found = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            let line = notes.captured();
+            let Some((_, rest)) = line.split_once("server listening addr=") else {
+                continue;
+            };
+            let addr = rest.split(' ').next().expect("address").to_string();
+            // Not open yet: the system may refuse it.
+            let _ = app.send_to(question.as_bytes(), &addr).await;
+            let wait = std::time::Duration::from_millis(500);
+            if let Ok(Ok(len)) = tokio::time::timeout(wait, app.recv(&mut buf)).await {
+                let text = std::str::from_utf8(&buf[..len]).expect("text");
+                return (addr, text.to_string());
+            }
+        }
+    });
+    let (addr, answer) = found.await.expect("an answer");
+    let port = addr.rsplit(':').next().expect("port");
+    assert!(answer.contains(r#""name":"Living room""#), "{answer}");
+    assert!(
+        answer.contains(&format!(r#""port":{port},"https":false"#)),
+        "{answer}"
+    );
+    shutdown.cancel();
+    let ended = served.await.expect("join");
+    assert_eq!(ended, Ok(Ended::Stopped));
+    tokio::net::UdpSocket::bind(&addr)
+        .await
+        .expect("the port is free again");
+}

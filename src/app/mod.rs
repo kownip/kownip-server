@@ -29,7 +29,7 @@ use moss_jobs::tasks::{self, Scheduler};
 use moss_metadata::tmdb;
 use moss_platform::background::Background;
 use moss_platform::changes;
-use moss_platform::config::{self, SettingValue};
+use moss_platform::config::{self, discovery, SettingValue};
 use moss_platform::db::{self, Db};
 use moss_platform::http::client_addr::{self, TrustedProxies};
 use moss_platform::logging::{self, Level};
@@ -180,6 +180,14 @@ pub struct App {
     pub nfs: Arc<moss_files::serve::nfs::Nfs>,
     /// The listener for Jellyfin apps (`KOWNIP_EXPORT_JELLYFIN_*`, live).
     pub jellyfin: Arc<moss_jellyfin::listener::Listener>,
+    /// The id the server keeps for its whole life.
+    pub server_id: String,
+    /// The key with which it proves that it is this server.
+    /// `None` when the database could not give it.
+    pub server_key: Option<Arc<moss_platform::server_key::ServerKey>>,
+    /// Answers apps that search for a server (`KOWNIP_LOCAL_DISCOVERY*`,
+    /// live). It opens nothing before the web server listens.
+    pub discovery: Arc<moss_discovery::Discovery>,
     /// Opens on-demand files through the download engines, on this app's
     /// runtime.
     pub opener: Arc<dyn moss_vodengine::storage::stream::Opener>,
@@ -1338,25 +1346,11 @@ impl App {
             engine: Arc::clone(&engine),
             counter: Arc::clone(&media_bytes),
         });
-        let jellyfin = match jellyfin_listener(
-            &cfg,
-            &database,
-            &auth,
-            &user_service,
-            &device_signin,
-            &server_name,
-            &signin,
-            &trusted_proxies,
-            jellyfin_media,
-            jellyfin_playback,
-            &background,
-        )
-        .await
-        {
-            Ok(jellyfin) => jellyfin,
+        let server_id = match moss_platform::server_values::server_id(&database).await {
+            Ok(id) => id,
             Err(e) => {
                 return Err(fail_engine(
-                    format!("app: jellyfin: {e}"),
+                    format!("app: server id: {e}"),
                     &engine,
                     owns_engine,
                     &recorder,
@@ -1366,8 +1360,40 @@ impl App {
                 .await);
             }
         };
+        // Without it the apps stay with the address they have. A key for this
+        // run only would be worse: they would keep it and trust nothing else.
+        let server_key = moss_platform::server_key::ServerKey::load(&database)
+            .await
+            .inspect_err(|e| {
+                tracing::warn!(
+                    "app: no key to prove this server with: {e}; apps get no other address of it"
+                );
+            })
+            .ok()
+            .map(Arc::new);
+        let jellyfin = jellyfin_listener(
+            &cfg,
+            &server_id,
+            &auth,
+            &user_service,
+            &device_signin,
+            &server_name,
+            &signin,
+            &trusted_proxies,
+            jellyfin_media,
+            jellyfin_playback,
+            &background,
+        );
         jellyfin.set_services(Arc::clone(&services));
         jellyfin.apply().await;
+        let discovery = Arc::new(moss_discovery::Discovery::new(
+            server_id.clone(),
+            server_name.load().as_ref().clone(),
+            moss_discovery::Settings {
+                on: cfg.local_discovery,
+                port: cfg.local_discovery_port,
+            },
+        ));
 
         // 29. the settings service with the applier: every setter from
         // `app.go` and `tasksettings.go`.
@@ -1415,6 +1441,7 @@ impl App {
             usenet: Arc::clone(&usenet_runtime),
             nfs: Arc::clone(&nfs),
             jellyfin: Arc::clone(&jellyfin),
+            discovery: Arc::clone(&discovery),
             background: background.clone(),
         }));
         let tls = Arc::<crate::tls::Tls>::default();
@@ -1636,6 +1663,9 @@ impl App {
             sabnzbd,
             nfs,
             jellyfin,
+            server_id,
+            server_key,
+            discovery,
             background,
             closed: Mutex::new(false),
         });
@@ -1740,6 +1770,7 @@ impl App {
         self.watch_party.shutdown().await;
         self.nfs.close().await;
         self.jellyfin.close().await;
+        self.discovery.close().await;
         self.tasks.close().await;
         let left = self.background.close(SHUTDOWN_GRACE).await;
         if !left.is_empty() {
@@ -1849,6 +1880,7 @@ struct SettingsApplier {
     usenet: Arc<moss_download::engine_usenet::UsenetRuntimes>,
     nfs: Arc<moss_files::serve::nfs::Nfs>,
     jellyfin: Arc<moss_jellyfin::listener::Listener>,
+    discovery: Arc<moss_discovery::Discovery>,
     background: Background,
 }
 
@@ -1857,7 +1889,26 @@ fn usenet_cache_bytes(setting: i64) -> u64 {
     u64::try_from(setting).unwrap_or(0)
 }
 
+impl SettingsApplier {
+    /// Lets the search answers follow a changed setting or name.
+    fn apply_discovery(&self) {
+        let discovery = Arc::clone(&self.discovery);
+        self.background
+            .spawn("discovery.apply", async move { discovery.apply().await });
+    }
+}
+
 impl live_settings::Components for SettingsApplier {
+    fn set_discovery_setting(&self, key: &str, value: &SettingValue) {
+        self.discovery.set_settings(|settings| match key {
+            discovery::ENABLED_KEY => settings.on = value.text() == "true",
+            // Setting::parse already checked it.
+            discovery::PORT_KEY => settings.port = u16::try_from(value.integer()).unwrap_or(0),
+            _ => {}
+        });
+        self.apply_discovery();
+    }
+
     fn set_nfs_setting(&self, key: &str, value: &SettingValue) {
         self.nfs.set_setting(key, value);
     }
@@ -1992,7 +2043,11 @@ impl live_settings::Components for SettingsApplier {
 
     fn set_server_setting(&self, key: &str, value: &SettingValue) {
         match key {
-            "KOWNIP_SERVER_NAME" => self.server_name.store(value.text().to_string()),
+            "KOWNIP_SERVER_NAME" => {
+                self.server_name.store(value.text().to_string());
+                self.discovery.set_name(value.text());
+                self.apply_discovery();
+            }
             "KOWNIP_SERVER_TRUSTED_PROXIES" => self
                 .trusted_proxies
                 .set(client_addr::parse_list(value.text()).unwrap_or_default()),
@@ -2170,9 +2225,9 @@ fn nfs_settings(cfg: &Config) -> moss_files::serve::nfs::Settings {
 /// The listener for Jellyfin apps, over the app's services, on the host of
 /// the web server's address (`KOWNIP_SERVER_HTTP_ADDR`).
 #[allow(clippy::too_many_arguments)]
-async fn jellyfin_listener(
+fn jellyfin_listener(
     cfg: &Config,
-    database: &Db,
+    server_id: &str,
     auth: &Arc<auth::Service>,
     users: &Arc<users::Service>,
     device_signin: &Arc<devicesignin::Service>,
@@ -2182,8 +2237,7 @@ async fn jellyfin_listener(
     media: Arc<moss_jellyfin::Media>,
     playback: Arc<moss_jellyfin::Playback>,
     background: &Background,
-) -> Result<Arc<moss_jellyfin::listener::Listener>> {
-    let id = moss_platform::server_values::server_id(database).await?;
+) -> Arc<moss_jellyfin::listener::Listener> {
     let name = Arc::clone(server_name);
     let public_url = Arc::clone(signin);
     let context = moss_jellyfin::Context {
@@ -2191,7 +2245,7 @@ async fn jellyfin_listener(
         users: Arc::clone(users),
         device_signin: Arc::clone(device_signin),
         server: Arc::new(moss_jellyfin::Server::new(
-            id,
+            server_id.to_string(),
             Arc::new(move || name.load().as_ref().clone()),
             Arc::new(move || public_url.public_url()),
         )),
@@ -2203,7 +2257,7 @@ async fn jellyfin_listener(
         moss_jellyfin::router(context),
         Arc::clone(trusted_proxies),
     );
-    Ok(Arc::new(moss_jellyfin::listener::Listener::new(
+    Arc::new(moss_jellyfin::listener::Listener::new(
         &listen_host(&cfg.http_addr),
         moss_jellyfin::listener::Settings {
             enabled: cfg.export_jellyfin_enabled,
@@ -2211,7 +2265,7 @@ async fn jellyfin_listener(
         },
         serve,
         background.clone(),
-    )))
+    ))
 }
 
 /// Reads the playback link lifetime at every call.

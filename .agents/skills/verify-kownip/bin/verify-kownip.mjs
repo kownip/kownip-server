@@ -272,7 +272,7 @@ async function launch(mode) {
     const [mossPort, appPort, stubPort] = await freePorts(3)
     state.mossUrl = `http://127.0.0.1:${mossPort}`
     state.appUrl = `http://127.0.0.1:${appPort}`
-    state.mossEnv = { KOWNIP_SERVER_HTTP_ADDR: `127.0.0.1:${mossPort}`, KOWNIP_SERVER_DATA_DIR: data }
+    state.mossEnv = { KOWNIP_SERVER_HTTP_ADDR: `127.0.0.1:${mossPort}`, KOWNIP_SERVER_DATA_DIR: data, KOWNIP_LOCAL_DISCOVERY: 'false' }
     if (fresh) {
       // A fresh install has only its defaults, so no KOWNIP_ setting of this shell may reach it. `start` adds the
       // shell's environment; null takes a name out of it.

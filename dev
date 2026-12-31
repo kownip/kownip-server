@@ -632,7 +632,7 @@ async function withMoss(svc, cmd, env, run) {
   interrupt.signal.throwIfAborted()
   ensureMossStopped(cmd) // again: a download or a build came before
   const port = await freePort()
-  svc.env = { KOWNIP_SERVER_DATA_DIR: DATA_DIR, KOWNIP_SERVER_HTTP_ADDR: `127.0.0.1:${port}`, KOWNIP_MEDIA_DIR: MEDIA_DIR, ...env }
+  svc.env = { KOWNIP_SERVER_DATA_DIR: DATA_DIR, KOWNIP_SERVER_HTTP_ADDR: `127.0.0.1:${port}`, KOWNIP_MEDIA_DIR: MEDIA_DIR, KOWNIP_LOCAL_DISCOVERY: 'false', ...env }
   svc.ready = { http: `http://127.0.0.1:${port}/healthz` }
   try {
     startChild(svc)
@@ -973,6 +973,7 @@ function usage(presetName) {
   console.log('\nEnvironment:')
   console.log('  KOWNIP_DEV_PORT_OFFSET  added to every port, to run a second instance (set DEV_DATA_DIR too, except for mock)')
   console.log('  DEV_DATA_DIR            the data folder, instead of .data')
+  console.log('  KOWNIP_LOCAL_DISCOVERY  true lets apps on the network find this server (default here: false)')
 }
 
 const SCENARIOS = join(mossDir, 'mocks', 'scenarios')
@@ -1097,6 +1098,8 @@ async function main() {
       mossEnv.KOWNIP_SERVER_DATA_DIR = DATA_DIR
       log(`data kept in ${relative(ROOT, DATA_DIR)} (survives restarts)`)
     }
+    // Apps in the house do not find a development server, unless the shell asks for it.
+    mossEnv.KOWNIP_LOCAL_DISCOVERY = process.env.KOWNIP_LOCAL_DISCOVERY || 'false'
     mossEnv.KOWNIP_MEDIA_DIR = preset.mock ? seedMediaDir(throwawayDir) : MEDIA_DIR
     // Passkeys and the OIDC provider need a public URL: the address in the browser, which is kow's
     // dev server (it forwards the API to moss). A KOWNIP_SERVER_PUBLIC_URL set in the shell wins.

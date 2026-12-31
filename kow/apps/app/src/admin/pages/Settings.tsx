@@ -29,7 +29,7 @@ import { advise, backendChoices, defaultBackend, hardwareOn, usableBackends } fr
 import './pages.css'
 import './Settings.css'
 import { PAGE_LEADS, type PageLeadId } from '../components/PageLead'
-import { isAcquisition, isApiKey, isCommunity, isHardware, isHttps, isHttpsSwitch, isProvider, isProxy, isPublicUrl, isResume, isSearch, isSignInMethods, isStartup, isStills, isTracks } from './settings/matchers'
+import { isAcquisition, isApiKey, isCommunity, isDiscovery, isHardware, isHttps, isHttpsSwitch, isProvider, isProxy, isPublicUrl, isResume, isSearch, isSignInMethods, isStartup, isStills, isTracks } from './settings/matchers'
 import { PROXY_ABOUT, ProxyNotice, SettingRow, refusal } from './settings/SettingRow'
 
 const HTTPS_ABOUT = 'kownip can serve HTTPS and HTTP/2 on a port of its own. The HTTP port stays on. Use a certificate that browsers trust: passkeys and signing in to other apps need one. These settings apply after a restart; the status shows what the running server does.'
@@ -444,8 +444,13 @@ function SettingsPage({ title, areas, library = false, keepTabs = false, routeBa
           </SettingsSection>
         )}
         {open.id === 'network' && open.rows.some(isPublicUrl) && (
-          <SettingsSection title="Public address" about="The address people type to open kownip. Passkeys, sign-in providers and signing in to other apps need it.">
+          <SettingsSection title="Public address" about="The address people type to open kownip. Passkeys, sign-in providers and signing in to other apps need it. If it starts with https, the kownip apps use it away from home.">
             {rowsPanel(open.rows.filter(isPublicUrl))}
+          </SettingsSection>
+        )}
+        {open.id === 'network' && open.rows.some(isDiscovery) && (
+          <SettingsSection title="Local network" about="kownip apps on the same network can find this server, so nobody has to type its address. They see its name; people still sign in.">
+            {rowsPanel(open.rows.filter(isDiscovery))}
           </SettingsSection>
         )}
         {open.id === 'network' && open.rows.some(isHttps) && (

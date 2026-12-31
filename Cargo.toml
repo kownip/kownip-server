@@ -34,6 +34,7 @@ moss-scan = { path = "crates/scan" }
 moss-vodengine = { path = "crates/vodengine" }
 moss-par2 = { path = "crates/par2" }
 moss-jellyfin = { path = "crates/jellyfin" }
+moss-discovery = { path = "crates/discovery" }
 moss-usenet-api = { path = "crates/usenet-api" }
 vod = { path = "crates/vod" }
 # Stand-ins for tests and ./dev offline: a dev-dependency only
@@ -180,6 +181,7 @@ moss-search.workspace = true
 moss-accounts.workspace = true
 moss-catalog.workspace = true
 moss-config.workspace = true
+moss-discovery.workspace = true
 moss-download.workspace = true
 moss-metadata.workspace = true
 moss-playback.workspace = true
@@ -212,6 +214,7 @@ tower.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+hex.workspace = true
 webauthn-rs.workspace = true
 openidconnect.workspace = true
 
@@ -225,6 +228,7 @@ tokio-rustls.workspace = true
 x509-parser.workspace = true
 
 [dev-dependencies]
+aws-lc-rs.workspace = true
 moss-platform = { workspace = true, features = ["testing"] }
 rcgen.workspace = true
 moss-jobs = { workspace = true, features = ["testing"] }

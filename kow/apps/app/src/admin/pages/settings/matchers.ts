@@ -24,6 +24,9 @@ export const isProxy = (s: Pick<ServerSetting, 'key'>) => settingsKey(s.key) ===
 /** The address people use to reach the server. */
 export const isPublicUrl = (s: Pick<ServerSetting, 'key'>) => settingsKey(s.key) === 'KOWNIP_SERVER_PUBLIC_URL'
 
+/** What lets apps find the server on the local network: their own section on the Networking page. */
+export const isDiscovery = (s: Pick<ServerSetting, 'key'>) => settingsKey(s.key).startsWith('KOWNIP_LOCAL_DISCOVERY')
+
 /** Which ways to sign in are on: drawn as two switches (SignInMethods). */
 export const isSignInMethods = (s: Pick<ServerSetting, 'key'>) => settingsKey(s.key) === 'KOWNIP_ACCOUNTS_SIGNIN_METHODS'
 

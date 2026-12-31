@@ -135,7 +135,8 @@ paths:
       operationId: getServerInfo
       summary: Server name, version and spec version
       description: |
-        What a client shows before anyone signs in. `name` is the
+        What a client shows before anyone signs in. `id` is the server's own
+        id. `name` is the
         `KOWNIP_SERVER_NAME` setting, an empty string when it is unset; a client
         then shows `kownip`. `version` is the kownip build and `spec_version` the
         version of this spec the server serves. Read-only: it says nothing
@@ -153,6 +154,142 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ServerInfo" }
+  /api/v1/server/addresses:
+    get:
+      operationId: getServerAddresses
+      summary: Every way to this server
+      description: |
+        For an app that signed in: the addresses it can reach this server at,
+        and the key it knows the server by from then on. The app keeps both,
+        and before it sends its session to an address it did not sign in at, it
+        asks for a proof there (`proveServer`). Ask again after each sign-in
+        and once a day.
+
+        `addresses` holds first the address the administrator set
+        (`KOWNIP_SERVER_PUBLIC_URL`), then the server's own addresses in the
+        house. The first is `public` when it is an https address; a private IP
+        address is `local`; any other plain http address is left out. The
+        server's own addresses are those of its private networks; bridges of
+        containers and virtual machines, VPNs and link-local addresses are left
+        out. A server in a container cannot know the address other devices use,
+        so it names none. The list can be empty: the app keeps the address it
+        used.
+      tags: [user]
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The ways to this server.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerAddresses" }
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "500":
+          description: |
+            An internal error (`internal`). Also when the server could not read
+            or make its key at its start. It goes on without one, and the app
+            keeps the addresses it has.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/server/proof:
+    post:
+      operationId: proveServer
+      summary: Prove that this is the server the app knows
+      description: |
+        A private address is another machine in another network. So an app sends
+        32 random bytes and the address it speaks to, and checks the signature
+        with the `public_key` it kept from its sign-in (`getServerAddresses`).
+        Without a right proof it sends no session, no link and no password
+        there. It needs no credentials.
+
+        The signature is Ed25519 (RFC 8032) over these bytes, one after the
+        other:
+
+        1. the 22 ASCII characters `kownip-server-proof-v1` and one zero byte
+        2. the challenge, 32 bytes (not its hex)
+        3. `address`, exactly as it was sent
+        4. the server id, 32 ASCII characters
+
+        The app builds the text itself, from its own challenge, the address it
+        uses and the id it kept.
+
+        A proof for an address inside a house is refused when the request comes
+        from the internet: then a machine with that address in another network
+        passes the question on. Inside a house are the private, link-local,
+        loopback and unique-local addresses, 100.64.0.0/10, and the names that
+        only the DNS of a house has: one without a dot, or one that ends in
+        `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, `.localdomain`,
+        `.localhost` or `.fritz.box`. The request comes from the internet when
+        the sender or any address in `X-Forwarded-For`, `Forwarded`,
+        `X-Real-IP`, `CF-Connecting-IP` or `True-Client-IP` is not private, or
+        cannot be read; an empty header counts for nothing. This holds for
+        every proxy, also one that is not in the list of trusted proxies. An
+        IPv6 address in the /64 of the server's own public address, the one the
+        request came to, is in the house too.
+
+        What a proof does not stop: someone in the same network who takes the
+        server's address and passes everything on, or one whose way to this
+        server hides that it comes from the internet: a proxy or a tunnel that
+        adds no such header, a VPN into the house, or a Docker setup that shows
+        the server its gateway instead of the sender. Over plain http such a
+        machine reads the session. Only https stops that.
+
+        One client address (for IPv6 its /64) gets 10 proofs a second. One
+        in the house or of 100.64.0.0/10 gets 5,000: it may be a proxy or a
+        gateway that many share.
+
+        The vector to test an app with (hex, except the address and the id):
+
+        - seed of the key: `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`
+        - public key: `03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8`
+        - challenge: `a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf`
+        - address: `http://192.168.1.10:23976`
+        - id: `0123456789abcdef0123456789abcdef`
+        - signed text: `6b6f776e69702d7365727665722d70726f6f662d763100a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf687474703a2f2f3139322e3136382e312e31303a32333937363031323334353637383961626364656630313233343536373839616263646566`
+        - signature: `d42e77a2467be4d4edf87cf01bf2ad92ccd77ac4044cd6ca257c2e70bae99c2e96e0e5bbb4e61a3da0dc74076d068d90e6f8e32a54ee44a1276b918210288c02`
+      tags: [user]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerProofRequest" }
+      responses:
+        "200":
+          description: The proof.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerProof" }
+        "400":
+          description: The body is malformed (`invalid_json`), or the challenge or the address is invalid (`invalid_proof_request`; `details.field` names it).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: The address is inside a house, but the request came from the internet, or names a sender that cannot be read (`proof_refused`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: Too many proofs (`rate_limited`). Wait `Retry-After` seconds.
+          headers:
+            Retry-After:
+              description: Seconds to wait.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: |
+            An internal error (`internal`). Also when the server could not read
+            or make its key at its start. It goes on without one, and the app
+            keeps the addresses it has.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /openapi.yaml:
     get:
       operationId: getOpenAPIYAML
@@ -14829,6 +14966,7 @@ components:
         - `invalid_preferences` (400): The preferences document is invalid.
         - `invalid_priority` (400): The priority is not one of the allowed values.
         - `invalid_profile` (400): The quality profile is invalid.
+        - `invalid_proof_request` (400): The challenge or the address of a proof is invalid; `details.field` names it.
         - `invalid_provider_field` (400): A sign-in provider field is invalid; `details.field` names it and the message says why.
         - `invalid_quality` (400): The quality definition is invalid.
         - `invalid_query` (400): The search query is invalid.
@@ -14879,6 +15017,7 @@ components:
         - `online_search_disabled` (403): Online search is turned off for users.
         - `password_signin_off` (403): Password sign-in is off. Sign in with a passkey or a one-time code.
         - `permission_denied` (403): The server may not read the path.
+        - `proof_refused` (403): The proof is for an address inside a house, but the request came from the internet.
         - `public_url_mismatch` (403): Outside sign-ins start only from a page on KOWNIP_SERVER_PUBLIC_URL; `details.public_url` names it.
         - `recent_sign_in_required` (403): The action (adding a passkey, creating a user, an access key or a login code, making a user an admin, setting a password, changing or verifying an email, changing a setting that controls access, adding or changing an app or its secrets, linking an outside account, changing a sign-in provider, approving or refusing a waiting account, unlinking a user's outside account) needs a sign-in in the last 10 minutes; confirm with POST /api/v1/auth/reauthenticate and retry.
         - `removed` (403): The host removed the caller from this Watch Party room. Only an invite of the host lets them in again.
@@ -15021,6 +15160,7 @@ components:
         - invalid_preferences
         - invalid_priority
         - invalid_profile
+        - invalid_proof_request
         - invalid_provider_field
         - invalid_quality
         - invalid_query
@@ -15072,6 +15212,7 @@ components:
         - online_search_disabled
         - password_signin_off
         - permission_denied
+        - proof_refused
         - public_url_mismatch
         - recent_sign_in_required
         - removed
@@ -16451,6 +16592,34 @@ components:
         KOWNIP_SERVER_NAME:
           type: [string, "null"]
           description: The name of this server, shown on the admin dashboard. Empty for none.
+        KOWNIP_LOCAL_DISCOVERY:
+          type: [string, "null"]
+          enum: ["true", "false", null]
+          description: |
+            Whether the server answers when a kownip app on the same network
+            searches for one. Default `true`. Applies at once. The server
+            sends nothing by itself; it answers two kinds of question, and only
+            a sender on a private, link-local or unique-local address (or on
+            this computer), at most 20 times a second for one address:
+
+            - **UDP**, on `KOWNIP_LOCAL_DISCOVERY_PORT`. The question is
+              `{"q":"kownip","v":1,"n":"<32 hex characters>"}`, filled with
+              spaces to 512 bytes. The answer, never longer than the question, is
+              `{"a":"kownip","v":1,"n":"<the same>","id":"<server id>","name":"<server name>","port":23976,"https":false}`.
+            - **mDNS**, for the service `_kownip._tcp`, with the TXT entries
+              `id`, `name`, `v=1` and `https` (`0` or `1`). Not while the
+              server listens on this computer only.
+
+            `name` is empty when the server has none, has no control
+            characters and is cut to 200 bytes. `port` is the HTTP port; when
+            that port sends its clients to HTTPS (`KOWNIP_SERVER_TLS_REDIRECT`),
+            it is the HTTPS port and `https` is true. An answer is a hint: the
+            app asks `GET /api/v1/server` at the address it came from.
+        KOWNIP_LOCAL_DISCOVERY_PORT:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 65535
+          description: The UDP port of the apps' search question. Default 0, the number of the HTTP port. The apps ask on 23976 and on 8080. Applies at once; a port in use is a warning in the log.
         KOWNIP_SERVER_TRUSTED_PROXIES:
           type: [string, "null"]
           description: |
@@ -18580,10 +18749,67 @@ components:
         include:
           type: [boolean, "null"]
           description: true = always read, false = never, null = the library decides.
+    ServerAddresses:
+      type: object
+      required: [id, public_key, addresses]
+      properties:
+        id:
+          type: string
+          pattern: "^[0-9a-f]{32}$"
+          description: The server's id, as in `ServerInfo`.
+        public_key:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: |
+            The server's Ed25519 public key, 32 bytes as hex. It changes only
+            when the server lost its `secret.key`; then no address proves
+            itself any more, and the app asks the person to sign in again.
+        addresses:
+          type: array
+          items: { $ref: "#/components/schemas/ServerAddress" }
+    ServerAddress:
+      type: object
+      required: [url, kind]
+      properties:
+        url:
+          type: string
+          description: The base address, without a slash at the end. A path of the API follows it.
+        kind:
+          type: string
+          enum: [local, public]
+          description: Whether it works inside the house only, or from the internet too.
+    ServerProofRequest:
+      type: object
+      required: [challenge, address]
+      properties:
+        challenge:
+          type: string
+          pattern: "^[0-9a-fA-F]{64}$"
+          description: 32 random bytes as hex, new for each proof.
+        address:
+          type: string
+          maxLength: 512
+          description: The base address the app speaks to, in ASCII, such as `http://192.168.1.10:23976`. http or https, without user name, query or fragment.
+    ServerProof:
+      type: object
+      required: [signature]
+      properties:
+        signature:
+          type: string
+          pattern: "^[0-9a-f]{128}$"
+          description: The Ed25519 signature, 64 bytes as hex.
     ServerInfo:
       type: object
-      required: [name, version, spec_version, signin, oidc_provider, acquisition, saving, attributions]
+      required: [id, name, version, spec_version, signin, oidc_provider, acquisition, saving, attributions]
       properties:
+        id:
+          type: string
+          pattern: "^[0-9a-f]{32}$"
+          description: |
+            The server's own id, made at its first start and kept in its
+            database. It stays the same when the name or the address changes,
+            so an app knows the server by it. It is not a secret and proves
+            nothing.
         name:
           type: string
           description: The `KOWNIP_SERVER_NAME` setting; empty when unset.

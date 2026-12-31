@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::registry::{self, lookup_setting};
 use moss_platform::config::{
-    default_log_dir, jellyfin, nfs, publicurl, tls, Error, SigninArtwork, SigninMethods,
+    default_log_dir, discovery, jellyfin, nfs, publicurl, tls, Error, SigninArtwork, SigninMethods,
     DEFAULT_AUTH_SESSION_MAX_AGE, DEFAULT_AUTH_SESSION_TTL, DEFAULT_LOGS_MAX_AGE_HIGH,
     DEFAULT_LOGS_MAX_AGE_LOW, DEFAULT_LOGS_MAX_AGE_NORMAL, DEFAULT_LOGS_MAX_SIZE_MB,
     DEFAULT_MEDIA_CACHE_BYTES, LOGS_DEBUG_UNTIL,
@@ -325,6 +325,13 @@ pub struct Config {
     pub save_titles: bool,
     /// KOWNIP_SERVER_NAME, writable; empty for none.
     pub server_name: String,
+    /// KOWNIP_LOCAL_DISCOVERY, writable: apps on the local network find this
+    /// server. On when the config is loaded from the environment; off in
+    /// `Config::default()`, so a test never answers the network.
+    pub local_discovery: bool,
+    /// KOWNIP_LOCAL_DISCOVERY_PORT, writable: the UDP port of their question.
+    /// Zero means the number of the HTTP port.
+    pub local_discovery_port: u16,
     /// KOWNIP_SERVER_PUBLIC_URL, writable, read at start; empty for none.
     pub public_url: String,
     /// KOWNIP_SERVER_TRUSTED_PROXIES, writable: the reverse proxies whose
@@ -487,6 +494,8 @@ impl Default for Config {
             resume_max_percent: 0,
             save_titles: false,
             server_name: String::new(),
+            local_discovery: false,
+            local_discovery_port: 0,
             public_url: String::new(),
             trusted_proxies: String::new(),
             tls: false,
@@ -566,6 +575,7 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
         resume_max_percent: 90,
         save_titles: true,
         server_name: env_str(env, "KOWNIP_SERVER_NAME", ""),
+        local_discovery: true,
         public_url: env_str(env, "KOWNIP_SERVER_PUBLIC_URL", "")
             .trim()
             .to_string(),
@@ -617,6 +627,8 @@ pub fn load_with(env: &dyn Env) -> Result<Config, Error> {
         "KOWNIP_EXPORT_MOUNT_PATH",
         "KOWNIP_EXPORT_JELLYFIN_ENABLED",
         "KOWNIP_EXPORT_JELLYFIN_PORT",
+        discovery::ENABLED_KEY,
+        discovery::PORT_KEY,
         "KOWNIP_SERVER_TLS",
         "KOWNIP_SERVER_TLS_PORT",
         "KOWNIP_SERVER_TLS_CERT",
