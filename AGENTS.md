@@ -55,8 +55,11 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   This counts for every change to what a person can do, is asked or is told:
   1. **Before you build,** read the same flow in the other two clients. Compare which options there are and when each
      one shows, their names, order and defaults, the explanations, and what is sent to the server.
-  2. **Change all three in the same piece of work.** A client that has to wait gets an issue in its repo that says what
-     is missing.
+  2. **Ask the owner if the change goes to the other clients too.** Do this each time work on one client adds or changes
+     a setting or a flow, as soon as you know what changes and at the latest before you report it done. Say what is new,
+     which clients do not have it, and what you recommend. Do not ask when the request already names the clients.
+     On a yes, change them in the same piece of work. A client that has to wait gets an issue in its repo that says
+     what is missing. On a no, write down the difference (step 4). With no answer, file the issue and say so.
   3. **Where they differ already,** make them the same. The web app decides names and grouping. Ask the owner before
      you change a default that deletes something.
   4. **In your report,** give one line per client: same, changed, or different and why. A difference that stays on
