@@ -249,7 +249,7 @@ fn map_error(id: &str) -> impl Fn(RequestError) -> Failure + '_ {
             crate::codes::FOLDER_TAKEN,
             format!("the library already holds a folder {folder:?} with other files"),
         )
-        .with_details(json!({ "path": folder }))
+        .with_details(json!({ "field": "folder", "path": folder }))
         .into(),
         RequestError::Exists { id: request_id, .. } => api::conflict(
             crate::codes::REQUEST_EXISTS,

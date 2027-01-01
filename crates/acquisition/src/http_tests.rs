@@ -668,12 +668,13 @@ fn film_request(id: &str, metadata_id: &str, library: &str, state: &str) -> Requ
     r
 }
 
-/// `POST uri` as the administrator, with no body.
-async fn post_as_admin(app: &axum::Router, uri: &str) -> (StatusCode, Value) {
+/// `POST uri` as the administrator.
+async fn post_as_admin(app: &axum::Router, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
     let mut request = Request::builder()
         .method(Method::POST)
         .uri(uri)
-        .body(Body::empty())
+        .header("content-type", "application/json")
+        .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
         .unwrap();
     with_user(
         request.extensions_mut(),
@@ -742,7 +743,8 @@ async fn a_request_names_the_library_title_that_holds_it() {
 
     // Approving adds the film to `lm2`: the answer and the list name the new
     // row, not the film of `lm`.
-    let (status, body) = post_as_admin(&s.app, "/api/v1/admin/requests/r-other/approve").await;
+    let (status, body) =
+        post_as_admin(&s.app, "/api/v1/admin/requests/r-other/approve", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let added: String = d
         .query("SELECT id FROM movies WHERE metadata_id = 'tm-film' AND library_id = 'lm2'")
@@ -755,6 +757,31 @@ async fn a_request_names_the_library_title_that_holds_it() {
     assert_eq!(body["title_id"], added.as_str(), "{body}");
     let (_, body) = get(&s.app, "/api/v1/requests/r-other", "u-bob", false).await;
     assert_eq!(body["title_id"], added.as_str(), "{body}");
+}
+
+#[tokio::test]
+async fn a_taken_folder_names_the_field_of_the_form() {
+    let s = setup().await;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir(root.path().join("Taken")).unwrap();
+    std::fs::write(root.path().join("Taken/old.mkv"), b"x").unwrap();
+    let d = s.db.db().clone();
+    d.query("UPDATE libraries SET root_path = ? WHERE id = 'lm'")
+        .bind(root.path().to_str().unwrap())
+        .execute(&d)
+        .await
+        .unwrap();
+    exec(&d, "INSERT INTO titles_metadata (id, kind, provider, provider_id, title, fetched_at) VALUES ('tm-new', 'movie', 'tmdb', '604', 'New Film', 0)").await;
+    let body =
+        json!({ "metadata_id": "tm-new", "library_id": "lm", "folder": "Taken", "search": false });
+    let (status, body) = post_as_admin(&s.app, "/api/v1/requests", Some(body)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "folder_taken", "{body}");
+    assert_eq!(
+        body["error"]["details"],
+        json!({ "field": "folder", "path": "Taken" }),
+        "{body}"
+    );
 }
 
 struct AllowFilmsOnly;
