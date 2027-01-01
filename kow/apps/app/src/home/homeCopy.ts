@@ -5,8 +5,8 @@ import { MAX_ROW, type Title } from './model'
 import type { DeferredRow } from './useHomeRows'
 
 /** What the first screen of Home shows, saved so the next visit paints it before moss answers. It is always shown as
-    old: every query it seeds loads again at once. Continue watching is not in it: its positions change with every
-    minute watched, and a card that is old must never be played from. One document for each server and user. */
+    old: every query it seeds loads again at once. Its Continue watching cards are only drawn: the positions change with
+    every minute watched, so an old card must never be played from. One document for each server and user. */
 export interface HomeCopy {
   v: 1
   at: number

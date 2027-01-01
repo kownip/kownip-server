@@ -760,8 +760,8 @@ impl App {
             Arc::new(move || live.age_after()) as Arc<dyn Fn() -> Duration + Send + Sync>
         };
         let server_zone = Arc::new(moss_platform::schedule::ServerZone::new(cfg.server_zone()));
-        // Detection reads files only in its quiet hours and while nobody is
-        // watching (docs/media-segments.md).
+        // Detection reads files only in its quiet hours and while no video is
+        // being converted.
         let segments_governor = Arc::new(moss_metadata::segments::governor::Governor::new(
             moss_platform::schedule::QuietHours::parse(&cfg.segments_quiet_hours).unwrap_or(None),
             Arc::clone(&server_zone),

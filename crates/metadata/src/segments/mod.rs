@@ -11,7 +11,7 @@
 //! Sources here: chapter marks from the stored probe ([`chapters`]); the
 //! IntroDB export ([`introdb`]) and a Plex database ([`plex`]), both dev tools
 //! that feed the gold set; and the evaluation harness ([`eval`]) that scores a
-//! source against that gold set. The design is in `docs/media-segments.md`.
+//! source against that gold set.
 
 pub mod cache;
 pub mod chapters;

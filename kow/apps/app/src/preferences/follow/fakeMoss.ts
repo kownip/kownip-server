@@ -18,7 +18,7 @@ const isWidget = (v: unknown) => {
   return named(id, 32) && named(size, 32) && (option === undefined || named(option, 128)) && Object.keys(rest).length === 0
 }
 
-/** The fields each key names, and whether a value fits (the same limits as `docs/user-preferences.md` lists). */
+/** The fields each key names, and whether a value fits (the same limits as the spec). */
 const SHAPES: Record<string, Record<string, (v: unknown) => boolean>> = {
   appearance: {
     scheme: (v) => SCHEMES.includes(v as string),

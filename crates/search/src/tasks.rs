@@ -17,8 +17,7 @@ pub const JOB_KEY: &str = "search";
 /// The one task of a rebuild job.
 pub const KIND_REINDEX: &str = "search.reindex";
 
-/// Provisional (docs/task-scheduler.md, Q16): task 16.9 measures real rebuilds
-/// and proposes a value.
+/// Provisional: no real rebuild was measured for it yet.
 pub const REINDEX_NO_PROGRESS: Duration = Duration(30 * MINUTE.0);
 
 /// How often a running rebuild passes its progress on.

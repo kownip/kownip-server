@@ -4,7 +4,7 @@ import type { components } from './schema'
 import { clearStored, defineKey, readStored, writeStored } from '../storage'
 import { STORAGE_KEYS } from '../storageKeys'
 
-/* moss search (spec 0.27.0, docs/search.md); the shapes come from the spec. */
+/* moss search (spec 0.27.0); the shapes come from the spec. */
 
 /** The kinds moss searches today. moss may add more; a client skips hits of kinds it does not know. */
 export type SearchKind = 'movie' | 'series' | 'episode' | 'library' | 'setting'
