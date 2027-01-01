@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { ApiError, AuthProvider, ToastProvider } from '@kow/shared'
-import { loadTitle } from '../queries/titleCalls'
+import { loadSeriesEpisodes, loadTitle } from '../queries/titleCalls'
 import { TitlePage } from './TitlePages'
 import { TitleSheet } from './TitleSheet'
 
@@ -66,4 +66,26 @@ test('a title that cannot open is a message in the sheet, without a second page 
   expect(screen.getByRole('alert')).toHaveTextContent('It is not on this server, or your account cannot open its library.')
   expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1)
   expect(document.querySelectorAll('nav, header.tb, [role="search"], [role="banner"]')).toHaveLength(0)
+})
+
+test.each([['available', false], ['missing', true]] as const)('a link to an episode that is %s opens its page over the title, in grey when it is missing', async (availability, grey) => {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  // With acquisition the title page lists the episodes that are missing.
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).endsWith('/server') ? new Response(JSON.stringify({ acquisition: true })) : new Response(JSON.stringify({ error: { code: 'not_found', message: 'no' } }), { status: 404 }))))
+  vi.mocked(loadSeriesEpisodes).mockResolvedValueOnce({ seasons: [{ number: 1, title: 'Season 1', episode_count: 3, available_count: 3 }], items: [1, 2, 3].map((n) => ({ ...episode(n), availability, playable: !grey })) } as never)
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/title/s1?episode=e2']}>
+          <ToastProvider>
+            <Routes><Route path="title/:id" element={<TitleSheet placed onClose={vi.fn()} />} /></Routes>
+          </ToastProvider>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  )
+  const page = (await screen.findByRole('dialog', { name: 'S1 · E2' })).querySelector('.drawer-page')!
+  expect(page.querySelector('.td-sheet-still')!.hasAttribute('data-missing')).toBe(grey)
+  expect(page.querySelector('.td-sheet-play') === null).toBe(grey)
+  expect([...page.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)[0]).toBe('Back')
 })
