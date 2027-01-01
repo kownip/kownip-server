@@ -1,4 +1,4 @@
-// The My requests page in the app's routes: its two lists, what a row opens, Cancel, asking again, the page's own states,
+// The My Requests page in the app's routes: its two lists, what a row opens, Cancel, asking again, the page's own states,
 // the server without acquisition, and the ways in (the account menu, More).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -116,7 +116,7 @@ test('Cancel asks first; then it cancels every season of the row, and the row mo
   expect(screen.queryByRole('region', { name: 'In progress' })).toBeNull()
   expect(await screen.findByText('Request cancelled.')).toBeInTheDocument()
   // The button that opened the dialog is gone.
-  expect(screen.getByRole('heading', { name: 'My requests' })).toHaveFocus()
+  expect(screen.getByRole('heading', { name: 'My Requests' })).toHaveFocus()
 })
 
 test('a cancel that moss refuses says so, and the list is read again', async () => {
@@ -184,70 +184,70 @@ test('without acquisition the page opens Home, and neither the account menu nor 
   mount('/library')
   fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
   expect(await screen.findByRole('menuitem', { name: /Preferences/ })).toBeInTheDocument()
-  expect(menuGroups()).toEqual([['Search', 'Browse'], ['Preferences'], ['Sign out']])
+  expect(menuGroups()).toEqual([['Search', 'Browse'], ['Preferences'], ['Sign Out']])
   expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Library', '-', 'Preferences'])
   cleanup()
   phone = true
   mount('/more')
   expect(await screen.findByRole('button', { name: 'Preferences' })).toBeInTheDocument()
   await waitFor(() => expect(server.calls.filter((c) => c === 'GET /api/v1/server').length).toBe(3))
-  expect(screen.queryByRole('button', { name: 'My requests' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'My Requests' })).toBeNull()
 })
 
 test.each([['a member', false, '/library'], ['an administrator', true, '/library'], ['an administrator in the admin portal', true, '/admin/logs']])('the account menu of %s opens the page', async (_who, admin, at) => {
   const server = moss({ admin, items: [request('b')] })
   mount(at)
   fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }, { timeout: 10_000 }))
-  await screen.findByRole('menuitem', { name: 'My requests' })
-  expect(menuGroups()).toEqual([['Search', 'Browse', 'My requests'], ['Preferences'], ...(admin ? [['System']] : []), ['Sign out']])
+  await screen.findByRole('menuitem', { name: 'My Requests' })
+  expect(menuGroups()).toEqual([['Search', 'Browse', 'My Requests'], ['Preferences'], ...(admin ? [['Server Settings']] : []), ['Sign Out']])
   // The portal's own badge asks for everybody's: only what the page asks counts.
   server.calls.length = 0
-  fireEvent.click(screen.getByRole('menuitem', { name: 'My requests' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'My Requests' }))
   await waitFor(() => expect(where()).toBe('/requests'))
   expect(titles(await list('In progress'))).toEqual(['Film b (2020)'])
   // Never everybody's, for an administrator too.
   expect(server.calls.filter((c) => c.startsWith('GET /api/v1/requests'))).toEqual(['GET /api/v1/requests'])
 }, 15_000)
 
-test.each([['a member', false], ['an administrator', true]])('the side rail of %s lists My requests under Library, and it is the current item on its page', async (_who, admin) => {
+test.each([['a member', false], ['an administrator', true]])('the side rail of %s lists My Requests under Library, and it is the current item on its page', async (_who, admin) => {
   moss({ admin })
   mount('/library')
-  await waitFor(() => expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Library', 'My requests', '-', 'Preferences', ...(admin ? ['System'] : [])]))
+  await waitFor(() => expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Library', 'My Requests', '-', 'Preferences', ...(admin ? ['Server Settings'] : [])]))
   const nav = within(document.getElementById('main-nav')!)
-  expect(nav.getByRole('link', { name: 'My requests' })).not.toHaveAttribute('aria-current')
-  fireEvent.click(nav.getByRole('link', { name: 'My requests' }))
+  expect(nav.getByRole('link', { name: 'My Requests' })).not.toHaveAttribute('aria-current')
+  fireEvent.click(nav.getByRole('link', { name: 'My Requests' }))
   await waitFor(() => expect(where()).toBe('/requests'))
-  expect(nav.getByRole('link', { name: 'My requests' })).toHaveAttribute('aria-current', 'page')
+  expect(nav.getByRole('link', { name: 'My Requests' })).toHaveAttribute('aria-current', 'page')
   expect(nav.getByRole('link', { name: 'Library' })).not.toHaveAttribute('aria-current')
 })
 
-test('after a reload the side rail has My requests before moss answers, when the server had acquisition the last time', async () => {
+test('after a reload the side rail has My Requests before moss answers, when the server had acquisition the last time', async () => {
   moss({})
   mount('/library')
-  await waitFor(() => expect(rail()).toContain('My requests'))
+  await waitFor(() => expect(rail()).toContain('My Requests'))
   cleanup()
   moss({ answers: { 'GET /api/v1/server': () => new Promise(() => {}) } })
   mount('/library')
   await waitFor(() => expect(rail()).toContain('Library'))
-  expect(rail()).toContain('My requests')
+  expect(rail()).toContain('My Requests')
   cleanup()
   // Acquisition is off since then: the item goes, and stays away.
   moss({ acquisition: false })
   mount('/library')
   await waitFor(() => expect(rail()).toContain('Library'))
-  await waitFor(() => expect(rail()).not.toContain('My requests'))
+  await waitFor(() => expect(rail()).not.toContain('My Requests'))
   cleanup()
   moss({ answers: { 'GET /api/v1/server': () => new Promise(() => {}) } })
   mount('/library')
   await waitFor(() => expect(rail()).toContain('Library'))
-  expect(rail()).not.toContain('My requests')
+  expect(rail()).not.toContain('My Requests')
 })
 
 test('on a phone More has the row, and Back on the page goes back to More', async () => {
   phone = true
   moss({ items: [request('b')] })
   mount('/more')
-  fireEvent.click(await screen.findByRole('button', { name: 'My requests' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'My Requests' }))
   await waitFor(() => expect(where()).toBe('/requests'))
   expect(titles(await list('In progress'))).toEqual(['Film b (2020)'])
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))

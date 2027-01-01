@@ -48,7 +48,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | Search page | [search-page.md](./search-page.md) | `search-page` | passes (2026-12-17) |
 | A title no library has: the request card | [search-request.md](./search-request.md) | `search-request` | passes (2026-12-17, after `req-cancel` was fixed) |
 | An outside result with the name and year of a library title without metadata | [search-namesake.md](./search-namesake.md) | `search-namesake`, and `search-namesake --phone`, after `launch --fresh` and `set-acquisition` | passes, desktop and `--phone` (2026-12-24) |
-| System results for an admin | [search-admin.md](./search-admin.md) | `search-admin` | passes (2026-12-17) |
+| Server Settings results for an admin | [search-admin.md](./search-admin.md) | `search-admin` | passes (2026-12-17) |
 | Search at phone width | [search-phone.md](./search-phone.md) | `search-phone --phone` | passes (2026-12-17) |
 | Home on wide windows: margins, hero under the bar, scale with the window | [home-layout.md](./home-layout.md) | `home-layout` | passes (2026-12-17) |
 | The rows of Home, their order, and the banner | [home-rows.md](./home-rows.md) | `home-rows`, and `home-rows --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
@@ -65,7 +65,7 @@ Each feature file starts with an H1 and one paragraph on what the user sees. The
 | Addresses that name no page, Back after a search result, and the name and the place of a player opened by its address | [addresses.md](./addresses.md) | `addresses`, and `addresses --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | Play goes on at the saved place, and the next episode keeps the subtitles and the speed | [play-goes-on.md](./play-goes-on.md) | `play-goes-on`, and `play-goes-on --phone`, after `launch --fresh` | passes, 1400, 3440 and `--phone` (2026-12-23) |
 | Continue watching and the title page tell the truth: a deleted file, a replay, the season count, a title that is not shared | [title-truth.md](./title-truth.md) | `title-truth`, and `title-truth --phone`, after `launch --fresh` | passes, 1280 and `--phone` (2026-12-23) |
-| My requests in the side rail and the account menu | [my-requests-rail.md](./my-requests-rail.md) | `my-requests-rail`, after `launch --fresh` | passes, 1400, 3440 and 390 in one drive (2026-12-23) |
+| My Requests in the side rail and the account menu | [my-requests-rail.md](./my-requests-rail.md) | `my-requests-rail`, after `launch --fresh` | passes, 1400, 3440 and 390 in one drive (2026-12-23) |
 | The tips of the collapsed side rail are whole, at every height | [rail-tips.md](./rail-tips.md) | `rail-tips`, after `launch --fresh` | passes, app and portal at 1400x900, 1400x420 and 3440 (2026-12-23) |
 | A closed or reloaded page ends its playback session | [player-session-end.md](./player-session-end.md) | `player-session-end`, and `player-session-end --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |
 | Liquid glass of the player's buttons: what it draws and when, its settings, and each way back to the plain buttons | [player-glass.md](./player-glass.md) | `player-glass`, and `player-glass --phone`, after `launch --fresh` | passes, desktop and `--phone` (2026-12-23) |

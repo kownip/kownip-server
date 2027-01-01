@@ -17,7 +17,7 @@ feature on. `acquisition.md` covers the switch; this file covers what the app sh
 - `hidden-discover` a request card link, `#/discover/<id>`, goes to Home.
 - `hidden-menus` the More menu of a movie and a series has no acquisition item and no divider left at an edge or
   doubled. A viewer's series page has a More menu with Get Info and Report a problem (since 2026-12-17; before, it had no More button).
-- `hidden-pane` the search pane on Home has no `My requests` chip.
+- `hidden-pane` the search pane on Home has no `My Requests` chip.
 - `hidden-control` with acquisition on, the same scanner finds acquisition text on search, the series page, the
   admin navigation, Settings, the movie menu and the pane. Without it, a blind scanner would pass.
 - `hidden-explore` Bombadil explores at random (clicks, typing, scrolling, Back, jumps to routes) and checks the
@@ -81,7 +81,7 @@ ACQUISITION=default node --no-warnings $V drive set-acquisition
 - 2026-12-11, fixed: with acquisition off, the More menu of a series ended with a divider. The `Download overview`
   toggle was its only general item, and that toggle is acquisition-only (`title/titleMore.tsx`).
 - The search pane has no ARIA role: it is `.hm-finder` (search-pane.md).
-- Bombadil's clicks skip names like Sign out, Delete, Remove, Revoke, Restart and Reset, so that a run keeps its
+- Bombadil's clicks skip names like Sign Out, Delete, Remove, Revoke, Restart and Reset, so that a run keeps its
   session and its data. Its typing can still change settings on this throwaway install. `stop` and `launch --fresh`
   before a run that has to start from defaults.
 - Bombadil does not report `noHttpErrorCodes` or `noConsoleErrors`. kow asks for unset preferences and gets 404

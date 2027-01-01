@@ -1,4 +1,4 @@
-// What the My requests page shows, from the caller's request records (`GET /requests`). moss keeps one record for each
+// What the My Requests page shows, from the caller's request records (`GET /requests`). moss keeps one record for each
 // season. Records that read the same are one entry, with the words of the request card (`requestGroups`), so that a
 // request has the same words in both places.
 import type { TitleRequest } from '../queries/requests'

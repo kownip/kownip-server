@@ -28,9 +28,9 @@ export default async function deviceSignIn({ page, app, expect, step, evidence, 
   expect(linked.body.state).toBe('pending')
   await evidence(page, 'dsi-link')
 
-  step('dsi-panel: Preferences → Sign-in & security has the Sign in a device panel')
+  step('dsi-panel: Preferences → Sign-in & security has the Sign in a Device panel')
   await page.goto(app('/preferences/security'))
-  const field = page.getByRole('region', { name: 'Sign in a device' }).getByLabel('Code')
+  const field = page.getByRole('region', { name: 'Sign in a Device' }).getByLabel('Code')
   await expect(field).toBeVisible()
   await field.scrollIntoViewIfNeeded()
   await evidence(page, 'dsi-panel', { fullPage: true })

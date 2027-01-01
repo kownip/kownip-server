@@ -15,7 +15,7 @@ does not have is not shown either.
 
 ## How to get to it (user POV)
 
-- As an admin: System, Settings, General, section `Acquisition`. Then restart kownip.
+- As an admin: Server Settings, Settings, General, section `Acquisition`. Then restart kownip.
 - The start-up variable `KOWNIP_ACQUISITION_ENABLED`.
 
 ## Driving it with verify-kownip
@@ -40,7 +40,7 @@ desktop and phone pages itself, so it needs no `--phone`. It does the checks bel
   of one has a Request button. When off, it lists none, also the ones it found while on, and does not search online.
 - **Episodes.** The page of Breaking Bad lists the episodes the server does not have only when on.
 - **Playback.** The movie plays in both states.
-- **Phone.** `More`, `System` lists the three pages only when on.
+- **Phone.** `More`, `Server Settings` lists the three pages only when on.
 - **No calls.** While off, the app sends no request to an acquisition route or to online search (`<id>.asked.json` is empty).
 - **Proof.** `acq-default.nav.png`, `acq-on.saved.png`, `acq-on.nav.png`, `acq-off.nav.png`, the `search`, `episodes`,
   `menu` and `edit` screenshots, the JSON files, and `PASS` in `steps.log`.

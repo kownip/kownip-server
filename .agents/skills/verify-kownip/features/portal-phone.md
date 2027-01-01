@@ -14,7 +14,7 @@ something else at 320px. On touch, Back closes an open menu before it leaves the
 
 ## How to get to it (user POV)
 
-- Sign in as the admin on a phone, open System, then a section. Turn the phone while a form is open.
+- Sign in as the admin on a phone, open Server Settings, then a section. Turn the phone while a form is open.
 
 ## Driving it with verify-kownip
 

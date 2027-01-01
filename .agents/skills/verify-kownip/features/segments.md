@@ -22,8 +22,8 @@ Library settings. The pages of a series, a title and a file open under that tab.
 
 ## How to get to it (user POV)
 
-- Wide screen: System, Library, the Settings button, then Segments in the side rail or the tab strip.
-- Phone: More, System, Library, the settings button on the title row, then the Segments chip.
+- Wide screen: Server Settings, Library, the Settings button, then Segments in the side rail or the tab strip.
+- Phone: More, Server Settings, Library, the settings button on the title row, then the Segments chip.
 - From a search in the app for a setting of detection (not driven: see [search-admin.md](./search-admin.md)).
 - From a title: the "…" menu of an episode (on a phone: the episode, then More), or the More menu of a series.
 - An old `/segments` bookmark.

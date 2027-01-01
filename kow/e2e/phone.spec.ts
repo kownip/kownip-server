@@ -63,8 +63,8 @@ test('390 px: the tab bar goes to Library, More and Search; the Search tab puts 
   await expect(page).toHaveURL(/#\/more$/)
   await expect(tabs.getByRole('link', { name: 'More' })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('button', { name: 'Preferences' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'System' })).toHaveCount(0) // not an admin
+  await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Server Settings' })).toHaveCount(0) // not an admin
   await noSideways(page)
 
   await tabs.getByRole('link', { name: 'Search' }).tap()
@@ -87,16 +87,16 @@ test('390 px: the tab bar goes to Library, More and Search; the Search tab puts 
   await expect(page).toHaveURL(/#\/more$/)
 })
 
-test('390 px: Sign out on More asks first, then returns to the sign-in page', async ({ peer }) => {
+test('390 px: Sign Out on More asks first, then returns to the sign-in page', async ({ peer }) => {
   const { page } = await peer({ phone: true })
   await page.goto(appUrl('/more'))
-  const ask = page.getByRole('alertdialog', { name: 'Sign out?' })
-  await page.getByRole('main').getByRole('button', { name: 'Sign out' }).tap()
+  const ask = page.getByRole('alertdialog', { name: 'Sign Out?' })
+  await page.getByRole('main').getByRole('button', { name: 'Sign Out' }).tap()
   await ask.getByRole('button', { name: 'Cancel' }).tap()
   await expect(ask).toHaveCount(0)
   await expect(page).toHaveURL(/#\/more$/)
-  await page.getByRole('main').getByRole('button', { name: 'Sign out' }).tap()
-  await ask.getByRole('button', { name: 'Sign out' }).tap()
+  await page.getByRole('main').getByRole('button', { name: 'Sign Out' }).tap()
+  await ask.getByRole('button', { name: 'Sign Out' }).tap()
   await expect(page.getByRole('heading', { name: /^Sign in/ })).toBeVisible()
 })
 
@@ -275,7 +275,7 @@ test('390 px: a show is one page; a season swaps the episodes; the episode sheet
   await page.context().close()
 })
 
-test('390 px: admin has the app\'s tab bar with More current and no top bar; Back goes to the System list, whose rows open the pages', async ({ browser }) => {
+test('390 px: admin has the app\'s tab bar with More current and no top bar; Back goes to the Server Settings list, whose rows open the pages', async ({ browser }) => {
   const page = await adminPhone(browser)
   await page.goto(appUrl('/admin/dashboard'))
   const nav = page.getByRole('navigation', { name: 'Main' })
@@ -284,9 +284,9 @@ test('390 px: admin has the app\'s tab bar with More current and no top bar; Bac
   await expect(page.locator('header.topbar')).toBeHidden()
   const bar = page.locator('header.ph-bar')
   await expect(bar.getByRole('button')).toHaveCount(1) // Back alone
-  await bar.getByRole('button', { name: 'Back to System' }).tap()
+  await bar.getByRole('button', { name: 'Back to Server Settings' }).tap()
   await expect(page).toHaveURL(/#\/more\/system$/)
-  await expect(page.getByRole('heading', { name: 'System' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Server Settings' })).toBeVisible()
   await page.getByRole('main').getByRole('button', { name: 'Users' }).tap()
   await expect(page).toHaveURL(/#\/admin\/users$/)
   // The page opened from the list adds no tab.

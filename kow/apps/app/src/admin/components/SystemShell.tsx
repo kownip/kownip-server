@@ -106,7 +106,7 @@ function Frame() {
   const groups = useMemo(() => groupsFor(nav, section, openIssues, waitingRequests, waitingAccounts), [nav, section, openIssues, waitingRequests, waitingAccounts])
   const adminPrimary = useMemo(() => new Set([...navPrimary].map(adminPath)), [navPrimary])
   // In the phone layout the portal wears the app's phone chrome: the top bar and the app's tab strip (Home, Library),
-  // with no tab current. The System pages are one step in from More → System (`#/more/system`): on a page itself (or one of
+  // with no tab current. The System pages are one step in from More → Server Settings (`#/more/system`): on a page itself (or one of
   // its own views or settings) Back goes to that list; deeper in (a job of Jobs, a file under Segments) Back goes up to the page.
   const phone = usePhoneLayout()
   const page = nav.flat().find((item) => isIn(pathname, item.to))
@@ -119,7 +119,7 @@ function Frame() {
     ? { label: `Back to ${parent.label}`, go: () => navigate(parent.to) }
     : page && !ownView
     ? { label: `Back to ${page.label}`, go: () => navigate(page.to) }
-    : { label: 'Back to System', go: () => revealFrom(appNavigate, MORE_SYSTEM, 'close') }
+    : { label: 'Back to Server Settings', go: () => revealFrom(appNavigate, MORE_SYSTEM, 'close') }
   return (
     <Shell
       groups={groups}

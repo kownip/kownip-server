@@ -1,5 +1,5 @@
 // The phone's bottom bar: Home and More always, and between them one to three pages that the person chooses and orders in Preferences.
-// More lists every page in the same order, so a page without a tab is still one tap away.
+// More lists the pages without a tab, in the same order, so they are still one tap away.
 import { useNavigate } from 'react-router'
 import { revealFrom, useStored } from '@kow/shared'
 import { useCalendarEnabled } from '../calendar/settings'

@@ -1,6 +1,6 @@
 // The drawers of a phone. A Continue watching card brings in one drawer, the episode's; a swipe down closes it and leaves the title's, and a
 // second one closes the title's. Edit library is a drawer with folder tabs. Set watched changes its tick. The list and the table change places.
-// Sign out asks first. A tab of the bottom bar brings its page in from its side.
+// Sign Out asks first. A tab of the bottom bar brings its page in from its side.
 // Run: node <skill>/bin/verify-kownip.mjs drive phone-drawers
 export default async function phoneDrawers({ open, api, app, expect, step, evidence }) {
   // An episode to go on with, the same on every run.
@@ -138,8 +138,8 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
   }
   step('pd-sign-out: it asks first')
   await page.goto(app('/more'))
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page.getByRole('alertdialog', { name: 'Sign out?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign Out' }).click()
+  await expect(page.getByRole('alertdialog', { name: 'Sign Out?' })).toBeVisible()
   await page.waitForTimeout(400)
   await evidence(page, 'pd-sign-out')
   // A title with no place to break (a release's name) stays in the window.

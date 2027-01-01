@@ -4,23 +4,26 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { AuthProvider, RequireAuth, writeStored } from '@kow/shared'
 import { BAR_PAGES, BOTTOM_BAR, CALENDAR_ENABLED, type BarPage } from '../storageKeys'
+import { setWatchPartyEnabled } from '../watch-party/enabled'
 import { useBackToMore } from './barPages'
 import { PhoneChrome } from './PhoneChrome'
 import { MorePage, MorePreferencesPage, MoreSystemPage, systemGroups } from './MorePage'
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
 let admin = false
+let acquisition = false
 let phone = true
 
 beforeEach(() => {
   localStorage.clear()
   admin = false
+  acquisition = false
   phone = true
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: phone && query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   vi.stubGlobal('scrollTo', vi.fn())
   vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL) => {
     const path = String(url)
-    if (path.includes('/server/info') || path.includes('/info')) return json({ name: 'Den', signin: { methods: ['password'] } })
+    if (path.endsWith('/api/v1/server')) return json({ name: 'Den', acquisition, signin: { methods: ['password'] } })
     if (path.includes('/watch-party/rooms')) return json({ items: [] })
     return json({ id: 'u2', username: 'bo', display_name: 'Bo', is_admin: admin })
   }))
@@ -59,7 +62,7 @@ test('the Preferences screen goes back to More', async () => {
   await waitFor(() => expect(where()).toBe('/more'))
 })
 
-test('the System screen lists every system page in the side rail groups, each opening it in the portal', () => {
+test('the Server Settings screen lists every system page in the side rail groups, each opening it in the portal', () => {
   const go = vi.fn()
   const groups = systemGroups(true, go)
   expect(groups.map((g) => g.label)).toEqual(['Media', 'Server', 'Diagnostics'])
@@ -70,19 +73,20 @@ test('the System screen lists every system page in the side rail groups, each op
   expect(go).toHaveBeenCalledWith('/admin/jobs')
 })
 
-test('for an admin, System on More opens its own screen, which goes back to More', async () => {
+test('for an admin, Server Settings on More opens its own screen, which goes back to More', async () => {
   admin = true
   mount('/more', <MorePage />)
-  fireEvent.click(await screen.findByRole('button', { name: 'System' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Server Settings' }))
   await waitFor(() => expect(where()).toBe('/more/system'))
   cleanup()
   mount('/more/system', <MoreSystemPage />)
-  expect(await screen.findByRole('heading', { name: 'System' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Server Settings' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Jobs' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Back' }))
   await waitFor(() => expect(where()).toBe('/more'))
 })
 
+const signedInMore = <RequireAuth><MorePage /></RequireAuth>
 const signedIn = <RequireAuth><PhoneChrome hidden={false} /></RequireAuth>
 const tabs = (bar: HTMLElement) => within(bar).getAllByRole('link').map((t) => t.getAttribute('aria-label'))
 const marked = (bar: HTMLElement) => within(bar).getAllByRole('link').filter((t) => t.getAttribute('aria-current') === 'page').map((t) => t.getAttribute('aria-label'))
@@ -109,12 +113,30 @@ test('a tap on a tab opens its page and makes it the only current one', async ()
   }
 })
 
-test('More lists every page that can be in the bar, but not Home, which always is; one without a tab marks More and has Back to it', async () => {
+/** The rows of More under the names of their groups. */
+const rows = () => screen.getAllByRole('region').filter((group) => group.classList.contains('kow-more-group')).map((group) => [group.getAttribute('aria-label'), within(group).getAllByRole('button').map((b) => b.textContent)])
+
+test('More has the groups of Profile in the native apps, and no row that does not apply to the person or the server', async () => {
+  mount('/more', signedInMore)
+  await screen.findByRole('button', { name: 'Sign Out' })
+  expect(rows()).toEqual([['Pages', ['Watch Party']], ['Your Things', ['Sign in a Device']], ['Settings', ['Preferences', 'About']], ['Account', ['Sign Out']]])
+  act(() => writeStored<BarPage[]>(BAR_PAGES, ['watchParty']))
+  expect(rows()[0]).toEqual(['Pages', ['Library', 'Search', 'Calendar']])
+  // With Watch Party off and the other three in the bar there is no page left, and no empty group.
+  act(() => { writeStored<BarPage[]>(BAR_PAGES, ['library', 'search']); writeStored(CALENDAR_ENABLED, false) })
+  act(() => setWatchPartyEnabled('u2', false))
+  expect(rows().map(([name]) => name)).toEqual(['Your Things', 'Settings', 'Account'])
+  cleanup()
+  admin = true
+  acquisition = true
+  mount('/more', signedInMore)
+  await screen.findByRole('button', { name: 'My Requests' })
+  expect(rows().slice(-3)).toEqual([['Your Things', ['My Requests', 'Sign in a Device']], ['Settings', ['Preferences', 'Server Settings', 'About']], ['Account', ['Sign Out']]])
+})
+
+test('a page without a tab marks More, and has Back to it', async () => {
   mount('/more', <MorePage />)
-  await screen.findByRole('heading', { name: 'More' })
-  expect(screen.queryByRole('button', { name: 'Home' })).toBeNull()
-  for (const name of ['Library', 'Search', 'Calendar', 'Watch Party']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Watch Party' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Watch Party' }))
   await waitFor(() => expect(where()).toBe('/watch-party'))
   expect(marked(screen.getByRole('navigation', { name: 'Main' }))).toEqual(['More'])
   cleanup()
@@ -138,7 +160,7 @@ test('More has no Back; from a page under it the tab slides back to it', async (
     return { finished: Promise.resolve(), skipTransition: () => {} }
   } })
   try {
-    for (const at of ['/more/preferences', '/preferences/player', '/admin/jobs', '/requests', '/watch-party']) {
+    for (const at of ['/more/preferences', '/preferences/player', '/admin/jobs', '/requests', '/device', '/about', '/watch-party']) {
       mount(at)
       const bar = screen.getByRole('navigation', { name: 'Main' })
       expect(marked(bar)).toEqual(['More'])
@@ -146,7 +168,7 @@ test('More has no Back; from a page under it the tab slides back to it', async (
       await waitFor(() => expect(where()).toBe('/more'))
       cleanup()
     }
-    expect(modes).toEqual(Array(5).fill('close'))
+    expect(modes).toEqual(Array(7).fill('close'))
   } finally {
     Reflect.deleteProperty(document, 'startViewTransition')
   }

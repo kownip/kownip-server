@@ -7,8 +7,8 @@ import { Avatar } from './Avatar'
 import { Menu, type MenuEntry } from './Menu'
 
 /** The header's account button and its menu, the same in the app and the system portal: the pages of the
-    app (Search, Browse, and My requests while the server has acquisition), then Preferences, System and Sign out. `navigate` takes an app path; each side
-    says where System goes (its own routing), and leaving `onSettings` out hides System from someone who cannot
+    app (Search, Browse, and My Requests while the server has acquisition), then Preferences, Server Settings and Sign Out. `navigate` takes an app path; each side
+    says where Server Settings goes (its own routing), and leaving `onSettings` out hides it from someone who cannot
     manage the server. */
 export function AccountMenu({ navigate, onSettings, keyboardNavigation }: { navigate: (to: string) => void; onSettings?: () => void; keyboardNavigation?: boolean }) {
   const { state } = useAuth()

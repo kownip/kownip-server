@@ -10,7 +10,7 @@ Enter opens the first result. The pane keeps recent searches and leads to the fu
 - `pane-enter` Enter on a query opens the first result's page and closes the pane.
 - `pane-recent` lists recent searches when the field is empty. Clear removes them.
 - `pane-miss` a query with no match shows `Titles 0` and still offers the full search.
-- `pane-chip` the filters (All, Titles, Libraries, Settings, My requests while acquisition is on, and System for an
+- `pane-chip` the filters (All, Titles, Libraries, Settings, My Requests while acquisition is on, and Server Settings for an
   admin) limit the groups.
 - `pane-page` Enter on an empty field, or the round search button, opens the full search page.
 - `pane-tip` the first time the pane opens, a tip about `/` shows once.
@@ -50,8 +50,8 @@ Run `node --no-warnings $V drive search-pane`. The steps:
 - **Proof.** `pane-titles.png`, `pane-enter.title.png`, `pane-recent.png`, `pane-miss.png`, `pane-chip.png`,
   `pane-page.png` and `pane-tip.png`, each with its `.aria.txt`, and `PASS` in `steps.log`.
 
-Not in the journey yet: the round search button with a query, the arrow keys through results, the System filter
-(see search-admin.md), `My requests` (a mock), and dragging or resizing the pane.
+Not in the journey yet: the round search button with a query, the arrow keys through results, the Server Settings filter
+(see search-admin.md), `My Requests` (a mock), and dragging or resizing the pane.
 
 ## Gotchas
 
@@ -65,7 +65,7 @@ Not in the journey yet: the round search button with a query, the arrow keys thr
 - Results come 180 ms after the last key. Wait for the answer or the element.
 - moss ranks by match first, so a title no library holds can come before the held one. Take the first item from
   the saved answer, not from this file.
-- `My requests` shows "No requests in this mock" (2026-12-09). It is not a feature to prove yet.
+- `My Requests` shows "No requests in this mock" (2026-12-09). It is not a feature to prove yet.
 - 2026-12-17: the copied index had no library rows (`/api/v1/search?q=silver` found nothing for the viewer or the
   admin). After `POST /api/v1/admin/search/reindex` the journey passes. App gap, still open: moss does not repair a
   search index that lacks its library rows.

@@ -20,7 +20,7 @@ function nameOf(path: string) {
   if (pathname === '/library') return 'Browse'
   if (pathname.startsWith('/library/')) return 'Library'
   if (pathname.startsWith('/title/')) return 'Title'
-  if (pathname === '/requests') return 'My requests'
+  if (pathname === '/requests') return 'My Requests'
   return 'app'
 }
 

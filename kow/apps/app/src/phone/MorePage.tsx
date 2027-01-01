@@ -1,9 +1,8 @@
-// `#/more`: the phone's More tab. A card for the signed-in person, then every page of the bottom bar and
-// My requests (only with acquisition), Settings (Preferences, and System for an admin) and Sign out. `#/more/preferences` and `#/more/system` are the Preferences and System lists, each a
-// screen of its own one step in.
+// `#/more`: the phone's More tab. A card for the signed-in person and the server, then the groups of `moreGroups`. `#/more/preferences` and
+// `#/more/system` are the Preferences and Server Settings lists, each a screen of its own one step in.
 import type { ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import { ACCOUNT_ITEMS, MoreGroup, NavIcon, MoreScreen, ProfileCard, revealFrom, useAcquisition, useAuth, useServerInfo, useSignOut, switchTab, type MoreGroupData } from '@kow/shared'
+import { ACCOUNT_ITEMS, MoreGroup, NavIcon, MoreScreen, ProfileCard, revealFrom, useAcquisition, useAuth, useServerInfo, useSignOut, type MoreGroupData } from '@kow/shared'
 import { loadAdmin } from '../adminChunk'
 import { navGroups, NAV_GROUP_LABELS } from '../systemNav'
 import { PREFERENCE_LINKS } from '../preferences/PreferencesPage'
@@ -14,19 +13,30 @@ import './MorePage.css'
 export const MORE_PREFERENCES = '/more/preferences'
 export const MORE_SYSTEM = '/more/system'
 
-/** The groups of rows in order: every page a person can put in the bottom bar, in it or not, with My requests (without `openRequests` there is none), Settings (Preferences; System for an admin), then Sign out alone. */
-export function moreGroups({ admin, pages, openRequests, openPreferences, openSystem, signOut, signingOut = false }: { admin: boolean; pages: { key: string; label: string; icon: ReactNode; open: () => void }[]; openRequests?: () => void; openPreferences: () => void; openSystem: () => void; signOut: () => void; signingOut?: boolean }): MoreGroupData[] {
-  return [
-    { label: 'Pages', hideLabel: true, items: [
-      ...pages.map(({ key, label, icon, open }) => ({ key, label, icon, navigates: true, onSelect: open })),
-      ...(openRequests ? [{ key: 'requests', label: ACCOUNT_ITEMS.requests.label, icon: ACCOUNT_ITEMS.requests.icon, navigates: true, onSelect: openRequests }] : []),
-    ] },
-    { label: 'Settings', items: [
-      { key: 'preferences', label: ACCOUNT_ITEMS.preferences.label, icon: ACCOUNT_ITEMS.preferences.icon, navigates: true, onSelect: openPreferences },
-      ...(admin ? [{ key: 'system', label: ACCOUNT_ITEMS.settings.label, icon: ACCOUNT_ITEMS.settings.icon, navigates: true, onSelect: openSystem }] : []),
-    ] },
-    { label: 'Account', hideLabel: true, items: [{ key: 'sign-out', label: signingOut ? 'Signing out…' : ACCOUNT_ITEMS.signOut.label, disabled: signingOut, icon: ACCOUNT_ITEMS.signOut.icon, navigates: false, tone: 'danger' as const, onSelect: signOut }] },
+/** The pages and the actions that the rows of More open. Without `requests` (no acquisition) or `serverSettings` (not an admin) there is no such row. */
+export interface MoreActions {
+  requests?: () => void
+  device: () => void
+  preferences: () => void
+  serverSettings?: () => void
+  about: () => void
+  signOut: () => void
+}
+
+/** The groups of rows in order, the same as on Profile in the native apps: the pages that are not in the bottom bar, what is the person's own
+    (My Requests, Sign in a Device), Settings (Preferences, Server Settings, About), then Sign Out alone. A group without a row is left out. */
+export function moreGroups({ pages, signingOut = false, ...actions }: MoreActions & { pages: { key: string; label: string; icon: ReactNode; open: () => void }[]; signingOut?: boolean }): MoreGroupData[] {
+  const row = (key: Exclude<keyof MoreActions, 'signOut'>, { label, icon }: { label: string; icon: ReactNode }) => {
+    const onSelect = actions[key]
+    return onSelect ? [{ key, label, icon, navigates: true, onSelect }] : []
+  }
+  const groups: MoreGroupData[] = [
+    { label: 'Pages', hideLabel: true, items: pages.map(({ key, label, icon, open }) => ({ key, label, icon, navigates: true, onSelect: open })) },
+    { label: 'Your Things', hideLabel: true, items: [...row('requests', ACCOUNT_ITEMS.requests), ...row('device', ACCOUNT_ITEMS.device)] },
+    { label: 'Settings', items: [...row('preferences', ACCOUNT_ITEMS.preferences), ...row('serverSettings', ACCOUNT_ITEMS.settings), ...row('about', ACCOUNT_ITEMS.about)] },
+    { label: 'Account', hideLabel: true, items: [{ key: 'sign-out', label: signingOut ? 'Signing Out…' : ACCOUNT_ITEMS.signOut.label, disabled: signingOut, icon: ACCOUNT_ITEMS.signOut.icon, tone: 'danger', onSelect: actions.signOut }] },
   ]
+  return groups.filter((group) => group.items.length > 0)
 }
 
 /** The Preferences list: one row per preference page. Keyboard-only pages stay in, as they hold more than keys. */
@@ -34,7 +44,7 @@ export function preferenceGroups(go: (to: string) => void): MoreGroupData[] {
   return [{ label: 'Preferences', hideLabel: true, items: PREFERENCE_LINKS.map((link) => ({ key: link.to, label: link.label, icon: link.icon, navigates: true, onSelect: () => go(link.to) })) }]
 }
 
-/** The System list: every system page this server has, in the side rail's groups (Media, Server, Diagnostics). `go` gets the app path. */
+/** The Server Settings list: every system page this server has, in the side rail's groups (Media, Server, Diagnostics). `go` gets the app path. */
 export function systemGroups(acquisition: boolean, go: (to: string) => void): MoreGroupData[] {
   return navGroups(acquisition).map((group, n) => ({
     label: NAV_GROUP_LABELS[n] ?? 'More pages',
@@ -54,14 +64,15 @@ export function MorePage() {
   const user = state.status === 'signedIn' ? state.user : null
   const admin = !!user?.is_admin
   const name = user ? user.display_name || user.username : 'Account'
+  // Each step in comes from the right and each step back leaves to the right, as a drawer does.
+  const to = (path: string) => () => revealFrom(navigate, path, 'open')
   const groups = moreGroups({
-    admin,
-    // Each step in comes from the right and each step back leaves to the right, as a drawer does.
-    // A page with a tab opens as a tap on it does; one without comes in from the right.
-    pages: available.map((key) => ({ ...PAGE_TABS[key], open: () => { const { to } = PAGE_TABS[key]; if (inBar.includes(key)) void switchTab(navigate, to, -1); else revealFrom(navigate, to, 'open') } })),
-    openRequests: acquisition ? () => revealFrom(navigate, ACCOUNT_ITEMS.requests.to, 'open') : undefined,
-    openPreferences: () => revealFrom(navigate, MORE_PREFERENCES, 'open'),
-    openSystem: () => revealFrom(navigate, MORE_SYSTEM, 'open'),
+    pages: available.filter((key) => !inBar.includes(key)).map((key) => ({ ...PAGE_TABS[key], open: to(PAGE_TABS[key].to) })),
+    requests: acquisition ? to(ACCOUNT_ITEMS.requests.to) : undefined,
+    device: to(ACCOUNT_ITEMS.device.to),
+    preferences: to(MORE_PREFERENCES),
+    serverSettings: admin ? to(MORE_SYSTEM) : undefined,
+    about: to(ACCOUNT_ITEMS.about.to),
     signOut: leave.signOut,
     signingOut: leave.busy,
   })
@@ -70,7 +81,7 @@ export function MorePage() {
       <WindowPhoneChrome />
       <main className="mo-main">
         <MoreScreen>
-          <ProfileCard name={name} line={[user && user.display_name && user.display_name !== user.username ? `@${user.username}` : undefined, admin ? 'Admin' : 'User'].filter(Boolean).join(' · ')} note={server.data?.name} />
+          <ProfileCard name={name} line={[user && user.display_name && user.display_name !== user.username ? `@${user.username}` : undefined, admin ? 'Admin' : 'User'].filter(Boolean).join(' · ')} note={server.data?.name || window.location.host} />
           {groups.map((group) => <MoreGroup key={group.label} group={group} />)}
         </MoreScreen>
         {leave.dialog}
@@ -111,7 +122,7 @@ export function MoreSystemPage() {
     <div className="mo">
       <WindowPhoneChrome onBack={back} />
       <main className="mo-main">
-        <MoreScreen title="System">
+        <MoreScreen title={ACCOUNT_ITEMS.settings.label}>
           {systemGroups(acquisition, (to) => void loadAdmin().catch(() => undefined).then(() => revealFrom(navigate, to, 'open'))).map((group) => <MoreGroup key={group.label} group={group} />)}
         </MoreScreen>
       </main>

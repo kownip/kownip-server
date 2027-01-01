@@ -260,10 +260,10 @@ test('at phone width Jobs has chips for its pages, and the gear on each', async 
 })
 
 test.each([
-  ['/jobs/scheduled', 'Back to System'],
-  ['/jobs/activity', 'Back to System'],
+  ['/jobs/scheduled', 'Back to Server Settings'],
+  ['/jobs/activity', 'Back to Server Settings'],
   ['/jobs/j7', 'Back to Jobs'],
-  ['/security/apps', 'Back to System'],
+  ['/security/apps', 'Back to Server Settings'],
 ])('at phone width %s goes back with %s', async (path, label) => {
   phoneWidth()
   // The job is not known: its page still sits under Jobs.

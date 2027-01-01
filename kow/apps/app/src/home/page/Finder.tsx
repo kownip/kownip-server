@@ -16,9 +16,9 @@ export function isTyping(target: EventTarget | null) {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
 }
 
-const CHIPS = ['All', 'Titles', 'Libraries', 'My requests', 'Settings'] as const
+const CHIPS = ['All', 'Titles', 'Libraries', 'My Requests', 'Settings'] as const
 /** The filter an admin also gets: the admin portal's pages, settings, users and jobs. */
-const SYSTEM_CHIP = 'System'
+const SYSTEM_CHIP = 'Server Settings'
 type Chip = (typeof CHIPS)[number] | typeof SYSTEM_CHIP
 const SETTINGS = ['Card size', 'Subtitles', 'Playback quality']
 
@@ -51,7 +51,7 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
   const { state } = useAuth()
   const admin = state.status === 'signedIn' && state.user.is_admin
   const acquisition = useAcquisition()
-  const chips = (admin ? [...CHIPS, SYSTEM_CHIP] as const : CHIPS).filter((c) => acquisition || c !== 'My requests')
+  const chips = (admin ? [...CHIPS, SYSTEM_CHIP] as const : CHIPS).filter((c) => acquisition || c !== 'My Requests')
   const needle = q.trim().toLowerCase()
   const navigate = useNavigate()
   // Titles, libraries and user settings come from moss; the client's own pages are listed here.
@@ -281,11 +281,11 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
         {(chip === 'All' || chip === 'Settings') && pages.slice(0, chip === 'All' ? 2 : 4).map((s) => (
           <button key={s} type="button" className="hm-hit" onClick={() => { rememberSearch(q); navigate('/preferences'); close() }}><span className="hm-mini hm-mini--glyph"><SettingsIcon /></span><span className="hm-ht"><b>{s}</b><span>Page</span></span></button>
         ))}
-        {(chip === 'All' || chip === SYSTEM_CHIP) && needle && (system.hits.length > 0 || system.failed) && <p className="hm-lab">System <span>{system.failed ? 'unavailable' : system.hits.length}</span></p>}
+        {(chip === 'All' || chip === SYSTEM_CHIP) && needle && (system.hits.length > 0 || system.failed) && <p className="hm-lab">Server Settings <span>{system.failed ? 'unavailable' : system.hits.length}</span></p>}
         {(chip === 'All' || chip === SYSTEM_CHIP) && system.hits.slice(0, chip === 'All' ? 3 : 5).map((h) => (
           <button key={`${h.kind}:${h.id}`} type="button" className="hm-hit" onClick={() => { rememberSearch(q); navigate(adminHitPath(h)); close() }}><span className="hm-mini hm-mini--glyph"><SettingsIcon /></span><span className="hm-ht"><b>{h.title}</b><span>{h.subtitle}</span></span></button>
         ))}
-        {chip === 'My requests' && <p className="hm-lab">No requests in this mock</p>}
+        {chip === 'My Requests' && <p className="hm-lab">No requests in this mock</p>}
       </div>
      </div>
      <SlashTip target={slashHint} />

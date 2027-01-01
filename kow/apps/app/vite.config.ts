@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { layoutMediaPlugin } from '../../packages/shared/src/layoutMedia'
+import app from './package.json' with { type: 'json' }
 import { openingPlugin } from '../../packages/shared/src/opening/plugin'
 
 // base "./" keeps asset URLs relative so dist/ works under any path (embedded in moss or in a
@@ -20,7 +21,7 @@ const bugReports = process.env.KOWNIP_BUG_REPORTS === '1'
 export default defineConfig({
   base: './',
   // False in tests too, so they see the release; a test of the bug reports turns it on.
-  define: { __BUG_REPORTS__: JSON.stringify(bugReports && !process.env.VITEST) },
+  define: { __BUG_REPORTS__: JSON.stringify(bugReports && !process.env.VITEST), __APP_VERSION__: JSON.stringify(app.version) },
   css: { postcss: { plugins: [layoutMediaPlugin] } },
   build: { outDir: '../../dist/app', emptyOutDir: true },
   plugins: [react(), openingPlugin(), ...(https ? [basicSsl()] : [])],

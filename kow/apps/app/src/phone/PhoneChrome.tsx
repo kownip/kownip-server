@@ -13,15 +13,15 @@ export { PHONE_QUERY, PhoneTopBar, usePhoneLayout }
 
 export type PhoneTab = 'home' | 'library' | 'search' | 'calendar' | 'watchParty' | 'more'
 
-/** The tab to mark for a route: Library for `library/*`, Search for `search` and `discover/*`, Calendar for `calendar`, Watch Party for `watch-party/*`, More for More and the pages under it (My requests,
-    Preferences, System), Home for `/`. A title marks none. */
+/** The tab to mark for a route: Library for `library/*`, Search for `search` and `discover/*`, Calendar for `calendar`, Watch Party for `watch-party/*`, More for More and the pages under it (My Requests,
+    Sign in a Device, Preferences, Server Settings, About), Home for `/`. A title marks none. */
 export function currentTab(pathname: string): PhoneTab | null {
   if (pathname === '/' || pathname === '') return 'home'
   if (pathname === '/library' || pathname.startsWith('/library/')) return 'library'
   if (pathname === '/search' || pathname.startsWith('/discover/')) return 'search'
   if (pathname === '/calendar') return 'calendar'
   if (pathname === '/watch-party' || pathname.startsWith('/watch-party/')) return 'watchParty'
-  if (/^\/(more|requests|preferences|admin)\//.test(`${pathname}/`)) return 'more'
+  if (/^\/(more|requests|device|preferences|admin|about)\//.test(`${pathname}/`)) return 'more'
   return null
 }
 

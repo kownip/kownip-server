@@ -1,5 +1,5 @@
 // The System pages (the admin portal), as data the app itself may read: the portal's side rail and the phone's
-// More → System list are both built from it. Kept outside admin/ so the app can list the pages without loading the
+// More → Server Settings list are both built from it. Kept outside admin/ so the app can list the pages without loading the
 // portal's chunk.
 import type { NavIconName } from '@kow/shared'
 

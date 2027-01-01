@@ -1,4 +1,4 @@
-// Feature map: features/search-admin.md. The System filter of the Home search pane: an admin has it, a viewer has not.
+// Feature map: features/search-admin.md. The Server Settings filter of the Home search pane: an admin has it, a viewer has not.
 // Run: node <skill>/bin/verify-kownip.mjs drive search-admin
 const QUERY = 'users'
 
@@ -14,18 +14,18 @@ export default async function searchAdmin({ page, open, app, expect, step, evide
     return pane(p).getByRole('group', { name: 'Filter results' })
   }
 
-  step('sys-chip: a viewer has no System filter')
+  step('sys-chip: a viewer has no Server Settings filter')
   const viewerChips = await openPane(page)
   await expect(viewerChips.getByRole('button', { name: 'Titles' })).toBeVisible()
-  await expect(viewerChips.getByRole('button', { name: 'System' })).toHaveCount(0)
+  await expect(viewerChips.getByRole('button', { name: 'Server Settings' })).toHaveCount(0)
   await evidence(page, 'sys-chip.viewer')
 
-  step('sys-chip: an admin has the System filter')
+  step('sys-chip: an admin has the Server Settings filter')
   const admin = await open('admin')
   const adminChips = await openPane(admin)
-  await expect(adminChips.getByRole('button', { name: 'System' })).toBeVisible()
+  await expect(adminChips.getByRole('button', { name: 'Server Settings' })).toBeVisible()
 
-  step(`sys-hits: "${QUERY}" lists a System group whose count is the answer's (limit 5, as the pane asks)`)
+  step(`sys-hits: "${QUERY}" lists a Server Settings group whose count is the answer's (limit 5, as the pane asks)`)
   const answer = admin.waitForResponse((r) => r.url().includes('/api/v1/admin/search?') && r.url().includes(`q=${QUERY}`))
   await pane(admin).getByPlaceholder('Search titles, libraries, settings').fill(QUERY)
   const res = await answer
@@ -33,18 +33,18 @@ export default async function searchAdmin({ page, open, app, expect, step, evide
   const body = await res.json()
   saveJson('sys-hits.admin-search', body)
   expect(body.items.length).toBeGreaterThan(0)
-  await expect(pane(admin).locator('.hm-lab', { hasText: /^System/ })).toHaveText(new RegExp(`^System\\s*${body.items.length}$`))
+  await expect(pane(admin).locator('.hm-lab', { hasText: /^Server Settings/ })).toHaveText(new RegExp(`^Server Settings\\s*${body.items.length}$`))
   await evidence(admin, 'sys-hits.all')
 
-  step('sys-open: under System, the first result opens its admin page')
-  await adminChips.getByRole('button', { name: 'System' }).click()
+  step('sys-open: under Server Settings, the first result opens its admin page')
+  await adminChips.getByRole('button', { name: 'Server Settings' }).click()
   const first = body.items[0]
   const want = first.kind === 'page' ? first.id.replace(/^admin\.pages\./, '') : null
   const route = first.kind === 'user' ? `/admin/users/${first.id}` : first.kind === 'setting' ? '/admin/settings' : first.kind === 'file' ? '/admin/library'
     : first.kind === 'job' ? `/admin/jobs/${first.id}` : want === 'activity' || want === 'streams' ? '/admin/dashboard' : `/admin/${want}`
   step(`sys-open: first hit is ${first.kind} ${first.id}: expect #${route}`)
   await evidence(admin, 'sys-open.system-chip')
-  // Under the System filter the pane lists only System hits, in the answer's order. A hit is a plain button (.hm-hit).
+  // Under the Server Settings filter the pane lists only Server Settings hits, in the answer's order. A hit is a plain button (.hm-hit).
   const hit = pane(admin).locator('.hm-hit').first()
   await expect(hit).toContainText(first.title)
   await hit.click()

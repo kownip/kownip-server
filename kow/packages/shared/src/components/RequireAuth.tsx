@@ -27,7 +27,7 @@ export function RequireAuth({ admin = false, children }: { admin?: boolean; chil
         <div className="auth-form">
           {/* Home is the app's `/`, which needs no import from the app. Replace: Back from Home does not return here. */}
           <button type="button" className="btn primary" onClick={() => void navigate('/', { replace: true })}>Back to Home</button>
-          <button type="button" className="btn" onClick={leave.signOut}>Sign out</button>
+          <button type="button" className="btn" onClick={leave.signOut}>Sign Out</button>
         </div>
         {leave.dialog}
       </AuthCard>

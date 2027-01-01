@@ -4,7 +4,7 @@ import { Avatar } from './Avatar'
 import { Surface } from './Surface'
 import './MoreList.css'
 
-/** One row of a More list. `navigates` (it opens a page) ends it in a chevron; `tone="danger"` is Sign out. */
+/** One row of a More list. `navigates` (it opens a page) ends it in a chevron; `tone="danger"` is Sign Out. */
 export interface MoreItem {
   key: string
   label: string
@@ -19,7 +19,7 @@ export interface MoreItem {
 export interface MoreGroupData {
   /** The group's name: a small heading over the list, and the region's name. */
   label: string
-  /** Leave the heading out (the name still names the region). Sign out's group has none. */
+  /** Leave the heading out (the name still names the region). Sign Out's group has none. */
   hideLabel?: boolean
   items: MoreItem[]
 }

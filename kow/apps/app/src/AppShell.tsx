@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { Outlet, matchPath, useLocation, useNavigate } from 'react-router'
-import { ACCOUNT_ITEMS, AccountMenu, BrowseIcon, SearchIcon, SettingsIcon, Shell, UserIcon, readStored, revealFrom, slideTo, useAuth, useServerInfo, writeStored } from '@kow/shared'
+import { ACCOUNT_ITEMS, AccountMenu, BrowseIcon, SearchIcon, Shell, UserIcon, readStored, revealFrom, slideTo, useAuth, useServerInfo, writeStored } from '@kow/shared'
 import { loadAdmin } from './adminChunk'
 import { ChromeProvider } from './home/chrome'
 import { tokensChrome } from './home/TokensChrome'
@@ -17,7 +17,7 @@ export const SYSTEM_BAR = {
   actions: <WatchPartyWidget />,
 }
 
-/** Whether the side rail lists My requests: while the server has acquisition, as in the account menu. Until moss answers after
+/** Whether the side rail lists My Requests: while the server has acquisition, as in the account menu. Until moss answers after
     a load, what it said the last time decides, so the item does not come in late. */
 function useRequestsInRail(): boolean {
   const known = useServerInfo().data?.acquisition
@@ -26,16 +26,19 @@ function useRequestsInRail(): boolean {
 }
 
 /** The client's browse frame: the left side rail (Back to home, then Search, Library with its libraries underneath and My
-    requests, and below a divider Preferences and System) under the same top nav as Home. Search, the library pages and My
-    requests sit in it. A phone has no side rail: More opens My requests there. */
+    Requests, and below a divider Preferences and Server Settings) under the same top nav as Home. Search, the library pages and My
+    Requests sit in it. A phone has no side rail: More opens My Requests there. */
 export function AppShell({ children }: { children: ReactNode }) {
   // Inside the layout route the frame is already there and stays mounted from page to page: only the page changes.
   return useContext(InFrame) ? <>{children}</> : <AppFrame>{children}</AppFrame>
 }
 
+/** The pages in the browse frame that More opens on a phone: their Back goes to it. */
+const UNDER_MORE = /^\/(requests|device|about)(\/|$)/
+
 const InFrame = createContext(false)
 
-/** The route that keeps the frame mounted across Search, Browse, a library and My requests, so moving between them does
+/** The route that keeps the frame mounted across Search, Browse, a library and My Requests, so moving between them does
     not rebuild the header and side rail (which flickered). The pages still wrap themselves in `AppShell`, which then
     does nothing. */
 export function AppLayout() {
@@ -57,15 +60,15 @@ function AppFrame({ children }: { children: ReactNode }) {
     const id = window.setTimeout(() => void loadAdmin().catch(() => undefined), 400)
     return () => window.clearTimeout(id)
   }, [admin])
-  // Only an admin sees System; it slides over, and the system chunk is fetched first.
+  // Only an admin sees Server Settings; it slides over, and the system chunk is fetched first.
   const openSystem = () => void slideTo(navigate, '/admin/dashboard', 'fade', loadAdmin)
   // On a phone, Library and Search without a tab of their own are one step in from More.
   const libraryBack = useBackToMore('library')
   const searchBack = useBackToMore('search')
-  // On a phone a library is one step in from the libraries, and My requests one step in from More.
+  // On a phone a library is one step in from the libraries, and My Requests, Sign in a Device and About one step in from More.
   const back = pathname.startsWith('/library/') ? () => void slideTo(navigate, '/library', 'fade')
     : pathname === '/library' ? libraryBack : current === 'search' ? searchBack
-    : pathname === ACCOUNT_ITEMS.requests.to ? () => revealFrom(navigate, '/more', 'close') : undefined
+    : UNDER_MORE.test(pathname) ? () => revealFrom(navigate, '/more', 'close') : undefined
   return (
     <ChromeProvider value={tokensChrome}>
       <Shell
@@ -77,7 +80,7 @@ function AppFrame({ children }: { children: ReactNode }) {
           ],
           [
             { to: '/preferences', label: 'Preferences', icon: <UserIcon />, onSelect: () => void slideTo(navigate, '/preferences', 'fade') },
-            ...(admin ? [{ to: '/admin/dashboard', label: 'System', icon: <SettingsIcon />, onSelect: openSystem }] : []),
+            ...(admin ? [{ to: '/admin/dashboard', label: ACCOUNT_ITEMS.settings.label, icon: ACCOUNT_ITEMS.settings.icon, onSelect: openSystem }] : []),
           ],
         ]}
         exit={{ href: '#/', label: 'Back to Home', onSelect: () => void navigate('/') }}

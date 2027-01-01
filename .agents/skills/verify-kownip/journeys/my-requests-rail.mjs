@@ -1,15 +1,15 @@
-// Feature map: features/my-requests-rail.md. My requests in the app's side rail and in the account menu: directly after
+// Feature map: features/my-requests-rail.md. My Requests in the app's side rail and in the account menu: directly after
 // Library (Browse), in the same group, while the server has acquisition, and there from the first frame.
 // Run after `launch --fresh`: node <skill>/bin/verify-kownip.mjs drive my-requests-rail
 const SETTING = 'KOWNIP_ACQUISITION_ENABLED'
-const MEMBER = ['Back to Home', '-', 'Search', 'Library', 'My requests', '-', 'Preferences']
+const MEMBER = ['Back to Home', '-', 'Search', 'Library', 'My Requests', '-', 'Preferences']
 const WIDE = { width: 1400, height: 900 }
 
 export default async function myRequestsRail({ open, app, expect, step, evidence, api, restartMoss }) {
   const admin = await api('admin')
   const acquisition = async (on) => { await admin.patch('/api/v1/admin/config', { [SETTING]: on ? 'true' : 'false' }); await restartMoss() }
   const rail = (p) => p.locator('.side-rail-list > li').evaluateAll((all) => all.map((li) => li.querySelector(':scope > a')?.getAttribute('aria-label') ?? '-'))
-  const link = (p) => p.locator('#main-nav').getByRole('link', { name: 'My requests', exact: true })
+  const link = (p) => p.locator('#main-nav').getByRole('link', { name: 'My Requests', exact: true })
   /** No animation is running: the menu is fully drawn. */
   const settled = (p) => p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => {}))
   /** The open account menu in order, '-' for a divider. The first divider is below the person's name. */
@@ -72,19 +72,19 @@ export default async function myRequestsRail({ open, app, expect, step, evidence
 
   step('mr-menu: the account menu, for a member and an administrator, in the app and in the portal')
   await page.goto(app('/library'))
-  expect(await menu(page)).toBe('- Search Browse My requests - Preferences - Sign out')
+  expect(await menu(page)).toBe('- Search Browse My Requests - Preferences - Sign Out')
   await settled(page)
   await evidence(page, 'account-menu-member-1400')
   const boss = await open('admin', { viewport: WIDE })
   await boss.goto(app('/library'))
-  await expect.poll(() => rail(boss)).toEqual([...MEMBER, 'System'])
-  expect(await menu(boss)).toBe('- Search Browse My requests - Preferences - System - Sign out')
+  await expect.poll(() => rail(boss)).toEqual([...MEMBER, 'Server Settings'])
+  expect(await menu(boss)).toBe('- Search Browse My Requests - Preferences - Server Settings - Sign Out')
   await settled(boss)
   await evidence(boss, 'account-menu-admin-1400')
   await boss.goto(app('/admin/'))
   await expect.poll(() => rail(boss), { message: "the portal's own rail" }).toContain('Users')
-  expect(await rail(boss)).not.toContain('My requests')
-  expect(await menu(boss)).toContain('- Search Browse My requests - Preferences')
+  expect(await rail(boss)).not.toContain('My Requests')
+  expect(await menu(boss)).toContain('- Search Browse My Requests - Preferences')
   await settled(boss)
   await evidence(boss, 'account-menu-portal-1400')
 
@@ -96,15 +96,15 @@ export default async function myRequestsRail({ open, app, expect, step, evidence
   const phone = await open('viewer', { phone: true })
   await phone.goto(app('/library'))
   await expect(phone.getByRole('link', { name: 'Library' }).first()).toBeVisible()
-  await expect(phone.getByRole('link', { name: 'My requests' })).toHaveCount(0)
+  await expect(phone.getByRole('link', { name: 'My Requests' })).toHaveCount(0)
   await evidence(phone, 'phone-390')
 
   step('mr-off: without acquisition no item and no empty group, also on the first frame after')
   await acquisition(false)
   await page.goto(app('/library'))
   await page.reload()
-  const without = MEMBER.filter((x) => x !== 'My requests')
+  const without = MEMBER.filter((x) => x !== 'My Requests')
   await expect.poll(() => rail(page)).toEqual(without)
-  expect(await menu(page)).toBe('- Search Browse - Preferences - Sign out')
+  expect(await menu(page)).toBe('- Search Browse - Preferences - Sign Out')
   await evidence(page, 'rail-1400-acquisition-off')
 }

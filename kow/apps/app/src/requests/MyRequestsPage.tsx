@@ -118,7 +118,7 @@ export function MyRequestsPage() {
   return (
     <AppShell>
       <div className="mr-page">
-        <h1 ref={heading} tabIndex={-1}>My requests</h1>
+        <h1 ref={heading} tabIndex={-1}>My Requests</h1>
         {list.data ? open.length + finished.length === 0
           ? <EmptyState icon={<RequestsIcon />} action={<Link className="btn primary" to="/search">Search</Link>}>The movies and series that you request show here.</EmptyState>
           : <>{section('In progress', open)}{section('Finished', finished)}</>

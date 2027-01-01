@@ -1077,7 +1077,7 @@ Completion are the session's own.
 
 - Header like Insights: **Reset** (only while a filter differs from its default), the range menu, **Refresh** and
   **Settings**; on a phone the same row of icon buttons. There is no link to Insights: it is in the side rail and the
-  phone's System list. Under the header, `RangeDetails` and the `ScopeFilters` (**Library**, **User**), plus **Method** (Direct play, Direct stream, Transcode: `play_method`), **Result** (Sent media, Never sent media: `failed_start`) and
+  phone's Server Settings list. Under the header, `RangeDetails` and the `ScopeFilters` (**Library**, **User**), plus **Method** (Direct play, Direct stream, Transcode: `play_method`), **Result** (Sent media, Never sent media: `failed_start`) and
   **Client** (the clients of the Devices figures). All of them are in the address (`?range=…&user=…&library=…&tz=…
   &method=direct_stream&result=failed&client=Apple%20TV&title_kind=movie&title_id=…`). `useInsightsView` reads the shared
   part; Insights and Playback both use it. A title narrowing (from a sheet's "Play history") shows a note with
@@ -1367,12 +1367,12 @@ arithmetic of their own.
 - **Off** (Preferences, Calendar): `useCalendarEnabled` hides the header button, the phone tab, the `g c` key with its help line,
   and the title page's action. `CalendarGate` then shows at `#/calendar` how to turn it on.
 
-## My requests
+## My Requests
 
 `#/requests` (`apps/app/src/requests/`) lists what the signed-in person asked for. It shows only their own requests, for an
 administrator too (never `all=true`): the portal's Requests page has everybody's. It sits in the frame of the library pages.
 
-- **Ways in**: My requests in the account menu (in the portal too) and in the app's side rail. In both it is after Browse (Library in
+- **Ways in**: My Requests in the account menu (in the portal too) and in the app's side rail. In both it is after Browse (Library in
   the rail, below its libraries), in the same group. On a phone it is on More. It has no item in the top bar or the tab bar, and no
   key of its own. The rail's first frame goes by what the server said last (`ACQUISITION_SEEN`), so the item does not come in late.
 - **Two lists**: In progress (waiting, searched, downloading), then Finished (added, declined, cancelled), each with the newest change
@@ -1528,11 +1528,15 @@ At 760px and below, and on a touch tablet held either way, every client page has
 - **Shell pages** (Library, Search, Shortcuts, Preferences) pass the chrome through `Shell`'s `phone` prop. The Shell then
   hides its own header and side rail at 760px and below. Home, a title, More and Watch Party render
   `WindowPhoneChrome` through `TopBar`.
-- **From a page under More** (`more/*`, `requests`, `preferences/*`, `admin/*`) the More tab goes back to it: that page slides
+- **From a page under More** (`more/*`, `requests`, `device`, `about`, `preferences/*`, `admin/*`) the More tab goes back to it: that page slides
   out to the right.
-- **More** (`#/more`, phone only; wider screens go to Home): a profile card, then every page that can be in the bar (not Home, which always is), and My requests (only with acquisition), the preference pages, System (admins), and Sign out last in the danger colour. Sign out asks first everywhere (`useSignOut` gives the `dialog`). The list, rows and card are the shared
-  `MoreScreen`, `ProfileCard` and `MoreGroup` (`packages/shared/src/components/MoreList.tsx`). The admin portal's More
-  uses them too.
+- **More** (`#/more`, phone only; wider screens go to Home) has the rows of Profile in the native apps, in the same order: a card with the
+  person and the server; the pages that are not in the bottom bar; My Requests (only with acquisition) and Sign in a Device (`#/device`);
+  Settings with Preferences, Server Settings (admins) and About; then Sign Out alone in the danger colour. A group without a row is left
+  out. Sign Out asks first everywhere (`useSignOut` gives the `dialog`). The list, rows and card are the shared `MoreScreen`,
+  `ProfileCard` and `MoreGroup` (`packages/shared/src/components/MoreList.tsx`). The admin portal's More uses them too.
+- **About** (`#/about`, `about/AboutPage.tsx`): the versions of the server and of the web app, the licences (with those of the outside
+  data in use) and the project. It is a page of the browse frame, and on a phone its Back goes to More.
 - **Home hero** (`home/PhoneHero.tsx`): as tall as the smaller of 66% of the screen and 1.6 times its width, under
   the top bar. The backdrop runs 40% further down behind the first shelf and fades into the ground. One track holds the
   previous, the current and the next page, each complete (backdrop, clear art, facts, buttons); it follows the finger

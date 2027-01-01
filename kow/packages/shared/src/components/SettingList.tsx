@@ -1,7 +1,7 @@
 // A phone-style grouped list of settings: inset groups with a small header and a one-line footer, and rows with the
 // label on the left and the control or the value on the right. Shared, so the admin settings can use it later.
 import type { ReactNode } from 'react'
-import { AddIcon, ChevronIcon, MinusIcon } from '../icons'
+import { AddIcon, ChevronIcon, ExternalIcon, MinusIcon } from '../icons'
 import { Menu } from './Menu'
 import { Switch } from './Fields'
 import './SettingList.css'
@@ -24,6 +24,16 @@ export function SettingRow({ label, children }: { label: string; children?: Reac
       <span className="kow-srow-label">{label}</span>
       <span className="kow-srow-end">{children}</span>
     </div>
+  )
+}
+
+/** A row that opens another website in a new tab. The whole row is the link. */
+export function SettingLinkRow({ label, href }: { label: string; href: string }) {
+  return (
+    <a className="kow-srow kow-srow--button" href={href} target="_blank" rel="noreferrer">
+      <span className="kow-srow-label">{label}</span>
+      <span className="kow-srow-end"><ExternalIcon className="kow-srow-chev" /></span>
+    </a>
   )
 }
 

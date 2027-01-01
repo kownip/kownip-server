@@ -20,7 +20,7 @@ function refusal(err: unknown): string {
     asks, then approve or deny it. `linkedCode` is the code of a link or a QR code. It only fills the field: anyone can
     make such a link and send it to another person, so nothing is sent until the person continues, and both steps say when
     to stop. */
-export function DeviceSignIn({ title = 'Sign in a device', linkedCode = '' }: { title?: string; linkedCode?: string }) {
+export function DeviceSignIn({ title = 'Sign in a Device', linkedCode = '' }: { title?: string; linkedCode?: string }) {
   const toast = useToast()
   const [code, setCode] = useState(() => onlyCode(linkedCode))
   const [linked, setLinked] = useState(linkedCode !== '')
@@ -62,7 +62,7 @@ export function DeviceSignIn({ title = 'Sign in a device', linkedCode = '' }: { 
   return (
     <Panel title={title}>
       {!found ? (
-        <form className="pf-form" onSubmit={(e) => void find(e)} aria-label="Sign in a device">
+        <form className="pf-form" onSubmit={(e) => void find(e)} aria-label="Sign in a Device">
           <p className="pf-hint">{linked
             ? 'Continue only if your own device shows this code now. If someone sent you this link, close this page: they could get into your account.'
             : 'For a TV or another device with no keyboard. On the device, choose to sign in with a code. Then type the code that it shows.'}</p>

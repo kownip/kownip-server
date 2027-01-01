@@ -55,7 +55,7 @@ export function LogoutPage() {
   return (
     <AuthCard title={`${client ?? 'An app'} wants to sign you out of kownip`}>
       <div className="auth-form">
-        <button type="button" className="btn primary" disabled={busy} onClick={() => void answer(true, client)}>Sign out</button>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => void answer(true, client)}>Sign Out</button>
         <button type="button" className="btn" disabled={busy} onClick={() => void answer(false, client)}>Stay signed in</button>
       </div>
     </AuthCard>

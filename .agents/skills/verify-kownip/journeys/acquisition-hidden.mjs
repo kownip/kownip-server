@@ -9,7 +9,7 @@ const SETTING = 'KOWNIP_ACQUISITION_ENABLED'
 /** Text that only acquisition puts on screen. Matched per line of visible text and per visible aria-label, title
     and placeholder, case-sensitive. Each was seen in the app with acquisition on; the control step proves it. */
 const DENY = [
-  /Not in your library/, /Not downloaded/, /\b(All|\d+) downloaded\b/, /^Airs\b/, /My requests/,
+  /Not in your library/, /Not downloaded/, /\b(All|\d+) downloaded\b/, /^Airs\b/, /My Requests/,
   /^Requests?$/, /^Request\b(?! id)/, /^Releases$/, /Download clients?/, /Indexers?\b/, /Usenet(?! post list cleanup)/,
   /Torrent/, /\bMonitor(ed|ing)\b/, /Quality profiles?/, /Search (Movie|Monitored|Online)/, /\bWanted\b/, /\bGrab(bed|s)?\b/,
   /Blocklist/, /Custom formats?/, /Cutoff/, /on[- ]demand/i, /Not monitored/, /^Manual Search$/,
@@ -140,7 +140,7 @@ export default async function acquisitionHidden(t) {
     return items
   }
 
-  /** The quick search pane on Home: its chips have no "My requests". Desktop only; the phone has no pane. */
+  /** The quick search pane on Home: its chips have no "My Requests". Desktop only; the phone has no pane. */
   const searchPane = async (page) => {
     await visit(page, '/')
     await page.locator('body').click({ position: { x: 5, y: 5 } })
@@ -185,9 +185,9 @@ export default async function acquisitionHidden(t) {
     await titleMenu(page, who, device, 'movie', `/title/${ids.movie}`)
     await titleMenu(page, who, device, 'series', `/title/${ids.series}`)
     if (!phone) {
-      step(`hidden-pane: ${who}-${device}, the search pane on Home has no "My requests" chip`)
+      step(`hidden-pane: ${who}-${device}, the search pane on Home has no "My Requests" chip`)
       const pane = await searchPane(page)
-      await expect(pane.getByText('My requests')).toHaveCount(0)
+      await expect(pane.getByText('My Requests')).toHaveCount(0)
       await evidence(page, `${who}-${device}.search-pane`)
       gallery.push([`${who}-${device}.search-pane`, who, device, '/ (press /)'])
     }

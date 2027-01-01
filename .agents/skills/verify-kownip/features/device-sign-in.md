@@ -1,7 +1,7 @@
 # Device sign-in: approve a TV with a code
 
 A device with no keyboard (a TV app) starts a sign-in and shows a six-digit code. The user types the code in
-Preferences → Sign-in & security → Sign in a device, sees which app on which device asks, and approves or denies it.
+Preferences → Sign-in & security → Sign in a Device, sees which app on which device asks, and approves or denies it.
 After the approval, the device gets a session of that user.
 
 ## Sub-features
@@ -11,7 +11,7 @@ After the approval, the device gets a session of that user.
   `verification_url_complete` (the link of the QR code). A `--fresh` run has no public URL; the server test checks them.
 - `dsi-link` `#/device/<code>`, the page of the QR code, has the code filled in. The device's poll still says `pending`:
   the user must press Continue, then Approve. Both steps say to stop when somebody else sent the link.
-- `dsi-panel` the Security page has the panel Sign in a device, with the field Code and the button Continue.
+- `dsi-panel` the Security page has the panel Sign in a Device, with the field Code and the button Continue.
 - `dsi-wrong` a code that no device has shows "No device waits with this code. …" under the field, and the field is
   marked invalid.
 - `dsi-find` the right code shows "<app> <version> on <device> wants to sign in as you." with Approve, Deny and Back.

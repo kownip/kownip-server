@@ -403,7 +403,7 @@ test('an admin also finds admin hits in Search, under a System filter, and they 
     await screen.findByRole('button', { name: 'Search' })
     fireEvent.keyDown(document.body, { key: '/' })
     const field = await screen.findByRole('searchbox', { name: 'Search' })
-    expect(screen.getByRole('button', { name: 'System' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Server Settings' })).toBeInTheDocument()
     fireEvent.change(field, { target: { value: 'scan' } })
     fireEvent.click(await screen.findByRole('button', { name: /Scan · Films/ }))
     await waitFor(() => expect(where()).toBe('/admin/jobs/j1'))
@@ -417,7 +417,7 @@ test('a viewer gets no System filter and asks moss for no admin hits', async () 
   await screen.findByRole('button', { name: 'Search' })
   fireEvent.keyDown(document.body, { key: '/' })
   const field = await screen.findByRole('searchbox', { name: 'Search' })
-  expect(screen.queryByRole('button', { name: 'System' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Server Settings' })).toBeNull()
   fireEvent.change(field, { target: { value: 'scan' } })
   await new Promise((r) => setTimeout(r, 250)) // longer than the type-ahead pause
   const calls = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls
