@@ -4,7 +4,7 @@ import { ApiError, ErrorPanel } from '@kow/shared'
 import { Frame } from '../search/SearchPages'
 import { TitleDetail } from './TitleDetail'
 import { TitleLoading } from './detail/TitleHeader'
-import { useInTitleSheet } from './TitleSheet'
+import { useInTitleSheet } from './titleFrame'
 import { titleQuery } from '../queries/titles'
 import './TitlePages.css'
 

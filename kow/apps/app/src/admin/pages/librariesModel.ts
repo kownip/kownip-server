@@ -1,10 +1,8 @@
-import type { components } from '@kow/shared'
 import type { Job, LibraryCounts } from '../api/queries/jobs'
 import type { Library } from '../api/queries/libraries'
+import { isScanResult } from './jobResult'
 import { progressView } from './jobsModel'
 
-export type ScanResult = components['schemas']['ScanResult']
-export type MetadataResult = components['schemas']['MetadataResult']
 export type StatusKind = 'running' | 'new' | 'failed' | 'healthy' | 'ok'
 
 /** One row of the live libraries table: the library, its state and the jobs that decide them. */
@@ -18,11 +16,6 @@ export interface LibraryRow {
 /** What a library holds, in the words the table uses. moss calls a show library `shows`. */
 export const KIND_LABEL: Record<Library['kind'], string> = { movies: 'Movies', shows: 'Shows' }
 
-/** Narrow a job result by its shape; the drawer reads counts from the matching variant. */
-export const isScanResult = (r: Job['result']): r is ScanResult => !!r && 'added' in r
-// An RSS sync result also has `matched`, but not `skipped`.
-export const isMetadataResult = (r: Job['result']): r is MetadataResult => !!r && 'matched' in r && 'skipped' in r
-
 /** The schedule text of a library: its `scan_schedule`, or the interval as a duration for a moss that predates it. */
 export function scheduleOf(lib: Pick<Library, 'scan_interval_s' | 'scan_schedule'>): string {
   if (lib.scan_schedule) return lib.scan_schedule
@@ -30,18 +23,6 @@ export function scheduleOf(lib: Pick<Library, 'scan_interval_s' | 'scan_schedule
   if (n <= 0) return 'manual'
   return n % 3600 === 0 ? `${n / 3600}h` : n % 60 === 0 ? `${n / 60}m` : `${n}s`
 }
-
-const pad = (n: number) => String(n).padStart(2, '0')
-
-/** A time span in its two largest units: "48 s", "3 m 09 s", "1 h 05 m". */
-export function timeSpan(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-  if (m >= 60) return `${Math.floor(m / 60)} h ${pad(m % 60)} m`
-  return m ? `${m} m ${pad(seconds % 60)} s` : `${seconds} s`
-}
-
-export const duration = (startIso: string, endIso: string) =>
-  timeSpan(Math.max(0, Math.round((new Date(endIso).getTime() - new Date(startIso).getTime()) / 1000)))
 
 /** The most recent finished scan for a library: the latest-scan call, else the jobs list. */
 export function lastFinishedScan(libraryId: string, latest: Job | null | undefined, jobs: Job[]): Job | undefined {

@@ -21,6 +21,7 @@ import { REQUESTS_PATH, REQUESTS_SETTINGS } from '../components/navItems'
 import { SettingsToggle } from '../components/SettingsToggle'
 import { SectionGear, SectionNav } from '../components/SectionNav'
 import { IssueDrawer } from './IssueDrawer'
+import { IssueStatusPill } from './IssueStatusPill'
 import { momentSeconds, when } from '../dates'
 import '../components/ListPage.css'
 import './pages.css'
@@ -34,10 +35,6 @@ type ColumnId = 'status' | 'title' | 'reporter' | 'time' | 'request' | 'act'
 type Column = DataTableColumn<Issue, ColumnId>
 
 const TABLE_STORE = localStorageTablePrefs(ADMIN_TABLES.issues)
-
-export function StatusPill({ status }: { status: IssueStatus }) {
-  return <span className={`pill${status === 'open' ? ' warn' : ''}`}>{status === 'open' ? 'Open' : 'Resolved'}</span>
-}
 
 /** Errors users sent to the admin. The list is the newest first; a row opens the issue with its stored report. */
 export function Issues() {
@@ -72,7 +69,7 @@ export function Issues() {
     )
 
   const columns: Column[] = [
-    { id: 'status', header: 'Status', defaultWidth: 112, minWidth: 104, sortValue: (i) => i.status, render: (i) => <StatusPill status={i.status} /> },
+    { id: 'status', header: 'Status', defaultWidth: 112, minWidth: 104, sortValue: (i) => i.status, render: (i) => <IssueStatusPill status={i.status} /> },
     {
       id: 'title',
       header: 'Error',
