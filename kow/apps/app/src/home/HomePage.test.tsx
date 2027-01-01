@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router'
 import { AuthProvider, installInputModality } from '@kow/shared'
 import { AppRoutes } from '../App'
-import { deleteTitleNow } from '../title/dropTitle'
+import { removeTitleNow } from '../title/dropTitle'
 import { PlayerProvider } from '../player/PlayerHost'
 import { seriesAnswer, seriesFixtureAnswer } from '../title/seriesFixture'
 import { acquisitionClient } from '../testAcquisition'
@@ -688,7 +688,7 @@ test('a title moss refuses to delete comes back, with a toast', async () => {
   const shelf = await home()
   await waitFor(() => expect(shelf('Continue watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0))
   const toast = vi.fn()
-  const done = deleteTitleNow(lastClient, { kind: 'movie', id: 't2', title: 'Saltmarsh' }, { deleteFiles: false, exclude: true }, toast)
+  const done = removeTitleNow(lastClient, { kind: 'movie', id: 't2', title: 'Saltmarsh' }, 'delete', toast)
   await waitFor(() => expect(shelf('Continue watching').queryByText('Saltmarsh')).toBeNull())
   await act(async () => { answer(new Response(JSON.stringify({ error: { code: 'library_busy', message: 'busy' } }), { status: 409 })); await done })
   await waitFor(() => expect(shelf('Continue watching').getAllByText('Saltmarsh').length).toBeGreaterThan(0))

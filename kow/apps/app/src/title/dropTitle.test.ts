@@ -4,7 +4,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { titleMetadataKeys } from '@kow/shared'
 import { titleFilesChanged } from '../changed'
 import { searchKeys } from '../queries/search'
-import { deleteTitleNow } from './dropTitle'
+import { removeTitleNow } from './dropTitle'
 
 const MOVIE = { kind: 'movie', id: 't1', title: 'Night Train' } as const
 const RECORD = titleMetadataKeys.one('m1')
@@ -31,7 +31,7 @@ test('a title delete takes the title out of them at once, and marks them as old 
   let answer!: (r: Response) => void
   vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { answer = resolve })))
   const client = cache()
-  const done = deleteTitleNow(client, MOVIE, { deleteFiles: true, exclude: false }, vi.fn())
+  const done = removeTitleNow(client, MOVIE, 'delete', vi.fn())
   expect(client.getQueryData(RECORD)).toEqual({ id: 'm1', library_items: [{ kind: 'movie', id: 't2', library_id: 'l2' }] })
   expect(client.getQueryData(PAGE)).toMatchObject({ pages: [{ items: [{ id: 'm9' }] }] })
   expect(vi.mocked(fetch).mock.calls[0]![1]).toMatchObject({ method: 'DELETE', keepalive: true }) // it survives leaving the app

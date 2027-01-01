@@ -1,13 +1,13 @@
-// Delete a title at once: it leaves every list (query cache and the stored Home rows) before moss answers. If moss
+// Delete or disable a title at once: it leaves every list (query cache and the stored Home rows) before moss answers. If moss
 // refuses, the lists are put back and a toast says why.
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import type { ToastOptions } from '@kow/shared'
 import { dropCachedTitle } from '../home/homeCopy'
 import { filesNotDeleted, refusalText } from './titleAdmin'
-import { deleteTitle, type TitleRef } from '../queries/titleAdmin'
+import { removeTitle, type Removal, type TitleRef } from '../queries/titleAdmin'
 
-/** Titles deleted here whose delete moss has not refused. Home's hero skips them. */
+/** Titles deleted or disabled here, unless moss refused. Home's hero skips them. */
 const dropped = new Set<string>()
 export const isDropped = (titleId: string) => dropped.has(titleId)
 
@@ -76,19 +76,19 @@ export function dropTitleFromCache(client: QueryClient, titleId: string): () => 
 
 type Toast = (message: ReactNode, options?: ToastOptions) => void
 
-/** Deletes the title in moss with the lists already updated. Does not need the dialog or the title page to stay open:
+/** Deletes or disables the title in moss with the lists already updated. Does not need the dialog or the title page to stay open:
     `toast` must be a lasting toast's `show`, so the refusal shows on the page under them. */
-export async function deleteTitleNow(client: QueryClient, title: TitleRef, opts: { deleteFiles: boolean; exclude: boolean }, toast: Toast) {
+export async function removeTitleNow(client: QueryClient, title: TitleRef, how: Removal, toast: Toast) {
   dropped.add(title.id)
   const restore = dropTitleFromCache(client, title.id)
   try {
-    await deleteTitle(title, opts)
+    await removeTitle(title, how)
   } catch (err) {
     dropped.delete(title.id)
     restore()
     void client.invalidateQueries()
     const files = filesNotDeleted(err).length > 0
-    const fallback = `Couldn't delete "${title.title}".`
+    const fallback = `Couldn't ${how} "${title.title}".`
     const reason = refusalText(err, fallback)
     toast(files ? `Some files could not be deleted, so "${title.title}" is kept. Delete again to finish.` : reason === fallback ? fallback : `${fallback} ${reason}`, { lasting: true })
     return

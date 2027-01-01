@@ -54,9 +54,11 @@ export const saveSettings = ({ kind, id }: Title, body: SettingsPatch) =>
   kind === 'series' ? api.patch('/api/v1/admin/series/{id}/settings', { path: { id }, body }) : api.patch('/api/v1/admin/movies/{id}/settings', { path: { id }, body })
 export const tagsQuery = () => queryOptions({ queryKey: ['admin-tags'], queryFn: () => api.get('/api/v1/admin/tags') })
 
-/** The browser finishes the delete also when the person leaves the app at once. */
-export const deleteTitle = ({ kind, id }: Title, opts: { deleteFiles: boolean; exclude: boolean }) =>
-  api.delete(kind === 'series' ? '/api/v1/admin/series/{id}' : '/api/v1/admin/movies/{id}', { path: { id }, query: { delete_files: opts.deleteFiles, exclude: opts.exclude }, keepalive: true })
+/** How a title leaves the library: with its files, or without them and out of every later scan. */
+export type Removal = 'delete' | 'disable'
+/** The browser finishes the call also when the person leaves the app at once. */
+export const removeTitle = ({ kind, id }: Title, how: Removal) =>
+  api.delete(kind === 'series' ? '/api/v1/admin/series/{id}' : '/api/v1/admin/movies/{id}', { path: { id }, query: { delete_files: how === 'delete', exclude: how === 'disable' }, keepalive: true })
 
 /* ---- monitoring ---- */
 

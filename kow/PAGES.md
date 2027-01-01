@@ -1592,8 +1592,10 @@ At 760px and below, and on a touch tablet held either way, every client page has
   in `TitleDialog`: a centred modal on a wide screen, a bottom sheet at phone width. The title page has no monitor
   toggles; series monitoring is edited only in Monitoring (preset plus the season and episode tree, saved together).
   Edit sends only the changed fields; tags are chips with suggestions from `GET /admin/tags` and moss's rule
-  (`titleAdmin.ts`, `tagProblem`); a new path asks to move the files first. Delete is off until
-  the files are known: a title that is completely on demand has no choice about files, and its links go with it.
+  (`titleAdmin.ts`, `tagProblem`); a new path asks to move the files first. Delete has no
+  switches and is off until the files are known. Its button Delete always takes the files, or the links of what streams on
+  demand. Its button Disable, only for a title with files on the disk, keeps them and leaves the folder out of scans, so
+  the title does not come back; nothing enables it again yet.
   Mark failed, file delete and the path move ask first (`ConfirmDialog`). In Manage files a Usenet stream file has a
   health line: a `Pill` with its state in words (`HEALTH_LABEL`), the last check time and Check now. Check now stays
   busy until moss answers (it can take minutes).

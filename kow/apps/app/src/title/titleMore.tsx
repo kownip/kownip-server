@@ -123,7 +123,7 @@ export function useTitleMore({ kind, id, name, title, fileId, canOpenInfo = true
     {dialog === 'history' && <HistoryDialog title={ref} onClose={closeDialog} />}
     {dialog === 'segments' && <SegmentsDialog series={{ id, title: name, library_id: title?.kind === 'series' ? title.series.library_id : undefined }} onClose={closeDialog} />}
     {dialog === 'edit' && <EditTitleDialog title={ref} onClose={closeDialog} />}
-    {dialog === 'delete' && <DeleteTitleDialog title={ref} onClose={closeDialog} onDeleted={() => { closeDialog(); onDeleted() }} />}
+    {dialog === 'delete' && <DeleteTitleDialog title={ref} onClose={closeDialog} onDone={() => { closeDialog(); onDeleted() }} />}
   </>
   return { more, dialogs, openInfo: () => setTitleInfo(true) }
 }
