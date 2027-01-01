@@ -47,6 +47,9 @@ Contrast, WCAG 2.x, computed here against the flat colours:
 | moss on its pill, warning on its pill | 9.0, 7.4 |
 | `text` on neutral pill | 15.9 |
 
+The backdrop fields have the colors of the person's palette. A page can give them its own with `useGlow` (shared): the
+title page takes them from the title's picture (`title/titleGlow.ts`), never lighter than the lightest fields of the palettes.
+
 The content surface sits on the backdrop without blur, so its worst case is the
 brightest point of the backdrop, not a blurred average. The three backdrop
 fields composited in DOM order over `ground` peak at `#30623b` (relative

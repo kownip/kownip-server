@@ -553,6 +553,9 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
   /* The text and the buttons keep the place they had in the card: the hero starts at the window's edge now. */
   .td:not(.td--sheet):not(.td--phone) .hero { --copy-x: calc(var(--page-x) + var(--td-inset)); margin-inline: calc(-1 * var(--page-x)); }
   .td:not(.td--sheet) .hero-copy { padding-bottom: 24px; }
+  /* More room over the season chips than under them, so they belong to the episodes and not to the hero's buttons. No line:
+     it would cut through the picture. */
+  .td:not(.td--sheet):not(.td--phone):not([data-hero-collapsed]) .td-list { margin-top: calc(var(--gap) * 2); }
   .td:not(.td--sheet) .hero-fill {
     /* Before any scroll the hero's top is --td-above below the window's top, so these put the art's top at the window's
        top and its bottom a gap above the window's bottom, as on Home. It always runs on at least --gap below the hero. */
