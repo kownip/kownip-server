@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom'
 import { UNSAFE_createHashHistory as createHashHistory } from 'react-router'
+import { afterSilence } from '../time/afterSilence'
 
 /** Back closes the top layer (a dialog, a sheet, a panel; on a touch screen also a menu) and not the page under it.
  *
@@ -15,10 +16,15 @@ import { UNSAFE_createHashHistory as createHashHistory } from 'react-router'
  *  - `idx`, the router's number for an entry, counts these entries too, so a difference of two is a number of steps.
  *    Use `pageIndex` for the page's own.
  *
- *  A layer that has an address of its own (the title sheet) has an entry already, and does not register. */
+ *  A layer that has an address of its own (the title sheet) has an entry already, and does not register.
+ *
+ *  A page that lies over another page (`Drawer variant="page"`) moves for the browser's Back and Forward too:
+ *  - `address`: what its entry shows in the address bar, so that a reload (`startedOn`) and Forward (`onForward`) bring it back.
+ *  - `onLeave`: a page with a route slides out first, and the router hears of the step after that.
+ *  - `browserMoved`: the browser drew the step itself (a swipe from the edge of the screen), so nothing moves a second time. */
 
 interface EntryState { usr?: unknown; key?: string; idx?: number | null; kowLayer?: number }
-interface Layer { element: () => Element | null; close: () => void }
+interface Layer { element: () => Element | null; close: () => void; address?: string }
 type RouterHistory = ReturnType<typeof createHashHistory>
 
 const layers = new Set<Layer>()
@@ -37,6 +43,29 @@ let planned = false
 let pushing = false
 /** Whether the move that the browser reports as a `replace` right now opens a new page: from a layer it takes the layer's entry. */
 export const opensPage = () => pushing
+
+/** The browser showed the last step with a movement of its own. */
+let drawn = false
+export const browserMoved = () => drawn
+/** A page with a route: it slides out (and then calls back) when Back leaves it for `hash`. False when it does not, or is not on top. */
+type Leave = (hash: string, left: () => void) => boolean
+const pageLeaves = new Set<Leave>()
+export function onLeave(leave: Leave): () => void {
+  pageLeaves.add(leave)
+  return () => { pageLeaves.delete(leave) }
+}
+/** A page that Forward can bring back: the address of its entry, and how to open it. */
+let forward: { address: string; open: () => void } | null = null
+export function onForward(address: string, open: () => void): () => void {
+  const mine = { address, open }
+  forward = mine
+  return () => { if (forward === mine) forward = null }
+}
+/** The address that the app was loaded on, when that was the entry of an open layer, until the person goes to another page. */
+let reloaded: string | null = null
+export const startedOn = () => reloaded
+/** The router's number of the entry that was on the screen before a step. */
+let lastIdx: number | null = null
 
 /** The page of the address, without its query. */
 const path = () => window.location.hash.split('?')[0]
@@ -74,12 +103,14 @@ function settle() {
   planned = false
   if (!on || stepping || leaving) return
   const have = depth()
-  const want = open().length
+  const over = open()
+  const want = over.length
   if (have > want) return step(want - have)
   for (let n = have + 1; n <= want; n++) {
     const state = entry()
-    window.history.pushState({ ...state, idx: (state.idx ?? 0) + 1, kowLayer: n } satisfies EntryState, '')
+    window.history.pushState({ ...state, idx: (state.idx ?? 0) + 1, kowLayer: n } satisfies EntryState, '', over[n - 1]!.address)
   }
+  lastIdx = entry().idx ?? null
 }
 /** After React's own work for this event, so that layers that take each other's place count as one. */
 function plan() {
@@ -110,6 +141,10 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', (event) =
   if (!on || !event.isTrusted) return
   const ours = stepping
   stepping = false
+  drawn = (event as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true
+  // React draws the step before a timer runs.
+  if (drawn) afterSilence(0, () => { drawn = false })
+  const before = lastIdx
   leaving = false
   const to = entry()
   if (to.key && pageKeys.has(to.key)) {
@@ -123,13 +158,22 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', (event) =
       const over = open()
       // At once, so that a second Back finds this layer gone.
       if (depth() < over.length) flushSync(() => over.at(-1)!.close())
+      else if (depth() > over.length && forward?.address === window.location.hash) flushSync(forward.open)
     }
     plan()
   } else if (to.kowLayer) {
     // The entry of a layer that is gone, over another page.
     event.stopImmediatePropagation()
     step(-to.kowLayer)
-  } else onPage()
+  } else {
+    onPage()
+    reloaded = null
+    const back = typeof to.idx === 'number' && before !== null && to.idx < before
+    // The router repaints at once, and the page would be gone before it moved. So it hears of the step when the page is out.
+    const tell = () => window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
+    if (back && !ours && !drawn && [...pageLeaves].some((leave) => leave(window.location.hash, tell))) event.stopImmediatePropagation()
+  }
+  lastIdx = entry().idx ?? null
   const next = waiting
   waiting = []
   next.forEach((go) => go())
@@ -139,18 +183,22 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', (event) =
 export function createLayerHistory(): RouterHistory {
   const base = createHashHistory({ v5Compat: true })
   on = true
+  reloaded = depth() > 0 ? window.location.hash : null
   onPage()
+  lastIdx = entry().idx ?? null
   plan()
   /** Once a step of ours is done: a step runs later, from wherever the browser is then. */
   const whenStill = (go: () => void) => { if (stepping) waiting.push(go); else go() }
   return Object.assign(Object.create(base) as RouterHistory, {
     push: (...args: Parameters<RouterHistory['push']>) => whenStill(() => {
       leaving = false
+      reloaded = null
       const { key } = entry()
       if (depth()) { pushing = true; try { base.replace(...args) } finally { pushing = false } }
       else base.push(...args)
       // The layers of the page before are still open here: each takes its place in the count when it goes.
       if (entry().key !== key) onPage()
+      lastIdx = entry().idx ?? null
     }),
     replace: (...args: Parameters<RouterHistory['replace']>) => whenStill(() => {
       leaving = false

@@ -105,8 +105,8 @@ html[data-reduced-motion] .drawer.drawer-bottom { scale: none; }
 .drawer-head--float { position: absolute; z-index: 2; top: 10px; left: 10px; touch-action: none; }
 /* Scrolled content passes under the X: a fade of the ground across the sheet's top edge keeps the two apart, so words
    are not cut by the button. Not glass, and nothing at rest, where the picture runs to the edge. */
-.drawer-bottom .drawer-head--float:not(.drawer-head--float-end)::before { content: ''; position: absolute; z-index: -1; top: -10px; left: -10px; width: 100vw; height: 76px; background: linear-gradient(180deg, var(--ground) 30%, color-mix(in srgb, var(--ground) 80%, transparent) 65%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
-.drawer-bottom .drawer-head--float:not(.drawer-head--float-end)[data-scrolled]::before { opacity: 1; }
+:is(.drawer-bottom, .drawer-page) .drawer-head--float:not(.drawer-head--float-end)::before { content: ''; position: absolute; z-index: -1; top: -10px; left: -10px; width: 100vw; height: 76px; background: linear-gradient(180deg, var(--ground) 30%, color-mix(in srgb, var(--ground) 80%, transparent) 65%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-soft); }
+:is(.drawer-bottom, .drawer-page) .drawer-head--float:not(.drawer-head--float-end)[data-scrolled]::before { opacity: 1; }
 .drawer .drawer-float-x[data-material] { margin: 0; border-radius: var(--radius-control); color: var(--text); }
 /* Float: the body starts at the panel's top edge (the content runs under the floating buttons); each variant keeps its own
    side and bottom padding, so content can bleed to the edges with a negative margin of that padding. */
@@ -123,6 +123,19 @@ html[data-reduced-motion] .drawer.drawer-bottom { scale: none; }
 .drawer-float > .drawer-grab i { background: var(--grabber); }
 /* No slide in: something else moves into the sheet (a picture growing into it). */
 .drawer.drawer-bottom[data-enter="none"] { animation: none; --reduced-animation: none; }
+
+/* The page (variant "page", touch screens): the whole screen, with a ground of its own, over the page that it came from. sheetMotion.ts
+   moves it sideways, by `translate`, and dims the page below. It keeps the browser's own pan up and down; a row that scrolls sideways in
+   it does that itself. The `transform` is as on a bottom sheet. */
+.drawer.drawer-page { --modal-pad: var(--gap); inset: 0; width: 100%; max-height: none; border-width: 0; transform: translateX(0); animation: none; --reduced-animation: var(--reduced-fade); touch-action: pan-y pinch-zoom; }
+.drawer.drawer-page[data-material="sheet"] { border-radius: 0; background: var(--ground); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--mat-sheet-shadow); }
+.drawer.drawer-page::before, .drawer.drawer-page::after { display: none; }
+.drawer.drawer-page[data-enter="none"] { --reduced-animation: none; }
+.drawer-layer:has(> .drawer-page) > .drawer-backdrop { background: var(--scrim); touch-action: none; }
+.drawer-page > .drawer-head--float { top: calc(env(safe-area-inset-top, 0px) + (var(--phone-bar-h) - var(--control-height)) / 2); left: max(12px, env(safe-area-inset-left, 0px)); }
+.drawer-page .drawer-body { padding: 0 var(--modal-pad) calc(var(--space-lg) + env(safe-area-inset-bottom, 0px)); }
+/* Reduced motion: it does not slide out, it fades. */
+.drawer-page[data-fading], .drawer-layer:has(> .drawer-page[data-fading]) > .drawer-backdrop { opacity: 0 !important; transition: opacity var(--dur-base) var(--ease-soft); }
 
 /* A touch tablet has the room to float: the sheet is a panel in the middle, as tall as its content up to the window. It comes from
    below and is dragged down as on a phone. `--sheet-w` is its width. A panel whose content arrives late has a fixed height

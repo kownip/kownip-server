@@ -6,7 +6,7 @@ import { Drawer } from '../components/Drawer'
 import { Menu } from '../components/Menu'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { TOUCH_QUERY } from '../layoutQueries'
-import { createLayerHistory, pageIndex, replaceAddress } from './layerHistory'
+import { browserMoved, createLayerHistory, onForward, onLeave, pageIndex, replaceAddress } from './layerHistory'
 
 /** A page with a panel, a dialog over the panel, and the ways out of both. */
 function Page() {
@@ -299,4 +299,55 @@ test('on touch, an address changed under an open menu is on the page\'s own entr
   expect(layer()).toBe(0)
   await move(-1)
   await at('/start')
+})
+
+test('a layer with an address shows it while it is open, and Forward opens it again', async () => {
+  const again = vi.fn()
+  function Episode() {
+    const [open, setOpen] = useState(true)
+    return open ? <Drawer variant="page" title="Episode" address="#/list?episode=e1" onClose={() => setOpen(false)}>Here</Drawer> : null
+  }
+  const view = render(<Episode />)
+  await rest()
+  expect(window.location.hash).toBe('#/list?episode=e1')
+  await move(-1)
+  expect(screen.queryByText('Here')).toBeNull()
+  expect(window.location.hash).toBe('#/list')
+  const forget = onForward('#/list?episode=e1', again)
+  await move(1)
+  expect(again).toHaveBeenCalledTimes(1)
+  forget()
+  view.unmount()
+})
+
+test('a page with a route slides out before the router hears of Back, and one Back is one step', async () => {
+  let left = () => {}
+  const asked = vi.fn((_hash: string, done: () => void) => { left = done; return true })
+  const forget = onLeave(asked)
+  await move(-1)
+  expect(asked).toHaveBeenCalledExactlyOnceWith('#/start', expect.any(Function))
+  expect(window.location.hash).toBe('#/start')
+  await at('/list') // still on the screen
+  act(() => left())
+  await at('/start')
+  forget()
+})
+
+test('a step that the browser showed itself moves nothing a second time', async () => {
+  const asked = vi.fn(() => true)
+  const forget = onLeave(asked)
+  const seen: boolean[] = []
+  const after = () => { seen.push(browserMoved()) }
+  const own = Object.getOwnPropertyDescriptor(PopStateEvent.prototype, 'hasUAVisualTransition')
+  Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', { configurable: true, get: () => true })
+  window.addEventListener('popstate', after)
+  await move(-1)
+  window.removeEventListener('popstate', after)
+  if (own) Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', own)
+  else Reflect.deleteProperty(PopStateEvent.prototype, 'hasUAVisualTransition')
+  expect(asked).not.toHaveBeenCalled()
+  expect(seen).toEqual([true])
+  await at('/start')
+  expect(browserMoved()).toBe(false)
+  forget()
 })
