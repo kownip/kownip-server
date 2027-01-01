@@ -679,6 +679,8 @@ fn art(state: &Arc<Mutex<State_>>, title: &Title) -> Value {
                 "iso_639_1": "en", "vote_average": 5}],
             "backdrops": [{"file_path": format!("/backdrop-{}-{}.png", title.kind, title.id),
                 "width": 1280, "height": 720, "iso_639_1": null, "vote_average": 5}],
+            "logos": [{"file_path": format!("/logo-{}-{}.svg", title.kind, title.id),
+                "width": 500, "height": 200, "iso_639_1": "en", "vote_average": 5}],
         });
     }
     let language = if title.language.is_empty() {

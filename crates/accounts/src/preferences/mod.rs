@@ -44,6 +44,8 @@ pub mod keys {
     pub const RECENT_SEARCHES: &str = "recent-searches";
     /// How the calendar page looks, and whether the person has it.
     pub const CALENDAR: &str = "calendar";
+    /// What the user pinned on the Discover page.
+    pub const DISCOVER: &str = "discover";
     /// What Home shows, and the order of its rows.
     pub const HOME: &str = "home";
     /// The badges on posters: which, in what order, where and how they look.
@@ -167,6 +169,7 @@ fn spec(key: &str) -> Option<(usize, Shape)> {
         keys::SWIPE_ACTIONS => (256, Shape::SwipeActions),
         keys::RECENT_SEARCHES => (16 << 10, Shape::RecentSearches),
         keys::CALENDAR => (256, Shape::Calendar),
+        keys::DISCOVER => (4 << 10, Shape::Discover),
         keys::HOME => (32 << 10, Shape::Home),
         keys::BADGES => (512, Shape::Badges),
         keys::ADMIN_PORTAL => (16 << 10, Shape::AdminPortal),

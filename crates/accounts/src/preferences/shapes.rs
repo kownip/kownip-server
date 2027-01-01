@@ -23,6 +23,7 @@ pub(super) enum Shape {
     SwipeActions,
     RecentSearches,
     Calendar,
+    Discover,
     Home,
     Badges,
     AdminPortal,
@@ -51,6 +52,10 @@ const CARD_SIZES: &[&str] = &["compact", "medium", "large", "x-large"];
 const SEARCH_VIEWS: &[&str] = &["list", "cards"];
 const SUBTITLE_MODES: &[&str] = &["off", "foreign_only", "always"];
 const SWIPE_ACTIONS: &[&str] = &["none", "play", "restart", "watched", "search"];
+const DISCOVER_TYPES: &[&str] = &["anime", "series", "films", "cartoons"];
+const DISCOVER_ERAS: &[&str] = &["2020s", "2010s", "2000s", "1990s", "1980s", "before-1980"];
+/// The most pins on the Discover page.
+const MAX_TOPICS: usize = 20;
 const CALENDAR_VIEWS: &[&str] = &["month", "week", "list"];
 const ROW_ORDERS: &[&str] = &["default", "custom"];
 const ROW_KINDS: &[&str] = &["row", "collection", "library"];
@@ -91,6 +96,7 @@ impl Shape {
             Shape::SwipeActions => swipe_actions(object),
             Shape::RecentSearches => recent_searches(object),
             Shape::Calendar => calendar(object),
+            Shape::Discover => discover(object),
             Shape::Home => home(object),
             Shape::Badges => badges(object),
             Shape::AdminPortal => admin_portal(object),
@@ -627,10 +633,52 @@ fn calendar(map: &Map<String, Value>) -> Check {
     boolean(map, "", "specials")
 }
 
+/// `pinned` holds what the user pinned on the Discover page, in their order.
+/// Which languages and genres there are is for that page to know.
+fn discover(map: &Map<String, Value>) -> Check {
+    top(map, &["pinned"])?;
+    let Some(pinned) = map.get("pinned") else {
+        return Ok(());
+    };
+    let pinned = list(pinned, "pinned", MAX_TOPICS)?;
+    for (i, pin) in pinned.iter().enumerate() {
+        let path = format!("pinned[{i}]");
+        let pin_map = object(pin, &path, &["type", "language", "era", "genre"])?;
+        if !pin_map.contains_key("type") {
+            return Err(fail(
+                join(&path, "type"),
+                Expected::OneOf,
+                Got::Missing,
+                format!("{path} needs a type"),
+            ));
+        }
+        one_of(pin_map, &path, "type", DISCOVER_TYPES)?;
+        one_of(pin_map, &path, "era", DISCOVER_ERAS)?;
+        let is_code = |code: &str| code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
+        text(pin_map, &path, "language", 2, "an ISO 639-1 code", is_code)?;
+        text(pin_map, &path, "genre", 40, "a genre", |genre| {
+            !genre.trim().is_empty()
+        })?;
+        if pinned[..i].contains(pin) {
+            return Err(fail(
+                path.clone(),
+                Expected::Object,
+                Got::Invalid,
+                format!("{path} is pinned twice"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// `show` holds the badges that are on, in their order: each one once.
 fn badges(map: &Map<String, Value>) -> Check {
-    top(map, &["enabled", "show", "corner", "look"])?;
+    top(map, &["enabled", "show", "corner", "look", "ratingIn"])?;
     boolean(map, "", "enabled")?;
+    if let Some(places) = sub(map, "", "ratingIn", &["discover", "home"])? {
+        boolean(places, "ratingIn", "discover")?;
+        boolean(places, "ratingIn", "home")?;
+    }
     one_of(map, "", "corner", BADGE_CORNERS)?;
     one_of(map, "", "look", BADGE_LOOKS)?;
     let Some(show) = map.get("show") else {

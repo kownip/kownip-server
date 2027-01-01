@@ -8397,11 +8397,32 @@ paths:
         acquisition off, and for a user who may not search online
         (`admin.settings.search.online_for_users`), there are no `discovery`
         hits. A row with fewer than four items is left out.
+
+        With a `type` the page is of that only, and has a `genre` row for each
+        of its genres: first those the caller watches, then the others.
+        `language` and `era` narrow it, so `type=series&language=fr` has French
+        series by genre (noir, romance), and `type=films&era=before-1980` old
+        films. A page of a `type` alone is there at the first look; a narrower
+        one is made when it is first asked for, which takes some seconds.
       tags: [user, admin]
+      parameters:
+        - name: type
+          in: query
+          schema: { $ref: "#/components/schemas/DiscoverType" }
+        - name: language
+          in: query
+          description: A `code` of the answer's `languages`. Needs a `type`.
+          schema: { type: string }
+        - name: era
+          in: query
+          description: Needs a `type`.
+          schema: { $ref: "#/components/schemas/DiscoverEra" }
       security:
         - bearerAuth: []
         - cookieAuth: []
       responses:
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "200":
@@ -10068,7 +10089,8 @@ paths:
           | `swipe-actions` | yes | `leftShort`, `leftLong`, `rightShort`, `rightLong` |
           | `calendar` | yes | `enabled`, `view`, `weekStart`, `specials` |
           | `home` | yes | `heroBanner`, `continueWatching`, `rowOrder`, `customOrder` |
-          | `badges` | yes | `enabled`, `show`, `corner`, `look` |
+          | `badges` | yes | `enabled`, `show`, `corner`, `look`, `ratingIn` |
+          | `discover` | yes | `pinned` |
           | `recent-searches` | yes | `items` |
           | `admin-portal` | yes | `refreshSeconds`, `showAdvancedSettings`, `dashboard` |
 
@@ -17289,7 +17311,7 @@ components:
       additionalProperties: { type: string }
     DiscoverPage:
       type: object
-      required: [status, built_at, rows]
+      required: [status, built_at, languages, eras, rows]
       properties:
         status:
           type: string
@@ -17303,6 +17325,24 @@ components:
           type: [string, "null"]
           format: date-time
           description: When the rows were made; null when there are none yet.
+        languages:
+          type: array
+          description: The languages this `type` can be asked for in, by name. Empty for anime, and without a `type`.
+          items:
+            type: object
+            required: [code, name]
+            properties:
+              code: { type: string, examples: [fr] }
+              name: { type: string, examples: [French] }
+        eras:
+          type: array
+          description: The values of `era`, the newest first.
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { $ref: "#/components/schemas/DiscoverEra" }
+              name: { type: string, examples: [Before 1980] }
         rows:
           type: array
           items: { $ref: "#/components/schemas/DiscoverRow" }
@@ -17313,14 +17353,21 @@ components:
         id: { type: string, examples: [adventure-anime, netflix] }
         kind:
           type: string
-          enum: [taste, service]
+          enum: [taste, service, genre]
         title: { type: string, examples: [Adventure anime, Popular on Netflix] }
         because:
           type: array
           description: |
             For a `taste` row, up to three titles the caller watched that made
-            it; empty for a `service` row.
+            it, and for a `genre` row up to three that they watched of it;
+            empty for a `service` row.
           items: { type: string }
+        best:
+          type: string
+          description: |
+            The `id` of the best rated of `items`, for a client that makes it
+            stand out. A high score from few votes does not win. Absent when
+            none has a rating.
         items:
           type: array
           description: Films and series, best first.
@@ -17331,6 +17378,34 @@ components:
         - type: object
           properties:
             match: { $ref: "#/components/schemas/DiscoverMatch" }
+            showcase: { $ref: "#/components/schemas/DiscoverShowcase" }
+    DiscoverShowcase:
+      type: object
+      description: |
+        What a large tile of the title can show, from TMDB. The pictures are
+        absolute URLs. A field that is absent is not known. The whole object is
+        absent for a title without a TMDB id, and until TMDB has answered.
+      required: [genres]
+      properties:
+        rating:
+          type: object
+          description: The mean vote. Absent with fewer than 50 votes.
+          required: [source, value, votes]
+          properties:
+            source: { type: string, examples: [tmdb] }
+            value: { type: number, description: 0 to 10. }
+            votes: { type: integer }
+        poster_url: { type: string, description: "The poster, larger than the `poster_url` of a `discovery` hit." }
+        backdrop_url: { type: string, description: "The wide picture, without text when there is one." }
+        logo_url: { type: string, description: The title as a picture with a clear background. }
+        tagline: { type: string }
+        overview: { type: string }
+        genres:
+          type: array
+          description: The main one first.
+          items: { type: string }
+        runtime_s: { type: integer, description: Films only. }
+        seasons: { type: integer, description: "Series only, without the specials." }
     DiscoverMatch:
       type: object
       description: |
@@ -19188,6 +19263,7 @@ components:
             - $ref: "#/components/schemas/SwipeActionsPreference"
             - $ref: "#/components/schemas/RecentSearchesPreference"
             - $ref: "#/components/schemas/CalendarPreference"
+            - $ref: "#/components/schemas/DiscoverPreference"
             - $ref: "#/components/schemas/HomePreference"
             - $ref: "#/components/schemas/BadgesPreference"
             - $ref: "#/components/schemas/AdminPortalPreference"
@@ -19210,6 +19286,7 @@ components:
             - $ref: "#/components/schemas/SwipeActionsPreference"
             - $ref: "#/components/schemas/RecentSearchesPreference"
             - $ref: "#/components/schemas/CalendarPreference"
+            - $ref: "#/components/schemas/DiscoverPreference"
             - $ref: "#/components/schemas/HomePreference"
             - $ref: "#/components/schemas/BadgesPreference"
             - $ref: "#/components/schemas/AdminPortalPreference"
@@ -19373,6 +19450,40 @@ components:
         view: { type: string, enum: [month, week, list], description: "The layout on a wide screen. Absent: `month`." }
         weekStart: { type: string, enum: [auto, sunday, monday], description: "Absent: `auto`, the custom of the viewer's language." }
         specials: { type: boolean, description: "True shows specials (season 0). Absent: hidden." }
+    DiscoverPreference:
+      type: object
+      description: Key `discover`. What the user pinned on the Discover page.
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: { type: integer, enum: [1] }
+        pinned:
+          type: array
+          maxItems: 20
+          description: In the user's order, each one once.
+          items: { $ref: "#/components/schemas/DiscoverTopic" }
+    DiscoverTopic:
+      type: object
+      description: |
+        A mix of `getDiscover`'s parameters, and the genre that the client shows
+        first.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type: { $ref: "#/components/schemas/DiscoverType" }
+        language: { type: string, pattern: "^[a-z]{2}$", description: A `code` of the page's `languages`. }
+        era: { $ref: "#/components/schemas/DiscoverEra" }
+        genre: { type: string, maxLength: 40, description: "The `title` of a `genre` row.", examples: [Noir] }
+    DiscoverType:
+      type: string
+      enum: [anime, series, films, cartoons]
+      description: |
+        `anime` is animation from Japan and `cartoons` all other animation, both
+        films and series. `series` and `films` are not animated.
+    DiscoverEra:
+      type: string
+      enum: [2020s, 2010s, 2000s, 1990s, 1980s, before-1980]
+      description: When a film came out, or a series began.
     HomePreference:
       type: object
       description: Key `home`. What the client's Home shows, and the order of its rows.
@@ -19410,6 +19521,15 @@ components:
           description: "The badges that are on, in their order. Absent: `resolution`, `unwatched`, `new`."
         corner: { type: string, enum: [top-left, top-right, bottom-left], description: "Absent: `top-right`." }
         look: { type: string, enum: [dark, light, accent], description: "Absent: `dark`." }
+        ratingIn:
+          type: object
+          description: |
+            Where the `rating` badge has a switch of its own. `show` decides for
+            every other poster. `enabled: false` hides it here too.
+          additionalProperties: false
+          properties:
+            discover: { type: boolean, description: "Absent: shown." }
+            home: { type: boolean, description: "Absent: as `show` says." }
     AdminPortalPreference:
       type: object
       description: Key `admin-portal`.

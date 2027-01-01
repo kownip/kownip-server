@@ -7,9 +7,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::topic::Topic;
+
 /// Where a title belongs. The genres mean something else in each: an adventure
 /// anime is not an adventure film.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum World {
     /// Japanese animation, films and series.
     Anime,
@@ -22,8 +27,26 @@ pub enum World {
 }
 
 impl World {
+    /// All of them.
+    pub const ALL: [World; 4] = [World::Anime, World::Series, World::Films, World::Cartoons];
+
+    /// Its name in the API and the database.
+    pub fn id(self) -> &'static str {
+        match self {
+            World::Anime => "anime",
+            World::Cartoons => "cartoons",
+            World::Series => "series",
+            World::Films => "films",
+        }
+    }
+
+    /// Whether it has series, and whether it has films.
+    pub fn kinds(self) -> (bool, bool) {
+        (self != World::Films, self != World::Series)
+    }
+
     /// The word a row's title ends with.
-    fn noun(self) -> &'static str {
+    pub fn noun(self) -> &'static str {
         match self {
             World::Anime => "Anime",
             World::Cartoons => "Cartoons",
@@ -53,6 +76,9 @@ pub struct Genre {
     only: Option<World>,
     /// What watching it says about a person. Nearly every series is a drama.
     weight: f64,
+    /// Only for who looks for it: it has a row on the page of a topic, and is no
+    /// taste on the page of everything.
+    niche: bool,
 }
 
 const PLAIN: Genre = Genre {
@@ -64,6 +90,7 @@ const PLAIN: Genre = Genre {
     keyword_ids: &[],
     only: None,
     weight: 1.0,
+    niche: false,
 };
 
 /// TMDB's genre of animation, films and series.
@@ -118,6 +145,13 @@ pub const GENRES: &[Genre] = &[
         ..PLAIN
     },
     Genre {
+        label: "Noir",
+        keywords: &["noir", "neo-noir", "film noir", "nordic noir"],
+        keyword_ids: &[379729, 207268, 9807, 191820],
+        niche: true,
+        ..PLAIN
+    },
+    Genre {
         label: "Documentary",
         names: &["Documentary"],
         series_ids: &[99],
@@ -150,6 +184,29 @@ pub const GENRES: &[Genre] = &[
         label: "History",
         names: &["History"],
         film_ids: &[36],
+        keywords: &["historical drama", "period drama", "costume drama"],
+        keyword_ids: &[15126, 192772, 15060, 195013, 12995],
+        ..PLAIN
+    },
+    Genre {
+        label: "Martial Arts",
+        keywords: &["martial arts", "wuxia", "xianxia"],
+        keyword_ids: &[779, 184656, 234890],
+        niche: true,
+        ..PLAIN
+    },
+    Genre {
+        label: "Medical",
+        keywords: &["medical drama"],
+        keyword_ids: &[208788],
+        niche: true,
+        ..PLAIN
+    },
+    Genre {
+        label: "High School",
+        keywords: &["high school"],
+        keyword_ids: &[6270],
+        niche: true,
         ..PLAIN
     },
     Genre {
@@ -253,6 +310,15 @@ impl Taste {
         format!("{} {}", self.of().label, self.world.noun())
     }
 
+    /// The row's title on the page of its world, which says the world itself.
+    pub fn heading(self) -> &'static str {
+        match (self.of().label, self.world) {
+            ("Adventure", _) => "Action & Adventure",
+            ("History", World::Series) => "Historical",
+            (label, _) => label,
+        }
+    }
+
     /// A name for the row that stays the same between builds.
     pub fn id(self) -> String {
         self.title()
@@ -271,6 +337,8 @@ pub struct Traits {
     pub genres: HashSet<usize>,
     /// The original language, ISO 639-1.
     pub language: String,
+    /// The year it came out, when that is known.
+    pub year: Option<i64>,
     /// The mean vote, 0 to 10, pulled to the middle when few people voted.
     pub quality: f64,
 }
@@ -329,6 +397,7 @@ impl Traits {
                     || g.native_ids(series).iter().any(|id| ids.contains(id))
             }),
             language: language.to_string(),
+            year: None,
             quality: MIDDLE,
         }
     }
@@ -342,8 +411,20 @@ impl Traits {
                 g.native_ids(series).iter().any(|id| ids.contains(id))
             }),
             language: language.to_string(),
+            year: None,
             quality,
         }
+    }
+
+    /// Whether the title is of `topic`; every title is of none.
+    pub fn is_of(&self, topic: Option<&Topic>) -> bool {
+        topic.is_none_or(|topic| {
+            self.world == topic.world
+                && topic.language().is_none_or(|l| l.is(&self.language))
+                && topic
+                    .era()
+                    .is_none_or(|era| self.year.is_some_and(|year| era.has(year)))
+        })
     }
 
     /// Whether the title fits `taste`.
@@ -369,6 +450,19 @@ impl Genre {
     }
 }
 
+/// The genres `world` has beside those in `tastes`. Those that say little, such
+/// as drama, are last: a title is in one row, and they would take it from the
+/// genre someone looks for.
+pub fn other_genres(world: World, tastes: &[(Taste, Vec<usize>)]) -> Vec<Taste> {
+    let all = (0..GENRES.len()).map(|genre| Taste { world, genre });
+    let mut others: Vec<Taste> = all
+        .filter(|taste| taste.of().only.is_none_or(|only| only == world))
+        .filter(|taste| !tastes.iter().any(|(other, _)| other == taste))
+        .collect();
+    others.sort_by(|a, b| b.of().weight.total_cmp(&a.of().weight));
+    others
+}
+
 /// How much a watched title counts: more for more episodes, by less each time,
 /// and half as much every 120 days.
 pub fn weight(plays: i64, age_days: f64) -> f64 {
@@ -390,7 +484,8 @@ const COVERED: f64 = 0.5;
 pub fn tastes(watched: &[(Traits, f64)], limit: usize) -> Vec<(Taste, Vec<usize>)> {
     let mut pool: HashMap<Taste, Vec<usize>> = HashMap::new();
     for (i, (traits, _)) in watched.iter().enumerate() {
-        for &genre in &traits.genres {
+        let genres = traits.genres.iter().filter(|&&genre| !GENRES[genre].niche);
+        for &genre in genres {
             let world = traits.world;
             pool.entry(Taste { world, genre }).or_default().push(i);
         }
