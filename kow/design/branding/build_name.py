@@ -4,19 +4,17 @@
 Run: python3 design/branding/build_name.py
 Output: design/branding/drafts/design-list-4/{mark,wordmark,lockup}/
 
-The name is Open Sauce Sans Bold with three letters redrawn:
-  k  a small backwards copy of the mark (bar, then a chevron that points left)
-  o  a play button
+The name is Open Sauce Sans Bold. The k is the plain letter (only nav redraws it), and two letters change:
+  o  filled in: a solid disc
   i  a bar with a moss dot (the dot glows on dark grounds)
 
 Versions:
   Where each is used: nav = the kow nav bar, app = the kow sign-in page (with the mark),
-  a / b / light = large marketing files.
-  a      dark grounds. Glass o with a moss edge and a moss triangle.
-  b      dark grounds. Solid white o, triangle cut out.
+  a / light = large marketing files, and the GitHub page.
+  a      dark grounds. White letters, a glass i with a glowing moss dot.
   app    the kow sign-in page. Plain letters, a solid white o, a moss dot on a white i, a period at the end.
   nav    the nav bar. k drawn as the mark with a grey bar, solid white o, white i with a plain moss dot, a period.
-  light  light grounds. Charcoal letters and bars, white triangle. Only the mark's bar has the lit edge.
+  light  light grounds. Charcoal letters and bars. Only the mark's bar has the lit edge.
 """
 import os
 
@@ -48,10 +46,6 @@ S = XH / font["OS/2"].sxHeight
 TRACK = kit.TRACKING * S * font["head"].unitsPerEm
 
 EDGE = kit.EDGE
-def moss_edge():
-    a, b, c = accent()[0]
-    return (f'<linearGradient id="medge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{a}" stop-opacity=".95"/>'
-            f'<stop offset=".5" stop-color="{b}" stop-opacity=".25"/><stop offset="1" stop-color="{c}" stop-opacity=".5"/></linearGradient>')
 
 
 def halo():
@@ -116,19 +110,17 @@ def name(version, ids):
     ink = INK if light else WHITE
     moss = accent()[1] if light else accent()[0]
 
-    if version == "app":   # k: the plain letter
+    if version != "nav":   # k: the plain letter
         out = f'<path d="{"".join(c[0] for c in contours("k", 0))}" fill="{ink}"/>'
         x = glyphs[cmap[ord("k")]].width * S + TRACK
         return _rest(version, ids, out, x, light, ink, moss)
 
-    # k: bar, then a chevron as tall as the small letters
+    # nav only. k: bar, then a chevron as tall as the small letters
     st = SW * 1.12
     half = (XH - st) / 2
     vx, cy = SW + st * .28 + st / 2, -XH / 2
-    if version == "nav":   # grey bar: the solid mark's bar (white at 60%), it shows better than glass at nav size
-        out = f'<rect x="0" y="{-ASC:.2f}" width="{SW:.2f}" height="{ASC:.2f}" rx="{SW / 2:.2f}" fill="#fff" fill-opacity=".6"/>'
-    else:
-        out = bar(ids, 0, -ASC, SW, ASC, light)
+    # grey bar: the solid mark's bar (white at 60%), it shows better than glass at nav size
+    out = f'<rect x="0" y="{-ASC:.2f}" width="{SW:.2f}" height="{ASC:.2f}" rx="{SW / 2:.2f}" fill="#fff" fill-opacity=".6"/>'
     out += (f'<path d="M{vx + half:.2f} {cy - half:.2f}L{vx:.2f} {cy:.2f}L{vx + half:.2f} {cy + half:.2f}" fill="none" '
             f'stroke="{ids.gradient((vx, cy - half - st / 2, vx + half + st / 2, cy + half + st / 2), moss)}" '
             f'stroke-width="{st:.2f}" stroke-linecap="round" stroke-linejoin="round"/>')
@@ -140,28 +132,9 @@ def _rest(version, ids, out, x, light, ink, moss):
     """The letters after the k."""
     for ch in "ownip." if version in ("app", "nav") else "ownip":
         cs = contours(ch, x)
-        if ch == "o" and version in ("app", "nav"):   # filled in: the outer contour only, no counter
+        if ch == "o":   # filled in: the outer contour only, no counter
             outer = max(cs, key=lambda c: (c[1][2] - c[1][0]) * (c[1][3] - c[1][1]))
             out += f'<path d="{outer[0]}" fill="{ink}"/>'
-        elif ch == "o":
-            outer = max(cs, key=lambda c: (c[1][2] - c[1][0]) * (c[1][3] - c[1][1]))
-            ob = outer[1]
-            ox, oy, r = (ob[0] + ob[2]) / 2, (ob[1] + ob[3]) / 2, (ob[2] - ob[0]) / 2
-            tri = (f'<path d="M{ox - .22 * r:.2f} {oy - .36 * r:.2f}L{ox + .38 * r:.2f} {oy:.2f}L{ox - .22 * r:.2f} {oy + .36 * r:.2f}Z" '
-                   'fill="{0}" stroke="{0}" ' f'stroke-width="{.2 * r:.2f}" stroke-linejoin="round"/>')
-            if version == "a":
-                ids.need(moss_edge())
-                out += (f'<circle cx="{ox:.2f}" cy="{oy:.2f}" r="{r - .7:.2f}" fill="#fff" fill-opacity=".14" '
-                        'stroke="url(#medge)" stroke-width="1.4"/>' + tri.format(ids.gradient(ob, moss)))
-            elif light:   # black disc, white triangle on any ground
-                out += f'<path d="{outer[0]}" fill="{ink}"/>' + tri.format(WHITE)
-            else:   # b: a real hole, so the ground shows through the triangle
-                ids.n += 1
-                mid = f"m{ids.n}"
-                ids.defs += (f'<mask id="{mid}" maskUnits="userSpaceOnUse" x="{ob[0] - 1:.2f}" y="{ob[1] - 1:.2f}" '
-                             f'width="{2 * r + 2:.2f}" height="{2 * r + 2:.2f}"><rect x="{ob[0] - 1:.2f}" y="{ob[1] - 1:.2f}" '
-                             f'width="{2 * r + 2:.2f}" height="{2 * r + 2:.2f}" fill="#fff"/>' + tri.format("#000") + "</mask>")
-                out += f'<path d="{outer[0]}" fill="{ink}" mask="url(#{mid})"/>'
         elif ch == "i":
             dot = min(cs, key=lambda c: c[1][1])
             stem = [c for c in cs if c is not dot][0][1]
@@ -209,8 +182,8 @@ def save(rel, w, h, ids, body, ground):
     kit.raster(flat, px, round(px * h / w)).convert("RGB").save(os.path.join(OUT, rel + "-preview.png"))
 
 
-VERSIONS = ("a", "b", "nav", "app", "light")
-# Optical fix for the app lockup: centred on its x-height, the name looks high next to the mark,
+VERSIONS = ("a", "nav", "app", "light")
+# Optical fix for the lockups: centred on its x-height, the name looks high next to the mark,
 # so it sits DROP mark units lower (about 2px at 44px tall).
 DROP = 4
 
@@ -239,7 +212,7 @@ def kit_lockup(version, stacked=False, ground=None, k=1.0, canvas=None):
     else:
         w, h = PAD + kit.MARK_W + GAP + tw + PAD, kit.MARK_H + 2 * PAD
         parts = (f'<g transform="translate({PAD - kit.MARK_X} {PAD - kit.MARK_Y})">{m}</g>'
-                 f'<g transform="translate({PAD + kit.MARK_W + GAP:.2f} {h / 2 + XH / 2 + (DROP if version == "app" else 0):.2f})">{shapes}</g>')
+                 f'<g transform="translate({PAD + kit.MARK_W + GAP:.2f} {h / 2 + XH / 2 + DROP:.2f})">{shapes}</g>')
     if canvas:
         cw, ch = canvas
         parts = f'<g transform="translate({(cw - w * k) / 2:.2f} {(ch - h * k) / 2:.2f}) scale({k})">{parts}</g>'
