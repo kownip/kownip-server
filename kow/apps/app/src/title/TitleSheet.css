@@ -46,7 +46,7 @@
 .td--page .td-ph-title { width: min(420px, calc(100vw - 2 * var(--page-x))); max-height: 140px; }
 .td--page .td-ph-title img { max-height: 140px; }
 /* Rows that scroll sideways run to the window's edges. */
-.td--page .td-sec .hm-row, .td--page .td-chips { margin-inline: calc(-1 * var(--page-x)); padding-inline: var(--page-x); scroll-padding-inline: var(--page-x); }
+.td--page.td--phone .td-sec .hm-row, .td--page .td-chips { margin-inline: calc(-1 * var(--page-x)); padding-inline: var(--page-x); scroll-padding-inline: var(--page-x); }
 /* Play and the round actions keep the width of a hand's reach, and the overview that of a line that reads well. */
 .td--page .td-ph-acts { width: 100%; max-width: 420px; margin-inline: auto; }
 .td--page .td-ph-lede { max-width: 640px; margin-inline: auto; font-size: var(--fs-md); text-align: center; }
@@ -64,5 +64,5 @@
   .td--page :is(.td-ph-acts, .td-ph-lede) { margin-inline: 0; text-align: left; }
   .td--page :is(.td-ph-art, .td-ph-shade) { -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
   /* Darker behind the words at the left, as the wide screen's hero. */
-  .td--page .td-ph-shade { background: linear-gradient(90deg, color-mix(in srgb, var(--ground) 70%, transparent), transparent 62%), linear-gradient(180deg, color-mix(in srgb, var(--ground) 45%, transparent), transparent 22%); }
+  .td--page .td-ph-shade { background: linear-gradient(90deg, color-mix(in srgb, var(--ground) 82%, transparent), color-mix(in srgb, var(--ground) 50%, transparent) 36%, transparent 66%), linear-gradient(180deg, color-mix(in srgb, var(--ground) 45%, transparent), transparent 22%); }
 }
