@@ -5,12 +5,6 @@ done, verified (its gate passes), committed and merged, **delete it from this
 file**. Nothing here is history; `git log` is. Not-yet-important work lives in
 `docs/backlog.md`. An item needs its gate written before it starts.
 
-- [ ] **DT. Discover as staggered tiles** (owner, 2027-01-01, decision 19). The web app at every size: a band of staggered tiles for each
-  row, one of its highest rated titles with a subtle gold outline, the star rating on every card with a switch for each place
-  (Discover on; Home and other posters off), and a click that opens the details over the page. The server sends the rating, the
-  wide picture and the logo. Gate: the quick build check, no straight cut through a band, a look at 390px, tablet, desktop and
-  3440px. Branch: worktree-discover-tiles, worktree: .claude/worktrees/discover-tiles
-
 - [ ] **SV. Titles saved on a device, the server's part** (owner, 2026-12-26). People keep films and episodes on a phone or
   tablet and watch them without a connection. `/api/v1/saves`: a link of its own per copy that lives through a restart,
   whole subtitle files, a check call, reads that wait behind playback, an admin switch. First files on the disk, then
