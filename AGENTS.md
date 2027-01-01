@@ -109,6 +109,9 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
 
   Why: the tests of `kownip-apple` once left about 130,000 preference files on the owner's Mac, and other apps could no
   longer read their settings.
+- **Big decision? Write it down before you merge.** When the user picks between options, turns something down or sets a lasting
+  rule, use the skill `record-decision`, and name the number in the pull request ("decision 41"). Small choices only need their
+  reason in the pull request. Not sure? Ask in one line.
 - **Claim your work in `TODO.md` first.** Before you start work, the project's
   `TODO.md` must have an item for it that names your branch and worktree. Other
   agents read it to see who works on what, so they do not change the same code.
