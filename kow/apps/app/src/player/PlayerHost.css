@@ -1,10 +1,6 @@
 /* The player: full window on #/watch/:id, a corner card everywhere else. Ink and scrims come from the tokens
    (--text, --ground); the glass buttons are the `control` material. */
 
-/* Lock the viewport while the full-window player is open: prevents macOS/iOS top/bottom rubber-banding and pull-to-refresh. */
-html:has(.pl[data-mode="full"]),
-html:has(.pl[data-mode="full"]) body { overflow: hidden; overscroll-behavior: none; height: 100%; }
-
 .pl { position: fixed; z-index: 60; background: var(--ground); color: var(--text); overflow: hidden; outline: none; user-select: none; }
 .pl[data-mode="full"] { inset: 0; cursor: default; overscroll-behavior: none; touch-action: none; animation: pl-open var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); }
 @keyframes pl-open { from { opacity: 0; transform: scale(.985); } }
