@@ -99,6 +99,17 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   projects, do the correct fix or stop and tell the user the cause and the fix
   you recommend. Do not ship a stopgap without asking. When you report, say what
   the root cause was.
+- **Do not fill the owner's disk.** Work leaves no files behind outside the build folder of its worktree.
+  - **Ask the owner first** when you expect a test, script, build or feature to leave many files or a lot of data outside it.
+    Say what it makes, where, about how much and how it is cleaned up, and wait for a yes. Count what 100 runs leave, not
+    one: a small file with a new random name for each run is the usual cause.
+  - Tests keep their state in memory, or in one temporary folder that they delete at the end, also when they fail. They
+    never write to a shared folder of the user, such as `~/Library` or `~/.config`.
+  - After you run something new, look whether files stayed. Fix the cause, not only the files. Delete only what your own
+    work made, and ask about the rest.
+
+  Why: the tests of `kownip-apple` once left about 130,000 preference files on the owner's Mac, and other apps could no
+  longer read their settings.
 - **Claim your work in `TODO.md` first.** Before you start work, the project's
   `TODO.md` must have an item for it that names your branch and worktree. Other
   agents read it to see who works on what, so they do not change the same code.
