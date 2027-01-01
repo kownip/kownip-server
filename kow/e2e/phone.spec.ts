@@ -503,8 +503,8 @@ test('390 px: a title opens as a sheet over Home: no top bar or tab strip, X and
   await expect(page).toHaveURL(/#\/title\//)
   const titleRoute = page.url().replace(/^.*#/, '')
   await expect(page.locator('.hm-main > .hero')).toHaveCount(1) // Home stays underneath
-  await page.waitForTimeout(700)
-  expect(await chromeCovered(page), 'the top bar and the tab strip are under the sheet').toBe(true)
+  // While the poster grows into the sheet (a view transition), the browser finds no element but the root at any point.
+  await expect.poll(() => chromeCovered(page), 'the top bar and the tab strip are under the sheet').toBe(true)
   await expect(sheet.locator('.drawer-head--float').getByRole('button', { name: 'Close' })).toBeVisible()
   await expect(sheet.locator('.drawer-head--sheet')).toHaveCount(0) // no title row: the X and the grab pill lie over the picture
   await expect(sheet.locator('.drawer-grab')).toHaveCount(1)
