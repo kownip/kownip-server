@@ -85,7 +85,7 @@ export default async function segments({ open, app, expect, step, evidence, save
   await expect(page).toHaveURL(new RegExp(`${TAB}/files/`))
   const intro = page.getByRole('region', { name: 'Intro', exact: true })
   await intro.getByRole('button', { name: 'Edit Intro' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Edit intro' })
+  const dialog = page.getByRole('dialog', { name: 'Edit Intro' })
   await dialog.getByRole('button', { name: 'Add Span' }).click()
   await dialog.getByLabel('Start 1').fill('0:02')
   await dialog.getByLabel('End 1').fill('0:08')

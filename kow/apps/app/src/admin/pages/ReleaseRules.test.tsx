@@ -412,7 +412,7 @@ test('a profile exports with its formats, and an import adds both in one request
   const name = (await screen.findByRole('textbox', { name: 'Name for HD' })) as HTMLInputElement
   expect(name.value).toBe('HD (2)')
   expect(server.profiles()).toHaveLength(1)
-  fireEvent.click(conditionDialog().getByRole('button', { name: 'Add 1 quality profile' }))
+  fireEvent.click(conditionDialog().getByRole('button', { name: 'Add 1 Quality Profile' }))
   await waitFor(() => expect(server.profiles().map((p) => p.name)).toEqual(['HD', 'HD (2)']))
   const made = server.formats().find((f) => f.name === 'DV')!
   expect(server.profiles()[1]!.scores).toEqual([{ format: made.id, score: 10 }])

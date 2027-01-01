@@ -205,7 +205,7 @@ function SpanEditor({ kind, durationMs, start, busy, onCancel, onSave }: {
     setRefusal(undefined)
     onSave(result.spans, setRefusal)
   }
-  const title = `Edit ${name.toLowerCase()}`
+  const title = `Edit ${name}`
   const footer = (
     <>
       {refusal && <FormNotice tone="negative">{refusal}</FormNotice>}

@@ -118,6 +118,7 @@ const titleCaseRule = {
       title: 'A title is in Title Case: "{{wanted}}". `npx eslint --fix` writes it. That counts for each name of a page, a section, a setting, '
         + 'a field, a button and a choice; notes, errors and messages are sentences. Text that only looks like a title: '
         + '`eslint-disable-next-line kow/title-case -- <why it is none>`.',
+      word: 'A title is in Title Case, and this word of it starts with a small letter. Write it with a capital, or put the title in `titleCase()` from `@kow/shared`.',
     },
   },
   create: (context) => {
@@ -148,6 +149,11 @@ const titleCaseRule = {
     const checkBuilt = (node) => {
       const whole = node.quasis.map((q) => q.value.cooked).join('\u2026')
       if (isSentence(whole.replaceAll('\u2026', 'X'))) return
+      for (const value of node.expressions) {
+        const lowered = value.type === 'CallExpression' && value.callee.type === 'MemberExpression' && value.callee.property.name === 'toLowerCase'
+        const choices = value.type === 'ConditionalExpression' ? [value.consequent, value.alternate] : []
+        if (lowered || choices.some((c) => c.type === 'Literal' && /^[a-z]/.test(c.value) && titleCase(c.value) !== c.value)) context.report({ node: value, messageId: 'word' })
+      }
       const wanted = titleCase(whole)
       if (wanted === whole) return
       context.report({

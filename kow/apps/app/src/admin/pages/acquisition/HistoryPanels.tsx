@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import '../AcquisitionDownloads.css'
-import { ConfirmDialog, ErrorPanel, useErrorToast, useToast, EmptyState, InfoIcon, TrashIcon, usePhoneLayout } from '@kow/shared'
+import { ConfirmDialog, ErrorPanel, useErrorToast, useToast, EmptyState, InfoIcon, TrashIcon, usePhoneLayout, titleCase } from '@kow/shared'
 import { BlockedDetails, type Blocked } from './BlockedDetails'
 import { GrabDetails } from './GrabDetails'
 import { useHistory, useBlocklist, useDeleteBlocklistEntries, type Grab } from '../../api/queries/downloads'
@@ -210,7 +210,7 @@ export function BlocklistPanel() {
     asker.current = from
     setRemoving(ids)
   }
-  const removeLabel = `Remove ${entryWord(selectedCount)} from the blocklist`
+  const removeLabel = titleCase(`Remove ${entryWord(selectedCount)} from the blocklist`)
   const removingItems = removing.map((id) => blocked.find((b) => b.id === id)?.release_title ?? id)
   const confirmRemove = () => {
     unblockMany.mutate(removing, {

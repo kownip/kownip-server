@@ -1,6 +1,6 @@
 /* The logic of the import and export dialogs with no screen: what a person can choose for each item of a file, and the
    request those choices make. moss reads the file and translates it (`readRuleFile`). */
-import { ApiError, describeError } from '@kow/shared'
+import { ApiError, describeError, titleCase } from '@kow/shared'
 import type { SizeLimits } from '../api/queries/qualities'
 import type { RuleFileFormat, RuleFileKind, RuleFileQuality, RuleFileReading, RuleImportInput } from '../api/queries/ruleFiles'
 import { limitText } from './acquisitionModel'
@@ -162,8 +162,8 @@ export function qualityChanges(q: RuleFileQuality): { label: string; from: strin
 /** The button that stores the choices: "Add 2 custom formats". */
 export function saveLabel(body: Required<RuleImportInput>): string {
   if (body.qualities.length > 0) return 'Save'
-  if (body.profiles.length > 0) return `Add ${plural(body.profiles.length, 'quality-profiles')}`
-  return `Add ${plural(body.formats.length, 'custom-formats')}`
+  if (body.profiles.length > 0) return titleCase(`Add ${plural(body.profiles.length, 'quality-profiles')}`)
+  return titleCase(`Add ${plural(body.formats.length, 'custom-formats')}`)
 }
 
 /** What was stored, for the toast. */

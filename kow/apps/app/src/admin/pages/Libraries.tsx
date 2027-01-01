@@ -17,7 +17,7 @@ import {
   Menu,
   type MenuEntry,
   useNow,
-  useToast, ErrorPanel, EmptyState
+  useToast, ErrorPanel, EmptyState, titleCase,
 } from '@kow/shared'
 import { Tip, Toolbar, ToolDivider, ToolGroup } from '../components/Toolbar'
 import { SelectTools } from '../components/SelectTools'
@@ -233,7 +233,7 @@ export function Libraries() {
   const removeTitle = removeSingle ? `Remove ${removeSingle}?` : `Remove ${removeWord}?`
   const removeLabel = deletingFiles
     ? 'Delete Library and Files'
-    : removeSingle ? 'Remove Library' : `Remove ${removeWord}`
+    : removeSingle ? 'Remove Library' : titleCase(`Remove ${removeWord}`)
 
   const cards = (items: LibraryRow[], loading = false) => (
     <LibraryCards

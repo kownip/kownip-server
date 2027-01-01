@@ -88,7 +88,7 @@ test('the metrics token is a write-only secret in the Server section', async () 
   expect(within(server).getByText('Metrics Token')).toBeTruthy()
   expect(within(server).getByText(help)).toBeTruthy()
   expect(within(server).getByText('Not Set')).toBeTruthy()
-  fireEvent.click(within(server).getByRole('button', { name: 'Add token' }))
+  fireEvent.click(within(server).getByRole('button', { name: 'Add Token' }))
   const field = within(server).getByPlaceholderText('Paste your token') as HTMLInputElement
   expect(field.type).toBe('password')
   fireEvent.change(field, { target: { value: ' scrape-token ' } })

@@ -130,7 +130,7 @@ export function FormatModal({ format, clone, start, onClose, onSaved }: FormatMo
     const info = typeInfo(step.condition.type)
     const conditionFormId = `${formId}-condition`
     view = {
-      title: index === undefined ? `Add ${info.label.toLowerCase()} Condition` : `Edit ${info.label.toLowerCase()} Condition`,
+      title: index === undefined ? `Add ${info.label} Condition` : `Edit ${info.label} Condition`,
       footer: (
         <>
           {index !== undefined && (

@@ -288,7 +288,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
         footer={<button ref={focusOnShow} className="btn primary" type="button" onClick={onClose}>Done</button>}>
         <div className="wiz-result" role="alert">
           <h3>
-            {count('created') === 0 ? 'No Libraries Added' : `Added ${count('created')} ${count('created') === 1 ? 'library' : 'libraries'}`}
+            {count('created') === 0 ? 'No Libraries Added' : `Added ${count('created')} ${count('created') === 1 ? 'Library' : 'Libraries'}`}
           </h3>
           <p className="drawer-note">
             {count('exists') > 0 && `${count('exists')} already existed. `}
@@ -320,7 +320,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
           the Options stage is seen. */}
       {last ? (
         <button key="add" className="btn primary" type="submit" form={formId} disabled={pending}>
-          {pending ? 'Adding…' : mode === 'multi' ? `Add ${chosen.length} ${chosen.length === 1 ? 'library' : 'libraries'}` : 'Add Library'}
+          {pending ? 'Adding…' : mode === 'multi' ? `Add ${chosen.length} ${chosen.length === 1 ? 'Library' : 'Libraries'}` : 'Add Library'}
         </button>
       ) : (
         <button key="next" className="btn primary" type="button" disabled={looking} onClick={next}>

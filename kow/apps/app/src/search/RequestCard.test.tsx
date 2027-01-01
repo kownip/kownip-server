@@ -176,7 +176,7 @@ test('card: the cast comes first in the row of people, then the guest stars unde
   expect(main.parentElement).toBe(guests.parentElement) // one row that scrolls
   expect(main.compareDocumentPosition(guests) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(guests.compareDocumentPosition(screen.getByLabelText('Key Crew')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Show cast' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Show Cast' })).toBeNull()
 })
 
 test('card: a season unfolds to its first air date and overview; one with nothing more to say does not', async () => {
@@ -329,7 +329,7 @@ test('card, a series with many seasons: they are folded', async () => {
   const seasons = Array.from({ length: 13 }, (_, i) => ({ number: i + 1, episode_count: 1 }))
   server({ 'GET /api/v1/metadata/s1/details': [200, details(meta('s1', 'series'), { seasons })] })
   mount(<RequestCard hit={SERIES_HIT} onClose={vi.fn()} />)
-  expect(await screen.findByRole('button', { name: 'Show seasons' })).toHaveAttribute('aria-expanded', 'false')
+  expect(await screen.findByRole('button', { name: 'Show Seasons' })).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('card, available: links to the title and has no request actions', async () => {

@@ -7,7 +7,7 @@ function Value({ label, value }: { label: string; value: string | undefined }) {
       <dt>{label}</dt>
       <dd>
         <code className="mono setup-v">{value ?? '…'}</code>
-        {value && <CopyButton value={value} label={`Copy ${label.toLowerCase()}`} />}
+        {value && <CopyButton value={value} label={`Copy ${label}`} />}
       </dd>
     </div>
   )

@@ -59,5 +59,8 @@ tester.run('title-case', rules['title-case'], {
     { code: '<Row label={on ? "Turn it off" : "Scan now"} />', output: '<Row label={on ? "Turn It Off" : "Scan now"} />'.replace('Scan now', 'Scan Now') },
     { code: '<Segmented options={["Compact", "Full width"]} />', output: '<Segmented options={["Compact", "Full Width"]} />' },
     { code: '<button>{`${verb} password`}</button>', output: '<button>{`${verb} Password`}</button>' },
+    // A word that is put in with a small letter has no fix: the rule only names it.
+    { code: 'const step = { title: `Add ${info.label.toLowerCase()} Condition` }', output: null },
+    { code: '<button>{`Add ${n} ${n === 1 ? "library" : "Libraries"}`}</button>', output: null },
   ].map((test) => ({ ...test, errors: test.code.includes('Turn it') ? 2 : 1 })),
 })

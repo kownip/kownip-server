@@ -66,7 +66,7 @@ export function Fold({ title, summary, children }: { title: string; summary: str
   const [open, setOpen] = useState(false)
   return (
     <section className="ef-sec ef-foldsec" aria-label={title}>
-      <FoldToggle open={open} label={`${open ? 'Hide' : 'Show'} ${title.toLowerCase()}`} onToggle={() => setOpen(!open)} className="ef-fold"><h4>{title}</h4><span>{summary}</span></FoldToggle>
+      <FoldToggle open={open} label={`${open ? 'Hide' : 'Show'} ${title}`} onToggle={() => setOpen(!open)} className="ef-fold"><h4>{title}</h4><span>{summary}</span></FoldToggle>
       <Collapse open={open}><div className="ef-fold-in">{children}</div></Collapse>
     </section>
   )

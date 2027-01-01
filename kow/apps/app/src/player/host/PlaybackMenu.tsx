@@ -279,7 +279,7 @@ export function PlaybackMenu({ ref, categories, container, onOpenChange }: Playb
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder={`Filter ${active.label.toLowerCase()}…`}
-                    aria-label={`Filter ${active.label.toLowerCase()}`}
+                    aria-label={`Filter ${active.label}`}
                   />
                   {query && (
                     <button

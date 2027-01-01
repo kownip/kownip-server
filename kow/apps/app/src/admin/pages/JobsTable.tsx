@@ -132,7 +132,7 @@ const CELLS: Record<JobColumnId, (ctx: ColumnContext) => Pick<JobColumn, 'render
         ? [
             { group: `${selectedIds.size} jobs selected` },
             runningSelected > 0
-              ? { label: `Cancel ${runningSelected} running ${runningSelected === 1 ? 'job' : 'jobs'}`, onSelect: bulk.onCancel }
+              ? { label: `Cancel ${runningSelected} Running ${runningSelected === 1 ? 'Job' : 'Jobs'}`, onSelect: bulk.onCancel }
               : { label: 'None of These Are Running', onSelect: () => {} },
           ]
         : [

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ApiError, describeError, Segmented, Switch, TextInput, ResetIcon, isCommitEnter, SettingsRow } from '@kow/shared'
+import { ApiError, describeError, Segmented, Switch, TextInput, ResetIcon, isCommitEnter, SettingsRow, titleCase } from '@kow/shared'
 import { type ServerSetting, type SettingValue } from '../../api/queries/settings'
 import { ScheduleInput } from '../../components/ScheduleInput'
 import { DurationInput } from '../../components/DurationInput'
@@ -209,7 +209,7 @@ export function SettingRow({ setting, advanced, showKey, saving, saved, error, o
     control = entering ? secretForm : (
       <>
         <span className={`pill ${state.tone}`} title={state.hint}>{state.label}</span>
-        <button type="button" className="btn" disabled={saving} onClick={() => setEntering(true)}>{setting.set ? 'Replace' : `Add ${noun}`}</button>
+        <button type="button" className="btn" disabled={saving} onClick={() => setEntering(true)}>{setting.set ? 'Replace' : titleCase(`Add ${noun}`)}</button>
       </>
     )
   } else if (setting.type === 'secret') {

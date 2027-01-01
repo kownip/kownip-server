@@ -166,7 +166,7 @@ test('previews the claims of a person and shows the setup values', async () => {
   const setup = screen.getByRole('region', { name: 'Setup Help' })
   expect(await within(setup).findByText('https://kownip.example.com/.well-known/openid-configuration')).toBeTruthy()
   expect(within(setup).getByText('c-wiki')).toBeTruthy()
-  expect(within(setup).getByRole('button', { name: 'Copy discovery url' })).toBeTruthy()
+  expect(within(setup).getByRole('button', { name: 'Copy Discovery URL' })).toBeTruthy()
 })
 
 /* Changes that need a recent sign-in: adding or replacing an app, adding a secret. */

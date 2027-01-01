@@ -84,7 +84,7 @@ describe('PlaybackMenu', () => {
     expect(screen.queryByRole('searchbox')).toBeNull()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
-    const search = screen.getByRole('searchbox', { name: 'Filter subtitles' })
+    const search = screen.getByRole('searchbox', { name: 'Filter Subtitles' })
     expect(screen.getByText('9 of 9')).toBeInTheDocument()
 
     fireEvent.change(search, { target: { value: 'Track 7' } })
@@ -97,7 +97,7 @@ describe('PlaybackMenu', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Video Quality' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
-    expect(screen.getByRole('searchbox', { name: 'Filter subtitles' })).toHaveValue('')
+    expect(screen.getByRole('searchbox', { name: 'Filter Subtitles' })).toHaveValue('')
     expect(screen.getByText('9 of 9')).toBeInTheDocument()
   })
 
