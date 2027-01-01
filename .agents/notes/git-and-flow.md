@@ -81,9 +81,8 @@ backend-only change) or when the user says not to.
 The branch is merged into its target, or pushed to main. A worktree stays open while
 its work is verified or reviewed.
 
-1. Verify the change for the area touched (in a scouting subagent, per `AGENTS.md`: kow checks for UI, `make check` for moss, no test suite for dev/docs-only changes).
-2. Commit, then merge into the target branch. Development mode has no review:
-   push straight to `main` when the user says to push.
+1. Run the quick build check of `AGENTS.md` for the area touched. The full tests wait for the weekly run.
+2. Commit, push the branch, open a pull request and merge it (see "Branching and pushing"). Alpha has no review.
 3. Delete the item from `TODO.md` (see "Claim the work").
 4. Remove the worktree with the removal tool, and delete the merged branch. The
    worktree's own `target/` and `node_modules` go with it. If the directory is still
@@ -97,8 +96,8 @@ Do not remove a worktree whose merge failed or whose verification did not pass.
 
 ## Who does the commit, merge and push
 
-When the user asks you to commit, merge or push, spawn one subagent on **Sonnet**
-(`model: "sonnet"`) and give it the whole job: the area-scoped test and lint run (per `AGENTS.md`: kow checks for UI, `make check` for moss, skip full suites for dev/docs-only changes), the
+When work is finished, or the user asks you to commit, merge or push, spawn one subagent on **Sonnet**
+(`model: "sonnet"`) and give it the whole job: the quick build check of `AGENTS.md`, the
 commit, the merge into the target branch, the push to `main` if asked, the `TODO.md`
 item removal, and the worktree and branch cleanup. If Sonnet is unavailable or the
 subagent cannot complete the job, inspect the current git state and finish the
@@ -107,19 +106,19 @@ completed steps.
 
 - The brief carries: the project path, the branch and worktree, exactly what the
   user asked for (commit only, commit and merge, or push), and the rules in this
-  file (commit format and its `Co-Authored-By` line, no PR).
+  file (commit format, and a pull request for each merge).
 - The subagent reports back: commit hashes, test and lint result, merge and push
   result. If verification or the merge fails, it stops and reports the output. The
   parent then inspects the state and completes the user's request, or reports a
   blocker that prevents completion. Do not remove the worktree before the merge and
   verification pass.
 - You review the report and tell the user the outcome. Do not repeat the work.
-- Use only the user's own ask as the trigger. Never start this on your own.
 
 ## Branching and pushing
 
-No pull requests. When the user says to push, push straight to `main`. Work on
-`main` directly when that is simplest. Create no PR unless asked.
+Each finished piece of work gets a pull request, and you merge it yourself after the quick build check, without asking.
+The pull request is the record of what went in, so the weekly run can find what broke something: say in it what changed
+and what was not tested. Never force-push `main`.
 
 ## Commits
 
@@ -131,8 +130,7 @@ Conventional Commits (commitlint): `type(scope): subject`.
 - Subject: lowercase, imperative, no trailing period, header within 100 characters.
 - A repo's own commitlint config (`commitlint.config.*` or a `package.json` key)
   wins. Check it before the first commit in a repo.
-- Commit only when asked, except on a throwaway worktree branch you were told to
-  commit to.
+- Commit finished work without asking. Do not commit what the user still has to decide.
 - End every commit message with `Co-Authored-By: Claude <noreply@anthropic.com>`.
   No model name in it. This line replaces the attribution line that a harness
   gives, so a subagent on any model writes the same line.
