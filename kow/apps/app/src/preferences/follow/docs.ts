@@ -6,8 +6,7 @@ import { CALENDAR_ENABLED, CALENDAR_SPECIALS, CALENDAR_VIEW, CALENDAR_WEEK_START
 import { SWIPES, SWIPE_ACTIONS, type SwipeSlot } from '../../title/swipeActions'
 import { followDoc, isStored, scalar, type Fields, type FollowedDoc, type Part } from './followDoc'
 
-/* The settings that follow the user, by moss key. What stays on the device is not here (see docs/user-preferences.md of
-   the kownip docs: the look, the rail, pane widths, the device layer of the subtitle style, tips, Watch Party state, Home
+/* The settings that follow the user, by moss key. What stays on the device is not here (the look, the rail, pane widths, the device layer of the subtitle style, tips, Watch Party state, Home
    copies, table widths). A field that moss holds and that is not named here (the keyboard flags of `appearance`, kept
    by `help/helpButton.ts`) stays in the document when a field is saved. */
 

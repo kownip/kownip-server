@@ -8,7 +8,6 @@
 //! agree on, and snaps the edges to silence or a cut ([`snap`]). Episodes
 //! whose end audio matches no other get their credits from the picture when
 //! the season's credits are dark text cards ([`cards`]).
-//! See `docs/media-segments.md` sections 3.3 and 3.6.
 
 pub mod align;
 pub mod cards;

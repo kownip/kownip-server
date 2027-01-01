@@ -1,7 +1,6 @@
 //! Dev tool for media segments: fills `segment_sources` from chapters, the
 //! IntroDB export and a Plex database, resolves, exports candidates, and runs
-//! the evaluation harness. Not part of the product; see
-//! `docs/media-segments.md` (sections 5 and 6).
+//! the evaluation harness. Not part of the product.
 //!
 //! It never migrates a database unless given `--migrate`: a moss database
 //! with this branch's migration cannot be opened by an older moss. Work on a

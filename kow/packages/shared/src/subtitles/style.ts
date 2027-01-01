@@ -1,5 +1,5 @@
 // The subtitle style: one platform-neutral, versioned document. The same JSON is drawn by the web
-// renderer here and, later, by other clients. See docs/subtitle-styling.md in the kownip docs folder.
+// renderer here and, later, by other clients.
 
 export type SubtitleEdge = 'none' | 'outline' | 'outline-shadow' | 'shadow' | 'raised'
 export const SUBTITLE_EDGES: readonly SubtitleEdge[] = ['none', 'outline', 'outline-shadow', 'shadow', 'raised']

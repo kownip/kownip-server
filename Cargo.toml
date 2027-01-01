@@ -113,7 +113,7 @@ librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"
 rusty-chromaprint = "0.3"
 tower-http = { version = "0.6", default-features = false, features = ["fs", "timeout"] }
 
-# The in-house Usenet engine (crates/usenet, docs/usenet-engine.md).
+# The in-house Usenet engine (crates/usenet).
 moss-usenet = { path = "crates/usenet" }
 aes = "0.9"
 bytes = "1.12"

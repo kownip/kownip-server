@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Usenet engine boundary check (docs/usenet-engine.md, section 1).
+# The Usenet engine boundary check.
 #
 # The engine is the `moss-usenet` crate in crates/usenet/. Only the
 # download-client adapter uses it, and only through the public submodules
@@ -93,6 +93,6 @@ if ! grep -qxF '#![cfg_attr(not(any(test, feature = "test-support")), forbid(uns
 fi
 
 if [[ $status -ne 0 ]]; then
-    echo "usenet boundary: see docs/usenet-engine.md section 1" >&2
+    echo "usenet boundary: see the top of scripts/check-usenet-boundary.sh" >&2
 fi
 exit $status

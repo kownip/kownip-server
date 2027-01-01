@@ -33,10 +33,8 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
 
 ## Rules for all kownip projects
 
-- **`docs/` is not the source of truth.** It is old notes, kept to write real docs
-  later. It can be stale or wrong. Trust the code and its tests. This also applies
-  to a project's own `docs/` and `docs/backlog.md`. Cross-project status:
-  `../docs/PLAN.md`.
+- **A project's own `docs/` and `docs/backlog.md` are not the source of truth.** They are old
+  notes and can be stale or wrong. Trust the code and its tests.
 - Repos are often on a feature branch with a dirty tree. Check `git status` before
   you assume a clean `main`.
 - `crates/vod/reference/` is a pinned nginx-vod-module checkout. Do not modify.

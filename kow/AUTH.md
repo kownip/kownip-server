@@ -58,10 +58,9 @@ of the same moss endpoints; they share one implementation, `@kow/shared`, and on
 ## First run
 
 A server with no accounts has nobody to sign in. `GET /api/v1/auth/setup` answers `{needs_setup}`; while it is
-true the sign-in page sends the visitor to `#/admin/setup` (the one setup page lives in the portal package, outside its admin gate). The setup page takes the one-time setup code from the
-server's startup log (or the code the operator configured), a username, a display name and a password, and
-`POST /api/v1/auth/setup` creates the first administrator and signs them in. 403 `invalid_setup_code` is a wrong
-code; 409 `already_set_up` means someone finished first, so the page goes to `/login`. The page checks the
+true the sign-in page sends the visitor to `#/admin/setup` (the one setup page lives in the portal package, outside its admin gate). The setup page takes a username, a
+display name and a password, and `POST /api/v1/auth/setup` creates the first administrator and signs them in. It is
+open to any client until the first user exists. 409 `already_set_up` means someone finished first, so the page goes to `/login`. The page checks the
 username and password rules before sending anything. `/setup` and `/login` each send the visitor to the other
 when it does not apply (`#/admin/setup` sends a finished server to `#/login`).
 
