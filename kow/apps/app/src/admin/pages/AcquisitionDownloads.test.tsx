@@ -787,8 +787,8 @@ test('the request settings change approval, the defaults and a library default p
   await waitFor(() => expect(within(approval.closest('li')!).getByRole('switch')).toHaveAttribute('aria-checked', 'false'))
   expect(await within(approval.closest('li')!).findByText('Saved')).toBeTruthy()
 
-  const films = await settingRow('Library for movies')
-  await waitFor(() => expect(within(films).getByRole('button', { name: 'Default library for movies: None' })).not.toBeDisabled())
+  const films = await settingRow('Default Library for Movies')
+  await waitFor(() => expect(within(films).getByRole('button', { name: 'Default Library for Movies: None' })).not.toBeDisabled())
   await choose(films, 'Films')
   await waitFor(() => expect(sent('PUT', '/api/v1/admin/acquisition-defaults')).toHaveLength(1))
   expect(sent('PUT', '/api/v1/admin/acquisition-defaults')[0]!.body).toEqual({ movies_library_id: 'l1' })

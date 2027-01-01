@@ -48,8 +48,8 @@ export function RequestSettingsPanel() {
       })),
     ]
     return (
-      <SettingsRow name={`Library for ${label}`} desc={`Where a request for ${label} goes when it names no library.`} error={rows.errors[row]} saved={rows.saved === row}>
-        <Select field name={`Default library for ${label}`} value={chosen?.name ?? 'None'} items={items} disabled={!server || rows.saving !== undefined} className="set-select" />
+      <SettingsRow name={`Default Library for ${label}`} desc={`Where a request for ${kind} goes when it names no library.`} error={rows.errors[row]} saved={rows.saved === row}>
+        <Select field name={`Default Library for ${label}`} value={chosen?.name ?? 'None'} items={items} disabled={!server || rows.saving !== undefined} className="set-select" />
       </SettingsRow>
     )
   }
@@ -81,7 +81,7 @@ export function RequestSettingsPanel() {
 
       <SettingsSection title="Defaults" about="What a request uses when it names nothing. With no default library, a request uses the only library of its kind that the user can see, or the user must choose one.">
         <SettingsGroup>
-          <SettingsRow name="Quality profile" desc="The profile of a request when its library has no profile of its own." error={rows.errors.profile} saved={rows.saved === 'profile'}>
+          <SettingsRow name="Default Quality Profile" desc="The profile of a request when its library has no profile of its own." error={rows.errors.profile} saved={rows.saved === 'profile'}>
             <Select
               field
               name="Default profile"
@@ -91,8 +91,8 @@ export function RequestSettingsPanel() {
               className="set-select"
             />
           </SettingsRow>
-          {libraryDefault('movies', 'movies')}
-          {libraryDefault('shows', 'shows')}
+          {libraryDefault('movies', 'Movies')}
+          {libraryDefault('shows', 'Shows')}
         </SettingsGroup>
       </SettingsSection>
 

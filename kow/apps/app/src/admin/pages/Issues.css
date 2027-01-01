@@ -1,6 +1,6 @@
 :where(html[data-app="admin"]) {
-/* The Issues page's own content: the error cell, and the drawer's links, note and stored report. The table,
-   toolbar, pills and drawer sections come from components/ and ListPage.css. */
+/* The Issues page's own content: the error cell, and the modal of one issue. The table,
+   toolbar and pills come from components/ and ListPage.css. */
 /* A title can be long (a playback message): one line with an ellipsis in the table. */
 .issues-table td.name .nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* As cards, the title is the card's first line across its width, at most two lines; the status comes first in the
@@ -10,11 +10,32 @@
   .issues-table tbody td.name .nm { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 }
 .issues-table td.name .sub { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; color: var(--faint); font-size: var(--fs-sm); }
-.issues-table .mono, .issue-drawer .mono { font-family: var(--mono); font-size: var(--fs-xs); }
-.issue-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
-.issue-note { margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
-.issue-report-head { display: flex; align-items: center; gap: 10px; }
-.issue-report-head h3 { flex: 1; }
-.issue-report { margin: 0; padding: 12px 14px; border-radius: var(--radius-nested); background: var(--well); color: var(--text); font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.issue-report:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 1px; }
+.issues-table .mono, .issue-modal .mono { font-family: var(--mono); font-size: var(--fs-xs); }
+
+/* One issue: its facts, the sender's note, then the report. On a wide screen the modal has a fixed height, so another part of the
+   report never resizes it, and the report takes the height that is left and scrolls by itself. */
+.issue-modal { --modal-w: var(--modal-w-list); --sheet-h: 100%; }
+.issue-modal .drawer-body { display: flex; flex-direction: column; gap: var(--space-lg); }
+.issue-title { margin: 0; color: var(--text); font-size: var(--fs-lg); font-weight: 600; line-height: 26px; overflow-wrap: anywhere; }
+.issue-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-md) var(--space-lg); }
+.issue-facts { display: flex; flex-wrap: wrap; gap: var(--space-md) 40px; min-width: 0; margin: 0; }
+.issue-facts > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.issue-facts dt { color: var(--faint); font-size: var(--fs-sm); line-height: 20px; }
+.issue-facts dd { display: flex; align-items: center; min-height: 28px; margin: 0; color: var(--text); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.issue-links { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.issue-note { display: grid; flex: none; gap: 4px; padding: var(--space-md); border-radius: var(--radius-nested); background: var(--well); box-shadow: inset 0 0 0 1px var(--surface-line); }
+.issue-note h3 { margin: 0; color: var(--faint); font-size: var(--fs-sm); font-weight: 400; line-height: 20px; }
+.issue-note p { margin: 0; color: var(--text); font-size: var(--fs-base); white-space: pre-wrap; overflow-wrap: anywhere; }
+.issue-report, .issue-part { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; }
+.issue-report .icon-btn { width: var(--control-height); height: var(--control-height); margin: 0; }
+.issue-part .drawer-note { margin: 0; }
+.issue-part pre { margin: 0; padding: var(--space-md); border-radius: var(--radius-nested); background: var(--well); color: var(--text); font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.issue-part pre:focus { outline: 0; }
+.issue-part pre:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 1px; }
+@media (--wide) {
+  .drawer-modal.issue-modal { height: min(calc(var(--modal-h-form-nav) * var(--hero-scale, 1)), calc(100dvh - 2 * var(--drawer-inset))); }
+  .issue-report { flex: 1 0 280px; min-height: 0; }
+  .issue-part { flex: 1; min-height: 0; }
+  .issue-part pre { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
+}
 }
