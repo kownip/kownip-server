@@ -3,16 +3,13 @@ import { expect, type Page, type TestInfo } from '@playwright/test'
 import { diffs, firstPlaying, median, relands, sampleSync, type Sample } from './measure'
 import { pressAt, type Peer } from './watchParty'
 
-/** Median |host - guest| must stay at or under this over the sample window, ms. */
-export const MAX_MEDIAN_MS = 40
-/** Firefox: each start is 30 to 50 ms early or late at random (measured 2026-11-23, room medians 9 to 101 ms), so
- * its limit is START_TOL, the offset above which the driver corrects. Decided by the user. */
-export const FIREFOX_MAX_MEDIAN_MS = 100
+const START_TOL_MS = 100 // START_TOL of apps/app/src/watch-party/controller.ts
+/** The app leaves a player alone that is at most START_TOL from the room, in every browser. Two such players, one early
+ * and one late, are at most twice that apart. Decided by the owner. */
+export const MAX_MEDIAN_MS = 2 * START_TOL_MS
 
-/** The limit for the browser that runs this page. */
-export function maxMedianMs(page: Page): number {
-  return page.context().browser()?.browserType().name() === 'firefox' ? FIREFOX_MAX_MEDIAN_MS : MAX_MEDIAN_MS
-}
+/** The limit of the median |host - guest|, ms. It is the same for every page. */
+export const maxMedianMs: (page: Page) => number = () => MAX_MEDIAN_MS
 
 export interface SyncResult { samples: Sample[]; medianMs: number; maxMs: number; clickedAt: number }
 
