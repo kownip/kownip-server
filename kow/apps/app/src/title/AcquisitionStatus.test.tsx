@@ -187,16 +187,17 @@ test('the actions follow the stage: Pause while it downloads, nothing to cancel 
   expect(within(sel).queryByRole('button', { name: 'Pause download' })).toBeNull()
 })
 
-test('an administrator sees each season\'s count on its chip and the season\'s summary, the same in the list and the table', async () => {
+test('the season chips show their counts in the table only, and the season\'s summary shows in both views', async () => {
   server(true, downloading)
   mount()
-  const look = () => [...document.querySelectorAll('.td-chip, .td-count')].map((el) => el.textContent)
-  expect(await screen.findByRole('button', { name: 'Season 1, 1 of 3' })).toHaveTextContent('1/3')
-  await waitFor(() => expect(document.querySelector('.td-count')).toHaveTextContent('1 of 3 in the library · 1 on the way'))
-  const list = look()
+  const summary = () => expect(document.querySelector('.td-count')).toHaveTextContent('1 of 3 in the library · 1 on the way')
+  await waitFor(summary)
+  expect(screen.getByRole('button', { name: 'Season 1' })).toHaveTextContent(/^Season 1$/)
   fireEvent.click(await screen.findByRole('radio', { name: 'Table' }))
-  await waitFor(() => expect(document.querySelector('.td-scroll--table')).toBeInTheDocument())
-  expect(look()).toEqual(list)
+  expect(await screen.findByRole('button', { name: 'Season 1, 1 of 3' })).toHaveTextContent('1/3')
+  summary()
+  fireEvent.click(screen.getByRole('radio', { name: 'List' }))
+  expect(await screen.findByRole('button', { name: 'Season 1' })).toHaveTextContent(/^Season 1$/)
 })
 
 test('when a grab goes away the episodes are read again, and the imported row says Added just now', async () => {

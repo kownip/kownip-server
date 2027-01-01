@@ -219,8 +219,7 @@ test('390 px: a show is one page; a season swaps the episodes; the episode\'s pa
   await noSideways(page)
 
   const before = await list.locator('.td-pep b').first().textContent()
-  // An administrator's chip also names its counts: "Season 2, 3 of 10".
-  const otherName = (await list.locator('.td-chip[aria-pressed="false"]').first().getAttribute('aria-label'))!
+  const otherName = (await list.locator('.td-chip[aria-pressed="false"]').first().textContent())!
   const other = list.getByRole('button', { name: otherName, exact: true })
   await other.tap()
   await expect(other).toHaveAttribute('aria-pressed', 'true')
