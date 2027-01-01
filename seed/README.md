@@ -9,6 +9,10 @@ and a download client. moss knows nothing about it: the rows go in through moss'
     ./dev reset                move .data to .data-old/<stamp>, then seed a new one
     ./dev seed-export          write this machine's extra layer from .data
 
+In a worktree (not the main checkout), `./dev`, `moss`, `slow` and `public` run on a throwaway copy of `.data` without its
+indexers and download clients, and `seed` and `reset` are refused: the branch's moss would migrate the real database.
+`--real-data` turns that off; a `DEV_DATA_DIR` is used as it is.
+
 | Layer | Where | What |
 |---|---|---|
 | base | `seed/base/` (see its README) | the same everywhere, nothing secret: sample media, users with public passwords, a quality profile, the mocks |
