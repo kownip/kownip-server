@@ -50,6 +50,19 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   `main`), so a migration must run on a database that holds rows and keep them. A migration that moves or converts
   data gets a test (pattern: `a_pending_migration_runs_on_a_database_with_rows`). The SQL rules for SQLite and
   Postgres, and when a squash into a new baseline is allowed, are in the header of `migrate.rs`.
+- **One flow, every client.** The web app, the iPhone and iPad app and the Android phone and tablet app have the same
+  flows. Only the style of the controls differs, or what a platform cannot do. The TV apps have flows of their own.
+  This counts for every change to what a person can do, is asked or is told:
+  1. **Before you build,** read the same flow in the other two clients. Compare which options there are and when each
+     one shows, their names, order and defaults, the explanations, and what is sent to the server.
+  2. **Change all three in the same piece of work.** A client that has to wait gets an issue in its repo that says what
+     is missing.
+  3. **Where they differ already,** make them the same. The web app decides names and grouping. Ask the owner before
+     you change a default that deletes something.
+  4. **In your report,** give one line per client: same, changed, or different and why. A difference that stays on
+     purpose is written down in `docs/decisions/` of the workspace.
+
+  Do not write the same test for each client only to prove that they match. This comparison is the check.
 - **No quick fixes. Fix the root cause.** Quality is more important than speed.
   When something is broken, find out why before you change code. Fix the cause,
   not the symptom. Do not add workarounds, special cases, retries, sleeps,
