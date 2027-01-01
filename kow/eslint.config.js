@@ -41,7 +41,7 @@ export default tseslint.config(
     ignores: ['**/*.test.{ts,tsx}'],
     plugins: { kow },
     linterOptions: { reportUnusedDisableDirectives: 'error' },
-    rules: { 'kow/no-raw-timer': 'error', 'kow/label-before-icon': 'error', 'kow/disable-reason': 'error' },
+    rules: { 'kow/no-raw-timer': 'error', 'kow/label-before-icon': 'error', 'kow/whole-background': 'error', 'kow/disable-reason': 'error' },
   },
   // The named helpers for time are where a timer may be.
   { files: ['packages/shared/src/time/**'], rules: { 'kow/no-raw-timer': 'off' } },

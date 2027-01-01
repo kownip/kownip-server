@@ -24,6 +24,12 @@ tester.run('label-before-icon', rules['label-before-icon'], {
     .map((code) => ({ code, errors: [{ messageId: 'bare' }] })),
 })
 
+tester.run('whole-background', rules['whole-background'], {
+  valid: ['<i style={{ background: `${art} center / cover no-repeat` }} />', "<i style={{ backgroundImage: art, backgroundSize: 'cover' }} />"],
+  invalid: ["<i style={{ background: art, backgroundSize: 'cover' }} />", "<i style={{ 'background': art, backgroundRepeat: 'no-repeat' }} />"]
+    .map((code) => ({ code, errors: [{ messageId: 'mixed' }] })),
+})
+
 tester.run('disable-reason', rules['disable-reason'], {
   valid: ['// eslint-disable-next-line no-undef -- the page sets it\nrun()', '// a note about eslint-disable'],
   invalid: ['// eslint-disable-next-line no-undef\nrun()', '/* eslint-disable no-undef -- */\nrun()'].map((code) => ({ code, errors: [{ messageId: 'reason' }] })),

@@ -16,7 +16,7 @@ export type ReadyHero = { detail?: { tagline?: string; overview?: string }; art?
 export const heroBackdropSrc = (url?: string) => withImageWidth(url, backdropImageWidth())
 export const heroLogoSrc = (url?: string) => withImageWidth(url, imageWidthFor(640 * readHeroScale()))
 
-const artOf = (backdrop?: string) => backdrop ? `url("${heroBackdropSrc(backdrop)}") center / cover` : undefined
+const artOf = (backdrop?: string) => backdrop ? `url("${heroBackdropSrc(backdrop)}")` : undefined
 
 export const heroReadyKey = (kind: Title['kind'] | undefined, id: string | undefined) => ['home-hero-ready', kind, id] as const
 
