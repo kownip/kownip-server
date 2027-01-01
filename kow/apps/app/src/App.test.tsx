@@ -238,6 +238,10 @@ test('phone: a title sheet that the person comes back to from the player closes 
 /** The app with the browser's own history, as `App` makes it. */
 function renderInBrowser(address: string) {
   window.history.pushState(null, '', `#${address}`)
+  renderInBrowserAgain()
+}
+/** The app loaded anew on the entry that the browser is on. */
+function renderInBrowserAgain() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AuthProvider><HistoryRouter history={createLayerHistory()}><AppRoutes /></HistoryRouter></AuthProvider>
@@ -265,7 +269,7 @@ test('phone: browser Back closes the card of a search result and keeps the searc
   expect(screen.getByText('Harvest Moon')).toBeInTheDocument()
 })
 
-test('phone: browser Back closes the episode sheet and keeps the title sheet under it', async () => {
+test('phone: browser Back closes the episode\'s page and keeps the title sheet under it', async () => {
   phone()
   moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
   renderInBrowser('/title/t1')
@@ -276,4 +280,83 @@ test('phone: browser Back closes the episode sheet and keeps the title sheet und
   await waitFor(() => expect(document.querySelectorAll('dialog[open]')).toHaveLength(1))
   expect(document.querySelector('.td-sheet-page')).toBeInTheDocument()
   expect(window.location.hash).toBe('#/title/t1')
+})
+
+/** A tablet whose window can be made narrow. */
+function tabletWindow() {
+  let wide = true
+  const heard = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    media,
+    get matches() { return media.includes('hover: none') ? wide || (!media.includes('min-width') && !media.includes('max-width')) : !wide && media.includes('max-width: 760px') },
+    addEventListener: (_: string, tell: () => void) => heard.add(tell),
+    removeEventListener: (_: string, tell: () => void) => heard.delete(tell),
+  }))
+  return (now: boolean) => act(() => { wide = now; heard.forEach((tell) => tell()) })
+}
+const pages = () => [...document.querySelectorAll('dialog[open] > .drawer')].map((el) => (el.matches('.drawer-page') ? el.matches('.td-sheet') ? 'episode' : 'title' : 'other'))
+const back = () => act(() => window.history.back())
+
+test('tablet: a title and an episode are pages in a row, and browser Back goes one step at a time', async () => {
+  tabletWindow()
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderInBrowser('/search')
+  await screen.findByRole('searchbox', { name: 'Search' })
+  act(() => { window.location.hash = '#/title/t1' })
+  fireEvent.click((await screen.findAllByText('Windfall'))[0]!)
+  await layers(1)
+  expect(pages()).toEqual(['title', 'episode'])
+  expect(screen.getByRole('searchbox', { name: 'Search', hidden: true })).toBeInTheDocument() // the page below stays
+  expect(window.location.hash).toMatch(/^#\/title\/t1\?episode=/)
+  back()
+  await waitFor(() => expect(pages()).toEqual(['title']))
+  expect(window.location.hash).toBe('#/title/t1')
+  act(() => window.history.forward())
+  await waitFor(() => expect(pages()).toEqual(['title', 'episode']))
+  back()
+  await waitFor(() => expect(pages()).toEqual(['title']))
+  back()
+  await waitFor(() => expect(pages()).toEqual([]))
+  expect(window.location.hash).toBe('#/search')
+})
+
+test('tablet: a title that opens from a title lies over it, and Back leads to the first', async () => {
+  tabletWindow()
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer), 'GET /api/v1/items/t2': () => json(404, { error: { code: 'not_found', message: 'no' } }) }) // the page says so; how it moves is the same
+  renderInBrowser('/search')
+  await screen.findByRole('searchbox', { name: 'Search' })
+  act(() => { window.location.hash = '#/title/t1' })
+  await waitFor(() => expect(pages()).toEqual(['title']))
+  const first = document.querySelector('.td-sheet-page')
+  act(() => { window.location.hash = '#/title/t2' })
+  await waitFor(() => expect(pages()).toEqual(['title', 'title']))
+  back()
+  await waitFor(() => expect(pages()).toEqual(['title']))
+  expect(document.querySelector('.td-sheet-page')).toBe(first)
+})
+
+test('tablet: a link to an episode opens it over its title, and the title alone once it was closed', async () => {
+  tabletWindow()
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderInBrowser('/title/t1?episode=t1-s2-e5')
+  await waitFor(() => expect(pages()).toEqual(['title', 'episode']))
+  fireEvent.click(document.querySelector('.td-sheet .drawer-back')!)
+  await waitFor(() => expect(pages()).toEqual(['title']))
+  await layers(0)
+  cleanup()
+  renderInBrowserAgain()
+  await waitFor(() => expect(pages()).toEqual(['title']))
+  await screen.findAllByText('Windfall')
+  expect(pages()).toEqual(['title'])
+})
+
+test('a tablet window that is made narrow keeps the open title as the page it is', async () => {
+  const size = tabletWindow()
+  moss({ 'GET /api/v1/auth/me': () => json(200, viewer) })
+  renderAt('/title/t1')
+  await screen.findAllByText('Windfall')
+  const title = document.querySelector('.td-sheet-page.drawer-page')
+  expect(title).not.toBeNull()
+  size(false)
+  expect(document.querySelector('.td-sheet-page.drawer-page')).toBe(title)
 })

@@ -79,7 +79,7 @@ export function PhoneHero({ row, index, sectionRef, onIndex, onPlay }: {
   }, [swipeable, held, reading, index, row.length, turn, sectionRef])
 
   return (
-    <section ref={sectionRef} className="hero ph-hero" tabIndex={-1} aria-roledescription="carousel" aria-label={`${current.resume ? playVerb(current) : 'Featured'} ${current.title}`}>
+    <section ref={sectionRef} data-sideways="" className="hero ph-hero" tabIndex={-1} aria-roledescription="carousel" aria-label={`${current.resume ? playVerb(current) : 'Featured'} ${current.title}`}>
       <div className="ph-track" style={{ '--ph-slot': slot } as CSSProperties}>
         {pages.map((p, i) => <Page key={`${p.t.kind}:${p.t.id}`} t={p.t} current={i === slot} wrap={p.wrap} onPlay={onPlay} onReading={setReading} />)}
       </div>

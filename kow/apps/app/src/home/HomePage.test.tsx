@@ -668,13 +668,15 @@ test('at phone width the title page has no hero: a header, then the season chips
   expect(shelf('Just added').getByRole('button', { name: /^Ashfall Tapes/, hidden: true })).toBeInTheDocument()
 })
 
-test('at phone width a Continue watching tap opens the title sheet and the episode sheet over it, once', async () => {
+test('at phone width a Continue watching tap opens the title, then the episode\'s page over it, once', async () => {
   phoneWidth()
   const shelf = await home()
   fireEvent.click(await waitFor(() => shelf('Continue watching').getByRole('button', { name: /^Ashfall Tapes/ })))
+  expect(screen.getByRole('dialog', { name: 'Ashfall Tapes' })).toBeInTheDocument() // the title is the first to come, with the name from the card
   const episode = await screen.findByRole('dialog', { name: 'S2 · E4' })
+  expect(episode.querySelector('.drawer-page')).not.toBeNull()
   expect(screen.getByRole('dialog', { name: 'Ashfall Tapes', hidden: true })).toBeInTheDocument()
-  fireEvent.click(within(episode).getByRole('button', { name: 'Close' }))
+  fireEvent.click(within(episode).getByRole('button', { name: 'Back' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'S2 · E4' })).toBeNull())
   expect(screen.getByRole('dialog', { name: 'Ashfall Tapes' })).toBeInTheDocument()
   expect(titlePeek('t1')?.episode).toBeUndefined() // coming back to the title does not ask for it again

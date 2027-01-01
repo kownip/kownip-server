@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Route, Routes, matchPath, useLocation, useNavigate, unstable_HistoryRouter as HistoryRouter, type Location } from 'react-router'
-import { AuthPending, AuthProvider, Backdrop, createLayerHistory, createQueryClient, ErrorBoundary, Login, onSessionEnd, openingReady, RequireAuth, ShellBar, ToastProvider, useAuth, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
+import { AuthPending, AuthProvider, Backdrop, createLayerHistory, createQueryClient, ErrorBoundary, Login, onSessionEnd, openingReady, RequireAuth, ShellBar, ToastProvider, useAuth, usePageForward, useTabletLayout, useTrackOrigin, visibleRailLinks, scrollBehavior } from '@kow/shared'
 import { AppLayout, SYSTEM_BAR } from './AppShell'
 import { HomePage } from './home/HomePage'
 import { NotFoundPage } from './NotFoundPage'
@@ -61,21 +61,36 @@ export function AppRoutes() {
   // Home and the sign-in page say it themselves, when they have more to show than a frame. The first-run setup page follows from both.
   const elsewhereNow = state.status !== 'loading' && pathname !== '/' && pathname !== '/login'
   useEffect(() => { if (elsewhereNow) openingReady() }, [elsewhereNow])
-  // At phone width a title is a sheet over the page it was opened from (the background location). That page keeps
-  // rendering underneath, so closing the sheet finds it as it was. A direct load or a reload has Home underneath. The
-  // player's address has no page of its own: a sheet that the person comes back to from the player keeps the page it had.
-  // A title stays the sheet or the page it was opened as until it closes. A phone that turns crosses the phone width, and
-  // the change would mount the title again, which drops its open dialogs and what was typed in them.
-  const phone = usePhoneLayout()
+  // On a touch screen a title lies over the page it was opened from (the background location): a sheet on a phone, a page of the whole
+  // screen on a tablet. The page below keeps rendering, so closing the title finds it as it was. A direct load or a reload has Home
+  // underneath. The player's address has no page of its own: a title that the person comes back to from the player keeps the page it had.
+  // A title stays what it was opened as until it closes. A phone that turns crosses the phone width, and a tablet's window can be made
+  // narrow: the change would mount the title again, which drops its open dialogs and what was typed in them.
+  const tablet = useTabletLayout()
+  const narrow = usePhoneLayout()
+  const look = tablet ? 'page' : narrow ? 'sheet' : 'route'
   const titleOpen = !!matchPath('/title/:id', pathname)
   const elsewhere = !titleOpen && !matchPath('/watch/:id', pathname)
-  const [asSheet, setAsSheet] = useState(phone)
-  if (elsewhere && asSheet !== phone) setAsSheet(phone)
-  const sheet = titleOpen && asSheet
+  const [opensAs, setOpensAs] = useState<'page' | 'sheet' | 'route'>(look)
+  if (elsewhere && opensAs !== look) setOpensAs(look)
+  const sheet = titleOpen && opensAs !== 'route'
   const [under, setUnder] = useState<Location | null>(null)
   if (elsewhere && under?.key !== location.key) setUnder(location)
   const home: Location = { pathname: '/', search: '', hash: '', state: null, key: 'home' }
   const background = sheet ? under ?? home : location
+  // The titles that lie over that page, the one on screen last: a title opened from a title's page comes in over it. `placed`: it does not
+  // move in (a load, or Back from the player, which took them all away).
+  const [titles, setTitles] = useState<{ at: Location; placed: boolean }[]>([])
+  const here = titles.findIndex((t) => t.at.key === location.key)
+  if (elsewhere) { if (titles.length) setTitles([]) }
+  else if (!titleOpen) { if (titles.some((t) => !t.placed)) setTitles(titles.map((t) => ({ ...t, placed: true }))) }
+  else if (here < 0) setTitles([...titles, { at: location, placed: !under }])
+  else if (here < titles.length - 1) setTitles(titles.slice(0, here + 1))
+  // The title that was just left for this page: a swipe to the left opens it again.
+  const [leftTitle, setLeftTitle] = useState<{ path: string; from: string } | null>(null)
+  if (titleOpen && under && (leftTitle?.path !== titles[0]?.at.pathname || leftTitle?.from !== under.key)) { if (titles[0]) setLeftTitle({ path: titles[0].at.pathname, from: under.key }) }
+  else if (elsewhere && leftTitle && leftTitle.from !== location.key) setLeftTitle(null)
+  usePageForward(() => null, elsewhere && tablet && leftTitle ? () => void navigate(leftTitle.path) : undefined)
   const closeSheet = () => closeTitle(navigate, under ? `${under.pathname}${under.search}` : '/')
   useEffect(() => {
     if (state.status !== 'signedIn') return
@@ -192,7 +207,10 @@ export function AppRoutes() {
       <Route path="watch-party/:code" element={<RequireAuth><ToastProvider><WatchPartyGate><JoinPage /></WatchPartyGate></ToastProvider></RequireAuth>} />
       <Route path="watch/:id" element={<RequireAuth><div /></RequireAuth>} />
     </Routes>
-    {sheet && <Routes><Route path="title/:id" element={<RequireAuth><ToastProvider><TitleSheet onClose={closeSheet} /></ToastProvider></RequireAuth>} /></Routes>}
+    {/* A phone has one sheet, which shows the title of the address. A tablet has a page for each title. */}
+    {sheet && (opensAs === 'page' ? titles : titles.slice(-1)).map(({ at, placed }) => (
+      <Routes key={opensAs === 'page' ? at.key : 'sheet'} location={opensAs === 'page' ? at : location}><Route path="title/:id" element={<RequireAuth><ToastProvider><TitleSheet page={opensAs === 'page'} placed={placed} onClose={closeSheet} /></ToastProvider></RequireAuth>} /></Routes>
+    ))}
     </ErrorBoundary>
     </>
   )

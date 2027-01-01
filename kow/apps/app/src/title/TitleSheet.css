@@ -2,9 +2,7 @@
    bar and no tab strip to leave room for, so the picture runs to the sheet's top edge. */
 /* The page sets its own gutter and bottom space (as it does full screen), so the sheet's body adds none: a second gutter
    would inset the picture from the sheet's sides and show the colour wash in the strips beside it. */
-/* While an episode's drawer rises over it, the title's is not seen: it is in place when the episode's covers it. */
-.drawer.td-sheet-page--under { visibility: hidden; }
-/* Its picture and its episodes arrive late, so its height is fixed (Drawer.css, a tablet's panel). */
+/* Its picture and its episodes arrive late, so its height is fixed where a sheet is a panel (Drawer.css: a phone's window that grew). */
 .td-sheet-page { --sheet-h: 100%; }
 .td-sheet-page .drawer-body { padding: 0; overscroll-behavior: contain; }
 /* A title stays in its sheet when the phone turns, so these rules hold at every width. */
@@ -30,6 +28,41 @@
    still spans the sheet, and the text, the actions and the episodes keep to one column in the middle. */
 .hm.td.td--sheet { --page-x: var(--gap); }
 @media (min-width: 761px) {
-  .td--sheet main > :is(.td-list, .td-sec) { width: 100%; max-width: 760px; margin-inline: auto; }
-  .td--sheet .td-ph-body { box-sizing: border-box; width: 100%; max-width: calc(760px + 2 * var(--gap)); margin-inline: auto; }
+  .td--sheet:not(.td--page) main > :is(.td-list, .td-sec) { width: 100%; max-width: 760px; margin-inline: auto; }
+  .td--sheet:not(.td--page) .td-ph-body { box-sizing: border-box; width: 100%; max-width: calc(760px + 2 * var(--gap)); margin-inline: auto; }
+}
+
+/* On a tablet the title is a page of the whole screen (Drawer variant="page"). The picture spans the window, and the words begin on its
+   lower part, where it has faded: `--td-words` is where. Upright it is one column in the middle; on its side the words stand at the left over the
+   picture and the episodes use the width, as on a wide screen. At the foot there is room under the last row for the bug button. */
+.hm.td.td--page { --page-x: max(calc(2 * var(--space-md)), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); --td-pic: 55svh; --td-words: calc(var(--td-pic) * 0.6); padding-inline: var(--page-x); padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+.td--page .td-ph { margin-inline: calc(-1 * var(--page-x)); }
+.td--page .td-ph-top { height: auto; min-height: 0; padding-top: var(--td-words); border-radius: 0; overflow: visible; }
+.td--page :is(.td-ph-art, .td-ph-shade) { bottom: auto; height: var(--td-pic); }
+/* The picture is free over the words and has faded to a third where they begin, so that they read on any picture. */
+.td--page :is(.td-ph-art, .td-ph-shade) { -webkit-mask-image: linear-gradient(180deg, #000 38%, rgba(0, 0, 0, 0.35) 66%, transparent 96%); mask-image: linear-gradient(180deg, #000 38%, rgba(0, 0, 0, 0.35) 66%, transparent 96%); }
+.td--page .td-ph-back { --bd-h: var(--td-pic); }
+.td--page .td-ph-body { gap: var(--space-2xs); padding-inline: var(--page-x); }
+.td--page .td-ph-title { width: min(420px, calc(100vw - 2 * var(--page-x))); max-height: 140px; }
+.td--page .td-ph-title img { max-height: 140px; }
+/* Rows that scroll sideways run to the window's edges. */
+.td--page .td-sec .hm-row, .td--page .td-chips { margin-inline: calc(-1 * var(--page-x)); padding-inline: var(--page-x); scroll-padding-inline: var(--page-x); }
+/* Play and the round actions keep the width of a hand's reach, and the overview that of a line that reads well. */
+.td--page .td-ph-acts { width: 100%; max-width: 420px; margin-inline: auto; }
+.td--page .td-ph-lede { max-width: 640px; margin-inline: auto; font-size: var(--fs-md); text-align: center; }
+.td--page .td-pep-btn { grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-md); padding-block: 12px; }
+.td--page .td-pep-txt { gap: 4px; max-width: 760px; }
+.td--page .td-pep-txt b { font-size: var(--fs-md); }
+.td--page .td-pep-date { font-size: var(--fs-xs); }
+.td--page .td-pep-d { font-size: var(--fs-sm); line-height: 1.45; }
+@media (min-width: 761px) and (orientation: landscape) {
+  .hm.td.td--page { --td-pic: 82svh; --td-words: calc(var(--td-pic) * 0.34); }
+  .td--page .td-ph-top { justify-items: start; padding-inline: var(--page-x); }
+  .td--page .td-ph-title { place-items: end start; text-align: left; }
+  .td--page .td-ph-title img { object-position: left bottom; }
+  .td--page .td-ph-body { justify-items: start; text-align: left; }
+  .td--page :is(.td-ph-acts, .td-ph-lede) { margin-inline: 0; text-align: left; }
+  .td--page :is(.td-ph-art, .td-ph-shade) { -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
+  /* Darker behind the words at the left, as the wide screen's hero. */
+  .td--page .td-ph-shade { background: linear-gradient(90deg, color-mix(in srgb, var(--ground) 70%, transparent), transparent 62%), linear-gradient(180deg, color-mix(in srgb, var(--ground) 45%, transparent), transparent 22%); }
 }

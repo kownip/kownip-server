@@ -22,16 +22,19 @@ const HEADINGS = 'h1, h2, h3'
 const TAKEN = `${CONTROLS}, ${HEADINGS}`
 const MAIN = '.primary, .drawer-close, .drawer-back, .drawer-foot *'
 
-/** The controls and headings of `dialog` that show in the window, where they stand once a sheet that still slides in is in its place. */
+/** The controls and headings of `dialog` that show in the window, where they stand once a sheet or a page that still slides in is in its place. */
 export function takenIn(dialog: HTMLElement): Taken[] {
-  const sheet = dialog.querySelector<HTMLElement>(':scope > .drawer-bottom')
-  const sliding = sheet ? sheet.getBoundingClientRect().top - sheet.offsetTop : 0
+  const sheet = dialog.querySelector<HTMLElement>(':scope > :is(.drawer-bottom, .drawer-page)')
+  const box = sheet?.getBoundingClientRect()
+  const sliding = sheet && box ? { x: box.left - sheet.offsetLeft, y: box.top - sheet.offsetTop } : { x: 0, y: 0 }
   return [...dialog.querySelectorAll<HTMLElement>(TAKEN)].flatMap((el) => {
     if (el.closest('.pl') || el.closest('[aria-hidden="true"]')) return []
     const r = el.getBoundingClientRect()
-    const y = r.top - (sheet?.contains(el) ? sliding : 0)
+    const moves = sheet?.contains(el)
+    const x = r.left - (moves ? sliding.x : 0)
+    const y = r.top - (moves ? sliding.y : 0)
     if (r.width < 2 || r.height < 2 || y + r.height <= 0 || y >= innerHeight) return []
-    return [{ x: r.left, y, w: r.width, h: r.height, rank: el.matches(MAIN) ? 'main' : el.matches(HEADINGS) ? 'heading' : 'control' }]
+    return [{ x, y, w: r.width, h: r.height, rank: el.matches(MAIN) ? 'main' : el.matches(HEADINGS) ? 'heading' : 'control' }]
   })
 }
 

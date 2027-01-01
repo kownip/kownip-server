@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BookmarkIcon, BookmarkOffIcon, WatchedIcon, Checkbox, ChevronIcon, ScanIcon, SearchIcon, isKeyboardInput, useAuth, scrollBehavior, reducedMotion, type MenuEntry, SkeletonBar } from '@kow/shared'
+import { BookmarkIcon, BookmarkOffIcon, WatchedIcon, Checkbox, ChevronIcon, ScanIcon, SearchIcon, isKeyboardInput, useAuth, onForward, scrollBehavior, reducedMotion, usePageForward, type MenuEntry, SkeletonBar } from '@kow/shared'
 import { seriesProgressQuery, seriesResumeQuery } from '../../queries/titles'
 import { titleFilesQuery } from '../../queries/titleAdmin'
 import { DeleteEpisodeDialog } from './DeleteEpisodeDialog'
@@ -13,8 +13,8 @@ import { useTitlePhone } from '../TitleSheet'
 import { mainFile } from '../titleMore'
 import { setWatchedLabel } from '../watchedLabel'
 import { SegmentsDialog } from '../SegmentsDialog'
-import { useAskedEpisode } from '../askedEpisode'
-import { dropPeekEpisode, titlePeek } from '../transition'
+import { episodeAddress, useAskedEpisode } from '../askedEpisode'
+import { dropPeekEpisode, leaveEpisode, leftEpisode, titlePeek } from '../transition'
 import { type SwipeChoices } from '../SwipeRow'
 import { useSwipes, type SwipeSlot } from '../swipeActions'
 import { type Episode, type EpisodeListItem, type OwnedEpisode, type Play, type RowMonitor, type Season, type Series, episodeEyebrow, episodeKey, episodePlace, isHeldSeason, isOwned, seasonLabel } from './model'
@@ -142,11 +142,14 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
   /** The row that a press (before its focus) found open: a click on it closes it again. */
   const pressed = useRef<{ key: string; openId?: string }>(undefined)
   const markWatched = useEpisodesWatched()
-  /** The episode whose sheet is open. An id is one that a Continue watching card asked for: its sheet opens once the list
+  const asked = useAskedEpisode()
+  /** The episode whose page is open. An id is one that a Continue watching card or the address asked for: its page opens once the list
       holds the episode. */
-  const [sheet, setSheet] = useState<EpisodeListItem | string | undefined>(() => titlePeek(series.id)?.episode)
-  /** A card asked for an episode's sheet: the title stays at its top under it. Moved down to the episode, a swipe down would
-      scroll the title and not close it. */
+  const [sheet, setSheet] = useState<EpisodeListItem | string | undefined>(() => asked?.episode ?? titlePeek(series.id)?.episode)
+  /** The page of the asked episode stood there before the list had it, or the app was loaded on it: it does not come in again. */
+  const [stood, setStood] = useState(false)
+  /** The title stays at its top under the page that was asked for. Moved down to the episode, a swipe down would scroll a phone's
+      title and not close it. */
   const [underSheet] = useState(phone && !!sheet)
   // The request is used once: coming back from the player opens the title alone.
   useEffect(() => dropPeekEpisode(series.id), [series.id])
@@ -315,15 +318,34 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     wasFolded.current = fillViewport
   }, [fillViewport, phone])
 
-  // The sheet a card asked for came in before the list had its episode (askedEpisode.ts). The list takes it over once that one
+  // The page a card asked for came in before the list had its episode (askedEpisode.ts). The list takes it over once that one
   // stands in its place with no finger on it; both change in one paint. An episode that the list does not have is not shown, nor one whose
-  // drawer the person closed before.
-  const asked = useAskedEpisode()
-  const awaited = typeof sheet === 'string' && settled && focus?.id === sheet && (!asked || asked.first === 'ready')
+  // page the person closed before.
+  const has = typeof sheet === 'string' && settled && focus?.id === sheet
+  const awaited = has && (!asked || asked.first === 'ready' || asked.first === 'list')
   const askedNow = awaited ? focused : undefined
   const missing = awaited && !focused
   const takeOver = !!askedNow || missing
+  const inPlace = stood || asked?.first === 'ready' || !!asked?.placed
+  if (takeOver && inPlace && !stood) setStood(true)
+  useLayoutEffect(() => { if (has) asked?.found() }, [has, asked])
   useLayoutEffect(() => { if (takeOver) asked?.done() }, [takeOver, asked])
+
+  // The sheet follows the list: an episode that arrives while its sheet is open turns into the owned one.
+  const opened = typeof sheet === 'string' ? askedNow : sheet
+  const listedAs = (e: { season_number: number; number: number }) => guide.data?.items.find((i) => i.season_number === e.season_number && i.number === e.number)
+  const sheetEp = opened && (listedAs(opened) ?? opened)
+  const closeSheet = () => {
+    if (sheetEp) leaveEpisode({ title: series.id, season: sheetEp.season_number, number: sheetEp.number })
+    setSheet(undefined)
+  }
+  // Forward, by a swipe to the left or in the browser: the episode that was just left comes back.
+  const left = phone && !sheetEp ? leftEpisode(series.id) : undefined
+  const again = left && listedAs({ season_number: left.season, number: left.number })
+  usePageForward(() => scroller.current?.closest<HTMLElement>('.drawer') ?? null, again ? () => setSheet(again) : undefined)
+  const forwardTo = again?.id ? episodeAddress(series.id, again.id) : undefined
+  const reopen = useEffectEvent(() => setSheet(again))
+  useEffect(() => { if (forwardTo) return onForward(forwardTo, reopen) }, [forwardTo])
 
   useEffect(() => { if (settled && heroEpisode && heroSeason) onCurrent(heroEpisode, heroSeason, fresh) }, [settled, heroEpisode, heroSeason, fresh, onCurrent])
 
@@ -388,6 +410,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     if (n === season.number) return
     setMarks(noMarks)
     setSheet(undefined)
+    leaveEpisode(undefined)
     setHeld(scroller.current?.offsetHeight ?? 0); setSeasonDirection(n < season.number ? -1 : 1); setChosen(n)
   }
   const markedItems = items.filter((e) => marked.has(episodeKey(e)))
@@ -408,9 +431,7 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
     ...(searchesOf.length ? [{ key: 'search', label: 'Search', icon: <SearchIcon />, onSelect: () => searchesOf.forEach((run) => run()) }] : []),
     ...(ownedMarked.length ? [{ key: 'watched', label: setWatchedLabel(allWatched), icon: <WatchedIcon on={allWatched} />, onSelect: () => void markWatched(ownedMarked, !allWatched, progress) }] : []),
   ]
-  // The sheet follows the list: an episode that arrives while its sheet is open turns into the owned one.
-  const opened = typeof sheet === 'string' ? askedNow : sheet
-  const sheetEp = opened && ((guide.data?.items ?? []).find((e) => e.season_number === opened.season_number && e.number === opened.number) ?? opened)
+  const sheetSeason = (sheetEp && seasons.find((s) => s.number === sheetEp.season_number)) ?? season
   return (
     <section className="td-list" aria-label="Episodes">
       <div className="td-lhead">
@@ -463,9 +484,9 @@ export function SeasonList({ series, progress, progressPending, play, onCurrent,
       </ul>
       )}
       {table && <SeasonSteps seasons={seasons} current={season.number} onStep={chooseSeason} />}
-      {sheetEp && <EpisodeSheet ep={sheetEp} season={season} enter={typeof sheet !== 'string'} adminEntries={adminEntries(sheetEp)} onDelete={deleteOf(sheetEp)} links={(full) => episodeLinks(series, sheetEp, full)} progress={isOwned(sheetEp) ? progress.get(sheetEp.id) : undefined} eyebrow={episodeEyebrow(series.title, season, sheetEp)} play={play} onClose={() => setSheet(undefined)}
+      {sheetEp && <EpisodeSheet ep={sheetEp} season={sheetSeason} enter={typeof sheet !== 'string' || !inPlace} address={sheetEp.id ? episodeAddress(series.id, sheetEp.id) : undefined} backdrop={series.backdrop_url ?? undefined} adminEntries={adminEntries(sheetEp)} onDelete={deleteOf(sheetEp)} links={(full) => episodeLinks(series, sheetEp, full)} progress={isOwned(sheetEp) ? progress.get(sheetEp.id) : undefined} eyebrow={episodeEyebrow(series.title, sheetSeason, sheetEp)} play={play} onClose={closeSheet}
         acq={activityOf(sheetEp)} admin={admin} actions={acqActions} onChoose={searches.choose(sheetEp)}
-        rememberReturn={isOwned(sheetEp) ? () => { returningEpisode = { seriesId: series.id, season: season.number, episodeId: sheetEp.id } } : undefined} />}
+        rememberReturn={isOwned(sheetEp) ? () => { returningEpisode = { seriesId: series.id, season: sheetSeason.number, episodeId: sheetEp.id } } : undefined} />}
       {details && items.some((e) => episodeKey(e) === details) && <EpisodeDetails items={items} current={details} onStep={(key) => { setDetails(key); select(key) }} series={series} season={season} progress={progress} play={play}
         adminEntries={adminEntries} onClose={() => setDetails(undefined)} rememberReturn={(id) => { returningEpisode = { seriesId: series.id, season: season.number, episodeId: id } }} />}
       {seasonInfo !== undefined && seasons.some((s) => s.number === seasonInfo) && (

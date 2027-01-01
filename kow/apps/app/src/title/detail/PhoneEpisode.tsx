@@ -1,6 +1,8 @@
 import { useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { WatchedIcon, DotsIcon, Drawer, OpenPlayerIcon, PlayIcon, RefreshIcon, SearchIcon, SkeletonBar, SubtitlesIcon, type MenuEntry } from '@kow/shared'
-import { sheetStillSrc, thumbSrc } from '../titleImages'
+import { heroSrc, pageStillSrc, thumbSrc } from '../titleImages'
+import { useRoomPlay } from '../../watch-party/roomPlay'
+import { episodeAddress } from '../askedEpisode'
 import { useOpenItem } from '../../player/context'
 import { ActionRow, LabelledAction, LabelledMenu, PlayLeft, PlayRow } from '../LabelledActions'
 import { ReportProblemDialog } from '../ReportProblemDialog'
@@ -77,33 +79,55 @@ export function PhoneEpisodeRow({ ep, progress, onOpen, monitor, swipes = {}, ha
   )
 }
 
-/** An episode's sheet as it comes in from a card, with what the card shows: the still, the place and the show. The rest is a skeleton,
-    and `EpisodeSheet` takes its place. */
-export function EpisodeSheetOpening({ peek, onRest, onClose }: { peek: Peek; onRest: (resting: boolean) => void; onClose: () => void }) {
+/** The top of an episode's page: the still across the whole width melts into the page, and the place, the title and the facts stand on its foot.
+    The colours of the still go on behind the page (`td-wash`). `missing`: the episode is not on the server, so its picture is grey. */
+function EpisodeHero({ still, missing = false, place, children }: { still: string; missing?: boolean; place?: string; children: ReactNode }) {
   return (
-    <Drawer variant="bottom" head="float" title={`${peek.title} ${peek.place ?? ''}`.trim()} onRest={onRest} onClose={onClose} className="td-sheet">
-      <div className="td-sheet-hero" data-drawer-grab>
-        <div className="td-sheet-still" aria-hidden="true" style={{ background: art(peek.episode!, peek.poster) }} />
+    <>
+      <div className="td-wash" aria-hidden="true"><div className="td-wash-img" data-missing={missing || undefined} style={{ background: still }} /></div>
+      <div className="td-sheet-hero">
+        <div className="td-sheet-still" aria-hidden="true" data-missing={missing || undefined} style={{ background: still }} />
         <div className="td-sheet-copy">
-          <p className="td-sheet-place" aria-hidden="true">{peek.place}</p>
-          <SkeletonBar width="62%" className="td-sheet-title" />
-          <SkeletonBar width="38%" className="td-sheet-meta" />
+          <p className="td-sheet-place" aria-hidden="true">{place}</p>
+          {children}
         </div>
       </div>
-      <PlayRow><SkeletonBar className="td-sheet-play-sk" /></PlayRow>
+    </>
+  )
+}
+
+/** An episode's page as it comes in from a card, with what the card shows: the still, the place, and Play when the card knows where it
+    starts. The rest is a skeleton, and `EpisodeSheet` takes its place. */
+export function EpisodeSheetOpening({ peek, onRest, onClose }: { peek: Peek; onRest: (resting: boolean) => void; onClose: () => void }) {
+  const start = useRoomPlay()
+  const { resume } = peek
+  return (
+    <Drawer variant="page" head="float" title={`${peek.title} ${peek.place ?? ''}`.trim()} address={episodeAddress(peek.id, peek.episode!)} onRest={onRest} onClose={onClose} className="td-sheet">
+      <EpisodeHero still={art(peek.episode!, peek.poster)} place={peek.place}>
+        <SkeletonBar width="62%" className="td-sheet-title" />
+        <SkeletonBar width="38%" className="td-sheet-meta" />
+      </EpisodeHero>
+      <PlayRow>
+        {resume
+          ? <button type="button" className="btn primary td-sheet-play" data-autofocus onClick={() => { onClose(); start({ id: peek.episode!, title: peek.title, sub: peek.place, startMs: resume.at || undefined }) }}>
+              <PlayIcon filled />{resume.at > 0 ? <><span className="td-play-label">Resume</span>{' '}<PlayLeft share={resume.share} left={resume.left} /></> : 'Play'}
+            </button>
+          : <SkeletonBar className="td-sheet-play-sk" />}
+      </PlayRow>
     </Drawer>
   )
 }
 
-/** The bottom sheet for one episode, tall (just under the top inset): the phone's episode details. Each fact appears
-    once: the still at the top, running to the sheet's edge and fading out, with the season and episode, the title,
-    "date · length" and the only progress bar over its foot, then Play or "Resume · time left"
-    (the only time left), round actions (From start when part watched, Watched, Subtitles, More:
-    the rest of the wide screen's "…" menu), the overview (four lines, a tap opens the rest), then the credits, the file
-    and the links. Playing closes the sheet first, so the player is not under it. */
-export function EpisodeSheet({ ep, season, links, progress, eyebrow, play, onClose, rememberReturn, adminEntries = [], onDelete, acq, admin = false, actions, onChoose, enter }: {
-  /** False: the sheet is in place at once (it takes the place of the one that came in). */
+/** The page of one episode on a touch screen: it comes in from the right over the title, and Back or a swipe to the right leads there again.
+    Each fact appears once: the still with the season and episode, the title and "date · length" on its foot, then Play or
+    "Resume · time left" (with the only progress bar), round actions (From start when part watched, Watched, Subtitles, More:
+    the rest of the wide screen's "…" menu), the whole overview, then the credits, the file and the links. Playing closes the page
+    first, so the player is not under it. */
+export function EpisodeSheet({ ep, season, links, progress, eyebrow, play, onClose, rememberReturn, adminEntries = [], onDelete, acq, admin = false, actions, onChoose, enter, address, backdrop }: {
+  /** False: the page is in place at once (it takes the place of the one that came in, or the app was loaded on it). */
   enter?: boolean
+  /** What the address bar shows while it is open, and the series' backdrop for a missing episode that has no still. */
+  address?: string; backdrop?: string
   ep: EpisodeListItem; season: Season; links: (episode?: Episode) => Link[]; progress?: Progress | null; eyebrow: string; play: Play; onClose: () => void; rememberReturn?: () => void
   /** An administrator's searches, and Intro and credits for an episode held: in More, or as round actions for an episode not held. */
   adminEntries?: MenuEntry[]
@@ -115,21 +139,15 @@ export function EpisodeSheet({ ep, season, links, progress, eyebrow, play, onClo
   const owned = isOwned(ep)
   const title = ep.title || `Episode ${ep.number}`
   const key = owned ? ep.id : `${ep.season_number}-${ep.number}`
-  const [open, setOpen] = useState(false)
   const full = useEpisode(ep.id)
-  const overview = ep.overview && (
-    <button type="button" className="td-sheet-d" data-open={open || undefined} aria-expanded={open} onClick={() => setOpen(!open)}><span>{ep.overview}</span></button>
-  )
+  const overview = ep.overview && <p className="td-sheet-d">{ep.overview}</p>
+  const still = ep.still_url ?? ep.thumb_url
   return (
-    <Drawer variant="bottom" head="float" enter={enter} title={episodePlace(season, ep.number)} onClose={onClose} className="td-sheet">
-      <div className="td-sheet-hero" data-drawer-grab>
-        <div className="td-sheet-still" aria-hidden="true" style={{ background: art(key, sheetStillSrc(ep.still_url ?? ep.thumb_url)) }} />
-        <div className="td-sheet-copy">
-          <p className="td-sheet-place" aria-hidden="true">{episodePlace(season, ep.number)}</p>
-          <h3 className="td-sheet-title">{title}</h3>
-          <p className="td-sheet-meta">{episodeMeta(ep, owned)}</p>
-        </div>
-      </div>
+    <Drawer variant="page" head="float" enter={enter} address={address} title={episodePlace(season, ep.number)} onClose={onClose} className="td-sheet">
+      <EpisodeHero still={art(key, still || owned ? pageStillSrc(still) : heroSrc(backdrop))} missing={!owned} place={episodePlace(season, ep.number)}>
+        <h3 className="td-sheet-title">{title}</h3>
+        <p className="td-sheet-meta">{episodeMeta(ep, owned)}</p>
+      </EpisodeHero>
       {owned
         ? <SheetActions ep={ep} progress={progress} title={title} eyebrow={eyebrow} play={play} onClose={onClose} rememberReturn={rememberReturn} overview={overview} adminEntries={adminEntries} onDelete={onDelete} />
         : acq && actions

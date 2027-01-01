@@ -10,7 +10,7 @@ import { ChromeProvider } from '../../home/chrome'
 import { tokensChrome } from '../../home/TokensChrome'
 import { useRoomPlay } from '../../watch-party/roomPlay'
 import { TITLE_ART, arrivedByCard, closeTitle, titlePeek } from '../transition'
-import { useInTitleSheet, useTitlePhone } from '../TitleSheet'
+import { useInTitleSheet, useTitleFrame, useTitlePhone } from '../TitleSheet'
 import { loadSeriesProgress } from '../../queries/titleCalls'
 import { moreTitlesQuery } from '../../queries/titles'
 import { useBackdropScroll } from '../../phone/backdropScroll'
@@ -315,10 +315,11 @@ export function TitleLoading({ id = '', collapsed }: { id?: string; collapsed: b
   const navigate = useNavigate()
   const phone = useTitlePhone()
   const inSheet = useInTitleSheet()
+  const frame = useTitleFrame()
   const peekPoster = titlePeek(id)?.poster
   if (phone) return (
     <ChromeProvider value={tokensChrome}>
-      <div className={`hm td td--phone${inSheet ? ' td--sheet' : ''}`} data-skin="tokens" aria-busy="true">
+      <div className={`hm td td--phone${frame}`} data-skin="tokens" aria-busy="true">
         {!inSheet && <TopBar onBack={() => closeTitle(navigate)} />}
         {/* In the sheet: the wash layer the loaded page puts its blurred backdrop in, here the card's poster (or the
             plain ground). */}

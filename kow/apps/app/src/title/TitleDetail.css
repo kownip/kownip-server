@@ -625,8 +625,8 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-ph-peek { position: absolute; inset: -24px; filter: blur(14px) brightness(0.8); transition: opacity var(--dur-slow) var(--ease-soft); }
 .td-ph-peek > .td-ph-back { background-size: cover !important; background-position: center 20% !important; }
 .td-ph-peek[data-gone] { opacity: 0; }
-.td-ph-title { --hero-title-lines: 3; position: relative; display: grid; place-items: end center; width: min(70vw, 440px); max-height: 90px; margin: 0 0 8px; overflow: hidden; font-size: var(--fs-title); line-height: 1.1; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
-.td-ph-title img { display: block; max-width: 100%; max-height: 90px; object-fit: contain; }
+.td-ph-title { --hero-title-lines: 3; position: relative; display: grid; place-items: end center; width: min(70vw, 260px); max-height: 110px; margin: 0 0 8px; overflow: hidden; font-size: var(--fs-title); line-height: 1.1; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+.td-ph-title img { display: block; max-width: 100%; max-height: 110px; object-fit: contain; }
 /* A tap on the title presses it in and it springs back (useTapPress), as the clear art of Home's hero does. */
 .td-ph-title .hero-title-btn { transform-origin: center; transition: scale var(--dur-slow) var(--ease-press); }
 .td-ph-title .hero-title-btn:active { scale: none; }
@@ -666,14 +666,18 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td--phone .td-sec h2 { margin-left: 0; }
 .td--phone .td-sec .hm-row { padding-left: var(--gap); scroll-padding-left: var(--gap); }
 
-/* The episode sheet (EpisodeSheet, a bottom Drawer). */
-.td-sheet { --ef-bleed: var(--gap); --sheet-h: 100%; }
-/* The hero (head="float": no header row, only the round X over it): the still runs to the sheet's top edge and fades out
-   into the sheet, and the season and episode, the title and the facts sit over its faded foot, as on the title page. */
-.td-sheet.drawer-float .drawer-body { padding: 0 var(--gap) calc(20px + env(safe-area-inset-bottom, 0px)); }
-.td-sheet-hero { position: relative; display: grid; margin: 0 calc(-1 * var(--gap)) 14px; }
+/* The episode's page (EpisodeSheet, a page Drawer). On a tablet its words keep to one column in the middle. */
+.td-sheet { --td-col: max(var(--gap), calc((100vw - 760px) / 2)); --ef-bleed: var(--td-col); }
+/* The hero (head="float": no header row, only the round Back over it): the still runs to the page's top edge and fades out
+   into the page, and the season and episode, the title and the facts sit over its faded foot, as on the title page. */
+/* The colours of the still (td-wash) lie behind all of it. A missing episode is grey. */
+.td-sheet .drawer-body > :not(.td-wash) { position: relative; z-index: 1; }
+.td-sheet .td-sheet-still[data-missing] { filter: grayscale(1) brightness(0.7); }
+.td-sheet .td-wash-img[data-missing] { filter: blur(3px) grayscale(1); }
+.td-sheet.drawer-float .drawer-body { padding: 0 var(--td-col) calc(20px + env(safe-area-inset-bottom, 0px)); }
+.td-sheet-hero { position: relative; display: grid; margin: 0 calc(-1 * var(--td-col)) 14px; }
 .td-sheet-still { grid-area: 1 / 1; aspect-ratio: 16 / 10; max-height: 60svh; width: 100%; background-size: cover !important; background-position: center !important; -webkit-mask-image: linear-gradient(180deg, #000 0, #000 45%, rgba(0, 0, 0, 0.55) 72%, transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 45%, rgba(0, 0, 0, 0.55) 72%, transparent 100%); }
-.td-sheet-copy { position: relative; display: grid; gap: 2px; margin-top: -72px; padding: 0 var(--gap); text-shadow: 0 1px 12px var(--scrim); }
+.td-sheet-copy { position: relative; display: grid; gap: 2px; margin-top: -72px; padding: 0 var(--td-col); text-shadow: 0 1px 12px var(--scrim); }
 .td-sheet-place { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; }
 .td-sheet-title { display: -webkit-box; margin: 0; overflow: hidden; font-size: var(--fs-lg); line-height: 1.25; font-weight: 600; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .td-sheet-meta { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
@@ -681,10 +685,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-sheet-title.sk { height: 25px; }
 .td-sheet-meta.sk { height: 20px; }
 .td-sheet-play-sk { flex: 1; height: var(--phone-action); border-radius: var(--radius-control); }
-.td-sheet-d { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--meta); font: inherit; font-size: var(--fs-sm); line-height: 1.45; text-align: left; cursor: pointer; }
-.td-sheet-d span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
-.td-sheet-d[data-open] span { display: block; }
-.td-sheet-d:focus-visible:where([data-input-mode="keyboard"] *) { outline: 2px solid var(--text); --focus-ring-rest: 4px; border-radius: var(--radius-item); }
+.td-sheet-d { margin: 0; color: var(--meta); font-size: var(--fs-sm); line-height: 1.45; }
 /* Round actions: Watched, Subtitles, More; one look (the disc), one component. */
 /* The modal's body padding narrows on a phone-width window (Drawer.css); the hero's bleed follows it. */
 @media (max-width: 520px) { .td-details-panel { --td-pad: 20px; } }

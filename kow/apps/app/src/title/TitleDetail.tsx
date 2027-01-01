@@ -10,7 +10,7 @@ import { SetItemAnswers } from '../watch-party/roomPlay'
 import { useSeriesCalendar } from '../calendar/useCalendarToggle'
 import { closeTitle, toggleTitleHero } from './transition'
 import { useOpenItem } from '../player/context'
-import { useInTitleSheet, useTitlePhone } from './TitleSheet'
+import { useInTitleSheet, useTitleFrame, useTitlePhone } from './TitleSheet'
 import { ActionRow, LabelledAction, LabelledMenu, PlayLeft, PlayRow } from './LabelledActions'
 import { type LoadedTitle } from '../queries/titleCalls'
 import { libraryQuery, seriesProgressQuery } from '../queries/titles'
@@ -48,6 +48,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
   // A collapsed start shows the episode in the season list, so it does not scroll; a phone never starts collapsed.
   const reveal = !(startCollapsed && !phone) && title.kind === 'series' && (search.has('resume') || search.has('episode'))
   const inSheet = useInTitleSheet()
+  const frame = useTitleFrame()
   const lib = useQuery(libraryQuery(info.library_id))
   const navigate = useNavigate()
   // Escape leaves the page, which is Back. An open menu, dialog or text field can keep the key. The episode and
@@ -152,7 +153,7 @@ export function TitleDetail({ title, startCollapsed }: { title: LoadedTitle; sta
 
   return (
     <ChromeProvider value={tokensChrome}>
-      <div ref={page} className={`hm td${phone ? ' td--phone' : ''}${inSheet ? ' td--sheet' : ''}`} data-skin="tokens" data-hero-collapsed={heroCollapsed || undefined}>
+      <div ref={page} className={`hm td${phone ? ' td--phone' : ''}${frame}`} data-skin="tokens" data-hero-collapsed={heroCollapsed || undefined}>
         {!inSheet && <TopBar onBack={() => closeTitle(navigate)} />}
         <main>
           {phone ? (

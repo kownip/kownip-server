@@ -1,4 +1,4 @@
-import { PHONE_QUERY, goBack, reducedMotion } from '@kow/shared'
+import { PHONE_QUERY, TABLET_QUERY, goBack, reducedMotion } from '@kow/shared'
 import { flushSync } from 'react-dom'
 import type { NavigateFunction } from 'react-router'
 
@@ -12,9 +12,9 @@ export interface Origin { shelf: string; id: string }
     own poster and name instead of empty bars. `poster` only when the card's picture is on screen (in the cache). */
 export interface Peek {
   id: string; title: string; year?: number; poster?: string
-  /** Phone only: the episode whose sheet opens over the title's (a Continue watching card), and its place ("S1 E4"). `poster` is then
-      the episode's still. */
-  episode?: string; place?: string
+  /** Touch screens: the episode whose page opens over the title's (a Continue watching card), and its place ("S1 E4"). `poster` is then
+      the episode's still. `resume`: where Play starts (ms), the share watched (0 to 1) and the time left, when the card knows them for sure. */
+  episode?: string; place?: string; resume?: { at: number; share: number; left: string }
 }
 
 let opened: Origin | null = null
@@ -25,10 +25,17 @@ export const titlePeek = (id: string) => (peek?.id === id ? peek : undefined)
 export function dropPeekEpisode(id: string) {
   if (peek?.id === id) peek = { ...peek, episode: undefined }
 }
+interface LeftEpisode { title: string; season: number; number: number }
+let left: LeftEpisode | undefined
+/** The episode whose page was just closed, for the swipe that goes forward again. `undefined` forgets it. */
+export function leaveEpisode(episode: LeftEpisode | undefined) { left = episode }
+export const leftEpisode = (title: string) => (left?.title === title ? left : undefined)
 let focusOrigin: Origin | null = null
 /** Phone only: the card a title was opened from, while Back shrinks the title's header into it. */
 let shrinkTo: Origin | null = null
 const phoneWidth = () => !!window.matchMedia?.(PHONE_QUERY).matches
+/** A tablet: a title is a page that comes in from the right, and no card grows into it. */
+const tablet = () => !!window.matchMedia?.(TABLET_QUERY).matches
 
 /** Remember the source card before navigation away from Home. */
 export function rememberCardFocus(origin: Origin) { focusOrigin = origin }
@@ -83,11 +90,12 @@ export function toggleTitleHero(go: () => void, animate: boolean) {
 export function openTitle(navigate: NavigateFunction, card: HTMLElement, to: string, origin: Origin, ready?: Promise<unknown>, mode: 'morph' | 'fade' = 'morph', seen?: Peek) {
   rememberCardFocus(origin)
   peek = seen ?? null
-  // The episode's sheet rises over the title's, and that is the only movement: no card grows into a picture that it covers.
-  if (seen?.episode && phoneWidth()) {
+  left = undefined
+  // On a tablet the page's own movement is the only one. So it is for a card of an episode: its picture is the episode's, not the title's.
+  if (tablet() || (seen?.episode && phoneWidth())) {
     clicks++
     opened = null
-    lastOpened = reducedMotion() ? null : origin
+    lastOpened = reducedMotion() || tablet() ? null : origin
     flushSync(() => navigate(to))
     return
   }
@@ -122,7 +130,7 @@ export function openTitle(navigate: NavigateFunction, card: HTMLElement, to: str
 export function closeTitle(navigate: NavigateFunction, to = '/') {
   if (heroFold) { heroFold.skipTransition(); finishHeroFold() }
   const leave = () => goBack(navigate, to)
-  // The title sheet already slid out (a swipe down): there is nothing left to morph.
+  // The title slid out already (a swipe, or the Back of a page): there is nothing left to morph.
   if (document.querySelector('.td-sheet-page[data-closing]')) { lastOpened = null; opened = null; leave(); return }
   // The title sheet: the root is not photographed, so the page under the sheet takes taps while the sheet fades
   // (styles.css). A whole-page snapshot sends every tap to the root until the transition ends.

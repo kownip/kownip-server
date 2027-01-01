@@ -13,3 +13,5 @@ export const logoSrc = (url?: string) => posterSrc(url, getConfig().apiBase, ima
 export const thumbSrc = (url?: string) => posterSrc(url, getConfig().apiBase, imageWidthFor(168))
 /** The still at the top of the episode details, as wide as the details (at most 640px). */
 export const sheetStillSrc = (url?: string) => posterSrc(url, getConfig().apiBase, imageWidthFor(Math.min(window.innerWidth, 640)))
+/** The still at the top of an episode's page, across the whole window. */
+export const pageStillSrc = (url?: string) => posterSrc(url, getConfig().apiBase, imageWidthFor(window.innerWidth))

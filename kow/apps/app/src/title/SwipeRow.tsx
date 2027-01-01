@@ -148,7 +148,7 @@ export function SwipeRow({ className, choices, hand, children, ...rest }: { clas
   const side = view && (view.dir === 'left' ? { short: choices.leftShort, long: choices.leftLong } : { short: choices.rightShort, long: choices.rightLong })
   const shown = side && (view.stage === 2 ? side.long : side.short ?? side.long)
   return (
-    <li ref={row} className={['sw', className].filter(Boolean).join(' ')} {...rest}>
+    <li ref={row} data-sideways="" className={['sw', className].filter(Boolean).join(' ')} {...rest}>
       {view && shown && (
         <div className="sw-under" aria-hidden="true" data-side={view.dir} data-stage={view.stage} data-tone={shown.tone}>
           <span key={`${view.stage}-${shown.label}`} className="sw-act">
