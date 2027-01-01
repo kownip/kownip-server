@@ -5,7 +5,9 @@
 //! user sees and TMDB's lists, and stored as `titles_metadata` ids. A request
 //! answers the stored page and turns its ids into hits, so what a library holds
 //! and what the user may see are always current. A page that is old, or older
-//! than the last thing the user played, is made again after it is answered.
+//! than the last thing the user played, is made again: [`timer`] looks at the
+//! pages of all users, so that one is there before its user opens it. A request
+//! that finds none (a user of the last hour) or an old one has it made too.
 //!
 //! Not `moss-discovery`, which finds servers on the network.
 
@@ -21,6 +23,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use moss_jobs::tasks::{self, JobSpec, Kind, NewTask, Priority, Scheduler, Task, TaskFailure};
+use moss_jobs::timer::{First, Timer, When};
 use moss_metadata::tmdb;
 use moss_platform::db::Db;
 use moss_platform::identity;
@@ -45,10 +48,21 @@ const AFTER_PLAY: Duration = Duration(30 * MINUTE.0);
 /// A page that misses some of TMDB's lists is tried again after this, and so is
 /// one that could not be made at all.
 const RETRY: Duration = Duration(5 * MINUTE.0);
+/// How often the pages of all users are looked at.
+const LOOK_EVERY: Duration = HOUR;
 /// A page that takes longer than this has failed.
 const TIMEOUT: Duration = Duration(10 * MINUTE.0);
 /// A list nothing has asked for in this time is deleted.
 const LIST_KEPT: Duration = Duration(30 * DAY.0);
+
+/// When [`crate::Handler::make_old_pages`] runs: soon after the start of the
+/// server, then every hour. The Schedules page does not list it: each page it
+/// has made is a job of its own.
+pub fn timer() -> Timer {
+    Timer::new("", When::Every(LOOK_EVERY.std()))
+        .named("discover.pages")
+        .first(First::After(MINUTE.std()))
+}
 
 /// Why a row is on the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +182,29 @@ impl Discover {
         self.failed.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The users who can sign in.
+    async fn users(&self) -> Result<Vec<identity::User>> {
+        let rows = self
+            .db
+            .query(
+                "SELECT id, username, display_name, is_admin FROM users \
+                 WHERE disabled = ? ORDER BY username",
+            )
+            .bind(false)
+            .fetch_all(&self.db)
+            .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(identity::User {
+                    id: row.get("id")?,
+                    username: row.get("username")?,
+                    display_name: row.get("display_name")?,
+                    is_admin: row.get("is_admin")?,
+                })
+            })
+            .collect()
+    }
+
     /// The stored page of a user, and when it was made.
     async fn stored(&self, user_id: &str) -> Result<Option<(Page, Timestamp)>> {
         let row = self
@@ -285,6 +322,18 @@ impl Discover {
         Ok(Work::Running)
     }
 
+    /// Has the page of `reader` made when there is none or it is old.
+    async fn refresh(&self, reader: &Reader, name: &str) -> Result<()> {
+        let old = match self.stored(&reader.user_id).await? {
+            Some((page, at)) => self.is_old(reader, &page, at).await?,
+            None => true,
+        };
+        if old {
+            self.start(reader, name, false).await?;
+        }
+        Ok(())
+    }
+
     async fn run(&self, task: Task, rt: tasks::Runtime) -> std::result::Result<(), TaskFailure> {
         let reader: Reader = task
             .payload
@@ -323,14 +372,5 @@ impl Discover {
         let page = self.build(reader, now).await?;
         self.save(&reader.user_id, &page, now).await?;
         self.drop_old_lists(now).await
-    }
-}
-
-/// What `user` may see, for a page.
-fn reader(user: &identity::User, scope: Scope, beyond_libraries: bool) -> Reader {
-    Reader {
-        user_id: user.id.clone(),
-        scope,
-        beyond_libraries,
     }
 }

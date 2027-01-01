@@ -95,12 +95,13 @@ impl Setup {
         for user in ["ann", "bob", "admin"] {
             env.db
                 .query(
-                    "INSERT INTO users (id, username, display_name, created_at, updated_at) \
-                     VALUES (?, ?, ?, 1, 1)",
+                    "INSERT INTO users (id, username, display_name, is_admin, created_at, \
+                     updated_at) VALUES (?, ?, ?, ?, 1, 1)",
                 )
                 .bind(user)
                 .bind(user)
                 .bind(user)
+                .bind(user == "admin")
                 .execute(env.db.db())
                 .await
                 .expect("user");
@@ -192,7 +193,7 @@ impl Setup {
         discover
     }
 
-    async fn router(&self, lets: Lets, sees: &[&Library]) -> axum::routing::Router {
+    async fn handler(&self, lets: Lets, sees: &[&Library]) -> Arc<Handler> {
         let client = moss_metadata::tmdb::new_client("stub", self.stub.url()).expect("client");
         let store = Arc::clone(&self.env.store) as Arc<dyn OnlineStore>;
         let sees = Sees(sees.iter().map(|library| library.id.clone()).collect());
@@ -212,10 +213,18 @@ impl Setup {
                 })),
             )));
         }
-        let mut mux = api::Mux::new();
-        Arc::new(handler).routes(&mut mux);
-        moss_catalog::testing::with_users(mux.router())
+        Arc::new(handler)
     }
+
+    async fn router(&self, lets: Lets, sees: &[&Library]) -> axum::routing::Router {
+        routes(&self.handler(lets, sees).await)
+    }
+}
+
+fn routes(handler: &Arc<Handler>) -> axum::routing::Router {
+    let mut mux = api::Mux::new();
+    handler.routes(&mut mux);
+    moss_catalog::testing::with_users(mux.router())
 }
 
 async fn get(router: &axum::routing::Router, user: &str) -> Value {
@@ -573,6 +582,56 @@ async fn a_page_is_made_by_a_job() {
         .expect("the failed job is kept");
     assert!(failed.tasks_failed > 0 || failed.state == JobState::Failed);
     assert_eq!(get(&router, "gone").await["status"], "failed");
+}
+
+/// The timer makes the page of every user who can sign in, as that user may see
+/// it: it is there when they first open it. A page that is new is left alone.
+#[tokio::test]
+async fn pages_are_made_before_anyone_opens_them() {
+    let s = Setup::new().await;
+    for id in 1..=3 {
+        let series = s.series(id).await;
+        s.played("ann", &series, 20, 1).await;
+    }
+    let off = "UPDATE users SET disabled = ? WHERE id = 'bob'";
+    let db = s.env.db.db();
+    db.query(off).bind(true).execute(db).await.expect("disable");
+    // Ann may not look for titles that no library holds; the administrator may.
+    let handler = s.handler(Lets::RequestsForAdmins, &[&s.shows]).await;
+    let scheduler = s.scheduler.lock().await.clone().expect("scheduler");
+    let store = scheduler.store();
+
+    handler.make_old_pages().await;
+    for user in ["ann", "admin"] {
+        let job = store.active_job(super::JOB, user).await.expect("jobs");
+        if let Some(job) = job {
+            assert_eq!(job.priority, tasks::Priority::Normal, "nobody waits for it");
+            scheduler.until_job_done(&job.id).await;
+        }
+    }
+    let router = routes(&handler);
+    for user in ["ann", "admin"] {
+        assert_eq!(get(&router, user).await["status"], "ready", "{user}");
+    }
+    let made = || async {
+        let rows = db.query("SELECT user_id, built_at FROM discover_pages ORDER BY user_id");
+        let rows = rows.fetch_all(db).await.expect("pages");
+        let page = |row: &moss_platform::db::Row| {
+            let user: String = row.get("user_id").expect("user");
+            (user, row.get::<i64>("built_at").expect("time"))
+        };
+        rows.iter().map(page).collect::<Vec<_>>()
+    };
+    let first = made().await;
+    let users: Vec<&str> = first.iter().map(|(user, _)| user.as_str()).collect();
+    assert_eq!(users, ["admin", "ann"], "none for a disabled user");
+
+    handler.make_old_pages().await;
+    for user in ["ann", "admin"] {
+        let job = store.active_job(super::JOB, user).await.expect("jobs");
+        assert!(job.is_none(), "the page of {user} is new");
+    }
+    assert_eq!(made().await, first);
 }
 
 /// A page that an admin cancels is not started again by the next look at it.
