@@ -78,7 +78,7 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
   3. **Where they differ already,** make them the same. The web app decides names and grouping. Ask the owner before
      you change a default that deletes something.
   4. **In your report,** give one line per client: same, changed, left out, or different and why. A difference that stays
-     on purpose is written down in `docs/decisions/` of the workspace.
+     on purpose is written down in `kownip-docs/decisions/` of the workspace.
 
   **A bug or a redesign on one platform is looked for on the others.** Before you fix it, find the same screen or flow in every
   client and look at it there: read the code, and run it when the fault is one that you see. The cause counts, not the
