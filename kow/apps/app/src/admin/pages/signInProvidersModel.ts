@@ -137,9 +137,9 @@ export function dependentsOf(error: unknown): number | undefined {
 }
 
 export const UNKNOWN_CHOICES: { value: NonNullable<UnknownUsers>; label: string; hint: string }[] = [
-  { value: 'refuse', label: 'Refuse', hint: 'Only people who linked their account in Sign-in & security can sign in.' },
-  { value: 'pending', label: 'Wait for approval', hint: 'kownip makes a locked account. You approve it on the Users page.' },
-  { value: 'create', label: 'Allow all', hint: 'Anyone with an account at this provider can sign in at once.' },
+  { value: 'refuse', label: 'Refuse', hint: 'Only people who linked their account in Sign-in & Security can sign in.' },
+  { value: 'pending', label: 'Wait for Approval', hint: 'kownip makes a locked account. You approve it on the Users page.' },
+  { value: 'create', label: 'Allow All', hint: 'Anyone with an account at this provider can sign in at once.' },
 ]
 
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`

@@ -65,11 +65,11 @@ export function AuthorizePage() {
   if (state.status === 'signedOut') return <Navigate to={`/login?next=${encodeURIComponent(`/authorize/${id}`)}`} replace />
 
   if (phase.name === 'expired') {
-    return <AuthCard title="This request ended" lead="The sign-in request expired or was already used. Go back to the app and try again.">{null}</AuthCard>
+    return <AuthCard title="This Request Ended" lead="The sign-in request expired or was already used. Go back to the app and try again.">{null}</AuthCard>
   }
   if (phase.name === 'failed') return <AuthCard title="Could not finish" lead={phase.message}>{back}</AuthCard>
   if (phase.name === 'loading' || phase.name === 'sending' || (phase.name === 'ready' && !phase.interaction.consent_required)) {
-    return <AuthCard title="Signing you in" lead="One moment." />
+    return <AuthCard title="Signing You in" lead="One moment." />
   }
 
   const name = state.user.display_name || state.user.username
@@ -88,7 +88,7 @@ export function AuthorizePage() {
       void complete(interaction, approve)
     }
     return (
-      <AuthCard title="Confirm it's you" lead={`${interaction.client_name} wants you to sign in again. Enter the password for ${name}.`}>
+      <AuthCard title="Confirm It's You" lead={`${interaction.client_name} wants you to sign in again. Enter the password for ${name}.`}>
         <form className="auth-form" onSubmit={submit}>
           <AuthField label="Password" name="password" type="password" ref={passwordField} autoComplete="current-password" required value={password}
             aria-invalid={error ? true : undefined} onChange={(e) => setPassword(e.target.value)} />
@@ -101,12 +101,12 @@ export function AuthorizePage() {
 
   const { interaction } = phase
   return (
-    <AuthCard title={`${interaction.client_name} wants to use your kownip account`} lead="It will be able to:">
+    <AuthCard title={`${interaction.client_name} Wants to Use Your kownip Account`} lead="It will be able to:">
       <ul className="oidc-scopes">
         {interaction.scopes.map((scope) => <li key={scope}>{scopeWords(scope)}</li>)}
       </ul>
       <p className="oidc-who">
-        Signed in as {name}. <button type="button" onClick={() => void signOut().catch(() => {})}>Not you?</button>
+        Signed in As {name}. <button type="button" onClick={() => void signOut().catch(() => {})}>Not you?</button>
       </p>
       <div className="auth-form">
         <button type="button" className="btn primary" onClick={() => void complete(interaction, true)}>Allow</button>

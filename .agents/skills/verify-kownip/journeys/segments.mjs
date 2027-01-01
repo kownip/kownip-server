@@ -23,7 +23,7 @@ export default async function segments({ open, app, expect, step, evidence, save
 
   step('seg-reach: from Library, through its Settings button, to the Segments tab')
   await page.goto(app('/admin/library'))
-  await page.getByRole('button', { name: phone ? 'Library settings' : 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: phone ? 'Library Settings' : 'Settings', exact: true }).click()
   if (phone) await tab.click()
   else await rail.getByRole('link', { name: 'Segments', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`${TAB}$`))
@@ -33,7 +33,7 @@ export default async function segments({ open, app, expect, step, evidence, save
     await expect(rail.getByRole('link', { name: 'Segments', exact: true })).toHaveCount(1) // only under Library
     await expect(rail.getByRole('link', { name: 'Segments', exact: true })).toHaveAttribute('aria-current', 'page')
   }
-  for (const name of ['Detection', 'Libraries', 'Titles', 'Series with their own rule', 'Community sources']) {
+  for (const name of ['Detection', 'Libraries', 'Titles', 'Series With Their Own Rule', 'Community Sources']) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   }
   await evidence(page, 'seg-reach.tab')
@@ -43,11 +43,11 @@ export default async function segments({ open, app, expect, step, evidence, save
   const mode = page.getByRole('radiogroup', { name: `${LIBRARY}: files that detection reads` })
   const budget = page.getByRole('textbox', { name: `${LIBRARY}: daily budget in GB` })
   const choose = (name) => mode.getByRole('radio', { name, exact: true }).click()
-  await changed('PUT', scopePut, () => choose('New files'))
+  await changed('PUT', scopePut, () => choose('New Files'))
   await budget.fill('20')
   await changed('PUT', scopePut, () => budget.press('Enter'))
   await page.reload()
-  await expect(mode.getByRole('radio', { name: 'New files' })).toBeChecked()
+  await expect(mode.getByRole('radio', { name: 'New Files' })).toBeChecked()
   await expect(budget).toHaveValue('20')
   const library = (await admin.get('/api/v1/libraries')).items.find((l) => l.name === LIBRARY)
   const scope = (await admin.get('/api/v1/admin/segments/scope')).libraries.find((l) => l.library_id === library.id)
@@ -57,10 +57,10 @@ export default async function segments({ open, app, expect, step, evidence, save
   await evidence(page, 'seg-scope.saved')
   await budget.fill('')
   await changed('PUT', scopePut, () => budget.press('Enter'))
-  await changed('PUT', scopePut, () => choose('All files'))
+  await changed('PUT', scopePut, () => choose('All Files'))
 
   step('seg-series: search opens the series; its own rule is then listed on the tab')
-  await page.getByRole('searchbox', { name: 'Series, movie or episode' }).fill(SERIES)
+  await page.getByRole('searchbox', { name: 'Series, Movie or Episode' }).fill(SERIES)
   await page.getByRole('list', { name: 'Titles' }).getByRole('link', { name: SERIES }).first().click()
   await expect(page).toHaveURL(new RegExp(`${TAB}/series/`))
   await expect(page.getByRole('heading', { name: SERIES, level: 1 })).toBeVisible()
@@ -72,12 +72,12 @@ export default async function segments({ open, app, expect, step, evidence, save
   if (phone) await page.getByRole('button', { name: 'Back to Segments' }).click()
   else await page.getByRole('link', { name: 'Segments', exact: true }).and(page.locator('.crumb')).click()
   await expect(tab).toHaveAttribute('aria-selected', 'true')
-  const ruled = page.getByRole('list', { name: 'Series rules' }).getByRole('link', { name: SERIES })
+  const ruled = page.getByRole('list', { name: 'Series Rules' }).getByRole('link', { name: SERIES })
   await expect(ruled).toContainText('Never')
   await ruled.scrollIntoViewIfNeeded()
   await evidence(page, 'seg-series.listed')
   await ruled.click()
-  await changed('PUT', rulePut, () => rule.getByRole('radio', { name: 'As the library' }).click())
+  await changed('PUT', rulePut, () => rule.getByRole('radio', { name: 'As the Library' }).click())
 
   step('seg-edit: an intro set by hand is locked, and the player gets it; Reset removes it')
   const seriesId = new URL(page.url()).hash.split('/series/')[1]
@@ -85,8 +85,8 @@ export default async function segments({ open, app, expect, step, evidence, save
   await expect(page).toHaveURL(new RegExp(`${TAB}/files/`))
   const intro = page.getByRole('region', { name: 'Intro', exact: true })
   await intro.getByRole('button', { name: 'Edit Intro' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Edit intro' })
-  await dialog.getByRole('button', { name: 'Add span' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit Intro' })
+  await dialog.getByRole('button', { name: 'Add Span' }).click()
   await dialog.getByLabel('Start 1').fill('0:02')
   await dialog.getByLabel('End 1').fill('0:08')
   await evidence(page, 'seg-edit.dialog')
@@ -122,17 +122,17 @@ export default async function segments({ open, app, expect, step, evidence, save
   const openDialog = async () => {
     if (phone) {
       await page.getByRole('button', { name: /^(S1 · )?E?1\b|Pilot/ }).first().click()
-      await page.getByRole('button', { name: 'More for this episode' }).or(page.getByRole('group', { name: 'Episode actions' }).getByRole('button', { name: 'More' })).first().click()
+      await page.getByRole('button', { name: 'More for This Episode' }).or(page.getByRole('group', { name: 'Episode Actions' }).getByRole('button', { name: 'More' })).first().click()
     } else await page.getByRole('button', { name: /^Actions for / }).first().click()
     await page.getByRole('menuitem', { name: 'Intro/Credits', exact: true }).click()
   }
   await openDialog()
   const times = page.getByRole('dialog', { name: 'Intro/Credits' })
-  await expect(times.getByRole('region', { name: 'Times in this episode' })).toBeVisible()
+  await expect(times.getByRole('region', { name: 'Times in This Episode' })).toBeVisible()
   await evidence(page, 'seg-title.dialog')
   const [queued] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/admin/segments/detect')),
-    times.getByRole('button', { name: 'Check this episode' }).click(),
+    times.getByRole('button', { name: 'Check This Episode' }).click(),
   ])
   expect(queued.status()).toBe(202)
   const { job_id: jobId } = await queued.json()
@@ -142,13 +142,13 @@ export default async function segments({ open, app, expect, step, evidence, save
   expect(job).toMatchObject({ kind: 'segments.now', key: `file:${episode.file_id}`, state: 'completed' })
   await evidence(page, 'seg-title.done')
   await changed('PUT', rulePut, () => times.getByRole('radio', { name: 'Never' }).click())
-  await changed('PUT', rulePut, () => times.getByRole('radio', { name: 'Same as library' }).click())
+  await changed('PUT', rulePut, () => times.getByRole('radio', { name: 'Same As Library' }).click())
 
   step('seg-times: the times are set on a timeline, in the same dialog')
   await times.getByRole('button', { name: /^(Set|Change) times$/ }).click()
-  const editor = page.getByRole('dialog', { name: 'Change times' })
+  const editor = page.getByRole('dialog', { name: 'Change Times' })
   await expect(editor.getByRole('tab', { name: 'Intro' })).toHaveAttribute('aria-selected', 'true')
-  await editor.getByRole('button', { name: 'Add an intro' }).click()
+  await editor.getByRole('button', { name: 'Add an Intro' }).click()
   await evidence(page, 'seg-times.added')
   const edge = editor.getByRole('slider', { name: 'End' })
   // Zoomed in, the handles can still be taken and dragged, and the number follows.
@@ -165,7 +165,7 @@ export default async function segments({ open, app, expect, step, evidence, save
   await expect(startField, 'the number changes while the handle is held').not.toHaveValue(startWas)
   await page.mouse.up()
   await evidence(page, 'seg-times.zoomed')
-  await editor.getByRole('button', { name: 'Reset zoom' }).click()
+  await editor.getByRole('button', { name: 'Reset Zoom' }).click()
   const before = Number(await edge.getAttribute('aria-valuenow'))
   const at = await edge.boundingBox()
   await page.mouse.move(at.x + 4, at.y + at.height / 2)
@@ -177,10 +177,10 @@ export default async function segments({ open, app, expect, step, evidence, save
   await editor.getByRole('textbox', { name: 'End' }).fill('0:04')
   await evidence(page, 'seg-times.edited')
   await changed('PUT', /\/admin\/segments\/files\/[^/]+\/intro$/, () => editor.getByRole('button', { name: 'Save' }).click())
-  await expect(times.getByRole('region', { name: 'Times in this episode' })).toContainText('0:01 to 0:04')
+  await expect(times.getByRole('region', { name: 'Times in This Episode' })).toContainText('0:01 to 0:04')
   await evidence(page, 'seg-times.saved')
-  await times.getByRole('button', { name: 'Change times' }).click()
-  await editor.getByRole('button', { name: 'Back to automatic' }).click()
+  await times.getByRole('button', { name: 'Change Times' }).click()
+  await editor.getByRole('button', { name: 'Back to Automatic' }).click()
   await changed('DELETE', /\/admin\/segments\/files\/[^/]+\/intro$/, () => editor.getByRole('button', { name: 'Save' }).click())
   await expect(times.getByText('kownip has not found an intro or credits in this episode yet.')).toBeVisible()
 }

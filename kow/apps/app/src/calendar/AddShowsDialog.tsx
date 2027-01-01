@@ -30,7 +30,7 @@ function ShowRow({ series, note, on }: { series: CalendarSubject; note: string; 
 }
 
 const ShowsSkeleton = () => (
-  <div className="cal-shows" role="status" aria-label="Loading series">
+  <div className="cal-shows" role="status" aria-label="Loading Series">
     {[0, 1, 2, 3, 4].map((i) => <div className="cal-show" key={i}><span className="sk cal-art cal-art-sk" /><span className="cal-row-text"><SkeletonBar width="60%" /><SkeletonBar width="35%" /></span></div>)}
   </div>
 )
@@ -70,8 +70,8 @@ export function AddShowsDialog({ onClose }: { onClose: () => void }) {
 
   const searching = q !== '' && (q !== asked || found.isPending)
   return (
-    <TitleDialog title="Add shows" className="cal-add" onClose={onClose}>
-      <label className="cal-find"><SearchIcon /><input type="search" data-autofocus={phone ? undefined : ''} aria-label="Find a series in your library" maxLength={SEARCH_MAX} placeholder="Find a series in your library" value={text} onChange={(e) => setText(e.target.value)} /></label>
+    <TitleDialog title="Add Shows" className="cal-add" onClose={onClose}>
+      <label className="cal-find"><SearchIcon /><input type="search" data-autofocus={phone ? undefined : ''} aria-label="Find a Series in Your Library" maxLength={SEARCH_MAX} placeholder="Find a Series in Your Library" value={text} onChange={(e) => setText(e.target.value)} /></label>
       {q ? (
         searching ? <ShowsSkeleton />
           : found.isError ? <ErrorPanel error={found.error} title="Couldn't search your library" onRetry={() => void found.refetch()} />
@@ -85,14 +85,14 @@ export function AddShowsDialog({ onClose }: { onClose: () => void }) {
             ) : <EmptyState fill={false}>No series in your library matches “{q}”.</EmptyState>
       ) : firstSuggestions || firstMine ? (
         <>
-          {group('Airing soon', firstSuggestions ?? [])}
-          {group('In your calendar', [...(firstMine ?? []), ...added])}
+          {group('Airing Soon', firstSuggestions ?? [])}
+          {group('In Your Calendar', [...(firstMine ?? []), ...added])}
           {!firstSuggestions?.length && !firstMine?.length && !added.length && <EmptyState fill={false}>No series in your library has a date yet. Find the ones you follow by name.</EmptyState>}
         </>
       ) : suggestions.isError ? <ErrorPanel error={suggestions.error} title="Couldn't load what airs soon" onRetry={() => void suggestions.refetch()} />
         : <ShowsSkeleton />}
       {acquisition && (
-        <p className="cal-note">Not in your library? <Link className="cal-link" to={q ? `/search?${new URLSearchParams({ q })}` : '/search'} onClick={onClose}>Search for it</Link> and request it first.</p>
+        <p className="cal-note">Not in your library? <Link className="cal-link" to={q ? `/search?${new URLSearchParams({ q })}` : '/search'} onClick={onClose}>Search for It</Link> and request it first.</p>
       )}
     </TitleDialog>
   )

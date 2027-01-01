@@ -9,7 +9,7 @@ const SPEED: ChartSeries[] = [{ id: 'speed', name: 'Speed', color: 'accent' }]
 export function SpeedChart({ history, compact }: { history: number[]; compact?: boolean }) {
   return (
     <LineChart
-      label="Download speed over the last 5 minutes"
+      label="Download Speed Over the Last 5 Minutes"
       category="Time"
       series={SPEED}
       points={speedPoints(history).map((p) => ({ key: String(p.ago), label: p.label, long: p.long, values: [p.rate / MB] }))}

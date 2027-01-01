@@ -118,8 +118,8 @@ export function historyColumns({ tz, now, person }: { tz: string; now: Date; per
       headerTitle: 'If the person finished the title, and why the session closed',
       render: (s) => (
         <Lines
-          main={s.ended_at === null ? <Pill tone="running">Watching now</Pill> : s.completed ? <Pill tone="positive">Finished</Pill> : <Pill>Not finished</Pill>}
-          mainTitle={s.ended_at === null ? 'Watching now' : s.completed ? 'Finished' : 'Not finished'}
+          main={s.ended_at === null ? <Pill tone="running">Watching Now</Pill> : s.completed ? <Pill tone="positive">Finished</Pill> : <Pill>Not Finished</Pill>}
+          mainTitle={s.ended_at === null ? 'Watching Now' : s.completed ? 'Finished' : 'Not Finished'}
           sub={s.ended_at === null ? null : endReasonText(s.end_reason)}
         />
       ),

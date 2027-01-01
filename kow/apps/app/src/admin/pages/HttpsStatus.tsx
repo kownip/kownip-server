@@ -10,7 +10,7 @@ export function HttpsStatus() {
   const now = new Date()
   const cert = tls?.certificate
   return (
-    <SettingsGroup label="HTTPS status">
+    <SettingsGroup label="HTTPS Status">
       <SettingsRow
         name="Status"
         badge={tls && <span className={`pill ${tls.enabled ? 'positive' : 'neutral'}`}>{tls.enabled ? 'On' : 'Off'}</span>}

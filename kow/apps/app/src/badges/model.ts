@@ -14,14 +14,14 @@ export interface BadgeSettings { enabled: boolean; show: BadgeId[]; corner: Badg
 /** Every badge, in the order the settings list those that are off. */
 export const BADGES: readonly { id: BadgeId; name: string; about: string }[] = [
   { id: 'resolution', name: 'Quality', about: 'The size of the picture: 4K, 1080p, 720p or SD.' },
-  { id: 'unwatched', name: 'Unwatched episodes', about: 'How many episodes of a series you have not watched.' },
+  { id: 'unwatched', name: 'Unwatched Episodes', about: 'How many episodes of a series you have not watched.' },
   { id: 'new', name: 'New', about: 'Added in the last 14 days, and you have not started it.' },
   { id: 'hdr', name: 'HDR', about: 'Dolby Vision (DV), HDR10+, HDR10 or HLG.' },
   { id: 'audio', name: 'Sound', about: 'Dolby Atmos, 7.1 or 5.1.' },
-  { id: 'rating', name: 'Star rating', about: 'The score of the title, from the service that your server uses.' },
-  { id: 'content_rating', name: 'Age rating', about: 'For example PG-13 or TV-MA.' },
-  { id: 'status', name: 'Series status', about: 'Whether a series goes on or has ended.' },
-  { id: 'multi_audio', name: 'Several languages', about: 'The title has sound in two or more languages.' },
+  { id: 'rating', name: 'Star Rating', about: 'The score of the title, from the service that your server uses.' },
+  { id: 'content_rating', name: 'Age Rating', about: 'For example PG-13 or TV-MA.' },
+  { id: 'status', name: 'Series Status', about: 'Whether a series goes on or has ended.' },
+  { id: 'multi_audio', name: 'Several Languages', about: 'The title has sound in two or more languages.' },
 ]
 const IDS = BADGES.map((badge) => badge.id)
 export const CORNERS: readonly BadgeCorner[] = ['top-left', 'top-right', 'bottom-left']

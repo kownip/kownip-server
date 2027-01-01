@@ -27,6 +27,6 @@ test('hides the panel when the server is not an OpenID provider', async () => {
   view()
   await waitFor(() => expect(fetch).toHaveBeenCalled())
   await new Promise((r) => setTimeout(r))
-  expect(screen.queryByText('Connected apps')).toBeNull()
+  expect(screen.queryByText('Connected Apps')).toBeNull()
   expect(screen.queryByRole('alert')).toBeNull()
 })

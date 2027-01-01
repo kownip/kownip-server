@@ -4,8 +4,8 @@ import { type TitleRequest } from '../../api/queries/requests'
 /** A request's state, in the stage names of the title page. `wanted` is "Not found yet" unless a search runs now
     (see `requestLabel`). */
 export const STATE_LABEL: Record<TitleRequest['state'], string> = {
-  pending: 'Waiting for approval',
-  wanted: 'Not found yet',
+  pending: 'Waiting for Approval',
+  wanted: 'Not Found Yet',
   grabbed: 'Downloading',
   available: 'Added',
   declined: 'Declined',
@@ -28,8 +28,8 @@ export function requestTitle(r: TitleRequest): string {
 const STAGE_TONE: Record<string, PillTone> = {
   Searching: 'running',
   Downloading: 'running',
-  'Not found yet': 'warning',
-  'Waiting for approval': 'warning',
+  'Not Found Yet': 'warning',
+  'Waiting for Approval': 'warning',
   Added: 'positive',
   Declined: 'negative',
 }
@@ -41,7 +41,7 @@ export const requestTone = (r: TitleRequest): PillTone => STAGE_TONE[requestLabe
     request with no season. */
 export function requestScope(r: TitleRequest): string {
   if (r.kind === 'movie') return 'Movie'
-  const season = r.season != null ? `Season ${r.season}` : 'All seasons'
+  const season = r.season != null ? `Season ${r.season}` : 'All Seasons'
   return r.episodes.length ? `${season} · episodes ${r.episodes.join(', ')}` : season
 }
 

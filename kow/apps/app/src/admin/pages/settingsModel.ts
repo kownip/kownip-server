@@ -1,3 +1,4 @@
+import { titleCase } from '@kow/shared'
 import type { ServerSetting, SettingValue } from '../api/queries/settings'
 import { formatSize, parseSize } from './sizeModel'
 
@@ -25,7 +26,7 @@ export const AREAS: { id: SettingArea; title: string; about: string }[] = [
   { id: 'network', title: 'Networking', about: 'How people and other devices reach this server.' },
   { id: 'signin', title: 'Sign-in', about: 'How people sign in. At least one of passkeys and passwords stays on. A change applies at once.' },
   { id: 'apps', title: 'Apps', about: 'The apps that people sign in to with their kownip account.' },
-  { id: 'keys', title: 'Access keys', about: 'Keys that let another app read the library as one user.' },
+  { id: 'keys', title: 'Access Keys', about: 'Keys that let another app read the library as one user.' },
   { id: 'defaults', title: 'General', about: 'How kownip reads and organises your libraries.' },
   { id: 'playback', title: 'Playback', about: 'Limits on streams and viewers, and how long a playback link stays valid.' },
   { id: 'requests', title: 'Requests', about: 'Whether a request waits for an administrator.' },
@@ -189,14 +190,6 @@ export function settingLabel(key: string): string {
   return titleCase(key.replace(/^KOWNIP_/, '').replace(PAGE_WORD, '').split('_').map((w) => WORDS[w] ?? w.toLowerCase()).join(' '))
 }
 
-const SMALL = new Set(['a', 'an', 'and', 'at', 'for', 'in', 'of', 'on', 'or', 'per', 'the', 'to'])
-
-/** Title case for a label: every word starts with a capital except short joining words, and a word that already
-    has a capital inside it ("FFmpeg", "TTL") or starts with punctuation ("(ms)") is left alone. */
-export function titleCase(text: string): string {
-  return text.split(' ').map((w, i) => (i > 0 && SMALL.has(w)) || !/^[a-z]/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
-}
-
 const DURATION = /^(\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+$/
 
 export type Parsed = { ok: true; value: SettingValue } | { ok: false; message: string }
@@ -235,8 +228,8 @@ export function parseDraft(setting: ServerSetting, draft: string): Parsed {
 /** Text shown for an enum value that reads badly as it is stored. */
 export const OPTION_LABELS: Record<string, Record<string, string>> = {
   KOWNIP_METADATA_PROVIDER: { tmdb: 'TMDB', tvdb: 'TVDB', hybrid: 'Hybrid' },
-  KOWNIP_SIGNIN_ARTWORK: { forest: 'Forest photo', posters: 'Library posters' },
-  KOWNIP_TRANSCODE_MAX_CONVERSIONS: { '0': 'Automatic', '-1': 'No limit' },
+  KOWNIP_SIGNIN_ARTWORK: { forest: 'Forest Photo', posters: 'Library Posters' },
+  KOWNIP_TRANSCODE_MAX_CONVERSIONS: { '0': 'Automatic', '-1': 'No Limit' },
 }
 
 /** Limits that the server can choose itself: 0 is automatic, -1 is no limit (`LimitInput`). */
@@ -264,10 +257,10 @@ export const keyShownFor = (key: string, provider: string): boolean =>
   provider === 'hybrid' || !(provider in { tmdb: 1, tvdb: 1 }) || KEY_SERVERS[key] === provider
 
 /** A secret's state in words: a key already in the environment or built into moss is "Default", one saved here is "Configured". */
-export function secretState(setting: Pick<ServerSetting, 'set' | 'source'>): { label: string; tone: 'positive' | 'neutral'; title?: string } {
-  if (!setting.set) return { label: 'Not set', tone: 'neutral' }
+export function secretState(setting: Pick<ServerSetting, 'set' | 'source'>): { label: string; tone: 'positive' | 'neutral'; hint?: string } {
+  if (!setting.set) return { label: 'Not Set', tone: 'neutral' }
   if (setting.source === 'stored') return { label: 'Configured', tone: 'positive' }
-  return { label: 'Default', tone: 'positive', title: setting.source === 'env' ? 'Set in the environment when kownip started' : 'The key that comes with kownip' }
+  return { label: 'Default', tone: 'positive', hint: setting.source === 'env' ? 'Set in the environment when kownip started' : 'The key that comes with kownip' }
 }
 
 /** A value or default of a setting, as the page shows it. */
@@ -277,4 +270,4 @@ export const settingText = (setting: ServerSetting, value: ServerSetting['value'
 export const draftOf = (setting: ServerSetting) => settingText(setting, setting.value)
 
 /** Where the value in effect comes from, in words. */
-export const SOURCE_LABEL = { file: '', stored: '', env: 'From environment', default: '' } as const
+export const SOURCE_LABEL = { file: '', stored: '', env: 'From Environment', default: '' } as const

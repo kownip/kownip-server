@@ -50,8 +50,8 @@ test('a session that signed in long ago confirms it is you, then Link starts aga
   routes['POST /api/v1/me/sign-in-links/p2/start'] = () => (fresh ? json(200, { redirect_to: 'https://auth.example/authorize' }) : err(403, 'recent_sign_in_required'))
   routes['POST /api/v1/auth/reauthenticate'] = () => { fresh = true; return json(204) }
   view()
-  fireEvent.click(await screen.findByRole('button', { name: 'Link Authelia account' }))
-  const dialog = await screen.findByRole('dialog', { name: "Confirm it's you" })
+  fireEvent.click(await screen.findByRole('button', { name: 'Link Authelia Account' }))
+  const dialog = await screen.findByRole('dialog', { name: "Confirm It's You" })
   fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'pw' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
   await waitFor(() => expect(assign).toHaveBeenCalledWith('https://auth.example/authorize'))

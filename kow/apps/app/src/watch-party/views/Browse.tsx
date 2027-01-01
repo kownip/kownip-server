@@ -29,10 +29,10 @@ function RoomCard({ e, asking, onJoin, children }: { e: WatchPartyListEntry; ask
       <Still srcs={art?.stills} className="wp-room-art" />
       <span className="wp-main">
         <b>{e.name}</b>
-        <span className="wp-room-title" data-none={title ? undefined : ''}>{title ?? 'No title yet'}</span>
+        <span className="wp-room-title" data-none={title ? undefined : ''}>{title ?? 'No Title Yet'}</span>
       </span>
       <button type="button" className="btn wp-room-join" data-material="control" disabled={e.full} onClick={onJoin}
-        aria-label={`Join ${e.name}${how ? ` (${how.text})` : ''}`} title={e.full ? 'This room is full' : undefined}
+        aria-label={`Join ${e.name}${how ? ` (${how.text})` : ''}`} title={e.full ? 'This Room Is Full' : undefined}
         aria-expanded={e.join === 'locked' ? asking : undefined}><JoinIcon /><span className="wp-room-join-label">Join</span></button>
       <div className="wp-room-meta">
         <Faces e={e} />
@@ -83,7 +83,7 @@ export function RoomList() {
             <RoomCard key={e.id} e={e} asking={asking === e.id} onJoin={() => join(e)}>
               {asking === e.id && (
                 <form className="wp-inline wp-room-code" onSubmit={(ev) => { ev.preventDefault(); submitCode(e) }}>
-                  <TextInput aria-label={`Code for ${e.name}`} placeholder="Room code" value={code} autoComplete="off" data-autofocus onChange={(ev) => setCode(ev.target.value)} />
+                  <TextInput aria-label={`Code for ${e.name}`} placeholder="Room Code" value={code} autoComplete="off" data-autofocus onChange={(ev) => setCode(ev.target.value)} />
                   <button type="submit" className="btn primary" disabled={!code.trim()}>Join</button>
                 </form>
               )}
@@ -129,7 +129,7 @@ export function useJoinByCode() {
 export function JoinWithCode({ onCancel }: { onCancel?: () => void } = {}) {
   const code = useJoinByCode()
   return (
-    <FieldRow from="join" label="Join with a code" placeholder="Join with a code" value={code.typed} onChange={code.change}
+    <FieldRow from="join" label="Join With a Code" placeholder="Join With a Code" value={code.typed} onChange={code.change}
       canSubmit={code.canSubmit} submitLabel="Join" icon={<JoinIcon />} onSubmit={() => void code.submit()} onCancel={onCancel} problem={code.problem} />
   )
 }
@@ -159,8 +159,8 @@ export function BrowseActions() {
       {open === 'create' && <CreateRoomField onCancel={cancel} />}
       {!open && (
         <div className="wp-pair" ref={pair} data-back={back ?? undefined}>
-          <button type="button" className="btn wp-start" data-material="control" data-act="join" onClick={() => setOpen('join')}><JoinIcon />Join with code</button>
-          <button type="button" className="btn primary wp-start" data-act="create" onClick={() => setOpen('create')}><AddIcon />Create room</button>
+          <button type="button" className="btn wp-start" data-material="control" data-act="join" onClick={() => setOpen('join')}><JoinIcon />Join With Code</button>
+          <button type="button" className="btn primary wp-start" data-act="create" onClick={() => setOpen('create')}><AddIcon />Create Room</button>
         </div>
       )}
     </div>

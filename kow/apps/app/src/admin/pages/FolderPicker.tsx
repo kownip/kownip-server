@@ -103,7 +103,7 @@ export function FolderPicker({ onChange, onPick, pickLabel, start }: FolderPicke
         <ul className="folder-list" aria-label="Folders">
           {listing.data.parent != null && (
             <li>
-              <button className="folder-entry up" type="button" aria-label="Parent folder" onClick={() => open(listing.data.parent as string)}>
+              <button className="folder-entry up" type="button" aria-label="Parent Folder" onClick={() => open(listing.data.parent as string)}>
                 <span className="folder-dots" aria-hidden="true">..</span>
               </button>
             </li>
@@ -121,7 +121,7 @@ export function FolderPicker({ onChange, onPick, pickLabel, start }: FolderPicke
       )}
       {listing.isPending && (
         // Placeholder rows instead of a word: they only fade in if the listing is slow, so a quick folder opens without a flash.
-        <ul className="folder-list folder-skeleton" aria-busy="true" aria-label="Loading folders">
+        <ul className="folder-list folder-skeleton" aria-busy="true" aria-label="Loading Folders">
           {[62, 44, 54, 38].map((w) => (
             <li key={w}><span style={{ width: `${w}%` }} /></li>
           ))}

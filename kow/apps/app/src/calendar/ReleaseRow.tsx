@@ -36,8 +36,8 @@ export function ReleaseRow({ release, past }: { release: Release; past?: boolean
           <PlayIcon filled /><span className="cal-play-label">Play</span>
         </button>
       )}
-      <Menu label={`${seriesTitle} actions`} triggerLabel={`More actions for ${seriesTitle}`} triggerClassName="icon-btn" items={[
-        { label: 'Remove from calendar', icon: <MinusIcon />, onSelect: () => remove({ id: seriesId, title: seriesTitle, poster_url: release.poster }) },
+      <Menu label={`${seriesTitle} actions`} triggerLabel={`More Actions for ${seriesTitle}`} triggerClassName="icon-btn" items={[
+        { label: 'Remove From Calendar', icon: <MinusIcon />, onSelect: () => remove({ id: seriesId, title: seriesTitle, poster_url: release.poster }) },
       ]}>
         <DotsIcon />
       </Menu>

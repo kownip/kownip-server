@@ -41,11 +41,11 @@ function ScheduleRow({ schedule, now }: { schedule: Schedule; now: Date }) {
         )}
       </div>
       <dl className="sj-times">
-        <div><dt>Last run</dt><dd>{lastRunText(schedule, now)}</dd></div>
-        <div><dt>Next run</dt><dd>{nextRunText(schedule, now)}</dd></div>
+        <div><dt>Last Run</dt><dd>{lastRunText(schedule, now)}</dd></div>
+        <div><dt>Next Run</dt><dd>{nextRunText(schedule, now)}</dd></div>
       </dl>
       {schedule.runs_as_task && (
-        <button type="button" className="icon-btn sj-run" data-material="control" aria-label={`Run now: ${schedule.label}`} title="Run now" aria-busy={run.isPending || undefined} disabled={run.isPending} onClick={start}>
+        <button type="button" className="icon-btn sj-run" data-material="control" aria-label={`Run Now: ${schedule.label}`} title="Run Now" aria-busy={run.isPending || undefined} disabled={run.isPending} onClick={start}>
           <PlayIcon />
         </button>
       )}
@@ -56,7 +56,7 @@ function ScheduleRow({ schedule, now }: { schedule: Schedule; now: Date }) {
           <p className="sj-result" role="status">
             {runSummary(outcome.run)}
             {outcome.run.jobs.map((job, index) => (
-              <Link key={job.job_id} to={`/jobs/${job.job_id}`}>{outcome.run.jobs.length === 1 ? 'Open job' : `Open job ${index + 1}`}</Link>
+              <Link key={job.job_id} to={`/jobs/${job.job_id}`}>{outcome.run.jobs.length === 1 ? 'Open Job' : `Open Job ${index + 1}`}</Link>
             ))}
           </p>
         )
@@ -82,7 +82,7 @@ export function ScheduledJobs() {
       <PageHeader
         title="Jobs"
         {...pageLead('jobs.scheduled')}
-        actions={<SettingsToggle open={false} page={JOBS_PATH} settings={JOBS_SETTINGS} title="Jobs settings" />}
+        actions={<SettingsToggle open={false} page={JOBS_PATH} settings={JOBS_SETTINGS} title="Jobs Settings" />}
         phoneActions={<SectionGear page={JOBS_PATH} />}
       />
       <SectionNav page={JOBS_PATH} />
@@ -106,7 +106,7 @@ function ScheduleList({ now }: { now: Date }) {
       ) : (
         <>
           {/* The columns' names on a wide page. Each row names its own times too, for a screen reader and for a phone. */}
-          <div className="sj-head" aria-hidden="true"><span>Name</span><span>How often</span><span>Last run</span><span>Next run</span></div>
+          <div className="sj-head" aria-hidden="true"><span>Name</span><span>How Often</span><span>Last Run</span><span>Next Run</span></div>
           <ul>
             {items.map((schedule) => <ScheduleRow key={schedule.id} schedule={schedule} now={now} />)}
           </ul>

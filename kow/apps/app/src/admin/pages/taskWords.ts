@@ -67,7 +67,7 @@ const TASK_WORDS: Record<string, Words> = {
   'segments.compare_movie': { now: 'Finding the credits of', next: 'Find the credits of', of: 'a movie' },
   'segments.introdb_sync': JOB_WORDS['segments.community'],
   'segments.lookup': { now: 'Getting intro and credits times for', next: 'Intro and credits times for', of: 'a title', about: 'From the community databases' },
-  'usenet-health.check': { now: 'Checking', next: 'Check', of: 'a new download', about: 'are all parts still on Usenet', title: 'Checking a new download' },
+  'usenet-health.check': { now: 'Checking', next: 'Check', of: 'a new download', about: 'are all parts still on Usenet', title: 'Checking a New Download' },
 }
 
 const say = (words: Words, form: 'now' | 'next', subject?: string) =>

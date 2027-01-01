@@ -20,10 +20,10 @@ export function LibraryTab({ filters, all }: TabProps) {
         return (
           <>
             <Kpis about="A title is a movie or a show. A show counts as played when any of its episodes was played.">
-              <Tile label="Titles played" value={count(summary.titles_played)} note="With a play in this range" />
-              <Tile label="Titles added" value={count(summary.added)} note={`${count(summary.added_played)} played since (${shareOf(summary.added_played, summary.added)})`} />
+              <Tile label="Titles Played" value={count(summary.titles_played)} note="With a play in this range" />
+              <Tile label="Titles Added" value={count(summary.added)} note={`${count(summary.added_played)} played since (${shareOf(summary.added_played, summary.added)})`} />
               <Tile
-                label="Time to first play"
+                label="Time to First Play"
                 value={summary.median_first_play_ms === null ? '—' : formatDuration(summary.median_first_play_ms)}
                 note={summary.median_first_play_ms === null ? 'No title added in this range was played' : 'Median, for titles added in this range'}
               />
@@ -37,10 +37,10 @@ export function LibraryTab({ filters, all }: TabProps) {
               <CoverageBody items={data.coverage} />
             </Card>
             <Pair>
-              <Card title="Plays by genre" about={CARD_ABOUT.genres()} pin="genres">
+              <Card title="Plays By Genre" about={CARD_ABOUT.genres()} pin="genres">
                 <GenresBody items={data.genres} />
               </Card>
-              <Card title="Titles added" about={`Movies and shows added to the library per ${per}. The tooltip and the table also give the episodes and the size of the video files added.`}>
+              <Card title="Titles Added" about={`Movies and shows added to the library per ${per}. The tooltip and the table also give the episodes and the size of the video files added.`}>
                 <ColumnChart
                   label={`Movies and shows added per ${per}`}
                   category={BUCKET_WORD[range.bucket]}
@@ -59,21 +59,21 @@ export function LibraryTab({ filters, all }: TabProps) {
               </Card>
             </Pair>
             <Pair>
-              <Card title="Time to first play" about={CARD_ABOUT['first-play']()} pin="first-play">
+              <Card title="Time to First Play" about={CARD_ABOUT['first-play']()} pin="first-play">
                 <FirstPlayBody items={data.first_play} />
               </Card>
-              <Card title="Plays by content rating" about={CARD_ABOUT.ratings()} pin="ratings">
+              <Card title="Plays By Content Rating" about={CARD_ABOUT.ratings()} pin="ratings">
                 <RatingsBody items={data.ratings} />
               </Card>
             </Pair>
-            <Card title="Plays by release decade" about={CARD_ABOUT.decades()} pin="decades">
+            <Card title="Plays By Release Decade" about={CARD_ABOUT.decades()} pin="decades">
               <DecadesBody items={data.decades} />
             </Card>
-            <Card title="Newest unplayed" about="The 10 newest movies and shows that nobody has started.">
+            <Card title="Newest Unplayed" about="The 10 newest movies and shows that nobody has started.">
               {data.unplayed.length === 0 ? (
                 <CardEmpty>Every title has been started at least once.</CardEmpty>
               ) : (
-                <Rows label="Newest unplayed titles">
+                <Rows label="Newest Unplayed Titles">
                   {data.unplayed.map((u) => (
                     <Item
                       key={`${u.title.kind}-${u.title.id}`}

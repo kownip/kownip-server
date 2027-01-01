@@ -105,7 +105,7 @@ describe('releases', () => {
     const drop = Array.from({ length: 10 }, (_, i) => episode({ season_number: 2, number: 10 - i, available: i < 4, watched: i < 1 }))
     const releases = releasesOf(drop, all)
     expect(releases).toHaveLength(1)
-    expect(releases[0]).toMatchObject({ available: 4, watched: 1, premiere: 'Season premiere' })
+    expect(releases[0]).toMatchObject({ available: 4, watched: 1, premiere: 'Season Premiere' })
     expect(releaseCode(releases[0]!)).toBe('S2 · E1–E10')
     expect(stateText(releases[0]!)).toBe('4 of 10 available')
   })
@@ -126,8 +126,8 @@ describe('releases', () => {
     expect(releasesOf([episode({ air_date: 'soon' })], all)).toEqual([])
   })
   it('names the premiere', () => {
-    expect(releasesOf([episode({ season_number: 1, number: 1 })], all)[0]!.premiere).toBe('Series premiere')
-    expect(releasesOf([episode({ season_number: 3, number: 1 })], all)[0]!.premiere).toBe('Season premiere')
+    expect(releasesOf([episode({ season_number: 1, number: 1 })], all)[0]!.premiere).toBe('Series Premiere')
+    expect(releasesOf([episode({ season_number: 3, number: 1 })], all)[0]!.premiere).toBe('Season Premiere')
     expect(releasesOf([episode({ season_number: 3, number: 2 })], all)[0]!.premiere).toBeUndefined()
   })
   it('writes the numbers of a release', () => {

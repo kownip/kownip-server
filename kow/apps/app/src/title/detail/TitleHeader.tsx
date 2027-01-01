@@ -21,7 +21,7 @@ import { useListedSeasons } from './hooks'
 export function MovieDetails({ movie }: { movie: Movie }) {
   const rows: [string, string][] = ([
     ['Released', airDate(movie.release_date)],
-    ['Original title', movie.original_title && movie.original_title !== movie.title ? movie.original_title : ''],
+    ['Original Title', movie.original_title && movie.original_title !== movie.title ? movie.original_title : ''],
     ['Language', movie.original_language ? language(movie.original_language) : ''],
     ['Spoken', movie.spoken_languages.map(language).join(', ')],
     ['Studios', movie.production_companies.join(', ')],
@@ -49,8 +49,8 @@ export function MoreTitles({ libraryId, selfId, library }: { libraryId: string; 
   const items = (more.data ?? []).filter((t) => t.id !== selfId).slice(0, 20)
   if (!items.length) return null
   return (
-    <section className="td-sec" aria-label="More from the library">
-      <h2>{library ? `More from ${library}` : 'More from this library'}</h2>
+    <section className="td-sec" aria-label="More From the Library">
+      <h2>{library ? `More From ${library}` : 'More From This Library'}</h2>
       <div className="hm-row">
         {items.map((t) => (
           <div key={t.id} className="hm-card">
@@ -143,7 +143,7 @@ export function TitleHero({ info, kind, library, collapsed, onToggle, more, onIn
     return () => { watch?.disconnect(); hero?.style.removeProperty('--lede-extra-height') }
   }, [info.overview, collapsed])
   const seasons = seasonsText(useListedSeasons(kind === 'series' ? (info as Series) : undefined))
-  const toggleLabel = collapsed ? 'Expand hero' : 'Collapse hero'
+  const toggleLabel = collapsed ? 'Expand Hero' : 'Collapse Hero'
   const toggle = kind === 'series' && (
     <button ref={disclosure} type="button" className="td-hero-toggle" data-hero-ink={!collapsed || undefined}
       aria-expanded={!collapsed} aria-label={toggleLabel} title={toggleLabel} onClick={(event) => {
@@ -156,7 +156,7 @@ export function TitleHero({ info, kind, library, collapsed, onToggle, more, onIn
     </button>
   )
   if (collapsed) return (
-    <CompactTitleHeader action={toggle} trailing={more.length > 0 || viewSwitch ? <div className="td-hero-summary-more">{viewSwitch}{more.length > 0 && <Menu label="More actions" items={more} triggerClassName="btn td-hero-summary-more-btn" triggerMaterial="control" triggerLabel="More actions"><DotsIcon /></Menu>}</div> : undefined}>
+    <CompactTitleHeader action={toggle} trailing={more.length > 0 || viewSwitch ? <div className="td-hero-summary-more">{viewSwitch}{more.length > 0 && <Menu label="More Actions" items={more} triggerClassName="btn td-hero-summary-more-btn" triggerMaterial="control" triggerLabel="More Actions"><DotsIcon /></Menu>}</div> : undefined}>
       <HeroTitle key={logo ?? info.title} title={info.title} src={logo} onOpen={onInfo} />
       <p className="td-facts">{library ? <span><LibraryLink info={info} library={library} /></span> : null}{info.year ? <span>{info.year}</span> : null}{seasons ? <span>{seasons}</span> : null}</p>
     </CompactTitleHeader>
@@ -286,7 +286,7 @@ function PeekPoster({ src, gone = false, onGone }: { src: string; gone?: boolean
 function PhoneTitleSkeleton({ id }: { id: string }) {
   const seen = titlePeek(id)
   return (
-    <header className="td-ph" aria-label={seen ? `Loading ${seen.title}` : 'Loading title'}>
+    <header className="td-ph" aria-label={seen ? `Loading ${seen.title}` : 'Loading Title'}>
       <div className="td-ph-top" style={{ viewTransitionName: arrivedByCard() ? TITLE_ART : undefined }}>
         <div className="td-ph-art" aria-hidden="true">{seen?.poster && <PeekPoster src={seen.poster} />}</div>
         <div className="td-ph-shade" aria-hidden="true" />
@@ -334,10 +334,10 @@ export function TitleLoading({ id = '', collapsed }: { id?: string; collapsed: b
         <TopBar onBack={() => closeTitle(navigate)} />
         <main>
           {collapsed ? <CompactTitleHeader>
-            <h1 aria-label="Loading title"><SkeletonBar width="min(220px, 45vw)" /></h1>
+            <h1 aria-label="Loading Title"><SkeletonBar width="min(220px, 45vw)" /></h1>
             <p className="td-facts"><SkeletonBar width={112} /></p>
           </CompactTitleHeader> : <Hero
-            label="Loading title" art="var(--ground)" hue={0} transitionName={arrivedByCard() ? TITLE_ART : undefined} still={arrivedByCard()}
+            label="Loading Title" art="var(--ground)" hue={0} transitionName={arrivedByCard() ? TITLE_ART : undefined} still={arrivedByCard()}
             top={<button type="button" className="td-back quiet" data-material="control" onClick={() => closeTitle(navigate)}><BackIcon />Back</button>}
           >
             <h1><SkeletonBar width="min(420px, 60%)" className="td-sk-title" /></h1>

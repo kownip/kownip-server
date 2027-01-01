@@ -72,15 +72,15 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   }
   const press = async (name) => { await wake(); await player.getByRole('button', { name }).click() }
   const subtitles = async (name) => {
-    await press('Playback settings')
-    const menu = page.getByRole('dialog', { name: 'Playback settings' })
+    await press('Playback Settings')
+    const menu = page.getByRole('dialog', { name: 'Playback Settings' })
     await menu.getByRole('tab', { name: 'Subtitles', exact: true }).click()
     await menu.getByRole('menuitemradio', { name }).click()
     await expect(menu, 'a pick closes the menu').toHaveCount(0)
   }
   /** The button, the picture and the element's own default all say `rate`. */
   const speedIs = async (rate) => {
-    await expect(player.getByRole('button', { name: 'Playback speed' })).toHaveText(`${rate}×`)
+    await expect(player.getByRole('button', { name: 'Playback Speed' })).toHaveText(`${rate}×`)
     await expect.poll(() => v((x) => [x.playbackRate, x.defaultPlaybackRate])).toEqual([rate, rate])
   }
   /** The liquid glass of the buttons goes on with the picture: one canvas, one read for each new film frame, whatever the speed. */
@@ -98,7 +98,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
     expect(second.read, 'one read for each film frame').toBeLessThanOrEqual(second.film + 2)
   }
   const line = (n) => expect.poll(() => last(eps[n].id)?.tracks.subtitle ?? 0, { message: `the subtitle track of episode ${n + 1}` })
-  const next = async (n) => { await press(/^Next episode/); await started(eps[n].id) }
+  const next = async (n) => { await press(/^Next Episode/); await started(eps[n].id) }
 
   await page.addInitScript(() => { // counts only: how often a canvas reads the film
     window.__filmReads = 0
@@ -110,7 +110,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await page.goto(app(`/watch/${eps[0].id}?title=One&t=0`))
   await started(eps[0].id)
   await subtitles(/German/)
-  await press('Playback speed')
+  await press('Playback Speed')
   await speedIs(1.25)
   await line(0).toBe(2)
   await glassGoesOn('gk-pick')
@@ -135,7 +135,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
 
   step('gk-again: episode 4 has German again, by Up Next this time')
   await v((x) => { x.currentTime = x.duration - 0.6 })
-  await player.getByRole('button', { name: 'Play now' }).click({ timeout: 20_000 })
+  await player.getByRole('button', { name: 'Play Now' }).click({ timeout: 20_000 })
   await started(eps[3].id)
   await line(3).toBe(3)
   await speedIs(1.25)
@@ -152,7 +152,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
 
   step('gk-off: off stays off')
   await subtitles('Off')
-  await press(/^Previous episode/)
+  await press(/^Previous Episode/)
   await started(eps[2].id)
   expect(last(eps[2].id).body.preferences?.subtitle_mode).toBe('off')
 
@@ -165,20 +165,20 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await expect.poll(() => last(film.id), { message: 'the film is asked for' }).toBeTruthy()
   await expect(player).toHaveAttribute('data-mode', 'mini')
   await expect.poll(() => v((x) => [x.playbackRate, x.defaultPlaybackRate])).toEqual([1, 1])
-  if (phone) await onTitle('Track Test').getByRole('button', { name: 'Open player' }).first().click()
+  if (phone) await onTitle('Track Test').getByRole('button', { name: 'Open Player' }).first().click()
   else {
     await player.hover()
-    await player.getByRole('button', { name: 'Open player' }).click()
+    await player.getByRole('button', { name: 'Open Player' }).click()
   }
   await started(film.id)
   await speedIs(1)
   expect(last(film.id).body.preferences).toBeUndefined()
 
   step('gk-stream: another audio track is a new stream, and the speed stays')
-  await press('Playback speed')
+  await press('Playback Speed')
   await speedIs(1.25)
-  await press('Playback settings')
-  const menu = page.getByRole('dialog', { name: 'Playback settings' })
+  await press('Playback Settings')
+  const menu = page.getByRole('dialog', { name: 'Playback Settings' })
   await menu.getByRole('tab', { name: 'Audio', exact: true }).click()
   const requests = asked.length
   const track = last(film.id).tracks.audio
@@ -225,7 +225,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await place(film.id, 8, 20)
   await page.goto(app(`/title/${film.id}`))
   await page.reload()
-  const again = onTitle('Track Test').getByRole('button', { name: 'Play from beginning' })
+  const again = onTitle('Track Test').getByRole('button', { name: 'Play From Beginning' })
   await expect(again).toBeVisible()
   await evidence(page, 'gp-title-film')
   await again.click()
@@ -240,7 +240,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await expect(onTitle('Keep Show').getByRole('button', { name: /^Resume S1·E2/ })).toBeVisible()
   await evidence(page, 'gp-title-series')
   // The first one on the page is the title's own. A row of the list has one too.
-  await onTitle('Keep Show').getByRole('button', { name: 'Play from beginning' }).first().click()
+  await onTitle('Keep Show').getByRole('button', { name: 'Play From Beginning' }).first().click()
   await started(eps[1].id)
   await at(0)
 
@@ -268,7 +268,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   const host = await open('admin', { viewport: { width: 1400, height: 900 } })
   await admin.put(`/api/v1/items/${film.id}/progress`, { position_ms: 8000, duration_ms: 20_000 })
   await host.goto(app('/watch-party'))
-  const create = host.getByRole('button', { name: 'Create room' })
+  const create = host.getByRole('button', { name: 'Create Room' })
   await create.click()
   await create.click()
   await expect(host.locator('.dk-plist li')).toHaveCount(1)
@@ -278,7 +278,7 @@ export default async function playGoesOn({ open, page: first, app, expect, step,
   await card.hover({ force: true })
   await card.click()
   await evidence(host, 'gp-room-question')
-  await host.getByRole('button', { name: 'From 0:08' }).click()
+  await host.getByRole('button', { name: 'from 0:08' }).click()
   await expect(host.locator('video')).toHaveCount(1, { timeout: 30_000 })
   await expect.poll(() => host.locator('video').evaluate((x) => x.currentTime), { timeout: 30_000 }).toBeGreaterThan(7)
   saveJson('gp-room', await admin.get('/api/v1/watch-party/rooms/current'))

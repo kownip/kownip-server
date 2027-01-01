@@ -131,7 +131,7 @@ test('a day with more releases than fit opens the rest beside it, and Escape giv
 test('the period moves with the buttons and with the keys, but not while a control has the focus', async () => {
   mount()
   await period('December 2026')
-  fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next Month' }))
   await period('January 2027')
   fireEvent.click(screen.getByRole('button', { name: 'Today' }))
   await period('December 2026')
@@ -147,12 +147,12 @@ test('the period moves with the buttons and with the keys, but not while a contr
 test('a period with nothing in it keeps the grid, names the next release and goes to it', async () => {
   mount()
   await screen.findByRole('link', { name: /^Severance, season/ })
-  fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next Month' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next Month' }))
   expect(await screen.findByText('Nothing airs in February 2027.')).toBeInTheDocument()
   expect(screen.getByText('Next: Andor, Saturday, December 19.')).toBeInTheDocument()
   expect(screen.getByRole('table', { name: 'February 2027' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Show that day' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Show That Day' }))
   await period('December 2026')
 })
 
@@ -199,8 +199,8 @@ test('a list row plays the next episode that can be watched', async () => {
 test('removing a series from a row takes it out at once, and Undo puts it back', async () => {
   localStorage.setItem('kow.calendar.view', '"list"')
   mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'More actions for Severance' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from calendar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'More Actions for Severance' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove From Calendar' }))
   await waitFor(() => expect(screen.queryByRole('link', { name: /^Severance, season/ })).toBeNull())
   expect(await screen.findByText('Severance is not in your calendar now.')).toBeInTheDocument()
   expect(mine.map((s) => s.id)).toEqual(['and'])
@@ -211,10 +211,10 @@ test('removing a series from a row takes it out at once, and Undo puts it back',
 test('when moss refuses a removal the series comes back and a message says so', async () => {
   localStorage.setItem('kow.calendar.view', '"list"')
   mount()
-  const open = await screen.findByRole('button', { name: 'More actions for Severance' })
+  const open = await screen.findByRole('button', { name: 'More Actions for Severance' })
   refuse = true
   fireEvent.click(open)
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from calendar' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove From Calendar' }))
   expect(await screen.findByText(/^Couldn't remove Severance from your calendar/)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /^Severance, season/ })).toBeInTheDocument()
 })
@@ -222,8 +222,8 @@ test('when moss refuses a removal the series comes back and a message says so', 
 test('Add shows offers what airs soon, searches the library, and stays open', async () => {
   mount()
   await screen.findByRole('link', { name: /^Severance, season/ })
-  fireEvent.click(screen.getByRole('button', { name: 'Add shows' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Add shows' })
+  fireEvent.click(screen.getByRole('button', { name: 'Add Shows' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add Shows' })
   const add = await within(dialog).findByRole('button', { name: 'Add The Bear to calendar' })
   expect(add.closest('li')).toHaveTextContent('The BearIn 5 days · S4 · E1')
   fireEvent.click(add)
@@ -245,7 +245,7 @@ test('with no series the page offers what airs soon, and the first one opens the
   mine = []
   mount()
   expect(await screen.findByRole('heading', { level: 1, name: 'Your calendar is empty' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Add shows' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Add Shows' })).toBeInTheDocument()
   fireEvent.click(await screen.findByRole('button', { name: 'Add Severance to calendar' }))
   await period('December 2026')
   expect(await screen.findByRole('link', { name: /^Severance, season 2 episode 5/ })).toBeInTheDocument()
@@ -255,8 +255,8 @@ test('the Add shows dialog stays as it is when the first series goes in', async 
   mine = []
   mount()
   await period('Your calendar is empty')
-  fireEvent.click(screen.getByRole('button', { name: 'Add shows' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Add shows' })
+  fireEvent.click(screen.getByRole('button', { name: 'Add Shows' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add Shows' })
   const field = within(dialog).getByRole('searchbox')
   fireEvent.change(field, { target: { value: 'andor' } })
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Andor to calendar' }))
@@ -297,7 +297,7 @@ test('the phone has a small month and the releases from the picked day on', asyn
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Nothing airs on Thursday, December 24', 'Friday, December 25 In 6 days'])
   expect(screen.getByRole('button', { name: 'Friday, December 25, 1 release' })).toHaveAttribute('aria-pressed', 'false')
   // Another month opens at its first day, and the way back is one press.
-  fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next Month' }))
   expect(screen.getByRole('heading', { level: 1, name: 'January 2027' })).toBeInTheDocument()
   expect(await screen.findByText('Next: Andor, Saturday, December 19.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Today' }))
@@ -326,7 +326,7 @@ test('with no library the calendar says what Home says and offers no Add shows',
   mount()
   expect(await screen.findByRole('heading', { name: 'Nothing to watch yet' })).toBeInTheDocument()
   expect(screen.getByText('Titles appear here when an admin adds them. Ask your admin if you expected to see some.')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Add shows' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add Shows' })).toBeNull()
 })
 
 test.each([false, true])('with movie libraries only the calendar says there is no series library (phone %s)', async (phone) => {
@@ -334,5 +334,5 @@ test.each([false, true])('with movie libraries only the calendar says there is n
   mine = []
   mount({ phone })
   expect(await screen.findByText('You have no library for series. Ask an administrator for access.')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Add shows' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add Shows' })).toBeNull()
 })

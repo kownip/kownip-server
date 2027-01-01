@@ -28,9 +28,9 @@ interface ProfileModalProps {
 }
 
 const LIMITS: { name: keyof ScoreLimits; label: string; hint: string }[] = [
-  { name: 'min', label: 'Minimum format score', hint: 'kownip refuses a release with a lower score.' },
-  { name: 'cutoff', label: 'Upgrade until format score', hint: 'Once a release reaches this score, kownip stops looking for a better one. 0: never stop.' },
-  { name: 'minUpgrade', label: 'Minimum format score increment', hint: 'A better release must add at least this much score to count as an upgrade. 1 or more.' },
+  { name: 'min', label: 'Minimum Format Score', hint: 'kownip refuses a release with a lower score.' },
+  { name: 'cutoff', label: 'Upgrade Until Format Score', hint: 'Once a release reaches this score, kownip stops looking for a better one. 0: never stop.' },
+  { name: 'minUpgrade', label: 'Minimum Format Score Increment', hint: 'A better release must add at least this much score to count as an upgrade. 1 or more.' },
 ]
 
 /** How long after the last edit the score list re-sorts, in milliseconds. */
@@ -179,7 +179,7 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
     )
   }
 
-  const title = profile ? `Edit ${profile.name}` : 'Add quality profile'
+  const title = profile ? `Edit ${profile.name}` : 'Add Quality Profile'
   const nameProblem = problem?.field === 'name' ? problem.text : undefined
   const itemsProblem = problem?.field === 'items' ? problem.text : undefined
   const sizesProblem = problem?.field === 'sizes' && !problem.quality ? problem.text : undefined
@@ -202,7 +202,7 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
       )}
       <DrawerCancel />
       <button className="btn primary" type="submit" form={formId} disabled={save.isPending}>
-        {save.isPending ? 'Saving…' : profile ? 'Save' : 'Add profile'}
+        {save.isPending ? 'Saving…' : profile ? 'Save' : 'Add Profile'}
       </button>
     </>
   )
@@ -225,21 +225,21 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
                 />
               </FormRow>
 
-              <FormRow stacked label="Upgrade until" id={cutoffId} hint="Once a file reaches this quality, kownip stops looking for a better quality.">
-                <Select field name="Upgrade until" value={cutoffValue} items={cutoffChoices} />
+              <FormRow stacked label="Upgrade Until" id={cutoffId} hint="Once a file reaches this quality, kownip stops looking for a better quality.">
+                <Select field name="Upgrade Until" value={cutoffValue} items={cutoffChoices} />
               </FormRow>
 
               <ToggleList>
                 <ToggleRow
-                  label="Upgrades allowed"
-                  hint="Replace a file with a better one. If off, a file is replaced only while it is below the quality in Upgrade until."
+                  label="Upgrades Allowed"
+                  hint="Replace a file with a better one. If off, a file is replaced only while it is below the quality in Upgrade Until."
                   checked={draft.upgradeAllowed}
                   onChange={(on) => change({ ...draft, upgradeAllowed: on })}
                 />
               </ToggleList>
             </FormGroup>
 
-            <FormGroup title="Format scores" error={limitsProblem}>
+            <FormGroup title="Format Scores" error={limitsProblem}>
               {LIMITS.map(({ name, label, hint }) => (
                 <FormRow stacked key={name} label={label} htmlFor={`${formId}-${name}`} hint={hint}>
                   <TextInput
@@ -258,7 +258,7 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
 
           <div className="acq-col acq-scores">
             <FormGroup
-              title="Custom formats"
+              title="Custom Formats"
               columns={1}
               lead="A release gets the score of every custom format it matches. A higher score is better. Leave a score empty for no score."
               error={scoresProblem}
@@ -267,7 +267,7 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
                 <p className="form-row-hint">There are no custom formats yet. Add one on the Formats tab.</p>
               ) : (
                 <div className="score-table">
-                  <div className="score-head"><span>Custom format</span><span>Score</span></div>
+                  <div className="score-head"><span>Custom Format</span><span>Score</span></div>
                   <ul>
                     {sortedFormats(formats, settled).map((format) => (
                       <li key={format.id} className="profile-score">
@@ -302,14 +302,14 @@ export function ProfileModal({ profile, clone, qualities, formats = [], onClose,
             >
               <div className="quality-tools">
                 <button type="button" className="btn primary" aria-pressed={grouping} disabled={sizing} onClick={() => setGrouping(!grouping)}>
-                  {grouping ? 'Done editing groups' : 'Edit groups'}
+                  {grouping ? 'Done Editing Groups' : 'Edit Groups'}
                 </button>
                 <button type="button" className="btn" aria-pressed={sizing} disabled={grouping} onClick={() => setSizing(!sizing)}>
-                  {sizing ? 'Done editing sizes' : 'Edit sizes'}
+                  {sizing ? 'Done Editing Sizes' : 'Edit Sizes'}
                 </button>
               </div>
               {sizing ? (
-                <ul className="psize-list" aria-label="Size limits of this profile">
+                <ul className="psize-list" aria-label="Size Limits of This Profile">
                   {draft.items.flatMap((item) => item.qualities.map((key) => ({ key, allowed: item.allowed }))).flatMap(({ key, allowed }) => {
                     const global = qualities.find((q) => q.key === key)?.limits
                     if (!global) return []

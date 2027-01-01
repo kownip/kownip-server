@@ -46,7 +46,7 @@ export function holdText(hold: Work['hold']): string {
     case 'quiet_hours': return until ? `On hold until quiet hours, ${until}` : 'On hold until quiet hours'
     case 'transcoding': return 'On hold while a stream is transcoded'
     case 'unavailable': return until ? `On hold until ${until}, a service did not answer` : 'On hold, a service did not answer'
-    case undefined: return 'On hold'
+    case undefined: return 'On Hold'
   }
 }
 
@@ -107,7 +107,7 @@ const askedFor = (task: QueueTask) => task.priority === 'requested'
 
 /** Downloads that are done and on their way into the library. */
 export const importing = (items: QueueEntry[]) =>
-  items.filter((entry) => ['Importing', 'Adding to library'].includes(statusWord(entry))).length
+  items.filter((entry) => ['Importing', 'Adding to Library'].includes(statusWord(entry))).length
 
 const HOUR_MS = 3_600_000
 

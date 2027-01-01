@@ -226,18 +226,18 @@ export function activityLabel(a: EpisodeActivity): string {
   const pc = a.progress !== undefined ? percent(a.progress) : ''
   if (a.word) return a.word
   switch (a.kind) {
-    case 'requested': return 'Waiting for approval'
+    case 'requested': return 'Waiting for Approval'
     case 'searching': return 'Searching'
-    case 'not_found': return 'Not found yet'
-    case 'queued': return a.grab ? `${a.upgrading ? 'Upgrade sent' : 'Sent'} to ${a.grab.client_name}` : 'Sent to the download client'
+    case 'not_found': return 'Not Found Yet'
+    case 'queued': return a.grab ? `${a.upgrading ? 'Upgrade Sent' : 'Sent'} to ${a.grab.client_name}` : 'Sent to the Download Client'
     case 'verifying': return 'Verifying'
     case 'downloading': return `${a.upgrading ? 'Upgrading' : 'Downloading'}${pc ? ` ${pc}` : ''}`
     case 'paused': return pc ? `Paused · ${pc}` : 'Paused'
     case 'stalled': return pc ? `Stalled · ${pc}` : 'Stalled'
-    case 'failed': return 'Download failed'
-    case 'import_failed': return 'Import failed'
+    case 'failed': return 'Download Failed'
+    case 'import_failed': return 'Import Failed'
     case 'importing': return 'Importing'
-    case 'adding': return 'Adding to library'
+    case 'adding': return 'Adding to Library'
   }
 }
 
@@ -292,7 +292,7 @@ function stageDetail(a: EpisodeActivity, now: number): string {
 /** "by you · 12 min ago", "by Sam · 2 h ago", or "Automatic search" when nobody asked. */
 export function requestedLine(a: EpisodeActivity, now = Date.now()): string {
   const r = a.request
-  if (!r) return 'Automatic search'
+  if (!r) return 'Automatic Search'
   return `by ${r.mine ? 'you' : r.requested_by ?? 'someone'} · ${ago(r.created_at, now)}`
 }
 
@@ -319,9 +319,9 @@ export function laneText(a: EpisodeActivity, now = Date.now()): { label: string;
 /** "This episode", "Season 1", "3 episodes", "This movie", or "All seasons" for a series request that moss has not split
     per season yet. */
 export function scopeLine(item: TitleAcquisition, series = false): string {
-  if (item.season === null) return series ? 'All seasons' : 'This movie'
+  if (item.season === null) return series ? 'All Seasons' : 'This Movie'
   if (item.episodes.length === 0) return item.season === 0 ? 'Specials' : `Season ${item.season}`
-  return item.episodes.length === 1 ? 'This episode' : `${item.episodes.length} episodes`
+  return item.episodes.length === 1 ? 'This Episode' : `${item.episodes.length} episodes`
 }
 
 /* ---- tone and steps, for the status pill and the status dialog ---- */
@@ -370,14 +370,14 @@ export function statusSteps(a: EpisodeActivity, now = Date.now()): StatusStep[] 
   }
   const source = grab ? [grab.indexer_name, grab.quality_name ?? grab.quality].filter(Boolean).join(' · ') : ''
   const steps: StatusStep[] = []
-  if (req) steps.push({ key: 'requested', label: req.state === 'pending' ? 'Waiting for approval' : 'Requested', state: stateOf('requested'), at: req.created_at, note: requesterLine(req) })
+  if (req) steps.push({ key: 'requested', label: req.state === 'pending' ? 'Waiting for Approval' : 'Requested', state: stateOf('requested'), at: req.created_at, note: requesterLine(req) })
   steps.push(
-    { key: 'searched', label: a.kind === 'not_found' ? 'Not found yet' : a.kind === 'searching' ? 'Searching' : 'Searched', state: grab ? 'done' : stateOf('searched'), at: req?.searched_at ?? undefined, note: a.kind === 'not_found' ? notFoundLine(req, now) : a.failure },
+    { key: 'searched', label: a.kind === 'not_found' ? 'Not Found Yet' : a.kind === 'searching' ? 'Searching' : 'Searched', state: grab ? 'done' : stateOf('searched'), at: req?.searched_at ?? undefined, note: a.kind === 'not_found' ? notFoundLine(req, now) : a.failure },
     { key: 'grabbed', label: 'Grabbed', state: grab ? 'done' : 'todo', at: grab?.created_at, note: source || undefined },
-    { key: 'downloaded', label: a.kind === 'failed' ? 'Download failed' : 'Downloaded', state: stateOf('downloaded'), note: grab ? [downloadedLine(a), grab.client_name].filter((t) => t && t !== '—').join(' · ') : undefined },
+    { key: 'downloaded', label: a.kind === 'failed' ? 'Download Failed' : 'Downloaded', state: stateOf('downloaded'), note: grab ? [downloadedLine(a), grab.client_name].filter((t) => t && t !== '—').join(' · ') : undefined },
     { key: 'verified', label: 'Verified', state: stateOf('verified') },
-    { key: 'imported', label: a.kind === 'import_failed' ? 'Import failed' : 'Imported', state: stateOf('imported') },
-    { key: 'library', label: 'In the library', state: 'todo' },
+    { key: 'imported', label: a.kind === 'import_failed' ? 'Import Failed' : 'Imported', state: stateOf('imported') },
+    { key: 'library', label: 'In the Library', state: 'todo' },
   )
   return steps
 }

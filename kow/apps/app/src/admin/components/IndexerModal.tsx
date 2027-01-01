@@ -111,7 +111,7 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
   }
 
   const errorOf = (field: string) => (refusal?.field === field ? refusal.text : undefined)
-  const title = indexer ? `Edit ${indexer.name}` : 'Add indexer'
+  const title = indexer ? `Edit ${indexer.name}` : 'Add Indexer'
   const protocol = kind === 'newznab' ? 'usenet' : 'torrent'
   const clients = (clientsQ.data?.items ?? []).filter((c) => kindInfo(c.kind).protocol === protocol)
   const pause = indexer && indexerPause(indexer.status)
@@ -158,10 +158,10 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
           <Field label="URL" wide hint="A Prowlarr feed works too, for example http://prowlarr:9696/1." error={errorOf('base_url')}>
             <input value={baseUrl} inputMode="url" {...plain} placeholder="https://indexer.example" onChange={(e) => { setBaseUrl(e.target.value); edit() }} />
           </Field>
-          <Field label="API key" error={errorOf('api_key')}>
+          <Field label="API Key" error={errorOf('api_key')}>
             <input type="password" value={apiKey} autoComplete="off" placeholder={indexer?.api_key_set ? 'Saved. Type to replace.' : ''} onChange={(e) => { setApiKey(e.target.value); edit() }} />
           </Field>
-          <Field label="API path" error={errorOf('api_path')}>
+          <Field label="API Path" error={errorOf('api_path')}>
             <input value={apiPath} {...plain} onChange={(e) => { setApiPath(e.target.value); edit() }} />
           </Field>
         </FormGroup>
@@ -174,30 +174,30 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
             <input type="number" min={1} max={50} value={priority} onChange={(e) => { setPriority(e.target.value); edit() }} />
           </Field>
           {kind === 'torznab' && (
-            <Field label="Minimum seeders" error={errorOf('minimum_seeders')}>
+            <Field label="Minimum Seeders" error={errorOf('minimum_seeders')}>
               <input type="number" min={0} value={seeders} onChange={(e) => { setSeeders(e.target.value); edit() }} />
             </Field>
           )}
-          <FormRow stacked label="Languages of MULTi releases" error={errorOf('multi_languages')}
+          <FormRow stacked label="Languages of MULTi Releases" error={errorOf('multi_languages')}
             hint="What a release of this indexer is in when its name says MULTi. With none, the word adds no language.">
-            <Menu label="Languages of MULTi releases" selection="multiple" closeOnSelect={false} alignStart triggerClassName="kow-select is-field"
-              triggerLabel={`Languages of MULTi releases: ${multi.join(', ') || 'None'}`}
+            <Menu label="Languages of MULTi Releases" selection="multiple" closeOnSelect={false} alignStart triggerClassName="kow-select is-field"
+              triggerLabel={`Languages of MULTi Releases: ${multi.join(', ') || 'None'}`}
               items={LANGUAGE_CHOICES.map((name) => ({ label: name, checked: multi.includes(name),
                 // In the order of the list, whatever the order of the picks.
                 onSelect: () => { setMulti(LANGUAGE_CHOICES.filter((each) => multi.includes(each) !== (each === name))); edit() } }))}>
               <span className="kow-select-v">{multi.join(', ') || 'None'}</span><ChevronIcon />
             </Menu>
           </FormRow>
-          <Field label="Download client" wide hint="Grabs from this indexer go here." error={errorOf('download_client_id')}>
+          <Field label="Download Client" wide hint="Grabs from this indexer go here." error={errorOf('download_client_id')}>
             <select value={clientId} onChange={(e) => { setClientId(e.target.value); edit() }}>
-              <option value="">The first {protocol === 'usenet' ? 'Usenet' : 'torrent'} client</option>
+              <option value="">The First {protocol === 'usenet' ? 'Usenet' : 'torrent'} client</option>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              {clientId && !clients.some((c) => c.id === clientId) && <option value={clientId}>A client of the other kind</option>}
+              {clientId && !clients.some((c) => c.id === clientId) && <option value={clientId}>A Client of the Other Kind</option>}
             </select>
           </Field>
           <ToggleList>
-            <ToggleRow label="Automatic search" hint="Used when kownip searches by itself." checked={auto} onChange={(on) => { setAuto(on); edit() }} />
-            <ToggleRow label="Interactive search" hint="Used when you open Manual Search on a title." checked={interactive} onChange={(on) => { setInteractive(on); edit() }} />
+            <ToggleRow label="Automatic Search" hint="Used when kownip searches by itself." checked={auto} onChange={(on) => { setAuto(on); edit() }} />
+            <ToggleRow label="Interactive Search" hint="Used when you open Manual Search on a title." checked={interactive} onChange={(on) => { setInteractive(on); edit() }} />
           </ToggleList>
         </FormGroup>
 
@@ -208,10 +208,10 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
           lead="Your indexer account may allow only so many API requests and downloads. kownip stops before it gets there. Leave a limit empty for none."
         >
           <Field label="Requests" hint="Each result page counts as one." error={errorOf('query_limit')}>
-            <input type="number" min={1} value={queryLimit} placeholder="No limit" onChange={(e) => { setQueryLimit(e.target.value); edit() }} />
+            <input type="number" min={1} value={queryLimit} placeholder="No Limit" onChange={(e) => { setQueryLimit(e.target.value); edit() }} />
           </Field>
           <Field label="Grabs" hint="Files downloaded from the indexer." error={errorOf('grab_limit')}>
-            <input type="number" min={1} value={grabLimit} placeholder="No limit" onChange={(e) => { setGrabLimit(e.target.value); edit() }} />
+            <input type="number" min={1} value={grabLimit} placeholder="No Limit" onChange={(e) => { setGrabLimit(e.target.value); edit() }} />
           </Field>
           <Field label="Per" error={errorOf('limit_period')}>
             <select value={period} onChange={(e) => { setPeriod(e.target.value as typeof period); edit() }}>
@@ -219,10 +219,10 @@ export function IndexerModal({ indexer, onClose, onSaved }: IndexerModalProps) {
               <option value="hour">Hour</option>
             </select>
           </Field>
-          <Field label="Result pages" hint="Read per search. Fewer pages use fewer requests." error={errorOf('search_pages')}>
+          <Field label="Result Pages" hint="Read per search. Fewer pages use fewer requests." error={errorOf('search_pages')}>
             <input type="number" min={1} max={10} value={pages} onChange={(e) => { setPages(e.target.value); edit() }} />
           </Field>
-          <Field label="Keep results for" hint="Minutes. A failed download tries the next release from these without asking again. 0 turns it off." error={errorOf('cache_minutes')}>
+          <Field label="Keep Results for" hint="Minutes. A failed download tries the next release from these without asking again. 0 turns it off." error={errorOf('cache_minutes')}>
             <input type="number" min={0} max={1440} value={cache} onChange={(e) => { setCache(e.target.value); edit() }} />
           </Field>
         </FormGroup>

@@ -784,7 +784,7 @@ fn sender_section(user: &User, note: &str, client: &Client, now: Timestamp) -> S
     }
     Section {
         id: "sender",
-        title: "Sent by",
+        title: "Sent By",
         body: report::clean(&body, None),
         note: None,
     }

@@ -31,7 +31,7 @@ test('the arrows move the focus and do not choose; Enter (a click on the focused
   render(
     <div className="app">
       <nav className="side-rail"><a href="#/preferences" data-to="/preferences" aria-current="page">Preferences</a></nav>
-      <SettingsTabs label="Appearance areas" tabs={TWO} tab="motion" onChange={onChange}>{body}</SettingsTabs>
+      <SettingsTabs label="Appearance Areas" tabs={TWO} tab="motion" onChange={onChange}>{body}</SettingsTabs>
     </div>,
   )
   const layout = screen.getByRole('tab', { name: 'Layout' })
@@ -58,7 +58,7 @@ test('the arrows move the focus and do not choose; Enter (a click on the focused
 })
 
 test('Arrow Down goes from a tab into the open tab panel', () => {
-  render(<SettingsTabs label="Appearance areas" tabs={TWO} tab="layout" onChange={() => {}}>{body}</SettingsTabs>)
+  render(<SettingsTabs label="Appearance Areas" tabs={TWO} tab="layout" onChange={() => {}}>{body}</SettingsTabs>)
   const tab = screen.getByRole('tab', { name: 'Home' })
   tab.focus()
   fireEvent.keyDown(tab, { key: 'ArrowDown' })
@@ -68,7 +68,7 @@ test('Arrow Down goes from a tab into the open tab panel', () => {
 test('a click chooses a tab or a sub tab, and the chosen one carries the state', () => {
   function Page() {
     const [at, setAt] = useState<[string, string?]>(['theme'])
-    return <SettingsTabs label="Appearance areas" tabs={TWO} tab={at[0]} sub={at[1]} onChange={(tab, sub) => setAt([tab, sub])}>{body}</SettingsTabs>
+    return <SettingsTabs label="Appearance Areas" tabs={TWO} tab={at[0]} sub={at[1]} onChange={(tab, sub) => setAt([tab, sub])}>{body}</SettingsTabs>
   }
   render(<Page />)
   const chosen = () => screen.getAllByRole('tab', { selected: true }).map((tab) => tab.textContent)
@@ -83,8 +83,8 @@ test('a click chooses a tab or a sub tab, and the chosen one carries the state',
 
 test('a drag across the tabs chooses nothing', () => {
   const onChange = vi.fn()
-  render(<SettingsTabs label="Appearance areas" tabs={TWO} tab="layout" onChange={onChange}>{body}</SettingsTabs>)
-  const main = screen.getByRole('tablist', { name: 'Appearance areas' })
+  render(<SettingsTabs label="Appearance Areas" tabs={TWO} tab="layout" onChange={onChange}>{body}</SettingsTabs>)
+  const main = screen.getByRole('tablist', { name: 'Appearance Areas' })
   fireEvent.pointerDown(screen.getByRole('tab', { name: 'Layout' }), { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50 })
   fireEvent.pointerMove(main, { pointerId: 1, pointerType: 'mouse', clientX: 150 })
   fireEvent.pointerUp(main, { pointerId: 1, pointerType: 'mouse' })
@@ -97,14 +97,14 @@ test('phone, two levels: the main tabs share the width and the open tab sub tabs
   const onChange = vi.fn()
   // As the pages do: the body is a SettingsArea, the sub tab's panel inside its main tab's.
   const { container } = render(
-    <SettingsTabs label="Appearance areas" tabs={TWO} tab="layout" sub="layout-title" onChange={onChange}>
+    <SettingsTabs label="Appearance Areas" tabs={TWO} tab="layout" sub="layout-title" onChange={onChange}>
       {(panel) => <SettingsArea area={panel} tab={panel}>{body}</SettingsArea>}
     </SettingsTabs>,
   )
   const bar = container.querySelector('.kow-set-tabbar')!
   expect(bar).toHaveAttribute('data-levels', '2')
   expect(bar).toHaveAttribute('data-phone')
-  const main = screen.getByRole('tablist', { name: 'Appearance areas' })
+  const main = screen.getByRole('tablist', { name: 'Appearance Areas' })
   expect(main.closest('.kow-tabs')).toBeTruthy()
   expect(main).not.toHaveClass('kow-chips')
   expect(container.querySelector('.kow-set-tabstrip')).toBeNull()
@@ -125,12 +125,12 @@ test('phone, two levels: the main tabs share the width and the open tab sub tabs
 })
 
 test('wide, one level: plain tabs, and the page own button at the end of the bar', () => {
-  const { container } = render(<SettingsTabs label="Log views" tabs={ONE} tab="files" onChange={() => {}} end={<button type="button">Reset all</button>} />)
-  const list = screen.getByRole('tablist', { name: 'Log views' })
+  const { container } = render(<SettingsTabs label="Log Views" tabs={ONE} tab="files" onChange={() => {}} end={<button type="button">Reset All</button>} />)
+  const list = screen.getByRole('tablist', { name: 'Log Views' })
   expect(list).not.toHaveClass('kow-chips')
   expect(container.querySelector('.kow-set-tabstrip')).toBeNull()
   expect(screen.getByRole('tab', { name: 'Files' })).toHaveAttribute('aria-selected', 'true')
-  expect(container.querySelector('.kow-set-tabbar-end')).toContainElement(screen.getByRole('button', { name: 'Reset all' }))
+  expect(container.querySelector('.kow-set-tabbar-end')).toContainElement(screen.getByRole('button', { name: 'Reset All' }))
 })
 
 test('phone, one level: the tabs and the open body are one folder, in one shape; a wide screen keeps the strip', () => {

@@ -37,7 +37,7 @@ function fakeServer() {
         issues = issues.filter((i) => i.id !== found.id)
         return new Response(null, { status: 204 })
       }
-      return json(200, { ...found, report: '# kownip troubleshooting report\n\n## Sent by\n\n```text\nuser: Ann\n```\n\n## System\n\n```text\nos: mac\n```\n' })
+      return json(200, { ...found, report: '# kownip troubleshooting report\n\n## Sent By\n\n```text\nuser: Ann\n```\n\n## System\n\n```text\nos: mac\n```\n' })
     }
     return json(404, { error: { code: 'not_found', message: 'x' } })
   })
@@ -69,7 +69,7 @@ test('an issue opens with its note, report and links, and can be resolved', asyn
   fireEvent.click(await screen.findByText('internal on GET /api/v1/items/42'))
   const modal = await screen.findByRole('dialog', { name: 'internal on GET /api/v1/items/42' })
   expect(await within(modal).findByText('It broke when I pressed play')).toBeInTheDocument()
-  expect(within(modal).getByRole('tabpanel', { name: 'Sent by' })).toHaveTextContent('user: Ann')
+  expect(within(modal).getByRole('tabpanel', { name: 'Sent By' })).toHaveTextContent('user: Ann')
   fireEvent.click(within(modal).getByRole('tab', { name: 'System' }))
   expect(within(modal).getByRole('tabpanel', { name: 'System' })).toHaveTextContent('os: mac')
   expect(within(modal).getByRole('link', { name: 'View in Logs' })).toHaveAttribute('href', '/admin/logs?request_id=req-i1')

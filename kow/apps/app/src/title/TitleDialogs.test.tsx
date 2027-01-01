@@ -90,7 +90,7 @@ const confirmDialog = async () => {
 test('manage files: shows the files moss could not delete, and a read-only library', async () => {
   server({ 'POST /api/v1/admin/files/delete': [200, { deleted: [], missing: [], failed: [{ id: 'f2', reason: 'permission denied' }] }] })
   mount(<ManageFilesDialog title={SERIES} onClose={vi.fn()} onDeleteTitle={vi.fn()} />)
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all files' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Select All Files' }))
   fireEvent.click(footButton('Delete 2'))
   fireEvent.click(within(await confirmDialog()).getByRole('button', { name: 'Delete' }))
   const alert = await within(foot()).findByRole('alert')
@@ -119,19 +119,19 @@ test('manage files: the delete offers to stop monitoring what loses its last fil
 
   // The episode keeps its other file: nothing to ask.
   const kept = await open('S01E01.mkv')
-  expect(kept.confirm.queryByRole('checkbox', { name: 'Stop monitoring' })).toBeNull()
+  expect(kept.confirm.queryByRole('checkbox', { name: 'Stop Monitoring' })).toBeNull()
   fireEvent.click(kept.confirm.getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(deletes(kept.moss)).toEqual([{ ids: ['f1'], unmonitor: false }]))
   cleanup()
 
   const last = await open('S01E01.mkv', 'S01E02.mkv')
-  expect(last.confirm.getByRole('checkbox', { name: 'Stop monitoring' })).toBeChecked()
+  expect(last.confirm.getByRole('checkbox', { name: 'Stop Monitoring' })).toBeChecked()
   fireEvent.click(last.confirm.getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(deletes(last.moss)).toEqual([{ ids: ['f1', 'f3'], unmonitor: true }]))
   cleanup()
 
   const off = await open('S01E02.mkv')
-  fireEvent.click(off.confirm.getByRole('checkbox', { name: 'Stop monitoring' }))
+  fireEvent.click(off.confirm.getByRole('checkbox', { name: 'Stop Monitoring' }))
   fireEvent.click(off.confirm.getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(deletes(off.moss)).toEqual([{ ids: ['f3'], unmonitor: false }]))
 })
@@ -150,7 +150,7 @@ test('manage files: the delete of every file of a movie is the delete of the mov
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(onDeleteTitle).not.toHaveBeenCalled()
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all files' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select All Files' }))
   fireEvent.click(footButton('Delete'))
   expect(onDeleteTitle).toHaveBeenCalledOnce()
   expect(screen.queryByRole('alertdialog')).toBeNull()
@@ -164,7 +164,7 @@ test('manage files: Edit sends only the changed quality, languages and release g
   fireEvent.click(await screen.findByRole('button', { name: 'Quality: WEBDL-1080p' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Bluray-1080p' }))
   fireEvent.change(screen.getByLabelText('Languages'), { target: { value: 'English, French' } })
-  fireEvent.change(screen.getByLabelText('Release group'), { target: { value: '' } })
+  fireEvent.change(screen.getByLabelText('Release Group'), { target: { value: '' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(moss.writes()).toEqual([
     { method: 'PATCH', path: '/api/v1/admin/files/f1', query: '', body: { quality: 'bluray-1080p', languages: ['English', 'French'], release_group: null } },
@@ -238,8 +238,8 @@ test('manage files: Check now shows a running check (409), and refreshes the lis
 test('history: a refusal to mark failed is shown', async () => {
   server({ 'POST /api/v1/admin/history/h1/failed': [409, { error: { code: 'history_not_failable', message: 'no', details: { event: 'grabbed' } } }] })
   mount(<HistoryDialog title={SERIES} onClose={vi.fn()} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Mark failed' }))
-  fireEvent.click(within(await confirmDialog()).getByRole('button', { name: 'Mark failed' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark Failed' }))
+  fireEvent.click(within(await confirmDialog()).getByRole('button', { name: 'Mark Failed' }))
   expect(await within(foot()).findByRole('alert')).toHaveTextContent('This entry cannot be marked failed.')
 })
 
@@ -253,11 +253,11 @@ test('edit: a series sends the changed profile, type, new-season rule and tags',
   const moss = server()
   const onClose = vi.fn()
   mount(<EditTitleDialog title={SERIES} onClose={onClose} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Quality profile: Library default' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Quality Profile: Library Default' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Ultra-HD' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Series type: Standard' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Series Type: Standard' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Anime' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Monitor new seasons: All Seasons' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Monitor New Seasons: All Seasons' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'None' }))
   // A tag in use is offered; a new one is typed (trimmed and lower-cased); a chip can be removed.
   fireEvent.click(await screen.findByRole('button', { name: 'kids' }))
@@ -284,9 +284,9 @@ test('edit: episode numbering shows the saved order, sends a change and reloads 
       <AuthProvider><MemoryRouter><ToastProvider><EditTitleDialog title={SERIES} onClose={onClose} /></ToastProvider></MemoryRouter></AuthProvider>
     </QueryClientProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'Episode numbering: Absolute' }))
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Seasons and episodes' }))
-  expect(screen.getByRole('button', { name: 'Episode numbering: Seasons and episodes' })).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: 'Episode Numbering: Absolute' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Seasons and Episodes' }))
+  expect(screen.getByRole('button', { name: 'Episode Numbering: Seasons and Episodes' })).toBeInTheDocument()
   fireEvent.click(footButton('Save'))
   await waitFor(() => expect(moss.writes()).toEqual([{
     method: 'PATCH', path: '/api/v1/admin/series/s1/settings', query: '', body: { episode_order: 'seasons' },
@@ -421,20 +421,20 @@ test('without acquisition Edit keeps the fields about the files, History marks n
   const moss = server({ 'GET /api/v1/admin/movies/m1/files': [200, { items: [streamed(health('healthy'))] }] })
   const plain = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
   mount(<EditTitleDialog title={SERIES} onClose={vi.fn()} />, plain)
-  expect(await screen.findByRole('button', { name: /^Episode numbering/ })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /^Series type/ })).toBeNull()
+  expect(await screen.findByRole('button', { name: /^Episode Numbering/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Series Type/ })).toBeNull()
   expect(screen.queryByRole('switch', { name: 'Monitored' })).toBeNull()
-  expect(screen.queryByRole('button', { name: /^(Quality profile|Monitor new seasons)/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^(Quality Profile|Monitor New Seasons)/ })).toBeNull()
   expect(screen.queryByLabelText('Tags')).toBeNull()
   cleanup()
   mount(<HistoryDialog title={SERIES} onClose={vi.fn()} />, plain)
   expect(await screen.findByText('Ashfall.S01E01.1080p-GRP')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Mark failed' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Mark Failed' })).toBeNull()
   cleanup()
   mount(<ManageFilesDialog title={MOVIE} onClose={vi.fn()} onDeleteTitle={vi.fn()} />, plain)
   expect(await screen.findByRole('button', { name: /^Edit/ })).toBeInTheDocument()
   expect(screen.queryByText('Healthy')).toBeNull()
   expect(screen.queryByText(/Score/)).toBeNull()
-  expect(screen.queryByRole('button', { name: /^Check now/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Check Now/ })).toBeNull()
   expect(moss.calls.map((c) => c.path).filter((path) => /tags|quality-profiles|acquisition/.test(path))).toEqual([])
 })

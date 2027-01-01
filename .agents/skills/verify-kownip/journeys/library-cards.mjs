@@ -50,13 +50,13 @@ export default async function libraryCards({ open, app, expect, step, evidence, 
   if (phone) {
     await evidence(page, 'lc-open.sheet-overview')
     await page.getByRole('tab', { name: 'Schedule', exact: true }).click()
-    await expect(details.getByText('Scan schedule', { exact: true })).toBeVisible()
-    await expect(details.getByText('Metadata lookup', { exact: true })).toBeVisible()
+    await expect(details.getByText('Scan Schedule', { exact: true })).toBeVisible()
+    await expect(details.getByText('Metadata Lookup', { exact: true })).toBeVisible()
     await evidence(page, 'lc-open.sheet-schedule')
   } else {
-    await expect(details.getByText('Scan schedule', { exact: true })).toBeVisible()
-    await expect(details.getByText('Metadata lookup', { exact: true })).toBeVisible()
-    await expect(details.getByRole('button', { name: 'Scan library', exact: true })).toBeVisible()
+    await expect(details.getByText('Scan Schedule', { exact: true })).toBeVisible()
+    await expect(details.getByText('Metadata Lookup', { exact: true })).toBeVisible()
+    await expect(details.getByRole('button', { name: 'Scan Library', exact: true })).toBeVisible()
     await evidence(page, 'lc-open.details', { fullPage: true })
   }
   await expect(details.getByRole('switch')).toHaveCount(0)

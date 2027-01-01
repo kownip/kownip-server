@@ -283,3 +283,8 @@ fn recent_searches_come_back_as_they_were_typed_after_every_save() {
         }
     });
 }
+
+#[test]
+fn setting_labels_are_in_title_case() {
+    moss_platform::title_case::assert_title_case(REGISTRY.iter().map(|s| s.label));
+}

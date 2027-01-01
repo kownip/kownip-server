@@ -49,7 +49,7 @@ export function ProfilesPanel() {
   const allowed = (profile: QualityProfile) => cardChips(fromProfile(profile), nameOf, true).chips
   /** The default of the server, and the libraries whose default it is. */
   const usedBy = (profile: QualityProfile) => [
-    ...(defaultsQ.data?.profile_id === profile.id ? ['Server default'] : []),
+    ...(defaultsQ.data?.profile_id === profile.id ? ['Server Default'] : []),
     ...(libraryProfilesQ.data?.items ?? [])
       .filter((entry) => entry.profile_id === profile.id)
       .map((entry) => librariesQ.data?.items.find((library) => library.id === entry.library_id)?.name ?? 'A library'),
@@ -60,10 +60,10 @@ export function ProfilesPanel() {
     { id: 'qualities', header: 'Qualities', defaultWidth: 300, minWidth: 110, cellClassName: 'dim', headerTitle: 'The qualities it accepts, best first', sortValue: (p) => p.items.reduce((sum, item) => sum + (item.allowed ? item.qualities.length : 0), 0),
       render: (p) => <span className="rule-text">{allowed(p).map((chip) => chip.label).join(', ') || 'None'}</span>,
       cellTitle: (p) => allowed(p).map((chip) => (chip.members.length ? `${chip.label} (${chip.members.join(', ')})` : chip.label)).join(', ') },
-    { id: 'cutoff', header: 'Upgrade until', defaultWidth: 130, minWidth: 126, cellClassName: 'dim', sortValue: (p) => cardStatus(fromProfile(p), nameOf).cutoff, render: (p) => <span className="rule-text">{cardStatus(fromProfile(p), nameOf).cutoff ?? '—'}</span> },
+    { id: 'cutoff', header: 'Upgrade Until', defaultWidth: 130, minWidth: 126, cellClassName: 'dim', sortValue: (p) => cardStatus(fromProfile(p), nameOf).cutoff, render: (p) => <span className="rule-text">{cardStatus(fromProfile(p), nameOf).cutoff ?? '—'}</span> },
     { id: 'upgrades', header: 'Upgrades', defaultWidth: 92, minWidth: 84, cellClassName: 'dim', sortValue: (p) => (p.upgrade_allowed ? 0 : 1), render: (p) => (p.upgrade_allowed ? 'On' : 'Off') },
-    { id: 'min', header: 'Min score', numeric: true, defaultWidth: 96, minWidth: 84, cellClassName: 'dim', headerTitle: 'A release below this score is refused', sortValue: (p) => p.formats?.min ?? 0, render: (p) => (p.formats?.min ?? 0).toLocaleString('en-GB') },
-    { id: 'until', header: 'Until score', numeric: true, defaultWidth: 100, minWidth: 90, cellClassName: 'dim', headerTitle: 'A file with this score is not upgraded. None: no limit', sortValue: (p) => p.formats?.cutoff ?? 0, render: (p) => (p.formats?.cutoff ? p.formats.cutoff.toLocaleString('en-GB') : 'None') },
+    { id: 'min', header: 'Min Score', numeric: true, defaultWidth: 96, minWidth: 84, cellClassName: 'dim', headerTitle: 'A release below this score is refused', sortValue: (p) => p.formats?.min ?? 0, render: (p) => (p.formats?.min ?? 0).toLocaleString('en-GB') },
+    { id: 'until', header: 'Until Score', numeric: true, defaultWidth: 100, minWidth: 90, cellClassName: 'dim', headerTitle: 'A file with this score is not upgraded. None: no limit', sortValue: (p) => p.formats?.cutoff ?? 0, render: (p) => (p.formats?.cutoff ? p.formats.cutoff.toLocaleString('en-GB') : 'None') },
     { id: 'formats', header: 'Formats', numeric: true, defaultWidth: 84, minWidth: 74, cellClassName: 'dim', headerTitle: 'The custom formats it scores', sortValue: (p) => (p.scores ?? []).length, render: (p) => (p.scores ?? []).length },
     { id: 'used', header: 'Default for', defaultWidth: 170, minWidth: 124, cellClassName: 'dim', headerTitle: 'The server or the libraries whose default it is', sortValue: (p) => usedBy(p) || undefined, render: (p) => <span className="rule-text">{usedBy(p) || '—'}</span>, cellTitle: (p) => usedBy(p) || undefined },
     { id: 'origin', header: 'From', defaultWidth: 180, minWidth: 124, cellClassName: 'dim', headerTitle: 'The guide it was added from', sortValue: (p) => originWords(p.origin).join() || undefined, render: (p) => <span className="rule-text">{originWords(p.origin).join(', ') || '—'}</span>, cellTitle: (p) => originTip(p.origin) },
@@ -85,7 +85,7 @@ export function ProfilesPanel() {
       <RuleList
         one="quality profile"
         many="quality profiles"
-        label="Quality profiles"
+        label="Quality Profiles"
         rows={profiles}
         loading={qualitiesQ.isPending || profilesQ.isPending}
         error={(!qualitiesQ.data && qualitiesQ.error) || (!profilesQ.data && profilesQ.error) || undefined}
@@ -94,7 +94,7 @@ export function ProfilesPanel() {
         columns={columns}
         table={TABLE}
         initialSort={{ id: 'name', dir: 'asc' }}
-        addLabel="Add profile"
+        addLabel="Add Profile"
         onAdd={() => setOpen({})}
         onOpen={(id) => setOpen({ id })}
         tools={
@@ -109,7 +109,7 @@ export function ProfilesPanel() {
             </button>
           </>
         }
-        firstStep={<button type="button" className="btn" onClick={() => setPresets(true)}>Start from a preset</button>}
+        firstStep={<button type="button" className="btn" onClick={() => setPresets(true)}>Start From a Preset</button>}
         bulk={(selected, leave) => (
           <button type="button" className="icon-btn" aria-label="Export" disabled={selected.length === 0} onClick={() => { exportOf(...selected); leave() }}>
             <DownloadIcon />

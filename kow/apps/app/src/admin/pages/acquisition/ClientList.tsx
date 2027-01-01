@@ -16,7 +16,7 @@ const STATE: Record<DownloaderSummary['state'], { word: string; tone: PillTone }
   streaming: { word: 'Streaming', tone: 'positive' },
   idle: { word: 'Idle', tone: 'neutral' },
   paused: { word: 'Paused', tone: 'warning' },
-  error: { word: "Can't work", tone: 'negative' },
+  error: { word: "Can't Work", tone: 'negative' },
 }
 
 const DISABLED = { word: 'Disabled', tone: 'neutral' as const }
@@ -28,7 +28,7 @@ const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 
 export function summaryFacts(s: DownloaderSummary): string[] {
   return [
     s.rate_bytes_per_second > 0 ? rate(s.rate_bytes_per_second) : null,
-    s.mode === 'download' ? (s.queue > 0 ? plural(s.queue, 'job in the queue', 'jobs in the queue') : 'Queue empty') : plural(s.streams, 'stream', 'streams'),
+    s.mode === 'download' ? (s.queue > 0 ? plural(s.queue, 'job in the queue', 'jobs in the queue') : 'Queue Empty') : plural(s.streams, 'stream', 'streams'),
     s.connections ? `${s.connections.busy} of ${s.connections.limit} connections in use` : null,
   ].filter((fact): fact is string => fact != null)
 }
@@ -47,7 +47,7 @@ function commonFacts(client: DownloadClient): Fact[] {
 /** The state when the saved password or key does not open: the client cannot sign in until someone enters it again. */
 function unreadable(client: DownloadClient): { word: string; tone: PillTone } | undefined {
   if (client.secret_problem !== 'secret_unreadable') return undefined
-  return { word: kindInfo(client.kind).secret === 'API key' ? "Can't read API key" : "Can't read password", tone: 'warning' }
+  return { word: kindInfo(client.kind).secret === 'API Key' ? "Can't read API key" : "Can't read password", tone: 'warning' }
 }
 
 interface RowProps {
@@ -152,7 +152,7 @@ export function ClientList({ clients, onEdit, onQueue }: { clients: DownloadClie
   const external = byName(clients.filter((c) => !isDownloader(c)))
   const summaries = useDownloaders(downloaders.length > 0).data?.items ?? []
   return (
-    <ul className="client-list" aria-label="Download clients">
+    <ul className="client-list" aria-label="Download Clients">
       {downloaders.map((client) => (
         <DownloaderRow key={client.id} client={client} summary={summaries.find((s) => s.client_id === client.id)} />
       ))}

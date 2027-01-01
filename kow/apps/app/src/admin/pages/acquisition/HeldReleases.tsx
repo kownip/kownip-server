@@ -59,7 +59,7 @@ export function HeldReleases({ items }: { items: HeldRelease[] }) {
   return (
     <>
       <Summary><Part n={items.length}>{items.length === 1 ? ' release waits before the download' : ' releases wait before the download'}</Part></Summary>
-      <DataTable className="dl-table dt-flat" rows={items} columns={columns} rowKey={(h) => h.id} label="Waiting releases" prefs={prefs} fit pageSize={items.length > PAGE_SIZE ? PAGE_SIZE : undefined} />
+      <DataTable className="dl-table dt-flat" rows={items} columns={columns} rowKey={(h) => h.id} label="Waiting Releases" prefs={prefs} fit pageSize={items.length > PAGE_SIZE ? PAGE_SIZE : undefined} />
       {removal.dialog}
     </>
   )

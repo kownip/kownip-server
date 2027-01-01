@@ -9,8 +9,8 @@ const SHOWN = 4
 export function RunningJobs({ rows, now }: { rows: JobRow[]; now: Date }) {
   const shown = rows.slice(0, SHOWN)
   return (
-    <section className="running-jobs" aria-label="Running jobs">
-      <h2>Running now{rows.length > 0 ? ` · ${rows.length}` : ''}</h2>
+    <section className="running-jobs" aria-label="Running Jobs">
+      <h2>Running Now{rows.length > 0 ? ` · ${rows.length}` : ''}</h2>
       {rows.length === 0 ? (
         <p className="rj-none">Nothing is running.</p>
       ) : (

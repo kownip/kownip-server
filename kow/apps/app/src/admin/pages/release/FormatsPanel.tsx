@@ -51,7 +51,7 @@ export function FormatsPanel() {
     { id: 'conditions', header: 'Conditions', defaultWidth: 340, minWidth: 160, cellClassName: 'dim', sortValue: (f) => f.conditions.length,
       render: (f) => <span className="rule-text">{f.conditions.length} · {conditionsOf(f).map(conditionTitle).join(', ')}</span>,
       cellTitle: (f) => conditionsOf(f).map(describe).join('\n') },
-    { id: 'inName', header: 'In file name', defaultWidth: 112, minWidth: 100, cellClassName: 'dim', headerTitle: 'Its name can go in a file name', sortValue: (f) => (f.include_in_name ? 0 : 1), render: (f) => (f.include_in_name ? 'Yes' : 'No') },
+    { id: 'inName', header: 'In File Name', defaultWidth: 112, minWidth: 100, cellClassName: 'dim', headerTitle: 'Its name can go in a file name', sortValue: (f) => (f.include_in_name ? 0 : 1), render: (f) => (f.include_in_name ? 'Yes' : 'No') },
     { id: 'scores', header: 'Scores', defaultWidth: 300, minWidth: 140, cellClassName: 'dim', headerTitle: 'Its score in each profile that uses it', sortValue: (f) => scoresOf(f).length, render: (f) => <span className="rule-text">{scoresOf(f).join(', ') || '—'}</span>, cellTitle: (f) => scoresOf(f).join('\n') || undefined },
     { id: 'origin', header: 'From', defaultWidth: 180, minWidth: 110, cellClassName: 'dim', headerTitle: 'The guide it was added from', sortValue: (f) => originWords(f.origin).join() || undefined, render: (f) => <span className="rule-text">{originWords(f.origin).join(', ') || '—'}</span>, cellTitle: (f) => originTip(f.origin) },
     { id: 'act', header: 'Actions', headerHidden: true, hideable: false, resizable: false, label: false, defaultWidth: 44, cellClassName: 'act', pinned: 'right',
@@ -72,7 +72,7 @@ export function FormatsPanel() {
       <RuleList
         one="custom format"
         many="custom formats"
-        label="Custom formats"
+        label="Custom Formats"
         rows={formats}
         loading={formatsQ.isPending}
         error={(!formatsQ.data && formatsQ.error) || undefined}
@@ -81,7 +81,7 @@ export function FormatsPanel() {
         columns={columns}
         table={TABLE}
         initialSort={{ id: 'name', dir: 'asc' }}
-        addLabel="Add format"
+        addLabel="Add Format"
         onAdd={() => setOpen({})}
         onOpen={(id) => setOpen({ id })}
         tools={

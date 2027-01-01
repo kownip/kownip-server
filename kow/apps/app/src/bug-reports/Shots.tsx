@@ -35,7 +35,7 @@ export function Shots({ shots, onRemove }: { shots: Shot[]; onRemove?: (key: str
           title={shots.length > 1 ? `Image ${at + 1} of ${shots.length}` : 'Image'}
           className="bug-large"
           onClose={() => setOpen(undefined)}
-          actions={<a className="btn" href={large.url} target="_blank" rel="noreferrer">Full size</a>}
+          actions={<a className="btn" href={large.url} target="_blank" rel="noreferrer">Full Size</a>}
         >
           <img src={large.url} alt={`Screenshot ${at + 1}`} />
         </Preview>

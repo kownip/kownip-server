@@ -9,7 +9,7 @@ import { count, rate, ratioText, torrentWord } from './downloaderModel'
 
 type Column = 'name' | 'state' | 'progress' | 'down' | 'up' | 'peers' | 'ratio' | 'left'
 
-const Dash = () => <span className="dlr-dash" aria-label="No value">–</span>
+const Dash = () => <span className="dlr-dash" aria-label="No Value">–</span>
 
 /** The torrents of the built-in torrent downloader, with what each moves now. `job` is a torrent a link named: its row is
     lit once. */
@@ -44,7 +44,7 @@ export function TorrentTable({ torrent: t, job }: { torrent: TorrentSnapshot; jo
     { id: 'up', header: 'Up', numeric: true, defaultWidth: 100, minWidth: 84, cellClassName: 'dlr-num', label: 'Up', render: (j) => (j.upload_bytes_per_second > 0 ? rate(j.upload_bytes_per_second) : <Dash />), sortValue: (j) => j.upload_bytes_per_second },
     { id: 'peers', header: 'Peers', numeric: true, defaultWidth: 76, minWidth: 64, cellClassName: 'dlr-num', label: 'Peers', render: (j) => count(j.peers), sortValue: (j) => j.peers },
     { id: 'ratio', header: 'Ratio', numeric: true, defaultWidth: 76, minWidth: 64, cellClassName: 'dlr-num', label: 'Ratio', render: (j) => ratioText(j.ratio) || <Dash />, sortValue: (j) => j.ratio ?? -1 },
-    { id: 'left', header: 'Time left', numeric: true, defaultWidth: 108, minWidth: 92, cellClassName: 'dlr-num dlr-left', label: 'Time left', render: (j) => (j.state === 'downloading' && j.eta_seconds != null ? duration(j.eta_seconds) : <Dash />), sortValue: (j) => (j.state === 'downloading' ? j.eta_seconds ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER) },
+    { id: 'left', header: 'Time Left', numeric: true, defaultWidth: 108, minWidth: 92, cellClassName: 'dlr-num dlr-left', label: 'Time Left', render: (j) => (j.state === 'downloading' && j.eta_seconds != null ? duration(j.eta_seconds) : <Dash />), sortValue: (j) => (j.state === 'downloading' ? j.eta_seconds ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER) },
   ]
   if (t.torrents.length === 0) {
     return <EmptyState className="acq-empty dlr-empty" fill={false}>No torrents. A torrent that kownip starts shows here while it runs and seeds.</EmptyState>

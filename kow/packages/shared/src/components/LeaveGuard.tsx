@@ -55,7 +55,7 @@ export function LeaveGuard({ what, onDiscard }: {
       layer="page"
       title="Discard your changes?"
       confirmLabel="Discard"
-      cancelLabel="Keep editing"
+      cancelLabel="Keep Editing"
       tone="danger"
       onCancel={() => setGo(null)}
       onConfirm={() => {

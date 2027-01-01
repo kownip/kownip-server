@@ -275,6 +275,7 @@ impl Registry {
     }
 
     /// Adds a server timer on `schedule`. Until it reports, `next_run` is null.
+    /// Its label is a title, which a debug build and every test check here.
     pub fn register(
         &self,
         id: &str,
@@ -282,6 +283,8 @@ impl Registry {
         schedule: &moss_platform::schedule::Schedule,
         runs_as_task: bool,
     ) {
+        #[cfg(debug_assertions)]
+        moss_platform::title_case::assert_title_case([label]);
         let entry = Schedule {
             id: id.to_string(),
             label: label.to_string(),

@@ -21,7 +21,7 @@ const ROWS = 12
 
 const WORK_PILL: Record<Work['state'], { word: string; pill: string }> = {
   working: { word: 'Working', pill: 'pill positive' },
-  on_hold: { word: 'On hold', pill: 'pill warning' },
+  on_hold: { word: 'On Hold', pill: 'pill warning' },
   waiting: { word: 'Waiting', pill: 'pill neutral' },
   idle: { word: 'Idle', pill: 'pill neutral' },
 }
@@ -30,7 +30,7 @@ const WORK_PILL: Record<Work['state'], { word: string; pill: string }> = {
 function activityWord(queue: Queue): string {
   if (queue.running > 0) return `${queue.running.toLocaleString()} running`
   if (waitingOf(queue) === 0) return 'Idle'
-  return queue.work.some((w) => w.state === 'waiting') ? 'Waiting' : 'On hold'
+  return queue.work.some((w) => w.state === 'waiting') ? 'Waiting' : 'On Hold'
 }
 const waitingText = (queue: Queue) => {
   const waiting = waitingOf(queue)
@@ -62,7 +62,7 @@ export function ActivityWidget({ size }: { size: WidgetSize }) {
           const chart = finished && (
             <ColumnChart
               compact
-              label="Tasks finished per hour, by kind of work"
+              label="Tasks Finished per Hour, By Kind of Work"
               category="Hour"
               series={finished.series}
               columns={finished.columns}
@@ -75,7 +75,7 @@ export function ActivityWidget({ size }: { size: WidgetSize }) {
           return (
             <div className="dash-stack">
               {chart}
-              <Rows label="Work that runs or waits">
+              <Rows label="Work That Runs or Waits">
                 {busy.map((w) => (
                   <Item
                     key={w.id}
@@ -111,13 +111,13 @@ export function ScheduledWidget({ size }: { size: WidgetSize }) {
     )
   }
   return (
-    <Widget title="Scheduled" to={SCHEDULED_PATH} linkLabel="All schedules">
+    <Widget title="Scheduled" to={SCHEDULED_PATH} linkLabel="All Schedules">
       <QueryBody query={query} what="the schedules">
         {({ items }) => {
           const next = planned(items)
           if (next.length === 0) return <p className="chart-empty chart-empty-list">Nothing is planned.</p>
           return (
-            <Rows label="Next runs, soonest first">
+            <Rows label="Next Runs, Soonest First">
               {next.slice(0, ROWS).map((s) => (
                 <Item key={s.id} name={s.label} desc={howOften(s)} end={<span className="ins-muted ins-value">{nextRunText(s, now)}</span>} />
               ))}
@@ -138,18 +138,18 @@ export function LogErrorsWidget({ size }: { size: WidgetSize }) {
   const now = useNow()
   if (size === 'small') {
     return (
-      <QueryFigure query={query} what="the log" title="Errors in the log" to={LOGS_TO} icon={<LogsIcon />}>
+      <QueryFigure query={query} what="the log" title="Errors in the Log" to={LOGS_TO} icon={<LogsIcon />}>
         {({ total }) => ({ value: total.toLocaleString(), tone: total > 0 ? 'negative' : 'positive', note: 'in the last 24 h' })}
       </QueryFigure>
     )
   }
   return (
-    <Widget title="Errors in the log" range="last 24 h" to={LOGS_TO} linkLabel="Logs" stats={query.data ? plural(query.data.total, 'error', 'errors') : undefined}>
+    <Widget title="Errors in the Log" range="last 24 h" to={LOGS_TO} linkLabel="Logs" stats={query.data ? plural(query.data.total, 'error', 'errors') : undefined}>
       <QueryBody query={query} what="the log">
         {({ items }) => (items.length === 0 ? (
           <p className="chart-empty chart-empty-list">No errors in the last 24 hours.</p>
         ) : (
-          <Rows label="Errors, newest first">
+          <Rows label="Errors, Newest First">
             {items.slice(0, ROWS).map((row) => (
               <Item
                 key={row.id}
@@ -167,7 +167,7 @@ export function LogErrorsWidget({ size }: { size: WidgetSize }) {
 function IssuesFigure() {
   const query = useIssueSummary()
   return (
-    <QueryFigure query={query} what="the issues" title="Open issues" to={ISSUES_PATH} icon={<IssuesIcon />}>
+    <QueryFigure query={query} what="the issues" title="Open Issues" to={ISSUES_PATH} icon={<IssuesIcon />}>
       {({ open }) => ({ value: open.toLocaleString(), note: open === 0 ? 'No problem was reported.' : 'reported by people' })}
     </QueryFigure>
   )
@@ -177,12 +177,12 @@ function IssuesList() {
   const query = useIssues('open')
   const now = useNow()
   return (
-    <Widget title="Open issues" to={ISSUES_PATH} linkLabel="All issues" stats={query.data ? `${query.data.items.length.toLocaleString()} open` : undefined}>
+    <Widget title="Open Issues" to={ISSUES_PATH} linkLabel="All Issues" stats={query.data ? `${query.data.items.length.toLocaleString()} open` : undefined}>
       <QueryBody query={query} what="the issues">
         {({ items }) => (items.length === 0 ? (
           <p className="chart-empty chart-empty-list">No open issues.</p>
         ) : (
-          <Rows label="Open issues, newest first">
+          <Rows label="Open Issues, Newest First">
             {items.slice(0, ROWS).map((issue) => (
               <Item
                 key={issue.id}

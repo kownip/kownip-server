@@ -1086,7 +1086,7 @@ impl Holds {
     ) -> tokio::task::JoinHandle<()> {
         schedules.register(
             HELD.job,
-            "Held release check",
+            "Held Release Check",
             &moss_platform::schedule::Schedule::Every(Duration::from_std(CHECK_EVERY)),
             true,
         );

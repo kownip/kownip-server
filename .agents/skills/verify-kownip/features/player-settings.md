@@ -1,7 +1,7 @@
 # Player settings (Video and Audio)
 
 The Player page (`#/preferences/player`) has no Picture fit, Resume where you left off, Button style or Control size.
-Preferred quality, Play next episode, Hide controls after, Skip intro button (Video tab) and Remember volume (Audio
+Preferred Quality, Play Next Episode, Hide Controls After, Skip Intro Button (Video tab) and Remember Volume (Audio
 tab) work: each saves its field of the `playback` preference (`quality`, `autoplay_next_episode`,
 `hide_controls_seconds`, `skip_buttons`, `remember_volume`) and keeps the others, and the player follows it. The
 volume level itself stays on the device (`kow.player.volume`).

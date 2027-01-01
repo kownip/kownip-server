@@ -25,12 +25,12 @@ test('a room without a title: the host chooses one, it plays when both are ready
   // The host starts a room: no title, so no player.
   const { code } = await createRoom(host)
   await expect(host.page.getByText('Play any title to watch it here.')).toBeVisible()
-  await expect(host.page.getByRole('button', { name: 'Open player' })).toHaveCount(0)
+  await expect(host.page.getByRole('button', { name: 'Open Player' })).toHaveCount(0)
   await expect(host.page.locator('video')).toHaveCount(0)
 
   // The guest joins by code and waits: no player either.
   await guest.page.goto(appUrl(`/watch-party/${code}`))
-  await guest.page.getByRole('button', { name: 'Join room' }).click()
+  await guest.page.getByRole('button', { name: 'Join Room' }).click()
   await expect.poll(() => guest.page.getByRole('button', { name: /2 members/ }).count()).toBeGreaterThan(0)
   await expect(guest.page.locator('video')).toHaveCount(0)
 
@@ -58,7 +58,7 @@ test('a room without a title: the host chooses one, it plays when both are ready
   await host.page.getByRole('main').getByRole('button', { name: /^Play/ }).first().click()
   // The room watches something else, so Play asks first.
   const changedAt = Date.now()
-  await host.page.getByRole('alertdialog', { name: otherMovie.title }).getByRole('button', { name: 'Play now' }).click()
+  await host.page.getByRole('alertdialog', { name: otherMovie.title }).getByRole('button', { name: 'Play Now' }).click()
   await expect.poll(() => roomItem(host), { message: "the room's title changes" }).toBe(otherMovie.id)
   for (const page of [host.page, guest.page]) {
     // The host's player is in the corner on the title page and swaps its stream; the guest's page is the player page.
@@ -79,7 +79,7 @@ test('in a room without a title, the host plays from a title page; a guest asks 
   const { code } = await createRoom(host)
   await expect(host.page.getByText('Play any title to watch it here.')).toBeVisible()
   await guest.page.goto(appUrl(`/watch-party/${code}`))
-  await guest.page.getByRole('button', { name: 'Join room' }).click()
+  await guest.page.getByRole('button', { name: 'Join Room' }).click()
   await expect.poll(() => guest.page.getByRole('button', { name: /2 members/ }).count()).toBeGreaterThan(0)
 
   // The host's primary Play on a title page sets the room's title; the host's player opens, the guest joins from the pill.
@@ -95,7 +95,7 @@ test('in a room without a title, the host plays from a title page; a guest asks 
   await guest.page.goto(appUrl(`/title/${otherMovie.id}`))
   await expect(guest.page.getByRole('button', { name: /^Watch Party, 2 members/ }).first()).toBeVisible()
   await guest.page.getByRole('main').getByRole('button', { name: /^Play/ }).first().click()
-  await guest.page.getByRole('alertdialog', { name: otherMovie.title }).getByRole('button', { name: 'Ask the host' }).click()
+  await guest.page.getByRole('alertdialog', { name: otherMovie.title }).getByRole('button', { name: 'Ask the Host' }).click()
   await expect(guest.page.getByText('Sent to the host')).toBeVisible()
 
   // The room did not move: same title, and both players play on where the room is.

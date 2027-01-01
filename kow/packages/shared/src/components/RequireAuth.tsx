@@ -21,7 +21,7 @@ export function RequireAuth({ admin = false, children }: { admin?: boolean; chil
   if (admin && !state.user.is_admin) {
     return (
       <AuthCard
-        title="Admins only"
+        title="Admins Only"
         lead="Only an administrator can open this page."
       >
         <div className="auth-form">

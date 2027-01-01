@@ -22,7 +22,7 @@ interface Drag { key: string; from: number; to: number; room: number }
 
 /** The list. A row moves by its handle (a mouse, a pen or a finger, or the up and down keys) and by its two buttons. The
     held row follows the pointer and the others make room; the order changes once, when the row is let go. */
-export function SortableList({ label, rows, onPlace, onReset, reset = 'Reset order', resetSaid = 'The rows are in the default order.' }: {
+export function SortableList({ label, rows, onPlace, onReset, reset = 'Reset Order', resetSaid = 'The rows are in the default order.' }: {
   /** The name of the list for screen readers. */
   label: string
   rows: SortableRow[]

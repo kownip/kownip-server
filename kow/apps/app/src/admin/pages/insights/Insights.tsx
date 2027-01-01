@@ -63,10 +63,10 @@ export function Insights() {
 
   const minSelect = sessionTab && (
     <Select
-      name="Minimum sessions"
+      name="Minimum Sessions"
       value={min > 0 ? `At least ${min.toLocaleString()}` : 'Any'}
       items={[
-        choice('Any number of sessions', min === 0, () => set('min', null)),
+        choice('Any Number of Sessions', min === 0, () => set('min', null)),
         ...(min > 0 && !MIN_CHOICES.some((n) => n === min) ? [choice(`At least ${min.toLocaleString()} sessions`, true, () => undefined)] : []),
         ...MIN_CHOICES.map((n) => choice(`At least ${n} sessions`, n === min, () => set('min', String(n)))),
       ]}
@@ -112,9 +112,9 @@ export function Insights() {
               ranged={!live}
               filters={minSelect}
               active={min > 0 ? 1 : 0}
-              start={!phone && <Link className="btn" to="/playback">Play history</Link>}
+              start={!phone && <Link className="btn" to="/playback">Play History</Link>}
               end={phone && (
-                <Link className="icon-btn" data-material="control" to="/playback" aria-label="Play history" title="Play history"><HistoryIcon /></Link>
+                <Link className="icon-btn" data-material="control" to="/playback" aria-label="Play History" title="Play History"><HistoryIcon /></Link>
               )}
             />
           }

@@ -15,7 +15,7 @@ export function DownloadSettings() {
       <PageHeader
         title="Downloads"
         {...pageLead('download.settings')}
-        actions={<SettingsToggle open page={DOWNLOAD_PATH} settings={DOWNLOAD_SETTINGS} title="Downloads settings" />}
+        actions={<SettingsToggle open page={DOWNLOAD_PATH} settings={DOWNLOAD_SETTINGS} title="Downloads Settings" />}
         phoneActions={<SectionGear page={DOWNLOAD_PATH} />}
       />
       <div className="kow-set-area"><DownloadSettingsPanel /></div>

@@ -53,7 +53,7 @@ type Mode = 'single' | 'multi'
 
 const LABELS: Record<StepId, string> = {
   folder: 'Folder',
-  details: 'Name and type',
+  details: 'Name and Type',
   libraries: 'Libraries',
   options: 'Options',
 }
@@ -105,7 +105,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
       if (open.current && problems.length > 0) return setOutcome(added)
       const several = mode === 'multi'
       const said = [addedText(added, several), ...problems.map((p) => (several ? `${p.name}: ${p.text}` : p.text))].join(' ')
-      toast(said, problems.length > 0 ? { sticky: true, lasting: true, action: { label: 'Got it', onClick: () => undefined } } : { lasting: true })
+      toast(said, problems.length > 0 ? { sticky: true, lasting: true, action: { label: 'Got It', onClick: () => undefined } } : { lasting: true })
       if (open.current) onClose()
     },
     onError: (e) => {
@@ -284,11 +284,11 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
     const count = (s: string) => outcome.results.filter((r) => r.status === s).length
     const scans = outcome.setUp.filter((s) => s.scanning).length
     return (
-      <Preview title="Add libraries" className="lib-preview list-page" onClose={onClose}
+      <Preview title="Add Libraries" className="lib-preview list-page" onClose={onClose}
         footer={<button ref={focusOnShow} className="btn primary" type="button" onClick={onClose}>Done</button>}>
         <div className="wiz-result" role="alert">
           <h3>
-            {count('created') === 0 ? 'No libraries added' : `Added ${count('created')} ${count('created') === 1 ? 'library' : 'libraries'}`}
+            {count('created') === 0 ? 'No Libraries Added' : `Added ${count('created')} ${count('created') === 1 ? 'Library' : 'Libraries'}`}
           </h3>
           <p className="drawer-note">
             {count('exists') > 0 && `${count('exists')} already existed. `}
@@ -320,7 +320,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
           the Options stage is seen. */}
       {last ? (
         <button key="add" className="btn primary" type="submit" form={formId} disabled={pending}>
-          {pending ? 'Adding…' : mode === 'multi' ? `Add ${chosen.length} ${chosen.length === 1 ? 'library' : 'libraries'}` : 'Add library'}
+          {pending ? 'Adding…' : mode === 'multi' ? `Add ${chosen.length} ${chosen.length === 1 ? 'Library' : 'Libraries'}` : 'Add Library'}
         </button>
       ) : (
         <button key="next" className="btn primary" type="button" disabled={looking} onClick={next}>
@@ -331,7 +331,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
   )
 
   return (
-    <Preview title="Add library" className="lib-preview list-page" onClose={onClose} footer={footer} unsaved={(reached > 0 || folder !== (firstFolder ?? '')) && !pending}>
+    <Preview title="Add Library" className="lib-preview list-page" onClose={onClose} footer={footer} unsaved={(reached > 0 || folder !== (firstFolder ?? '')) && !pending}>
       <div className="wiz">
         <nav className="wiz-steps" aria-label="Steps">
           <ol>
@@ -363,7 +363,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
           </ol>
         </nav>
 
-        <form id={formId} data-step={step} className={`wiz-body edit-form${step === 'libraries' ? ' wide' : ''}`} onSubmit={submit} aria-label="Add library">
+        <form id={formId} data-step={step} className={`wiz-body edit-form${step === 'libraries' ? ' wide' : ''}`} onSubmit={submit} aria-label="Add Library">
           <div className="wiz-main">
             {step === 'folder' && (
               <>
@@ -399,8 +399,8 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
                 </header>
                 {detected?.shape === 'collection' && (
                   <div className="wiz-banner" role="status">
-                    <span>This folder holds {detected.items.length} folders that look like libraries of their own.</span>
-                    <button className="btn" type="button" onClick={() => { setMode('multi'); edit() }}>Add them separately</button>
+                    <span>This Folder Holds {detected.items.length} folders that look like libraries of their own.</span>
+                    <button className="btn" type="button" onClick={() => { setMode('multi'); edit() }}>Add Them Separately</button>
                   </div>
                 )}
                 {kind === 'shows' && detected?.shape === 'library' && detected.kind === 'movies' && (
@@ -448,7 +448,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
               <div className="lib-cols">
                 <aside className="lib-side">
                   <header className="wiz-head">
-                    <h3>This folder holds {rows.length} libraries</h3>
+                    <h3>This Folder Holds {rows.length} libraries</h3>
                     <p>Each folder inside it can become a library named after the folder. We guessed the type of each one. Tap a folder to leave it out.</p>
                   </header>
                   <p className="lib-count" role="status">{chosen.length} of {rows.length} selected</p>
@@ -456,20 +456,20 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
                     <input
                       type="checkbox"
                       className="sr-only"
-                      aria-label="Select all"
+                      aria-label="Select All"
                       ref={(el) => { if (el) el.indeterminate = pickable.some((r) => r.selected) && !pickable.every((r) => r.selected) }}
                       checked={pickable.length > 0 && pickable.every((r) => r.selected)}
                       disabled={pickable.length === 0}
                       onChange={(e) => { const on = e.target.checked; setAll((r) => on && !r.candidate.existing_library); edit() }}
                     />
-                    Select all
+                    Select All
                   </label>
                   {mixed ? (
                     <p className="drawer-note" role="status">This folder holds both movies and series, so each folder has to be its own library.</p>
                   ) : (
                     <div className="wiz-banner">
                       <span>Rather have everything in this folder as one library?</span>
-                      <button className="btn" data-material="control" type="button" onClick={() => { setMode('single'); edit() }}>Add as one library</button>
+                      <button className="btn" data-material="control" type="button" onClick={() => { setMode('single'); edit() }}>Add As One Library</button>
                     </div>
                   )}
                 </aside>
@@ -477,7 +477,7 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
                 <div className="lib-table" role="table" aria-label="Folders">
                   <div className="lib-head" role="row">
                     <span role="columnheader">Folder</span>
-                    <span role="columnheader">Library name</span>
+                    <span role="columnheader">Library Name</span>
                     <span role="columnheader">Type</span>
                   </div>
                     {rows.map((r) => {
@@ -554,19 +554,19 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
             {step === 'options' && (
               <>
                 <header className="wiz-head">
-                  <h3>Last details</h3>
+                  <h3>Last Details</h3>
                   <p>The defaults suit most libraries. You can change these later.</p>
                 </header>
-                <div className="wiz-tabs" role="tablist" aria-label="Option level">
+                <div className="wiz-tabs" role="tablist" aria-label="Option Level">
                   <button type="button" role="tab" aria-selected={!advanced} className="wiz-tab" onClick={() => setAdvanced(false)}>Basic</button>
                   <button type="button" role="tab" aria-selected={advanced} className="wiz-tab" onClick={() => setAdvanced(true)}>Advanced</button>
                 </div>
                 {!advanced ? (
                   <>
                     <div className="wiz-field">
-                      <span>Scan schedule</span>
+                      <span>Scan Schedule</span>
                       <ScheduleInput
-                        label="Scan schedule"
+                        label="Scan Schedule"
                         allowManual
                         value={scanSchedule}
                         onChange={(text, valid) => { setScanSchedule(text); setScheduleOk(valid); edit() }}
@@ -575,17 +575,17 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
                     </div>
                     <div className="wiz-checks">
                       <Checkbox
-                        label={mode === 'multi' ? 'Scan each new library right away' : 'Scan it right away'}
+                        label={mode === 'multi' ? 'Scan Each New Library Right Away' : 'Scan It Right Away'}
                         checked={scanAfter}
                         onChange={(e) => setScanAfter(e.target.checked)}
                         aria-describedby={firstScanSoon ? soonId : undefined}
                       />
                       {firstScanSoon && (
-                        <span className="field-hint" id={soonId}>This schedule still starts the first scan within a minute. Choose “Manual only” to start it yourself.</span>
+                        <span className="field-hint" id={soonId}>This schedule still starts the first scan within a minute. Choose “Manual Only” to start it yourself.</span>
                       )}
-                      <Checkbox label="Look up metadata for new titles" checked={metadata} onChange={(e) => setMetadata(e.target.checked)} />
+                      <Checkbox label="Look Up Metadata for New Titles" checked={metadata} onChange={(e) => setMetadata(e.target.checked)} />
                       <Checkbox
-                        label="Detect intros and outros"
+                        label="Detect Intros and Outros"
                         checked={segments}
                         onChange={(e) => setSegments(e.target.checked)}
                         aria-describedby={detectId}
@@ -598,19 +598,19 @@ export function CreateLibraryWizard({ onClose }: CreateLibraryWizardProps) {
                     {mode === 'multi' && (
                       <div className="lib-pair">
                         <label className="wiz-field">
-                          <span>Name prefix</span>
+                          <span>Name Prefix</span>
                           <input value={options.prefix} onChange={(e) => option({ prefix: e.target.value })} autoComplete="off" />
                         </label>
                         <label className="wiz-field">
-                          <span>Name suffix</span>
+                          <span>Name Suffix</span>
                           <input value={options.suffix} onChange={(e) => option({ suffix: e.target.value })} autoComplete="off" />
                         </label>
                       </div>
                     )}
                     <p className="drawer-note">More settings arrive when Kownip has them.</p>
-                    <Checkbox disabled label="Ignore hidden folders and sample files" />
+                    <Checkbox disabled label="Ignore Hidden Folders and Sample Files" />
                     <label className="wiz-field">
-                      <span>Ignore patterns</span>
+                      <span>Ignore Patterns</span>
                       <input disabled placeholder="*.sample.*, extras/" />
                     </label>
                   </>

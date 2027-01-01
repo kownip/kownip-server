@@ -41,7 +41,7 @@ function Title({ ticket }: { ticket: BugTicket }) {
       <div className="bug-title">
         <h1>{ticket.title}</h1>
         <span className={`pill${ticket.status === 'open' ? ' warn' : ''}`}>{ticket.status === 'open' ? 'Open' : 'Done'}</span>
-        <button type="button" className="icon-btn" aria-label="Change the title" title="Change the title" onClick={() => setText(ticket.title)}><PencilIcon /></button>
+        <button type="button" className="icon-btn" aria-label="Change the Title" title="Change the Title" onClick={() => setText(ticket.title)}><PencilIcon /></button>
       </div>
     )
   }
@@ -105,8 +105,8 @@ export default function BugReport() {
   if (query.error instanceof ApiError && query.error.status === 404) {
     return (
       <div className="list-page bug-page">
-        <div className="kow-page-title"><h1>Bug report</h1></div>
-        <EmptyState className="empty" action={<Link className="btn" to={LIST}>Back to bug reports</Link>}>This bug report does not exist. It may have been deleted.</EmptyState>
+        <div className="kow-page-title"><h1>Bug Report</h1></div>
+        <EmptyState className="empty" action={<Link className="btn" to={LIST}>Back to Bug Reports</Link>}>This bug report does not exist. It may have been deleted.</EmptyState>
       </div>
     )
   }
@@ -114,8 +114,8 @@ export default function BugReport() {
     <div className="list-page bug-page">
       <div className="kow-page-title">
         <div className="title-stack">
-          <Crumb to={LIST}>Bug reports</Crumb>
-          {ticket ? <Title ticket={ticket} /> : <h1>Bug report</h1>}
+          <Crumb to={LIST}>Bug Reports</Crumb>
+          {ticket ? <Title ticket={ticket} /> : <h1>Bug Report</h1>}
           {ticket && <p className="bug-where">#{ticket.number} · {ticket.reporter.name} · {momentSeconds(ticket.created_at)}</p>}
           {ticket && <Where context={ticket.context} />}
         </div>
@@ -127,14 +127,14 @@ export default function BugReport() {
                 onSuccess: () => toast(open ? 'Marked as done.' : 'Reopened.'),
                 onError: (error) => showError(error, "Couldn't change the report"),
               })}>
-              {open ? 'Mark done' : 'Reopen'}
+              {open ? 'Mark Done' : 'Reopen'}
             </button>
           </div>
         )}
       </div>
 
       {query.isError && !ticket && <ErrorPanel error={query.error} title="Couldn't load the bug report" onRetry={() => void query.refetch()} />}
-      {query.isPending && <Surface className="bug-loading" role="status" aria-label="Loading the bug report"><SkeletonBar width="40%" /><SkeletonBar width="70%" /></Surface>}
+      {query.isPending && <Surface className="bug-loading" role="status" aria-label="Loading the Bug Report"><SkeletonBar width="40%" /><SkeletonBar width="70%" /></Surface>}
       {ticket && (
         <>
           <ol className="bug-thread" aria-label="Messages">

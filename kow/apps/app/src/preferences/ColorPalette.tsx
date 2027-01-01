@@ -16,7 +16,7 @@ export function ColorPalette() {
   if (phone) {
     return (
       <Swatches
-        label="Color palette"
+        label="Color Palette"
         options={SCHEMES}
         value={scheme}
         onChange={(id) => choose(byId(id))}
@@ -25,7 +25,7 @@ export function ColorPalette() {
   }
   return (
     <Segmented
-      label="Color palette"
+      label="Color Palette"
       options={SCHEMES.map((s) => s.label)}
       value={byId(scheme)!.label}
       onChange={(label) => choose(byLabel(label))}

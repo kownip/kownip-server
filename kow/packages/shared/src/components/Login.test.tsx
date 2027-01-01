@@ -59,14 +59,14 @@ const view = (strict = false, client = new QueryClient({ defaultOptions: { queri
 beforeEach(() => mock())
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-const button = () => screen.queryByRole('button', { name: 'Sign in with a passkey' })
-const usePassword = async () => fireEvent.click(await screen.findByRole('button', { name: 'Sign in with a password' }))
+const button = () => screen.queryByRole('button', { name: 'Sign in With a Passkey' })
+const usePassword = async () => fireEvent.click(await screen.findByRole('button', { name: 'Sign in With a Password' }))
 
 test('closing the prompt shows nothing', async () => {
   browser(false)
   credentials.get.mockRejectedValue(new DOMException('closed', 'NotAllowedError'))
   view()
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign in with a passkey' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in With a Passkey' }))
   await waitFor(() => expect(credentials.get).toHaveBeenCalled())
   await new Promise((r) => setTimeout(r))
   expect(screen.queryByRole('alert')).toBeNull()
@@ -87,7 +87,7 @@ test('passkey only, a rejected passkey does not point at a password', async () =
   mock(['passkey'])
   routes['POST /api/v1/auth/passkey/finish'] = () => err(400, 'passkey_rejected')
   view()
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign in with a passkey' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in With a Passkey' }))
   expect(await screen.findByRole('alert')).toHaveTextContent(/^That passkey did not work. Try again.$/)
 })
 

@@ -40,8 +40,8 @@ export function TitleSheet({ kind, id, filters, all, historyTo, onClose }: {
     >
       <div className="ins-sheet">
         <div className="ins-sheet-actions">
-          <AppLink className="btn" to={`/title/${encodeURIComponent(id)}`}>Title page</AppLink>
-          <Link className="btn" to={historyTo}>Play history</Link>
+          <AppLink className="btn" to={`/title/${encodeURIComponent(id)}`}>Title Page</AppLink>
+          <Link className="btn" to={historyTo}>Play History</Link>
         </div>
         {filters.user_id && <p className="ins-note" role="note">These figures count only the plays of the person chosen in the User filter.</p>}
         <TabBody query={query} what="this title's figures" all={all}>
@@ -50,15 +50,15 @@ export function TitleSheet({ kind, id, filters, all, historyTo, onClose }: {
               <Kpis about="A play is a viewing that finished or lasted at least 30 seconds. A show adds up the plays of its episodes.">
                 <Tile label="Plays" value={count(summary.plays)} note={`${formatShare(summary.direct_pct / 100)} not transcoded`} />
                 <Tile label="Viewers" value={count(summary.viewers)} note="Different people" />
-                <Tile label="Watch time" value={formatDuration(summary.watch_ms)} />
+                <Tile label="Watch Time" value={formatDuration(summary.watch_ms)} />
                 <Tile label="Finished" value={formatShare(summary.completed_pct / 100)} note={`${count(summary.completed)} of ${plural(summary.plays, 'play', 'plays')}`} />
               </Kpis>
               <PlaysOverTime series={series} range={range} all={all} what={what} empty={`Nobody played ${what} in this range.`} />
-              <Card title="Who watched" about="The people with a play in this range, most watch time first.">
+              <Card title="Who Watched" about="The people with a play in this range, most watch time first.">
                 {viewers.length === 0 ? (
                   <CardEmpty>Nobody played this title in this range.</CardEmpty>
                 ) : (
-                  <Rows label="People who watched this title">
+                  <Rows label="People Who Watched This Title">
                     {viewers.map((v) => (
                       <Item
                         key={v.user_id}
@@ -66,7 +66,7 @@ export function TitleSheet({ kind, id, filters, all, historyTo, onClose }: {
                         name={<PersonLink userId={v.user_id}>{v.name}</PersonLink>}
                         desc={`${plural(v.plays, 'play', 'plays')} · ${formatDuration(v.watch_ms)}`}
                         details={[v.last_episode ? `Last watched ${episodeText(v.last_episode)}` : null, reachedText(v.furthest_position_ms, v.duration_ms)].filter(Boolean).join(' · ')}
-                        meta={<>Last seen <time dateTime={v.last_seen_at}>{when(v.last_seen_at, now)}</time></>}
+                        meta={<>Last Seen <time dateTime={v.last_seen_at}>{when(v.last_seen_at, now)}</time></>}
                       />
                     ))}
                   </Rows>
@@ -74,11 +74,11 @@ export function TitleSheet({ kind, id, filters, all, historyTo, onClose }: {
                 {viewers.length >= VIEWERS_LIMIT && <p className="ins-about">{`kownip lists at most ${VIEWERS_LIMIT} people, the ones with the most watch time.`}</p>}
               </Card>
               {kind === 'series' && (
-                <Card title="Episodes played" about="The episodes with at least one play in this range, in season and episode order.">
+                <Card title="Episodes Played" about="The episodes with at least one play in this range, in season and episode order.">
                   {episodes.length === 0 ? (
                     <CardEmpty>Nobody played an episode of this show in this range.</CardEmpty>
                   ) : (
-                    <Rows label="Episodes of this show that were played">
+                    <Rows label="Episodes of This Show That Were Played">
                       {episodes.map((e) => (
                         <Item
                           key={e.episode.id}

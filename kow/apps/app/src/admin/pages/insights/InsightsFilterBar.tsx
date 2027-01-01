@@ -31,16 +31,16 @@ function RangeMenu({ view }: { view: InsightsView }) {
   const covers = `${filters.from ? short(filters.from) : 'The start'} to ${filters.to ? short(filters.to) : 'now'}`
   const items: MenuEntry[] = [
     ...RANGES.filter((r) => r !== 'custom').map((r) => choice(RANGE_MENU_LABEL[r], r === range, () => chooseRange(r))),
-    choice('Custom range…', range === 'custom', () => chooseRange('custom')),
-    { group: 'Time zone' },
+    choice('Custom Range…', range === 'custom', () => chooseRange('custom')),
+    { group: 'Time Zone' },
     choice(`This browser (${zonePlace(browser)})`, tz === browser, () => { set('tz', null); setZonePicker(false) }),
     ...(browser === 'UTC' ? [] : [choice('UTC', tz === 'UTC', () => { set('tz', 'UTC'); setZonePicker(false) })]),
     ...(tz !== browser && tz !== 'UTC' ? [choice(zoneName(tz), true, () => setZonePicker(true))] : []),
-    choice('Other time zone…', false, () => setZonePicker(true)),
+    choice('Other Time Zone…', false, () => setZonePicker(true)),
   ]
   return (
     <Menu
-      label="Range and time zone"
+      label="Range and Time Zone"
       selection="single"
       items={items}
       triggerClassName={phone ? 'icon-btn ins-range-short' : 'btn ins-range'}
@@ -64,25 +64,25 @@ export function RangeDetails({ view }: { view: InsightsView }) {
   const zone = zonePicker || (tz !== browser && tz !== 'UTC')
   if (!custom && !zone) return null
   return (
-    <div className="ins-range-details" role="group" aria-label="Range details">
+    <div className="ins-range-details" role="group" aria-label="Range Details">
       {custom && (
         <div className="ins-days">
-          <TextInput type="date" aria-label="First day" value={fromDay} max={toDay} onChange={(e) => { if (parseDay(e.target.value)) set('from', e.target.value) }} />
+          <TextInput type="date" aria-label="First Day" value={fromDay} max={toDay} onChange={(e) => { if (parseDay(e.target.value)) set('from', e.target.value) }} />
           <span aria-hidden="true">–</span>
-          <TextInput type="date" aria-label="Last day" value={toDay} min={fromDay} max={today} onChange={(e) => { if (parseDay(e.target.value)) set('to', e.target.value) }} />
+          <TextInput type="date" aria-label="Last Day" value={toDay} min={fromDay} max={today} onChange={(e) => { if (parseDay(e.target.value)) set('to', e.target.value) }} />
         </div>
       )}
       {zone && (
         <Select
-          name="Time zone"
+          name="Time Zone"
           value={zonePlace(tz)}
           items={[
             choice(`This browser (${zoneName(browser)})`, tz === browser, () => set('tz', null)),
             ...(browser === 'UTC' ? [] : [choice('UTC', tz === 'UTC', () => set('tz', 'UTC'))]),
             ...(tz !== browser && tz !== 'UTC' && !zones.common.includes(tz) && !zones.other.includes(tz) ? [choice(zoneName(tz), true, () => undefined)] : []),
-            { group: 'Common time zones' },
+            { group: 'Common Time Zones' },
             ...zones.common.map((z) => choice(zoneName(z), z === tz, () => set('tz', z))),
-            ...(zones.other.length > 0 ? [{ group: 'All time zones' }, ...zones.other.map((z) => choice(zoneName(z), z === tz, () => set('tz', z)))] : []),
+            ...(zones.other.length > 0 ? [{ group: 'All Time Zones' }, ...zones.other.map((z) => choice(zoneName(z), z === tz, () => set('tz', z)))] : []),
           ]}
         />
       )}
@@ -106,15 +106,15 @@ export function ScopeFilters({ view, sheet = false, active = 0, filtered = false
     <>
       <Select
         name="Library"
-        value={library?.name ?? (libraryId ? 'Unknown library' : 'All')}
+        value={library?.name ?? (libraryId ? 'Unknown Library' : 'All')}
         items={[
-          choice('All libraries', !libraryId, () => set('library', null)),
+          choice('All Libraries', !libraryId, () => set('library', null)),
           ...libraries.map((l) => choice(l.name, l.id === libraryId, () => set('library', l.id))),
         ]}
       />
       <Select
         name="User"
-        value={user ? userName(user) : userId ? 'Unknown user' : 'Everyone'}
+        value={user ? userName(user) : userId ? 'Unknown User' : 'Everyone'}
         items={[
           choice('Everyone', !userId, () => set('user', null)),
           ...users.map((u) => choice(userName(u), u.id === userId, () => set('user', u.id))),
@@ -144,7 +144,7 @@ export function ScopeFilters({ view, sheet = false, active = 0, filtered = false
           <div className="ins-scope-sheet" role="group" aria-label="Filters">{selects}</div>
           {filtered && (
             <button type="button" className="btn ins-sheet-reset" onClick={() => { view.reset(); setOpen(false) }}>
-              <ResetIcon />Reset range and filters
+              <ResetIcon />Reset Range and Filters
             </button>
           )}
         </Drawer>

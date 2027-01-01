@@ -43,7 +43,7 @@ export function jobName(job: Job, libraries: Library[] | undefined): string {
   if (job.kind === 'reindex') return KIND_WORD.reindex // runs on the whole server, not a library
   if (!libraries) {
     const target = jobTarget(job, undefined)
-    return `${KIND_WORD[job.kind]} · ${target === 'Removed library' ? job.key : target}`
+    return `${KIND_WORD[job.kind]} · ${target === 'Removed Library' ? job.key : target}`
   }
   return `${KIND_WORD[job.kind]} · ${jobTarget(job, libraries.find((l) => l.id === job.key))}`
 }
@@ -56,7 +56,7 @@ export function pillClass(job: Pick<Job, 'state' | 'tasks'>): string {
   return 'pill neutral'
 }
 
-export const SECTION_NAME = { jobs: 'Jobs', resources: 'Server resources', metadata_providers: 'Metadata providers', streams: 'Active streams' } as const
+export const SECTION_NAME = { jobs: 'Jobs', resources: 'Server Resources', metadata_providers: 'Metadata Providers', streams: 'Active Streams' } as const
 
 export interface Attention {
   key: string
@@ -72,7 +72,7 @@ export interface Attention {
     item too: "nothing needs attention" must never be said about data KOW does not have. */
 export function attentionOf(data: DashboardData, libraries: Library[] | undefined): Attention[] {
   const items: Attention[] = []
-  const name = (id: string) => libraries?.find((l) => l.id === id)?.name ?? 'Unknown library'
+  const name = (id: string) => libraries?.find((l) => l.id === id)?.name ?? 'Unknown Library'
 
   if (data.health.status !== 'ok') {
     items.push({ key: 'db', tone: 'negative', text: 'Database is not answering' })

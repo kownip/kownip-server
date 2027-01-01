@@ -95,9 +95,9 @@ export function Composer({ keeper, label, placeholder, sendLabel, startsFocused 
         />
         <Shots shots={draft.shots} onRemove={draft.sending ? undefined : (key) => keeper.removeShot(key)} />
         <div className="bug-tools">
-          <button type="button" className="icon-btn" aria-label="Add images" title="Add images" disabled={draft.sending} onClick={() => picker.current?.click()}><UploadIcon /></button>
+          <button type="button" className="icon-btn" aria-label="Add Images" title="Add Images" disabled={draft.sending} onClick={() => picker.current?.click()}><UploadIcon /></button>
           {/* Only these types, so that an iPhone turns its own photo format into JPEG. */}
-          <input ref={picker} type="file" hidden multiple accept={IMAGE_TYPES.join(',')} aria-label="Image files"
+          <input ref={picker} type="file" hidden multiple accept={IMAGE_TYPES.join(',')} aria-label="Image Files"
             onChange={(event) => { keeper.addFiles([...(event.target.files ?? [])]); event.target.value = '' }} />
           <span className="bug-saved" data-state={draft.save} aria-live={draft.save === 'retrying' || draft.save === 'refused' ? 'polite' : 'off'}>{SAVE_TEXT[draft.save]}</span>
           <button type="button" className="btn primary" disabled={!canSend} aria-busy={draft.sending || undefined} onClick={send}>{draft.sending ? 'Sending…' : sendLabel}</button>

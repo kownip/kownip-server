@@ -10,15 +10,15 @@ export interface ProtocolChoice {
   value: Pick<DelayProfileInput, 'enable_usenet' | 'enable_torrent' | 'preferred_protocol'>
 }
 
-const ANY: ProtocolChoice = { label: 'No preference', value: { enable_usenet: true, enable_torrent: true, preferred_protocol: null } }
+const ANY: ProtocolChoice = { label: 'No Preference', value: { enable_usenet: true, enable_torrent: true, preferred_protocol: null } }
 
 /** The three protocol fields of a delay profile as one choice, as Sonarr shows them. */
 export const PROTOCOL_CHOICES: ProtocolChoice[] = [
   ANY,
   { label: 'Prefer Usenet', value: { enable_usenet: true, enable_torrent: true, preferred_protocol: 'usenet' } },
-  { label: 'Prefer torrents', value: { enable_usenet: true, enable_torrent: true, preferred_protocol: 'torrent' } },
+  { label: 'Prefer Torrents', value: { enable_usenet: true, enable_torrent: true, preferred_protocol: 'torrent' } },
   { label: 'Only Usenet', value: { enable_usenet: true, enable_torrent: false, preferred_protocol: null } },
-  { label: 'Only torrents', value: { enable_usenet: false, enable_torrent: true, preferred_protocol: null } },
+  { label: 'Only Torrents', value: { enable_usenet: false, enable_torrent: true, preferred_protocol: null } },
 ]
 
 /** The choice a profile holds. With one protocol off, the preference says nothing more. */

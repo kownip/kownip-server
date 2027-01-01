@@ -307,14 +307,14 @@ export function SegmentsTrack({ kind, title, fileId, window, durationMs, marks, 
       )}
       <div className="sgt-foot">
         <ul className="sgt-key">
-          {range && <li data-key="range">Your times</li>}
-          {marks.length > 0 && <li data-key="mark">Found by kownip</li>}
+          {range && <li data-key="range">Your Times</li>}
+          {marks.length > 0 && <li data-key="mark">Found By kownip</li>}
         </ul>
         <div className="sgt-zoomer" role="group" aria-label="Zoom" title="Ctrl + scroll, or pinch, to zoom">
-          <button type="button" className="icon-btn" aria-label="Zoom out" disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}><MinusIcon /></button>
+          <button type="button" className="icon-btn" aria-label="Zoom Out" disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}><MinusIcon /></button>
           <span className="sgt-zoom" aria-live="polite">{zoom}×</span>
           <button type="button" className="icon-btn" aria-label="Zoom in" disabled={zoom === ZOOMS.at(-1)} onClick={() => step(1)}><AddIcon /></button>
-          <button type="button" className="icon-btn" aria-label="Reset zoom" title="Reset zoom" disabled={zoom === 1} onClick={() => setZoom(1)}><ResetIcon /></button>
+          <button type="button" className="icon-btn" aria-label="Reset Zoom" title="Reset Zoom" disabled={zoom === 1} onClick={() => setZoom(1)}><ResetIcon /></button>
         </div>
       </div>
     </div>

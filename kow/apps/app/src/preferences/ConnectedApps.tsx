@@ -46,7 +46,7 @@ export function ConnectedApps() {
 
   if (off) return null
   return (
-    <Panel title="Connected apps">
+    <Panel title="Connected Apps">
       {failed && <p className="pf-error" role="alert">{failed}</p>}
       {apps && apps.length === 0 && <p className="pf-hint">No apps use your kownip account.</p>}
       {apps && apps.length > 0 && (

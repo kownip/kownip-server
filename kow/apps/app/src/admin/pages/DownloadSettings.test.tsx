@@ -92,11 +92,11 @@ test('one page without tabs: the release limits in their order, the delay, then 
   ])
   expect(screen.queryByRole('tab')).toBeNull()
   expect(screen.getByRole('heading', { name: 'Downloads', level: 1 })).toBeInTheDocument()
-  const toggle = screen.getByTitle('Downloads settings')
+  const toggle = screen.getByTitle('Downloads Settings')
   expect(toggle).toHaveAttribute('aria-pressed', 'true')
   fireEvent.click(toggle)
   expect(await screen.findByText('Nothing is downloading.')).toBeInTheDocument()
-  expect(screen.getByTitle('Downloads settings')).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByTitle('Downloads Settings')).toHaveAttribute('aria-pressed', 'false')
 })
 
 test.each([
@@ -149,7 +149,7 @@ test('a delay is saved with the rest of the profile as it is; a bad number is no
 test('the protocol choice sets the three protocol fields, and the delay of a protocol that is off cannot be changed', async () => {
   open()
   const it = await row('Protocol')
-  fireEvent.click(it.getByRole('button', { name: 'Protocol: No preference' }))
+  fireEvent.click(it.getByRole('button', { name: 'Protocol: No Preference' }))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Only Usenet' }))
   await waitFor(() => expect(sent.map((s) => s.body)).toEqual([{ ...INPUT, enable_torrent: false }]))
   expect(await it.findByRole('button', { name: 'Protocol: Only Usenet' })).toBeInTheDocument()
@@ -184,7 +184,7 @@ test('a waiting release says until when and why', () => {
   expect(heldStatus({ reason: 'minimum_age', due_at: at(18, 14), message: null }, now).detail).toBe('The post is too new')
   expect(heldStatus({ reason: 'retry', due_at: at(18, 14), message: 'SAB did not answer' }, now))
     .toEqual({ word: `Trying again at ${heldTime(at(18, 14), now)}`, tone: 'warning', detail: 'SAB did not answer' })
-  expect(heldStatus({ reason: 'delay', due_at: at(18, 11), message: null }, now).word).toBe('Due now')
+  expect(heldStatus({ reason: 'delay', due_at: at(18, 11), message: null }, now).word).toBe('Due Now')
   expect(heldStatus({ reason: 'retry', due_at: at(18, 11), message: null }, now).word).toBe('Trying again now')
   // Another day names the day.
   expect(heldTime(at(19, 2), now)).toMatch(/^Tomorrow /)

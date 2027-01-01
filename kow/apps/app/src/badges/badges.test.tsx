@@ -72,10 +72,10 @@ const saved = () => JSON.parse(localStorage.getItem('kow.badges')!) as BadgeSett
 test('the preview draws a film and a series with the badges of the real cards, and follows each change', () => {
   settings()
   expect(shown()).toEqual([['4K', 'New'], ['1080p', '12', 'New']])
-  fireEvent.click(screen.getByRole('switch', { name: 'Star rating' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Star Rating' }))
   expect(shown()).toEqual([['4K', 'New', '8.4'], ['1080p', '12', 'New', '7.9']])
-  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Badge style' })).getByRole('radio', { name: 'Light' }))
-  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Badge position' })).getByRole('radio', { name: 'Bottom left' }))
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Badge Style' })).getByRole('radio', { name: 'Light' }))
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Badge Position' })).getByRole('radio', { name: 'Bottom Left' }))
   for (const layer of document.querySelectorAll('.bdg-card .pb')) {
     expect(layer).toHaveAttribute('data-look', 'light')
     expect(layer).toHaveAttribute('data-corner', 'bottom-left')
@@ -84,7 +84,7 @@ test('the preview draws a film and a series with the badges of the real cards, a
   // Only what the person chose is kept: the switch above the badges has its default.
   expect(saved()).toEqual({ show: ['resolution', 'unwatched', 'new', 'rating'], corner: 'bottom-left', look: 'light' })
   // The two other settings of the group are not built.
-  expect(screen.getByRole('switch', { name: 'Watched and progress overlay' })).toBeDisabled()
+  expect(screen.getByRole('switch', { name: 'Watched and Progress Overlay' })).toBeDisabled()
 })
 
 test('the buttons move a badge, say its new place and keep the focus', () => {
@@ -107,13 +107,13 @@ test('a switch leaves its row where it is, and the badge goes to its place in th
   settings()
   const all = () => [...document.querySelectorAll('[data-badge-row]')].map((row) => row.getAttribute('data-badge-row'))
   const before = all()
-  for (const name of ['Unwatched episodes', 'Star rating', 'Age rating', 'Unwatched episodes']) {
+  for (const name of ['Unwatched Episodes', 'Star Rating', 'Age Rating', 'Unwatched Episodes']) {
     fireEvent.click(screen.getByRole('switch', { name }))
     expect(all()).toEqual(before)
   }
   expect(saved().show).toEqual(before.filter((id) => ['resolution', 'unwatched', 'new', 'rating', 'content_rating'].includes(id!)))
   // The badge above it is off: it goes past that one.
-  fireEvent.click(screen.getByRole('switch', { name: 'Unwatched episodes' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Unwatched Episodes' }))
   fireEvent.click(screen.getByRole('button', { name: 'Move New up' }))
   expect(all().slice(0, 3)).toEqual(['new', 'unwatched', 'resolution'])
   // A change from somewhere else puts the ones that are on first.
@@ -125,13 +125,13 @@ test('a run of clicks on one spot moves one badge', () => {
   settings()
   const spot = { clientX: 600, clientY: 300 }
   fireEvent.click(screen.getByRole('button', { name: 'Move New up' }), { detail: 1, ...spot })
-  fireEvent.click(screen.getByRole('button', { name: 'Move Unwatched episodes up' }), { detail: 2, ...spot }) // it is under the pointer now
+  fireEvent.click(screen.getByRole('button', { name: 'Move Unwatched Episodes up' }), { detail: 2, ...spot }) // it is under the pointer now
   expect(order()).toEqual(['new', 'resolution', 'unwatched'])
 })
 
 test('off hides every badge and keeps the choice; reset puts all of it back', () => {
   settings()
-  const reset = screen.getByRole('button', { name: 'Reset badges' })
+  const reset = screen.getByRole('button', { name: 'Reset Badges' })
   expect(reset).toBeDisabled()
   fireEvent.click(screen.getByRole('switch', { name: 'New' }))
   fireEvent.click(screen.getByRole('switch', { name: 'Badges' }))

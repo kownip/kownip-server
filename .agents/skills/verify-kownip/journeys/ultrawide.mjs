@@ -81,7 +81,7 @@ export default async function ({ open, app, expect, step, evidence, saveJson, we
     expect(m.blur.worst, `a hard column at x=${m.blur.at} in the blurred backdrop`).toBeLessThan(Math.max(1.5, m.blur.typical * 6))
 
     // uw-glass: hover the glass buttons over the backdrop, then leave them; no black square stays behind a button.
-    const buttons = { back: hero.getByRole('button', { name: 'Back', exact: true }), more: hero.getByRole('button', { name: 'More actions', exact: true }), watched: hero.getByRole('button', { name: 'Set Watched', exact: true }) }
+    const buttons = { back: hero.getByRole('button', { name: 'Back', exact: true }), more: hero.getByRole('button', { name: 'More Actions', exact: true }), watched: hero.getByRole('button', { name: 'Set Watched', exact: true }) }
     for (const b of Object.values(buttons)) await b.hover()
     await page.mouse.move(viewport.width / 2, heroBox.y + 40)
     await page.waitForTimeout(400)
@@ -94,7 +94,7 @@ export default async function ({ open, app, expect, step, evidence, saveJson, we
 
     // uw-menu: the More menu opens over the backdrop and closes with Escape.
     await buttons.more.click()
-    const menu = page.getByRole('menu', { name: 'More actions' })
+    const menu = page.getByRole('menu', { name: 'More Actions' })
     await expect(menu).toBeVisible()
     await evidence(page, `uw-menu-${size}`)
     await page.keyboard.press('Escape')
@@ -120,7 +120,7 @@ export default async function ({ open, app, expect, step, evidence, saveJson, we
     expect(m.art, 'the art is not drawn after the scroll').toBeGreaterThan(25)
 
     // uw-more: a card in "More from <library>" opens that title, and Back returns to this one.
-    const moreSection = page.getByRole('region', { name: 'More from the library' })
+    const moreSection = page.getByRole('region', { name: 'More From the Library' })
     if (await moreSection.count()) {
       const first = moreSection.getByRole('button').first()
       const name = await first.locator('.hm-t').innerText() // the button's own text starts with the poster's badges

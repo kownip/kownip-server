@@ -67,18 +67,18 @@ export function PeopleTab({ filters, all, view }: TabProps & { view: PeopleView 
       ),
     },
     { id: 'plays', header: 'Plays', numeric: true, defaultWidth: 90, sortValue: (u) => u.plays, render: (u) => count(u.plays) },
-    { id: 'watch', header: 'Watch time', numeric: true, defaultWidth: 120, sortValue: (u) => u.watch_ms, render: (u) => formatDuration(u.watch_ms) },
+    { id: 'watch', header: 'Watch Time', numeric: true, defaultWidth: 120, sortValue: (u) => u.watch_ms, render: (u) => formatDuration(u.watch_ms) },
     {
-      id: 'direct', header: 'Not transcoded', numeric: true, defaultWidth: 110,
+      id: 'direct', header: 'Not Transcoded', numeric: true, defaultWidth: 110,
       headerTitle: 'The share of this person\'s plays sent as the file is, without a transcode', render: (u) => formatShare(u.direct_pct / 100),
     },
     {
       id: 'finished', header: 'Finished', numeric: true, defaultWidth: 100,
       headerTitle: 'The share of this person\'s plays that were watched to the end', render: (u) => formatShare(u.completed_pct / 100),
     },
-    { id: 'top', header: 'Watched most', defaultWidth: 220, render: (u) => (u.top_title ? <TitleLink title={u.top_title} /> : '—') },
+    { id: 'top', header: 'Watched Most', defaultWidth: 220, render: (u) => (u.top_title ? <TitleLink title={u.top_title} /> : '—') },
     {
-      id: 'seen', header: 'Last seen', numeric: true, defaultWidth: 150, cellClassName: 'dim', sortValue: (u) => u.last_seen_at,
+      id: 'seen', header: 'Last Seen', numeric: true, defaultWidth: 150, cellClassName: 'dim', sortValue: (u) => u.last_seen_at,
       render: (u) => <time dateTime={u.last_seen_at}>{when(u.last_seen_at, now)}</time>,
     },
   ], [now])
@@ -92,17 +92,17 @@ export function PeopleTab({ filters, all, view }: TabProps & { view: PeopleView 
         return (
           <>
             <Kpis about="People who played something in this range.">
-              <Tile label="Active people" value={count(summary.active_users)} />
+              <Tile label="Active People" value={count(summary.active_users)} />
               <Tile label="Plays" value={count(summary.plays)} />
-              <Tile label="Watch time" value={formatDuration(summary.watch_ms)} />
+              <Tile label="Watch Time" value={formatDuration(summary.watch_ms)} />
             </Kpis>
             <Card
               title="People"
-              about="Each person's plays and watch time. Click a person for their figures. Click Person, Plays, Watch time or Last seen to sort by it: names go A to Z, the others most first. Not transcoded is the share of plays with the video sent as it is. Live means the person is watching now."
+              about="Each person's plays and watch time. Click a person for their figures. Click Person, Plays, Watch Time or Last Seen to sort by it: names go A to Z, the others most first. Not Transcoded is the share of plays with the video sent as it is. Live means the person is watching now."
               actions={
                 <TextInput
                   type="search"
-                  aria-label="Search people by name"
+                  aria-label="Search People By Name"
                   placeholder="Search by name"
                   maxLength={PEOPLE_SEARCH_MAX}
                   value={text}
@@ -119,7 +119,7 @@ export function PeopleTab({ filters, all, view }: TabProps & { view: PeopleView 
                   </p>
                   <DataTable
                     className="ins-table ins-people dt-flat"
-                    label="People by plays and watch time"
+                    label="People By Plays and Watch Time"
                     rows={users}
                     columns={columns}
                     rowKey={(u) => u.id}
@@ -134,7 +134,7 @@ export function PeopleTab({ filters, all, view }: TabProps & { view: PeopleView 
                     onRowOpen={openPerson}
                   />
                   <Pagination
-                    label="People pages"
+                    label="People Pages"
                     page={at}
                     pages={pages}
                     busy={query.isPlaceholderData}

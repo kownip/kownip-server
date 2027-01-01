@@ -144,7 +144,7 @@ export function ProgressButton({ a, admin, actions }: { a: EpisodeActivity; admi
   if (grab && (pausable || resumable)) {
     return (
       <button type="button" className="acq-pbtn" data-material="control" data-kind={a.kind} data-bar={barMode(a)} style={style}
-        aria-label={resumable ? 'Resume download' : 'Pause download'} aria-describedby={described}
+        aria-label={resumable ? 'Resume Download' : 'Pause Download'} aria-describedby={described}
         onClick={() => void (resumable ? actions.resume(grab.id) : actions.pause(grab.id))}>
         {inner}
       </button>
@@ -169,12 +169,12 @@ export function AcquisitionPrimary({ a, admin, actions, search }: { a: EpisodeAc
   if (a.kind === 'not_found') {
     return search
       ? <button type="button" className={`${cls} primary`} onClick={search.run}>{search.icon}{search.label}</button>
-      : <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><ClockIcon />Not found yet</button>
+      : <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><ClockIcon />Not Found Yet</button>
   }
   if (a.kind === 'requested') {
     return admin && req
       ? <button type="button" className={`${cls} primary`} onClick={() => void actions.approve(req.id)}><CheckIcon />Approve</button>
-      : <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><ClockIcon />Waiting for approval</button>
+      : <button type="button" className={`${cls} acq-pill`} data-material="control" disabled><ClockIcon />Waiting for Approval</button>
   }
   return <ProgressButton a={a} admin={admin} actions={actions} />
 }
@@ -239,27 +239,27 @@ export function useAcquisitionControls(a: EpisodeActivity | null, admin: boolean
     // still stop gets Cancel download, whose dialog also offers a search for another release. An import that runs has
     // none: moss refuses to remove it (grab_closed).
     const failed = a.kind === 'failed' || a.kind === 'import_failed'
-    if (failed) controls.push({ key: 'retry', label: 'Try another release', short: 'Other release', icon: <SwapIcon />, group: 'release', row: true, primary: true, run: () => void actions.retry(grab.id) })
-    if (a.kind === 'import_failed') controls.push({ key: 'retry-import', label: 'Retry import', short: 'Retry import', icon: <RefreshIcon />, group: 'release', row: true, run: () => void actions.retryImport(grab.id) })
-    if (grab.can_pause && (a.kind === 'downloading' || a.kind === 'queued' || a.kind === 'stalled')) controls.push({ key: 'pause', label: 'Pause download', short: 'Pause', icon: <PauseIcon />, group: 'download', row: true, run: () => void actions.pause(grab.id) })
-    if (grab.can_pause && a.kind === 'paused') controls.push({ key: 'resume', label: 'Resume download', short: 'Resume', icon: <PlayIcon />, group: 'download', row: true, run: () => void actions.resume(grab.id) })
+    if (failed) controls.push({ key: 'retry', label: 'Try Another Release', short: 'Other Release', icon: <SwapIcon />, group: 'release', row: true, primary: true, run: () => void actions.retry(grab.id) })
+    if (a.kind === 'import_failed') controls.push({ key: 'retry-import', label: 'Retry Import', short: 'Retry Import', icon: <RefreshIcon />, group: 'release', row: true, run: () => void actions.retryImport(grab.id) })
+    if (grab.can_pause && (a.kind === 'downloading' || a.kind === 'queued' || a.kind === 'stalled')) controls.push({ key: 'pause', label: 'Pause Download', short: 'Pause', icon: <PauseIcon />, group: 'download', row: true, run: () => void actions.pause(grab.id) })
+    if (grab.can_pause && a.kind === 'paused') controls.push({ key: 'resume', label: 'Resume Download', short: 'Resume', icon: <PlayIcon />, group: 'download', row: true, run: () => void actions.resume(grab.id) })
     controls.push({ key: 'downloads', label: 'Open in Downloads', short: 'Downloads', icon: <ExternalIcon />, group: 'download', run: () => void navigate(grabDownloadsPath(grab.id)) })
-    if (a.kind !== 'importing' && a.kind !== 'adding') controls.push({ key: 'cancel', label: 'Cancel download…', short: 'Cancel', icon: <CloseIcon />, group: 'download', danger: true, row: true, run: () => setConfirm(true) })
+    if (a.kind !== 'importing' && a.kind !== 'adding') controls.push({ key: 'cancel', label: 'Cancel Download…', short: 'Cancel', icon: <CloseIcon />, group: 'download', danger: true, row: true, run: () => setConfirm(true) })
   } else if (a && admin && req && (a.kind === 'searching' || a.kind === 'not_found')) {
     const busy = asked === req.id
-    if (a.kind === 'not_found') controls.push({ key: 'search-now', label: busy ? 'Searching' : 'Search now', short: busy ? 'Searching' : 'Search now', icon: busy ? <Spinner /> : <SearchIcon />, group: 'release', lead: true, primary: true, busy, run: () => searchNow(req.id) })
-    if (onChoose) controls.push({ key: 'choose', label: 'Choose a release', short: 'Choose release', icon: <UserIcon />, group: 'release', row: true, unlisted: true, run: onChoose })
-    controls.push({ key: 'stop', label: 'Stop searching', short: 'Stop', icon: <StopIcon />, group: 'request', row: true, run: () => void actions.cancelRequest(req.id, 'Search stopped') })
+    if (a.kind === 'not_found') controls.push({ key: 'search-now', label: busy ? 'Searching' : 'Search Now', short: busy ? 'Searching' : 'Search Now', icon: busy ? <Spinner /> : <SearchIcon />, group: 'release', lead: true, primary: true, busy, run: () => searchNow(req.id) })
+    if (onChoose) controls.push({ key: 'choose', label: 'Choose a Release', short: 'Choose Release', icon: <UserIcon />, group: 'release', row: true, unlisted: true, run: onChoose })
+    controls.push({ key: 'stop', label: 'Stop Searching', short: 'Stop', icon: <StopIcon />, group: 'request', row: true, run: () => void actions.cancelRequest(req.id, 'Search Stopped') })
   } else if (a && admin && req && a.kind === 'requested') {
     controls.push(
       { key: 'approve', label: 'Approve', short: 'Approve', icon: <CheckIcon />, group: 'request', lead: true, primary: true, run: () => void actions.approve(req.id) },
       { key: 'decline', label: 'Decline', short: 'Decline', icon: <CloseIcon />, group: 'request', danger: true, row: true, run: () => void actions.decline(req.id) },
     )
   } else if (a && !admin && req?.mine) {
-    controls.push({ key: 'cancel-request', label: 'Cancel request', short: 'Cancel request', icon: <CloseIcon />, group: 'request', row: true, run: () => void actions.cancelRequest(req.id) })
+    controls.push({ key: 'cancel-request', label: 'Cancel Request', short: 'Cancel Request', icon: <CloseIcon />, group: 'request', row: true, run: () => void actions.cancelRequest(req.id) })
   }
   const job = a ? jobOf(a, admin) : null
-  if (job) controls.push({ key: 'job', label: 'View job', short: 'Job', icon: <ExternalIcon />, group: 'request', run: () => void navigate(jobPath(job)) })
+  if (job) controls.push({ key: 'job', label: 'View Job', short: 'Job', icon: <ExternalIcon />, group: 'request', run: () => void navigate(jobPath(job)) })
   const dialog = confirm && a && grab && (
     <CancelDownloadDialog a={a} onClose={() => setConfirm(false)}
       onConfirm={(how) => { setConfirm(false); void actions.cancelDownload(grab.id, how) }} />
@@ -280,7 +280,7 @@ function CancelDownloadDialog({ a, onClose, onConfirm }: {
   const [removal, setRemoval] = useState<Removal>('remove')
   const [blocklist, setBlocklist] = useState<Blocklist>(wrong ? 'search' : 'none')
   return (
-    <ConfirmDialog title="Cancel this download?" confirmLabel="Cancel download" cancelLabel="Keep" tone="danger" layer="page"
+    <ConfirmDialog title="Cancel this download?" confirmLabel="Cancel Download" cancelLabel="Keep" tone="danger" layer="page"
       onCancel={onClose} onConfirm={() => onConfirm({ removal, blocklist })}>
       <div className="acq-cancel">
         <p className="acq-cancel-rel">{grab.release_title}</p>
@@ -294,9 +294,9 @@ function CancelDownloadDialog({ a, onClose, onConfirm }: {
         <div className="acq-cancel-sec">
           <p className="acq-cancel-h">Blocklist</p>
           <ChoiceList label="Blocklist" stacked value={blocklist} onChange={(v) => setBlocklist(v as Blocklist)} choices={[
-            { value: 'none', label: 'Do not blocklist', hint: a.request ? 'Cancels the request.' : 'kownip does not search again.' },
-            { value: 'search', label: 'Blocklist and search', hint: 'Blocks this release and searches for the next one now.' },
-            { value: 'only', label: 'Blocklist only', hint: a.request ? 'Blocks this release. The request waits for the next scheduled search.' : 'Blocks this release. kownip does not search now.' },
+            { value: 'none', label: 'Do Not Blocklist', hint: a.request ? 'Cancels the request.' : 'kownip does not search again.' },
+            { value: 'search', label: 'Blocklist and Search', hint: 'Blocks this release and searches for the next one now.' },
+            { value: 'only', label: 'Blocklist Only', hint: a.request ? 'Blocks this release. The request waits for the next scheduled search.' : 'Blocks this release. kownip does not search now.' },
           ]} />
         </div>
       </div>
@@ -329,7 +329,7 @@ export function RowAcquisition({ a, admin, controls, onStatus }: { a: EpisodeAct
       )}
       {job && (
         <span className="td-end">
-          <Link to={jobPath(job)} className="td-ibtn quiet" data-material="control" data-tip="View job" aria-label="View job"><ExternalIcon /></Link>
+          <Link to={jobPath(job)} className="td-ibtn quiet" data-material="control" data-tip="View Job" aria-label="View Job"><ExternalIcon /></Link>
         </span>
       )}
     </div>
@@ -367,7 +367,7 @@ export function FilmAcquisition({ a, admin, actions }: { a: EpisodeActivity; adm
 /** A film's download card, under the hero: what moss does for the film now. */
 export function FilmAcquisitionCard({ a }: { a: EpisodeActivity }) {
   return (
-    <section className="td-sec acq-film" aria-label="Download status">
+    <section className="td-sec acq-film" aria-label="Download Status">
       <AcquisitionCard a={a} header={activityLabel(a)} />
     </section>
   )
@@ -386,7 +386,7 @@ export function AcquisitionCard({ a, header }: { a: EpisodeActivity; header?: st
         {a.failure && <p className="acq-card-note" data-kind="failed">{a.failure}</p>}
         <dl className="acq-cells">
           <Cell label="Requested">{requestedLine(a)}</Cell>
-          <Cell label="Last search">{a.failure ? 'Just now' : req?.searched_at ? ago(req.searched_at) : 'Not yet'}</Cell>
+          <Cell label="Last Search">{a.failure ? 'Just now' : req?.searched_at ? ago(req.searched_at) : 'Not yet'}</Cell>
         </dl>
       </div>
     )
@@ -394,12 +394,12 @@ export function AcquisitionCard({ a, header }: { a: EpisodeActivity; header?: st
   if (!a.grab && a.kind === 'not_found') {
     return (
       <div className="acq-card" data-material="well">
-        <p className="acq-card-top"><b className="acq-card-title">Not found yet</b>{episodesLine(req) && <span className="acq-src">{episodesLine(req)}</span>}</p>
+        <p className="acq-card-top"><b className="acq-card-title">Not Found Yet</b>{episodesLine(req) && <span className="acq-src">{episodesLine(req)}</span>}</p>
         <p className="acq-card-note" data-kind={a.kind}>{notFoundLine(req)}</p>
         <dl className="acq-cells">
           <Cell label="Requested">{requestedLine(a)}</Cell>
-          <Cell label="Last search">{req?.searched_at ? ago(req.searched_at) : 'Not yet'}</Cell>
-          <Cell label="Next search">{req?.next_search_at ? capitalise(until(req.next_search_at)) : '—'}</Cell>
+          <Cell label="Last Search">{req?.searched_at ? ago(req.searched_at) : 'Not yet'}</Cell>
+          <Cell label="Next Search">{req?.next_search_at ? capitalise(until(req.next_search_at)) : '—'}</Cell>
         </dl>
       </div>
     )
@@ -407,9 +407,9 @@ export function AcquisitionCard({ a, header }: { a: EpisodeActivity; header?: st
   if (!a.grab && a.kind === 'requested') {
     return (
       <div className="acq-card" data-material="well">
-        <p className="acq-card-top"><b className="acq-card-title">Waiting for approval</b></p>
+        <p className="acq-card-top"><b className="acq-card-title">Waiting for Approval</b></p>
         <dl className="acq-cells">
-          <Cell label="Requested by">{req ? `${req.mine ? 'You' : req.requested_by ?? 'Someone'} · ${ago(req.created_at)}` : '—'}</Cell>
+          <Cell label="Requested By">{req ? `${req.mine ? 'You' : req.requested_by ?? 'Someone'} · ${ago(req.created_at)}` : '—'}</Cell>
           <Cell label="Scope">{scopeLine(a.item, a.series)}</Cell>
           {episodesLine(req) && <Cell label="Episodes">{episodesLine(req)}</Cell>}
         </dl>
@@ -474,7 +474,7 @@ export function phoneStatus(a: EpisodeActivity): string {
   switch (a.kind) {
     case 'downloading': return [a.upgrading ? 'Upgrading' : 'Downloading', pc, a.etaSeconds ? duration(a.etaSeconds) : ''].filter(Boolean).join(' · ')
     case 'verifying': return [activityLabel(a), a.providerWait ? etaLine(a) : pc].filter(Boolean).join(' · ')
-    case 'not_found': return a.request?.next_search_at ? `Not found yet · Tries again ${until(a.request.next_search_at)}` : 'Not found yet'
+    case 'not_found': return a.request?.next_search_at ? `Not found yet · Tries again ${until(a.request.next_search_at)}` : 'Not Found Yet'
     default: return activityLabel(a)
   }
 }

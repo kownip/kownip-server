@@ -30,7 +30,7 @@ async function journey({ page, app, expect, step, evidence, saveJson, viewer, ph
 
   step('ps-removed: Picture fit, Resume where you left off, Button style and Control size are gone')
   await page.goto(app('/preferences/player?tab=video'))
-  await expect(page.getByRole('radiogroup', { name: 'Preferred quality' })).toBeVisible()
+  await expect(page.getByRole('radiogroup', { name: 'Preferred Quality' })).toBeVisible()
   for (const gone of ['Picture fit', 'Resume where you left off', 'Button style', 'Control size']) {
     await expect(page.getByText(gone, { exact: true })).toHaveCount(0)
   }
@@ -38,8 +38,8 @@ async function journey({ page, app, expect, step, evidence, saveJson, viewer, ph
   await page.waitForTimeout(500)
   await evidence(page, 'ps-video-tab', { fullPage: true })
 
-  step('ps-quality: Preferred quality 720p saves')
-  const quality = page.getByRole('radiogroup', { name: 'Preferred quality' })
+  step('ps-quality: Preferred Quality 720p saves')
+  const quality = page.getByRole('radiogroup', { name: 'Preferred Quality' })
   await expect(quality.getByRole('radio', { name: 'Original' })).toBeEnabled()
   await expect(quality.getByRole('radio', { name: 'Automatic' })).toBeChecked()
   let doc = await save('ps-quality.playback', quality.getByRole('radio', { name: '720p' }))
@@ -47,14 +47,14 @@ async function journey({ page, app, expect, step, evidence, saveJson, viewer, ph
   await expect(quality.getByRole('radio', { name: '720p' })).toBeChecked()
 
   step('ps-hide: Hide controls after Never saves')
-  const hide = page.getByRole('radiogroup', { name: 'Hide controls after' })
+  const hide = page.getByRole('radiogroup', { name: 'Hide Controls After' })
   await expect(hide.getByRole('radio', { name: '3 s' })).toBeChecked()
   await expect(hide.getByRole('radio', { name: 'Never' })).toBeEnabled()
   doc = await save('ps-hide.playback', hide.getByRole('radio', { name: 'Never' }))
   if (doc.hide_controls_seconds !== 0 || doc.quality !== '720p') throw new Error(`hide not saved: ${JSON.stringify(doc)}`)
 
   step('ps-switches: Play next episode and Skip intro button save and keep the other fields')
-  for (const [name, field] of [['Play next episode', 'autoplay_next_episode'], ['Skip intro button', 'skip_buttons']]) {
+  for (const [name, field] of [['Play Next Episode', 'autoplay_next_episode'], ['Skip Intro Button', 'skip_buttons']]) {
     const sw = page.getByRole('switch', { name })
     await expect(sw).toBeEnabled()
     await expect(sw).toBeChecked()
@@ -63,18 +63,18 @@ async function journey({ page, app, expect, step, evidence, saveJson, viewer, ph
     doc = await save(`ps-${field}-on.playback`, sw)
     if (doc[field] !== true) throw new Error(`${field} not turned back on: ${JSON.stringify(doc)}`)
   }
-  await expect(page.getByText('Coming soon').first()).toBeVisible() // Seek thumbnails stays planned
-  await expect(page.locator('[data-setting="quality"]').getByText('Coming soon')).toHaveCount(0)
+  await expect(page.getByText('Coming Soon').first()).toBeVisible() // Seek thumbnails stays planned
+  await expect(page.locator('[data-setting="quality"]').getByText('Coming Soon')).toHaveCount(0)
   await evidence(page, 'ps-video-saved', { fullPage: true })
 
   step('ps-reload: the choices are still there after a reload')
   await page.reload()
-  await expect(page.getByRole('radiogroup', { name: 'Preferred quality' }).getByRole('radio', { name: '720p' })).toBeChecked()
-  await expect(page.getByRole('radiogroup', { name: 'Hide controls after' }).getByRole('radio', { name: 'Never' })).toBeChecked()
+  await expect(page.getByRole('radiogroup', { name: 'Preferred Quality' }).getByRole('radio', { name: '720p' })).toBeChecked()
+  await expect(page.getByRole('radiogroup', { name: 'Hide Controls After' }).getByRole('radio', { name: 'Never' })).toBeChecked()
 
   step('ps-volume-row: Remember volume on the Audio tab is on and works')
   await page.goto(app('/preferences/player?tab=audio'))
-  const remember = page.getByRole('switch', { name: 'Remember volume' })
+  const remember = page.getByRole('switch', { name: 'Remember Volume' })
   await expect(remember).toBeEnabled()
   await expect(remember).toBeChecked()
   await page.waitForLoadState('networkidle')
@@ -83,7 +83,7 @@ async function journey({ page, app, expect, step, evidence, saveJson, viewer, ph
 
   step('ps-play: the movie starts at 720p and the controls stay up (Never)')
   await page.goto(app(`/search?q=${encodeURIComponent(QUERY)}`))
-  await page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button', { name: new RegExp(`^${MOVIE}`) }).first().click()
+  await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button', { name: new RegExp(`^${MOVIE}`) }).first().click()
   // A search hit opens its details dialog; the Open link goes to the title page (since 8340a2bc).
   // On a phone the dialog is a bottom sheet, and only a tap opens the link (features/title-actions.md, Gotchas).
   const openLink = page.getByRole('dialog').getByRole('link', { name: 'Open', exact: true })
@@ -202,38 +202,38 @@ async function episodeChecks({ page, app, expect, step, evidence, viewer, phone,
   }
 
   step('ps-skip-on (control): with Skip intro button on, the intro offers "Skip intro"')
-  await setSwitch('Skip intro button', true)
+  await setSwitch('Skip Intro Button', true)
   await playFirst()
-  await expect(player.getByRole('button', { name: 'Skip intro' })).toBeVisible({ timeout: 10_000 })
+  await expect(player.getByRole('button', { name: 'Skip Intro' })).toBeVisible({ timeout: 10_000 })
   await evidence(page, 'ps-skip-on')
 
   step('ps-skip-off: with Skip intro button off, the same intro offers no skip button')
-  await setSwitch('Skip intro button', false)
+  await setSwitch('Skip Intro Button', false)
   await playFirst()
   await page.waitForTimeout(3_000)
   const at = await video.evaluate((v) => v.currentTime)
   if (at >= 20) throw new Error(`left the intro before the check (${at} s)`)
-  await expect(player.getByRole('button', { name: 'Skip intro' })).toHaveCount(0)
+  await expect(player.getByRole('button', { name: 'Skip Intro' })).toHaveCount(0)
   await evidence(page, 'ps-skip-off')
-  await setSwitch('Skip intro button', true)
+  await setSwitch('Skip Intro Button', true)
 
   step('ps-next-off: with Play next episode off, the end offers the next episode with no countdown and waits')
-  await setSwitch('Play next episode', false)
+  await setSwitch('Play Next Episode', false)
   await playFirst()
   await nearEnd()
-  const prompt = page.getByRole('alertdialog', { name: 'Up next' })
+  const prompt = page.getByRole('alertdialog', { name: 'Up Next' })
   await expect(prompt).toBeVisible({ timeout: 15_000 })
   await expect(prompt).not.toContainText(/\d+ s/)
   await evidence(page, 'ps-next-off.prompt')
   await page.waitForTimeout(13_000) // longer than the 10 s countdown
   await expect(page).toHaveURL(new RegExp(`#/watch/${first.id}`))
   await expect(prompt).toBeVisible()
-  await prompt.getByRole('button', { name: 'Play now' }).click()
+  await prompt.getByRole('button', { name: 'Play Now' }).click()
   await expect(page).toHaveURL(new RegExp(`#/watch/${second.id}`))
   await evidence(page, 'ps-next-off.played')
 
   step('ps-next-on (control): with Play next episode on, the countdown starts the next episode by itself')
-  await setSwitch('Play next episode', true)
+  await setSwitch('Play Next Episode', true)
   await playFirst()
   await nearEnd()
   await expect(prompt).toBeVisible({ timeout: 15_000 })

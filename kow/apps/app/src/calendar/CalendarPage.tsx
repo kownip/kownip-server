@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
-import { AddIcon, CalendarIcon, ChevronIcon, DotsIcon, EmptyState, ErrorPanel, GearIcon, Menu, Segmented, librariesQuery, useAuth, usePhoneLayout } from '@kow/shared'
+import { AddIcon, CalendarIcon, ChevronIcon, DotsIcon, EmptyState, ErrorPanel, GearIcon, Menu, Segmented, librariesQuery, titleCase, useAuth, usePhoneLayout } from '@kow/shared'
 import { HomeEmpty } from '../home/HomeEmpty'
 import { noLibraryText } from '../search/requests'
 import { calendarRangeQuery, calendarSeriesQuery } from '../queries/calendar'
@@ -89,7 +89,7 @@ export function CalendarPage() {
 
   const addShows = () => setAdding(true)
   const menu = (
-    <Menu label="Calendar menu" triggerLabel="More options" triggerClassName="icon-btn" items={[{ label: 'Calendar settings', icon: <GearIcon />, onSelect: () => void navigate('/preferences/calendar') }]}>
+    <Menu label="Calendar Menu" triggerLabel="More Options" triggerClassName="icon-btn" items={[{ label: 'Calendar Settings', icon: <GearIcon />, onSelect: () => void navigate('/preferences/calendar') }]}>
       <DotsIcon />
     </Menu>
   )
@@ -98,7 +98,7 @@ export function CalendarPage() {
   const nextLine = (
     <>
       {next ? <span>Next: {next.title}, {longDay(nextDay(next))}.</span> : coming && <span>No dates are known yet.</span>}
-      {next && <button type="button" className="btn" onClick={() => setAnchor(nextDay(next))}>Show that day</button>}
+      {next && <button type="button" className="btn" onClick={() => setAnchor(nextDay(next))}>Show That Day</button>}
     </>
   )
 
@@ -121,21 +121,21 @@ export function CalendarPage() {
         : series.data?.items.length === 0 ? libraries.isPending ? null : <EmptyCalendar today={today} onAddShows={addShows} />
           : phone ? (
             <PhoneCalendar anchor={anchor} first={first} today={today} days={days} loading={loading || episodes.isPlaceholderData} onPick={setAnchor}
-              actions={<><button type="button" className="icon-btn" aria-label="Add shows" onClick={addShows}><AddIcon /></button>{menu}</>}
+              actions={<><button type="button" className="icon-btn" aria-label="Add Shows" onClick={addShows}><AddIcon /></button>{menu}</>}
               nothing={<div className="cal-nothing">{nextLine}</div>} />
           ) : (
             <>
               <header className="cal-head">
                 <div className="cal-step">
-                  <button type="button" className="icon-btn" aria-label={`Previous ${rule.unit}`} onClick={() => step(-1)}><ChevronIcon className="cal-back" /></button>
+                  <button type="button" className="icon-btn" aria-label={titleCase(`Previous ${rule.unit}`)} onClick={() => step(-1)}><ChevronIcon className="cal-back" /></button>
                   <button type="button" className="btn" onClick={() => setAnchor(today)}>Today</button>
-                  <button type="button" className="icon-btn" aria-label={`Next ${rule.unit}`} onClick={() => step(1)}><ChevronIcon /></button>
+                  <button type="button" className="icon-btn" aria-label={titleCase(`Next ${rule.unit}`)} onClick={() => step(1)}><ChevronIcon /></button>
                 </div>
                 <h1 aria-live="polite">{rule.title(anchor, first)}</h1>
                 <div className="cal-tools">
-                  <Segmented label="Calendar view" options={VIEW_KEYS} labels={VIEW_LABELS} value={view}
+                  <Segmented label="Calendar View" options={VIEW_KEYS} labels={VIEW_LABELS} value={view}
                     onChange={(to) => { setAnchor(anchorFor(view, anchor, first, today)); setView(to as CalendarView) }} />
-                  <button type="button" className="btn" onClick={addShows}><AddIcon />Add shows</button>
+                  <button type="button" className="btn" onClick={addShows}><AddIcon />Add Shows</button>
                   {menu}
                 </div>
               </header>

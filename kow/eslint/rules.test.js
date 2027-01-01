@@ -34,3 +34,33 @@ tester.run('disable-reason', rules['disable-reason'], {
   valid: ['// eslint-disable-next-line no-undef -- the page sets it\nrun()', '// a note about eslint-disable'],
   invalid: ['// eslint-disable-next-line no-undef\nrun()', '/* eslint-disable no-undef -- */\nrun()'].map((code) => ({ code, errors: [{ messageId: 'reason' }] })),
 })
+
+tester.run('title-case', rules['title-case'], {
+  valid: [
+    '<h2>Recent Jobs</h2>',
+    '<Field label="Mount the Library at" />',
+    '<button>What kownip Found</button>',
+    '<Link to="/login">Sign in</Link>',
+    // Sentences are no titles.
+    '<ErrorPanel title="Could not load the jobs" />',
+    '<Panel title="Couldn\'t load the jobs" />',
+    '<h2>Delete this bug report?</h2>',
+    '<Field label="Name" hint="Shown to everyone on this server" />',
+    // A tooltip may be one too.
+    '<span title="Set in the environment when kownip started" />',
+    'const row = { label: nameThatAPersonGave }',
+    'const query = { name: "start_time" }',
+  ],
+  invalid: [
+    { code: '<h2>Recent jobs</h2>', output: '<h2>Recent Jobs</h2>' },
+    { code: '<button type="button"><AddIcon /><span>Job details</span></button>', output: '<button type="button"><AddIcon /><span>Job Details</span></button>' },
+    { code: 'const row = { id: "just_added", title: "Just added" }', output: 'const row = { id: "just_added", title: "Just Added" }' },
+    { code: 'const STATE_LABEL = { partly: "Partly failed" }', output: 'const STATE_LABEL = { partly: "Partly Failed" }' },
+    { code: '<Row label={on ? "Turn it off" : "Scan now"} />', output: '<Row label={on ? "Turn It Off" : "Scan now"} />'.replace('Scan now', 'Scan Now') },
+    { code: '<Segmented options={["Compact", "Full width"]} />', output: '<Segmented options={["Compact", "Full Width"]} />' },
+    { code: '<button>{`${verb} password`}</button>', output: '<button>{`${verb} Password`}</button>' },
+    // A word that is put in with a small letter has no fix: the rule only names it.
+    { code: 'const step = { title: `Add ${info.label.toLowerCase()} Condition` }', output: null },
+    { code: '<button>{`Add ${n} ${n === 1 ? "library" : "Libraries"}`}</button>', output: null },
+  ].map((test) => ({ ...test, errors: test.code.includes('Turn it') ? 2 : 1 })),
+})

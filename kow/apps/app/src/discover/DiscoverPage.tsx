@@ -20,7 +20,7 @@ function card(hit: Item, requested: boolean, onOpen: (hit: Item) => void): Poste
   if (hit.discovery) return { ...base, detail: requested ? hit.subtitle : hit.year ? String(hit.year) : '', onOpen: () => onOpen(hit) }
   const facts = { ...hit.badges, content_rating: hit.content_rating }
   return {
-    ...base, detail: [hit.year, 'In library'].filter(Boolean).join(' · '), href: searchHitPath(hit),
+    ...base, detail: [hit.year, 'In Library'].filter(Boolean).join(' · '), href: searchHitPath(hit),
     ...(hit.badges ? { badges: <PosterBadges facts={facts} />, badgeNames: <BadgeNames facts={facts} /> } : {}),
   }
 }

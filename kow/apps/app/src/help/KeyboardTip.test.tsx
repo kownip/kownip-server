@@ -32,7 +32,7 @@ function help(stored: object | null, at = '/', isAdmin = false, page: React.Reac
       <AuthProvider>
         <MemoryRouter initialEntries={[at]}>
           <input aria-label="elsewhere" />
-          <Link to="/title/t1">Open title</Link>
+          <Link to="/title/t1">Open Title</Link>
           <Link to="/">Go home</Link>
           {page}
           <KeyboardTip />
@@ -45,25 +45,25 @@ function help(stored: object | null, at = '/', isAdmin = false, page: React.Reac
 
 test('the tip links to General preferences and is shown once per browser', async () => {
   help(null)
-  await screen.findByRole('button', { name: 'Keyboard shortcuts' })
+  await screen.findByRole('button', { name: 'Keyboard Shortcuts' })
   act(() => { document.dispatchEvent(new CustomEvent('kow:poster-hint', { detail: true })) })
   expect(screen.getByRole('status')).toHaveTextContent('Space opens the title · Enter plays')
   expect(screen.getByRole('link', { name: /Keyboard tip/ })).toHaveAttribute('href', '/preferences/general')
   expect(localStorage.getItem('kow.keyboardTip.seen.u2.poster')).toBe('1')
   cleanup()
   help(null)
-  await screen.findByRole('button', { name: 'Keyboard shortcuts' })
+  await screen.findByRole('button', { name: 'Keyboard Shortcuts' })
   act(() => { document.dispatchEvent(new CustomEvent('kow:poster-hint', { detail: true })) })
   expect(screen.queryByRole('status')).toBeNull()
 })
 
 test('the switch in the preview hides the button and saves the choice on moss beside what else the document holds', async () => {
   const puts = help({ version: 1, scheme: 'ocean' })
-  fireEvent.click(await screen.findByRole('button', { name: 'Keyboard shortcuts' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Keyboard Shortcuts' }))
   fireEvent.click(await screen.findByRole('switch', { name: 'Show ? button' }))
   await waitFor(() => expect(puts).toEqual([{ value: { version: 1, scheme: 'ocean', keyboardHelpButton: false } }]))
   fireEvent.keyDown(document.body, { key: 'Escape' })
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Keyboard shortcuts' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Keyboard Shortcuts' })).toBeNull())
 })
 
 
@@ -71,20 +71,20 @@ test('the spotlight previews a tip even when the help button and tips are disabl
   help({ version: 1, keyboardHelpButton: false, keyboardTipsDisabled: true })
   await waitFor(() => {
     fireEvent.keyDown(document.body, { key: '?' })
-    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument()
   })
   fireEvent.keyDown(document.body, { key: '?' })
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeNull())
   act(() => { document.dispatchEvent(new Event('kow:preview-keyboard-tip')) })
-  const spotlight = screen.getByRole('dialog', { name: 'Keyboard tip preview' })
+  const spotlight = screen.getByRole('dialog', { name: 'Keyboard Tip Preview' })
   expect(spotlight).toHaveTextContent('Space opens the title')
   expect(spotlight.querySelector('.spot-ring')).toBeNull()
   expect(spotlight.querySelector('.spot-card')).toHaveAttribute('data-static')
   expect(spotlight.querySelector('.kb-poster-hint .kb-poster-hint-content')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
-  expect(screen.queryByRole('dialog', { name: 'Keyboard tip preview' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Keyboard shortcuts' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Keyboard Shortcuts' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Got It' }))
+  expect(screen.queryByRole('dialog', { name: 'Keyboard Tip Preview' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Keyboard Shortcuts' })).toBeNull()
   expect(localStorage.getItem('kow.keyboardTip.seen.u2.poster')).toBeNull()
 })
 
@@ -94,10 +94,10 @@ test('a page that hides the button (the Watch Party page) has no ? button while 
   help(null, '/watch-party', false, <FullWindowPage />)
   await waitFor(() => {
     fireEvent.keyDown(document.body, { key: '?' })
-    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Keyboard Shortcuts' })).toBeInTheDocument()
   })
-  expect(screen.queryByRole('button', { name: 'Keyboard shortcuts' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Keyboard Shortcuts' })).toBeNull()
   cleanup()
   help(null, '/watch-party')
-  expect(await screen.findByRole('button', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Keyboard Shortcuts' })).toBeInTheDocument()
 })

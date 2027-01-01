@@ -25,18 +25,18 @@ export function RequestsWidget({ size }: { size: WidgetSize }) {
   const now = useNow()
   if (size === 'small') {
     return (
-      <QueryFigure query={query} what="the requests" title="Requests waiting" to={REQUESTS_PATH} icon={<RequestsIcon />}>
+      <QueryFigure query={query} what="the requests" title="Requests Waiting" to={REQUESTS_PATH} icon={<RequestsIcon />}>
         {({ total }) => ({ value: total.toLocaleString(), note: total === 0 ? 'Nothing to approve.' : 'for your approval' })}
       </QueryFigure>
     )
   }
   return (
-    <Widget title="Requests waiting" to={REQUESTS_PATH} linkLabel="All requests" stats={query.data ? plural(query.data.total, 'request', 'requests') : undefined}>
+    <Widget title="Requests Waiting" to={REQUESTS_PATH} linkLabel="All Requests" stats={query.data ? plural(query.data.total, 'request', 'requests') : undefined}>
       <QueryBody query={query} what="the requests">
         {({ items }) => (items.length === 0 ? (
           <p className="chart-empty chart-empty-list">No request waits for approval.</p>
         ) : (
-          <Rows label="Requests that wait for approval, oldest first">
+          <Rows label="Requests That Wait for Approval, Oldest First">
             {items.slice(0, ROWS).map((r) => (
               <Item
                 key={r.id}
@@ -69,12 +69,12 @@ export function DownloadsWidget({ size }: { size: WidgetSize }) {
     )
   }
   return (
-    <Widget title="Downloads" to={DOWNLOAD_PATH} linkLabel="All downloads" stats={query.data ? `${query.data.items.length.toLocaleString()} open` : undefined}>
+    <Widget title="Downloads" to={DOWNLOAD_PATH} linkLabel="All Downloads" stats={query.data ? `${query.data.items.length.toLocaleString()} open` : undefined}>
       <QueryBody query={query} what="the downloads">
         {({ items }) => (items.length === 0 ? (
           <p className="chart-empty chart-empty-list">Nothing downloads now.</p>
         ) : (
-          <Rows label="Open downloads">
+          <Rows label="Open Downloads">
             {items.slice(0, ROWS).map((entry) => {
               const episode = episodeLabel(entry.target)
               const percent = progressPercent(entry)

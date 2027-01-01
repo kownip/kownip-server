@@ -301,8 +301,8 @@ describe('PlayerHost', () => {
     Object.defineProperty(video(), 'error', { configurable: true, value: { code: 3, message: 'PIPELINE_ERROR_DECODE' } })
     await fire(video(), 'error')
     expect(screen.getByRole('heading', { name: "Can't play this" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Report problem' }))
-    fireEvent.click(screen.getByRole('button', { name: 'View report' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Report Problem' }))
+    fireEvent.click(screen.getByRole('button', { name: 'View Report' }))
     const report = document.querySelector('.error-report')!.textContent!
     expect(report).toContain('item: m1')
     expect(report).toContain('title: Movie')
@@ -321,7 +321,7 @@ describe('PlayerHost', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('This title is not available to you, or it was removed.')
       expect(screen.queryByText('Playing')).toBeNull()
       expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Report problem' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Report Problem' })).toBeNull()
       expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
     })
 
@@ -329,7 +329,7 @@ describe('PlayerHost', () => {
       refuse(new NetworkError('x'))
       await open('/watch/m1')
       expect(screen.getByRole('alert')).toHaveTextContent("The server can't be reached.")
-      expect(screen.getByRole('button', { name: 'Report problem' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Report Problem' })).toBeInTheDocument()
       answerWith({})
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
       await advance(0)
@@ -340,7 +340,7 @@ describe('PlayerHost', () => {
       refuse(err)
       await open('/watch/m1', null, null, ['/title/m9'])
       vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
-      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a small window' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a Small Window' }))
       await advance(0)
       expect(screen.getByTestId('where').textContent).toBe('/title/m9')
       expect(document.querySelector('.pl')).toBeNull()
@@ -351,7 +351,7 @@ describe('PlayerHost', () => {
       vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
       Object.defineProperty(video(), 'error', { configurable: true, value: { code: 2, message: '' } })
       await fire(video(), 'error')
-      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a small window' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Minimise to a Small Window' }))
       await advance(0)
       expect(root()).toHaveAttribute('data-mode', 'mini')
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
@@ -412,7 +412,7 @@ describe('PlayerHost', () => {
     if (was === 'paused') key('k')
     key('i')
     await advance(1000)
-    fireEvent.click(screen.getByRole('button', { name: 'Open player' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Player' }))
     await advance(100)
     key('i')
     expect(root()).toHaveAttribute('data-mode', 'mini')
@@ -432,7 +432,7 @@ describe('PlayerHost', () => {
     key('i')
     await advance(TURN_MS + 10) // the corner has had the least time of a loading screen
     expect(root()).toHaveAttribute('data-mode', 'mini')
-    fireEvent.click(screen.getByRole('button', { name: 'Open player' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Player' }))
     await fire(video(), 'loadeddata')
     await advance(TURN_MS - 10)
     expect(root()).toHaveAttribute('data-boot') // the page's own screen has its time too
@@ -487,11 +487,11 @@ describe('PlayerHost', () => {
 
   it('Esc closes an open menu and nothing more, also when focus stayed on the player (Safari)', async () => {
     await opened()
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
-    expect(screen.getByRole('dialog', { name: 'Playback settings' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
+    expect(screen.getByRole('dialog', { name: 'Playback Settings' })).toBeInTheDocument()
     root().focus()
     key('Escape')
-    expect(screen.queryByRole('dialog', { name: 'Playback settings' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Playback Settings' })).toBeNull()
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(screen.getByTestId('where')).toHaveTextContent('/watch/m1')
   })
@@ -499,9 +499,9 @@ describe('PlayerHost', () => {
     answerWith({ next_episode: { ...NEXT, number: 5, skipped: [MISSING] } })
     await opened('/watch/e1?title=One')
     await fire(video(), 'ended')
-    const dialog = screen.getByRole('alertdialog', { name: 'Up next' })
-    expect(dialog).toHaveTextContent('S1 E4 is not in your library. Up next: S1 E5.Next episode10 s')
-    fireEvent.pointerEnter(within(dialog).getByRole('button', { name: 'Play now' }), { pointerType: 'mouse' })
+    const dialog = screen.getByRole('alertdialog', { name: 'Up Next' })
+    expect(dialog).toHaveTextContent('S1 E4 is not in your library. Up next: S1 E5.Next Episode10 s')
+    fireEvent.pointerEnter(within(dialog).getByRole('button', { name: 'Play Now' }), { pointerType: 'mouse' })
     expect(dialog.querySelector('.pl-ep-card')).toHaveTextContent('Season 1 · Episode 5Two')
   })
 
@@ -510,11 +510,11 @@ describe('PlayerHost', () => {
     await opened('/watch/e1?title=One')
     setTime(video(), 580)
     await fire(video(), 'timeupdate')
-    expect(screen.getByRole('alertdialog', { name: 'Up next' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Skip credits' })).toBeNull()
-    fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Up next' })).getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('alertdialog', { name: 'Up Next' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Skip Credits' })).toBeNull()
+    fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Up Next' })).getByRole('button', { name: 'Cancel' }))
     // Turned down: the credits play on, and their button runs to the end of the file (`end_ms` null).
-    fireEvent.click(screen.getByRole('button', { name: 'Skip credits' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Skip Credits' }))
     expect(video().currentTime).toBe(600)
   })
 
@@ -629,14 +629,14 @@ describe('PlayerHost', () => {
     await fire(video(), 'webkitcurrentplaybacktargetiswirelesschanged')
     expect([eng.mode, spa.mode]).toEqual(['showing', 'disabled'])
     const loads = vi.mocked(requestPlayback).mock.calls.length
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Spanish/ }))
     await advance(0)
     expect(vi.mocked(requestPlayback).mock.calls.length).toBe(loads + 1)
     expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ track: 3, fileId: 'f1' })
     expect([eng.mode, spa.mode]).toEqual(['disabled', 'showing'])
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Off' }))
     await advance(0)
@@ -647,7 +647,7 @@ describe('PlayerHost', () => {
   it('while it loads, the controls that choose the stream are on and the ones that need it loaded are off', async () => {
     await open()
     const seek = () => screen.getByRole('slider', { name: 'Seek' })
-    const off = ['Playback speed', 'Mute'], on = ['Playback settings', 'Fullscreen', 'Minimise to a small window']
+    const off = ['Playback Speed', 'Mute'], on = ['Playback Settings', 'Fullscreen', 'Minimise to a Small Window']
     for (const name of off) expect(screen.getByRole('button', { name })).toBeDisabled()
     for (const name of on) expect(screen.getByRole('button', { name })).toBeEnabled()
     expect(document.querySelector('.pl-vol input')).toBeDisabled()
@@ -662,7 +662,7 @@ describe('PlayerHost', () => {
 
   it('a quality picked while it loads is asked for, and the stream still resumes at its position', async () => {
     await open('/watch/m1?t=95000&title=Movie')
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
     answerWith({ url: '/stream/b.m3u8', mode: 'transcode' })
     await act(async () => { screen.getByRole('menuitemradio', { name: /720p/ }).click() })
     await advance(0)
@@ -682,7 +682,7 @@ describe('PlayerHost', () => {
     try {
       await opened()
       key('a')
-      expect(screen.getByRole('dialog', { name: 'Playback settings' })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Playback Settings' })).toBeInTheDocument()
       expect(screen.getByRole('tab', { name: 'Audio' })).toHaveAttribute('aria-selected', 'true')
       expect(screen.queryByRole('menuitemradio', { name: /series or account default/i })).toBeNull()
       const jaOption = screen.getByRole('menuitemradio', { name: /Japanese/ })
@@ -697,7 +697,7 @@ describe('PlayerHost', () => {
 
       key('Escape')
       await advance(0)
-      expect(screen.queryByRole('dialog', { name: 'Playback settings' })).toBeNull()
+      expect(screen.queryByRole('dialog', { name: 'Playback Settings' })).toBeNull()
     } finally {
       vi.mocked(loadFiles).mockResolvedValue({ files: [] } as never)
     }
@@ -831,18 +831,18 @@ describe('PlayerHost', () => {
     answerWith({ file_id: 'f2', protocol: 'hls', packager: 'fmp4', processing: { video: 'remux' } })
     try {
       await opened()
-      expect(screen.queryByRole('region', { name: 'Debug info' })).toBeNull()
+      expect(screen.queryByRole('region', { name: 'Debug Info' })).toBeNull()
       key('v')
-      fireEvent.click(screen.getByRole('tab', { name: 'Other settings' }))
-      fireEvent.click(screen.getByRole('switch', { name: 'Debug info' }))
-      const panel = screen.getByRole('region', { name: 'Debug info' })
-      expect(within(panel).getByRole('region', { name: 'Source file' })).toHaveTextContent('4.0 Mbps')
-      expect(within(panel).getByRole('region', { name: 'Source file' })).toHaveTextContent('AV1')
-      expect(within(panel).getByRole('region', { name: 'Stream' })).toHaveTextContent('AV1 · Direct stream')
+      fireEvent.click(screen.getByRole('tab', { name: 'Other Settings' }))
+      fireEvent.click(screen.getByRole('switch', { name: 'Debug Info' }))
+      const panel = screen.getByRole('region', { name: 'Debug Info' })
+      expect(within(panel).getByRole('region', { name: 'Source File' })).toHaveTextContent('4.0 Mbps')
+      expect(within(panel).getByRole('region', { name: 'Source File' })).toHaveTextContent('AV1')
+      expect(within(panel).getByRole('region', { name: 'Stream' })).toHaveTextContent('AV1 · Direct Stream')
       expect(localStorage.getItem('kow.player.debugInfo')).toBe('true')
 
-      fireEvent.click(within(panel).getByRole('button', { name: 'Close debug info' }))
-      expect(screen.queryByRole('region', { name: 'Debug info' })).toBeNull()
+      fireEvent.click(within(panel).getByRole('button', { name: 'Close Debug Info' }))
+      expect(screen.queryByRole('region', { name: 'Debug Info' })).toBeNull()
       expect(localStorage.getItem('kow.player.debugInfo')).toBe('false')
       expect(document.activeElement).toBe(document.querySelector('.pl'))
     } finally {
@@ -869,7 +869,7 @@ describe('PlayerHost', () => {
     try {
       await opened()
       key('a')
-      const dialog = screen.getByRole('dialog', { name: 'Playback settings' })
+      const dialog = screen.getByRole('dialog', { name: 'Playback Settings' })
       expect(within(dialog).getByRole('tab', { name: 'Audio' })).toHaveAttribute('aria-selected', 'true')
       const only = within(dialog).getByRole('menuitemradio', { name: /English/ })
       expect(only).toHaveAttribute('aria-checked', 'true')
@@ -1155,14 +1155,14 @@ describe('the playback preference', () => {
     answerWith({ mode: 'transcode', transcode_reason: 'quality' })
     await opened()
     expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c?.quality)).toEqual(['720p'])
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
     expect(screen.getByRole('menuitemradio', { name: '720p' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('a preferred quality the server cannot transcode to shows Original', async () => {
     prefs({ quality: '720p' })
     await opened()
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
     expect(screen.getByRole('menuitemradio', { name: 'Original' })).toHaveAttribute('aria-checked', 'true')
   })
 
@@ -1178,7 +1178,7 @@ describe('the playback preference', () => {
       prefs({})
       withFile('aac')
       await opened()
-      fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
       expect(options()).toEqual([['Automatic', null, 'true'], ['4K', 'Original', 'false'], ['1080p', null, 'false'], ['720p', null, 'false'], ['480p', null, 'false']])
     })
 
@@ -1187,7 +1187,7 @@ describe('the playback preference', () => {
       withFile('truehd')
       answerWith({ mode: 'transcode', transcode_reason: 'codec_unsupported', processing: { video: 'remux', audio: 'transcode' } })
       await opened()
-      fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
       expect(options()[1]).toEqual(['4K', 'Original', 'false'])
     })
 
@@ -1196,7 +1196,7 @@ describe('the playback preference', () => {
       withFile('aac')
       answerWith({ mode: 'transcode', transcode_reason: 'codec_unsupported', processing: { video: 'transcode', audio: 'remux' } })
       await opened()
-      fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
       expect(options()[1]).toEqual(['4K', null, 'false'])
     })
 
@@ -1205,7 +1205,7 @@ describe('the playback preference', () => {
       withFile('aac')
       answerWith({ mode: 'transcode', transcode_reason: 'hdr', lowered_for_speed: true, processing: { video: 'transcode', audio: 'remux' } })
       await opened()
-      fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
       expect(options()[0]).toEqual(['Automatic', null, 'true'])
       expect(screen.getByText(/lower resolution so the server keeps up/)).toBeInTheDocument()
     })
@@ -1214,7 +1214,7 @@ describe('the playback preference', () => {
       prefs({})
       withFile('aac')
       await opened()
-      fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
       fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
       expect(options()[1]).toEqual(['English · burned in', 'PGS', 'false'])
     })
@@ -1232,7 +1232,7 @@ describe('the playback preference', () => {
         ? new Response(JSON.stringify({ value: JSON.parse(String(init.body)), updated_at: '2026-01-01T00:00:00Z' }), { status: 200 })
         : new Response(JSON.stringify({ error: { code: 'not_found', message: 'not found' } }), { status: 404 })))
     const pickEnglish = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
       fireEvent.click(screen.getByRole('tab', { name: 'Subtitles' }))
       fireEvent.click(screen.getByRole('menuitemradio', { name: /English/ }))
       await advance(0)
@@ -1275,13 +1275,13 @@ describe('the playback preference', () => {
       answerWith({ tracks: { audio: 1, subtitle: 3 }, subtitle: { number: 3, format: 'pgs', codec: 'hdmv_pgs_subtitle', segments } })
       playable()
       await pickEnglish()
-      await advanceUntil(() => !!screen.queryByRole('button', { name: 'Convert the video' }), 1000)
+      await advanceUntil(() => !!screen.queryByRole('button', { name: 'Convert the Video' }), 1000)
       expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ track: 3, fileId: 'f1' })
       answerWith({ tracks: { audio: 1 }, subtitle: null })
-      fireEvent.click(screen.getByRole('button', { name: 'Convert the video' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Convert the Video' }))
       await advance(0)
       expect(vi.mocked(requestPlayback).mock.calls.at(-1)?.[1]?.subtitle).toEqual({ burn: 3, fileId: 'f1' })
-      expect(screen.queryByRole('button', { name: 'Convert the video' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Convert the Video' })).toBeNull()
     })
 
     it('from MP4 has no raw document, so it is burned in', async () => {
@@ -1297,7 +1297,7 @@ describe('the playback preference', () => {
     vi.mocked(loadFiles).mockResolvedValue({ kind: 'movie', files: [{ id: 'f1', playable: true, tracks: [{ type: 'video', number: 1, codec: 'h264', width: 1920, height: 800, default: true, forced: false }] }] } as never)
     await opened()
     expect(vi.mocked(requestPlayback).mock.calls.map(([, c]) => c?.quality)).toEqual(['auto'])
-    fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Playback Settings' }))
     expect(screen.getAllByRole('menuitemradio').map((o) => o.querySelector('.pm-opt-label')!.textContent)).toEqual(['Automatic', '1080p', '720p', '480p'])
     vi.mocked(loadFiles).mockResolvedValue({ files: [] } as never)
   })
@@ -1309,7 +1309,7 @@ describe('the playback preference', () => {
     expect(root()).toHaveAttribute('data-up')
   })
 
-  it('Hide controls after 5 s keeps them up for 5 seconds', async () => {
+  it('Hide Controls After 5 s keeps them up for 5 seconds', async () => {
     prefs({ hide_controls_seconds: 5 })
     await opened()
     fireEvent.pointerMove(root(), { pointerType: 'mouse' })
@@ -1325,7 +1325,7 @@ describe('the playback preference', () => {
     await opened()
     setTime(video(), 10)
     await fire(video(), 'timeupdate')
-    expect(screen.queryByRole('button', { name: 'Skip intro' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Skip Intro' })).toBeNull()
   })
 
   it('with Play next episode off, the next episode is offered and waits for the viewer', async () => {
@@ -1333,11 +1333,11 @@ describe('the playback preference', () => {
     answerWith({ next_episode: NEXT })
     await opened('/watch/e1?title=One')
     await fire(video(), 'ended')
-    const dialog = screen.getByRole('alertdialog', { name: 'Up next' })
+    const dialog = screen.getByRole('alertdialog', { name: 'Up Next' })
     expect(dialog).not.toHaveTextContent('10 s')
     await advance(15_000)
     expect(screen.getByTestId('where')).toHaveTextContent('/watch/e1')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Play now' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Play Now' }))
     await advance(0)
     expect(screen.getByTestId('where')).toHaveTextContent('/watch/e2')
   })
@@ -1520,9 +1520,9 @@ describe('a title that some members cannot open', () => {
   it('asks its host on the page where the title was picked, with no player open', async () => {
     const party = asks()
     await open('/title/m2', null, party)
-    expect(screen.getByRole('alertdialog', { name: 'Share this title' })).toHaveTextContent("Sam can't access this title.")
-    expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull() // moss says it cannot be shared
-    fireEvent.click(screen.getByRole('button', { name: 'Continue without them' }))
+    expect(screen.getByRole('alertdialog', { name: 'Share This Title' })).toHaveTextContent("Sam can't access this title.")
+    expect(screen.queryByRole('button', { name: 'Share With Them' })).toBeNull() // moss says it cannot be shared
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Without Them' }))
     expect(party.send).toHaveBeenLastCalledWith({ t: 'next_decision', choice: 'without' })
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(party.send).toHaveBeenLastCalledWith({ t: 'next_decision', choice: 'stop' })
@@ -1533,10 +1533,10 @@ describe('a title that some members cannot open', () => {
     const party = asks()
     party.sharePrompt = { t: 'share_prompt', kind: 'join', users: [{ user_id: 'u9', name: 'Kim' }], item_id: 'm2', shareable: true }
     await open('/watch-party', null, party)
-    expect(screen.getByRole('alertdialog', { name: 'Share this title' })).toHaveTextContent('Kim wants to join and cannot see this title.')
-    fireEvent.click(screen.getByRole('button', { name: 'Share it' }))
+    expect(screen.getByRole('alertdialog', { name: 'Share This Title' })).toHaveTextContent('Kim wants to join and cannot see this title.')
+    fireEvent.click(screen.getByRole('button', { name: 'Share It' }))
     expect(party.send).toHaveBeenLastCalledWith({ t: 'share_decision', user_id: 'u9', allow: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Do not share' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Do Not Share' }))
     expect(party.send).toHaveBeenLastCalledWith({ t: 'share_decision', user_id: 'u9', allow: false })
     expect(party.dismissSharePrompt).toHaveBeenCalledTimes(2)
   })
@@ -1545,14 +1545,14 @@ describe('a title that some members cannot open', () => {
     const party = asks()
     party.sharePrompt = { t: 'share_prompt', kind: 'join', users: [{ user_id: 'u9', name: 'Kim' }], item_id: 'm2', shareable: false }
     await open('/watch-party', null, party)
-    expect(screen.queryByRole('button', { name: 'Share it' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Do not share' }))
+    expect(screen.queryByRole('button', { name: 'Share It' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Do Not Share' }))
     expect(party.send).toHaveBeenLastCalledWith({ t: 'share_decision', user_id: 'u9', allow: false })
   })
 
   it('asks once in the full player, which has its own prompt', async () => {
     await open(undefined, null, asks('paused'))
-    expect(screen.getAllByRole('button', { name: 'Continue without them' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Continue Without Them' })).toHaveLength(1)
     expect(document.querySelector('dialog')).toBeNull()
   })
 
@@ -1623,8 +1623,8 @@ describe('leaving a room', () => {
     await advance(1000)
     if (solo) {
       await act(() => video().play())
-      fireEvent.click(screen.getByRole('button', { name: 'Playback speed' }))
-      expect(screen.getByRole('button', { name: 'Playback speed' })).not.toHaveTextContent(/^1×$/)
+      fireEvent.click(screen.getByRole('button', { name: 'Playback Speed' }))
+      expect(screen.getByRole('button', { name: 'Playback Speed' })).not.toHaveTextContent(/^1×$/)
       view.rerender(tree(true))
       await advance(1000)
     }
@@ -1658,7 +1658,7 @@ describe('leaving a room', () => {
     const leave = await inRoomWith('playing', true)
     await leave()
     expect(video().playbackRate).toBe(1)
-    expect(screen.getByRole('button', { name: 'Playback speed' })).toHaveTextContent(/^1×$/)
+    expect(screen.getByRole('button', { name: 'Playback Speed' })).toHaveTextContent(/^1×$/)
   })
 })
 
@@ -1731,8 +1731,8 @@ describe('previous and next episode controls', () => {
   it('shows disabled bounds at first/last episode, steps via click or Shift+N/P, and opens a hover card at once', async () => {
     answerWith({ resume_position_ms: 240_000 })
     await opened('/watch/e2?title=Middle')
-    const prevBtn = screen.getByRole('button', { name: 'Previous episode: S1 E1 · Pilot' })
-    const nextBtn = screen.getByRole('button', { name: 'Next episode: S1 E3 · Finale' })
+    const prevBtn = screen.getByRole('button', { name: 'Previous Episode: S1 E1 · Pilot' })
+    const nextBtn = screen.getByRole('button', { name: 'Next Episode: S1 E3 · Finale' })
     expect(prevBtn).toBeEnabled()
     expect(nextBtn).toBeEnabled()
 
@@ -1759,8 +1759,8 @@ describe('previous and next episode controls', () => {
     expect(video().currentTime).toBe(0)
     await fire(video(), 'loadeddata')
     await advance(0)
-    expect(screen.getByRole('button', { name: 'Next episode' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Previous episode: S1 E2 · Middle' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Next Episode' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Previous Episode: S1 E2 · Middle' })).toBeEnabled()
 
     // Shift+P navigates back to e2.
     fireEvent.keyDown(root(), { key: 'P', shiftKey: true })
@@ -1775,8 +1775,8 @@ describe('previous and next episode controls', () => {
       members: [makeMember(), makeMember({ id: 'u2:d2', user_id: 'u2', name: 'Sam' })],
     })
     await opened('/watch/e2?title=Middle', guestRoom)
-    expect(screen.getByRole('button', { name: /Previous episode/ })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /Next episode/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Previous Episode/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Next Episode/ })).toBeDisabled()
     cleanup()
 
     const send = vi.fn()
@@ -1787,7 +1787,7 @@ describe('previous and next episode controls', () => {
       send,
     })
     await opened('/watch/e2?title=Middle', hostRoom)
-    fireEvent.click(screen.getByRole('button', { name: 'Next episode: S1 E3 · Finale' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next Episode: S1 E3 · Finale' }))
     expect(send).toHaveBeenCalledWith({ t: 'set_item', item_id: 'e3' })
   })
 
@@ -1857,7 +1857,7 @@ describe('previous and next episode controls', () => {
     expect(screen.getByTestId('where').textContent).toBe('/title/m9')
   })
 
-  it.each([['Minimise to a small window', 'mini'], ['Back', null]])('%s on a player opened by a link stays in the app: the page before it belongs to another site', async (name, mode) => {
+  it.each([['Minimise to a Small Window', 'mini'], ['Back', null]])('%s on a player opened by a link stays in the app: the page before it belongs to another site', async (name, mode) => {
     await opened('/watch/m1?title=Movie', null, ['/title/another-site'])
     vi.spyOn(window.history, 'length', 'get').mockReturnValue(5)
     vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 0 }) // the router's first entry
@@ -1917,7 +1917,7 @@ describe('the corner card over a dialog', () => {
   }
   const press = async (name: string) => { fireEvent.click(screen.getByRole('button', { name, hidden: true })); await advance(0) }
   const sheet = (name: string) => screen.getByRole('dialog', { name })
-  const controls = () => screen.getByRole('group', { name: 'Mini player' })
+  const controls = () => screen.getByRole('group', { name: 'Mini Player' })
   async function playing() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/title/m1', '/watch/m1?title=Movie']} initialIndex={1}><PlayerProvider><Where /><Under /></PlayerProvider></MemoryRouter></QueryClientProvider>)
@@ -1927,7 +1927,7 @@ describe('the corner card over a dialog', () => {
     await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
   }
 
-  it.each([['the browser Back', 'Browser back'], ['Minimise', 'Minimise to a small window']])('after %s onto a sheet, the controls are inside the sheet and work, and the video stays where it is', async (_, leave) => {
+  it.each([['the browser Back', 'Browser back'], ['Minimise', 'Minimise to a Small Window']])('after %s onto a sheet, the controls are inside the sheet and work, and the video stays where it is', async (_, leave) => {
     await playing()
     vi.spyOn(window.history, 'state', 'get').mockReturnValue({ idx: 1 })
     const el = video(), parent = el.parentElement
@@ -1949,7 +1949,7 @@ describe('the corner card over a dialog', () => {
   it('follows a second dialog, goes back when that one closes, and is on the page again when the sheet closes', async () => {
     await playing()
     await press('Browser back')
-    expect(screen.queryByRole('group', { name: 'Mini player' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Mini Player' })).toBeNull()
     await press('Open sheet')
     expect(sheet('Title')).toContainElement(controls())
     await press('Open sheet')
@@ -1957,7 +1957,7 @@ describe('the corner card over a dialog', () => {
     await press('Close sheet')
     expect(sheet('Title')).toContainElement(controls())
     await press('Close sheet')
-    expect(screen.queryByRole('group', { name: 'Mini player' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Mini Player' })).toBeNull()
     expect(within(root()).getByRole('button', { name: 'Pause' })).toBeInTheDocument()
     expect(fake(video()).paused).toBe(false)
   })
@@ -1985,8 +1985,8 @@ describe('the stage', () => {
     const navigate = useNavigate()
     return (
       <>
-        <button type="button" onClick={() => play({ id: 'm1', title: 'Movie' })}>Watch here</button>
-        <button type="button" onClick={() => play({ id: 'm1', title: 'Movie', page: true })}>Open player</button>
+        <button type="button" onClick={() => play({ id: 'm1', title: 'Movie' })}>Watch Here</button>
+        <button type="button" onClick={() => play({ id: 'm1', title: 'Movie', page: true })}>Open Player</button>
         <button type="button" onClick={() => setShown(false)}>Leave page</button>
         <button type="button" onClick={() => void navigate(-1)}>Browser back</button>
         {shown && <StageSlot item={item}>{<span>Nothing yet</span>}</StageSlot>}
@@ -2011,7 +2011,7 @@ describe('the stage', () => {
   /** On the page, with `m1` playing on the stage and the opening over. */
   async function playing(watchParty: WatchParty | null = null, sync: RoomSync | null = null) {
     await onPage('m1', watchParty, sync)
-    fireEvent.click(screen.getByRole('button', { name: 'Watch here' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Watch Here' }))
     await advance(0)
     fake(video()).readyState = 4
     await fire(video(), 'loadeddata')
@@ -2029,18 +2029,18 @@ describe('the stage', () => {
   it('Watch here starts the stream on the page, in the stage, without the player page', async () => {
     await onPage()
     expect(screen.getByText('Nothing yet')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Watch here' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Watch Here' }))
     await advance(0)
     expect(root()).toHaveAttribute('data-mode', 'stage')
     expect(screen.getByTestId('where').textContent).toBe('/watch-party')
     expect(screen.queryByText('Nothing yet')).toBeNull() // the player covers the slot: its stand-in is gone
     expect(within(root()).getByRole('button', { name: 'Fullscreen' })).toBeTruthy()
-    expect(within(root()).getByRole('button', { name: 'Open player' })).toBeTruthy()
+    expect(within(root()).getByRole('button', { name: 'Open Player' })).toBeTruthy()
   })
 
   it('leaving the page puts the same stream in the corner, and a title the stage is not for opens the player page', async () => {
     await onPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Watch here' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Watch Here' }))
     await advance(0)
     const el = video()
     fireEvent.click(screen.getByRole('button', { name: 'Leave page' }))
@@ -2049,7 +2049,7 @@ describe('the stage', () => {
     expect(video()).toBe(el) // the same element: it did not start again
     cleanup()
     await onPage('m2')
-    fireEvent.click(screen.getByRole('button', { name: 'Watch here' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Watch Here' }))
     await advance(0)
     expect(root()).toHaveAttribute('data-mode', 'full')
     expect(screen.getByTestId('where').textContent).toBe('/watch/m1')
@@ -2063,7 +2063,7 @@ describe('the stage', () => {
       answerWith({ session_id: 's9' })
       const room = (o: Partial<WatchParty>) => makeWatchParty({ room: makeRoom({ item_id: 'm1', host: 'u1' }), memberId: 'u1:d1', members: [makeMember()], send, ...o })
       const tree = await onPage('m1', room({}))
-      fireEvent.click(screen.getByRole('button', { name: how === 'stage' ? 'Watch here' : 'Open player' }))
+      fireEvent.click(screen.getByRole('button', { name: how === 'stage' ? 'Watch Here' : 'Open Player' }))
       await advance(0)
       expect(send, how).toHaveBeenCalledWith({ t: 'here', auto: false })
       tree(room({ takenOver: 1, members: [makeMember({ id: 'u1:phone' })] }))
@@ -2080,7 +2080,7 @@ describe('the stage', () => {
 
   it('Open player before the stage has the stream goes straight to the player page', async () => {
     await onPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Open player' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Player' }))
     await advance(0)
     expect(screen.getByTestId('where').textContent).toBe('/watch/m1')
     expect(root()).toHaveAttribute('data-mode', 'full')
@@ -2088,10 +2088,10 @@ describe('the stage', () => {
 
   it('Open player from the stage opens the player page with the same stream', async () => {
     await onPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Watch here' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Watch Here' }))
     await advance(0)
     const el = video()
-    fireEvent.click(within(root()).getByRole('button', { name: 'Open player' }))
+    fireEvent.click(within(root()).getByRole('button', { name: 'Open Player' }))
     await advance(0)
     expect(screen.getByTestId('where').textContent).toBe('/watch/m1')
     expect(root()).toHaveAttribute('data-mode', 'full')
@@ -2169,10 +2169,10 @@ describe('the stage', () => {
     fireEvent.pointerMove(root(), { pointerType: 'mouse' })
     expect(root()).toHaveAttribute('data-up')
     await hidden()
-    act(() => within(root()).getByRole('button', { name: 'Open player' }).focus())
+    act(() => within(root()).getByRole('button', { name: 'Open Player' }).focus())
     expect(root()).toHaveAttribute('data-up')
     await hidden()
-    fireEvent.keyDown(within(root()).getByRole('button', { name: 'Open player' }), { key: 'Tab' })
+    fireEvent.keyDown(within(root()).getByRole('button', { name: 'Open Player' }), { key: 'Tab' })
     expect(root()).toHaveAttribute('data-up')
   })
 
@@ -2191,7 +2191,7 @@ describe('the stage', () => {
   it('Open player while the room plays: the room never stops the picture, and the opening still ends in Pause', async () => {
     const sync: RoomSync = { attach: vi.fn(), release: vi.fn(() => undefined), startsAt: () => undefined, userPlay: vi.fn(() => Promise.resolve()), userPause: vi.fn(), userSeek: vi.fn(), userSkip: vi.fn(() => 0) }
     await playing(inRoom('u1:d1'), sync)
-    fireEvent.click(within(root()).getByRole('button', { name: 'Open player' }))
+    fireEvent.click(within(root()).getByRole('button', { name: 'Open Player' }))
     await advance(OPENING_MS)
     expect(root()).toHaveAttribute('data-mode', 'full')
     expect(video().paused).toBe(false)
@@ -2284,9 +2284,9 @@ describe('what the next episode of the series keeps', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name }))
     key('Escape')
   }
-  const speedButton = () => screen.getByRole('button', { name: 'Playback speed' })
+  const speedButton = () => screen.getByRole('button', { name: 'Playback Speed' })
   const next = async () => {
-    fireEvent.click(screen.getByRole('button', { name: /^Next episode/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Next Episode/ }))
     await advance(0)
     await fire(video(), 'loadeddata')
     await advanceUntil(() => !root().hasAttribute('data-opening'), OPENING_MS)
@@ -2349,7 +2349,7 @@ describe('what the next episode of the series keeps', () => {
     pick(/German/)
     fireEvent.click(speedButton())
     await fire(video(), 'ended')
-    fireEvent.click(screen.getByRole('button', { name: 'Play now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Play Now' }))
     await advance(0)
     expect(asked('e2')).toEqual({ track: 1, fileId: 'f-e2' })
     expect(video().playbackRate).toBe(1.25)

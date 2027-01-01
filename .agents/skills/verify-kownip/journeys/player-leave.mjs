@@ -26,7 +26,7 @@ export default async function playerLeave({ page, open, app, expect, step, evide
 
   step('lv-minimise: Minimise on a player opened by a link: Home, and the film plays in the corner')
   await byLink()
-  await button('Minimise to a small window')
+  await button('Minimise to a Small Window')
   await atHome()
   await expect(player).toHaveAttribute('data-mode', 'mini')
   await evidence(page, 'lv-minimise')
@@ -35,7 +35,7 @@ export default async function playerLeave({ page, open, app, expect, step, evide
   await byLink()
   await page.reload()
   await expect(player).not.toHaveAttribute('data-opening', /.*/, { timeout: 60_000 })
-  await button('Minimise to a small window')
+  await button('Minimise to a Small Window')
   await atHome()
   await expect(player).toHaveAttribute('data-mode', 'mini')
 
@@ -52,7 +52,7 @@ export default async function playerLeave({ page, open, app, expect, step, evide
   await expect(player).not.toHaveAttribute('data-opening', /.*/, { timeout: 60_000 })
   await page.reload()
   await expect(player).not.toHaveAttribute('data-opening', /.*/, { timeout: 60_000 })
-  await button('Minimise to a small window')
+  await button('Minimise to a Small Window')
   await expect(page).toHaveURL(new RegExp(`#/title/${film.id}`))
   await expect(player).toHaveAttribute('data-mode', 'mini')
   await evidence(page, 'lv-inside')
@@ -66,7 +66,7 @@ export default async function playerLeave({ page, open, app, expect, step, evide
   await admin.goto('about:blank')
   await admin.goto(app(`/title/${gone.id}`))
   const scope = phone ? admin.getByRole('dialog', { name: 'Test Movie' }) : admin.getByRole('main')
-  await scope.getByRole('button', { name: phone ? 'More' : 'More actions', exact: true }).first().click()
+  await scope.getByRole('button', { name: phone ? 'More' : 'More Actions', exact: true }).first().click()
   await admin.getByRole('menuitem', { name: /^Delete/ }).click()
   const ask = admin.getByRole('dialog', { name: 'Delete Movie' })
   await ask.getByText('Delete the movie folder and its files').click() // the files stay: the scan below brings the title back

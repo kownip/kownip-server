@@ -38,7 +38,7 @@ export function LibrariesPage() {
   }
   const scopes: MenuEntry[] = [
     { label: 'Pinned', checked: scope === 'pinned', onSelect: () => navigate(scopePath('pinned')) },
-    { label: 'All libraries', checked: scope === 'all', onSelect: () => navigate(scopePath('all')) },
+    { label: 'All Libraries', checked: scope === 'all', onSelect: () => navigate(scopePath('all')) },
     ...servers.map((s) => ({ label: s.name, checked: scope === s.id, onSelect: () => navigate(scopePath(s.id)) })),
   ]
   const runAll = async (action: 'scan' | 'metadata/refresh') => {
@@ -72,9 +72,9 @@ export function LibrariesPage() {
           <div className="lb-tools">
             <span className="lb-scope"><Select name="Show" value={title} items={scopes} navigateOnArrows /></span>
             {scope === 'all' && state.status === 'signedIn' && state.user.is_admin && (
-              <Menu label="Library actions" triggerLabel="Library actions" triggerClassName="icon-btn" alignStart={false} navigateOnArrows disabled={working || libs.length === 0} items={[
-                { label: 'Refresh all libraries', onSelect: () => void runAll('metadata/refresh') },
-                { label: 'Scan all libraries', onSelect: () => void runAll('scan') },
+              <Menu label="Library Actions" triggerLabel="Library Actions" triggerClassName="icon-btn" alignStart={false} navigateOnArrows disabled={working || libs.length === 0} items={[
+                { label: 'Refresh All Libraries', onSelect: () => void runAll('metadata/refresh') },
+                { label: 'Scan All Libraries', onSelect: () => void runAll('scan') },
               ]}><DotsIcon /></Menu>
             )}
           </div>

@@ -21,7 +21,7 @@ export function DetectionOffNote() {
     <div className="banner" role="status">
       <ErrorIcon />
       <span>Detection is off. kownip finds no new segments. The player still skips the segments that are stored.</span>
-      <Link className="btn" to={SEGMENTS_PATH}>Open settings</Link>
+      <Link className="btn" to={SEGMENTS_PATH}>Open Settings</Link>
     </div>
   )
 }
@@ -29,7 +29,7 @@ export function DetectionOffNote() {
 /** The colour key of the timeline bars. */
 export function KindLegend() {
   return (
-    <ul className="seg-legend" aria-label="Colour key">
+    <ul className="seg-legend" aria-label="Colour Key">
       {KIND_ORDER.map((k) => <li key={k} data-kind={k}><i aria-hidden="true" />{KIND_LABEL[k]}</li>)}
     </ul>
   )
@@ -51,7 +51,7 @@ export function Timeline({ segments, durationMs }: { segments: readonly AdminSeg
     struck through. */
 export function KindChips({ segments, locked }: { segments: readonly AdminSegment[]; locked: readonly SegmentKind[] }) {
   const kinds = KIND_ORDER.filter((k) => segments.some((s) => s.kind === k) || locked.includes(k))
-  if (kinds.length === 0) return <span className="seg-none">None found</span>
+  if (kinds.length === 0) return <span className="seg-none">None Found</span>
   return (
     <span className="seg-chips">
       {kinds.map((k) => {
@@ -70,7 +70,7 @@ export function KindChips({ segments, locked }: { segments: readonly AdminSegmen
 
 /** "Detect now" on a series, a season, a movie or a file. The job it starts opens from the toast. It runs outside the
     quiet hours and the budget, and also while detection is off. */
-export function DetectNow({ target, label = 'Detect now', name }: { target: DetectTarget; label?: string; name?: string }) {
+export function DetectNow({ target, label = 'Detect Now', name }: { target: DetectTarget; label?: string; name?: string }) {
   const detect = useDetectSegments()
   const toast = useToast()
   const showError = useErrorToast()
@@ -83,7 +83,7 @@ export function DetectNow({ target, label = 'Detect now', name }: { target: Dete
       disabled={detect.isPending}
       onClick={() => detect.mutate(target, {
         onSuccess: (res) => toast(res.promoted ? 'Detection was already waiting. It runs next.' : 'Detection started.', {
-          action: { label: 'Open job', onClick: () => navigate(`/jobs/${encodeURIComponent(res.job_id)}`) },
+          action: { label: 'Open Job', onClick: () => navigate(`/jobs/${encodeURIComponent(res.job_id)}`) },
         }),
         onError: (err) => showError(err, "Couldn't start detection"),
       })}

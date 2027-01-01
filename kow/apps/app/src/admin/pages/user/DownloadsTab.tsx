@@ -28,7 +28,7 @@ export function DownloadsTab({ user }: UserTabProps) {
 
   if (server.isPending || (acquisition && requests.isPending)) {
     return (
-      <div role="status" aria-label="Loading the requests" aria-busy="true" className="usr-requests">
+      <div role="status" aria-label="Loading the Requests" aria-busy="true" className="usr-requests">
         <div className="ins-kpis" data-count={4} aria-hidden="true">
           {Array.from({ length: 4 }, (_, i) => <SkeletonBar key={i} className="ins-sk-tile" />)}
         </div>
@@ -94,7 +94,7 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
       sortValue: (r) => r.created_at,
     },
     {
-      id: 'changed', header: 'Last change', defaultWidth: 130, minWidth: 112,
+      id: 'changed', header: 'Last Change', defaultWidth: 130, minWidth: 112,
       render: (r) => <time dateTime={r.updated_at}>{rowDate(r.updated_at)}</time>,
       cellTitle: (r) => momentText(r.updated_at),
       sortValue: (r) => r.updated_at,
@@ -109,8 +109,8 @@ function Requests({ user, items }: UserTabProps & { items: TitleRequest[] }) {
     <div className="ins-tab usr-requests">
       <Kpis>
         <Tile label="Requests" value={count(items.length)} note={closed || undefined} />
-        <Tile label="Waiting for approval" value={count(counts.waiting)} />
-        <Tile label="In progress" value={count(counts.progress)} note={counts.downloading > 0 ? `${count(counts.downloading)} downloading` : undefined} />
+        <Tile label="Waiting for Approval" value={count(counts.waiting)} />
+        <Tile label="In Progress" value={count(counts.progress)} note={counts.downloading > 0 ? `${count(counts.downloading)} downloading` : undefined} />
         <Tile label="Added" value={count(counts.added)} />
       </Kpis>
       <Card

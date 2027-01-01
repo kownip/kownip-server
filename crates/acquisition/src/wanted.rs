@@ -1312,13 +1312,13 @@ pub const TIMERS: [(&str, &str, &str, Duration); 2] = [
     (
         JOB_MISSING,
         "wanted.missing",
-        "Missing search",
+        "Missing Search",
         MISSING_EVERY,
     ),
     (
         JOB_CUTOFF,
         "wanted.cutoff",
-        "Cutoff unmet search",
+        "Cutoff Unmet Search",
         CUTOFF_EVERY,
     ),
 ];
@@ -1359,7 +1359,7 @@ pub fn start_timers(
     background: &moss_platform::background::Background,
 ) -> RssTimer {
     let rss = rss_schedule(rss_minutes);
-    schedules.register(RSS_SCHEDULE, "RSS sync", &rss, true);
+    schedules.register(RSS_SCHEDULE, "RSS Sync", &rss, true);
     schedules.set_setting(RSS_SCHEDULE, RSS_SETTING);
     if matches!(rss, Schedule::Manual) {
         // Says why there is no next run.

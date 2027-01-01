@@ -74,7 +74,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
   const runEntry = async (p, id, trigger, name) => {
     const before = p.url()
     const open0 = await p.getByRole('dialog').or(p.getByRole('alertdialog')).count()
-    const toggle = { 'Set Watched': 'Set Unwatched', 'Set Unwatched': 'Set Watched', 'Add to calendar': 'Remove from calendar', 'Remove from calendar': 'Add to calendar' }[name]
+    const toggle = { 'Set Watched': 'Set Unwatched', 'Set Unwatched': 'Set Watched', 'Add to Calendar': 'Remove From Calendar', 'Remove From Calendar': 'Add to Calendar' }[name]
     if (toggle) {
       await trigger.click()
       await p.getByRole('menu').last().getByRole('menuitem', { name, exact: true }).click()
@@ -171,7 +171,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
     }
 
     step(`ta-film-more-${who}: every More actions entry opens what it names`)
-    const more = phone ? scope.getByRole('group', { name: 'Title actions' }).getByRole('button', { name: 'More', exact: true }) : scope.getByRole('button', { name: 'More actions' })
+    const more = phone ? scope.getByRole('group', { name: 'Title Actions' }).getByRole('button', { name: 'More', exact: true }) : scope.getByRole('button', { name: 'More Actions' })
     const filmEntries = await everyEntry(p, `ta-film-more-${who}`, more)
     step(`ta-film-more-${who}: ${filmEntries.map((e) => `${e.entry} → ${e.opened}`).join('; ')}`)
 
@@ -207,14 +207,14 @@ export default async function titleActions({ page, open, app, expect, step, evid
     if (!phone) {
       await soft(`ta-series-${who}.hero-toggle`, async () => {
         // The collapsed hero is a bar outside the "Test Show" region, so these are found on the page.
-        await p.getByRole('button', { name: 'Collapse hero' }).click()
-        await expect(p.getByRole('button', { name: 'Expand hero' })).toHaveAttribute('aria-expanded', 'false')
+        await p.getByRole('button', { name: 'Collapse Hero' }).click()
+        await expect(p.getByRole('button', { name: 'Expand Hero' })).toHaveAttribute('aria-expanded', 'false')
         await evidence(p, `ta-series-${who}.collapsed`)
-        await p.getByRole('button', { name: 'Expand hero' }).click()
-        await expect(p.getByRole('button', { name: 'Collapse hero' })).toHaveAttribute('aria-expanded', 'true')
+        await p.getByRole('button', { name: 'Expand Hero' }).click()
+        await expect(p.getByRole('button', { name: 'Collapse Hero' })).toHaveAttribute('aria-expanded', 'true')
       })
     }
-    const smore = phone ? sscope.getByRole('group', { name: 'Title actions' }).getByRole('button', { name: 'More', exact: true }) : sscope.getByRole('button', { name: 'More actions' })
+    const smore = phone ? sscope.getByRole('group', { name: 'Title Actions' }).getByRole('button', { name: 'More', exact: true }) : sscope.getByRole('button', { name: 'More Actions' })
     const seriesEntries = await everyEntry(p, `ta-series-more-${who}`, smore)
     step(`ta-series-more-${who}: ${seriesEntries.map((e) => `${e.entry} → ${e.opened}`).join('; ')}`)
 
@@ -241,7 +241,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
         await openSheet()
         await expect(sheet.getByRole('button', { name: /^(Play|Resume)/ }).first()).toBeVisible()
         await evidence(p, `ta-episode-${who}.sheet`)
-        const acts = sheet.getByRole('group', { name: 'Episode actions' })
+        const acts = sheet.getByRole('group', { name: 'Episode Actions' })
         const subs = acts.getByRole('button', { name: /^Subtitles: / })
         if (await subs.count()) await choiceMenu(p, `ta-episode-${who}.subtitles`, subs)
         const epEntries = await everyEntry(p, `ta-episode-${who}.more`, acts.getByRole('button', { name: 'More', exact: true }), openSheet)
@@ -258,7 +258,7 @@ export default async function titleActions({ page, open, app, expect, step, evid
   const matched = await titleOf('Shows', 'Breaking Bad')
   await soft('ta-details-open', async () => {
     await page.goto(app('/search?q=Breaking'))
-    await page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button', { name: /^Breaking Bad/ }).first().click()
+    await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button', { name: /^Breaking Bad/ }).first().click()
     const dlg = page.getByRole('dialog', { name: 'Breaking Bad' })
     await expect(dlg.getByRole('status')).toHaveText('In your library.')
     await evidence(page, 'ta-details-open')

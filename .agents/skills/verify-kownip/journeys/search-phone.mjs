@@ -9,7 +9,7 @@ export default async function searchPhone({ page, app, expect, step, evidence, p
   // The top bar's field. The search page's own field is hidden at phone width, so it is the only searchbox.
   const field = page.getByRole('searchbox', { name: 'Search' })
   // exact: a region name matches by substring, and "Not in your library" contains it.
-  const owned = page.getByRole('region', { name: 'In your library', exact: true })
+  const owned = page.getByRole('region', { name: 'In Your Library', exact: true })
   // A result in the list view is a button in `ul.sr-list`; in the cards view it is a poster link.
   const listed = owned.getByRole('button', { name: new RegExp(`^${esc(SERIES)}`) })
 
@@ -29,10 +29,10 @@ export default async function searchPhone({ page, app, expect, step, evidence, p
   await evidence(page, 'phone-query')
 
   step('phone-advanced: the gear opens the Advanced sheet; Movies sets the gear dot and filters the series out')
-  const gear = page.getByRole('button', { name: 'Advanced search' })
+  const gear = page.getByRole('button', { name: 'Advanced Search' })
   await expect(gear.locator('.sr-gear-dot')).toHaveCount(0)
   await gear.click()
-  const sheet = page.getByRole('dialog', { name: 'Advanced search' })
+  const sheet = page.getByRole('dialog', { name: 'Advanced Search' })
   await expect(sheet).toBeVisible()
   await expect(sheet.getByRole('checkbox', { name: 'Movies' })).toBeVisible()
   await expect(sheet.getByRole('combobox', { name: 'Library' })).toBeVisible()
@@ -58,7 +58,7 @@ export default async function searchPhone({ page, app, expect, step, evidence, p
 
   step('phone-clear: Clear search empties the field and the query; Close search leaves search')
   await field.click()
-  await page.getByRole('button', { name: 'Clear search' }).click()
+  await page.getByRole('button', { name: 'Clear Search' }).click()
   await expect(field).toHaveValue('')
   await expect(page).not.toHaveURL(/[?&]q=/)
   await page.getByRole('button', { name: 'Close search' }).click()

@@ -56,7 +56,7 @@ const SECTIONS: Section[] = [
     lead: 'See when the next episodes of the series you follow air. ' + savedText(CALENDAR_ENABLED), summary: 'When the next episodes of your series air.',
   },
   {
-    key: 'security', label: 'Sign-in & security', short: 'Security', icon: <LockIcon />, narrow: true, body: () => <Security />,
+    key: 'security', label: 'Sign-in & Security', short: 'Security', icon: <LockIcon />, narrow: true, body: () => <Security />,
     lead: 'Keep your account safe: change your password, add or remove passkeys, sign in a TV with a code, link accounts at other services, and sign out apps and devices you no longer use.', summary: 'Password, passkeys, devices, linked accounts and apps.',
   },
 ]
@@ -67,11 +67,11 @@ export const PREFERENCE_LINKS = SECTIONS.map(({ key, label, icon }) => ({ to: `/
 function Layout() {
   const phone = usePhoneLayout()
   const tablet = useTabletLayout()
-  return <PreferenceTabs label="Layout pages" tabs={phone ? [...LAYOUT, bottomBarTab(tablet)] : LAYOUT} />
+  return <PreferenceTabs label="Layout Pages" tabs={phone ? [...LAYOUT, bottomBarTab(tablet)] : LAYOUT} />
 }
 
 function Appearance() {
-  return <PreferenceTabs label="Appearance areas" tabs={APPEARANCE} />
+  return <PreferenceTabs label="Appearance Areas" tabs={APPEARANCE} />
 }
 
 function General() {
@@ -80,32 +80,32 @@ function General() {
   const sections: Tab[] = [
     {
       id: 'keyboard-tips',
-      label: 'Keyboard tips',
+      label: 'Keyboard Tips',
       about: 'Control the shortcut tips shown while you use the app.',
       groups: [{ rows: [{
         id: 'show-keyboard-tips',
-        name: 'Show keyboard tips',
+        name: 'Show Keyboard Tips',
         desc: 'Show tips for keyboard shortcuts. ' + SAVED_TO_ACCOUNT,
         control: <div className="pf-tip-control">
-          <Switch label="Show keyboard tips" checked={!help.tipsDisabled} disabled={!help.tipsReady || help.savingTips} onChange={help.setTipsShown} />
-          <SettingPreview label="Preview keyboard tip" onClick={() => document.dispatchEvent(new Event('kow:preview-keyboard-tip'))} />
-          {help.tipsLoadFailed && <p className="pf-error" role="alert">Could not load this setting. <button type="button" onClick={() => void help.retryTips()}>Try again</button></p>}
+          <Switch label="Show Keyboard Tips" checked={!help.tipsDisabled} disabled={!help.tipsReady || help.savingTips} onChange={help.setTipsShown} />
+          <SettingPreview label="Preview Keyboard Tip" onClick={() => document.dispatchEvent(new Event('kow:preview-keyboard-tip'))} />
+          {help.tipsLoadFailed && <p className="pf-error" role="alert">Could not load this setting. <button type="button" onClick={() => void help.retryTips()}>Try Again</button></p>}
           {help.tipsFailed && <p className="pf-error" role="alert">Could not save that. Try again.</p>}
         </div>,
       }] }],
     },
     {
       id: 'swipe-actions',
-      label: 'Swipe actions',
+      label: 'Swipe Actions',
       about: 'What a swipe across an episode does on a touch screen. A short swipe runs one action; pull further for the second. ' + savedText(SWIPES),
       groups: [
-        { title: 'Swipe left', demo: <SwipeDemo dir="left" />, rows: [
-          { id: 'swipe-left-short', name: 'Short swipe', desc: 'Pull an episode a little to the left.', control: <SwipeSetting slot="left-short" name="Short swipe left" /> },
-          { id: 'swipe-left-long', name: 'Long swipe', desc: 'Pull an episode most of the way to the left.', control: <SwipeSetting slot="left-long" name="Long swipe left" /> },
+        { title: 'Swipe Left', demo: <SwipeDemo dir="left" />, rows: [
+          { id: 'swipe-left-short', name: 'Short Swipe', desc: 'Pull an episode a little to the left.', control: <SwipeSetting slot="left-short" name="Short Swipe Left" /> },
+          { id: 'swipe-left-long', name: 'Long Swipe', desc: 'Pull an episode most of the way to the left.', control: <SwipeSetting slot="left-long" name="Long Swipe Left" /> },
         ] },
-        { title: 'Swipe right', demo: <SwipeDemo dir="right" />, rows: [
-          { id: 'swipe-right-short', name: 'Short swipe', desc: 'Pull an episode a little to the right.', control: <SwipeSetting slot="right-short" name="Short swipe right" /> },
-          { id: 'swipe-right-long', name: 'Long swipe', desc: 'Pull an episode most of the way to the right.', control: <SwipeSetting slot="right-long" name="Long swipe right" /> },
+        { title: 'Swipe Right', demo: <SwipeDemo dir="right" />, rows: [
+          { id: 'swipe-right-short', name: 'Short Swipe', desc: 'Pull an episode a little to the right.', control: <SwipeSetting slot="right-short" name="Short Swipe Right" /> },
+          { id: 'swipe-right-long', name: 'Long Swipe', desc: 'Pull an episode most of the way to the right.', control: <SwipeSetting slot="right-long" name="Long Swipe Right" /> },
         ] },
       ],
     },
@@ -137,7 +137,7 @@ function Calendar() {
     about: 'Turn the calendar on or off, and choose how it opens.',
     groups: [{ rows: [{
       id: 'calendar-enabled',
-      name: 'Show calendar',
+      name: 'Show Calendar',
       desc: 'Turning this off hides the calendar and its buttons in this app. Your series stay in it.',
       control: <CalendarSwitch />,
     }, ...(on ? [...(phone ? [] : [{
@@ -147,12 +147,12 @@ function Calendar() {
       control: <CalendarViewSetting />,
     }]), {
       id: 'calendar-week-start',
-      name: 'Week starts on',
+      name: 'Week Starts on',
       desc: 'The first day of each week. Automatic follows the language of your browser.',
       control: <CalendarWeekStartSetting />,
     }, {
       id: 'calendar-specials',
-      name: 'Show specials',
+      name: 'Show Specials',
       desc: 'Includes episodes that are not part of a season, such as a holiday special.',
       control: <CalendarSpecialsSwitch />,
     }] : [])] }],
@@ -161,7 +161,7 @@ function Calendar() {
 }
 
 function Player() {
-  return <PreferenceTabs label="Player areas" tabs={PLAYBACK} />
+  return <PreferenceTabs label="Player Areas" tabs={PLAYBACK} />
 }
 
 function ChangePassword() {
@@ -194,13 +194,13 @@ function ChangePassword() {
     </div>
   )
   return (
-    <Panel title="Change password">
-      <form className="pf-form" onSubmit={submit} aria-label="Change password">
-        {field('current', 'Current password', undefined, 'current-password')}
-        {field('next', 'New password', PASSWORD_HINT)}
-        {field('confirm', 'Confirm new password')}
+    <Panel title="Change Password">
+      <form className="pf-form" onSubmit={submit} aria-label="Change Password">
+        {field('current', 'Current Password', undefined, 'current-password')}
+        {field('next', 'New Password', PASSWORD_HINT)}
+        {field('confirm', 'Confirm New Password')}
         {refusal && !refusal.field && <p className="pf-error" role="alert">{refusal.text}</p>}
-        <button className="btn primary" type="submit" disabled={pending}>{pending ? 'Saving…' : 'Change password'}</button>
+        <button className="btn primary" type="submit" disabled={pending}>{pending ? 'Saving…' : 'Change Password'}</button>
       </form>
     </Panel>
   )

@@ -91,7 +91,7 @@ export const SECURITY_PATH = '/security'
 export const SECURITY_TABS: SettingsTab[] = [
   { id: 'signin', label: 'Sign-in', icon: LockIcon },
   { id: 'apps', label: 'Apps', icon: AppsIcon },
-  { id: 'keys', label: 'Access keys', icon: KeyIcon },
+  { id: 'keys', label: 'Access Keys', icon: KeyIcon },
 ]
 /** The Networking page: the public URL, HTTPS and the proxies. One page of settings, without tabs. */
 export const NETWORK_PATH = '/networking'
@@ -109,19 +109,19 @@ export const SECTION_PAGES: Record<string, SubPage[]> = {
   [JOBS_PATH]: [
     { label: 'Jobs', icon: JobsIcon, to: JOBS_PATH },
     ...JOB_VIEWS.map((v) => ({ label: v.label, icon: v.icon ?? JobsIcon, to: `${JOBS_PATH}/${v.id}` })),
-    { label: 'Jobs settings', icon: SettingsIcon, to: JOBS_SETTINGS, settings: true },
+    { label: 'Jobs Settings', icon: SettingsIcon, to: JOBS_SETTINGS, settings: true },
   ],
-  [PLAYBACK_PATH]: [{ label: 'Play history', icon: HistoryIcon, to: PLAYBACK_PATH }, { label: 'Playback settings', icon: SettingsIcon, to: PLAYBACK_SETTINGS, settings: true }],
-  [LIBRARY_PATH]: [{ label: 'Libraries', icon: LibrariesIcon, to: LIBRARY_PATH }, { label: 'Library settings', icon: SettingsIcon, to: LIBRARY_SETTINGS, settings: true }],
+  [PLAYBACK_PATH]: [{ label: 'Play History', icon: HistoryIcon, to: PLAYBACK_PATH }, { label: 'Playback Settings', icon: SettingsIcon, to: PLAYBACK_SETTINGS, settings: true }],
+  [LIBRARY_PATH]: [{ label: 'Libraries', icon: LibrariesIcon, to: LIBRARY_PATH }, { label: 'Library Settings', icon: SettingsIcon, to: LIBRARY_SETTINGS, settings: true }],
   [REQUESTS_PATH]: [
     { label: 'Requests', icon: RequestsIcon, to: REQUESTS_PATH },
     ...REQUEST_VIEWS.map((v) => ({ label: v.label, icon: v.icon ?? RequestsIcon, to: `${REQUESTS_PATH}/${v.id}` })),
-    { label: 'Requests settings', icon: SettingsIcon, to: REQUESTS_SETTINGS, settings: true },
+    { label: 'Requests Settings', icon: SettingsIcon, to: REQUESTS_SETTINGS, settings: true },
   ],
   [DOWNLOAD_PATH]: [
     { label: 'Queue', icon: DownloadIcon, to: DOWNLOAD_PATH },
     ...DOWNLOAD_VIEWS.map((v) => ({ label: v.label, icon: v.icon ?? HistoryIcon, to: `${DOWNLOAD_PATH}/${v.id}` })),
-    { label: 'Downloads settings', icon: SettingsIcon, to: DOWNLOAD_SETTINGS, settings: true },
+    { label: 'Downloads Settings', icon: SettingsIcon, to: DOWNLOAD_SETTINGS, settings: true },
   ],
   // The tabs of Security are routes of one settings page. The page shows them as its own tab strip (chips on a phone),
   // so no selector lists them; they are here so the shell knows each one is the page itself, not a page below it.

@@ -34,7 +34,7 @@ function view() {
     return (
       <>
         <Passkeys hasPassword={has} onHasPassword={(v) => { setHas(v); if (!v) onGone() }} />
-        {has && <button type="button">Change password</button>}
+        {has && <button type="button">Change Password</button>}
       </>
     )
   }
@@ -66,14 +66,14 @@ test('renames inline, and shows the server message for a bad name', async () => 
   }
   view()
   fireEvent.click(await screen.findByRole('button', { name: 'Rename Phone' }))
-  const field = screen.getByLabelText('Passkey name')
+  const field = screen.getByLabelText('Passkey Name')
   fireEvent.change(field, { target: { value: 'Too long name' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('The passkey name must be 1 to 64 characters.')
-  fireEvent.change(screen.getByLabelText('Passkey name'), { target: { value: 'Cell' } })
+  fireEvent.change(screen.getByLabelText('Passkey Name'), { target: { value: 'Cell' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByText('Cell')).toBeInTheDocument()
-  expect(screen.queryByLabelText('Passkey name')).toBeNull()
+  expect(screen.queryByLabelText('Passkey Name')).toBeNull()
 })
 
 test('the last way to sign in cannot be removed: the row stays and the reason shows', async () => {
@@ -88,18 +88,18 @@ test('the last way to sign in cannot be removed: the row stays and the reason sh
 test('Stop using a password warns, then removes it', async () => {
   routes['DELETE /api/v1/auth/password'] = () => json(204)
   const { onGone } = view()
-  fireEvent.click(await screen.findByRole('button', { name: 'Stop using a password' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop Using a Password' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog).toHaveTextContent('You will sign in only with passkeys.')
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove password' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Password' }))
   await waitFor(() => expect(onGone).toHaveBeenCalled())
 })
 
 test('a password that is the only way in that works stays, and it says to use the passkey once', async () => {
   routes['DELETE /api/v1/auth/password'] = () => err(409, 'last_sign_in_method')
   const { onGone } = view()
-  fireEvent.click(await screen.findByRole('button', { name: 'Stop using a password' }))
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove password' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop Using a Password' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove Password' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Sign in with your passkey once first, so kownip knows that it works.')
   expect(onGone).not.toHaveBeenCalled()
 })
@@ -120,12 +120,12 @@ describe('a session whose sign-in is too old', () => {
 
   const askToAdd = async (name = 'Tablet') => {
     fireEvent.change(await screen.findByLabelText('Name (optional)'), { target: { value: name } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add a passkey' }))
-    return screen.findByRole('dialog', { name: "Confirm it's you" })
+    fireEvent.click(screen.getByRole('button', { name: 'Add a Passkey' }))
+    return screen.findByRole('dialog', { name: "Confirm It's You" })
   }
 
   const confirmed = async (dialog: HTMLElement) => {
-    const add = await within(dialog).findByRole('button', { name: 'Add passkey' })
+    const add = await within(dialog).findByRole('button', { name: 'Add Passkey' })
     expect(within(dialog).getByRole('status')).toHaveTextContent('Confirmed. Add the passkey now.')
     return add
   }
@@ -142,7 +142,7 @@ describe('a session whose sign-in is too old', () => {
     expect(create).not.toHaveBeenCalled()
     fireEvent.click(add)
     expect(await screen.findByText('Tablet')).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: "Confirm it's you" })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: "Confirm It's You" })).toBeNull()
     expect(calls.find((c) => c.key === REAUTH)?.body).toEqual({ password: 'secret' })
     expect(calls.map((c) => c.key).filter((k) => k.startsWith('POST'))).toEqual([
       START, REAUTH, START, 'POST /api/v1/auth/passkeys/register/finish',
@@ -158,7 +158,7 @@ describe('a session whose sign-in is too old', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }))
     await confirmed(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Confirm it's you" })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Confirm It's You" })).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByLabelText('Name (optional)')).toHaveValue('Tablet')
     expect(screen.queryByText('Passkey added')).toBeNull()

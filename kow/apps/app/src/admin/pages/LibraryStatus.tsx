@@ -55,7 +55,7 @@ export function statusLabel(kind: StatusKind, job: Job | undefined): string {
     return 'Scanning'
   }
   if (kind === 'new') return 'Not scanned yet'
-  if (kind === 'failed') return 'Failed files'
+  if (kind === 'failed') return 'Failed Files'
   if (kind === 'healthy') return 'Healthy'
   return 'Scanned'
 }

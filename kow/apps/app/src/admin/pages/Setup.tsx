@@ -61,15 +61,15 @@ export function Setup() {
   }
 
   return (
-    <AuthCard title="Set up kownip" lead="This server has no accounts yet. Create the first administrator.">
+    <AuthCard title="Set Up kownip" lead="This server has no accounts yet. Create the first administrator.">
       <form className="auth-form" onSubmit={submit}>
         <AuthField label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={form.username} onChange={set('username')} />
-        <AuthField label="Display name" name="display_name" autoComplete="name" value={form.display_name} onChange={set('display_name')} />
+        <AuthField label="Display Name" name="display_name" autoComplete="name" value={form.display_name} onChange={set('display_name')} />
         <AuthField label="Password" name="password" type="password" autoComplete="new-password" required value={form.password} onChange={set('password')} hint={`At least ${PASSWORD_MIN} characters.`} />
-        <AuthField label="Confirm password" name="confirm" type="password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
+        <AuthField label="Confirm Password" name="confirm" type="password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
         {error && <p className="auth-error" role="alert">{error}</p>}
         <button type="submit" className="btn primary" disabled={busy}>
-          {busy ? 'Creating…' : 'Create administrator'}
+          {busy ? 'Creating…' : 'Create Administrator'}
         </button>
       </form>
     </AuthCard>

@@ -34,12 +34,12 @@ export function SignInProviders({ publicUrlSet }: { publicUrlSet: boolean }) {
     <div className="set-stack">
       {!publicUrlSet && (
         <FormNotice tone="warning">
-          Set the public URL first. A provider sends people back to this address after they sign in. <Link to={PUBLIC_URL_LINK}>Set the public URL</Link>.
+          Set the public URL first. A provider sends people back to this address after they sign in. <Link to={PUBLIC_URL_LINK}>Set the Public URL</Link>.
         </FormNotice>
       )}
-      <ul className="settings-cards" aria-label="Sign-in providers">
+      <ul className="settings-cards" aria-label="Sign-in Providers">
         {providers.map((provider) => <ProviderCard key={provider.id} provider={provider} onOpen={() => setOpen({ id: provider.id })} />)}
-        <AddCard label="Add provider" icon={<AddIcon />} onPress={() => setOpen({})} />
+        <AddCard label="Add Provider" icon={<AddIcon />} onPress={() => setOpen({})} />
       </ul>
       {open && (open.id === undefined || editing) && (
         <SignInProviderModal

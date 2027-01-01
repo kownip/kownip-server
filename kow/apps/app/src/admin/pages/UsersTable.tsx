@@ -15,7 +15,7 @@ export const USER_COLUMNS: readonly UserColumnInfo[] = [
   { id: 'name', header: 'User', hideable: false, label: false, cellClassName: 'name', minWidth: 160 },
   { id: 'access', header: 'Access', defaultWidth: 220, cellClassName: 'access' },
   { id: 'status', header: 'Status', defaultWidth: 96, minWidth: 92, cellClassName: 'status' },
-  { id: 'last', header: 'Last seen', defaultWidth: 176, minWidth: 140, cellClassName: 'seen dim' },
+  { id: 'last', header: 'Last Seen', defaultWidth: 176, minWidth: 140, cellClassName: 'seen dim' },
   { id: 'created', header: 'Created', numeric: true, defaultWidth: 124, minWidth: 108, cellClassName: 'created dim' },
   {
     id: 'act',
@@ -44,7 +44,7 @@ const LIBRARIES_SHOWN = 2
 function AccessPills({ row }: { row: UserRow }) {
   const { access } = row
   if (access.kind === 'admin') return <span className="pill">Admin</span>
-  if (access.kind === 'none') return <span className="pill warn">No access</span>
+  if (access.kind === 'none') return <span className="pill warn">No Access</span>
   if (access.names.length === 0) {
     return <span className="pill">{access.count === 1 ? '1 library' : `${access.count} libraries`}</span>
   }
@@ -96,11 +96,11 @@ const CELLS: Record<UserColumnId, (ctx: ColumnContext) => Pick<UserColumn, 'rend
     render: ({ user }) => {
       const items: MenuEntry[] = [
         { label: 'Open', onSelect: () => actions.onOpen(user.id) },
-        { label: 'Reset password', onSelect: () => actions.onResetPassword(user.id) },
+        { label: 'Reset Password', onSelect: () => actions.onResetPassword(user.id) },
         'separator',
         user.is_admin
-          ? { label: 'Remove admin', onSelect: () => actions.onSetAdmin(user.id, false) }
-          : { label: 'Make admin', onSelect: () => actions.onSetAdmin(user.id, true) },
+          ? { label: 'Remove Admin', onSelect: () => actions.onSetAdmin(user.id, false) }
+          : { label: 'Make Admin', onSelect: () => actions.onSetAdmin(user.id, true) },
         user.disabled
           ? { label: 'Enable', onSelect: () => actions.onEnable(user.id) }
           : { label: 'Disable', onSelect: () => actions.onDisable(user.id) },

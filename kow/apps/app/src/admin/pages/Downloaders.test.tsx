@@ -20,14 +20,14 @@ const account = (over: Row = {}): Row => ({
 
 /** A built-in client as moss answers it: the fields of its kind and mode, and no others. */
 const downloader = (over: Row = {}): Row => ({
-  id: 'd1', name: 'Usenet download', kind: 'usenet', protocol: 'usenet', host: '', port: 0, use_tls: false, url_base: '', username: '', secret_set: false,
+  id: 'd1', name: 'Usenet Download', kind: 'usenet', protocol: 'usenet', host: '', port: 0, use_tls: false, url_base: '', username: '', secret_set: false,
   secret_problem: null, category: 'kownip', priority: 1, enabled: true, remove_completed: true, remove_failed: true, watch_folder: '', completed_folder: '',
   on_import_failure: 'wait', redownload_failed: true, tags: [], seed_ratio: null, seed_minutes: null, created_at: T, updated_at: T,
   mode: 'download', accounts: [account()], verify: 'header', speed_limit_bytes_per_second: null, paused: false, resume_at: null, ...over,
 })
 
 const onDemand = (over: Row = {}): Row => {
-  const base = downloader({ id: 'd2', name: 'Usenet on demand', mode: 'on_demand', accounts: [account({ id: 'a9', idle_connections: 2 })], repair: 'on', on_unhealthy: 'research', ...over })
+  const base = downloader({ id: 'd2', name: 'Usenet on Demand', mode: 'on_demand', accounts: [account({ id: 'a9', idle_connections: 2 })], repair: 'on', on_unhealthy: 'research', ...over })
   delete base.speed_limit_bytes_per_second
   delete base.paused
   delete base.resume_at
@@ -35,7 +35,7 @@ const onDemand = (over: Row = {}): Row => {
 }
 
 const torrent = (over: Row = {}): Row => {
-  const base = downloader({ id: 't1', name: 'Torrent download', kind: 'torrent', protocol: 'torrent', ...over })
+  const base = downloader({ id: 't1', name: 'Torrent Download', kind: 'torrent', protocol: 'torrent', ...over })
   delete base.accounts
   delete base.verify
   return base
@@ -130,19 +130,19 @@ function renderPage(path: string) {
 const LIVE = { d1: usenetLive(), d2: onDemandLive(), t1: torrentLive() }
 
 /** The rows of the Clients list, in order. */
-const clientRows = async () => within(await screen.findByRole('list', { name: 'Download clients' })).getAllByRole('listitem')
+const clientRows = async () => within(await screen.findByRole('list', { name: 'Download Clients' })).getAllByRole('listitem')
 const chips = (row: HTMLElement) => [...row.querySelectorAll('.card-chip')].map((chip) => chip.textContent)
 
 describe('the Clients list', () => {
   test('lists every client in one list, the built-in downloaders first; a row opens its page, an external row its dialog', async () => {
-    use(fakeServer({ clients: [external(), onDemand({ name: 'Usenet streams' }), downloader()], summaries: [summary(), summary({ client_id: 'd2', mode: 'on_demand', state: 'streaming', streams: 2, rate_bytes_per_second: 0 })], live: LIVE }))
+    use(fakeServer({ clients: [external(), onDemand({ name: 'Usenet Streams' }), downloader()], summaries: [summary(), summary({ client_id: 'd2', mode: 'on_demand', state: 'streaming', streams: 2, rate_bytes_per_second: 0 })], live: LIVE }))
     renderPage('/download/clients')
     const rows = await clientRows()
     expect(rows.map((r) => within(r).getByRole(r.querySelector('a') ? 'link' : 'button', { name: /^(Open|Edit) / }).getAttribute('aria-label')))
-      .toEqual(['Open Usenet download', 'Open Usenet streams', 'Edit SAB'])
+      .toEqual(['Open Usenet Download', 'Open Usenet Streams', 'Edit SAB'])
     expect(await within(rows[0]!).findByText('12.4 MB/s · 3 jobs in the queue · 12 of 50 connections in use')).toBeTruthy()
     // Every row names its engine; a built-in one also says its mode.
-    expect(rows.map((r) => r.querySelector('.client-row-kind')!.textContent)).toEqual(['kownip downloader · Usenet download', 'kownip downloader · Usenet on demand', 'SABnzbd'])
+    expect(rows.map((r) => r.querySelector('.client-row-kind')!.textContent)).toEqual(['kownip downloader · Usenet Download', 'kownip downloader · Usenet on Demand', 'SABnzbd'])
     expect(within(rows[1]!).getByText('Streaming')).toBeTruthy()
     expect(within(rows[1]!).getByText('2 streams · 12 of 50 connections in use')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: /Built-in|External|Add a client/ })).toBeNull()
@@ -152,7 +152,7 @@ describe('the Clients list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     fireEvent.click(within(rows[0]!).getByRole('link'))
-    const title = await screen.findByRole('heading', { level: 1, name: 'Usenet download' })
+    const title = await screen.findByRole('heading', { level: 1, name: 'Usenet Download' })
     expect(within(title.parentElement!).getByRole('link', { name: 'Clients' })).toBeTruthy()
   })
 
@@ -191,7 +191,7 @@ describe('the Clients list', () => {
     renderPage('/download/clients')
     const [broken, spare, paused, sab] = await clientRows()
     expect(await within(paused!).findByText('Paused')).toBeTruthy()
-    expect(within(broken!).getByText("Can't work")).toBeTruthy()
+    expect(within(broken!).getByText("Can't Work")).toBeTruthy()
     expect(within(broken!).getByText('No enabled account answers.')).toBeTruthy()
     expect(broken).toHaveAttribute('data-state', 'error')
     for (const row of [spare!, sab!]) {
@@ -204,27 +204,27 @@ describe('the Clients list', () => {
 
   test('Add client sits under the list and opens the engine picker', async () => {
     renderPage('/download/clients')
-    const list = await screen.findByRole('list', { name: 'Download clients' })
-    const add = screen.getByRole('button', { name: 'Add client' })
-    expect(within(list).queryByRole('button', { name: 'Add client' })).toBeNull()
+    const list = await screen.findByRole('list', { name: 'Download Clients' })
+    const add = screen.getByRole('button', { name: 'Add Client' })
+    expect(within(list).queryByRole('button', { name: 'Add Client' })).toBeNull()
     expect(list.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(add)
     const dialog = within(await screen.findByRole('dialog', { name: 'Add Download Client' }))
     const engines = within(dialog.getByRole('radiogroup', { name: 'Engine' }))
     expect(engines.getByRole('radio', { name: 'qBittorrent' })).toBeTruthy()
-    expect(engines.getByRole('radio', { name: 'Torrent download' })).toBeTruthy()
+    expect(engines.getByRole('radio', { name: 'Torrent Download' })).toBeTruthy()
   })
 
   test('with no client, the page says so and offers Add client', async () => {
     use(fakeServer({ clients: [] }))
     renderPage('/download/clients')
     expect(await screen.findByText('No download clients yet. Add one to download releases.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Add client' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add Client' })).toBeTruthy()
   })
 
   test('the old Downloader page goes to Clients, and the menus list no Downloader', async () => {
     renderPage('/download/downloader?settings=servers&server=new')
-    expect(await screen.findByRole('list', { name: 'Download clients' })).toBeTruthy()
+    expect(await screen.findByRole('list', { name: 'Download Clients' })).toBeTruthy()
     expect(screen.queryByRole('tab', { name: 'Downloader' })).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -233,7 +233,7 @@ describe('the Clients list', () => {
 describe('adding a client', () => {
   const pick = async (protocol: 'Torrent' | 'Usenet', engine: string) => {
     renderPage('/download/clients')
-    fireEvent.click(await screen.findByRole('button', { name: 'Add client' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Client' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Add Download Client' }))
     fireEvent.click(dialog.getByRole('radio', { name: protocol }))
     fireEvent.click(within(dialog.getByRole('radiogroup', { name: 'Engine' })).getByRole('radio', { name: engine }))
@@ -242,30 +242,30 @@ describe('adding a client', () => {
 
   test('Usenet download asks for its primary account, refuses none, and opens the new page', async () => {
     use(fakeServer({ clients: [downloader()], live: { new1: usenetLive({ client_id: 'new1' }) } }))
-    await pick('Usenet', 'Usenet download')
-    const dialog = within(await screen.findByRole('dialog', { name: 'Add Usenet download' }))
+    await pick('Usenet', 'Usenet Download')
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add Usenet Download' }))
     // Another downloader is called Usenet download, so the new one is the next free name.
-    expect(dialog.getByLabelText('Name')).toHaveProperty('value', 'Usenet download 2')
+    expect(dialog.getByLabelText('Name')).toHaveProperty('value', 'Usenet Download 2')
     expect(dialog.queryByLabelText('Priority')).toBeNull()
     fireEvent.click(dialog.getByRole('button', { name: 'Add' }))
     expect(await dialog.findByText("Type the host of your provider's news server.")).toBeTruthy()
     expect(fake.sent('POST', '/api/v1/admin/download-clients')).toHaveLength(0)
 
     fireEvent.change(dialog.getByLabelText('Host'), { target: { value: 'eu.news.example' } })
-    fireEvent.change(dialog.getByLabelText('User name'), { target: { value: 'me' } })
+    fireEvent.change(dialog.getByLabelText('User Name'), { target: { value: 'me' } })
     fireEvent.change(dialog.getByLabelText('Password'), { target: { value: 'secret' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(fake.sent('POST', '/api/v1/admin/download-clients')).toHaveLength(1))
     expect(fake.sent('POST', '/api/v1/admin/download-clients')[0]!.body).toEqual({
-      name: 'Usenet download 2', kind: 'usenet', mode: 'download',
+      name: 'Usenet Download 2', kind: 'usenet', mode: 'download',
       accounts: [{ name: 'eu.news.example', host: 'eu.news.example', port: 563, use_tls: true, username: 'me', password: 'secret', connections: 8, priority: 0, enabled: true }],
     })
-    expect(await screen.findByRole('heading', { level: 1, name: 'Usenet download 2' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Usenet Download 2' })).toBeTruthy()
   })
 
   test('Usenet on demand is made in on-demand mode', async () => {
-    await pick('Usenet', 'Usenet on demand')
-    const dialog = within(await screen.findByRole('dialog', { name: 'Add Usenet on demand' }))
+    await pick('Usenet', 'Usenet on Demand')
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add Usenet on Demand' }))
     fireEvent.change(dialog.getByLabelText('Host'), { target: { value: 'news.example' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(fake.sent('POST', '/api/v1/admin/download-clients')).toHaveLength(1))
@@ -273,22 +273,22 @@ describe('adding a client', () => {
   })
 
   test('Torrent download needs only a name', async () => {
-    await pick('Torrent', 'Torrent download')
-    const dialog = within(await screen.findByRole('dialog', { name: 'Add Torrent download' }))
+    await pick('Torrent', 'Torrent Download')
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add Torrent Download' }))
     expect(dialog.queryByLabelText('Host')).toBeNull()
     fireEvent.click(dialog.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(fake.sent('POST', '/api/v1/admin/download-clients')).toHaveLength(1))
-    expect(fake.sent('POST', '/api/v1/admin/download-clients')[0]!.body).toEqual({ name: 'Torrent download', kind: 'torrent', mode: 'download' })
+    expect(fake.sent('POST', '/api/v1/admin/download-clients')[0]!.body).toEqual({ name: 'Torrent Download', kind: 'torrent', mode: 'download' })
   })
 
   test('a second built-in torrent downloader is not offered, and the dialog says why', async () => {
     use(fakeServer({ clients: [torrent({ name: 'Seedbox' })] }))
     renderPage('/download/clients')
-    fireEvent.click(await screen.findByRole('button', { name: 'Add client' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Client' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Add Download Client' }))
     const engines = within(dialog.getByRole('radiogroup', { name: 'Engine' }))
-    expect(engines.getByRole('radio', { name: 'Torrent download' })).toHaveProperty('disabled', true)
-    expect(engines.getByRole('radio', { name: 'Torrent on demand' })).toHaveProperty('disabled', true)
+    expect(engines.getByRole('radio', { name: 'Torrent Download' })).toHaveProperty('disabled', true)
+    expect(engines.getByRole('radio', { name: 'Torrent on Demand' })).toHaveProperty('disabled', true)
     expect(engines.getByRole('radio', { name: 'qBittorrent' })).toHaveProperty('checked', true)
     expect(dialog.getByText('kownip runs one torrent downloader, and Seedbox is it.')).toBeTruthy()
   })
@@ -301,17 +301,17 @@ describe('a downloader page', () => {
   test('download mode: Pause, the speed limit and the Queue; Pause and a limit go to this downloader', async () => {
     use(fakeServer({ live: LIVE }))
     renderPage('/download/clients/d1')
-    const strip = within(await screen.findByRole('region', { name: 'Downloader status' }))
+    const strip = within(await screen.findByRole('region', { name: 'Downloader Status' }))
     expect(document.querySelector('.dlr-kind')).toBeNull()
     // One page, no tabs. Nothing warns, so there is no Warnings widget.
     expect(screen.queryAllByRole('tab')).toEqual([])
-    expect(widgets()).toEqual(['Speed· last 5 min', 'Cache and folder', 'Queue', 'Accounts'])
+    expect(widgets()).toEqual(['Speed· last 5 min', 'Cache and Folder', 'Queue', 'Accounts'])
     expect(await screen.findByText('Some.Show.S01E01')).toBeTruthy()
     fireEvent.click(strip.getByRole('button', { name: 'Pause' }))
     await waitFor(() => expect(fake.sent('PUT', '/api/v1/admin/download-clients/d1/pause')).toHaveLength(1))
     expect(fake.sent('PUT', '/api/v1/admin/download-clients/d1/pause')[0]!.body).toEqual({ minutes: null })
 
-    fireEvent.click(strip.getByRole('button', { name: /Speed limit/ }))
+    fireEvent.click(strip.getByRole('button', { name: /Speed Limit/ }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: '10 MB/s' }))
     await waitFor(() => expect(fake.sent('PUT', '/api/v1/admin/download-clients/d1')).toHaveLength(1))
     const body = fake.sent('PUT', '/api/v1/admin/download-clients/d1')[0]!.body
@@ -324,7 +324,7 @@ describe('a downloader page', () => {
   test('the title row has the way back to Clients and the Settings button, which opens the dialog', async () => {
     use(fakeServer({ clients: [downloader()], live: LIVE }))
     renderPage('/download/clients/d1')
-    const row = (await screen.findByRole('heading', { level: 1, name: 'Usenet download' })).closest('.kow-page-title')! as HTMLElement
+    const row = (await screen.findByRole('heading', { level: 1, name: 'Usenet Download' })).closest('.kow-page-title')! as HTMLElement
     expect(within(row).getByRole('link', { name: 'Clients' })).toHaveAttribute('href', expect.stringMatching(/\/download\/clients$/))
     fireEvent.click(within(row).getByRole('button', { name: /Settings/ }))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
@@ -333,19 +333,19 @@ describe('a downloader page', () => {
   test('on demand: Streams, no Pause, no speed limit and no Queue; the article cache shows', async () => {
     use(fakeServer({ clients: [onDemand()], live: LIVE }))
     renderPage('/download/clients/d2')
-    const strip = within(await screen.findByRole('region', { name: 'Downloader status' }))
+    const strip = within(await screen.findByRole('region', { name: 'Downloader Status' }))
     expect(screen.queryAllByRole('tab')).toEqual([])
-    expect(widgets()).toEqual(['Speed· last 5 min', 'Article cache', 'Streams', 'Accounts'])
+    expect(widgets()).toEqual(['Speed· last 5 min', 'Article Cache', 'Streams', 'Accounts'])
     expect(strip.queryByRole('button', { name: 'Pause' })).toBeNull()
-    expect(strip.queryByText('Speed limit')).toBeNull()
+    expect(strip.queryByText('Speed Limit')).toBeNull()
     // The strip counts every open stream, also an idle one (activity counts only those reading from the provider now).
     expect(strip.getByText('3 open')).toBeTruthy()
     expect(strip.getByText('None')).toBeTruthy()
-    expect(screen.getByRole('meter', { name: 'Article cache in use, memory' })).toBeTruthy()
+    expect(screen.getByRole('meter', { name: 'Article Cache in Use, Memory' })).toBeTruthy()
   })
 
   test.each([
-    ['on', 'Article cache in use, disk', undefined],
+    ['on', 'Article Cache in Use, Disk', undefined],
     ['off', undefined, undefined],
     ['no_space', undefined, 'Too little free space'],
     ['failed', undefined, 'Cannot use the folder. The log says why.'],
@@ -354,7 +354,7 @@ describe('a downloader page', () => {
     const cache = { used_bytes: 0, capacity_bytes: 1 * GB, hits: 60, misses: 10, disk }
     use(fakeServer({ clients: [onDemand()], live: { d2: onDemandLive({ cache }) } }))
     renderPage('/download/clients/d2')
-    const fact = within((await screen.findByText('On disk')).parentElement!)
+    const fact = within((await screen.findByText('On Disk')).parentElement!)
     if (meter) expect(fact.getByRole('meter', { name: meter })).toHaveAttribute('aria-valuenow', String(2 * GB))
     else expect(fact.getByText('Off')).toBeTruthy()
     if (why) expect(fact.getByText(why)).toBeTruthy()
@@ -408,7 +408,7 @@ describe('a downloader page', () => {
 
     fireEvent.click(table.getByRole('button', { name: 'Remove' }))
     const dialog = within(await screen.findByRole('alertdialog', { name: 'Remove Sonarr.Show.S02E03?' }))
-    expect(dialog.getByText('Another app added this download. kownip removes it from Usenet download and deletes its files.')).toBeTruthy()
+    expect(dialog.getByText('Another app added this download. kownip removes it from Usenet Download and deletes its files.')).toBeTruthy()
     fireEvent.click(dialog.getByRole('button', { name: 'Remove' }))
     expect((await dialog.findByRole('alert')).textContent).toBe('The disk is read-only.')
     refuse = false
@@ -421,7 +421,7 @@ describe('a downloader page', () => {
   test('torrent on demand: the Torrents, and no Pause', async () => {
     use(fakeServer({ clients: [torrent({ mode: 'on_demand', speed_limit_bytes_per_second: undefined, paused: undefined })], live: { t1: torrentLive({ mode: 'on_demand', paused: undefined, speed_limit_bytes_per_second: undefined }) } }))
     renderPage('/download/clients/t1')
-    const strip = within(await screen.findByRole('region', { name: 'Downloader status' }))
+    const strip = within(await screen.findByRole('region', { name: 'Downloader Status' }))
     expect(widgets()).toEqual(['Torrents'])
     expect(strip.queryByRole('button', { name: 'Pause' })).toBeNull()
   })
@@ -444,7 +444,7 @@ describe('a downloader page', () => {
 
   test('an external client has no page: its address goes to Clients', async () => {
     renderPage('/download/clients/x1')
-    expect(await screen.findByRole('list', { name: 'Download clients' })).toBeTruthy()
+    expect(await screen.findByRole('list', { name: 'Download Clients' })).toBeTruthy()
   })
 })
 
@@ -452,21 +452,21 @@ describe('the settings of a downloader', () => {
   test('download mode: General has the speed limit, the rail has Downloads and no Streaming', async () => {
     use(fakeServer({ live: LIVE }))
     renderPage('/download/clients/d1?settings=general')
-    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet download settings' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet Download Settings' }))
     expect(dialog.getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual(['General', 'Accounts', 'Downloads', 'Routing'])
-    expect(dialog.getByRole('switch', { name: 'Limit the download speed' })).toBeTruthy()
-    expect(dialog.queryByText('Connections kept open')).toBeNull()
+    expect(dialog.getByRole('switch', { name: 'Limit the Download Speed' })).toBeTruthy()
+    expect(dialog.queryByText('Connections Kept Open')).toBeNull()
   })
 
   test('on demand: Streaming in place of Downloads, no speed limit; a link to a section it lacks opens General', async () => {
     use(fakeServer({ clients: [onDemand()], live: LIVE }))
     renderPage('/download/clients/d2?settings=downloads')
-    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet on demand settings' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet on Demand Settings' }))
     expect(dialog.getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual(['General', 'Accounts', 'Streaming', 'Routing'])
     expect(dialog.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
-    expect(dialog.queryByRole('switch', { name: 'Limit the download speed' })).toBeNull()
+    expect(dialog.queryByRole('switch', { name: 'Limit the Download Speed' })).toBeNull()
     fireEvent.click(dialog.getByRole('tab', { name: 'Streaming' }))
-    expect(await dialog.findByRole('switch', { name: 'Repair with PAR2' })).toBeTruthy()
+    expect(await dialog.findByRole('switch', { name: 'Repair With PAR2' })).toBeTruthy()
     expect(dialog.getByLabelText('Newshosting')).toHaveProperty('value', '2')
   })
 
@@ -474,8 +474,8 @@ describe('the settings of a downloader', () => {
     const fake = fakeServer({ live: LIVE, clients: [downloader({ active_jobs: '3' })] })
     use(fake)
     renderPage('/download/clients/d1?settings=downloads')
-    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet download settings' }))
-    const jobs = dialog.getByRole('combobox', { name: 'Active jobs' })
+    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet Download Settings' }))
+    const jobs = dialog.getByRole('combobox', { name: 'Active Jobs' })
     expect(jobs).toHaveValue('3')
     expect([...(jobs as HTMLSelectElement).options].map((o) => o.value)).toEqual(['1', '2', '3', '4', 'all'])
     fireEvent.change(jobs, { target: { value: 'all' } })
@@ -487,10 +487,10 @@ describe('the settings of a downloader', () => {
   test('saving General sends the whole downloader with the new name and limit', async () => {
     use(fakeServer({ live: LIVE }))
     renderPage('/download/clients/d1?settings=general')
-    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet download settings' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet Download Settings' }))
     fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'Main' } })
-    fireEvent.click(dialog.getByRole('switch', { name: 'Limit the download speed' }))
-    fireEvent.change(dialog.getByLabelText('Speed limit'), { target: { value: '2.5' } })
+    fireEvent.click(dialog.getByRole('switch', { name: 'Limit the Download Speed' }))
+    fireEvent.change(dialog.getByLabelText('Speed Limit'), { target: { value: '2.5' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(fake.sent('PUT', '/api/v1/admin/download-clients/d1')).toHaveLength(1))
     expect(fake.sent('PUT', '/api/v1/admin/download-clients/d1')[0]!.body).toMatchObject({ name: 'Main', speed_limit_bytes_per_second: 2.5 * MB, accounts: [{ id: 'a1' }] })
@@ -504,7 +504,7 @@ describe('the settings of a downloader', () => {
     }))
     renderPage('/download/clients/d1?settings=accounts')
     // The page behind the dialog lists the accounts too.
-    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet download settings' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Usenet Download Settings' }))
     const list = within(await dialog.findByRole('list', { name: 'Accounts' }))
     const rows = list.getAllByRole('button', { name: /^Edit / })
     expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual(['Edit Main', 'Edit Backup', 'Edit Block'])
@@ -555,7 +555,7 @@ describe('the settings of a downloader', () => {
   test('?account=new adds a fallback after the last account; the only account cannot be removed', async () => {
     use(fakeServer({ live: LIVE }))
     renderPage('/download/clients/d1?settings=accounts&account=new')
-    const form = within(await screen.findByRole('form', { name: 'Add an account' }))
+    const form = within(await screen.findByRole('form', { name: 'Add an Account' }))
     expect(form.getByLabelText('Priority')).toHaveProperty('value', '1')
     fireEvent.change(form.getByLabelText('Host'), { target: { value: 'fill.example' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -605,7 +605,7 @@ describe('the settings of a downloader', () => {
 
 describe('the Download queue', () => {
   test('a download of a built-in client links to its job on that downloader\'s page; others do not', async () => {
-    const entry = { id: 'q1', client_id: 'd1', client_name: 'Usenet download', client_item_id: 'nzo/1', protocol: 'usenet', indexer_id: 'i1', release_title: 'Built.In.Release', guid: 'q1',
+    const entry = { id: 'q1', client_id: 'd1', client_name: 'Usenet Download', client_item_id: 'nzo/1', protocol: 'usenet', indexer_id: 'i1', release_title: 'Built.In.Release', guid: 'q1',
       info_hash: null, size: 1e9, quality: 'webdl-1080p', quality_name: 'WEBDL-1080p', custom_formats: [], languages: [], target: null, state: 'downloading', message: null,
       created_at: T, updated_at: T, can_pause: false, live: { status: 'downloading', total_bytes: 2e9, remaining_bytes: 5e8, eta_seconds: 60, message: null, seeding: false }, client_error: null }
     const base = fakeServer()
@@ -617,7 +617,7 @@ describe('the Download queue', () => {
     use(base)
     renderPage('/download')
     const table = await screen.findByRole('table', { name: 'Queue' })
-    const link = await within(table).findByRole('link', { name: 'Details of Built.In.Release in Usenet download' })
+    const link = await within(table).findByRole('link', { name: 'Details of Built.In.Release in Usenet Download' })
     expect(link.getAttribute('href')).toContain('/download/clients/d1?job=nzo%2F1')
     expect(within(table).queryByRole('link', { name: /Details of Other\.Release/ })).toBeNull()
   })
@@ -658,7 +658,7 @@ describe('the words', () => {
   })
 
   test('a new downloader takes the first free name', () => {
-    expect(freeName('Torrent download', [])).toBe('Torrent download')
-    expect(freeName('Usenet download', [{ name: 'usenet download' }, { name: 'Usenet download 2' }])).toBe('Usenet download 3')
+    expect(freeName('Torrent Download', [])).toBe('Torrent Download')
+    expect(freeName('Usenet Download', [{ name: 'usenet download' }, { name: 'Usenet Download 2' }])).toBe('Usenet Download 3')
   })
 })

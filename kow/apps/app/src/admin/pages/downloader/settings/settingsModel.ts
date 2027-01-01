@@ -83,9 +83,9 @@ export type OnUnhealthy = NonNullable<Downloader['on_unhealthy']>
 
 /** One plain line for each choice of what happens to a broken file. */
 export const UNHEALTHY_CHOICES: { value: OnUnhealthy; label: string; hint: string }[] = [
-  { value: 'research', label: 'Search again', hint: 'Blocks the release, deletes the file and searches for another release.' },
-  { value: 'remove', label: 'Remove it', hint: 'Blocks the release and deletes the file. No new search.' },
-  { value: 'nothing', label: 'Leave it', hint: 'Keeps the file and only writes a line to the history.' },
+  { value: 'research', label: 'Search Again', hint: 'Blocks the release, deletes the file and searches for another release.' },
+  { value: 'remove', label: 'Remove It', hint: 'Blocks the release and deletes the file. No new search.' },
+  { value: 'nothing', label: 'Leave It', hint: 'Keeps the file and only writes a line to the history.' },
 ]
 
 /** `idle` is the connections each account keeps open, by account id, as typed. */

@@ -30,7 +30,7 @@ export default async function settingsStill({ page, app, expect, step, evidence,
 
   step('ss-glass: the switch, the presets and Reset of the glass buttons')
   await page.goto(app('/preferences/player'))
-  await use('liquid-glass', (row) => switches(row, ['Liquid glass']))
+  await use('liquid-glass', (row) => switches(row, ['Liquid Glass']))
   await use('glass-preset', (row) => [...radios(row, ['Clear', 'Frosted', 'Balanced'])])
   await page.locator('[data-setting="liquid-glass"]').getByRole('switch').click({ force: true })
   await evidence(page, 'ss-glass')
@@ -40,12 +40,12 @@ export default async function settingsStill({ page, app, expect, step, evidence,
   step('ss-blur: Blur strength and the two Reduce settings above it')
   await page.goto(app('/preferences/appearance?tab=effects'))
   await use('blur', (row) => radios(row, ['Low', 'High', 'Medium']))
-  await use('reduce-transparency', (row) => radios(row, ['On', 'Follow system']))
+  await use('reduce-transparency', (row) => radios(row, ['On', 'Follow System']))
   still()
 
   step('ss-badges: each switch, the position and the style, also when a change is not saved')
   await page.goto(app('/preferences/layout?tab=library'))
-  const badges = (row) => [...switches(row, ['Quality', 'New', 'HDR', 'Star rating']), ...radios(row, ['Bottom left', 'Top right', 'Light', 'Dark'])]
+  const badges = (row) => [...switches(row, ['Quality', 'New', 'HDR', 'Star Rating']), ...radios(row, ['Bottom Left', 'Top Right', 'Light', 'Dark'])]
   await use('badges', badges)
   await refuse('badges')
   await use('badges', (row) => switches(row, ['HDR']))
@@ -56,8 +56,8 @@ export default async function settingsStill({ page, app, expect, step, evidence,
 
   step('ss-home: the switches and Row order, also when a move is not saved')
   await page.goto(app('/preferences/layout?tab=home'))
-  await use('row-continue', (row) => switches(row, ['Continue watching']))
-  await use('hero', (row) => switches(row, ['Hero banner']))
+  await use('row-continue', (row) => switches(row, ['Continue Watching']))
+  await use('hero', (row) => switches(row, ['Hero Banner']))
   await use('row-order', (row) => radios(row, ['Custom']))
   const order = page.locator('[data-setting="row-order"]')
   await expect(order.locator('.ro-row').first()).toBeVisible()

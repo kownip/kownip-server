@@ -97,7 +97,7 @@ export function ConfirmItsYou({ hasPassword, hasPasskey, action, next, onConfirm
   )
 
   return (
-    <Drawer title="Confirm it's you" description={why} onClose={() => { if (!pending) onCancel() }}
+    <Drawer title="Confirm It's You" description={why} onClose={() => { if (!pending) onCancel() }}
       variant={phone ? 'bottom' : 'modal'} className="confirm-me" footer={footer}>
       {confirmed && next ? (
         <p className="confirm-me-hint" role="status">{next.hint}</p>
@@ -105,14 +105,14 @@ export function ConfirmItsYou({ hasPassword, hasPasskey, action, next, onConfirm
         <div className="confirm-me-body">
           {phone && <p className="confirm-me-hint">{why}</p>}
           {withPassword && (
-            <form id={formId} className="confirm-me-field" onSubmit={(e) => void submit(e)} aria-label="Confirm with your password">
+            <form id={formId} className="confirm-me-field" onSubmit={(e) => void submit(e)} aria-label="Confirm With Your Password">
               <label htmlFor={`${formId}-password`}>Password</label>
               <TextInput id={`${formId}-password`} type="password" autoComplete="current-password" value={password} data-autofocus=""
                 onChange={(e) => { setPassword(e.target.value); setError(null) }} />
             </form>
           )}
           {withPasskey && (
-            <button type="button" className="btn" onClick={() => void confirmWithPasskey()} disabled={pending}>Use a passkey</button>
+            <button type="button" className="btn" onClick={() => void confirmWithPasskey()} disabled={pending}>Use a Passkey</button>
           )}
           {!withPassword && !withPasskey && (
             <p className="confirm-me-hint">Sign out, sign in again, then {action}.</p>

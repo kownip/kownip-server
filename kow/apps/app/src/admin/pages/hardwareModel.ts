@@ -39,7 +39,7 @@ export function advise(report: TranscodeHardware | undefined, mode: string): Adv
   const on = hardwareOn(mode)
   const chosen = usableBackends(backends).find((b) => b.name === mode)
   if (on && !chosen) {
-    return { title: 'Not usable here', text: `${mode} did not pass its test on this machine, so new streams are encoded in software. Pick one of the encoders found below.` }
+    return { title: 'Not Usable Here', text: `${mode} did not pass its test on this machine, so new streams are encoded in software. Pick one of the encoders found below.` }
   }
   const name = defaultBackend(backends)
   const best = name ? backends.find((b) => b.name === name) : undefined
@@ -47,13 +47,13 @@ export function advise(report: TranscodeHardware | undefined, mode: string): Adv
   const software = backends.find((b) => b.name === 'software' && b.usable)
   const worth = software ? best.speed > software.speed : best.speed >= 2
   if (worth && !on) {
-    return { title: 'Worth turning on', text: `The best hardware encoder for this machine is ${best.name}, which runs at ${rate(best)}${software ? `, against ${rate(software)} in software` : ''}. Turn hardware acceleration on to use it.` }
+    return { title: 'Worth Turning on', text: `The best hardware encoder for this machine is ${best.name}, which runs at ${rate(best)}${software ? `, against ${rate(software)} in software` : ''}. Turn hardware acceleration on to use it.` }
   }
   if (!worth && on) {
-    return { title: 'Software is the better fit', text: `The best hardware encoder for this machine, ${best.name}, runs at ${rate(best)}${software ? `, while software runs at ${rate(software)}` : ''}. Turn hardware acceleration off to encode in software.` }
+    return { title: 'Software Is the Better Fit', text: `The best hardware encoder for this machine, ${best.name}, runs at ${rate(best)}${software ? `, while software runs at ${rate(software)}` : ''}. Turn hardware acceleration off to encode in software.` }
   }
   if (on && chosen && chosen.name !== best.name && best.speed > chosen.speed * 1.25) {
-    return { title: 'A faster encoder is available', text: `The best hardware encoder for this machine is ${best.name}, which runs at ${rate(best)}, against ${rate(chosen)} for ${chosen.name}. Choose it as the Hardware Encoder.` }
+    return { title: 'A Faster Encoder Is Available', text: `The best hardware encoder for this machine is ${best.name}, which runs at ${rate(best)}, against ${rate(chosen)} for ${chosen.name}. Choose it as the Hardware Encoder.` }
   }
   return undefined
 }

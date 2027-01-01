@@ -17,7 +17,7 @@ test('a build for testers has the bug button, page and menu entry', async () => 
   window.location.hash = '#/admin/bug-reports'
   bugServer()
   render(<App />)
-  expect(await screen.findByRole('heading', { name: 'Bug reports' })).toBeInTheDocument()
-  expect(await screen.findByRole('button', { name: 'Report a bug' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Bug Reports' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Report a Bug' })).toBeInTheDocument()
   expect(navGroups(true).flat().map((item) => item.to)).toContain('/bug-reports')
 })

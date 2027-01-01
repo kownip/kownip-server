@@ -13,14 +13,14 @@ import { Progress, useNowState } from '../views/NowPlaying'
 import './QueueBar.css'
 
 export const REASON_LABEL: Record<SuggestReason, string> = {
-  next_episode: 'Next episode',
-  next_in_collection: 'Next in collection',
-  continue_watching: 'Continue watching',
-  room_history: 'Watched here before',
-  latest_added: 'Recently added',
-  same_genre: 'Same genre',
-  latest_added_any: 'Recently added',
-  pick: 'Pick for you',
+  next_episode: 'Next Episode',
+  next_in_collection: 'Next in Collection',
+  continue_watching: 'Continue Watching',
+  room_history: 'Watched Here Before',
+  latest_added: 'Recently Added',
+  same_genre: 'Same Genre',
+  latest_added_any: 'Recently Added',
+  pick: 'Pick for You',
 }
 
 function CardFace({ id, mark, dim }: { id: string | number; mark?: string; dim?: boolean }) {
@@ -46,7 +46,7 @@ function NowCard({ onOpen, onJoin }: { onOpen?: () => void; onJoin?: () => void 
   const face = <><CardFace id={room.item_id!} mark={word} /><Progress shown={shown} length={length} /></>
   if (onJoin) return <li className="qb-card" data-now data-join>{face}<button type="button" className="btn primary qb-join" aria-label={`Join ${title}`} onClick={onJoin}>Join</button></li>
   if (!onOpen) return <li className="qb-card" data-now>{face}</li>
-  return <li className="qb-item" data-now><button type="button" className="qb-card" aria-label={`Open player: ${title}, ${word}`} onClick={onOpen}>{face}</button></li>
+  return <li className="qb-item" data-now><button type="button" className="qb-card" aria-label={`Open Player: ${title}, ${word}`} onClick={onOpen}>{face}</button></li>
 }
 
 function EntryCard({ entry, index, last }: { entry: QueueEntry; index: number; last: boolean }) {
@@ -61,9 +61,9 @@ function EntryCard({ entry, index, last }: { entry: QueueEntry; index: number; l
   if (!host && !mine) return <li className="qb-card" data-queued>{face}</li>
   const items = host
     ? [
-        { label: 'Play now', onSelect: () => send({ t: 'set_item', item_id: entry.item_id }) },
-        { label: 'Move earlier', onSelect: () => send({ t: 'queue_move', id: entry.id, to: index - 1 }), disabled: index === 0 },
-        { label: 'Move later', onSelect: () => send({ t: 'queue_move', id: entry.id, to: index + 1 }), disabled: last },
+        { label: 'Play Now', onSelect: () => send({ t: 'set_item', item_id: entry.item_id }) },
+        { label: 'Move Earlier', onSelect: () => send({ t: 'queue_move', id: entry.id, to: index - 1 }), disabled: index === 0 },
+        { label: 'Move Later', onSelect: () => send({ t: 'queue_move', id: entry.id, to: index + 1 }), disabled: last },
         { label: 'Remove', tone: 'danger' as const, onSelect: () => send({ t: 'queue_remove', id: entry.id }) },
       ]
     : [{ label: 'Remove', tone: 'danger' as const, onSelect: () => send({ t: 'queue_remove', id: entry.id }) }]
@@ -162,7 +162,7 @@ export function QueueBar({ now = false, compact = false, onOpen, onJoin }: { now
       </div>
       <ul ref={row} className="qb-row" onScroll={(e) => { scrolled(e); ends() }}>
         {playing && (compact ? <NowCard onOpen={onOpen} onJoin={onJoin} />
-          : <li className="qb-card" data-now><CardFace id={room.item_id!} mark="Now playing" /></li>)}
+          : <li className="qb-card" data-now><CardFace id={room.item_id!} mark="Now Playing" /></li>)}
         {room.queue.map((e, i) => <EntryCard key={e.id} entry={e} index={i} last={i === room.queue.length - 1} />)}
         {!playing && count === 0 && <li className="qb-empty">Nothing queued.</li>}
         {room.suggested.length > 0 && <li className="qb-divider" role="separator" aria-hidden="true" />}

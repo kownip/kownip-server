@@ -10,13 +10,13 @@ const job = (over: Partial<Job>): Job => ({
 } as Job)
 
 test('a job whose key is not a library names what it works on, never "Removed library"', () => {
-  expect(jobTarget(job({ kind: 'rss-sync', key: 'rss-sync' }), undefined)).toBe('Enabled indexers')
-  expect(jobTarget(job({ kind: 'export_strm', key: 'export_strm' }), undefined)).toBe('Every library')
-  expect(jobTarget(job({ kind: 'usenet-health', key: 'usenet-health' }), undefined)).toBe('Usenet streams')
+  expect(jobTarget(job({ kind: 'rss-sync', key: 'rss-sync' }), undefined)).toBe('Enabled Indexers')
+  expect(jobTarget(job({ kind: 'export_strm', key: 'export_strm' }), undefined)).toBe('Every Library')
+  expect(jobTarget(job({ kind: 'usenet-health', key: 'usenet-health' }), undefined)).toBe('Usenet Streams')
   expect(jobTarget(job({ kind: 'segments.now', key: 'season:s1', subject: 'Lost · Season 2' }), undefined)).toBe('Lost · Season 2')
-  expect(jobTarget(job({ kind: 'segments.now', key: 'file:f1' }), undefined)).toBe('A file')
+  expect(jobTarget(job({ kind: 'segments.now', key: 'file:f1' }), undefined)).toBe('A File')
   // a library job whose library is gone still says so
-  expect(jobTarget(job({ kind: 'scan', key: 'gone' }), undefined)).toBe('Removed library')
+  expect(jobTarget(job({ kind: 'scan', key: 'gone' }), undefined)).toBe('Removed Library')
 })
 
 test('every kind of result reads as what the job did', () => {
@@ -79,7 +79,7 @@ test('a job without a result still says something specific', () => {
 
 test('a job that reads files again says which details, and how many files it read', () => {
   const reread = (over: Partial<Job>) => job({ kind: 'reread', key: '1', subject: 'Dolby Vision details of 56 files', ...over })
-  expect(jobTitle({ job: reread({}), library: undefined })).toBe('Read files again · Dolby Vision details of 56 files')
+  expect(jobTitle({ job: reread({}), library: undefined })).toBe('Read Files Again · Dolby Vision details of 56 files')
   expect(jobDescription(reread({ state: 'running', tasks: { total: 56, done: 12, failed: 1 } })))
     .toBe('Reading files again · 12 of 56 · 1 could not be read')
   expect(jobDescription(reread({ finished_at: '2026-01-01T01:00:00Z', tasks: { total: 56, done: 55, failed: 1 } })))

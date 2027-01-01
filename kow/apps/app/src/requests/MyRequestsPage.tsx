@@ -31,10 +31,10 @@ const STATE_ICON: Record<TitleRequest['state'], ReactNode> = {
 }
 
 /** "Ashfall, Season 2", or a film's name. */
-const nameOf = (e: RequestEntry) => (e.kind === 'movie' ? e.title ?? 'This movie' : `${e.title ?? 'This series'}, ${e.scope}`)
+const nameOf = (e: RequestEntry) => (e.kind === 'movie' ? e.title ?? 'This Movie' : `${e.title ?? 'This Series'}, ${e.scope}`)
 
 function Row({ entry: e, onOpen, onCancel, onAgain }: { entry: RequestEntry; onOpen: () => void; onCancel: () => void; onAgain: () => void }) {
-  const name = <>{e.title ?? 'Removed title'}{e.year ? <>{' '}<span className="mr-year">({e.year})</span></> : null}</>
+  const name = <>{e.title ?? 'Removed Title'}{e.year ? <>{' '}<span className="mr-year">({e.year})</span></> : null}</>
   return (
     <li className="mr-row">
       <Poster item={{ title: e.title ?? '?', posterUrl: posterSrc(e.posterUrl, getConfig().apiBase, imageWidthFor(POSTER_W)) }} />
@@ -47,8 +47,8 @@ function Row({ entry: e, onOpen, onCancel, onAgain }: { entry: RequestEntry; onO
         <p className="mr-state" data-state={e.state}><span aria-hidden="true">{STATE_ICON[e.state]}</span>{e.text}</p>
         {e.detail && <p className="mr-detail">{e.detail}</p>}
       </div>
-      {e.cancel.length > 0 && <button type="button" className="btn sm" aria-label={`Cancel request for ${nameOf(e)}`} aria-haspopup="dialog" onClick={onCancel}>Cancel</button>}
-      {e.again && <button type="button" className="btn sm" aria-label={`Request ${nameOf(e)} again`} aria-haspopup="dialog" onClick={onAgain}>Request again</button>}
+      {e.cancel.length > 0 && <button type="button" className="btn sm" aria-label={`Cancel Request for ${nameOf(e)}`} aria-haspopup="dialog" onClick={onCancel}>Cancel</button>}
+      {e.again && <button type="button" className="btn sm" aria-label={`Request ${nameOf(e)} again`} aria-haspopup="dialog" onClick={onAgain}>Request Again</button>}
     </li>
   )
 }
@@ -56,7 +56,7 @@ function Row({ entry: e, onOpen, onCancel, onAgain }: { entry: RequestEntry; onO
 /** The rows while the list loads. */
 function Loading() {
   return (
-    <ul className="mr-list" aria-busy="true" aria-label="Loading your requests">
+    <ul className="mr-list" aria-busy="true" aria-label="Loading Your Requests">
       {[60, 45, 70, 52].map((w) => (
         <li key={w} className="mr-row" aria-hidden="true">
           <span className="mr-blank" />
@@ -83,7 +83,7 @@ function CancelDialog({ entry, onClose, returnFocus }: { entry: RequestEntry; on
     },
   })
   return (
-    <ConfirmDialog layer="page" tone="danger" title="Cancel this request?" confirmLabel="Cancel request" pendingLabel="Canceling…" cancelLabel="Keep request"
+    <ConfirmDialog layer="page" tone="danger" title="Cancel this request?" confirmLabel="Cancel Request" pendingLabel="Canceling…" cancelLabel="Keep Request"
       pending={cancel.isPending} onConfirm={() => cancel.mutate()} onCancel={onClose} returnFocus={returnFocus}>
       kownip will no longer look for {nameOf(entry)}. What is already in the library stays. You can request it again later.
     </ConfirmDialog>
@@ -121,7 +121,7 @@ export function MyRequestsPage() {
         <h1 ref={heading} tabIndex={-1}>My Requests</h1>
         {list.data ? open.length + finished.length === 0
           ? <EmptyState icon={<RequestsIcon />} action={<Link className="btn primary" to="/search">Search</Link>}>The movies and series that you request show here.</EmptyState>
-          : <>{section('In progress', open)}{section('Finished', finished)}</>
+          : <>{section('In Progress', open)}{section('Finished', finished)}</>
           : list.isError ? <ErrorPanel error={list.error} title="Couldn't load your requests" onRetry={() => void list.refetch()} />
             : <Loading />}
       </div>

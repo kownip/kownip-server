@@ -243,7 +243,7 @@ async fn admin_routes_list_resolve_and_delete() {
     assert!(one.body["report"]
         .as_str()
         .unwrap_or("")
-        .contains("## Sent by"));
+        .contains("## Sent By"));
 
     let patched = call(
         &router,
@@ -334,7 +334,7 @@ async fn a_browser_error_without_a_request_is_an_issue() {
         issue.title,
         "client_error: The browser could not decode the video."
     );
-    assert!(issue.report.contains("## Sent by"), "{}", issue.report);
+    assert!(issue.report.contains("## Sent By"), "{}", issue.report);
     assert!(
         issue.report.contains("PIPELINE_ERROR_DECODE"),
         "{}",

@@ -38,17 +38,17 @@ const TABS = [
 ]
 
 const LEVELS: { id: LogFilter['level']; label: string }[] = [
-  { id: '', label: 'Every level' },
-  { id: 'debug', label: 'Debug and above' },
-  { id: 'info', label: 'Info and above' },
-  { id: 'warn', label: 'Warnings and errors' },
-  { id: 'error', label: 'Errors only' },
+  { id: '', label: 'Every Level' },
+  { id: 'debug', label: 'Debug and Above' },
+  { id: 'info', label: 'Info and Above' },
+  { id: 'warn', label: 'Warnings and Errors' },
+  { id: 'error', label: 'Errors Only' },
 ]
 const RANGES: { id: LogFilter['since']; label: string }[] = [
-  { id: '', label: 'Any time' },
-  { id: '1h', label: 'Last hour' },
-  { id: '24h', label: 'Last 24 hours' },
-  { id: '7d', label: 'Last 7 days' },
+  { id: '', label: 'Any Time' },
+  { id: '1h', label: 'Last Hour' },
+  { id: '24h', label: 'Last 24 Hours' },
+  { id: '7d', label: 'Last 7 Days' },
 ]
 
 /** The server's own log, as Sonarr and Radarr show theirs: the stored rows with filters, and the text log files.
@@ -61,7 +61,7 @@ export function Logs() {
       <PageHeader title="Logs" {...pageLead('logs')} />
       <LogStatusPanel />
       <LineTabs
-        label="Log views"
+        label="Log Views"
         prefix="logs"
         tabs={TABS}
         value={tab}
@@ -122,7 +122,7 @@ type ColumnId = 'time' | 'level' | 'message' | 'request' | 'priority' | 'target'
 const TABLE_STORE = localStorageTablePrefs(ADMIN_TABLES.logs)
 const DEFAULT_HIDDEN: ColumnId[] = ['priority', 'target', 'job']
 const HEADERS: Record<Exclude<ColumnId, 'message'>, string> = {
-  time: 'Time', level: 'Level', request: 'Request id', priority: 'Priority', target: 'Source', job: 'Job',
+  time: 'Time', level: 'Level', request: 'Request ID', priority: 'Priority', target: 'Source', job: 'Job',
 }
 
 function filterFrom(params: URLSearchParams): LogFilter {
@@ -183,7 +183,7 @@ function LogView() {
         </>
       ),
     },
-    { id: 'request', header: 'Request id', defaultWidth: 280, cellClassName: 'request mono dim', render: (r) => r.request_id ?? '' },
+    { id: 'request', header: 'Request ID', defaultWidth: 280, cellClassName: 'request mono dim', render: (r) => r.request_id ?? '' },
     { id: 'priority', header: 'Priority', defaultWidth: 100, defaultHidden: true, render: (r) => r.priority },
     { id: 'target', header: 'Source', defaultWidth: 200, defaultHidden: true, cellClassName: 'mono dim', render: (r) => r.target },
     { id: 'job', header: 'Job', defaultWidth: 200, defaultHidden: true, cellClassName: 'mono dim', render: (r) => r.job_id ?? '' },
@@ -196,7 +196,7 @@ function LogView() {
     { group: 'Time' },
     ...RANGES.map((r) => ({ label: r.label, checked: filter.since === r.id, onSelect: () => set({ since: r.id }) })),
   ]
-  const filterLabel = filter.level || filter.since ? 'Filter: on' : 'Filter log'
+  const filterLabel = filter.level || filter.since ? 'Filter: on' : 'Filter Log'
   const columnItems: MenuEntry[] = [
     { group: 'Columns' },
     ...(Object.keys(HEADERS) as (keyof typeof HEADERS)[]).map((id) => ({
@@ -205,13 +205,13 @@ function LogView() {
       onSelect: () => tablePrefs.toggle(id),
     })),
     'separator',
-    { label: 'Show all columns', onSelect: tablePrefs.showAll },
+    { label: 'Show All Columns', onSelect: tablePrefs.showAll },
   ]
 
   return (
     <>
       <Toolbar
-        label="Log actions"
+        label="Log Actions"
         lead={
           <>
             <span className="count">{logs.query.data ? `${total.toLocaleString()} ${total === 1 ? 'row' : 'rows'}${filtered ? ' · filtered' : ''}` : ''}</span>
@@ -221,7 +221,7 @@ function LogView() {
       >
         <ToolGroup>
           <Menu
-            label="Filter log"
+            label="Filter Log"
             triggerClassName={`icon-btn filter-btn${filter.level || filter.since ? ' on' : ''}`}
             triggerLabel={filterLabel}
             triggerTip={filterLabel}
@@ -234,10 +234,10 @@ function LogView() {
         <ToolDivider />
         <ToolGroup>
           <Menu
-            label="Table settings"
+            label="Table Settings"
             triggerClassName="icon-btn table-settings-btn"
-            triggerLabel="Table settings"
-            triggerTip="Table settings"
+            triggerLabel="Table Settings"
+            triggerTip="Table Settings"
             triggerTipEnd
             selection="multiple"
             items={columnItems}
@@ -248,13 +248,13 @@ function LogView() {
         </ToolGroup>
       </Toolbar>
 
-      <form className="logs-find" onSubmit={submit} aria-label="Find in the log">
+      <form className="logs-find" onSubmit={submit} aria-label="Find in the Log">
         <label htmlFor={ids.q}>
           <span>Text</span>
           <TextInput id={ids.q} value={draft.q} maxLength={LOG_TEXT_MAX} placeholder="Words in the message" onChange={(e) => setDraft({ ...draft, q: e.target.value })} />
         </label>
         <label htmlFor={ids.requestId}>
-          <span>Request id</span>
+          <span>Request ID</span>
           <TextInput id={ids.requestId} value={draft.requestId} maxLength={LOG_ID_MAX} className="mono" onChange={(e) => setDraft({ ...draft, requestId: e.target.value })} />
         </label>
         <label htmlFor={ids.job}>
@@ -289,7 +289,7 @@ function LogView() {
         <>
           <DataTable
             className="logs-table dt-flat"
-            label="Log rows"
+            label="Log Rows"
             rows={rows}
             columns={columns}
             rowKey={(r) => String(r.id)}
@@ -300,8 +300,8 @@ function LogView() {
             serverPage={logs.query.data?.page ?? 1}
           />
           <div className="pager-row">
-            <Pagination label="Log pages" page={page} pages={logs.pages} busy={logs.query.isPlaceholderData} onPage={setPage} />
-            <PageSizeMenu noun="Log rows" size={size} sizes={LOG_PAGE_SIZES} onChange={setSize} />
+            <Pagination label="Log Pages" page={page} pages={logs.pages} busy={logs.query.isPlaceholderData} onPage={setPage} />
+            <PageSizeMenu noun="Log Rows" size={size} sizes={LOG_PAGE_SIZES} onChange={setSize} />
           </div>
         </>
       )}
@@ -323,7 +323,7 @@ function LogRowDrawer({ row, onClose, onRequest }: { row: LogRow; onClose: () =>
         <>
           {row.request_id && (
             <button type="button" className="btn drawer-foot-start" onClick={() => onRequest(row.request_id ?? '')}>
-              Show this request
+              Show This Request
             </button>
           )}
           <button type="button" className="btn" onClick={() => void copyText(text).then((ok) => setNote(ok ? 'Copied.' : "Can't copy on this page."))}>
@@ -383,7 +383,7 @@ function FileTail({ name }: { name: string }) {
       <div className="logs-tail-head">
         <h2>{name}</h2>
         <span className="dim">The last {TAIL_LINES} lines</span>
-        <button type="button" className="btn" disabled={!fileQ.data} onClick={() => downloadText(name, fileQ.data ?? '')}>Save these lines</button>
+        <button type="button" className="btn" disabled={!fileQ.data} onClick={() => downloadText(name, fileQ.data ?? '')}>Save These Lines</button>
       </div>
       <pre className="logs-pre">{fileQ.data ?? 'Loading…'}</pre>
     </Surface>

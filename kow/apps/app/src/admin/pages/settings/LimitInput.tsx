@@ -56,7 +56,7 @@ export function LimitInput({ value, automatic, label, labelledBy, describedBy, i
       <Segmented
         label={`${label}: how the limit is set`}
         options={['automatic', 'none', 'number']}
-        labels={{ automatic: automatic ? `Automatic (${automatic})` : 'Automatic', none: 'No limit', number: 'Number' }}
+        labels={{ automatic: automatic ? `Automatic (${automatic})` : 'Automatic', none: 'No Limit', number: 'Number' }}
         value={mode}
         disabled={disabled}
         onChange={(next) => {

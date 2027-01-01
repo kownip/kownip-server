@@ -36,7 +36,7 @@ export function useQueueRemove() {
       onCancel={() => setRemoving(undefined)}
     >
       <p>kownip removes the download from {removing.client_name}.</p>
-      <Switch label="Add the release to the blocklist" checked={block} onChange={setBlock} />
+      <Switch label="Add the Release to the Blocklist" checked={block} onChange={setBlock} />
       <p>{block ? 'A request for this title then gets the next release.' : 'A request for this title is cancelled.'}</p>
       {error && <p className="form-error" role="alert">{error}</p>}
     </ConfirmDialog>

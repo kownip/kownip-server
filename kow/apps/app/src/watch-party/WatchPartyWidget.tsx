@@ -52,7 +52,7 @@ function Widget({ variant, onOpenChange }: { variant: 'header' | 'player'; onOpe
   const prompt = !!(watchParty?.joinPrompt || watchParty?.sharePrompt)
   const inRoom = !!watchParty?.room
   const needsYou = inRoom && !!join.notice
-  const label = inRoom ? `Watch Party, ${count} ${count === 1 ? 'member' : 'members'}${prompt || needsYou ? ', needs you' : ''}` : session.entered ? 'Watch Party, joining' : 'Watch Party'
+  const label = inRoom ? `Watch Party, ${count} ${count === 1 ? 'member' : 'members'}${prompt || needsYou ? ', needs you' : ''}` : session.entered ? 'Watch Party, Joining' : 'Watch Party'
 
   // The panel sits under (or, in the player, over) the button, measured when it opens and when the window changes.
   useLayoutEffect(() => {

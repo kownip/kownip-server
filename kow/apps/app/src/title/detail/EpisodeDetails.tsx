@@ -52,15 +52,15 @@ export function EpisodeDetails({ items, current, onStep, series, season, progres
   // More holds what is not a button in the hero: Play from beginning (part watched only), Download, then the administrator's entries.
   const fileDownload = owned ? download(mainFile(ep.files)) : undefined
   const playing: MenuEntry[] = [
-    ...(partial ? [{ label: 'Play from beginning', icon: <RefreshIcon />, onSelect: () => start(0) }] : []),
+    ...(partial ? [{ label: 'Play From Beginning', icon: <RefreshIcon />, onSelect: () => start(0) }] : []),
     ...(fileDownload ? [{ label: 'Download', icon: <DownloadIcon />, onSelect: fileDownload }] : []),
   ]
   const more: MenuEntry[] = owned ? (playing.length ? [...playing, ...withSeparator(forAdmin)] : forAdmin) : []
   // The header floats over the picture, so its buttons are glass.
   const actions = (
     <>
-      <button type="button" className="icon-btn td-step td-step-back" data-material="control" aria-label="Previous episode" disabled={!before} onClick={() => before && onStep(episodeKey(before))}><ChevronIcon /></button>
-      <button type="button" className="icon-btn td-step" data-material="control" aria-label="Next episode" disabled={!after} onClick={() => after && onStep(episodeKey(after))}><ChevronIcon /></button>
+      <button type="button" className="icon-btn td-step td-step-back" data-material="control" aria-label="Previous Episode" disabled={!before} onClick={() => before && onStep(episodeKey(before))}><ChevronIcon /></button>
+      <button type="button" className="icon-btn td-step" data-material="control" aria-label="Next Episode" disabled={!after} onClick={() => after && onStep(episodeKey(after))}><ChevronIcon /></button>
     </>
   )
   return (
@@ -75,11 +75,11 @@ export function EpisodeDetails({ items, current, onStep, series, season, progres
             <HeroActions className="td-hero-acts">
               {ep.playable && (
                 <HeroButton primary onClick={() => start(resumeAt(p))}>
-                  {inPlayer ? <><OpenPlayerIcon />Open player</> : <><PlayIcon filled />{partial ? 'Resume' : 'Play'}</>}{partial && p && <span className="td-left">{left(p)}</span>}
+                  {inPlayer ? <><OpenPlayerIcon />Open Player</> : <><PlayIcon filled />{partial ? 'Resume' : 'Play'}</>}{partial && p && <span className="td-left">{left(p)}</span>}
                 </HeroButton>
               )}
               <HeroButton aria-pressed={watched} onClick={toggle}><WatchedIcon on={watched} /><span data-state-text>{setWatchedLabel(watched)}</span></HeroButton>
-              {more.length > 0 && <HeroMenu label="More for this episode" items={more}><DotsIcon /></HeroMenu>}
+              {more.length > 0 && <HeroMenu label="More for This Episode" items={more}><DotsIcon /></HeroMenu>}
             </HeroActions>
           ) : forAdmin.length > 0 && (
             <HeroActions className="td-hero-acts">
@@ -130,7 +130,7 @@ export function SeasonDetails({ series, seasons, number, episodes, progress, pla
   const acquisition = useAcquisition()
   const held = season.available_count
   const year = season.air_date ? season.air_date.slice(0, 4) : ''
-  const meta = [year, `${total} ${total === 1 ? 'episode' : 'episodes'}`, acquisition && total ? (held === total ? 'All downloaded' : `${held} downloaded`) : ''].filter(Boolean).join(' · ')
+  const meta = [year, `${total} ${total === 1 ? 'episode' : 'episodes'}`, acquisition && total ? (held === total ? 'All Downloaded' : `${held} downloaded`) : ''].filter(Boolean).join(' · ')
   const start = () => {
     if (!current?.playable) return
     onClose()
@@ -155,8 +155,8 @@ export function SeasonDetails({ series, seasons, number, episodes, progress, pla
     : [`${watched} of ${aired.length} watched`, `${toGo} to go`, restMs >= 60_000 ? `${clock(restMs)} left` : ''].filter(Boolean).join(' · ')
   const actions = (
     <>
-      <button type="button" className="icon-btn td-step td-step-back" data-material="control" aria-label="Previous season" disabled={!before} onClick={() => before && onStep(before.number)}><ChevronIcon /></button>
-      <button type="button" className="icon-btn td-step" data-material="control" aria-label="Next season" disabled={!after} onClick={() => after && onStep(after.number)}><ChevronIcon /></button>
+      <button type="button" className="icon-btn td-step td-step-back" data-material="control" aria-label="Previous Season" disabled={!before} onClick={() => before && onStep(before.number)}><ChevronIcon /></button>
+      <button type="button" className="icon-btn td-step" data-material="control" aria-label="Next Season" disabled={!after} onClick={() => after && onStep(after.number)}><ChevronIcon /></button>
     </>
   )
   return (
@@ -172,7 +172,7 @@ export function SeasonDetails({ series, seasons, number, episodes, progress, pla
           {current?.playable && (
             <HeroActions className="td-hero-acts">
               <HeroButton primary onClick={start}>
-                {inPlayer ? <><OpenPlayerIcon />Open player</> : <><PlayIcon filled />{partial ? 'Resume' : 'Play'} {episodePlace(season, current.number)}</>}{partial && p && <span className="td-left">{left(p)}</span>}
+                {inPlayer ? <><OpenPlayerIcon />Open Player</> : <><PlayIcon filled />{partial ? 'Resume' : 'Play'} {episodePlace(season, current.number)}</>}{partial && p && <span className="td-left">{left(p)}</span>}
               </HeroButton>
             </HeroActions>
           )}
@@ -180,7 +180,7 @@ export function SeasonDetails({ series, seasons, number, episodes, progress, pla
       </div>
       {progressLine && (
         <div className="td-season-progress">
-          <div className="td-season-bar" role="progressbar" aria-label="Episodes watched" aria-valuemin={0} aria-valuemax={aired.length} aria-valuenow={watched}>
+          <div className="td-season-bar" role="progressbar" aria-label="Episodes Watched" aria-valuemin={0} aria-valuemax={aired.length} aria-valuenow={watched}>
             <i style={{ width: `${(watched / aired.length) * 100}%` }} />
           </div>
           <p>{progressLine}</p>

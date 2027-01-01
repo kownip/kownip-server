@@ -35,10 +35,10 @@ export interface FieldInfo {
 
 export const COLON_CHOICES: { value: ColonKind; label: string }[] = [
   { value: 'delete', label: 'Delete' },
-  { value: 'dash', label: 'Replace with dash' },
-  { value: 'space_dash', label: 'Replace with space dash' },
-  { value: 'space_dash_space', label: 'Replace with space dash space' },
-  { value: 'smart', label: 'Smart replace' },
+  { value: 'dash', label: 'Replace With Dash' },
+  { value: 'space_dash', label: 'Replace With Space Dash' },
+  { value: 'space_dash_space', label: 'Replace With Space Dash Space' },
+  { value: 'smart', label: 'Smart Replace' },
   { value: 'custom', label: 'Custom' },
 ]
 
@@ -48,26 +48,26 @@ export const MULTI_EPISODE_CHOICES: { value: MultiEpisode; label: string; exampl
   { value: 'repeat', label: 'Repeat', example: 'S01E01E02E03' },
   { value: 'scene', label: 'Scene', example: 'S01E01-E02-E03' },
   { value: 'range', label: 'Range', example: 'S01E01-03' },
-  { value: 'prefixed_range', label: 'Prefixed range', example: 'S01E01-E03' },
+  { value: 'prefixed_range', label: 'Prefixed Range', example: 'S01E01-E03' },
 ]
 
 export const MOVIE_FIELDS: FieldInfo[] = [
-  { field: 'movie_file', label: 'Standard movie format', tokens: 'movie_file', sample: 'movie_file' },
-  { field: 'movie_folder', label: 'Movie folder format', tokens: 'movie_folder', sample: 'movie_folder' },
+  { field: 'movie_file', label: 'Standard Movie Format', tokens: 'movie_file', sample: 'movie_file' },
+  { field: 'movie_folder', label: 'Movie Folder Format', tokens: 'movie_folder', sample: 'movie_folder' },
 ]
 
 export const EPISODE_FIELDS: FieldInfo[] = [
-  { field: 'standard_episode', label: 'Standard episode format', tokens: 'episode_file', sample: 'episode_file' },
-  { field: 'daily_episode', label: 'Daily episode format', tokens: 'episode_file', hint: 'Kept for an import from Sonarr. kownip has no daily series type yet, so every show uses the standard format.' },
-  { field: 'anime_episode', label: 'Anime episode format', tokens: 'episode_file', hint: 'Kept for an import from Sonarr. kownip has no anime series type yet, so every show uses the standard format.' },
-  { field: 'series_folder', label: 'Series folder format', tokens: 'series_folder', sample: 'series_folder' },
-  { field: 'season_folder', label: 'Season folder format', tokens: 'season_folder', sample: 'season_folder' },
-  { field: 'specials_folder', label: 'Specials folder format', tokens: 'season_folder' },
+  { field: 'standard_episode', label: 'Standard Episode Format', tokens: 'episode_file', sample: 'episode_file' },
+  { field: 'daily_episode', label: 'Daily Episode Format', tokens: 'episode_file', hint: 'Kept for an import from Sonarr. kownip has no daily series type yet, so every show uses the standard format.' },
+  { field: 'anime_episode', label: 'Anime Episode Format', tokens: 'episode_file', hint: 'Kept for an import from Sonarr. kownip has no anime series type yet, so every show uses the standard format.' },
+  { field: 'series_folder', label: 'Series Folder Format', tokens: 'series_folder', sample: 'series_folder' },
+  { field: 'season_folder', label: 'Season Folder Format', tokens: 'season_folder', sample: 'season_folder' },
+  { field: 'specials_folder', label: 'Specials Folder Format', tokens: 'season_folder' },
 ]
 
 export const GROUP_FIELDS: FieldInfo[] = [
-  { field: 'movie_default_group', label: 'Movie release group', hint: 'What {Release Group} shows in a movie name when the file has no group.' },
-  { field: 'episode_default_group', label: 'Episode release group', hint: 'What {Release Group} shows in an episode name when the file has no group.' },
+  { field: 'movie_default_group', label: 'Movie Release Group', hint: 'What {Release Group} shows in a movie name when the file has no group.' },
+  { field: 'episode_default_group', label: 'Episode Release Group', hint: 'What {Release Group} shows in an episode name when the file has no group.' },
 ]
 
 export const ALL_FIELDS: FieldInfo[] = [...MOVIE_FIELDS, ...EPISODE_FIELDS, ...GROUP_FIELDS]
@@ -138,11 +138,11 @@ export type RenameStatus = RenameItem['status']
 
 export const STATUS_LABEL: Record<RenameStatus, string> = {
   move: 'Rename',
-  unchanged: 'No change',
-  collision: 'Name taken',
-  too_long: 'Too long',
-  missing_metadata: 'No name',
-  unsafe: 'Unsafe path',
+  unchanged: 'No Change',
+  collision: 'Name Taken',
+  too_long: 'Too Long',
+  missing_metadata: 'No Name',
+  unsafe: 'Unsafe Path',
 }
 
 export const STATUS_TIP: Record<RenameStatus, string> = {

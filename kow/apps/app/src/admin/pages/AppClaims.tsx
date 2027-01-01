@@ -32,13 +32,13 @@ export function AppClaims({ client }: { client: OIDCClient }) {
   const pick = useId()
 
   return (
-    <section className="drawer-section" aria-label="Claims preview">
-      <h3>Claims preview</h3>
+    <section className="drawer-section" aria-label="Claims Preview">
+      <h3>Claims Preview</h3>
       <p className="drawer-note">Pick a person to see what this app would receive when they sign in.</p>
       <div className="edit-form">
         <label htmlFor={pick}>Person</label>
         <select id={pick} value={userId ?? ''} onChange={(e) => setUserId(e.target.value || undefined)}>
-          <option value="">Pick a person</option>
+          <option value="">Pick a Person</option>
           {(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.display_name} (@{u.username})</option>)}
         </select>
       </div>
@@ -49,9 +49,9 @@ export function AppClaims({ client }: { client: OIDCClient }) {
             <span className={`pill${preview.data.allowed ? '' : ' warn'}`}>{preview.data.allowed ? 'Allowed to sign in' : 'Not allowed to sign in'}</span>
           </p>
           {!preview.data.allowed && <p className="drawer-note">This person is disabled.</p>}
-          <Claims title="User info" claims={preview.data.userinfo} />
-          <Claims title="ID token" claims={preview.data.id_token} />
-          <Claims title="Access token" claims={preview.data.access_token} />
+          <Claims title="User Info" claims={preview.data.userinfo} />
+          <Claims title="ID Token" claims={preview.data.id_token} />
+          <Claims title="Access Token" claims={preview.data.access_token} />
         </>
       )}
     </section>

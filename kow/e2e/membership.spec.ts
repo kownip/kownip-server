@@ -18,7 +18,7 @@ test('leave and rejoin: one strip entry per user', async ({ peer, movie }) => {
   const names = await strip(host.page)
   expect(new Set(names.map((n) => n.split(',')[0])).size, 'one entry per user').toBe(2)
   // The guest kept the title open after Leave, so the player is in the corner now: open it full.
-  await guest.page.getByRole('button', { name: 'Open player' }).click()
+  await guest.page.getByRole('button', { name: 'Open Player' }).click()
   await expect.poll(() => strip(guest.page)).toHaveLength(2)
   await reveal(guest.page)
   await expect(guest.page.getByRole('button', { name: /^Watch Party, 2 members/ }).first()).toBeVisible()
@@ -34,9 +34,9 @@ test('a late joiner: the host is asked to wait or keep playing', async ({ peer, 
   await host.page.waitForTimeout(2000)
 
   await joinByCode(guest, room.code)
-  const prompt = host.page.getByRole('alertdialog', { name: 'Someone joined' })
+  const prompt = host.page.getByRole('alertdialog', { name: 'Someone Joined' })
   await expect(prompt).toBeVisible({ timeout: 20_000 })
   await expect(prompt).toContainText(guest.user.username)
-  await prompt.getByRole('button', { name: 'Keep playing' }).click()
+  await prompt.getByRole('button', { name: 'Keep Playing' }).click()
   await expect(prompt).toBeHidden()
 })

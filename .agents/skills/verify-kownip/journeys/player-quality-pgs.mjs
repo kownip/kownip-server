@@ -19,7 +19,7 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
     els.map((o) => [o.querySelector('.pm-opt-label')?.textContent ?? '', o.querySelector('.pm-opt-badge')?.textContent ?? null, o.getAttribute('aria-checked') === 'true']))
   const openTab = async (tab) => {
     await wake(page) // the controls come up on a mouse move
-    await player.getByRole('button', { name: 'Playback settings' }).click()
+    await player.getByRole('button', { name: 'Playback Settings' }).click()
     await page.getByRole('tab', { name: tab }).click()
     await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible()
   }
@@ -40,7 +40,7 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   step('pq-4k: a 4K film names its own picture "4K", tagged Original only while its video plays as it is')
   if (!phone) await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto(app(`/search?q=${encodeURIComponent(FILM_QUERY)}`))
-  await page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button', { name: new RegExp(`^${FILM}`) }).first().click()
+  await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button', { name: new RegExp(`^${FILM}`) }).first().click()
   // A search hit opens its details dialog; the Open link goes to the title page (since 8340a2bc).
   await page.getByRole('dialog').getByRole('link', { name: 'Open', exact: true })[phone ? 'tap' : 'click']()
   await expect(page).toHaveURL(/#\/title\/[^/?]+/)
@@ -49,15 +49,15 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   const film = await (await filmAnswer).json()
   saveJson('pq-4k.playback', film)
   await started()
-  await openTab('Video quality')
-  const filmOptions = await options('Video quality')
+  await openTab('Video Quality')
+  const filmOptions = await options('Video Quality')
   saveJson('pq-4k.options', filmOptions)
   await evidence(page, 'pq-4k')
   const videoAsIs = (film.processing?.video ?? film.mode) === 'remux'
   expect(filmOptions, 'Automatic first, then the file at 4K and each preset under it').toEqual([
     ['Automatic', null, true], ['4K', videoAsIs ? 'Original' : null, false], ['1080p', null, false], ['720p', null, false], ['480p', null, false],
   ])
-  await page.getByRole('tabpanel', { name: 'Video quality' }).getByRole('menuitemradio').first().click() // closes the menu, no change
+  await page.getByRole('tabpanel', { name: 'Video Quality' }).getByRole('menuitemradio').first().click() // closes the menu, no change
   await closePlayer()
 
   step('pq-1080: a 1080p episode names its own picture "1080p" and offers no 1080p preset under it')
@@ -82,8 +82,8 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   await expect(page).toHaveURL(new RegExp(`#/watch/${ep.id}`))
   saveJson('pq-1080.playback', await (await epAnswer).json())
   await started()
-  await openTab('Video quality')
-  const epOptions = await options('Video quality')
+  await openTab('Video Quality')
+  const epOptions = await options('Video Quality')
   saveJson('pq-1080.options', epOptions)
   await evidence(page, 'pq-1080')
   expect(epOptions, 'Automatic first, then the file at 1080p as it is, and each preset under it').toEqual([
@@ -149,8 +149,8 @@ export default async function playerQualityPgs({ page, app, expect, step, eviden
   await expect.poll(() => inked(canvas), { timeout: 15_000, message: 'pixels again after the seek back' }).toBeGreaterThan(200)
 
   step('pgs-quality: after a quality change the subtitle is still drawn, in time')
-  await openTab('Video quality')
-  await page.getByRole('tabpanel', { name: 'Video quality' }).getByRole('menuitemradio').filter({ hasText: '720p' }).click()
+  await openTab('Video Quality')
+  await page.getByRole('tabpanel', { name: 'Video Quality' }).getByRole('menuitemradio').filter({ hasText: '720p' }).click()
   await expect.poll(() => video.evaluate((v) => v.videoHeight), { timeout: 60_000, message: 'the 720p picture' }).toBe(720)
   await seekTo(page, player, video, (shown.from + shown.to) / 2)
   await expect.poll(() => inked(canvas), { timeout: 20_000, message: 'pixels in the new stream' }).toBeGreaterThan(200)

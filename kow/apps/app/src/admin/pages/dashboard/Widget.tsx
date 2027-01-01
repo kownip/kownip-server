@@ -128,7 +128,7 @@ export function AttentionBand({ items }: { items: Attention[] }) {
   if (items.length === 0) return null
   return (
     <Surface as="section" variant="panel" className="dash-attention" aria-labelledby={id}>
-      <h2 id={id}>Needs attention</h2>
+      <h2 id={id}>Needs Attention</h2>
       <ul className="dash-attention-list">
         {items.map((a) => {
           const text = a.to

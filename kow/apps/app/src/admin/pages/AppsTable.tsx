@@ -40,7 +40,7 @@ const cells = (actions: AppTableActions): Record<AppColumnId, Pick<AppColumn, 'r
     render: (c) => (
       <span className="cid-row">
         <code className="mono">{c.id}</code>
-        <CopyButton icon value={c.id} label={`Copy client ID of ${c.name}`} />
+        <CopyButton icon value={c.id} label={`Copy Client ID of ${c.name}`} />
       </span>
     ),
   },

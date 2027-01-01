@@ -4,7 +4,7 @@ import type { User } from '../../api/queries/users'
 export const USER_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'profiles', label: 'Profiles' },
-  { id: 'access', label: 'Access & limits' },
+  { id: 'access', label: 'Access & Limits' },
   { id: 'sign-in', label: 'Sign-in' },
   { id: 'activity', label: 'Activity' },
   { id: 'downloads', label: 'Downloads' },

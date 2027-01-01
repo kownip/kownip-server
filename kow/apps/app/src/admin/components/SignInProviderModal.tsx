@@ -74,7 +74,7 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
   }
 
   const errorOf = (field: FieldName) => (refusal?.field === field ? refusal.text : undefined)
-  const title = provider ? `Edit ${provider.label}` : 'Add sign-in provider'
+  const title = provider ? `Edit ${provider.label}` : 'Add Sign-in Provider'
   // Identifiers: no capitals, corrections or spell check added by the keyboard.
   const plain = { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const
   const lastError = provider?.status.error
@@ -82,14 +82,14 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
   const notice = result
     ? <FormNotice tone={result.ok ? 'positive' : 'negative'}>{result.text}</FormNotice>
     : refusal && !refusal.field
-      ? <FormNotice tone="negative">{refusal.text}{refusal.publicUrl && <> <Link to={PUBLIC_URL_LINK}>Open the public URL setting</Link>.</>}</FormNotice>
+      ? <FormNotice tone="negative">{refusal.text}{refusal.publicUrl && <> <Link to={PUBLIC_URL_LINK}>Open the Public URL Setting</Link>.</>}</FormNotice>
       : null
 
   const footer = (
     <>
       {notice}
       {provider && <button className="btn danger drawer-foot-start" type="button" onClick={() => setDeleting('ask')}>Delete</button>}
-      {provider && <button className="btn" type="button" onClick={runTest} disabled={test.isPending}>{test.isPending ? 'Testing…' : 'Test connection'}</button>}
+      {provider && <button className="btn" type="button" onClick={runTest} disabled={test.isPending}>{test.isPending ? 'Testing…' : 'Test Connection'}</button>}
       <DrawerCancel>{provider && !dirty ? 'Close' : 'Cancel'}</DrawerCancel>
       <button className="btn primary" type="submit" form={formId} disabled={save.isPending || (!!provider && !dirty)}>{save.isPending ? 'Saving…' : 'Save'}</button>
     </>
@@ -106,10 +106,10 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
       footer={footer}
     >
       <form id={formId} className="mform" onSubmit={submit} aria-label={title}>
-        {added && <FormNotice tone="positive">Added. Copy the redirect URI into the client settings of the provider. Then test the connection and turn the provider on.</FormNotice>}
+        {added && <FormNotice tone="positive">Added. Copy the Redirect URI into the client settings of the provider. Then test the connection and turn the provider on.</FormNotice>}
         {lastError && !result && <FormNotice tone="warning">The last check failed. {unreachableText(lastError)}</FormNotice>}
         <FormGroup title="Provider">
-          <Field label="Label" hint={`The button says "Sign in with ${draft.label.trim() || '…'}".`} error={errorOf('label')}>
+          <Field label="Label" hint={`The button says "Sign in With ${draft.label.trim() || '…'}".`} error={errorOf('label')}>
             <input value={draft.label} maxLength={LABEL_MAX} autoComplete="off" onChange={(e) => set({ label: e.target.value })} data-autofocus={provider ? undefined : ''} />
           </Field>
           <Field label="Issuer URL" hint="Exactly as the provider shows it, for example https://id.example.com." error={errorOf('issuer')}>
@@ -126,11 +126,11 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
               {provider?.redirect_uri ? (
                 <span className="signin-redirect">
                   <code>{provider.redirect_uri}</code>
-                  <CopyButton value={provider.redirect_uri} label="Copy the redirect URI" />
+                  <CopyButton value={provider.redirect_uri} label="Copy the Redirect URI" />
                 </span>
               ) : provider ? (
                 <span className="signin-redirect-none">
-                  The redirect URI shows when the public URL is set. <Link to={PUBLIC_URL_LINK}>Set the public URL</Link>.
+                  The redirect URI shows when the public URL is set. <Link to={PUBLIC_URL_LINK}>Set the Public URL</Link>.
                 </span>
               ) : (
                 <span className="signin-redirect-none">Shows after you save the provider.</span>
@@ -141,7 +141,7 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
             <input value={draft.clientId} maxLength={255} autoComplete="off" {...plain} onChange={(e) => set({ clientId: e.target.value })} />
           </Field>
           <Field
-            label="Client secret"
+            label="Client Secret"
             hint={provider?.client_secret_set ? 'A secret is saved. Leave this empty to keep it.' : 'Leave empty if the provider takes clients with no secret.'}
             error={errorOf('client_secret')}
           >
@@ -159,21 +159,21 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
           </Field>
         </FormGroup>
 
-        <FormGroup title="New accounts" columns={1} lead="What happens when someone signs in with an account at this provider that no kownip account uses. kownip never matches accounts by email." error={errorOf('unknown_users')}>
-          <ChoiceList stacked label="New accounts" choices={UNKNOWN_CHOICES} value={draft.unknownUsers} onChange={(value) => set({ unknownUsers: value as Draft['unknownUsers'] })} />
+        <FormGroup title="New Accounts" columns={1} lead="What happens when someone signs in with an account at this provider that no kownip account uses. kownip never matches accounts by email." error={errorOf('unknown_users')}>
+          <ChoiceList stacked label="New Accounts" choices={UNKNOWN_CHOICES} value={draft.unknownUsers} onChange={(value) => set({ unknownUsers: value as Draft['unknownUsers'] })} />
         </FormGroup>
 
-        <FormGroup title="Connection security" columns={1}>
+        <FormGroup title="Connection Security" columns={1}>
           <ToggleList>
             <ToggleRow
-              label="Allow plain http"
+              label="Allow Plain HTTP"
               hint="The client secret and sign-ins go across your network without encryption. Use this only for a provider on a home-network address."
               checked={draft.allowHttp}
               onChange={(on) => set({ allowHttp: on })}
             />
           </ToggleList>
           {errorOf('allow_http') && <span className="mform-error" role="alert">{errorOf('allow_http')}</span>}
-          <Field label="CA certificate" hint="Optional. Paste the PEM certificate of your own certificate authority if the provider uses a certificate from it." error={errorOf('ca_cert')}>
+          <Field label="CA Certificate" hint="Optional. Paste the PEM certificate of your own certificate authority if the provider uses a certificate from it." error={errorOf('ca_cert')}>
             <textarea rows={4} value={draft.caCert} data-mono="" placeholder="-----BEGIN CERTIFICATE-----" {...plain} onChange={(e) => set({ caCert: e.target.value })} />
           </Field>
         </FormGroup>
@@ -199,7 +199,7 @@ export function SignInProviderModal({ provider, added = false, onClose, onSaved,
           tone="danger"
           layer="page"
           title={`Delete ${provider.label}?`}
-          confirmLabel="Remove links too"
+          confirmLabel="Remove Links Too"
           pendingLabel="Deleting…"
           pending={remove.isPending}
           onConfirm={() => runDelete(true)}

@@ -6,7 +6,7 @@ import './pages.css'
 export function NotFoundPage() {
   return (
     <div className="page-head">
-      <PageHeader title="Not found" />
+      <PageHeader title="Not Found" />
       <EmptyState className="empty" action={<Link className="btn" to="/dashboard">Go to the Dashboard</Link>}>
         There is no such page.
       </EmptyState>

@@ -59,7 +59,7 @@ test('a document from before track numbers loads its audio language alone', asyn
 })
 
 test('no saved choice (moss answers 404 no_preference) loads as null, not undefined', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'no_preference', message: 'No preference' } }), { status: 404, headers: { 'content-type': 'application/json' } })))
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'no_preference', message: 'No Preference' } }), { status: 404, headers: { 'content-type': 'application/json' } })))
   try {
     expect(await loadSubtitle('episode-2')).toBeNull()
     expect(await loadItemAudio('episode-2')).toBeNull()

@@ -20,7 +20,7 @@ export const lastRunText = (schedule: Pick<Schedule, 'last_run'>, now: Date) =>
 
 /** When it runs next, or why it does not: moss says "no next run" with `null` and a reason. */
 export const nextRunText = (schedule: Pick<Schedule, 'next_run' | 'next_run_reason'>, now: Date) =>
-  schedule.next_run ? when(schedule.next_run, now) : schedule.next_run_reason ? `None planned (${schedule.next_run_reason})` : 'None planned'
+  schedule.next_run ? when(schedule.next_run, now) : schedule.next_run_reason ? `None Planned (${schedule.next_run_reason})` : 'None Planned'
 
 /** What "Run now" did, in words, for the jobs moss started or raised. */
 export function runSummary(run: ScheduleRun): string {

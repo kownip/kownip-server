@@ -31,7 +31,7 @@ function open(readings: RuleFileReading[], kind: RuleFileKind = 'custom-formats'
       <ImportDialog kind={kind} onClose={() => {}} onSaved={onSaved} onFormat={onFormat} />
     </QueryClientProvider></MemoryRouter>,
   )
-  fireEvent.change(screen.getByRole('textbox', { name: 'File as JSON' }), { target: { value: '{}' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'File As JSON' }), { target: { value: '{}' } })
   fireEvent.click(button('Continue'))
   return { sent, onSaved, onFormat }
 }
@@ -52,7 +52,7 @@ test('a format with something left out shows the report first, then opens in the
   expect(screen.getByText('Not SDR')).toBeInTheDocument()
   expect(screen.getByText(/This file is from Sonarr/)).toBeInTheDocument()
   expect(onFormat).not.toHaveBeenCalled()
-  fireEvent.click(button('Open in the editor'))
+  fireEvent.click(button('Open in the Editor'))
   expect(onFormat).toHaveBeenCalledWith(expect.objectContaining({ name: 'HDR' }))
 })
 
@@ -71,12 +71,12 @@ test('several formats are listed, a marked one needs a choice, and one request a
     ],
   })])
   expect(await screen.findByText(/Quality modifier is Regional/)).toBeInTheDocument()
-  expect(button('Add 1 custom format')).toBeDisabled()
+  expect(button('Add 1 Custom Format')).toBeDisabled()
   fireEvent.click(button(/What to do with B/))
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Leave out' }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Leave Out' }))
   fireEvent.click(button(/What to do with C/))
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Add as “C (2)”' }))
-  fireEvent.click(button('Add 2 custom formats'))
+  fireEvent.click(button('Add 2 Custom Formats'))
   await waitFor(() => expect(onSaved).toHaveBeenCalled())
   expect(sent.at(-1)!.path).toBe('/api/v1/admin/rule-file-imports')
   expect((sent.at(-1)!.body.formats as { format: { name: string } }[]).map((f) => f.format.name)).toEqual(['A', 'C (2)'])
@@ -86,12 +86,12 @@ test('a refused save stays open and says which name is taken', async () => {
   const profile = { name: 'HD', items: [{ qualities: ['sdtv'], allowed: true }], cutoff: 0, upgrade_allowed: true, scores: [] }
   const { onSaved } = open([reading({ kind: 'quality-profiles', profiles: [{ name: 'HD', guide_id: null, profile, notes: [] }] })], 'quality-profiles',
     { status: 409, error: { code: 'profile_name_taken', message: 'x', details: { field: 'name', name: 'HD' } } })
-  fireEvent.click(await screen.findByRole('button', { name: 'Add 1 quality profile' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add 1 Quality Profile' }))
   expect((await screen.findByRole('alert')).textContent).toBe('Another profile has the name HD. Choose another name.')
   expect(onSaved).not.toHaveBeenCalled()
   // A profile needs a name.
   fireEvent.change(screen.getByRole('textbox', { name: 'Name for HD' }), { target: { value: ' ' } })
-  expect(button('Add 1 quality profile')).toBeDisabled()
+  expect(button('Add 1 Quality Profile')).toBeDisabled()
 })
 
 test('a chosen file is read at once', async () => {
@@ -109,7 +109,7 @@ test.each(['custom-formats', 'quality-profiles', 'quality-definitions'] as const
       <ImportDialog kind={kind} onClose={() => {}} onSaved={() => {}} />
     </QueryClientProvider></MemoryRouter>,
   )
-  const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'File as JSON' })
+  const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'File As JSON' })
   expect(box).toHaveValue('')
   expect(JSON.parse(box.placeholder)).toMatchObject({ kownip: kind, version: 1 })
   // The example goes away with the focus, so the dialog must not open with it there.

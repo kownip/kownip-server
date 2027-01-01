@@ -38,8 +38,8 @@ const SCENES = [
 ] as const
 
 const CUES = [
-  { id: 'one', label: 'One line', text: 'I told you we should have taken the other road.', align: 'bottom' },
-  { id: 'two', label: 'Two lines', text: 'Where were you last night?\n<i>Out. Thinking.</i>', align: 'bottom' },
+  { id: 'one', label: 'One Line', text: 'I told you we should have taken the other road.', align: 'bottom' },
+  { id: 'two', label: 'Two Lines', text: 'Where were you last night?\n<i>Out. Thinking.</i>', align: 'bottom' },
   { id: 'long', label: 'Long', text: 'If you keep running from the thing you are afraid of, one day you will realise that it was never behind you at all.', align: 'bottom' },
   { id: 'top', label: 'Top', text: '<b>MARSEILLE, 1974</b>', align: 'top' },
 ] as const
@@ -52,16 +52,16 @@ export function SubtitlePreview() {
   const cue = CUES.find((c) => c.id === cueId)!
   return (
     <div className="pf-preview">
-      <div className="pf-preview-frame" data-scene={scene} role="img" aria-label="Preview of how subtitles will look">
+      <div className="pf-preview-frame" data-scene={scene} role="img" aria-label="Preview of How Subtitles Will Look">
         <SubtitleCue text={cue.text} style={style} align={cue.align} />
       </div>
       <div className="pf-preview-picks">
         <Field label="Background">
-          <Segmented label="Preview background" options={SCENES.map((s) => s.label)} value={SCENES.find((s) => s.id === scene)!.label}
+          <Segmented label="Preview Background" options={SCENES.map((s) => s.label)} value={SCENES.find((s) => s.id === scene)!.label}
             onChange={(v) => setScene(SCENES.find((s) => s.label === v)!.id)} />
         </Field>
-        <Field label="Sample text">
-          <Segmented label="Preview sample text" options={CUES.map((c) => c.label)} value={cue.label}
+        <Field label="Sample Text">
+          <Segmented label="Preview Sample Text" options={CUES.map((c) => c.label)} value={cue.label}
             onChange={(v) => setCueId(CUES.find((c) => c.label === v)!.id)} />
         </Field>
       </div>
@@ -69,7 +69,7 @@ export function SubtitlePreview() {
   )
 }
 
-const EDGE_LABELS: Record<SubtitleEdge, string> = { none: 'None', outline: 'Outline', 'outline-shadow': 'Outline + shadow', shadow: 'Shadow', raised: 'Raised' }
+const EDGE_LABELS: Record<SubtitleEdge, string> = { none: 'None', outline: 'Outline', 'outline-shadow': 'Outline + Shadow', shadow: 'Shadow', raised: 'Raised' }
 const SWATCHES = ['#ffffff', '#ffe066', '#7ee0ff', '#9dff9d']
 const EDGE_SWATCHES = ['#000000', '#1a1a2e', '#3a2a00', '#ffffff']
 const BOX_SWATCHES = ['#000000', '#1a1a2e', '#2d1b00']
@@ -115,44 +115,44 @@ export function FontControl() {
 }
 export function ColorControl() {
   const { style, setAccount } = useDesign()
-  return <Field label="Text color"><ColorField label="Text color" value={style.color} swatches={SWATCHES} onChange={(color) => setAccount({ color })} /></Field>
+  return <Field label="Text Color"><ColorField label="Text Color" value={style.color} swatches={SWATCHES} onChange={(color) => setAccount({ color })} /></Field>
 }
 export function BoxColorControl() {
   const { style, setAccount } = useDesign()
-  return <Field label="Box color"><ColorField label="Box color" value={style.background.color} swatches={BOX_SWATCHES} onChange={(color) => setAccount({ background: { color } })} /></Field>
+  return <Field label="Box Color"><ColorField label="Box Color" value={style.background.color} swatches={BOX_SWATCHES} onChange={(color) => setAccount({ background: { color } })} /></Field>
 }
 export function BoxOpacityControl() {
   const { style, setAccount } = useDesign()
-  return <Slider label="Box opacity" value={style.background.opacity} min={SUBTITLE_LIMITS.opacity.min} max={SUBTITLE_LIMITS.opacity.max}
+  return <Slider label="Box Opacity" value={style.background.opacity} min={SUBTITLE_LIMITS.opacity.min} max={SUBTITLE_LIMITS.opacity.max}
     step={0.05} format={pct} onChange={(opacity) => setAccount({ background: { opacity } })} />
 }
 export function BoxPaddingControl() {
   const { style, setAccount } = useDesign()
-  return <Slider label="Box padding" value={style.background.padding} min={SUBTITLE_LIMITS.padding.min} max={SUBTITLE_LIMITS.padding.max}
+  return <Slider label="Box Padding" value={style.background.padding} min={SUBTITLE_LIMITS.padding.min} max={SUBTITLE_LIMITS.padding.max}
     step={0.05} format={pct} onChange={(padding) => setAccount({ background: { padding } })} />
 }
 export function EdgeControl() {
   const { style, setAccount } = useDesign()
-  return <Field label="Edge style"><Select field name="Edge style" value={EDGE_LABELS[style.edge]}
+  return <Field label="Edge Style"><Select field name="Edge Style" value={EDGE_LABELS[style.edge]}
     items={SUBTITLE_EDGES.map((e) => ({ label: EDGE_LABELS[e], checked: e === style.edge, onSelect: () => setAccount({ edge: e }) }))} /></Field>
 }
 export function EdgeSizeControl() {
   const { style, setAccount } = useDesign()
-  return <Slider label="Edge size" value={style.edgeSize} min={SUBTITLE_LIMITS.edgeSize.min} max={SUBTITLE_LIMITS.edgeSize.max}
+  return <Slider label="Edge Size" value={style.edgeSize} min={SUBTITLE_LIMITS.edgeSize.min} max={SUBTITLE_LIMITS.edgeSize.max}
     step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(edgeSize) => setAccount({ edgeSize })} />
 }
 export function EdgeAngleControl() {
   const { style, setAccount } = useDesign()
   const falls = style.edge === 'outline' // an outline is the same all the way round, so it has no direction
-  return <Field label="Edge angle"><AngleDial label="Edge angle" value={style.edgeAngle} disabled={falls} onChange={(edgeAngle) => setAccount({ edgeAngle })} /></Field>
+  return <Field label="Edge Angle"><AngleDial label="Edge Angle" value={style.edgeAngle} disabled={falls} onChange={(edgeAngle) => setAccount({ edgeAngle })} /></Field>
 }
 export function EdgeColorControl() {
   const { style, setAccount } = useDesign()
-  return <Field label="Edge color"><ColorField label="Edge color" value={style.edgeColor} swatches={EDGE_SWATCHES} onChange={(edgeColor) => setAccount({ edgeColor })} /></Field>
+  return <Field label="Edge Color"><ColorField label="Edge Color" value={style.edgeColor} swatches={EDGE_SWATCHES} onChange={(edgeColor) => setAccount({ edgeColor })} /></Field>
 }
 export function PositionControl() {
   const { style, setAccount } = useDesign()
-  return <Slider label="Height from bottom" value={style.position} min={SUBTITLE_LIMITS.position.min} max={SUBTITLE_LIMITS.position.max}
+  return <Slider label="Height From Bottom" value={style.position} min={SUBTITLE_LIMITS.position.min} max={SUBTITLE_LIMITS.position.max}
     format={(v) => `${v}%`} onChange={(position) => setAccount({ position })} />
 }
 
@@ -183,7 +183,7 @@ export function SubtitleDesignBox() {
           <PresetControl custom={custom} onCustom={setCustom} />
           {custom && (
             <div className="pf-editor">
-              <Segmented label="Design section" options={PARTS.map((x) => x.label)} value={part.label} disabledOptions={noEdge ? ['Edge'] : undefined}
+              <Segmented label="Design Section" options={PARTS.map((x) => x.label)} value={part.label} disabledOptions={noEdge ? ['Edge'] : undefined}
                 onChange={(v) => setPartId(PARTS.find((x) => x.label === v)!.id)} />
               <div className="pf-sect" role="group" aria-label={part.label}>{part.controls()}</div>
             </div>
@@ -201,7 +201,7 @@ export function SubtitleDesignBox() {
 /** The designer in its panel, which asks before it drops a design that is not saved. */
 function SubtitleDesignPreview({ onClose }: { onClose: () => void }) {
   const { dirty } = useDesign()
-  return <Preview title="Subtitle style" className="pf-preview-panel" unsaved={dirty} onClose={onClose}><SubtitleDesignBox /></Preview>
+  return <Preview title="Subtitle Style" className="pf-preview-panel" unsaved={dirty} onClose={onClose}><SubtitleDesignBox /></Preview>
 }
 
 /** The Subtitles tab's one entry to the designer: what is saved now, and a button that opens the builder in a drawer.
@@ -214,7 +214,7 @@ export function SubtitleStyleControl() {
   return (
     <>
       <span className="pf-style-now">{custom ? 'Custom' : preset.label}</span>
-      <button type="button" className="btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>Preview & edit</button>
+      <button type="button" className="btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>Preview & Edit</button>
       {open && (
         <SubtitleDesignProvider><SubtitleDesignPreview onClose={() => setOpen(false)} /></SubtitleDesignProvider>
       )}

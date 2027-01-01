@@ -34,7 +34,7 @@ export function SignInApprovals() {
   }
 
   return (
-    <Panel title="Accounts waiting for approval" className="approvals">
+    <Panel title="Accounts Waiting for Approval" className="approvals">
       <p className="approvals-lead">These people signed in with an outside account for the first time. They cannot sign in until you approve them.</p>
       <ul className="approvals-list">
         {items.map((item) => (

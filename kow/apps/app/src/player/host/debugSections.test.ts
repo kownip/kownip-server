@@ -12,7 +12,7 @@ const source: DebugSource = {
   stream: { mode: 'transcode', processing: { video: 'transcode', audio: 'remux' }, protocol: 'hls', packager: 'fmp4' },
   audioNumber: 2,
   videoNote: 'Transcoding video · lower quality chosen',
-  audioNote: 'Direct play',
+  audioNote: 'Direct Play',
 }
 const rows = (s: DebugSource) => Object.fromEntries(debugSections(s).map(({ title, rows }) => [title, Object.fromEntries(rows)]))
 
@@ -20,16 +20,16 @@ describe('debugSections', () => {
   it('tells the stream from the source file', () => {
     const stats = { ...source.stats, hls: { version: '1.6.0', videoCodec: 'avc1.640028', audioCodec: 'ec-3', bandwidth: 25_400_000 } }
     expect(rows({ ...source, stats })).toEqual({
-      Player: { Engine: 'HLS.js 1.6.0', 'Player size': '1280 × 720', 'Dropped frames': '3 of 1200', Buffer: '12.3 s', 'Download speed': '25.4 Mbps' },
-      Stream: { Format: 'HLS · fMP4', Resolution: '1920 × 1080', Video: 'H.264 · Transcoding video · lower quality chosen', Audio: 'E-AC-3 · Direct play' },
-      'Source file': { Container: 'matroska', Size: '10.0 GB', 'Average bitrate': '10.7 Mbps', Resolution: '3840 × 2160', Video: 'HEVC · HDR10', Audio: 'E-AC-3 5.1 · en' },
+      Player: { Engine: 'HLS.js 1.6.0', 'Player Size': '1280 × 720', 'Dropped Frames': '3 of 1200', Buffer: '12.3 s', 'Download Speed': '25.4 Mbps' },
+      Stream: { Format: 'HLS · fMP4', Resolution: '1920 × 1080', Video: 'H.264 · Transcoding video · lower quality chosen', Audio: 'E-AC-3 · Direct Play' },
+      'Source File': { Container: 'matroska', Size: '10.0 GB', 'Average Bitrate': '10.7 Mbps', Resolution: '3840 × 2160', Video: 'HEVC · HDR10', Audio: 'E-AC-3 5.1 · en' },
     })
   })
 
   it("with the browser's own HLS, names the codec only of a track that is sent as it is", () => {
     const { Player, Stream } = rows(source)
     expect(Player).toMatchObject({ Engine: 'Browser' })
-    expect(Stream).toMatchObject({ Video: 'Transcoding video · lower quality chosen', Audio: 'E-AC-3 · Direct play' })
+    expect(Stream).toMatchObject({ Video: 'Transcoding video · lower quality chosen', Audio: 'E-AC-3 · Direct Play' })
   })
 
   it('leaves out what is not known', () => {

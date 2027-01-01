@@ -32,40 +32,40 @@ function open(layout?: object) {
   render(<QueryClientProvider client={client}><AuthProvider><MemoryRouter><TabSection tab={LAYOUT[0]!} /></MemoryRouter></AuthProvider></QueryClientProvider>)
 }
 const setting = (id: string) => within(document.querySelector<HTMLElement>(`[data-setting="${id}"]`)!)
-const list = () => screen.findByRole('list', { name: 'Order of the rows on Home' })
+const list = () => screen.findByRole('list', { name: 'Order of the Rows on Home' })
 const names = async () => [...(await list()).querySelectorAll('.ro-name')].map((el) => el.textContent)
 const button = (name: string) => screen.getByRole('button', { name })
-const DEFAULT = ['Continue watching', 'Just added', 'Top rated', 'Heists', 'Films', 'Shows']
+const DEFAULT = ['Continue Watching', 'Just Added', 'Top Rated', 'Heists', 'Films', 'Shows']
 
 test('the two switches are on by default and save at once; what only planned rows had is gone', () => {
   open()
-  const hero = screen.getByRole('switch', { name: 'Hero banner' })
+  const hero = screen.getByRole('switch', { name: 'Hero Banner' })
   expect(hero).toBeChecked()
   fireEvent.click(hero)
-  fireEvent.click(screen.getByRole('switch', { name: 'Continue watching' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Continue Watching' }))
   expect(readStored(HOME_LAYOUT)).toEqual({ heroBanner: false, continueWatching: false })
   expect(document.querySelector('[data-setting="scroll"], [data-setting="row-length"]')).toBeNull()
-  for (const id of ['hero', 'row-continue', 'row-order']) expect(setting(id).queryByText('Coming soon')).toBeNull()
+  for (const id of ['hero', 'row-continue', 'row-order']) expect(setting(id).queryByText('Coming Soon')).toBeNull()
 })
 
 test('Custom lists every row that Home can show, by name; Default hides the list and keeps the order', async () => {
   open()
-  expect(screen.queryByRole('list', { name: 'Order of the rows on Home' })).toBeNull()
+  expect(screen.queryByRole('list', { name: 'Order of the Rows on Home' })).toBeNull()
   fireEvent.click(screen.getByRole('radio', { name: 'Custom' }))
   await waitFor(async () => expect(await names()).toEqual(DEFAULT))
   fireEvent.click(button('Move Shows up'))
-  expect(await names()).toEqual(['Continue watching', 'Just added', 'Top rated', 'Heists', 'Shows', 'Films'])
+  expect(await names()).toEqual(['Continue Watching', 'Just Added', 'Top Rated', 'Heists', 'Shows', 'Films'])
   fireEvent.click(screen.getByRole('radio', { name: 'Default' }))
-  expect(screen.queryByRole('list', { name: 'Order of the rows on Home' })).toBeNull()
+  expect(screen.queryByRole('list', { name: 'Order of the Rows on Home' })).toBeNull()
   fireEvent.click(screen.getByRole('radio', { name: 'Custom' }))
   expect((await names()).slice(-2)).toEqual(['Shows', 'Films'])
 })
 
 test('Continue watching is in the list only while it is on, and comes back to its place', async () => {
   open({ rowOrder: 'custom', customOrder: ['library:l1', 'row:continue', 'row:just_added', 'row:top_rated', 'collection:c1', 'library:l2'], continueWatching: false })
-  await waitFor(async () => expect(await names()).toEqual(['Films', 'Just added', 'Top rated', 'Heists', 'Shows']))
-  fireEvent.click(screen.getByRole('switch', { name: 'Continue watching' }))
-  expect((await names()).slice(0, 3)).toEqual(['Films', 'Continue watching', 'Just added'])
+  await waitFor(async () => expect(await names()).toEqual(['Films', 'Just Added', 'Top Rated', 'Heists', 'Shows']))
+  fireEvent.click(screen.getByRole('switch', { name: 'Continue Watching' }))
+  expect((await names()).slice(0, 3)).toEqual(['Films', 'Continue Watching', 'Just Added'])
 })
 
 test('the up and down keys move a row, the focus goes with it, and the place is announced', async () => {
@@ -78,20 +78,20 @@ test('the up and down keys move a row, the focus goes with it, and the place is 
   expect(button('Move Films')).toHaveFocus()
   await waitFor(() => expect(screen.getAllByRole('status').map((s) => s.textContent)).toContain('Films: place 1 of 6.'))
   fireEvent.keyDown(grip, { key: 'ArrowDown' })
-  expect((await names()).slice(0, 2)).toEqual(['Continue watching', 'Films'])
+  expect((await names()).slice(0, 2)).toEqual(['Continue Watching', 'Films'])
   expect(readStored(HOME_LAYOUT)?.customOrder).toEqual(['row:continue', 'library:l1', 'row:just_added', 'row:top_rated', 'collection:c1', 'library:l2'])
 })
 
 test('a button at an end does nothing, keeps the focus and says that it is off', async () => {
   open({ rowOrder: 'custom' })
   await waitFor(async () => expect(await names()).toEqual(DEFAULT))
-  const up = button('Move Just added up')
+  const up = button('Move Just Added up')
   up.focus()
   fireEvent.click(up)
-  expect(button('Move Just added up')).toHaveFocus()
-  expect(button('Move Just added up')).toHaveAttribute('aria-disabled', 'true')
-  fireEvent.click(button('Move Just added up'))
-  expect((await names()).slice(0, 2)).toEqual(['Just added', 'Continue watching'])
+  expect(button('Move Just Added up')).toHaveFocus()
+  expect(button('Move Just Added up')).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(button('Move Just Added up'))
+  expect((await names()).slice(0, 2)).toEqual(['Just Added', 'Continue Watching'])
 })
 
 test('a run of clicks on one spot moves one row, also when another row comes under the pointer', async () => {
@@ -102,7 +102,7 @@ test('a run of clicks on one spot moves one row, also when another row comes und
   // Heists is under the pointer now, and then no button at all.
   fireEvent.click(button('Move Heists up'), { detail: 2, ...spot })
   fireEvent.click(await list(), { detail: 3, ...spot })
-  expect(await names()).toEqual(['Continue watching', 'Films', 'Just added', 'Top rated', 'Heists', 'Shows'])
+  expect(await names()).toEqual(['Continue Watching', 'Films', 'Just Added', 'Top Rated', 'Heists', 'Shows'])
   // A click somewhere else is about the row that is there.
   fireEvent.click(button('Move Shows up'), { detail: 1, clientX: 600, clientY: 380 })
   expect((await names()).slice(-2)).toEqual(['Shows', 'Heists'])
@@ -127,7 +127,7 @@ test('a drag by the handle drops the row where the pointer is; Escape puts it ba
     end()
   }
   drag('Move Shows', 325, 70, () => fireEvent.pointerUp(button('Move Shows'), { pointerId: 1, clientY: 70 }))
-  expect(await names()).toEqual(['Continue watching', 'Shows', 'Just added', 'Top rated', 'Heists', 'Films'])
+  expect(await names()).toEqual(['Continue Watching', 'Shows', 'Just Added', 'Top Rated', 'Heists', 'Films'])
   drag('Move Shows', 85, 340, () => fireEvent.keyDown(document.body, { key: 'Escape' }))
   expect((await names())[1]).toBe('Shows')
   expect(ol).not.toHaveAttribute('data-dragging')
@@ -140,9 +140,9 @@ test('a row without titles says that Home hides it, and Reset order brings the d
   expect(button('Move Films').closest('li')).not.toHaveTextContent('No titles')
   expect(button('Move Heists')).toHaveAccessibleDescription('Collection in Films')
   expect(document.body).not.toHaveTextContent('gone')
-  fireEvent.click(button('Reset order'))
+  fireEvent.click(button('Reset Order'))
   expect(await names()).toEqual(DEFAULT)
-  expect(screen.queryByRole('button', { name: 'Reset order' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reset Order' })).toBeNull()
   expect((await list()).contains(document.activeElement)).toBe(true)
 })
 
@@ -164,8 +164,8 @@ test('a list that does not load offers to try again', async () => {
 
 test('the pictures say what Home shows now, with the rows in the person\'s order', async () => {
   open({ rowOrder: 'custom', customOrder: ['library:l1', 'row:continue', 'row:just_added', 'row:top_rated', 'collection:c1', 'library:l2'] })
-  await waitFor(() => expect(setting('row-order').getByRole('figure')).toHaveTextContent('The rows of Home in your own order: Films, Continue watching, Just added, Top rated, Heists, Shows.'))
-  fireEvent.click(screen.getByRole('switch', { name: 'Hero banner' }))
+  await waitFor(() => expect(setting('row-order').getByRole('figure')).toHaveTextContent('The rows of Home in your own order: Films, Continue Watching, Just Added, Top Rated, Heists, Shows.'))
+  fireEvent.click(screen.getByRole('switch', { name: 'Hero Banner' }))
   expect(setting('hero').getByRole('figure')).toHaveTextContent('Home without a banner: the first row is at the top.')
   // The part that this setting lights is gone, so nothing steps back.
   expect(document.querySelectorAll('[data-setting="hero"] [data-dim]')).toHaveLength(0)

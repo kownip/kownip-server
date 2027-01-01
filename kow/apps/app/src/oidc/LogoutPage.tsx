@@ -46,17 +46,17 @@ export function LogoutPage() {
   }
 
   if (phase.name === 'loading') return <AuthPending />
-  if (phase.name === 'expired') return <AuthCard title="This request ended" lead="The sign-out request expired or was already used. Go back to the app and try again." />
+  if (phase.name === 'expired') return <AuthCard title="This Request Ended" lead="The sign-out request expired or was already used. Go back to the app and try again." />
   if (phase.name === 'failed') {
     return <AuthCard title="Could not finish" lead={phase.message}><div className="auth-form"><Link className="btn" to="/">Go to kownip</Link></div></AuthCard>
   }
   const { client } = phase
   const busy = phase.name === 'sending'
   return (
-    <AuthCard title={`${client ?? 'An app'} wants to sign you out of kownip`}>
+    <AuthCard title={`${client ?? 'An app'} Wants to Sign You Out of kownip`}>
       <div className="auth-form">
         <button type="button" className="btn primary" disabled={busy} onClick={() => void answer(true, client)}>Sign Out</button>
-        <button type="button" className="btn" disabled={busy} onClick={() => void answer(false, client)}>Stay signed in</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => void answer(false, client)}>Stay Signed in</button>
       </div>
     </AuthCard>
   )

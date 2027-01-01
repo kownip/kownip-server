@@ -20,7 +20,7 @@ export function Agenda({ days, today }: { days: ReadonlyMap<Day, Release[]>; tod
 /** The shape of an agenda while it loads. */
 export function AgendaSkeleton() {
   return (
-    <div role="status" aria-label="Loading the calendar">
+    <div role="status" aria-label="Loading the Calendar">
       {[2, 1, 3].map((rows, section) => (
         <div className="cal-section" key={section}>
           <div className="cal-day-head"><SkeletonBar width={150} /></div>

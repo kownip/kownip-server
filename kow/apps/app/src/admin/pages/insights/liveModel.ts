@@ -114,7 +114,7 @@ export type LiveSortId = 'user' | 'title' | 'playback' | 'client' | 'bitrate' | 
 export type LiveSort = { id: LiveSortId; dir: 'asc' | 'desc' }
 export type LiveGroup = 'none' | 'user' | 'title'
 
-export const GROUP_LABEL: Record<LiveGroup, string> = { none: 'No grouping', user: 'By user', title: 'By title' }
+export const GROUP_LABEL: Record<LiveGroup, string> = { none: 'No Grouping', user: 'By User', title: 'By Title' }
 
 /** The sessions whose user, title (or show) or client contains the text, ignoring case. */
 export function searchSessions(items: StreamSession[], text: string): StreamSession[] {

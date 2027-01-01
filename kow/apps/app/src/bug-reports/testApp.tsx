@@ -18,7 +18,7 @@ export function app(at = '/title/7', routes?: ReactNode) {
           <Address />
           <Routes>
             {routes}
-            <Route path="*" element={<input aria-label="A page" />} />
+            <Route path="*" element={<input aria-label="A Page" />} />
           </Routes>
           <KeyboardTip />
           <BugButton />

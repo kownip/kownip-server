@@ -29,8 +29,8 @@ const CLOSED = { states: ['declined', 'cancelled'], limit: 5 } as const satisfie
 
 /** The heading of each section's "See all" table, by its `state` value. */
 const LIST_LABEL: Record<string, string> = {
-  pending: 'Waiting for approval',
-  'wanted,grabbed': 'In progress',
+  pending: 'Waiting for Approval',
+  'wanted,grabbed': 'In Progress',
   available: 'Added',
   'declined,cancelled': 'Closed',
 }
@@ -52,7 +52,7 @@ function RequestsTitle() {
     <div className="kow-page-title">
       <h1>Requests</h1>
       <span className="acq-title-tools">
-        <SettingsToggle open={false} page={REQUESTS_PATH} settings={REQUESTS_SETTINGS} title="Requests settings" />
+        <SettingsToggle open={false} page={REQUESTS_PATH} settings={REQUESTS_SETTINGS} title="Requests Settings" />
         <SectionGear page={REQUESTS_PATH} />
       </span>
     </div>
@@ -83,7 +83,7 @@ function RequestList({ states }: { states: RequestState[] }) {
       <p className="acq-focus">
         <span className="acq-focus-chip">
           <span className="acq-focus-text">{label}</span>
-          <Link className="acq-focus-clear" to={REQUESTS_PATH} aria-label="Show all sections">×</Link>
+          <Link className="acq-focus-clear" to={REQUESTS_PATH} aria-label="Show All Sections">×</Link>
         </span>
       </p>
       <RequestsPanel states={states} label={label} />
@@ -119,13 +119,13 @@ function Triage() {
       {waiting + working === 0 ? (
         <Surface as="section" className="rq-caught-up" aria-labelledby="rq-caught-up">
           <span className="rq-caught-up-icon" aria-hidden="true"><CheckIcon /></span>
-          <h2 id="rq-caught-up">All caught up</h2>
+          <h2 id="rq-caught-up">All Caught Up</h2>
           <p>No request waits for approval, and kownip is not searching for or downloading a request. New requests show here first.</p>
         </Surface>
       ) : (
         <>
           {waiting > 0 ? (
-            <Section id="rq-waiting" title="Waiting for approval" total={waiting} states={PENDING_REQUESTS.states ?? []}>
+            <Section id="rq-waiting" title="Waiting for Approval" total={waiting} states={PENDING_REQUESTS.states ?? []}>
               <ul className="rq-cards">
                 {pending.data.items.map((r) => (
                   <WaitingCard key={r.id} r={r} now={now} onOpen={setCard} busy={actions.busy === r.id} onApprove={() => actions.approve(r)} onDecline={() => actions.decline(r)} />
@@ -133,10 +133,10 @@ function Triage() {
               </ul>
             </Section>
           ) : (
-            <Quiet title="Waiting for approval">No request waits for approval.</Quiet>
+            <Quiet title="Waiting for Approval">No request waits for approval.</Quiet>
           )}
           {working > 0 ? (
-            <Section id="rq-progress" title="In progress" total={working} states={IN_PROGRESS.states}>
+            <Section id="rq-progress" title="In Progress" total={working} states={IN_PROGRESS.states}>
               <Surface className="rq-rows">
                 <Rows className="rq-progress-rows">
                   {progress.data.items.map((r) => (
@@ -146,13 +146,13 @@ function Triage() {
               </Surface>
             </Section>
           ) : (
-            <Quiet title="In progress">kownip is not searching for or downloading a request. An approved request shows here until it is added.</Quiet>
+            <Quiet title="In Progress">kownip is not searching for or downloading a request. An approved request shows here until it is added.</Quiet>
           )}
         </>
       )}
       {added.data.total > 0 && (
-        <Section id="rq-added" title="Recently added" total={added.data.total} states={ADDED.states}>
-          <PosterStrip label="Recently added" items={added.data.items.map((r) => addedItem(r, now, setCard))} />
+        <Section id="rq-added" title="Recently Added" total={added.data.total} states={ADDED.states}>
+          <PosterStrip label="Recently Added" items={added.data.items.map((r) => addedItem(r, now, setCard))} />
         </Section>
       )}
       {closed.data.total > 0 && <ClosedSection items={closed.data.items} total={closed.data.total} now={now} onOpen={setCard} />}
@@ -169,7 +169,7 @@ function Section({ id, title, total, states, children }: { id: string; title: st
       <header className="rq-head">
         <h2 id={id}>{title}</h2>
         <span className="rq-count">{total.toLocaleString()}</span>
-        <Link className="rq-all" to={seeAllPath(states)} aria-label={`See all: ${title}`}>See all</Link>
+        <Link className="rq-all" to={seeAllPath(states)} aria-label={`See All: ${title}`}>See All</Link>
       </header>
       {children}
     </section>
@@ -244,10 +244,10 @@ function ProgressRow({ r, busy, onOpen, onSearch }: { r: TitleRequest; onOpen: (
       <span className="rq-row-state"><RequestStatePill r={r} /></span>
       <span className="rq-row-actions acq-row-actions">
         {r.state === 'wanted' && !r.searching && (
-          <button type="button" className="btn sm" disabled={busy} onClick={onSearch} aria-label={`Search now for ${requestTitle(r)}`}>Search now</button>
+          <button type="button" className="btn sm" disabled={busy} onClick={onSearch} aria-label={`Search Now for ${requestTitle(r)}`}>Search Now</button>
         )}
-        {r.grab_id && <Link className="btn sm" to={requestDownloadsPath(r.id)} aria-label={`View downloads for ${requestTitle(r)}`}>Downloads</Link>}
-        {r.job_id && <Link className="btn sm" to={`/jobs/${encodeURIComponent(r.job_id)}`} aria-label={`View job for ${requestTitle(r)}`}>Job</Link>}
+        {r.grab_id && <Link className="btn sm" to={requestDownloadsPath(r.id)} aria-label={`View Downloads for ${requestTitle(r)}`}>Downloads</Link>}
+        {r.job_id && <Link className="btn sm" to={`/jobs/${encodeURIComponent(r.job_id)}`} aria-label={`View Job for ${requestTitle(r)}`}>Job</Link>}
       </span>
     </li>
   )
@@ -271,11 +271,11 @@ function ClosedSection({ items, total, now, onOpen }: { items: TitleRequest[]; t
   return (
     <Surface as="section" className="rq-closed" aria-labelledby="rq-closed">
       <div className="rq-closed-head">
-        <FoldToggle open={open} label={open ? 'Hide closed requests' : 'Show closed requests'} onToggle={() => setOpen(!open)} className="rq-closed-toggle">
+        <FoldToggle open={open} label={open ? 'Hide Closed Requests' : 'Show Closed Requests'} onToggle={() => setOpen(!open)} className="rq-closed-toggle">
           <h2 id="rq-closed">Closed</h2>
           <span className="rq-count">{total.toLocaleString()}</span>
         </FoldToggle>
-        <Link className="rq-all" to={seeAllPath(CLOSED.states)} aria-label="See all: Closed">See all</Link>
+        <Link className="rq-all" to={seeAllPath(CLOSED.states)} aria-label="See All: Closed">See All</Link>
       </div>
       <Collapse open={open}>
         <Rows className="rq-closed-rows">

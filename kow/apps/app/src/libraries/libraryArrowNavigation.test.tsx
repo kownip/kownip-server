@@ -16,12 +16,12 @@ test('toolbar arrows stay on the row and down moves to a title without opening a
   render(<div role="presentation" onKeyDown={libraryArrowNavigation}>
     <div className="lp-tools"><Select name="Genre" value="One" items={items} navigateOnArrows />
       <input type="search" aria-label="Find in Anime" />
-      <Select name="Sort by" value="One" items={items} navigateOnArrows /></div>
+      <Select name="Sort By" value="One" items={items} navigateOnArrows /></div>
     <a href="#title" aria-label="Title">Title</a>
   </div>)
   const genre = screen.getByRole('button', { name: 'Genre: One' })
   const find = screen.getByRole('searchbox', { name: 'Find in Anime' })
-  const sort = screen.getByRole('button', { name: 'Sort by: One' })
+  const sort = screen.getByRole('button', { name: 'Sort By: One' })
   genre.focus()
   fireEvent.keyDown(genre, { key: 'ArrowRight' })
   expect(find).toHaveFocus()

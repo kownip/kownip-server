@@ -33,10 +33,10 @@ const AREAS: SettingArea[] = [
     area: 'playback',
     keys: [
       { id: 'admin.settings.playback.link_ttl', key: 'link_ttl', label: 'Playback link lifetime', scope: 'admin' },
-      { id: 'user.settings.playback.audio_language', key: 'audio_language', label: 'Default audio language', scope: 'user' },
+      { id: 'user.settings.playback.audio_language', key: 'audio_language', label: 'Default Audio Language', scope: 'user' },
     ],
   },
-  { area: 'server', keys: [{ id: 'admin.settings.server.log_level', key: 'log_level', label: 'Log level', scope: 'admin' }] },
+  { area: 'server', keys: [{ id: 'admin.settings.server.log_level', key: 'log_level', label: 'Log Level', scope: 'admin' }] },
 ]
 
 test('settingSuggestions completes areas and keys in the dotted form', () => {

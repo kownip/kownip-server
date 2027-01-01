@@ -64,17 +64,17 @@ async function seek({ page, app, expect, step, evidence, saveJson, phone, movie,
 
   step('seek-pref-set: search for Seek interval, set 15 s, and verify reload persistence')
   await page.goto(app('/search?q=seek'))
-  const settingHit = page.getByRole('button', { name: /Seek interval/ }).first()
+  const settingHit = page.getByRole('button', { name: /Seek Interval/ }).first()
   await expect(settingHit).toBeVisible()
   await settingHit.click()
   await expect(page).toHaveURL(/#\/preferences\/player\?tab=video&setting=seek-seconds$/)
-  const spotlight = page.getByRole('dialog', { name: 'Setting: Seek interval' })
+  const spotlight = page.getByRole('dialog', { name: 'Setting: Seek Interval' })
   await expect(spotlight).toBeVisible()
   await expect(page.locator('[data-setting="seek-seconds"][data-spot-target]')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(spotlight).toBeHidden()
 
-  const group = page.getByRole('radiogroup', { name: 'Seek interval' })
+  const group = page.getByRole('radiogroup', { name: 'Seek Interval' })
   await expect(group.getByRole('radio', { name: '10 s' })).toBeEnabled()
   await expect(group.getByRole('radio', { name: '10 s' })).toBeChecked()
   const [put15Res] = await Promise.all([
@@ -89,13 +89,13 @@ async function seek({ page, app, expect, step, evidence, saveJson, phone, movie,
   await evidence(page, 'seek-pref-set')
 
   await page.reload()
-  const reloadedGroup = page.getByRole('radiogroup', { name: 'Seek interval' })
+  const reloadedGroup = page.getByRole('radiogroup', { name: 'Seek Interval' })
   await expect(reloadedGroup.getByRole('radio', { name: '15 s' })).toBeEnabled()
   await expect(reloadedGroup.getByRole('radio', { name: '15 s' })).toBeChecked()
 
   step('seek-buttons: open movie, verify 15 s Back/Forward buttons, and verify footer shield')
   await page.goto(app(`/search?q=${encodeURIComponent(query)}`))
-  await page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button', { name: new RegExp(`^${movie}`) }).first().click()
+  await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button', { name: new RegExp(`^${movie}`) }).first().click()
   // A search hit opens its details dialog; the Open link goes to the title page (since 8340a2bc).
   // On a phone the dialog is a bottom sheet, and only a tap opens the link (features/title-actions.md, Gotchas).
   const openLink = page.getByRole('dialog').getByRole('link', { name: 'Open', exact: true })
@@ -248,7 +248,7 @@ async function seek({ page, app, expect, step, evidence, saveJson, phone, movie,
     await expect.poll(() => video.evaluate((v) => v.currentTime), { timeout: 10_000 }).toBeLessThanOrEqual(beforeJ - 10)
 
     await page.keyboard.press('?')
-    const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+    const shortcuts = page.getByRole('dialog', { name: 'Keyboard Shortcuts' })
     await expect(shortcuts).toBeVisible()
     await expect(shortcuts.getByText('Back or forward 15 seconds')).toHaveCount(2)
     await page.keyboard.press('?')
@@ -257,7 +257,7 @@ async function seek({ page, app, expect, step, evidence, saveJson, phone, movie,
 
   step('seek-mini: miniplayer skip buttons seek by 15 s')
   await ensureControlsUp()
-  await player.getByRole('button', { name: 'Minimise to a small window' }).click()
+  await player.getByRole('button', { name: 'Minimise to a Small Window' }).click()
   await expect(player).toHaveAttribute('data-mode', 'mini')
   if (phone) { // the title sheet is under the card: close it, so the controls are in the player again
     await page.keyboard.press('Escape')
@@ -270,7 +270,7 @@ async function seek({ page, app, expect, step, evidence, saveJson, phone, movie,
   await miniBack.click()
   await expect.poll(() => video.evaluate((v) => v.currentTime), { timeout: 10_000 }).toBeLessThanOrEqual(beforeMini - 10)
   await evidence(page, 'seek-mini')
-  await player.getByRole('button', { name: 'Open player' }).click()
+  await player.getByRole('button', { name: 'Open Player' }).click()
   await expect(player).toHaveAttribute('data-mode', 'full')
   await expect(player).not.toHaveAttribute('data-boot', /.*/, { timeout: 30_000 })
   await expect(player).not.toHaveAttribute('data-opening', /.*/, { timeout: 15_000 })
@@ -279,7 +279,7 @@ async function seek({ page, app, expect, step, evidence, saveJson, phone, movie,
   await ensureControlsUp()
   await player.getByRole('button', { name: 'Back', exact: true }).click()
   await page.goto(app('/preferences/player'))
-  const restoredGroup = page.getByRole('radiogroup', { name: 'Seek interval' })
+  const restoredGroup = page.getByRole('radiogroup', { name: 'Seek Interval' })
   await expect(restoredGroup.getByRole('radio', { name: '15 s' })).toBeEnabled()
   const [put10Res] = await Promise.all([
     page.waitForResponse((r) => r.url().includes('/api/v1/me/preferences/playback') && r.request().method() === 'PUT'),

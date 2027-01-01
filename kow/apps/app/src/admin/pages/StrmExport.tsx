@@ -41,7 +41,7 @@ function LastRun({ enabled }: { enabled: boolean }) {
   }
 
   return (
-    <SettingsSection title="Last run" about="kownip updates the folder about 5 seconds after a change, and every hour.">
+    <SettingsSection title="Last Run" about="kownip updates the folder about 5 seconds after a change, and every hour.">
       <Surface variant="panel" className="oa-run">
         {timerQ.isError ? (
           <ErrorPanel error={timerQ.error} title="Couldn't load the last run" onRetry={() => void timerQ.refetch()} />
@@ -67,7 +67,7 @@ function LastRun({ enabled }: { enabled: boolean }) {
             )}
             <div className="oa-run-actions">
               <button type="button" className="btn" disabled={!enabled || rebuild.isPending} onClick={run}>
-                {rebuild.isPending ? 'Starting…' : 'Rebuild now'}
+                {rebuild.isPending ? 'Starting…' : 'Rebuild Now'}
               </button>
               {!enabled && <span className="oa-run-hint">Turn the export on to run it.</span>}
             </div>
@@ -173,7 +173,7 @@ export function StrmExport() {
               <Segmented
                 label="Files"
                 options={['on_demand', 'all']}
-                labels={{ on_demand: 'Only on-demand', all: 'All files' }}
+                labels={{ on_demand: 'Only On-demand', all: 'All Files' }}
                 value={files}
                 disabled={locked(STRM_KEYS.files)}
                 onChange={(value) => saver.save(STRM_KEYS.files, value)}

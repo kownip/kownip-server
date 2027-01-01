@@ -35,10 +35,10 @@ export function DebugInfo({ video, onClose, ...source }: Omit<DebugSource, 'stat
   }, [video])
   if (!stats) return null
   return (
-    <section className="kow-glass kow-glass--menu pl-debug" data-material="menu" aria-label="Debug info">
+    <section className="kow-glass kow-glass--menu pl-debug" data-material="menu" aria-label="Debug Info">
       <div className="pl-debug-head">
-        Debug info
-        <button type="button" className="pl-debug-close" aria-label="Close debug info" onClick={onClose}><CloseIcon /></button>
+        Debug Info
+        <button type="button" className="pl-debug-close" aria-label="Close Debug Info" onClick={onClose}><CloseIcon /></button>
       </div>
       <div className="pl-debug-scroll">
         {debugSections({ stats, ...source }).map(({ title, rows }) => (

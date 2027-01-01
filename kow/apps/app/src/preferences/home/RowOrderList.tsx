@@ -24,7 +24,7 @@ function CustomRows() {
   const shown = new Set(custom.map((row) => row.key))
   return (
     <SortableList
-      label="Order of the rows on Home"
+      label="Order of the Rows on Home"
       rows={custom.map((row) => ({ key: row.key, name: row.name, note: noteOf(row, empty.has(row.key)) }))}
       onPlace={(key, place) => change((now) => {
         const saved = now.customOrder ?? []

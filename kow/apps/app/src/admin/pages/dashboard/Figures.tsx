@@ -35,7 +35,7 @@ function Streams({ data: { streams } }: FigureProps) {
       {...headOf('streams')} to="/insights"
       value={streams ? streams.active.toLocaleString() : '—'}
       note={!streams ? 'Could not be read.' : streams.active === 0 ? 'Nobody is watching.' : `${streams.transcodes.toLocaleString()} transcoding`}
-      chart={streams && day && <Sparkline values={streamShape(day, 60, now)} title="The last 24 hours" />}
+      chart={streams && day && <Sparkline values={streamShape(day, 60, now)} title="The Last 24 Hours" />}
     />
   )
 }
@@ -49,7 +49,7 @@ function EgressNow() {
         const speed = egressNow(history)
         return speed === undefined
           ? { value: '—', note: 'Not measured now.' }
-          : { value: formatRate(speed), note: 'sent to players', chart: day && <Sparkline values={egressShape(day, 15, now)} title="The last 24 hours" /> }
+          : { value: formatRate(speed), note: 'sent to players', chart: day && <Sparkline values={egressShape(day, 15, now)} title="The Last 24 Hours" /> }
       }}
     </QueryFigure>
   )
@@ -98,7 +98,7 @@ function Disk({ data }: FigureProps) {
       value={disk ? formatBytes(disk.free_bytes) : '—'}
       note={disk ? `of ${formatBytes(disk.total_bytes)}` : 'Could not be read.'}
       chart={disk && used !== undefined && disk.total_bytes > 0 && (
-        <Meter label="Data disk in use" value={used} max={disk.total_bytes} text={`${formatBytes(used)} of ${formatBytes(disk.total_bytes)} in use`} />
+        <Meter label="Data Disk in Use" value={used} max={disk.total_bytes} text={`${formatBytes(used)} of ${formatBytes(disk.total_bytes)} in use`} />
       )}
     />
   )

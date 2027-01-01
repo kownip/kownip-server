@@ -36,7 +36,7 @@ export function InviteBody() {
     <>
       <div className="wp-find">
         <SearchIcon />
-        <TextInput aria-label="Find people to invite" placeholder={like ? 'Find people to invite' : 'Only the host can invite people'} disabled={!like}
+        <TextInput aria-label="Find People to Invite" placeholder={like ? 'Find People to Invite' : 'Only the host can invite people'} disabled={!like}
           value={find} autoComplete="off" onChange={(e) => setFind(e.target.value)} />
       </div>
       {like && (
@@ -87,9 +87,9 @@ export function CodeCard() {
   }
   return (
     <div className="wp-code" data-material="well">
-      <span className="wp-code-text"><span>Room code</span><b>{code ?? '…'}</b></span>
-      <IconAct label={copied === 'link' ? 'Copied' : 'Copy invite link'} disabled={!code} onClick={() => copy('link')}>{copied === 'link' ? <CheckIcon /> : <LinkIcon />}</IconAct>
-      <IconAct label={copied === 'code' ? 'Copied' : 'Copy code'} disabled={!code} onClick={() => copy('code')}>{copied === 'code' ? <CheckIcon /> : <CloneIcon />}</IconAct>
+      <span className="wp-code-text"><span>Room Code</span><b>{code ?? '…'}</b></span>
+      <IconAct label={copied === 'link' ? 'Copied' : 'Copy Invite Link'} disabled={!code} onClick={() => copy('link')}>{copied === 'link' ? <CheckIcon /> : <LinkIcon />}</IconAct>
+      <IconAct label={copied === 'code' ? 'Copied' : 'Copy Code'} disabled={!code} onClick={() => copy('code')}>{copied === 'code' ? <CheckIcon /> : <CloneIcon />}</IconAct>
     </div>
   )
 }

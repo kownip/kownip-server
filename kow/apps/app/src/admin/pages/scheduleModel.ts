@@ -4,15 +4,15 @@ import { timeOfDay } from '../dates'
 export interface SchedulePreset { value: string; label: string }
 
 export const SCHEDULE_PRESETS: SchedulePreset[] = [
-  { value: '1h', label: 'Every hour' },
-  { value: '6h', label: 'Every 6 hours' },
-  { value: '12h', label: 'Every 12 hours' },
-  { value: '@daily', label: 'Every day at midnight' },
-  { value: '0 3 * * *', label: `Every day at ${timeOfDay(3)}` },
+  { value: '1h', label: 'Every Hour' },
+  { value: '6h', label: 'Every 6 Hours' },
+  { value: '12h', label: 'Every 12 Hours' },
+  { value: '@daily', label: 'Every Day at Midnight' },
+  { value: '0 3 * * *', label: `Every Day at ${timeOfDay(3)}` },
   { value: '0 3 * * 0', label: `Every Sunday at ${timeOfDay(3)}` },
 ]
 
-export const MANUAL_PRESET: SchedulePreset = { value: 'manual', label: 'Manual only' }
+export const MANUAL_PRESET: SchedulePreset = { value: 'manual', label: 'Manual Only' }
 export const CUSTOM = 'custom'
 
 /** moss writes whole hours as "6h0m0s"; the presets say "6h". Same schedule, shorter text. */
@@ -41,10 +41,10 @@ export function durationSeconds(text: string): number | null {
 
 /** An interval in words, in its largest whole unit: "Every day", "Every 6 hours", "Every 90 minutes". */
 export function describeInterval(seconds: number): string {
-  if (seconds % 86_400 === 0) return seconds === 86_400 ? 'Every day' : `Every ${plural(seconds / 86_400, 'day')}`
-  if (seconds % 3600 === 0) return seconds === 3600 ? 'Every hour' : `Every ${plural(seconds / 3600, 'hour')}`
-  if (seconds % 60 === 0) return seconds === 60 ? 'Every minute' : `Every ${plural(seconds / 60, 'minute')}`
-  return `Every ${plural(seconds, 'second')}`
+  if (seconds % 86_400 === 0) return seconds === 86_400 ? 'Every Day' : `Every ${plural(seconds / 86_400, 'Day')}`
+  if (seconds % 3600 === 0) return seconds === 3600 ? 'Every Hour' : `Every ${plural(seconds / 3600, 'Hour')}`
+  if (seconds % 60 === 0) return seconds === 60 ? 'Every Minute' : `Every ${plural(seconds / 60, 'Minute')}`
+  return `Every ${plural(seconds, 'Second')}`
 }
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -52,11 +52,11 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 /** The cron texts people pick most, in words; null for any other. */
 function describeCron(text: string): string | null {
   const daily = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(text)
-  if (daily) return daily[1] === '0' && daily[2] === '0' ? 'Every day at midnight' : `Every day at ${timeOfDay(Number(daily[2]), Number(daily[1]))}`
+  if (daily) return daily[1] === '0' && daily[2] === '0' ? 'Every Day at Midnight' : `Every Day at ${timeOfDay(Number(daily[2]), Number(daily[1]))}`
   const weekly = /^(\d{1,2}) (\d{1,2}) \* \* ([0-6])$/.exec(text)
   if (weekly) return `Every ${WEEKDAYS[Number(weekly[3])]} at ${timeOfDay(Number(weekly[2]), Number(weekly[1]))}`
   const hourly = /^(\d{1,2}) \* \* \* \*$/.exec(text)
-  if (hourly) return hourly[1] === '0' ? 'Every hour' : `Every hour at :${hourly[1]!.padStart(2, '0')}`
+  if (hourly) return hourly[1] === '0' ? 'Every Hour' : `Every Hour at :${hourly[1]!.padStart(2, '0')}`
   return null
 }
 

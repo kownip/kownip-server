@@ -52,7 +52,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 test('a refused start shows its text and does not leave the page', async () => {
   routes['POST /api/v1/auth/external/p1/start'] = () => err(403, 'public_url_mismatch', { public_url: 'https://media.example' })
   view()
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign in with Pocket ID' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in With Pocket ID' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Open kownip at https://media.example to sign in with Pocket ID.')
   expect(screen.getByLabelText('Username')).not.toHaveAttribute('aria-invalid')
   expect(assign).not.toHaveBeenCalled()
@@ -61,7 +61,7 @@ test('a refused start shows its text and does not leave the page', async () => {
 test('an address that is not http or https is not opened', async () => {
   routes['POST /api/v1/auth/external/p1/start'] = () => json(200, { redirect_to: 'javascript:alert(1)' })
   view()
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign in with Pocket ID' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in With Pocket ID' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not start the sign-in with Pocket ID.')
   expect(assign).not.toHaveBeenCalled()
 })
@@ -80,7 +80,7 @@ test('the returned text goes away when the person signs in a different way', asy
 test('a browser without passkeys on a passkey-only server still shows the provider buttons', async () => {
   mock([POCKET], ['passkey'])
   view()
-  expect(await screen.findByRole('button', { name: 'Sign in with Pocket ID' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Sign in With Pocket ID' })).toBeInTheDocument()
   expect(screen.getByText('This browser cannot use passkeys. Sign in with a different account.')).toBeInTheDocument()
 })
 

@@ -77,7 +77,7 @@ export function MovieMenus({ movie, fileId, onFile, audio, onAudio, subtitle, on
         items={[{ label: 'Off', checked: !activeSub, onSelect: () => onSubtitle(undefined, subs) }, ...subs.map((s) => ({ label: s.label, checked: s.number === subtitle, onSelect: () => onSubtitle(s.number, subs) }))]} />}
       {audios.length > 1 && <LabelledMenu label="Audio" selection="single" triggerLabel={`Audio: ${playing?.label ?? ''}`} icon={<AudioIcon />}
         items={audioItems(audios, playing, file, onAudio)} />}
-      <LabelledMenu label="More" menuLabel="More actions" items={[...video, ...more]} icon={<DotsIcon />} />
+      <LabelledMenu label="More" menuLabel="More Actions" items={[...video, ...more]} icon={<DotsIcon />} />
     </>
   )
 }

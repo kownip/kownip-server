@@ -53,7 +53,7 @@ const liveLabel = (entry: QueueRow, live: QueueLive): string => {
     case 'downloading': return 'Downloading'
     case 'paused': return 'Paused'
     case 'completed': return 'Importing'
-    case 'failed': return 'Download failed'
+    case 'failed': return 'Download Failed'
     case 'warning': return 'Stalled'
   }
 }
@@ -62,14 +62,14 @@ const liveLabel = (entry: QueueRow, live: QueueLive): string => {
     then the client's word, else why the client could not say. */
 export function queueStatus(entry: QueueEntry): string {
   const row = entry
-  if (row.state === 'import_failed') return 'Import failed'
+  if (row.state === 'import_failed') return 'Import Failed'
   if (row.state === 'importing') return 'Importing'
-  if (row.state === 'imported') return 'Adding to library'
+  if (row.state === 'imported') return 'Adding to Library'
   if (row.live?.seeding) return 'Seeding'
   if (row.state === 'completed') return 'Importing'
   if (row.live) return liveLabel(row, row.live)
-  if (row.client_error) return 'Client not reached'
-  return 'Not in the client'
+  if (row.client_error) return 'Client Not Reached'
+  return 'Not in the Client'
 }
 
 /** `50% of 2.0 GB`; empty when the client gives no size, and while the release is checked (the status has the
@@ -127,7 +127,7 @@ export function statusWord(entry: QueueEntry): string {
   const live = entry.live
   if (live && !turnWait(live) && status === liveLabel(entry, live)) {
     if (live.status === 'checking') return checkWord(live)
-    if (live.status === 'queued') return 'Sent to client'
+    if (live.status === 'queued') return 'Sent to Client'
   }
   return status
 }

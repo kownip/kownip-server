@@ -67,7 +67,7 @@ test('select mode gives the selected items of either view to the page, and opens
   const onOpen = vi.fn()
   const onExport = vi.fn()
   page({ onOpen, onExport })
-  fireEvent.click(button('Select mode'))
+  fireEvent.click(button('Select Mode'))
   expect(screen.queryByRole('button', { name: 'Edit Beta' })).not.toBeInTheDocument()
   fireEvent.click(button('Select Beta'))
   expect(button('Select Beta')).toHaveAttribute('aria-pressed', 'true')
@@ -78,7 +78,7 @@ test('select mode gives the selected items of either view to the page, and opens
   expect(button('Edit Beta')).toBeInTheDocument()
 
   await show('Table')
-  fireEvent.click(button('Select mode'))
+  fireEvent.click(button('Select Mode'))
   fireEvent.click(screen.getByRole('cell', { name: /Alpha/ }))
   // The other view keeps what is selected.
   await show('Cards')
@@ -104,7 +104,7 @@ test('a window too narrow for a table has only the cards, and the choice is kept
 
 test('without an action for the selected items there is no select mode', () => {
   page()
-  expect(screen.queryByRole('button', { name: 'Select mode' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Select Mode' })).not.toBeInTheDocument()
 })
 
 test('the view switch is the last tool in both views, so it does not move when the view changes', async () => {

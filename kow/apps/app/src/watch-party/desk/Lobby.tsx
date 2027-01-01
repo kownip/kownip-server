@@ -34,7 +34,7 @@ function Tile({ e, asking, code, setCode, onJoin, onSubmit }: {
       </div>
       <div className="dk-tile-body">
         <b>{e.name}</b>
-        <span className="dk-tile-title" data-none={title ? undefined : ''}>{title ?? 'No title yet'}</span>
+        <span className="dk-tile-title" data-none={title ? undefined : ''}>{title ?? 'No Title Yet'}</span>
         <div className="dk-tile-foot">
           <Faces e={e} />
           <span className="dk-tile-who">{e.member_count} {e.member_count === 1 ? 'member' : 'members'}</span>
@@ -43,7 +43,7 @@ function Tile({ e, asking, code, setCode, onJoin, onSubmit }: {
         </div>
         {asking && (
           <form className="dk-inline" onSubmit={(ev) => { ev.preventDefault(); onSubmit() }}>
-            <TextInput aria-label={`Code for ${e.name}`} placeholder="Room code" value={code} autoComplete="off" data-autofocus onChange={(ev) => setCode(ev.target.value)} />
+            <TextInput aria-label={`Code for ${e.name}`} placeholder="Room Code" value={code} autoComplete="off" data-autofocus onChange={(ev) => setCode(ev.target.value)} />
             <button type="submit" className="btn primary" disabled={!code.trim()}>Join</button>
           </form>
         )}
@@ -98,10 +98,10 @@ function Hero() {
       <div className="dk-acts">
         {creating
           ? <CreateRoomField onCancel={() => { setOpen(null); clear('create') }} />
-          : <button type="button" className="btn primary" onClick={() => setOpen('create')}><AddIcon />Create room</button>}
+          : <button type="button" className="btn primary" onClick={() => setOpen('create')}><AddIcon />Create Room</button>}
         <span className="dk-or">or</span>
         <form className="dk-code" data-material="control" onSubmit={(ev) => { ev.preventDefault(); if (code.canSubmit) void code.submit() }}>
-          <TextInput ref={field} aria-label="Join with a code" placeholder="Join with a code" value={code.typed} autoComplete="off" onChange={(ev) => code.change(ev.target.value)} />
+          <TextInput ref={field} aria-label="Join With a Code" placeholder="Join With a Code" value={code.typed} autoComplete="off" onChange={(ev) => code.change(ev.target.value)} />
           <button type="submit" className="btn" disabled={!code.canSubmit}>Join</button>
         </form>
       </div>

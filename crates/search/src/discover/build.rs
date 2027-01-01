@@ -498,6 +498,7 @@ impl Discover {
             }
         }
         Ok(Page {
+            version: super::PAGE_VERSION,
             rows,
             matches,
             beyond_libraries: reader.beyond_libraries,

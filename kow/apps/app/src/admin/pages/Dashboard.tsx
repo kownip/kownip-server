@@ -26,7 +26,7 @@ import './Dashboard.css'
 /** The shape of the page while the first response is on its way: the person's own grid, in flat bars. */
 function Skeleton({ items }: { items: readonly Shown[] }) {
   return (
-    <div role="status" aria-label="Loading the dashboard" aria-busy="true">
+    <div role="status" aria-label="Loading the Dashboard" aria-busy="true">
       <ul className="dash-grid" aria-hidden="true">
         {items.map((w) => (
           <li key={w.key} className="dash-cell" {...cellData(w)}>
@@ -118,7 +118,7 @@ function Widgets({ data, items, page, draft, setDraft, onStart, onEnd, saveOptio
       <AttentionBand items={attention} />
       {items.length === 0 ? (
         <EmptyState icon={<LayoutIcon />}>
-          {draft ? 'There are no widgets. Select Add widget to choose one.' : 'There are no widgets. Select Edit to add some, or to go back to the default.'}
+          {draft ? 'There are no widgets. Select Add Widget to choose one.' : 'There are no widgets. Select Edit to add some, or to go back to the default.'}
         </EmptyState>
       ) : (
         <WidgetGrid
@@ -140,14 +140,14 @@ function Widgets({ data, items, page, draft, setDraft, onStart, onEnd, saveOptio
       )}
       {draft && (
         <div ref={focusOnMount} className="dash-edit-bar" data-material="menu" role="group" aria-label="Edit the Dashboard" tabIndex={-1}>
-          <button ref={addButton} type="button" className="btn" onClick={() => setGallery(true)}><AddIcon /><span>Add{' '}<span className="dash-edit-more">widget</span></span></button>
+          <button ref={addButton} type="button" className="btn" onClick={() => setGallery(true)}><AddIcon /><span>Add{' '}<span className="dash-edit-more">Widget</span></span></button>
           <Menu
-            label="More for the layout" triggerLabel="More for the layout" triggerTitle="More" triggerClassName="icon-btn" alignStart
+            label="More for the Layout" triggerLabel="More for the Layout" triggerTitle="More" triggerClassName="icon-btn" alignStart
             items={[
-              { label: 'Share this layout', icon: <UploadIcon />, onSelect: () => setTransfer('share') },
-              { label: 'Use a shared layout', icon: <DownloadIcon />, onSelect: () => setTransfer('use') },
+              { label: 'Share This Layout', icon: <UploadIcon />, onSelect: () => setTransfer('share') },
+              { label: 'Use a Shared Layout', icon: <DownloadIcon />, onSelect: () => setTransfer('use') },
               'separator',
-              { label: 'Reset to default', icon: <ResetIcon />, onSelect: () => { setDraft(withKeys(DEFAULT_LAYOUT)); setSaid('The default layout is back. Done saves it.') } },
+              { label: 'Reset to Default', icon: <ResetIcon />, onSelect: () => { setDraft(withKeys(DEFAULT_LAYOUT)); setSaid('The default layout is back. Done saves it.') } },
             ]}
           >
             <MoreIcon />
@@ -228,7 +228,7 @@ export function Dashboard() {
               onClick={() => scanAll.mutate(libraries.map((l) => l.id))}
               disabled={scanAll.isPending || libraries.length === 0}
             >
-              <ScanIcon />Scan all libraries
+              <ScanIcon />Scan All Libraries
             </button>
           </div>
         }

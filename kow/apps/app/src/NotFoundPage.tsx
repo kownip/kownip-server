@@ -6,7 +6,7 @@ import { AppShell } from './AppShell'
 export function NotFoundPage() {
   return (
     <AppShell>
-      <EmptyState title="Not found" action={<Link className="btn" to="/">Go to Home</Link>}>There is no such page.</EmptyState>
+      <EmptyState title="Not Found" action={<Link className="btn" to="/">Go to Home</Link>}>There is no such page.</EmptyState>
     </AppShell>
   )
 }

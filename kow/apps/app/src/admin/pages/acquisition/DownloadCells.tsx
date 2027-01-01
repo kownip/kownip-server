@@ -151,11 +151,11 @@ export function QueueActions({ entry, onRemove, builtin }: { entry: QueueEntry; 
         <button
           type="button"
           className="btn sm"
-          aria-label={`Retry import of ${entry.release_title}`}
+          aria-label={`Retry Import of ${entry.release_title}`}
           disabled={retryImport.isPending}
           onClick={() => retryImport.mutate(entry.id, { onSuccess: () => toast('Trying the import again…'), onError: (err) => showError(err, "Couldn't retry the import") })}
         >
-          Retry import
+          Retry Import
         </button>
       )}
       {shows.pause && (paused ? (

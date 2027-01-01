@@ -14,10 +14,10 @@ interface Flavour {
 }
 
 export const FLAVOURS: Record<FlavourId, Flavour> = {
-  usenet_download: { label: 'Usenet download', sections: ['general', 'accounts', 'downloads', 'routing'] },
-  usenet_on_demand: { label: 'Usenet on demand', sections: ['general', 'accounts', 'streaming', 'routing'] },
-  torrent_download: { label: 'Torrent download', sections: ['general', 'downloads', 'routing'] },
-  torrent_on_demand: { label: 'Torrent on demand', sections: ['general', 'routing'] },
+  usenet_download: { label: 'Usenet Download', sections: ['general', 'accounts', 'downloads', 'routing'] },
+  usenet_on_demand: { label: 'Usenet on Demand', sections: ['general', 'accounts', 'streaming', 'routing'] },
+  torrent_download: { label: 'Torrent Download', sections: ['general', 'downloads', 'routing'] },
+  torrent_on_demand: { label: 'Torrent on Demand', sections: ['general', 'routing'] },
 }
 
 export const SECTION_LABELS: Record<SectionId, string> = {

@@ -35,13 +35,13 @@ test('retry disables while posting and refreshes the task after success', async 
     'POST /api/v1/tasks/t1/retry': () => new Promise<Response>(resolve => { finish = resolve }),
   })
   renderPage('/tasks/t1')
-  const button = await screen.findByRole('button', { name: 'Retry task' })
+  const button = await screen.findByRole('button', { name: 'Retry Task' })
   fireEvent.click(button)
   await waitFor(() => expect(button).toBeDisabled())
   await waitFor(() => expect(finish).toBeTypeOf('function'))
   current = { ...task, state: 'pending', attempts: 0 }
   finish(json(current))
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry task' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry Task' })).toBeNull())
   expect(await screen.findByText('Waiting')).toBeInTheDocument()
   expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => url)).toEqual(['/api/v1/tasks/t1/retry'])
 })
@@ -64,11 +64,11 @@ test('a failed task shows its error as lines and no live log', async () => {
   const raw = 'segments: extract /m/a.mkv: [vost#4:0/rawvideo @ 0x78facb0c00] Could not open encoder; [vost#4:0/rawvideo @ 0x78facb0c00] Task finished'
   serve({ 'GET /api/v1/tasks/t1': () => json({ ...task, last_error: raw }) })
   renderPage('/tasks/t1')
-  const error = await screen.findByRole('region', { name: 'Last error' })
+  const error = await screen.findByRole('region', { name: 'Last Error' })
   expect(within(error).getByText('/m/a.mkv')).toBeInTheDocument()
   expect(within(error).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     '[vost#4:0/rawvideo] Could not open encoder', '[vost#4:0/rawvideo] Task finished',
   ])
   expect(screen.getByRole('heading', { level: 1, name: 'Probe film' })).toBeInTheDocument()
-  expect(screen.queryByRole('region', { name: 'Live task log' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Live Task Log' })).toBeNull()
 })

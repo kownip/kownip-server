@@ -66,7 +66,7 @@ export function Fold({ title, summary, children }: { title: string; summary: str
   const [open, setOpen] = useState(false)
   return (
     <section className="ef-sec ef-foldsec" aria-label={title}>
-      <FoldToggle open={open} label={`${open ? 'Hide' : 'Show'} ${title.toLowerCase()}`} onToggle={() => setOpen(!open)} className="ef-fold"><h4>{title}</h4><span>{summary}</span></FoldToggle>
+      <FoldToggle open={open} label={`${open ? 'Hide' : 'Show'} ${title}`} onToggle={() => setOpen(!open)} className="ef-fold"><h4>{title}</h4><span>{summary}</span></FoldToggle>
       <Collapse open={open}><div className="ef-fold-in">{children}</div></Collapse>
     </section>
   )
@@ -115,10 +115,10 @@ export function EpisodeFacts({ credits: from, what = 'episode', pending, failed,
     )
   }
   const credits = episodeCredits(from?.cast, from?.crew)
-  const named: [string, string[]][] = !makers ? [] : [['Directed by', credits.directors], ['Written by', credits.writers]]
+  const named: [string, string[]][] = !makers ? [] : [['Directed By', credits.directors], ['Written By', credits.writers]]
   const made = named.filter(([, names]) => names.length)
   const crewCount = credits.crew.reduce((n, g) => n + g.people.length, 0)
-  const groups = [{ title: 'Cast', people: credits.cast }, { title: 'Guest stars', people: credits.guests }].filter((g) => g.people.length)
+  const groups = [{ title: 'Cast', people: credits.cast }, { title: 'Guest Stars', people: credits.guests }].filter((g) => g.people.length)
   const empty = !made.length && !groups.length && !crewCount
   return (
     <div className="ef">

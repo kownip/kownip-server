@@ -25,10 +25,10 @@ impl World {
     /// The word a row's title ends with.
     fn noun(self) -> &'static str {
         match self {
-            World::Anime => "anime",
-            World::Cartoons => "cartoons",
-            World::Series => "series",
-            World::Films => "films",
+            World::Anime => "Anime",
+            World::Cartoons => "Cartoons",
+            World::Series => "Series",
+            World::Films => "Films",
         }
     }
 }
@@ -80,7 +80,7 @@ pub const GENRES: &[Genre] = &[
         ..PLAIN
     },
     Genre {
-        label: "Sci-fi & fantasy",
+        label: "Sci-Fi & Fantasy",
         names: &["Sci-Fi & Fantasy", "Science Fiction", "Fantasy"],
         series_ids: &[10765],
         film_ids: &[878, 14],
@@ -200,7 +200,7 @@ pub const GENRES: &[Genre] = &[
         ..PLAIN
     },
     Genre {
-        label: "Post-apocalyptic",
+        label: "Post-Apocalyptic",
         keywords: &["post-apocalyptic", "post-apocalyptic future", "dystopia"],
         keyword_ids: &[359_337, 4458, 4565],
         ..PLAIN
@@ -225,7 +225,7 @@ pub const GENRES: &[Genre] = &[
         ..PLAIN
     },
     Genre {
-        label: "Slice of life",
+        label: "Slice of Life",
         keywords: &["slice of life", "iyashikei"],
         keyword_ids: &[9914, 291_483],
         only: Some(World::Anime),
@@ -248,7 +248,7 @@ impl Taste {
         &GENRES[self.genre]
     }
 
-    /// The row's title: "Adventure anime".
+    /// The row's title: "Adventure Anime".
     pub fn title(self) -> String {
         format!("{} {}", self.of().label, self.world.noun())
     }
@@ -601,10 +601,10 @@ mod tests {
             watched.push((title(true, &["Sci-Fi & Fantasy"], &[], "en"), 1.0));
         }
         let rows = tastes(&watched, 10);
-        assert_eq!(names(&rows)[0], "Adventure anime");
+        assert_eq!(names(&rows)[0], "Adventure Anime");
         let place = names(&rows)
             .iter()
-            .position(|name| name == "Sci-fi & fantasy series");
+            .position(|name| name == "Sci-Fi & Fantasy Series");
         assert_eq!(place, Some(1), "{:?}", names(&rows));
         assert_eq!(
             rows[0].1.len(),
@@ -707,6 +707,16 @@ mod tests {
                 id.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
                 "{id}"
             );
+        }
+    }
+
+    #[test]
+    fn row_titles_are_in_title_case() {
+        for world in [World::Anime, World::Cartoons, World::Series, World::Films] {
+            for (genre, _) in GENRES.iter().enumerate() {
+                let title = Taste { world, genre }.title();
+                moss_platform::title_case::assert_title_case([title.as_str()]);
+            }
         }
     }
 }

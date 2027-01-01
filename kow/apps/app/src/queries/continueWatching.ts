@@ -29,7 +29,7 @@ export function useSetOnContinue() {
     },
     onError: (error, { itemId, title, on }, before) => {
       before?.forEach(([key, list]) => client.setQueryData<Items<ContinueItem>>(key, (now) => putBack(now, list, (i) => i.item_id === itemId)))
-      errorToast(error, on ? `Couldn't put ${title} back` : `Couldn't remove ${title} from Continue watching`)
+      errorToast(error, on ? `Couldn't put ${title} back` : `Couldn't remove ${title} from Continue Watching`)
     },
     // The last of several changes reads the lists again: an answer between two would undo the second one on screen.
     onSettled: () => { if (client.isMutating({ mutationKey: continueKeys.all }) === 1) void client.invalidateQueries({ queryKey: continueKeys.all }) },

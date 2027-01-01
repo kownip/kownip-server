@@ -204,7 +204,7 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
     <div className="rs-again">
       {cached != null && <span className="rs-cached">Cached results from {formatAge(cached)} ago</span>}
       <button type="button" className="btn rs-again-btn" data-material="control" disabled={search.isFetching} aria-busy={again || undefined} onClick={searchAgain}>
-        <RefreshIcon />{again ? 'Searching…' : 'Search again'}
+        <RefreshIcon />{again ? 'Searching…' : 'Search Again'}
       </button>
     </div>
   )
@@ -222,7 +222,7 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
       {search.isError && !result && (
         <div className="rs-state" role="alert">
           <p>The search failed. {failure}</p>
-          <button type="button" className="btn" onClick={searchAgain}><RefreshIcon />Try again</button>
+          <button type="button" className="btn" onClick={searchAgain}><RefreshIcon />Try Again</button>
         </div>
       )}
       {search.isError && result && <p className="rs-failures" role="alert">Search again failed. {failure} These are the results from before.</p>}
@@ -230,10 +230,10 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
         <>
           <div className="rs-bar">
             <p id={captionId} className="rs-summary">{summary}</p>
-            {all.length > 0 && <Segmented label="Show" options={['all', 'accepted']} labels={{ all: 'All', accepted: 'Accepted only' }} value={filter} onChange={(v) => setFilter(v as Filter)} />}
+            {all.length > 0 && <Segmented label="Show" options={['all', 'accepted']} labels={{ all: 'All', accepted: 'Accepted Only' }} value={filter} onChange={(v) => setFilter(v as Filter)} />}
           </div>
           {(result.indexer_errors.length > 0 || result.indexers_skipped.length > 0) && (
-            <ul className="rs-failures" aria-label="Indexer problems">
+            <ul className="rs-failures" aria-label="Indexer Problems">
               {result.indexer_errors.map((e) => <li key={`e-${e.indexer_id}`}><b>{e.indexer_name}</b> failed: {indexerErrorText(e)}</li>)}
               {result.indexers_skipped.map((s) => <li key={`s-${s.indexer_id}`}><b>{s.indexer_name}</b> was skipped: {skippedText(s)}</li>)}
             </ul>
@@ -295,7 +295,7 @@ export function ReleaseSearch({ what, queryKey, load, target, onClose }: Release
                           <button type="button" className="rs-cf" popoverTarget={cfPop} style={cfAnchor}
                             aria-label={`Score ${signed.format(r.score)}: ${cfCount} custom ${cfCount === 1 ? 'format' : 'formats'}`}>{r.score}</button>
                           <div id={cfPop} popover="auto" className="rs-pop rs-cf-pop" data-material="menu" style={cfAnchored}>
-                            <p className="rs-pop-head">Custom formats</p>
+                            <p className="rs-pop-head">Custom Formats</p>
                             {cfCount === 0
                               ? <p className="rs-cf-none">No custom formats</p>
                               : <ul>{r.custom_formats.map((cf) => <li key={cf.name}><span>{cf.name}</span><span className="rs-cf-score">{signed.format(cf.score)}</span></li>)}</ul>}

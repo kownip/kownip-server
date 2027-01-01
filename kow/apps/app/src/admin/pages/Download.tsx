@@ -38,7 +38,7 @@ export function Download({ view = 'queue' }: { view?: View }) {
       <PageHeader
         title="Downloads"
         {...pageLead(`download.${view}`)}
-        actions={<SettingsToggle open={false} page={DOWNLOAD_PATH} settings={DOWNLOAD_SETTINGS} title="Downloads settings" />}
+        actions={<SettingsToggle open={false} page={DOWNLOAD_PATH} settings={DOWNLOAD_SETTINGS} title="Downloads Settings" />}
         phoneActions={<SectionGear page={DOWNLOAD_PATH} />}
       />
       <SectionNav page={DOWNLOAD_PATH} />
@@ -49,7 +49,7 @@ export function Download({ view = 'queue' }: { view?: View }) {
       ) : (
         <>
           {!bar && (
-            <LineTabs label="Downloads pages" prefix="dl" tabs={DOWNLOAD_VIEWS.map((v) => ({ id: v.id, label: v.label }))} value={view} onChange={(id) => navigate(`${DOWNLOAD_PATH}/${id}`, { replace: true })} />
+            <LineTabs label="Downloads Pages" prefix="dl" tabs={DOWNLOAD_VIEWS.map((v) => ({ id: v.id, label: v.label }))} value={view} onChange={(id) => navigate(`${DOWNLOAD_PATH}/${id}`, { replace: true })} />
           )}
           <div role="tabpanel" id={lineTabIds('dl', view).panel} aria-label={bar ? DOWNLOAD_VIEWS.find((v) => v.id === view)?.label : undefined} aria-labelledby={bar ? undefined : lineTabIds('dl', view).tab} className="acq-view">
             <Panel />

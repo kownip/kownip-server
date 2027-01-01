@@ -13,13 +13,13 @@ export function LibraryActions({ lib, pinned, onPin, onInfo, open = false, manag
   const admin = manage && state.status === 'signedIn' && state.user.is_admin
   const scan = useScanLibrary()
   const items: MenuEntry[] = [
-    { label: 'Open library', icon: <LibraryIcon />, onSelect: () => navigate(`/library/${lib.id}`) },
-    { label: 'Get info', icon: <InfoIcon />, onSelect: onInfo },
+    { label: 'Open Library', icon: <LibraryIcon />, onSelect: () => navigate(`/library/${lib.id}`) },
+    { label: 'Get Info', icon: <InfoIcon />, onSelect: onInfo },
     'separator',
-    { label: pinned ? 'Unpin from Browse' : 'Pin to Browse', icon: <PinIcon />, onSelect: onPin, key: 'pin' },
+    { label: pinned ? 'Unpin From Browse' : 'Pin to Browse', icon: <PinIcon />, onSelect: onPin, key: 'pin' },
     ...(admin ? ['separator' as const,
-      { label: 'Scan library', icon: <ScanIcon />, disabled: scan.isPending, onSelect: () => scan.mutate(lib.id) },
-      { label: 'Library settings', icon: <GearIcon />, onSelect: () => void slideTo(navigate, `/admin/library?edit=${encodeURIComponent(lib.id)}`, 'fade', loadAdmin) },
+      { label: 'Scan Library', icon: <ScanIcon />, disabled: scan.isPending, onSelect: () => scan.mutate(lib.id) },
+      { label: 'Library Settings', icon: <GearIcon />, onSelect: () => void slideTo(navigate, `/admin/library?edit=${encodeURIComponent(lib.id)}`, 'fade', loadAdmin) },
     ] : []),
   ]
   return (

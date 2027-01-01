@@ -188,7 +188,7 @@ test('a take-over says so on the open page, and Watch here joins the title the r
   rerender(page({ ...roomOf('43'), takenOver: 1 }, null))
   await act(async () => { resolveCurrent({ id: 'r1', item: { id: '43', title: 'Arrival' } }) })
   play.mockClear()
-  fireEvent.click(screen.getByRole('button', { name: 'Watch here' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Watch Here' }))
   expect(play).toHaveBeenCalledWith({ id: '43', title: 'Arrival' })
 })
 

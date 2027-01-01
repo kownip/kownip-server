@@ -72,15 +72,15 @@ export const noTitle = (room: Room): boolean => room.item_id === null
 export const MARK_LABEL: Record<MarkKind, string> = {
   reconnecting: 'Reconnecting…',
   offline: 'Offline',
-  cant_play: "Can't play",
+  cant_play: "Can't Play",
   idle: 'Idle',
-  joining: 'Catching up',
-  catch_up: 'On their own',
-  waited: 'Being waited for',
+  joining: 'Catching Up',
+  catch_up: 'On Their Own',
+  waited: 'Being Waited for',
   behind: 'Behind',
   ready: 'Ready',
-  not_ready: 'Not ready',
-  sync: 'In sync',
+  not_ready: 'Not Ready',
+  sync: 'In Sync',
 }
 
 /** The parts of a room title. moss writes an episode as "<series> S01E04 - <episode title>" (the title is optional). */

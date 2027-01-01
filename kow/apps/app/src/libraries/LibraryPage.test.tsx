@@ -46,7 +46,7 @@ async function open(path: string) {
   await waitFor(() => expect(document.querySelector('.lp-grid .lp-card')).not.toBeNull())
 }
 const sortChoices = () => {
-  fireEvent.click(screen.getByRole('button', { name: /^Sort by:/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Sort By:/ }))
   return screen.getAllByRole('menuitemradio').map((i) => i.textContent)
 }
 
@@ -66,9 +66,9 @@ test('the posters follow the chosen poster size, as on Home', async () => {
 test('Latest episode added asks moss for sort=episode_added_desc', async () => {
   await open('/library/l2')
   sortChoices()
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Latest episode added' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Latest Episode Added' }))
   await waitFor(() => expect(titleUrls.some((u) => u.includes('sort=episode_added_desc'))).toBe(true))
-  expect(screen.getByRole('button', { name: /^Sort by:/ })).toHaveAccessibleName('Sort by: Latest episode added')
+  expect(screen.getByRole('button', { name: /^Sort By:/ })).toHaveAccessibleName('Sort By: Latest Episode Added')
 })
 
 const names = () => [...document.querySelectorAll('.lp-name')].map((n) => n.textContent)
@@ -92,10 +92,10 @@ test('Load more pages through the results of the search', async () => {
   type('zor')
   await waitFor(() => expect(names()).toEqual(['Zorro One']))
   answers.set('zor', page(['Zorro Two']))
-  fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Load More' }))
   await waitFor(() => expect(names()).toEqual(['Zorro One', 'Zorro Two']))
   expect(searches().at(-1)!.get('cursor')).toBe('next')
-  expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Load More' })).toBeNull()
 })
 
 test('the titles stay, marked busy, until moss answers, and an answer to an earlier search is not shown', async () => {

@@ -44,7 +44,7 @@ export function SegmentsFile() {
           {series ? <Crumb to={seriesPath(series)}>Series</Crumb>
             : <Crumb to={SEGMENTS_PATH}>Segments</Crumb>}
           <h1>{label ?? 'File'}</h1>
-          {file.data && <p className="job-duration">{file.data.duration_ms === null ? 'Length not known' : `Length ${formatTime(file.data.duration_ms)}`}</p>}
+          {file.data && <p className="job-duration">{file.data.duration_ms === null ? 'Length Not Known' : `Length ${formatTime(file.data.duration_ms)}`}</p>}
         </div>
         <div className="kow-page-actions">
           <button
@@ -54,7 +54,7 @@ export function SegmentsFile() {
             disabled={changing || !file.data}
             onClick={() => change.mutate({ op: 'resolve' }, { onError: (err) => showError(err, "Couldn't resolve the segments again") })}
           >
-            Resolve again
+            Resolve Again
           </button>
           <DetectNow target={movie ? { kind: 'movie', id: movie } : { kind: 'file', id }} />
         </div>
@@ -62,7 +62,7 @@ export function SegmentsFile() {
       {on === false && <DetectionOffNote />}
       {movie && <p className="drawer-note">{MOVIE_NOTE}</p>}
       {notFound ? (
-        <p className="empty"><span>There is no file with this id.</span><Link className="btn" to={SEGMENTS_PATH}>Back to segments</Link></p>
+        <p className="empty"><span>There is no file with this id.</span><Link className="btn" to={SEGMENTS_PATH}>Back to Segments</Link></p>
       ) : file.isError ? (
         <ErrorPanel error={file.error} title="Couldn't load the file's segments" onRetry={() => void file.refetch()} />
       ) : !file.data ? (
@@ -113,7 +113,7 @@ function KindPanel({ file, kind }: { file: SegmentFile; kind: SegmentKind }) {
         <span className="seg-kind-actions">
           <button type="button" className="btn" aria-label={`Edit ${name}`} onClick={() => { setError(undefined); setEditing(true) }}>Edit</button>
           <button type="button" className="btn" aria-label={`Lock ${name}`} disabled={locked || changing}
-            title={locked ? 'Already locked' : 'Keep these times. No source changes them.'}
+            title={locked ? 'Already Locked' : 'Keep these times. No source changes them.'}
             onClick={() => run({ op: 'lock', kind }, `Couldn't lock ${name.toLowerCase()}`)}>Lock</button>
           <button type="button" className="btn" aria-label={`Reset ${name}`} disabled={!locked || changing}
             title={locked ? 'Remove the hand edit and the lock. The sources decide again.' : 'Nothing to reset'}
@@ -130,7 +130,7 @@ function KindPanel({ file, kind }: { file: SegmentFile; kind: SegmentKind }) {
       )}
       {sources.length > 0 && (
         <details className="seg-candidates">
-          <summary>What each source found</summary>
+          <summary>What Each Source Found</summary>
           {sources.map(([source, list]) => (
             <div key={source} className="seg-source">
               <h3>{SOURCE_LABEL[source]}</h3>
@@ -205,7 +205,7 @@ function SpanEditor({ kind, durationMs, start, busy, onCancel, onSave }: {
     setRefusal(undefined)
     onSave(result.spans, setRefusal)
   }
-  const title = `Edit ${name.toLowerCase()}`
+  const title = `Edit ${name}`
   const footer = (
     <>
       {refusal && <FormNotice tone="negative">{refusal}</FormNotice>}
@@ -242,7 +242,7 @@ function SpanEditor({ kind, durationMs, start, busy, onCancel, onSave }: {
           )
         })}
         <div>
-          <button type="button" className="btn" onClick={() => setRows([...rows, { id: nextId.current++, start: '', end: '', final: kind === 'credits' && !rows.some((r) => r.final) }])}>Add span</button>
+          <button type="button" className="btn" onClick={() => setRows([...rows, { id: nextId.current++, start: '', end: '', final: kind === 'credits' && !rows.some((r) => r.final) }])}>Add Span</button>
         </div>
       </form>
     </Drawer>
@@ -280,7 +280,7 @@ export function SegmentsItem() {
             <li key={f.id}>
               <Link to={filePath(f.id, { movie, label: `${title}${f.edition ? `: ${f.edition}` : ''}` })}>
                 <b>{f.edition || 'File'}</b>
-                <span>{f.duration_ms ? formatTime(f.duration_ms) : 'Length not known'}</span>
+                <span>{f.duration_ms ? formatTime(f.duration_ms) : 'Length Not Known'}</span>
               </Link>
             </li>
           ))}

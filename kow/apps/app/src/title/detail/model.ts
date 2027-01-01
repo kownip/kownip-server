@@ -81,9 +81,9 @@ export type RowMonitor = { unmonitored: boolean; off?: MonitorOff }
     "Missing" when search wants it and "Not monitored" when it does not; for anyone else, "Not downloaded". */
 export function notHereText(ep: EpisodeListItem, monitor: RowMonitor | undefined): string {
   const aired = airDate(ep.air_date)
-  if (ep.availability === 'unaired') return aired ? `Airs ${aired}` : 'Not aired yet'
-  if (!monitor) return 'Not downloaded'
-  return monitor.unmonitored ? 'Not monitored' : 'Missing'
+  if (ep.availability === 'unaired') return aired ? `Airs ${aired}` : 'Not Aired Yet'
+  if (!monitor) return 'Not Downloaded'
+  return monitor.unmonitored ? 'Not Monitored' : 'Missing'
 }
 
 /* ---- the phone's episode list: compact rows, and a bottom sheet for the one tapped ---- */

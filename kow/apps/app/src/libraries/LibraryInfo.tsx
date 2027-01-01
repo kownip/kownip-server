@@ -7,7 +7,7 @@ export function LibraryInfo({ lib, server, onClose }: { lib: Library; server: Se
     ['Server', server.name],
     ['Type', lib.kind === 'movies' ? 'Movies' : 'Shows'],
     ['Titles', countText(lib)],
-    ['Last scan', agoText(lib.last_scan_at) ?? 'Never'],
+    ['Last Scan', agoText(lib.last_scan_at) ?? 'Never'],
   ]
   return (
     <Drawer title={lib.name} onClose={onClose}>

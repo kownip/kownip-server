@@ -24,7 +24,7 @@ const TABLE_STORE = localStorageTablePrefs('kow.admin.insights.history.table')
 
 type Result = 'started' | 'failed'
 
-const RESULT_LABEL: Record<Result, string> = { started: 'Sent media', failed: 'Never sent media' }
+const RESULT_LABEL: Record<Result, string> = { started: 'Sent Media', failed: 'Never sent media' }
 
 const isResult = (v: string | null): v is Result => v === 'started' || v === 'failed'
 
@@ -68,25 +68,25 @@ export function History() {
     <>
       <Select
         name="Method"
-        value={method ? PLAY_METHOD_LABEL[method] : 'All methods'}
+        value={method ? PLAY_METHOD_LABEL[method] : 'All Methods'}
         items={[
-          choice('All methods', !method, () => set('method', null)),
+          choice('All Methods', !method, () => set('method', null)),
           ...PLAY_METHODS.map((m) => choice(PLAY_METHOD_LABEL[m], m === method, () => set('method', m))),
         ]}
       />
       <Select
         name="Result"
-        value={result ? RESULT_LABEL[result] : 'All sessions'}
+        value={result ? RESULT_LABEL[result] : 'All Sessions'}
         items={[
-          choice('All sessions', !result, () => set('result', null)),
+          choice('All Sessions', !result, () => set('result', null)),
           ...(['started', 'failed'] as const).map((r) => choice(RESULT_LABEL[r], r === result, () => set('result', r))),
         ]}
       />
       <Select
         name="Client"
-        value={client ?? 'All clients'}
+        value={client ?? 'All Clients'}
         items={[
-          choice('All clients', !client, () => set('client', null)),
+          choice('All Clients', !client, () => set('client', null)),
           ...(client && !clients.some((c) => c.name === client) ? [choice(client, true, () => undefined)] : []),
           ...clients.map((c) => choice(c.name, c.name === client, () => set('client', c.name))),
         ]}
@@ -109,7 +109,7 @@ export function History() {
               // Settings: the labelled button on a wide page, the icon on a phone. Each shows only at its own width.
               end={
                 <>
-                  <SettingsToggle open={false} page={PLAYBACK_PATH} settings={PLAYBACK_SETTINGS} title="Playback settings" />
+                  <SettingsToggle open={false} page={PLAYBACK_PATH} settings={PLAYBACK_SETTINGS} title="Playback Settings" />
                   <SectionGear page={PLAYBACK_PATH} />
                 </>
               }
@@ -125,7 +125,7 @@ export function History() {
                 {`Only the plays of ${history.data?.items.find((s) => s.title?.id === narrowed.id)?.title?.title ?? 'one title'}`}
                 {narrowed.kind === 'series' ? ' (every episode)' : ''}.
               </span>
-              <button type="button" className="btn ghost" onClick={() => update((p) => { p.delete('title_kind'); p.delete('title_id') })}>Show every title</button>
+              <button type="button" className="btn ghost" onClick={() => update((p) => { p.delete('title_kind'); p.delete('title_id') })}>Show Every Title</button>
             </p>
           )}
           <div className="ins-panel">
@@ -144,7 +144,7 @@ export function History() {
                       <p className="ins-count" role="status">{plural(data.total, 'session', 'sessions')}</p>
                       <DataTable
                         className="ins-table ins-sessions dt-flat"
-                        label="Playback sessions, newest first"
+                        label="Playback Sessions, Newest First"
                         rows={data.items}
                         columns={columns}
                         rowKey={(s) => s.session_id}
@@ -155,7 +155,7 @@ export function History() {
                     </>
                   )}
                   <Pagination
-                    label="History pages"
+                    label="History Pages"
                     page={page}
                     pages={pages}
                     busy={history.isPlaceholderData}

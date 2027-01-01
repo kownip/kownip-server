@@ -21,7 +21,7 @@ export function JobReportActions({ jobId }: { jobId: string }) {
           )
         }}
       >
-        {busy ? 'Building the report…' : 'Download job report'}
+        {busy ? 'Building the Report…' : 'Download Job Report'}
       </button>
       <Link className="btn" to={`/logs?job=${encodeURIComponent(jobId)}`}>View in Logs</Link>
     </div>

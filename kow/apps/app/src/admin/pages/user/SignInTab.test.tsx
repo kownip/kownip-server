@@ -50,7 +50,7 @@ test('the Password card says whether a password is set and offers Reset or Set',
   show(user())
   const card = screen.getByRole('region', { name: 'Password' })
   expect(within(card).getByText('This user has a password.')).toBeInTheDocument()
-  fireEvent.click(within(card).getByRole('button', { name: 'Reset password' }))
+  fireEvent.click(within(card).getByRole('button', { name: 'Reset Password' }))
   expect(screen.getByRole('dialog')).toBeInTheDocument()
 })
 
@@ -58,20 +58,20 @@ test('with no password the button says Set password', () => {
   show(user({ has_password: false }))
   const card = screen.getByRole('region', { name: 'Password' })
   expect(within(card).getByText(/has no password/)).toBeInTheDocument()
-  expect(within(card).getByRole('button', { name: 'Set password' })).toBeInTheDocument()
+  expect(within(card).getByRole('button', { name: 'Set Password' })).toBeInTheDocument()
 })
 
 test('a disabled account gets a notice in place of the sign-in link', () => {
   show(user({ disabled: true }))
-  const card = screen.getByRole('region', { name: 'Sign-in link' })
+  const card = screen.getByRole('region', { name: 'Sign-in Link' })
   expect(within(card).getByText(/This account is disabled/)).toBeInTheDocument()
-  expect(within(card).queryByRole('button', { name: 'Create sign-in link' })).toBeNull()
+  expect(within(card).queryByRole('button', { name: 'Create Sign-in Link' })).toBeNull()
 })
 
 test('an enabled account can create a sign-in link', () => {
   show(user())
-  const card = screen.getByRole('region', { name: 'Sign-in link' })
-  expect(within(card).getByRole('button', { name: 'Create sign-in link' })).toBeInTheDocument()
+  const card = screen.getByRole('region', { name: 'Sign-in Link' })
+  expect(within(card).getByRole('button', { name: 'Create Sign-in Link' })).toBeInTheDocument()
 })
 
 test('passkeys list their name, dates and Synced, and Remove asks first', async () => {
@@ -97,7 +97,7 @@ test('passkeys list their name, dates and Synced, and Remove asks first', async 
 test('with no passkeys and no linked accounts each card says so', async () => {
   show(user())
   expect(await within(screen.getByRole('region', { name: 'Passkeys' })).findByText('This user has no passkeys.')).toBeInTheDocument()
-  expect(await within(screen.getByRole('region', { name: 'Linked accounts' })).findByText('No outside accounts are linked.')).toBeInTheDocument()
+  expect(await within(screen.getByRole('region', { name: 'Linked Accounts' })).findByText('No outside accounts are linked.')).toBeInTheDocument()
 })
 
 test('a passkey the admins need to sign in stays, and the reason shows', async () => {

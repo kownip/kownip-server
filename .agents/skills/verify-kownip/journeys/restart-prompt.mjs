@@ -27,7 +27,7 @@ export default async function restartPrompt({ open, app, expect, step, evidence,
   await page.reload()
   const prompt = page.getByRole('status').filter({ hasText: 'a restart to apply' })
   await expect(prompt).toHaveText(/1 setting needs a restart to apply\./)
-  await expect(prompt.getByRole('button', { name: 'Restart now' })).toBeVisible()
+  await expect(prompt.getByRole('button', { name: 'Restart Now' })).toBeVisible()
   await evidence(page, 'rp-prompt')
 
   step('rp-later: Later hides it on this and the next page, and it comes back after a reload')
@@ -40,7 +40,7 @@ export default async function restartPrompt({ open, app, expect, step, evidence,
   await expect(page.getByText('1 setting needs a restart to apply.')).toBeVisible()
 
   step('rp-restart: Restart now shows the progress, then the new process answers and the prompt is gone')
-  await page.getByRole('button', { name: 'Restart now' }).click()
+  await page.getByRole('button', { name: 'Restart Now' }).click()
   await expect(page.getByText('Restarting the server…').first()).toBeVisible()
   await evidence(page, 'rp-restarting')
   await expect(page.getByText('The server restarted')).toBeVisible({ timeout: 90_000 })

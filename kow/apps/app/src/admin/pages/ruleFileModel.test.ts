@@ -82,7 +82,7 @@ test('a quality sends only what the file has, and shows each old and new value',
 
 test('the button, the toast, the refusals and the file name are plain words', () => {
   const r = reading({ formats: [format('a'), format('b')] })
-  expect(saveLabel(importBody(r, startChoices(r)))).toBe('Add 2 custom formats')
+  expect(saveLabel(importBody(r, startChoices(r)))).toBe('Add 2 Custom Formats')
   expect(storedText({ formats: 2, profiles: 1, qualities: 0 })).toBe('Added 1 quality profile and 2 custom formats.')
   expect(storedText({ formats: 0, profiles: 0, qualities: 3 })).toBe('Changed 3 qualities.')
   expect(refusalText(new ApiError(409, 'profile_name_taken', 'x', { field: 'name', name: 'HD' }))).toBe('Another profile has the name HD. Choose another name.')

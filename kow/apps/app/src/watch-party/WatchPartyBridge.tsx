@@ -86,7 +86,7 @@ function MobileJoinNotice({ notice, onJoin, onDismiss }: { notice: JoinNotice; o
       <div className="wp-mob-notice-top">
         <span className="wp-mob-notice-icon" aria-hidden="true"><WatchPartyIcon /></span>
         <span className="wp-mob-notice-body">
-          <span className="wp-mob-notice-sub">{notice.by ? `${notice.by} started playing` : 'Now playing in room'}</span>
+          <span className="wp-mob-notice-sub">{notice.by ? `${notice.by} started playing` : 'Now Playing in Room'}</span>
           <span className="wp-mob-notice-title">{shortTitle(titleParts(notice.title))}</span>
         </span>
         <button type="button" className="icon-btn wp-mob-notice-dismiss" aria-label="Dismiss" onClick={onDismiss}><CloseIcon /></button>
@@ -200,7 +200,7 @@ export function WatchPartyBridge({ children }: { children?: ReactNode }) {
   useEffect(() => {
     const prev = lastTakenOver.current
     lastTakenOver.current = takenOver
-    if (takenOver > prev) announce('You are watching on another device.', { action: { label: 'Watch here', onClick: () => watchHere.current() } })
+    if (takenOver > prev) announce('You are watching on another device.', { action: { label: 'Watch Here', onClick: () => watchHere.current() } })
   }, [takenOver])
   const showMobileBanner = phone && !!notice && started?.item === notice.item
   return (

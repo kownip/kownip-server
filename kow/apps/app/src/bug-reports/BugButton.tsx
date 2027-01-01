@@ -64,17 +64,17 @@ function Reporter({ userId, inSheet }: { userId: string; inSheet: boolean }) {
 
   const waiting = !isEmpty(draft)
   const button = shown && !TICKET.test(pathname) && (
-    <button type="button" className="icon-btn bug-btn" data-material="menu" aria-label={waiting ? 'Report a bug. You have a draft.' : 'Report a bug'} aria-haspopup="dialog" onClick={start}>
+    <button type="button" className="icon-btn bug-btn" data-material="menu" aria-label={waiting ? 'Report a Bug. You have a draft.' : 'Report a Bug'} aria-haspopup="dialog" onClick={start}>
       <BugIcon />
       {waiting && <i className="bug-dot" aria-hidden="true" />}
-      <span className="tip" aria-hidden="true" data-material="tip">Report a bug</span>
+      <span className="tip" aria-hidden="true" data-material="tip">Report a Bug</span>
     </button>
   )
   return (
     <>
       {inSheet ? createPortal(button, root) : button}
       {open && (
-        <Drawer variant={phone ? 'bottom' : 'modal'} title="Report a bug" className="bug-dialog" onClose={() => setOpen(false)}>
+        <Drawer variant={phone ? 'bottom' : 'modal'} title="Report a Bug" className="bug-dialog" onClose={() => setOpen(false)}>
           <Composer keeper={keeper} startsFocused label="What went wrong?" sendLabel="Send" placeholder="What went wrong? You can paste screenshots here." />
           <p className="bug-note">
             It is saved as you type, also when you close this.

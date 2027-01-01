@@ -43,7 +43,7 @@ function HealthLine({ file, health, checking, note, onCheck }: {
       <Pill tone={checking ? 'running' : label.tone}>{checking ? 'Checking' : label.text}</Pill>
       {(ago || missing) && <span className="tdm-health-facts">{[ago && `Checked ${ago}`, missing].filter(Boolean).join(' · ')}</span>}
       <button type="button" className="btn tdm-check-btn" disabled={checking} aria-busy={checking}
-        aria-label={`Check now ${fileName(file.rel_path)}`} onClick={onCheck}>{checking ? 'Checking…' : 'Check now'}</button>
+        aria-label={`Check now ${fileName(file.rel_path)}`} onClick={onCheck}>{checking ? 'Checking…' : 'Check Now'}</button>
       {note && <p className="tdm-health-note" role="alert">{note}</p>}
     </div>
   )
@@ -103,7 +103,7 @@ function FileEditor({ file, onDone }: { file: TitleFile; onDone: (saved: boolean
         <TextInput id={`${uid}-lang`} value={draft.languages} aria-describedby={`${uid}-lang-hint`} onChange={(e) => setDraft({ ...draft, languages: e.currentTarget.value })} />
       </div>
       <div className="tdf-field">
-        <label htmlFor={`${uid}-group`}>Release group</label>
+        <label htmlFor={`${uid}-group`}>Release Group</label>
         <TextInput id={`${uid}-group`} value={draft.release_group} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setDraft({ ...draft, release_group: e.currentTarget.value })} />
       </div>
       {refusal && <p className="tdf-error" role="alert">{refusal}</p>}
@@ -202,7 +202,7 @@ export function ManageFilesDialog({ title, onClose, onDeleteTitle }: {
   else body = (
     <div className="tdm">
       <div className="tdm-all">
-        <Checkbox label={all ? 'Clear the selection' : 'Select all files'} checked={all} indeterminate={picked.length > 0 && !all}
+        <Checkbox label={all ? 'Clear the Selection' : 'Select All Files'} checked={all} indeterminate={picked.length > 0 && !all}
           onChange={(e) => setChosen(e.currentTarget.checked ? new Set(items.map((f) => f.id)) : new Set())} />
       </div>
       <ul className="tdm-files" aria-label="Files">

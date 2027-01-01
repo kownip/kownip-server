@@ -39,7 +39,7 @@ export function SignInLink({ user }: { user: User }) {
             </p>
             <div className="mform-field">
               <div className="link-row">
-                <input ref={field} readOnly aria-label="One-time link" value={made.link} onFocus={(e) => e.currentTarget.select()} />
+                <input ref={field} readOnly aria-label="One-time Link" value={made.link} onFocus={(e) => e.currentTarget.select()} />
                 <button className="btn" type="button" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>
               </div>
             </div>
@@ -51,11 +51,11 @@ export function SignInLink({ user }: { user: User }) {
           <div className="signin-link">
             <p className="mform-lead">Let {user.display_name} sign in once without a password, for example to add a passkey.</p>
             <div className="mform-field">
-              <Segmented label="Link expires after" options={Object.keys(EXPIRY)} value={expiry} onChange={setExpiry} />
+              <Segmented label="Link Expires After" options={Object.keys(EXPIRY)} value={expiry} onChange={setExpiry} />
             </div>
             {error && <p className="mform-error" role="alert">{error}</p>}
             <div>
-              <button className="btn" type="button" disabled={pending} onClick={create}>{pending ? 'Creating…' : 'Create sign-in link'}</button>
+              <button className="btn" type="button" disabled={pending} onClick={create}>{pending ? 'Creating…' : 'Create Sign-in Link'}</button>
             </div>
           </div>
         )}

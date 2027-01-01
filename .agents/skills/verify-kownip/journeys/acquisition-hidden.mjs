@@ -9,10 +9,10 @@ const SETTING = 'KOWNIP_ACQUISITION_ENABLED'
 /** Text that only acquisition puts on screen. Matched per line of visible text and per visible aria-label, title
     and placeholder, case-sensitive. Each was seen in the app with acquisition on; the control step proves it. */
 const DENY = [
-  /Not in your library/, /Not downloaded/, /\b(All|\d+) downloaded\b/, /^Airs\b/, /My Requests/,
+  /Not in your library/, /Not Downloaded/, /\b(All|\d+) downloaded\b/, /^Airs\b/, /My Requests/,
   /^Requests?$/, /^Request\b(?! id)/, /^Releases$/, /Download clients?/, /Indexers?\b/, /Usenet(?! post list cleanup)/,
   /Torrent/, /\bMonitor(ed|ing)\b/, /Quality profiles?/, /Search (Movie|Monitored|Online)/, /\bWanted\b/, /\bGrab(bed|s)?\b/,
-  /Blocklist/, /Custom formats?/, /Cutoff/, /on[- ]demand/i, /Not monitored/, /^Manual Search$/,
+  /Blocklist/, /Custom formats?/, /Cutoff/, /on[- ]demand/i, /Not Monitored/, /^Manual Search$/,
 ]
 /** The routes of acquisition and online search (the list in src/server/app_tests_acquisition.rs). The app must not
     even ask for them while it is off. The path alone says it: PATCH of a season or an episode and the qualities
@@ -171,7 +171,7 @@ export default async function acquisitionHidden(t) {
       step(`hidden-gone: ${who}-${device}, the addresses of acquisition pages are Not found, in a clean page`)
       for (const route of GONE) {
         await visit(page, route)
-        await expect(page.getByRole('heading', { name: 'Not found', level: 1 }), route).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Not Found', level: 1 }), route).toBeVisible()
         expect(acquisitionText(await visibleText(page)), `${route}: acquisition text`).toEqual([])
         expect(await overflow(page), `${route} scrolls sideways`).toBeLessThanOrEqual(1)
       }

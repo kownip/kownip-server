@@ -44,10 +44,10 @@ async function openEditor(fileCount = 1) {
         episode={{ id: 'e1', season: 1, name: 'S1 · E1 · Pilot', fileId: 'f1', fileCount }} />
     </ToastProvider></MemoryRouter></AuthProvider></QueryClientProvider>,
   )
-  const button = await screen.findByRole('button', { name: /^(Change|Set) times$/ })
+  const button = await screen.findByRole('button', { name: /^(Change|Set) Times$/ })
   await waitFor(() => expect(button).toBeEnabled())
   fireEvent.click(button)
-  await screen.findByRole('dialog', { name: 'Change times' })
+  await screen.findByRole('dialog', { name: 'Change Times' })
 }
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 beforeEach(() => { onClose.mockClear() })
@@ -59,12 +59,12 @@ test('it shows the times and every mark that kownip already has, and starts no c
   await openEditor()
   expect(screen.getByRole('textbox', { name: 'Start' })).toHaveValue('0:30')
   expect(screen.getByRole('textbox', { name: 'End' })).toHaveValue('1:10')
-  expect(document.querySelector('.sge-state')).toHaveTextContent('Found by kownip')
+  expect(document.querySelector('.sge-state')).toHaveTextContent('Found By kownip')
   // The one of an older version of the file is left out.
-  expect(screen.getByText('Audio match, 84% sure')).toBeInTheDocument()
+  expect(screen.getByText('Audio Match, 84% sure')).toBeInTheDocument()
   expect(screen.getByText('IntroDB, 70% sure')).toBeInTheDocument()
   expect(screen.queryByText(/Plex/)).toBeNull()
-  expect(screen.getByText('In use')).toBeInTheDocument()
+  expect(screen.getByText('In Use')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   expect(calls).toEqual([])
 })
@@ -105,7 +105,7 @@ test('Use takes a mark; credits added run to the end; both kinds are saved', asy
   expect(screen.getByRole('textbox', { name: 'End' })).toHaveValue('1:15')
   fireEvent.click(screen.getByRole('tab', { name: 'Credits' }))
   expect(screen.getByText('kownip has not found credits in this episode.')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Add credits' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add Credits' }))
   expect(screen.getByRole('slider', { name: 'End' })).toHaveAttribute('aria-valuetext', 'The end')
   save()
   await waitFor(() => expect(calls.map((c) => c.body)).toEqual([
@@ -142,12 +142,12 @@ test('Save is off until something changes, and off again when the change is undo
 test('No intro here saves an empty list, and Back to automatic undoes it', async () => {
   const { calls } = fakeServer()
   await openEditor()
-  fireEvent.click(screen.getByRole('button', { name: 'No intro here' }))
+  fireEvent.click(screen.getByRole('button', { name: 'No Intro Here' }))
   expect(screen.getByText('Players show no skip button for the intro.')).toBeInTheDocument()
   expect(screen.queryByRole('slider')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Back to automatic' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Automatic' }))
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-  fireEvent.click(screen.getByRole('button', { name: 'No intro here' }))
+  fireEvent.click(screen.getByRole('button', { name: 'No Intro Here' }))
   save()
   await waitFor(() => expect(calls.map((c) => c.body)).toEqual([{ spans: [] }]))
 })
@@ -155,7 +155,7 @@ test('No intro here saves an empty list, and Back to automatic undoes it', async
 test('times set by hand go back to automatic with a delete', async () => {
   const { calls } = fakeServer({ file: { ...FILE, locked_kinds: ['intro'], segments: [{ ...FILE.segments[0]!, source: 'manual', start_ms: 5_000, locked: true }] } })
   await openEditor()
-  fireEvent.click(screen.getByRole('button', { name: 'Back to automatic' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Automatic' }))
   expect(screen.getByText('kownip decides the times when you save.')).toBeInTheDocument()
   save()
   await waitFor(() => expect(calls).toEqual([{ method: 'DELETE', path: '/api/v1/admin/segments/files/f1/intro' }]))
@@ -178,7 +178,7 @@ test('several versions are named, and Escape goes back to the times', async () =
   fakeServer()
   await openEditor(2)
   expect(screen.getByText(/This episode has 2 versions/)).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Back to intro and credits' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Intro and Credits' }))
   expect(await screen.findByRole('dialog', { name: 'Intro/Credits' })).toBeInTheDocument()
 })
 
@@ -201,7 +201,7 @@ test('two fingers moving apart zoom the timeline in, and together zoom it out', 
 test('Reset zoom goes back to 1×, and is off there', async () => {
   fakeServer()
   await openEditor()
-  const reset = screen.getByRole('button', { name: 'Reset zoom' })
+  const reset = screen.getByRole('button', { name: 'Reset Zoom' })
   fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
   expect(document.querySelector('.sgt-zoom')).not.toHaveTextContent('1×')
   expect(reset).toBeEnabled()

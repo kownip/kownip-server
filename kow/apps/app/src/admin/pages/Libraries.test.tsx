@@ -97,9 +97,9 @@ const selectedIds = () =>
     .filter((card) => card.hasAttribute('data-selected'))
     .map((card) => card.querySelector('.nm')?.textContent)
 const bulkButton = (name: string | RegExp) =>
-  within(screen.getByRole('toolbar', { name: 'Library actions' })).getByRole('button', { name })
+  within(screen.getByRole('toolbar', { name: 'Library Actions' })).getByRole('button', { name })
 /** Enter select mode through the toolbar, without selecting anything. */
-const enterSelectMode = () => fireEvent.click(bulkButton('Select mode'))
+const enterSelectMode = () => fireEvent.click(bulkButton('Select Mode'))
 
 function standard() {
   stub({
@@ -127,7 +127,7 @@ test('a filter with no matching library shows one empty message', async () => {
   renderLibraries()
   await screen.findByText('Films')
 
-  fireEvent.click(screen.getByRole('button', { name: 'Filter libraries' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Filter Libraries' }))
   fireEvent.click(screen.getByRole('menuitemradio', { name: /^Running \(0\)/ }))
   expect(screen.getByText('No library matches this view.')).toBeInTheDocument()
   expect(screen.queryByRole('list', { name: 'Libraries' })).toBeNull()
@@ -153,23 +153,23 @@ test('expanded details show the numbers, what needs attention, and read-only fac
 
   const details = await screen.findByRole('group', { name: 'Series details' })
   expect(details.closest('li')).toBe(rowOf('Series').closest('li'))
-  for (const text of ['142', '9,870', '9,900', '11', '1.5 TB', 'Folder', '/media/b', 'local', 'Scan schedule', 'Every 6 hours', 'Last scan', 'Metadata lookup', 'Manual']) {
+  for (const text of ['142', '9,870', '9,900', '11', '1.5 TB', 'Folder', '/media/b', 'local', 'Scan Schedule', 'Every 6 Hours', 'Last Scan', 'Metadata Lookup', 'Manual']) {
     expect(within(details).getByText(text)).toBeInTheDocument()
   }
-  expect(within(details).queryByText('In this library')).toBeNull()
+  expect(within(details).queryByText('In This Library')).toBeNull()
   expect(within(details).queryByText('Added')).toBeNull()
   expect(await within(details).findByText(/^Next /)).toBeInTheDocument()
 
-  const attention = within(details).getByRole('list', { name: 'Needs attention' })
+  const attention = within(details).getByRole('list', { name: 'Needs Attention' })
   expect(within(attention).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-    '1 file failed in the last scanView files',
+    '1 file failed in the last scanView Files',
     '7 titles have no metadata match',
     '5 files are not probed',
   ])
-  expect(within(attention).getByRole('link', { name: 'View files' })).toHaveAttribute('href', expect.stringContaining('/jobs/job-b'))
+  expect(within(attention).getByRole('link', { name: 'View Files' })).toHaveAttribute('href', expect.stringContaining('/jobs/job-b'))
   // Settings are changed in the Edit library window: the details hold no schedule input and no switch.
   expect(within(details).queryByRole('switch')).toBeNull()
-  expect(within(details).queryByRole('button', { name: /^Scan schedule/ })).toBeNull()
+  expect(within(details).queryByRole('button', { name: /^Scan Schedule/ })).toBeNull()
   expect(within(details).queryByRole('textbox')).toBeNull()
 })
 
@@ -214,7 +214,7 @@ test('the attention list says singular counts, unavailable counts and queued job
 
   fireEvent.click(rowOf('Clean'))
   const clean = within(await screen.findByRole('group', { name: 'Clean details' }))
-  expect(clean.queryByRole('list', { name: 'Needs attention' })).toBeNull()
+  expect(clean.queryByRole('list', { name: 'Needs Attention' })).toBeNull()
 
   fireEvent.click(rowOf('Home videos'))
   const fresh = within(await screen.findByRole('group', { name: 'Home videos details' }))
@@ -238,17 +238,17 @@ test('the details actions target that library', async () => {
   fireEvent.click(rowOf('Films'))
 
   const details = within(await screen.findByRole('group', { name: 'Films details' }))
-  fireEvent.click(details.getByRole('button', { name: 'Scan library' }))
-  fireEvent.click(details.getByRole('button', { name: 'Refresh metadata' }))
+  fireEvent.click(details.getByRole('button', { name: 'Scan Library' }))
+  fireEvent.click(details.getByRole('button', { name: 'Refresh Metadata' }))
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => url)).toEqual([
     '/api/v1/libraries/a/scan', '/api/v1/libraries/a/metadata/refresh',
   ]))
 
-  fireEvent.click(details.getByRole('button', { name: 'Edit library' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Edit library' })
+  fireEvent.click(details.getByRole('button', { name: 'Edit Library' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Edit Library' })
   fireEvent.keyDown(drawer, { key: 'Escape' })
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  fireEvent.click(details.getByRole('button', { name: 'Open library' }))
+  fireEvent.click(details.getByRole('button', { name: 'Open Library' }))
   expect(screen.getByTestId('where')).toHaveTextContent('/library/a')
 })
 
@@ -285,11 +285,11 @@ test('on a wide screen the row has three zones: the chevron unfolds, the middle 
 
   // A double-click does not edit on a wide screen (Edit library is in the menu).
   fireEvent.doubleClick(rowOf('Films'))
-  expect(screen.queryByRole('dialog', { name: 'Edit library' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Edit Library' })).toBeNull()
 
   // Right zone: the menu trigger opens the menu.
   fireEvent.click(within(card).getByRole('button', { name: 'Actions for Films' }))
-  expect(screen.getByRole('menuitem', { name: 'Edit library' })).toBeInTheDocument()
+  expect(screen.getByRole('menuitem', { name: 'Edit Library' })).toBeInTheDocument()
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
 
   // Middle zone: the name link, named by the library and described by its facts, opens the library.
@@ -328,7 +328,7 @@ test('the details list the disabled titles, and Enable sends all paths of one', 
   renderLibraries()
   await screen.findByText('Films')
   fireEvent.click(rowOf('Films'))
-  const list = within(await screen.findByRole('region', { name: 'Disabled titles' }))
+  const list = within(await screen.findByRole('region', { name: 'Disabled Titles' }))
   fireEvent.click(list.getByRole('button', { name: 'Enable Loose' }))
   await waitFor(() => expect(list.queryByText('Loose')).toBeNull())
   expect(list.getByText('Heat')).toBeInTheDocument()
@@ -355,9 +355,9 @@ test('the toolbar has one live region for the selection and announces clearing i
   renderLibraries()
   await screen.findByText('Films')
 
-  const toolbar = screen.getByRole('toolbar', { name: 'Library actions' })
+  const toolbar = screen.getByRole('toolbar', { name: 'Library Actions' })
   enterSelectMode()
-  fireEvent.click(bulkButton('Select all 3 libraries'))
+  fireEvent.click(bulkButton('Select All 3 libraries'))
 
   const live = toolbar.querySelectorAll('[aria-live]')
   expect(live).toHaveLength(1)
@@ -365,7 +365,7 @@ test('the toolbar has one live region for the selection and announces clearing i
   // The visible count is a label, not a second announcement of the same change.
   expect(within(toolbar).getByText('3 selected')).not.toHaveAttribute('aria-live')
 
-  fireEvent.click(within(toolbar).getByRole('button', { name: 'Leave select mode' }))
+  fireEvent.click(within(toolbar).getByRole('button', { name: 'Leave Select Mode' }))
   expect(toolbar.querySelectorAll('[aria-live]')).toHaveLength(1)
   expect(toolbar.querySelector('[aria-live]')).toHaveTextContent('Selection cleared')
   expect(within(toolbar).queryByText('3 selected')).toBeNull()
@@ -402,7 +402,7 @@ test('a second bulk Scan click while the batch is pending posts nothing more', a
   // Both bulk buttons are disabled while the batch runs, and the handler itself refuses a second
   // submit that arrives before that disabled state paints.
   expect(scan).toBeDisabled()
-  expect(bulkButton('Refresh metadata for 1 selected library')).toBeDisabled()
+  expect(bulkButton('Refresh Metadata for 1 selected library')).toBeDisabled()
   fireEvent.click(scan)
   fireEvent.click(scan)
   expect(posted).toEqual(['a'])
@@ -429,7 +429,7 @@ function stubDelete(libs: object[], urls: string[]) {
 async function openRemove(name: string) {
   await screen.findByText(name)
   fireEvent.click(screen.getByRole('button', { name: `Actions for ${name}` }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove library' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove Library' }))
   return screen.findByRole('alertdialog', { name: `Remove ${name}?` })
 }
 
@@ -439,13 +439,13 @@ test('ticking delete files shows a red warning and sends the flag', async () => 
   renderLibraries()
   const dialog = await openRemove('Films')
 
-  const box = within(dialog).getByRole('checkbox', { name: 'Also delete the files from disk' })
+  const box = within(dialog).getByRole('checkbox', { name: 'Also Delete the Files From Disk' })
   expect(box).toBeEnabled()
   expect(within(dialog).queryByRole('alert')).toBeNull()
 
   fireEvent.click(box)
   expect(within(dialog).getByRole('alert')).toHaveTextContent("This can't be undone.")
-  const confirm = within(dialog).getByRole('button', { name: 'Delete library and files' })
+  const confirm = within(dialog).getByRole('button', { name: 'Delete Library and Files' })
   expect(confirm).toBeEnabled()
   fireEvent.click(confirm)
 
@@ -467,8 +467,8 @@ test('a busy library keeps the page confirmation open and explains why it cannot
   renderLibraries()
   await screen.findByText('Films')
   fireEvent.click(screen.getByRole('button', { name: 'Actions for Films' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove library' }))
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove library' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove Library' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove Library' }))
 
   const dialog = await screen.findByRole('alertdialog', { name: 'Remove Films?' })
   expect(within(dialog).getByRole('alert')).toHaveTextContent(
@@ -485,14 +485,14 @@ test('a link with ?add opens the wizard, and closing it leaves the page', async 
     '/api/v1/jobs': () => json({ items: [] }),
   })
   renderLibraries('/library?add')
-  const dialog = await screen.findByRole('dialog', { name: 'Add library' })
+  const dialog = await screen.findByRole('dialog', { name: 'Add Library' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add library' })).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add Library' })).not.toBeInTheDocument())
 })
 
 async function openAddForm() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Add library' }))
-  return screen.getByRole('dialog', { name: 'Add library' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Library' }))
+  return screen.getByRole('dialog', { name: 'Add Library' })
 }
 
 const next = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }))
@@ -515,7 +515,7 @@ function detection(shape: 'library' | 'collection' | 'empty', extra: object = {}
 const PREVIEW = '/api/v1/libraries/import/preview'
 /** The folder stage: wait for the listing, then Next, which looks inside the folder and moves on. */
 async function chooseFolder(dialog: HTMLElement) {
-  await within(dialog).findByRole('button', { name: 'Parent folder' })
+  await within(dialog).findByRole('button', { name: 'Parent Folder' })
   next(dialog)
   await within(dialog).findByRole('heading', { level: 3, name: /What do you want to call it\?|libraries/ })
 }
@@ -526,14 +526,14 @@ async function walkAddForm(dialog: HTMLElement, values: { name?: string; kind?: 
   if (values.kind) fireEvent.click(within(dialog).getByRole('radio', { name: new RegExp(values.kind) }))
   next(dialog)
   if (values.interval !== undefined) {
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Scan schedule: Every 6 hours' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Scan Schedule: Every 6 Hours' }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: values.interval }))
   }
 }
 
 /** The folder stage's line about the open folder: it arrives a moment after the folder opens. */
 async function peekLine(dialog: HTMLElement, text: RegExp | string) {
-  await within(dialog).findByRole('button', { name: 'Parent folder' })
+  await within(dialog).findByRole('button', { name: 'Parent Folder' })
   return within(dialog).findByText(text)
 }
 async function openPicker(preview: () => Response) {
@@ -607,9 +607,9 @@ test('a folder another library uses shows the moss error and keeps the form open
   renderLibraries()
   const dialog = await openAddForm()
   await walkAddForm(dialog, { name: 'Films again' })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add library' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add Library' }))
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('Another library already uses that folder.')
-  expect(screen.getByRole('dialog', { name: 'Add library' })).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: 'Add Library' })).toBeInTheDocument()
 })
 
 test('importing a folder of libraries sends the chosen ones, renamed, and starts their scans', async () => {
@@ -638,7 +638,7 @@ test('importing a folder of libraries sends the chosen ones, renamed, and starts
   fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name for tv' }), { target: { value: 'TV Shows' } })
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Add movies' }))
   next(dialog)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add 1 library' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add 1 Library' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(await screen.findByText('Added 1 library. Scans started.')).toBeInTheDocument()
   expect(body).toEqual({ scan_schedule: '6h', items: [{ name: 'TV Shows', kind: 'shows', root_path: '/mnt/media/tv' }] })
@@ -684,13 +684,13 @@ async function atOptions(handlers: Record<string, () => Response | Promise<Respo
   await walkAddForm(dialog)
   return dialog
 }
-const SCAN = 'Scan it right away'
-const METADATA = 'Look up metadata for new titles'
-const DETECT = 'Detect intros and outros'
+const SCAN = 'Scan It Right Away'
+const METADATA = 'Look Up Metadata for New Titles'
+const DETECT = 'Detect Intros and Outros'
 const untick = (dialog: HTMLElement, ...names: string[]) => {
   for (const name of names) fireEvent.click(within(dialog).getByRole('checkbox', { name }))
 }
-const addIt = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Add library' }))
+const addIt = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Add Library' }))
 const created = (schedule: string) =>
   `POST /api/v1/libraries ${JSON.stringify({ name: 'documentaries', kind: 'shows', root_path: '/srv/media/documentaries', scan_schedule: schedule })}`
 
@@ -757,10 +757,10 @@ test('a folder of libraries gets the same choices for each library it adds', asy
   await chooseFolder(dialog)
   next(dialog)
   untick(dialog, METADATA)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add 2 libraries' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add 2 Libraries' }))
 
   // One library's failure stays its own: the other is set up and scanned.
-  expect(await screen.findByRole('heading', { name: 'Added 2 libraries' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Added 2 Libraries' })).toBeInTheDocument()
   expect(screen.getByText(/1 of the new libraries is being scanned\./)).toBeInTheDocument()
   const [row, ...others] = within(screen.getByRole('alert')).getAllByRole('listitem')
   expect(others).toEqual([])
@@ -775,15 +775,15 @@ test('a folder of libraries gets the same choices for each library it adds', asy
 })
 
 test.each([
-  [METADATA, 'PATCH /api/v1/libraries/n0', /could not turn off the metadata lookup\. Turn it off in Edit library, under Metadata\./],
+  [METADATA, 'PATCH /api/v1/libraries/n0', /could not turn off the metadata lookup\. Turn it off in Edit Library, under Metadata\./],
   [DETECT, SCOPE, /could not turn off the detection of intros and outros\. Turn it off in the Library settings, under Segments\./],
 ])('when "%s" cannot be turned off, the library is kept, not scanned, and the person is told what to change', async (box, call, told) => {
   const dialog = await atOptions({ [call]: refused })
   untick(dialog, box)
   addIt(dialog)
-  expect(await screen.findByRole('heading', { name: 'Added 1 library' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Added 1 Library' })).toBeInTheDocument()
   expect(screen.getByRole('alert')).toHaveTextContent(told)
-  expect(screen.getByRole('alert')).toHaveTextContent('added but not scanned, and its schedule is “Manual only”')
+  expect(screen.getByRole('alert')).toHaveTextContent('added but not scanned, and its schedule is “Manual Only”')
   expect(writes()).toEqual([created('manual'), expect.stringContaining(call)])
   expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus()
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -800,10 +800,10 @@ test('a second submit while the library is added and set up sends nothing more',
   const create = held()
   const patch = held()
   const dialog = await atOptions({ 'POST /api/v1/libraries': create.wait, 'PATCH /api/v1/libraries/n0': patch.wait })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Scan schedule: Every 6 hours' }))
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Manual only' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Scan Schedule: Every 6 Hours' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Manual Only' }))
   untick(dialog, METADATA)
-  const form = within(dialog).getByRole('form', { name: 'Add library' })
+  const form = within(dialog).getByRole('form', { name: 'Add Library' })
   fireEvent.submit(form)
   fireEvent.submit(form)
   const button = await within(dialog).findByRole('button', { name: 'Adding…' })
@@ -854,10 +854,10 @@ test('closing the wizard does not hide a setting or a library that failed', asyn
 
 test('the buttons of the wizard stay under its scrolling body, and Cancel asks once a step was made', async () => {
   const dialog = await atOptions()
-  for (const name of ['Back', 'Cancel', 'Add library']) expect(within(dialog).getByRole('button', { name }).closest('.preview-body')).toBeNull()
+  for (const name of ['Back', 'Cancel', 'Add Library']) expect(within(dialog).getByRole('button', { name }).closest('.preview-body')).toBeNull()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }))
-  expect(within(dialog).getByRole('button', { name: 'Add library' })).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: 'Keep Editing' }))
+  expect(within(dialog).getByRole('button', { name: 'Add Library' })).toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Discard' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -869,8 +869,8 @@ test('with the scan box off, an interval schedule says that the first scan still
   expect(within(dialog).queryByText(note)).toBeNull()
   untick(dialog, SCAN)
   expect(within(dialog).getByRole('checkbox', { name: SCAN })).toHaveAccessibleDescription(note)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Scan schedule: Every 6 hours' }))
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Manual only' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Scan Schedule: Every 6 Hours' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Manual Only' }))
   expect(within(dialog).queryByText(note)).toBeNull()
 })
 
@@ -927,7 +927,7 @@ test('the answer about a folder that was left while Next waited is not used for 
   const tv = await within(dialog).findByRole('button', { name: 'tv' })
   next(dialog)
   fireEvent.click(tv)
-  await within(dialog).findByRole('button', { name: 'Parent folder' })
+  await within(dialog).findByRole('button', { name: 'Parent Folder' })
   await act(async () => slow.answer(detection('library', { path: '/', name: 'root' })()))
   await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Next' })).toBeEnabled())
   expect(within(dialog).getByRole('heading', { name: 'Where is it?' })).toBeInTheDocument()
@@ -956,8 +956,8 @@ test('an import that could not add a folder stays open and says which one', asyn
   const dialog = await openAddForm()
   await chooseFolder(dialog)
   next(dialog)
-  fireEvent.click(within(dialog).getByRole('button', { name: /^Add \d+ libraries$/ }))
-  expect(await screen.findByRole('heading', { name: 'Added 1 library' })).toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Add \d+ Libraries$/ }))
+  expect(await screen.findByRole('heading', { name: 'Added 1 Library' })).toBeInTheDocument()
   expect(screen.getByText('Cannot read that folder.')).toBeInTheDocument()
   expect(screen.getByText(/1 could not be added/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -973,7 +973,7 @@ test('the wizard folder step lists a ".." row and a Back button that returns to 
   })
   renderLibraries()
   const dialog = await openAddForm()
-  expect(await within(dialog).findByRole('button', { name: 'Parent folder' })).toHaveTextContent('..')
+  expect(await within(dialog).findByRole('button', { name: 'Parent Folder' })).toHaveTextContent('..')
   fireEvent.click(within(dialog).getByRole('button', { name: 'anime' }))
   fireEvent.click(within(dialog).getByRole('button', { name: '← Back' }))
   expect(within(dialog).getByLabelText('Folder')).toHaveValue('/')
@@ -992,7 +992,7 @@ test('one checkbox at the top of the list selects and clears every folder that c
   renderLibraries()
   const dialog = await openAddForm()
   await chooseFolder(dialog)
-  const all = within(dialog).getByRole('checkbox', { name: 'Select all' }) as HTMLInputElement
+  const all = within(dialog).getByRole('checkbox', { name: 'Select All' }) as HTMLInputElement
   expect(all.indeterminate).toBe(true)
   fireEvent.click(all)
   expect(within(dialog).getByRole('checkbox', { name: 'Add docs' })).toBeChecked()
@@ -1015,14 +1015,14 @@ test('the Watch Party sharing switch saves watch_party_sharing, and a rename alo
   renderLibraries()
   await screen.findByText('Films')
   fireEvent.click(screen.getByRole('button', { name: 'Actions for Films' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit library' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Edit library' })
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Library' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Edit Library' })
   expect(dialog).toHaveAccessibleDescription('Configure how “Films” is scanned and matched.')
   fireEvent.click(within(dialog).getByRole('tab', { name: 'Sharing' }))
-  const sharing = within(dialog).getByRole('switch', { name: /Allow sharing in Watch Party/ })
+  const sharing = within(dialog).getByRole('switch', { name: /Allow Sharing in Watch Party/ })
   expect(sharing).not.toBeChecked()
   fireEvent.click(sharing)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }))
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true))
   const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH')
   expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ name: 'Films', scan_schedule: '6h', auto_metadata: true, watch_party_sharing: true })
@@ -1174,15 +1174,15 @@ test('Edit library splits its settings into sections and opens General for a nam
   renderLibraries()
   await screen.findByText('Films')
   fireEvent.click(screen.getByRole('button', { name: 'Actions for Films' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit library' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Edit library' })
-  const tabs = within(dialog).getByRole('tablist', { name: 'Library settings' })
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Library' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Edit Library' })
+  const tabs = within(dialog).getByRole('tablist', { name: 'Library Settings' })
   expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['General', 'Folders1', 'Metadata', 'Sharing'])
 
   fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: '  ' } })
   fireEvent.click(within(dialog).getByRole('tab', { name: 'Folders' }))
   expect(within(dialog).getByText('/media/a')).toBeInTheDocument()
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }))
   expect(within(dialog).getByRole('tab', { name: 'General, has an error' })).toHaveAttribute('aria-selected', 'true')
   expect(within(dialog).getByRole('alert')).toHaveTextContent('Give the library a name.')
   expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false)

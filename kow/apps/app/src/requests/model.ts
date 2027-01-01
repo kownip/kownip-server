@@ -37,7 +37,7 @@ const listed = new Intl.ListFormat('en-GB')
 /** What the records ask for, in words. */
 export function scopeText(records: TitleRequest[]): string {
   if (records[0]?.kind === 'movie') return 'Movie'
-  if (records.some((r) => r.season === null)) return 'All seasons'
+  if (records.some((r) => r.season === null)) return 'All Seasons'
   const whole = records.filter((r) => r.episodes.length === 0).map((r) => r.season!)
   const parts = records.filter((r) => r.episodes.length > 0).sort((a, b) => a.season! - b.season!)
     .map((r) => `${seasonsName([r.season!])}, ${r.episodes.length === 1 ? 'episode' : 'episodes'} ${listed.format([...r.episodes].sort((a, b) => a - b).map(String))}`)
@@ -53,7 +53,7 @@ function detailOf(group: RequestGroup, now: number): string {
   const first = group.requests[0]!
   // With some episodes here, the state's own words have the reason and the next search.
   if (first.state === 'wanted' && !group.requests.some((r) => (r.episodes_covered ?? 0) > 0)) {
-    if (group.requests.some((r) => r.searching)) return 'Searching now'
+    if (group.requests.some((r) => r.searching)) return 'Searching Now'
     const next = group.requests.flatMap((r) => (r.next_search_at ? [r.next_search_at] : [])).sort()[0] ?? null
     return notFoundLine({ reason: first.reason, next_search_at: next }, now)
   }

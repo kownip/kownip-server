@@ -9,7 +9,7 @@ import { dateText } from '../../dates'
 type Point = { start: string; plays: number; watch_ms: number }
 type Metric = 'plays' | 'watch'
 
-const METRIC_LABEL: Record<Metric, string> = { plays: 'Plays', watch: 'Watch time' }
+const METRIC_LABEL: Record<Metric, string> = { plays: 'Plays', watch: 'Watch Time' }
 
 /** The days a sheet covers, for the line under its title: "Nov 15, 2026 to Dec 14, 2026". */
 export const rangeText = (range: InsightsRange) => `${dateText(range.from, range.tz)} to ${dateText(range.to, range.tz)}`
@@ -25,8 +25,8 @@ export function PlaysOverTime({ series, range, all, what, empty }: { series: Poi
   }))
   return (
     <Card
-      title="Plays over time"
-      about={`${metric === 'plays' ? 'Plays' : 'Watch time'} of ${what} that started in each ${unit}, in the ${zonePlace(range.tz)} time zone.`}
+      title="Plays Over Time"
+      about={`${metric === 'plays' ? 'Plays' : 'Watch Time'} of ${what} that started in each ${unit}, in the ${zonePlace(range.tz)} time zone.`}
       actions={<Segmented label="Show" options={['plays', 'watch']} labels={METRIC_LABEL} value={metric} onChange={(v) => setMetric(v as Metric)} />}
     >
       <ColumnChart

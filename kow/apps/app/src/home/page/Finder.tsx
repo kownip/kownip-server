@@ -20,7 +20,7 @@ const CHIPS = ['All', 'Titles', 'Libraries', 'My Requests', 'Settings'] as const
 /** The filter an admin also gets: the admin portal's pages, settings, users and jobs. */
 const SYSTEM_CHIP = 'Server Settings'
 type Chip = (typeof CHIPS)[number] | typeof SYSTEM_CHIP
-const SETTINGS = ['Card size', 'Subtitles', 'Playback quality']
+const SETTINGS = ['Card Size', 'Subtitles', 'Playback Quality']
 
 /** One moss search hit: artwork, title, the second line moss composed, and the matched words of a field other
     than the title. */
@@ -242,9 +242,9 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
       </button>
       <div className="hm-search">
         <label className="hm-field"><SearchIcon /><input ref={field} type="search" placeholder="Search titles, libraries, settings" aria-label="Search" maxLength={SEARCH_MAX} aria-keyshortcuts="/" value={q} onChange={(e) => setQ(e.target.value)} />{!q && <Keycap aria-hidden="true">/</Keycap>}</label>
-        <button type="button" className="hm-go" aria-label="Open search page" title="Open search page" onClick={toSearch}><SearchIcon /></button>
+        <button type="button" className="hm-go" aria-label="Open Search Page" title="Open Search Page" onClick={toSearch}><SearchIcon /></button>
       </div>
-      <div className="hm-chips" role="group" aria-label="Filter results">
+      <div className="hm-chips" role="group" aria-label="Filter Results">
         {chips.map((c) => <button key={c} type="button" aria-pressed={chip === c} onClick={() => setChip(c)}>{c}</button>)}
       </div>
       <div className="hm-results" onScroll={scrolled}>
@@ -255,7 +255,7 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
             <span className="hm-ht"><b>{r}</b></span>
           </button>
         ))}
-        {suggestions.length > 0 && <p className="hm-lab">Settings suggestions</p>}
+        {suggestions.length > 0 && <p className="hm-lab">Settings Suggestions</p>}
         {suggestions.map((sug) => (
           <button key={sug} type="button" className="hm-hit" onClick={() => { setQ(sug); field.current?.focus() }}>
             <span className="hm-mini hm-mini--glyph"><SettingsIcon /></span>
@@ -274,7 +274,7 @@ export function Finder({ close, onRequest }: { close: () => void; onRequest: (hi
         {(chip === 'All' || chip === 'Libraries') && found.libraries.slice(0, chip === 'All' ? 2 : 5).map((h) => (
           <button key={h.id} type="button" className="hm-hit" onClick={() => open(h)}><span className="hm-mini hm-mini--glyph"><LibrariesIcon /></span><span className="hm-ht"><b>{h.title}</b><span>{h.subtitle}</span></span></button>
         ))}
-        {(chip === 'All' || chip === 'Settings') && (found.settings.length > 0 || pages.length > 0) && <p className="hm-lab">Pages and settings <span>{found.settings.length + pages.length}</span></p>}
+        {(chip === 'All' || chip === 'Settings') && (found.settings.length > 0 || pages.length > 0) && <p className="hm-lab">Pages and Settings <span>{found.settings.length + pages.length}</span></p>}
         {(chip === 'All' || chip === 'Settings') && found.settings.slice(0, chip === 'All' ? 2 : 4).map((h) => (
           <button key={h.id} type="button" className="hm-hit" onClick={() => open(h)}><span className="hm-mini hm-mini--glyph"><SettingsIcon /></span><span className="hm-ht"><b>{h.title}</b><span>{h.subtitle}</span></span></button>
         ))}

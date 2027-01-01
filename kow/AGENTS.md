@@ -76,7 +76,8 @@ script; `-w @kow/app` (or `@kow/shared`) picks one.
 - Regenerate API types from the spec (`../api/openapi.yaml`): `npm run gen:api` (writes `packages/shared/src/api/schema.d.ts`)
 
 `npm run lint` also runs KOW's own rules (`eslint/rules.js`, tests beside it): no raw timer, a button label before an icon is in
-a `<span>`, and each `eslint-disable` gives its reason after ` -- `. The timers that were there before the rule are counted in
+a `<span>`, each `eslint-disable` gives its reason after ` -- `, and a title is in Title Case (`kow/title-case`; `npx eslint --fix` writes it).
+A title that a function returns or that is in a variable with another name is out of its sight: write it in Title Case too. The timers that were there before the rule are counted in
 `eslint-suppressions.json`. That list only gets shorter: after you remove one, run `npx eslint . --prune-suppressions`. Never
 add to it. `modalSpacing.css.test.ts` does the same for modal spacing that is not on the scale.
 

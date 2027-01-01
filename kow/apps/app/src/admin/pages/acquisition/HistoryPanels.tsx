@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import '../AcquisitionDownloads.css'
-import { ConfirmDialog, ErrorPanel, useErrorToast, useToast, EmptyState, InfoIcon, TrashIcon, usePhoneLayout } from '@kow/shared'
+import { ConfirmDialog, ErrorPanel, useErrorToast, useToast, EmptyState, InfoIcon, TrashIcon, usePhoneLayout, titleCase } from '@kow/shared'
 import { BlockedDetails, type Blocked } from './BlockedDetails'
 import { GrabDetails } from './GrabDetails'
 import { useHistory, useBlocklist, useDeleteBlocklistEntries, type Grab } from '../../api/queries/downloads'
@@ -18,7 +18,7 @@ import { momentText } from '../../dates'
 
 const RESULT_LABEL: Record<string, string> = {
   imported: 'Imported',
-  import_failed: 'Import failed',
+  import_failed: 'Import Failed',
   failed: 'Failed',
   lost: 'Lost',
   removed: 'Removed',
@@ -174,7 +174,7 @@ export function HistoryPanel() {
       {details && <GrabDetails grab={details} result={{ label: RESULT_LABEL[details.state] ?? details.state, tone: RESULT_TONE[details.state] ?? 'neutral' }} onClose={() => setDetails(null)} />}
       {!paged && historyQ.hasNextPage && (
         <button type="button" className="btn acq-more" disabled={historyQ.isFetchingNextPage} onClick={() => void historyQ.fetchNextPage()}>
-          {historyQ.isFetchingNextPage ? 'Loading…' : 'Show older downloads'}
+          {historyQ.isFetchingNextPage ? 'Loading…' : 'Show Older Downloads'}
         </button>
       )}
     </>
@@ -210,7 +210,7 @@ export function BlocklistPanel() {
     asker.current = from
     setRemoving(ids)
   }
-  const removeLabel = `Remove ${entryWord(selectedCount)} from the blocklist`
+  const removeLabel = titleCase(`Remove ${entryWord(selectedCount)} from the blocklist`)
   const removingItems = removing.map((id) => blocked.find((b) => b.id === id)?.release_title ?? id)
   const confirmRemove = () => {
     unblockMany.mutate(removing, {
@@ -282,7 +282,7 @@ export function BlocklistPanel() {
   return (
     <>
       <Toolbar
-        label="Blocklist actions"
+        label="Blocklist Actions"
         lead={blocked.length > 0 && <Summary><Part n={blocked.length}>{blocked.length === 1 ? ' release blocked' : ' releases blocked'}</Part></Summary>}
       >
         <SelectTools select={select} count={entryWord} all="entries" buttonRef={selectButton} tipEnd>

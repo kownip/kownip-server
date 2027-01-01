@@ -171,8 +171,8 @@ export function DownloadSettingsPanel() {
       </SettingsSection>
 
       {cache.length > 0 && (
-        <SettingsSection title="Playing from Usenet" about="What kownip saves while a film plays from Usenet. A change applies at once.">
-          <SettingsGroup label="Playing from Usenet">{cache.map(row)}</SettingsGroup>
+        <SettingsSection title="Playing From Usenet" about="What kownip saves while a film plays from Usenet. A change applies at once.">
+          <SettingsGroup label="Playing From Usenet">{cache.map(row)}</SettingsGroup>
         </SettingsSection>
       )}
     </>

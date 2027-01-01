@@ -35,7 +35,7 @@ export function StreamsTable({ usenet: u }: { usenet: UsenetSnapshot }) {
       sortValue: (s) => s.bytes_read,
     },
     {
-      id: 'speed', header: 'Read speed', numeric: true, defaultWidth: 116, minWidth: 104, cellClassName: 'dlr-num', label: 'Read speed',
+      id: 'speed', header: 'Read Speed', numeric: true, defaultWidth: 116, minWidth: 104, cellClassName: 'dlr-num', label: 'Read Speed',
       render: (s) => (s.rate_bytes_per_second > 0 ? rate(s.rate_bytes_per_second) : <span className="dlr-dash">Idle</span>),
       sortValue: (s) => s.rate_bytes_per_second,
     },

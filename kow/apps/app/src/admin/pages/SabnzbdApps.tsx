@@ -31,9 +31,9 @@ export function SabnzbdApps() {
 
   return (
     <div className="set-stack">
-      <SettingsSection title="SABnzbd apps" about="Sonarr, Radarr and other apps that work with SABnzbd add downloads to a built-in Usenet client in download mode, as if kownip were SABnzbd. They see and delete only the downloads that such apps added.">
+      <SettingsSection title="SABnzbd Apps" about="Sonarr, Radarr and other apps that work with SABnzbd add downloads to a built-in Usenet client in download mode, as if kownip were SABnzbd. They see and delete only the downloads that such apps added.">
         <SettingsGroup>
-          <OptionRow id={SABNZBD_KEYS.enabled} name="SABnzbd apps" desc="Answer apps that use the SABnzbd API." error={saver.errors[SABNZBD_KEYS.enabled]} saved={saver.savedKey === SABNZBD_KEYS.enabled}>
+          <OptionRow id={SABNZBD_KEYS.enabled} name="SABnzbd Apps" desc="Answer apps that use the SABnzbd API." error={saver.errors[SABNZBD_KEYS.enabled]} saved={saver.savedKey === SABNZBD_KEYS.enabled}>
             <Switch label={on ? 'On' : 'Off'} checked={on} disabled={locked(SABNZBD_KEYS.enabled)} onChange={(next) => saver.save(SABNZBD_KEYS.enabled, next ? 'true' : 'false')} />
           </OptionRow>
           <OptionRow
@@ -56,20 +56,20 @@ export function SabnzbdApps() {
           </OptionRow>
         </SettingsGroup>
       </SettingsSection>
-      <SettingsSection title="Connect a SABnzbd app" about="In Sonarr or Radarr, add a download client of the type SABnzbd, with these details.">
+      <SettingsSection title="Connect a SABnzbd App" about="In Sonarr or Radarr, add a download client of the type SABnzbd, with these details.">
         <Surface variant="panel" className="oa-connect">
           <dl className="oa-facts">
             <div className="oa-fact">
               <dt>Host</dt>
               <dd className="oa-url">
-                <code className="mono" aria-label="SABnzbd host">{server.host}</code>
-                <CopyButton value={server.host} label="Copy host" />
+                <code className="mono" aria-label="SABnzbd Host">{server.host}</code>
+                <CopyButton value={server.host} label="Copy Host" />
               </dd>
             </div>
-            <div className="oa-fact"><dt>Port</dt><dd><code className="mono" aria-label="SABnzbd port">{server.port}</code></dd></div>
+            <div className="oa-fact"><dt>Port</dt><dd><code className="mono" aria-label="SABnzbd Port">{server.port}</code></dd></div>
             <div className="oa-fact"><dt>Use SSL</dt><dd>{server.ssl ? 'Yes' : 'No'}</dd></div>
-            <div className="oa-fact"><dt>URL base</dt><dd><code className="mono" aria-label="SABnzbd URL base">{server.urlBase}</code></dd></div>
-            <div className="oa-fact"><dt>API key</dt><dd>The secret of an access key of an administrator. <Link to={ACCESS_KEYS_PATH}>Make an access key</Link></dd></div>
+            <div className="oa-fact"><dt>URL Base</dt><dd><code className="mono" aria-label="SABnzbd URL Base">{server.urlBase}</code></dd></div>
+            <div className="oa-fact"><dt>API Key</dt><dd>The secret of an access key of an administrator. <Link to={ACCESS_KEYS_PATH}>Make an Access Key</Link></dd></div>
             <div className="oa-fact"><dt>Category</dt><dd>One of the categories above</dd></div>
           </dl>
           <p className="oa-note">

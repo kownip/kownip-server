@@ -16,7 +16,7 @@ export function SegmentTitleSearch() {
   const hits = (res.data?.items ?? []).filter((h) => h.kind === 'series' || h.kind === 'movie' || h.kind === 'episode')
   return (
     <div className="seg-search">
-      <TextInput type="search" aria-label="Series, movie or episode" maxLength={SEARCH_MAX} placeholder="Series, movie or episode" value={q} onChange={(e) => setQ(e.target.value)} />
+      <TextInput type="search" aria-label="Series, Movie or Episode" maxLength={SEARCH_MAX} placeholder="Series, Movie or Episode" value={q} onChange={(e) => setQ(e.target.value)} />
       {debounced !== '' && (
         res.isError ? <p className="drawer-note" role="alert">Search is not available.</p>
           : hits.length === 0 ? <p className="drawer-note" role="status">{res.isFetching ? 'Searching…' : 'No series, movie or episode has that name.'}</p>
@@ -46,7 +46,7 @@ export function SegmentSeriesRules() {
   if (!scope.data) return <p className="drawer-note" role="status">Loading…</p>
   if (series.length === 0) return <p className="drawer-note">No series has a rule of its own. Open a series to set one.</p>
   return (
-    <ul className="seg-hits" aria-label="Series rules">
+    <ul className="seg-hits" aria-label="Series Rules">
       {series.map((s, i) => (
         <li key={s.series_id}>
           <Link to={seriesPath(s.series_id)}>

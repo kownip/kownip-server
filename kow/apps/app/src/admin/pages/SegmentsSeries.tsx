@@ -35,7 +35,7 @@ export function SegmentsSeries() {
       {on === false && <DetectionOffNote />}
       <SeriesRuleRow id={id} title={title} />
       {notFound ? (
-        <p className="empty"><span>There is no series with this id.</span><Link className="btn" to={SEGMENTS_PATH}>Back to segments</Link></p>
+        <p className="empty"><span>There is no series with this id.</span><Link className="btn" to={SEGMENTS_PATH}>Back to Segments</Link></p>
       ) : series.isError ? (
         <ErrorPanel error={series.error} title="Couldn't load the episodes" onRetry={() => void series.refetch()} />
       ) : !series.data ? (
@@ -49,7 +49,7 @@ export function SegmentsSeries() {
             <section key={g.seasonId} className="seg-season" aria-label={g.title}>
               <div className="seg-season-head">
                 <h2>{g.title}</h2>
-                <DetectNow target={{ kind: 'season', id: g.seasonId }} label="Detect season" name={g.title} />
+                <DetectNow target={{ kind: 'season', id: g.seasonId }} label="Detect Season" name={g.title} />
               </div>
               <ul className="seg-episodes">
                 {g.episodes.map((ep) => {
@@ -82,7 +82,7 @@ function SeriesRuleRow({ id, title }: { id: string; title: string }) {
   const rule = scope.data.series.find((s) => s.series_id === id)
   return (
     <div className="seg-rule-row">
-      <span>Scheduled detection</span>
+      <span>Scheduled Detection</span>
       <Segmented
         label={`${title}: scheduled detection`}
         options={['library', 'include', 'exclude']}

@@ -52,13 +52,13 @@ export const useTestClient = () => useMutation({ mutationFn: testClient })
 
 /** The client kinds, in the order the form lists them, with what each needs. `url` is the program's website. */
 export const CLIENT_KINDS: { value: ClientKind; label: string; protocol: 'usenet' | 'torrent'; url?: string; port?: number; folders?: boolean; builtin?: boolean; user?: boolean; secret: string }[] = [
-  { value: 'sabnzbd', label: 'SABnzbd', protocol: 'usenet', url: 'https://sabnzbd.org', port: 8080, secret: 'API key' },
+  { value: 'sabnzbd', label: 'SABnzbd', protocol: 'usenet', url: 'https://sabnzbd.org', port: 8080, secret: 'API Key' },
   { value: 'nzbget', label: 'NZBGet', protocol: 'usenet', url: 'https://nzbget.com', port: 6789, user: true, secret: 'Password' },
   { value: 'qbittorrent', label: 'qBittorrent', protocol: 'torrent', url: 'https://www.qbittorrent.org', port: 8080, user: true, secret: 'Password' },
   { value: 'transmission', label: 'Transmission', protocol: 'torrent', url: 'https://transmissionbt.com', port: 9091, user: true, secret: 'Password' },
   { value: 'deluge', label: 'Deluge', protocol: 'torrent', url: 'https://deluge-torrent.org', port: 8112, secret: 'Password' },
-  { value: 'usenet_blackhole', label: 'Usenet blackhole', protocol: 'usenet', folders: true, secret: '' },
-  { value: 'torrent_blackhole', label: 'Torrent blackhole', protocol: 'torrent', folders: true, secret: '' },
+  { value: 'usenet_blackhole', label: 'Usenet Blackhole', protocol: 'usenet', folders: true, secret: '' },
+  { value: 'torrent_blackhole', label: 'Torrent Blackhole', protocol: 'torrent', folders: true, secret: '' },
   { value: 'torrent', label: 'Torrent', protocol: 'torrent', builtin: true, secret: '' },
   { value: 'usenet', label: 'Usenet', protocol: 'usenet', builtin: true, secret: '' },
 ]

@@ -29,7 +29,7 @@ export function AccessProfileCard({ user }: { user: User }) {
         <Field label="Username" hint="The username cannot change.">
           <input value={user.username} readOnly autoComplete="off" spellCheck={false} />
         </Field>
-        <Field label="Display name" error={fieldRefusal(refusal, 'display_name')}>
+        <Field label="Display Name" error={fieldRefusal(refusal, 'display_name')}>
           <input value={view.display_name} maxLength={100} autoComplete="off" onChange={(e) => edit({ display_name: e.target.value })} />
         </Field>
         <Field wide label="Email" hint="Leave empty for no email." error={fieldRefusal(refusal, 'email')}>
@@ -37,7 +37,7 @@ export function AccessProfileCard({ user }: { user: User }) {
         </Field>
         <ToggleList>
           <ToggleRow
-            label="Email verified"
+            label="Email Verified"
             hint={view.has ? 'A changed email is unverified unless you turn this on.' : 'Add an email first.'}
             checked={view.verified}
             disabled={!view.has}

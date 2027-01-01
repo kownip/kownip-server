@@ -46,7 +46,7 @@ export function AppSecrets({ client }: { client: OIDCClient }) {
         </ul>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="button" className="btn" disabled={add.isPending} onClick={create}>{add.isPending ? 'Adding…' : 'Add a secret'}</button>
+      <button type="button" className="btn" disabled={add.isPending} onClick={create}>{add.isPending ? 'Adding…' : 'Add a Secret'}</button>
 
       {made && <AppSecret layer="drawer" clientId={client.id} secret={made} onClose={() => setMade(null)} />}
       {asking && (

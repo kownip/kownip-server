@@ -29,8 +29,8 @@ export const SHORTCUTS: Record<string, true> = { ' ': true, k: true, j: true, l:
 export const playerKeys = (skip: number): [string, string][] => [
   ['?', 'Show keyboard shortcuts'], ['Space / K', 'Play or pause'], ['J / L', `Back or forward ${skip} seconds`],
   ['← / →', `Back or forward ${skip} seconds`], ['↑ / ↓', 'Adjust volume'], ['M', 'Mute or unmute'],
-  ['F', 'Fullscreen'], ['A', 'Audio'], ['S', 'Subtitles'], ['V', 'Video quality'],
-  ['I', 'Miniplayer'], ['C', 'AirPlay / Cast'], ['⇧P', 'Previous episode'],
-  ['⇧N', 'Next episode'], ['Esc', 'Close a menu or the player'],
+  ['F', 'Fullscreen'], ['A', 'Audio'], ['S', 'Subtitles'], ['V', 'Video Quality'],
+  ['I', 'Miniplayer'], ['C', 'AirPlay / Cast'], ['⇧P', 'Previous Episode'],
+  ['⇧N', 'Next Episode'], ['Esc', 'Close a menu or the player'],
 ]
 export const PLAYER_KEYS = playerKeys(SKIP)

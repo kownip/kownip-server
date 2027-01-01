@@ -7,8 +7,8 @@ export function BurnInPrompt({ onConvert, onClose }: { onConvert: () => void; on
     <div className="kow-glass kow-glass--sheet pl-prompt" data-material="sheet" role="alertdialog" aria-label="Subtitles">
       <p>The player cannot show these subtitles. The server can convert the 4K video to include them. Playback can become slow.</p>
       <div className="pl-prompt-row">
-        <button type="button" className="btn" onClick={onClose}>Not now</button>
-        <button type="button" className="btn" onClick={onConvert}>Convert the video</button>
+        <button type="button" className="btn" onClick={onClose}>Not Now</button>
+        <button type="button" className="btn" onClick={onConvert}>Convert the Video</button>
       </div>
     </div>
   )

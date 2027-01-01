@@ -18,7 +18,7 @@ export function StillsUsage() {
     }
   }
   return (
-    <Surface variant="panel" className="set-usage" aria-label="Space used by episode stills">
+    <Surface variant="panel" className="set-usage" aria-label="Space Used By Episode Stills">
       <p role="status">{text}</p>
     </Surface>
   )

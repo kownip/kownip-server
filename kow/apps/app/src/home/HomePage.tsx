@@ -35,7 +35,7 @@ function Billboard({ t, sectionRef, next, previous, onNext, onPrevious, slide, r
   const meta = [r?.label, t.year || undefined, t.genres.join(', ') || undefined].filter(Boolean).join(' · ')
   return (
     <Hero sectionRef={sectionRef} slide={slide} label={`${r ? playVerb(t) : 'Featured'} ${t.title}`} onNext={onNext} nextLabel={next ? `Next: ${next.title}` : undefined} onPrevious={onPrevious} previousLabel={previous ? `Previous: ${previous.title}` : undefined} art={ready.art ?? wash(t.hue)} hue={t.hue} carouselPrevious={previous && <CarouselPreview t={previous} />} carouselNext={next && <CarouselPreview t={next} />}>
-      {!r && <p className="hero-eyebrow">Just added</p>}
+      {!r && <p className="hero-eyebrow">Just Added</p>}
       <Link className="hm-hero-title" to={`/title/${t.id}`}><HeroTitle key={logo} title={t.title} src={heroLogoSrc(logo)} /></Link>
       {meta && <p className="hero-meta">{meta}</p>}
       {r && <p className="hm-left">{r.at > 0 && <i className="hm-bar-progress"><i style={{ width: `${r.pos * 100}%` }} /></i>}{r.left}</p>}
@@ -58,7 +58,7 @@ function CarouselPreview({ t }: { t: Title }) {
   const backdrop = heroBackdropSrc(pictures.backdrop)
   const logo = heroLogoSrc(pictures.logo)
   const meta = [t.resume?.label, t.year, t.genres.join(', ')].filter(Boolean).join(' · ')
-  return <><div className="hero-fill" style={{ '--hh': t.hue } as CSSProperties}><div className="hero-art hero-blur" style={{ background: backdrop ? `url("${backdrop}") center / cover` : wash(t.hue) }} /><div className="hero-art hero-wide-blur" style={{ background: `${backdrop ? `url("${backdrop}")` : wash(t.hue)} 35% center / 115% 100% no-repeat` }} /><div className="hero-art hero-picture" style={{ background: backdrop ? `url("${backdrop}") right center / auto 100% no-repeat` : wash(t.hue) }} /><div className="hero-scrim" /></div><div className="hero-copy">{!t.resume && <p className="hero-eyebrow">Just added</p>}<HeroTitle title={t.title} src={logo} />{meta && <p className="hero-meta">{meta}</p>}</div></>
+  return <><div className="hero-fill" style={{ '--hh': t.hue } as CSSProperties}><div className="hero-art hero-blur" style={{ background: backdrop ? `url("${backdrop}") center / cover` : wash(t.hue) }} /><div className="hero-art hero-wide-blur" style={{ background: `${backdrop ? `url("${backdrop}")` : wash(t.hue)} 35% center / 115% 100% no-repeat` }} /><div className="hero-art hero-picture" style={{ background: backdrop ? `url("${backdrop}") right center / auto 100% no-repeat` : wash(t.hue) }} /><div className="hero-scrim" /></div><div className="hero-copy">{!t.resume && <p className="hero-eyebrow">Just Added</p>}<HeroTitle title={t.title} src={logo} />{meta && <p className="hero-meta">{meta}</p>}</div></>
 }
 
 /** What a Home body is built from: the rows its hero steps through and the shelves under it. */

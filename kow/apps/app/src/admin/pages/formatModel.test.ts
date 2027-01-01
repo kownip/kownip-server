@@ -62,16 +62,16 @@ test('moss refusals map to the field and condition they name', () => {
 })
 
 test('a condition reads as a short phrase', () => {
-  expect(describe(cond('title', { value: 'dts' }))).toBe('Release title matches dts')
-  expect(describe(cond('title', { value: 'dts', negate: true, required: true }))).toBe("Release title doesn't match dts (required)")
+  expect(describe(cond('title', { value: 'dts' }))).toBe('Release Title matches dts')
+  expect(describe(cond('title', { value: 'dts', negate: true, required: true }))).toBe("Release Title doesn't match dts (required)")
   expect(describe(cond('source', { value: 'bluray' }))).toBe('Source is Blu-ray')
   expect(describe(cond('modifier', { value: 'remux', negate: true }))).toBe('Modifier is not Remux')
   expect(describe(cond('resolution', { value: '2160' }))).toBe('Resolution is 2160')
   expect(describe(cond('size', { min: '2', max: '40' }))).toBe('Size is 2 to 40 GB')
   expect(describe(cond('size', { min: '2' }))).toBe('Size is 2 GB or more')
   expect(describe(cond('year', { max: '1999' }))).toBe('Year is 1999 or less')
-  expect(describe(cond('release_type', { value: 'season_pack' }))).toBe('Release type is Season pack')
-  expect(summary(draft([cond('title', { value: 'a' }), cond('language', { value: 'French' })]))).toBe('Release title matches a; Language is French.')
+  expect(describe(cond('release_type', { value: 'season_pack' }))).toBe('Release Type is Season Pack')
+  expect(summary(draft([cond('title', { value: 'a' }), cond('language', { value: 'French' })]))).toBe('Release Title matches a; Language is French.')
   expect(summary(draft([]))).toBe('No conditions.')
 })
 

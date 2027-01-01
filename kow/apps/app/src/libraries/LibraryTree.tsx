@@ -77,7 +77,7 @@ export function LibraryTree() {
       <ul>
         <li>{row(scopePath('pinned'), scope === 'pinned', <><PinIcon /><span className="rt-name">Pinned</span><span className="rt-n">{pinned.length}</span></>)}
           {pinned.length > 0 && <ul>{pinned.map((l) => lib(l.id, l.name))}</ul>}</li>
-        <li>{row(scopePath('all'), scope === 'all', <><LibrariesIcon /><span className="rt-name">All libraries</span></>)}</li>
+        <li>{row(scopePath('all'), scope === 'all', <><LibrariesIcon /><span className="rt-name">All Libraries</span></>)}</li>
         {servers.map((s) => {
           const open = chosen[s.id] ?? s.id === selected
           const mine = libs.filter(() => serverOf() === s.id).sort(byName)

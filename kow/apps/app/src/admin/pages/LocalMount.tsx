@@ -24,7 +24,7 @@ const MOUNT_STATE: Record<MountStatus['state'], { label: string; tone: string }>
   mounting: { label: 'Mounting', tone: 'warning' },
   mounted: { label: 'Mounted', tone: 'positive' },
   error: { label: 'Error', tone: 'negative' },
-  unsupported: { label: 'Not supported', tone: 'warning' },
+  unsupported: { label: 'Not Supported', tone: 'warning' },
 }
 
 /** The mount's state: a pill, since when, the folder, and why it failed or what to know about it. */
@@ -50,7 +50,7 @@ function MountState() {
                 {mount.note && <p className="oa-warning" role="note">{plainReason(mount.note)}</p>}
                 {mount.last_error && mount.state !== 'error' && (
                   <p className="oa-status-note">
-                    Last error{mount.last_error_at ? `, ${ago(mount.last_error_at, now.getTime())}` : ''}: {plainReason(mount.last_error)}
+                    Last Error{mount.last_error_at ? `, ${ago(mount.last_error_at, now.getTime())}` : ''}: {plainReason(mount.last_error)}
                   </p>
                 )}
               </>
@@ -95,7 +95,7 @@ export function LocalMount() {
 
   return (
     <div className="set-stack">
-      <SettingsSection title="Local mount" about="A read-only folder on the computer that runs kownip. Plex, Jellyfin or a file manager there reads it as files. Sonarr and Radarr cannot use it as a root folder, because they cannot write to it.">
+      <SettingsSection title="Local Mount" about="A read-only folder on the computer that runs kownip. Plex, Jellyfin or a file manager there reads it as files. Sonarr and Radarr cannot use it as a root folder, because they cannot write to it.">
         <div className="set-stack">
           <SettingsGroup>
             <AccessKeyRow
@@ -109,7 +109,7 @@ export function LocalMount() {
             />
             <OptionRow
               id={MOUNT_KEYS.path}
-              name="Mount the library at"
+              name="Mount the Library at"
               nameId={ids.path}
               desc="A full path on the server, such as /Users/you/kownip on a Mac or /home/you/kownip on Linux (not ~). Use an empty or new folder that belongs to the user kownip runs as. Clear the field to stop mounting."
               error={saver.errors[MOUNT_KEYS.path] ?? stray}
@@ -129,11 +129,11 @@ export function LocalMount() {
           <p className="oa-note">The setup steps for each platform, such as Docker and FUSE on Linux, are in the kownip documentation.</p>
         </div>
       </SettingsSection>
-      <SettingsSection title="NFS export" about="On macOS, kownip mounts the library through this export, so it must be on. Linux does not use it.">
+      <SettingsSection title="NFS Export" about="On macOS, kownip mounts the library through this export, so it must be on. Linux does not use it.">
         <SettingsGroup>
           <OptionRow
             id={MOUNT_KEYS.nfs}
-            name="NFS export"
+            name="NFS Export"
             desc="Serve the library over NFS, read-only, on 127.0.0.1 only. Turning it off unmounts the folder on macOS."
             error={saver.errors[MOUNT_KEYS.nfs]}
             saved={saver.savedKey === MOUNT_KEYS.nfs}

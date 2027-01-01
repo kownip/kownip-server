@@ -304,7 +304,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     entries![
         text(
             "admin.settings.server.http_addr",
-            "Listen address",
+            "Listen Address",
             "server",
             SettingType::Str,
             "The address the server listens on.",
@@ -314,7 +314,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.server.data_dir",
-            "Data directory",
+            "Data Directory",
             "server",
             SettingType::Path,
             "The directory for the database, artwork and transcoded segments.",
@@ -324,7 +324,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.server.config",
-            "Settings file",
+            "Settings File",
             "server",
             SettingType::Path,
             "The file that holds the settings changed in the admin portal; defaults to <data dir>/settings.toml.",
@@ -333,7 +333,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.server.web_dir",
-            "Web app directory",
+            "Web App Directory",
             "server",
             SettingType::Path,
             "The built web app to serve at /app/. Empty serves no web app. Set at start-up only.",
@@ -347,7 +347,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.server.db_driver",
-            "Database driver",
+            "Database Driver",
             "server",
             SettingType::Enum,
             "The database driver.",
@@ -358,7 +358,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.server.db_dsn",
-            "Database connection",
+            "Database Connection",
             "server",
             SettingType::Str,
             "The database connection string; defaults to <data dir>/moss.db for SQLite.",
@@ -367,7 +367,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.server.log_level",
-            "Log level",
+            "Log Level",
             "server",
             SettingType::Enum,
             "The process log level.",
@@ -379,7 +379,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.log_level = v),
         text(
             "admin.settings.server.log_dir",
-            "Log folder",
+            "Log Folder",
             "server",
             SettingType::Path,
             "The folder for the text log moss.log (10 MB per file, 5 files); defaults to <data dir>/logs. Set in the environment only.",
@@ -388,7 +388,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         flag(
             "admin.settings.logs.stderr",
-            "Log to stderr",
+            "Log to Stderr",
             "logs",
             "Whether log lines also go to stderr, for docker logs and journald.",
             |c| c.logs_stderr,
@@ -398,7 +398,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.logs_stderr = v),
         int(
             "admin.settings.logs.max_size_mb",
-            "Stored log size",
+            "Stored Log Size",
             "logs",
             "The largest size of the stored log (logs.db) in MB. Over it, the oldest rows are deleted, lowest priority first. Job logs have their own limits and do not count.",
             |c| c.logs_max_size_mb,
@@ -409,7 +409,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.logs_max_size_mb = v),
         duration(
             "admin.settings.logs.max_age_low",
-            "Debug log age",
+            "Debug Log Age",
             "logs",
             "Debug rows older than this are deleted from the stored log.",
             |c| c.logs_max_age_low,
@@ -419,7 +419,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.logs_max_age_low = v),
         duration(
             "admin.settings.logs.max_age_normal",
-            "Normal log age",
+            "Normal Log Age",
             "logs",
             "Normal-priority rows and request lines older than this are deleted from the stored log.",
             |c| c.logs_max_age_normal,
@@ -429,7 +429,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.logs_max_age_normal = v),
         duration(
             "admin.settings.logs.max_age_high",
-            "Warning log age",
+            "Warning Log Age",
             "logs",
             "Warnings, errors and panics older than this are deleted from the stored log.",
             |c| c.logs_max_age_high,
@@ -439,7 +439,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.logs_max_age_high = v),
         text(
             "admin.settings.logs.debug_until",
-            "Debug logging until",
+            "Debug Logging Until",
             "logs",
             SettingType::Str,
             "Debug lines go to the stored log and moss.log until this time (RFC 3339). A duration such as 1h means that long from now. Empty turns it off; it turns off by itself when the time passes.",
@@ -450,7 +450,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.logs_debug_until = v),
         int(
             "admin.settings.transcode.segment_duration_ms",
-            "Segment length",
+            "Segment Length",
             "transcode",
             "The transcoded segment length in milliseconds; 0 uses kownip's default.",
             |c| c.segment_duration_ms as i64,
@@ -461,7 +461,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         duration(
             "admin.settings.playback.link_ttl",
-            "Playback link lifetime",
+            "Playback Link Lifetime",
             "playback",
             "How long a signed playback link stays valid, as a duration such as 6h.",
             |c| or_default(c.playback_link_ttl, DEFAULT_PLAYBACK_LINK_TTL),
@@ -471,7 +471,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.playback_link_ttl = or_default(v, DEFAULT_PLAYBACK_LINK_TTL)),
         text(
             "admin.settings.playback.subtitle_default_language",
-            "Default subtitle language",
+            "Default Subtitle Language",
             "playback",
             SettingType::Str,
             "ISO 639-1 language for subtitles when a playback request does not choose; none for no language. A request's own languages win.",
@@ -481,7 +481,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.subtitle_default_language = v),
         text(
             "admin.settings.playback.subtitle_default_mode",
-            "Default subtitle mode",
+            "Default Subtitle Mode",
             "playback",
             SettingType::Enum,
             "When subtitles show by default: off; forced_only for forced subtitles in the audio language; foreign_only when the audio is not in the subtitle language; always. A request's own subtitle_mode wins.",
@@ -492,7 +492,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.subtitle_default_mode = v),
         text(
             "admin.settings.playback.audio_default_language",
-            "Default audio language",
+            "Default Audio Language",
             "playback",
             SettingType::Str,
             "ISO 639-1 language for audio when a playback request names none; none starts a title in the language it was made in. A request's own languages win.",
@@ -502,7 +502,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.audio_default_language = v),
         flag(
             "admin.settings.playback.audio_use_default_track",
-            "Use the file's default audio track",
+            "Use the File's Default Audio Track",
             "playback",
             "When the file has neither a preferred language nor the title's original one, take the track the file marks as default (true) or the first audio track (false).",
             |c| c.audio_use_default_track,
@@ -511,7 +511,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.audio_use_default_track = v),
         int(
             "admin.settings.playback.resume_min_percent",
-            "Resume minimum",
+            "Resume Minimum",
             "playback",
             "A title resumes only when its saved position is at least this percent of its length; 0 resumes any position.",
             |c| c.resume_min_percent,
@@ -522,7 +522,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.resume_min_percent = v),
         int(
             "admin.settings.playback.resume_max_percent",
-            "Watched threshold",
+            "Watched Threshold",
             "playback",
             "A position at or above this percent of the length counts as watched.",
             |c| c.resume_max_percent,
@@ -533,7 +533,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.resume_max_percent = v),
         flag(
             "admin.settings.playback.save_titles",
-            "Save titles on devices",
+            "Save Titles on Devices",
             "playback",
             "People can save films and episodes in the kownip app on a phone or tablet and watch them without a connection. They can save only what they may watch. When off, saved titles stay on the device and new ones cannot be saved.",
             |c| c.save_titles,
@@ -542,7 +542,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.save_titles = v),
         int(
             "admin.settings.playback.media_cache_bytes",
-            "Media cache size",
+            "Media Cache Size",
             "playback",
             "The memory that kownip may use to keep media files ready between requests. When it is full, the files used least recently go first. A file that alone needs more is still played, and is the only one kept. Type a size such as 512M or 2G. Default 1G. Applies after a restart.",
             |c| c.media_cache_bytes,
@@ -554,7 +554,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.server.name",
-            "Server name",
+            "Server Name",
             "server",
             SettingType::Str,
             "The name of this server, shown on the admin dashboard. Empty for no name.",
@@ -564,7 +564,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.server_name = v),
         flag(
             "admin.settings.local.discovery",
-            "Let apps find this server on the local network",
+            "Let Apps Find This Server on the Local Network",
             "server",
             "Whether kownip answers when a kownip app on the same network searches for a server. The answer has the server's name, id and port, and only senders on a private network get one. kownip sends nothing by itself. In Docker, publish the UDP port too (-p 23976:23976/udp) or use host networking. A change applies at once.",
             |c| c.local_discovery,
@@ -573,7 +573,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.local_discovery = v),
         int(
             "admin.settings.local.discovery_port",
-            "Search port",
+            "Search Port",
             "server",
             "The UDP port on which kownip answers searching apps; 0 uses the number of the HTTP port. The apps ask on 23976 and on 8080. A change applies at once.",
             |c| i64::from(c.local_discovery_port),
@@ -597,7 +597,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value(""),
         text(
             "admin.settings.server.trusted_proxies",
-            "Trusted proxies",
+            "Trusted Proxies",
             "server",
             SettingType::Str,
             "IP addresses or ranges (CIDR), one per line. The default trusts this computer (127.0.0.1 and ::1).",
@@ -621,7 +621,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("false"),
         int(
             "admin.settings.server.tls_port",
-            "HTTPS port",
+            "HTTPS Port",
             "server",
             "The port HTTPS uses. It must differ from the HTTP port. Applies after a restart.",
             |c| i64::from(c.tls_port),
@@ -633,7 +633,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .max(65535),
         text(
             "admin.settings.server.tls_cert",
-            "Certificate file",
+            "Certificate File",
             "server",
             SettingType::Path,
             "The full path of the certificate, a PEM file with the server's certificate first and the intermediate ones after it. kownip reads a renewed file within a minute. A new path applies after a restart.",
@@ -645,7 +645,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value(""),
         text(
             "admin.settings.server.tls_key",
-            "Private key file",
+            "Private Key File",
             "server",
             SettingType::Path,
             "The full path of the certificate's private key, a PEM file without a password. kownip reads a renewed file within a minute. A new path applies after a restart.",
@@ -669,7 +669,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("false"),
         secret(
             "admin.settings.metrics.token",
-            "Metrics token",
+            "Metrics Token",
             "server",
             "A Prometheus server on another computer sends this token to read /metrics. Leave empty to allow only admins and this computer.",
             |c| c.metrics_token.clone(),
@@ -677,7 +677,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.metrics_token = v),
         text(
             "admin.settings.server.timezone",
-            "Server time zone",
+            "Server Time Zone",
             "server",
             SettingType::Str,
             "The time zone cron schedules run in, as an IANA name such as Europe/London or America/New_York. Empty uses the host's zone.",
@@ -688,7 +688,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.timezone = v),
         text(
             "admin.settings.libraries.default_scan_schedule",
-            "Default scan schedule for new libraries",
+            "Default Scan Schedule for New Libraries",
             "libraries",
             SettingType::Schedule,
             "When a new library is scanned automatically: every so often (30m, 6h) or on a cron schedule such as 0 3 * * *; manual means only when asked. Libraries that already exist keep their own schedule.",
@@ -699,7 +699,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.library_scan_schedule = v),
         text(
             "admin.settings.media.dir",
-            "Media folder",
+            "Media Folder",
             "libraries",
             SettingType::Path,
             "The folder the folder browser opens at when you add a library, such as /media in a container. Empty opens at /. Set it to an absolute path to a folder that exists.",
@@ -709,7 +709,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.media_dir = v),
         text(
             "admin.settings.metadata.language",
-            "Metadata language",
+            "Metadata Language",
             "metadata",
             SettingType::Str,
             "The language titles and overviews are fetched in, as a BCP 47 tag such as en-US. Both metadata servers use it; TVDB gets the matching three-letter code. Read at start; restart to change it.",
@@ -720,7 +720,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("en-US"),
         text(
             "admin.settings.metadata.country",
-            "Metadata country",
+            "Metadata Country",
             "metadata",
             SettingType::Str,
             "The ISO 3166-1 country whose content rating titles are shown with, on either metadata server. Read at start; restart to change it.",
@@ -731,7 +731,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("US"),
         text(
             "admin.settings.transcode.ffmpeg_path",
-            "ffmpeg binary",
+            "ffmpeg Binary",
             "transcode",
             SettingType::Path,
             "The ffmpeg binary. Unset, kownip uses the ffmpeg on PATH; set it empty to disable transcoding.",
@@ -745,7 +745,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.transcode.work_dir",
-            "Transcode work directory",
+            "Transcode Work Directory",
             "transcode",
             SettingType::Path,
             "Where kownip keeps transcoded segments; defaults to <data dir>/transcode. kownip owns the contents and deletes them. Applies at the next restart.",
@@ -754,7 +754,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.transcode_work_dir = v),
         int(
             "admin.settings.transcode.cache_bytes",
-            "Segment cache size",
+            "Segment Cache Size",
             "transcode",
             "The most disk space that finished stream segments may use. Type a size such as 512M or 2G; 0 sets the limit automatically.",
             |c| c.transcode_cache_bytes,
@@ -766,7 +766,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.transcode.hwaccel",
-            "Hardware encoding",
+            "Hardware Encoding",
             "transcode",
             SettingType::Enum,
             "The GPU backend streams are encoded with; none turns hardware encoding off. The admin portal offers the backends kownip found usable at the start (nvenc, amf, rkmpp and v4l2m2m are experimental). Applies to streams that start afterwards.",
@@ -786,7 +786,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.hw_accel = v),
         text(
             "admin.settings.transcode.hwaccel_device",
-            "Hardware device",
+            "Hardware Device",
             "transcode",
             SettingType::Str,
             "The render node or GPU index, for example /dev/dri/renderD128; empty picks one. A new device is probed again in the background, and applies to streams that start afterwards.",
@@ -797,7 +797,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.hw_accel_device = v),
         text(
             "admin.settings.transcode.hwaccel_decode",
-            "Hardware decode",
+            "Hardware Decode",
             "transcode",
             SettingType::Enum,
             "Decode and scale on the GPU as well as encode. Only VideoToolbox does this today. Applies to streams that start afterwards.",
@@ -810,7 +810,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .empty_means_default(),
         int(
             "admin.settings.transcode.hwaccel_max_sessions",
-            "Hardware sessions",
+            "Hardware Sessions",
             "transcode",
             "Concurrent hardware encodes before kownip falls back to software; 0 means no limit. Applies to streams that start afterwards.",
             |c| c.hw_accel_max_sessions,
@@ -821,7 +821,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.hw_accel_max_sessions = v),
         text(
             "admin.settings.transcode.hwaccel_prefer",
-            "Prefer hardware",
+            "Prefer Hardware",
             "transcode",
             SettingType::Enum,
             "efficiency prefers hardware to save CPU; speed prefers whichever encodes fastest. Applies to streams that start afterwards.",
@@ -834,7 +834,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .empty_means_default(),
         int(
             "admin.settings.transcode.max_conversions",
-            "Video conversions at once",
+            "Video Conversions at Once",
             "transcode",
             "How many videos the server converts at the same time. Automatic chooses the number from its memory and CPU cores. With no limit, the server can run out of memory.",
             |c| c.transcode_max_conversions,
@@ -844,7 +844,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.transcode_max_conversions = v),
         int(
             "admin.settings.jobs.workers",
-            "Task workers",
+            "Task Workers",
             "jobs",
             "Background tasks (scan, probe, metadata) that run at once in total; 0 picks max(4, CPU cores).",
             |c| c.task_workers,
@@ -854,7 +854,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.task_workers = v),
         int(
             "admin.settings.jobs.disk_slots",
-            "Disk tasks at once",
+            "Disk Tasks at Once",
             "jobs",
             "Background tasks that read files (walk, probe) at once; 0 means 4.",
             |c| c.task_disk_slots,
@@ -864,7 +864,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.task_disk_slots = v),
         int(
             "admin.settings.jobs.cpu_slots",
-            "CPU tasks at once",
+            "CPU Tasks at Once",
             "jobs",
             "CPU-heavy background tasks at once; 0 picks max(1, CPU cores / 2).",
             |c| c.task_cpu_slots,
@@ -875,7 +875,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.task_cpu_slots = v),
         int(
             "admin.settings.jobs.tmdb_slots",
-            "Metadata lookups at once",
+            "Metadata Lookups at Once",
             "jobs",
             "Background tasks that call the metadata provider at once; 0 means 1.",
             |c| c.task_tmdb_slots,
@@ -886,7 +886,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.task_tmdb_slots = v),
         duration(
             "admin.settings.jobs.age_after",
-            "Background task aging",
+            "Background Task Aging",
             "jobs",
             "How long a background task may wait before it is ordered like normal work, so maintenance cannot starve. 0 means 6h.",
             |c| or_default(c.task_age_after, DEFAULT_TASK_AGE_AFTER),
@@ -896,7 +896,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.task_age_after = or_default(v, DEFAULT_TASK_AGE_AFTER)),
         int(
             "admin.settings.jobs.keep",
-            "Finished jobs kept",
+            "Finished Jobs Kept",
             "jobs",
             "Newest finished jobs kept in the job history; older ones are deleted with their log.",
             |c| c.job_retention().0,
@@ -907,7 +907,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.job_keep = v),
         duration(
             "admin.settings.jobs.max_age",
-            "Job history age",
+            "Job History Age",
             "jobs",
             "A finished job older than this is deleted with its log. 0 means 720h.",
             |c| c.job_retention().1,
@@ -917,7 +917,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.job_max_age = v),
         duration(
             "admin.settings.jobs.log_max_age",
-            "Job log age",
+            "Job Log Age",
             "jobs",
             "Job log lines older than this are deleted, and never outlive the job history age. 0 means 168h.",
             // What was set; job_retention applies the cap.
@@ -928,7 +928,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.job_log_max_age = v),
         text(
             "admin.settings.metadata.changes_schedule",
-            "Metadata change check schedule",
+            "Metadata Change Check Schedule",
             "metadata",
             SettingType::Schedule,
             "When kownip asks the metadata provider which titles changed and refreshes them: every so often (6h) or on a cron schedule such as 0 3 * * *, in the server time zone. An interval also runs at start when it is overdue; a missed cron time is skipped.",
@@ -938,7 +938,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.metadata_changes_schedule = v),
         text(
             "admin.settings.metadata.sweep_schedule",
-            "Stored title data sweep schedule",
+            "Stored Title Data Sweep Schedule",
             "metadata",
             SettingType::Schedule,
             "When kownip checks stored provider data for titles that are stale or gone: every so often (24h) or on a cron schedule such as 0 4 * * *, in the server time zone. An interval first runs a minute after start.",
@@ -947,25 +947,25 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("24h0m0s")
         .advanced()
         .writable(|c, v| c.metadata_sweep_schedule = v),
-        text("admin.settings.metadata.stills", "Episode stills", "metadata", SettingType::Enum, "Full-size episode stills, shown in episode details. off keeps only the small ones.",
+        text("admin.settings.metadata.stills", "Episode Stills", "metadata", SettingType::Enum, "Full-size episode stills, shown in episode details. off keeps only the small ones.",
             |c| c.metadata_stills.clone(),
         )
         .default_value("all").options(&["all", "off"]).advanced().writable(|c, v| c.metadata_stills = v),
-        int("admin.settings.metadata.stills_max_size", "Episode still size limit", "metadata", "The most space full-size stills may use, in GB. The least recently viewed go first. 0 means no limit.",
+        int("admin.settings.metadata.stills_max_size", "Episode Still Size Limit", "metadata", "The most space full-size stills may use, in GB. The least recently viewed go first. 0 means no limit.",
             |c| c.metadata_stills_max_size,
         )
         .default_value("0").advanced().writable(|c, v| c.metadata_stills_max_size = v),
-        duration("admin.settings.metadata.stills_max_age", "Episode still age limit", "metadata", "Full-size stills not viewed for this long are deleted, and downloaded again when someone opens them. 0 means keep them.",
+        duration("admin.settings.metadata.stills_max_age", "Episode Still Age Limit", "metadata", "Full-size stills not viewed for this long are deleted, and downloaded again when someone opens them. 0 means keep them.",
             |c| c.metadata_stills_max_age,
         )
         .default_value("0s").advanced().writable(|c, v| c.metadata_stills_max_age = v),
-        text("admin.settings.metadata.episodes_without_files", "Episodes without files", "metadata", SettingType::Enum, "keep lists every episode the provider knows, also the ones you do not have, and shows them as missing. off lists only the episodes that have a file, and switching to off deletes the details, stills and credits of the others.",
+        text("admin.settings.metadata.episodes_without_files", "Episodes Without Files", "metadata", SettingType::Enum, "keep lists every episode the provider knows, also the ones you do not have, and shows them as missing. off lists only the episodes that have a file, and switching to off deletes the details, stills and credits of the others.",
             |c| c.metadata_episodes_without_files.clone(),
         )
         .default_value("keep").options(&["keep", "off"]).writable(|c, v| c.metadata_episodes_without_files = v),
         text(
             "admin.settings.jobs.prune_schedule",
-            "Job history prune schedule",
+            "Job History Prune Schedule",
             "jobs",
             SettingType::Schedule,
             "When kownip deletes finished jobs, tasks and log lines that are past the history limits: every so often (1h) or on a cron schedule such as 30 * * * *, in the server time zone.",
@@ -976,7 +976,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.jobs_prune_schedule = v),
         text(
             "admin.settings.jobs.snapshot_schedule",
-            "Database snapshot schedule",
+            "Database Snapshot Schedule",
             "jobs",
             SettingType::Schedule,
             "When kownip writes a copy of the database (SQLite only): every so often (24h) or on a cron schedule such as 0 4 * * *, in the server time zone. Pick a quiet hour. It cannot be turned off here. An interval first runs ten minutes after start.",
@@ -986,7 +986,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.jobs_snapshot_schedule = v),
         flag(
             "admin.settings.segments.detect",
-            "Intro and credits detection",
+            "Intro and Credits Detection",
             "jobs",
             "Find intros and credits in episodes from their own audio and picture, so players can offer Skip intro and Skip credits. Files are read only in the quiet hours and never while someone is watching. Applies after a restart.",
             |c| !c.segments_detect_off,
@@ -996,7 +996,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("true"),
         text(
             "admin.settings.segments.quiet_hours",
-            "Detection quiet hours",
+            "Detection Quiet Hours",
             "jobs",
             SettingType::Str,
             "When intro and credits detection may read files, as HH:MM-HH:MM in the server time zone, for example 01:00-06:00 or 23:00-07:00. Empty means any time. Applies after a restart.",
@@ -1007,7 +1007,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value(""),
         text(
             "admin.settings.segments.schedule",
-            "Detection schedule",
+            "Detection Schedule",
             "jobs",
             SettingType::Schedule,
             "How often kownip looks for episodes to detect intros and credits in: every so often (6h) or on a cron schedule such as 0 2 * * *, in the server time zone. Applies at once while detection is on.",
@@ -1018,7 +1018,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.segments_schedule = v),
         flag(
             "admin.settings.segments.new_anytime",
-            "Detect new episodes right away",
+            "Detect New Episodes Right Away",
             "jobs",
             "Read the season of a newly added episode right away, outside the quiet hours, so its Skip intro button is there soon. Never while someone is watching. Applies after a restart.",
             |c| !c.segments_new_off,
@@ -1028,7 +1028,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("true"),
         flag(
             "admin.settings.segments.introdb",
-            "IntroDB intros and credits",
+            "IntroDB Intros and Credits",
             "jobs",
             "Import intro and credits times from the IntroDB daily export (introdb.app, ODbL). kownip downloads one file a day and sends nothing about your library. Detection and admin edits come first; IntroDB times are used only where they fit the file. Applies after a restart.",
             |c| c.segments_introdb,
@@ -1038,7 +1038,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("false"),
         flag(
             "admin.settings.segments.theintrodb",
-            "TheIntroDB intros and credits",
+            "TheIntroDB Intros and Credits",
             "jobs",
             "Ask TheIntroDB (theintrodb.org) for intro and credits times. kownip sends the TMDB id, season, episode and file duration of each episode and movie in scope, so the service sees which titles you have. At most 20 requests per 10 seconds; answers are kept for 7 days (no data) or 30 days. Applies after a restart.",
             |c| c.segments_theintrodb,
@@ -1048,7 +1048,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("false"),
         flag(
             "admin.settings.segments.aniskip",
-            "AniSkip openings and endings",
+            "AniSkip Openings and Endings",
             "jobs",
             "Ask AniSkip (aniskip.com) for anime opening and ending times. kownip sends the MyAnimeList id and episode number, so the service sees which titles you have. Only episodes with a MyAnimeList id are asked. Applies after a restart.",
             |c| c.segments_aniskip,
@@ -1058,7 +1058,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("false"),
         flag(
             "admin.settings.segments.trust_community",
-            "Skip detection where community times fit",
+            "Skip Detection Where Community Times Fit",
             "jobs",
             "Read only three episodes per season where a community source already has intro and credits times that fit the files, to check its intros; read the whole season if they do not match. A movie with community credits is not read. Saves reads on slow storage; detection checks every file when this is off. Detect now always reads. Applies after a restart.",
             |c| c.segments_trust_community,
@@ -1068,7 +1068,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .default_value("false"),
         text(
             "admin.settings.segments.credits_model",
-            "Credits model file",
+            "Credits Model File",
             "jobs",
             SettingType::Path,
             "Path to a credits model file. With a model, kownip finds credits that have no shared music, and the credits of movies. Empty means no model. Applies after a restart.",
@@ -1079,7 +1079,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.segments_credits_model = v),
         int(
             "admin.settings.metadata.tmdb_rate",
-            "TMDB requests per second",
+            "TMDB Requests per Second",
             "metadata",
             "Requests per second kownip sends to TMDB, for searches and background lookups together.",
             |c| c.tmdb_limits().0 as i64,
@@ -1090,7 +1090,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.tmdb_rate = v),
         int(
             "admin.settings.metadata.tmdb_burst",
-            "TMDB request burst",
+            "TMDB Request Burst",
             "metadata",
             "Requests that may go to TMDB at once before the rate limit holds them back.",
             |c| c.tmdb_limits().1,
@@ -1101,7 +1101,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.tmdb_burst = v),
         int(
             "admin.settings.metadata.tmdb_task_share",
-            "TMDB share for background work",
+            "TMDB Share for Background Work",
             "metadata",
             "Percent of the TMDB rate background lookups may use; the rest stays free for searches.",
             |c| (c.tmdb_limits().2 * 100.0 + 0.5) as i64,
@@ -1113,7 +1113,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.tmdb_task_share = v),
         duration(
             "admin.settings.accounts.session_ttl",
-            "Session idle lifetime",
+            "Session Idle Lifetime",
             "accounts",
             "How long a sign-in session lasts without activity; activity renews it.",
             |c| or_default(c.auth_session_ttl, DEFAULT_AUTH_SESSION_TTL),
@@ -1126,7 +1126,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         duration(
             "admin.settings.accounts.session_max_age",
-            "Session maximum age",
+            "Session Maximum Age",
             "accounts",
             "The longest a sign-in session lasts, counted from sign-in, however active.",
             |c| or_default(c.auth_session_max_age, DEFAULT_AUTH_SESSION_MAX_AGE),
@@ -1139,7 +1139,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         flag(
             "admin.settings.accounts.cookie_secure",
-            "Secure sign-in cookie",
+            "Secure Sign-in Cookie",
             "accounts",
             "Whether the sign-in cookie of the HTTP port is marked Secure. Set true when a proxy in front of kownip serves HTTPS. The cookie of kownip's own HTTPS port is always Secure.",
             |c| c.cookie_secure,
@@ -1152,7 +1152,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .advanced(),
         text(
             "admin.settings.accounts.signin_methods",
-            "Sign-in methods",
+            "Sign-in Methods",
             "accounts",
             SettingType::Enum,
             "How people sign in: both (password or passkey), password (passkeys are off and none can be added; saved passkeys are kept), or passkey (password sign-in is refused). Passkeys need a public URL with a host name (https, or localhost). While they cannot work, passwords stay on. One-time sign-in codes work in every mode. You can choose passkey only after you add a passkey to your own account. A change applies at once.",
@@ -1165,7 +1165,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .options(&["both", "password", "passkey"]),
         text(
             "admin.settings.signin.artwork",
-            "Sign-in artwork",
+            "Sign-in Artwork",
             "accounts",
             SettingType::Enum,
             "The picture beside the sign-in form: forest (a photo that ships with kownip) or posters (up to 5 posters from your libraries, picked again every hour). Posters are shown to people who are not signed in. A library with fewer than 3 posters shows the forest photo. A change applies at once.",
@@ -1176,7 +1176,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .options(&["forest", "posters"]),
         text(
             "admin.settings.metadata.provider",
-            "Metadata server",
+            "Metadata Server",
             "metadata",
             SettingType::Enum,
             "Where titles are matched and described: tmdb for movies and series from TMDB; tvdb for both from TVDB; hybrid for movies from TMDB and series from TVDB. A server that has no key is skipped, never replaced by the other one. A change applies to the next refresh; titles already described keep their metadata until refreshed.",
@@ -1187,7 +1187,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.metadata_provider = v),
         secret(
             "admin.settings.metadata.tmdb_api_key",
-            "TMDB API key",
+            "TMDB API Key",
             "metadata",
             "Your own TMDB API key (v3 key or v4 read token). Without one, kownip uses its built-in key when it has one; with neither, TMDB lookups are skipped. The key is never shown again after it is saved.",
             |c| c.tmdb_api_key.clone(),
@@ -1195,7 +1195,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.tmdb_api_key = v),
         secret(
             "admin.settings.metadata.tvdb_api_key",
-            "TVDB API key",
+            "TVDB API Key",
             "metadata",
             "Your TVDB v4 project API key. Needed when TVDB is the metadata server for series; without it TVDB lookups are skipped. The key is never shown again after it is saved.",
             |c| c.tvdb_api_key.clone(),
@@ -1203,7 +1203,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.tvdb_api_key = v),
         flag(
             "admin.settings.search.online_for_users",
-            "Online search for users",
+            "Online Search for Users",
             "search",
             "Whether users who are not administrators may search the metadata providers online; administrators always may.",
             |c| !c.search_online_users_denied,
@@ -1212,7 +1212,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.search_online_users_denied = !v),
         int(
             "admin.settings.search.online_per_minute",
-            "Online searches per minute",
+            "Online Searches per Minute",
             "search",
             "Online searches one user may send to the providers per minute; cached answers do not count. 0 means no limit.",
             |c| c.search_online_per_minute,
@@ -1222,7 +1222,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.search_online_per_minute = v),
         duration(
             "admin.settings.search.metadata_max_age",
-            "Provider data lifetime",
+            "Provider Data Lifetime",
             "search",
             "How long stored provider metadata is kept before it is fetched again, or deleted when no library holds it. TMDB allows at most 6 months (4320h); longer values are capped.",
             |c| c.title_metadata_max_age,
@@ -1231,7 +1231,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.title_metadata_max_age = v),
         int(
             "admin.settings.search.metadata_max_size",
-            "Provider data size limit",
+            "Provider Data Size Limit",
             "search",
             "The most space the images of stored provider data no library holds may use, in GB. The least recently used titles go first. 0 means no limit.",
             |c| c.title_metadata_max_size,
@@ -1241,7 +1241,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.title_metadata_max_size = v),
         text(
             "admin.settings.search.alias_languages",
-            "Searchable title languages",
+            "Searchable Title Languages",
             "search",
             SettingType::Str,
             "Comma-separated ISO 639-1 languages whose translated titles are searchable, besides each title's original language. Reindex search to apply it to existing titles.",
@@ -1251,7 +1251,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.search_alias_languages = v),
         text(
             "admin.settings.search.alias_countries",
-            "Searchable alternative-title countries",
+            "Searchable Alternative-title Countries",
             "search",
             SettingType::Str,
             "Comma-separated ISO 3166-1 countries whose alternative titles are searchable. Reindex search to apply it to existing titles.",
@@ -1261,7 +1261,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.search_alias_countries = v),
         flag(
             "admin.settings.acquisition.enabled",
-            "Find and download media",
+            "Find and Download Media",
             "acquisition",
             "Whether kownip finds and downloads new media, or only serves the libraries it has. Applies after a restart.",
             |c| c.acquisition_enabled.unwrap_or(false),
@@ -1271,7 +1271,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.acquisition_enabled = Some(v)),
         flag(
             "admin.settings.acquisition.require_approval",
-            "Requests need approval",
+            "Requests Need Approval",
             "acquisition",
             "Whether a request from a user who is not an administrator waits for an administrator to approve it before kownip searches; an administrator's request never waits.",
             |c| !c.acquisition_approval_off,
@@ -1280,7 +1280,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.acquisition_approval_off = !v),
         int(
             "admin.settings.acquisition.minimum_age_minutes",
-            "Minimum age",
+            "Minimum Age",
             "acquisition",
             "How old a Usenet post must be before kownip downloads it, in minutes, so it has time to reach your provider. A newer post waits until it is old enough. 0 for no minimum.",
             |c| c.acquisition_minimum_age_minutes,
@@ -1302,7 +1302,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.acquisition_retention_days = v),
         int(
             "admin.settings.acquisition.maximum_size_mb",
-            "Maximum size",
+            "Maximum Size",
             "acquisition",
             "The largest release kownip downloads on its own, in MB. A season pack counts as one release. 0 for no limit.",
             |c| c.acquisition_maximum_size_mb,
@@ -1313,7 +1313,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.acquisition_maximum_size_mb = v),
         int(
             "admin.settings.acquisition.rss_interval_minutes",
-            "RSS sync interval",
+            "RSS Sync Interval",
             "acquisition",
             "How often kownip reads the newest releases of every indexer, in minutes: at least 10. 0 turns it off; the searches for missing media still run. Indexers have their own rules on how often you may ask.",
             |c| c.acquisition_rss_interval_minutes,
@@ -1325,7 +1325,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.acquisition_rss_interval_minutes = v),
         int(
             "admin.settings.acquisition.usenet_cache_bytes",
-            "Usenet cache size",
+            "Usenet Cache Size",
             "acquisition",
             "The most disk space for parts of films that are played from Usenet. kownip saves them so that a second viewer does not download them again. It uses less when the disk has little free space, and deletes them when it stops. Type a size such as 4G; 0 turns it off.",
             |c| c.acquisition_usenet_cache_bytes,
@@ -1335,7 +1335,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.acquisition_usenet_cache_bytes = v),
         flag(
             "admin.settings.export.strm.enabled",
-            "Write .strm files",
+            "Write .strm Files",
             "export",
             "Whether kownip writes a .strm file for each library file into the export folder, so a media server such as Jellyfin, Emby or Kodi can play it through kownip. Turning it off leaves the folder as it is.",
             |c| c.export_strm_enabled,
@@ -1344,7 +1344,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_strm_enabled = v),
         text(
             "admin.settings.export.strm.dir",
-            "Export folder",
+            "Export Folder",
             "export",
             SettingType::Path,
             "The absolute folder the .strm files go in. It must not be inside a library folder or the data folder, and no library folder may be inside it. kownip only writes into an empty folder or one it made; changing it leaves the old folder as it is.",
@@ -1355,7 +1355,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_strm_dir = v),
         text(
             "admin.settings.export.strm.key",
-            "Access key",
+            "Access Key",
             "export",
             SettingType::Str,
             "The id of the access key whose URLs the .strm files hold. The files show what the key's user may see; revoking the key stops every file.",
@@ -1367,7 +1367,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_strm_key = v),
         text(
             "admin.settings.export.strm.base_url",
-            "Export base URL",
+            "Export Base URL",
             "export",
             SettingType::Str,
             "The URL the .strm files start with, as the media server reaches kownip. Empty uses the public URL.",
@@ -1379,7 +1379,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_strm_base_url = v),
         text(
             "admin.settings.export.strm.files",
-            "Files to export",
+            "Files to Export",
             "export",
             SettingType::Enum,
             "on_demand writes a .strm only for files kownip streams on demand (Usenet, torrents); add the library folder and the export folder to one media server library. all writes one for every file, for a media server that cannot reach kownip's disks.",
@@ -1390,7 +1390,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_strm_files = v),
         flag(
             "admin.settings.export.webdav.enabled",
-            "WebDAV share",
+            "WebDAV Share",
             "export",
             "Whether kownip serves the libraries as a read-only WebDAV share at <public URL>/dav/library/, for video players and file managers. Sign in with any user name and an access key's secret as the password; the share shows what the key's user may see. With the key of an administrator, and while kownip downloads, the share also has the files of completed Usenet downloads (/dav/content/), and an NZB file put in /dav/nzbs/ is downloaded. Use it over HTTPS only: over plain HTTP the secret crosses the network readable. Off, /dav/ does not exist.",
             |c| c.export_webdav_enabled,
@@ -1408,7 +1408,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_sabnzbd_enabled = v),
         text(
             "admin.settings.export.sabnzbd.categories",
-            "SABnzbd categories",
+            "SABnzbd Categories",
             "export",
             SettingType::Str,
             "Comma-separated names of the download categories other apps may use. Each is a folder in the Usenet client's folder. Use the category set in each app (Sonarr's is tv, Radarr's is movies). The category of kownip's own downloads cannot be one of them.",
@@ -1418,7 +1418,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_sabnzbd_categories = v),
         flag(
             "admin.settings.export.nfs.enabled",
-            "NFS export",
+            "NFS Export",
             "export",
             "Whether kownip serves the libraries as a read-only NFSv3 export on 127.0.0.1, for a mount on this machine. It shows what the mount key's user may see. Turning it on needs a mount key; turning it off stops the listener and every connection at once.",
             |c| c.export_nfs_enabled,
@@ -1427,7 +1427,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_nfs_enabled = v),
         int(
             "admin.settings.export.nfs.port",
-            "NFS port",
+            "NFS Port",
             "export",
             "The port on 127.0.0.1 the NFS export listens on; the mount protocol uses the same port. A change moves the listener at once.",
             |c| i64::from(c.export_nfs_port),
@@ -1438,7 +1438,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_nfs_port = u16::try_from(v).unwrap_or(nfs::DEFAULT_PORT)),
         text(
             "admin.settings.export.mount.key",
-            "Mount key",
+            "Mount Key",
             "export",
             SettingType::Str,
             "The id of the access key whose user's libraries the NFS export and the library mount show. Revoking the key empties both.",
@@ -1448,7 +1448,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_mount_key = v),
         text(
             "admin.settings.export.mount.path",
-            "Mount the library at",
+            "Mount the Library at",
             "export",
             SettingType::Path,
             "An absolute folder on this machine where kownip mounts the libraries read-only, such as a kownip folder in your home folder (/Users/<you>/kownip), so other apps (Plex, Jellyfin, a file manager) read them as files. It needs a mount key; on macOS it also needs the NFS export on, and on Linux a build with FUSE support. The folder must belong to the user kownip runs as, or be creatable in a folder that user owns (so not under /Volumes); it must be empty, and not inside a library folder or the data folder. kownip keeps the mount healthy and unmounts it when it stops. Empty mounts nothing.",
@@ -1459,7 +1459,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_mount_path = v),
         flag(
             "admin.settings.export.jellyfin.enabled",
-            "Jellyfin apps",
+            "Jellyfin Apps",
             "export",
             "Whether kownip answers Jellyfin apps (Infuse, Plezy) on a port of its own, on the same address as the web server (KOWNIP_SERVER_HTTP_ADDR). People sign in with their kownip account and see the libraries they may see. Turning it off stops the listener and every connection at once.",
             |c| c.export_jellyfin_enabled,
@@ -1468,7 +1468,7 @@ static REGISTRY: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .writable(|c, v| c.export_jellyfin_enabled = v),
         int(
             "admin.settings.export.jellyfin.port",
-            "Jellyfin port",
+            "Jellyfin Port",
             "export",
             "The port Jellyfin apps connect to. 8096 is the port of a Jellyfin server, which the apps try first. A change moves the listener at once.",
             |c| i64::from(c.export_jellyfin_port),
@@ -1666,6 +1666,12 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setting_labels_are_in_title_case() {
+        let settings = settings();
+        moss_platform::title_case::assert_title_case(settings.iter().map(|s| s.label.as_str()));
+    }
 
     /// People read these texts, so they name the product, not its codenames.
     /// The two files with a codename in their name are the exception.

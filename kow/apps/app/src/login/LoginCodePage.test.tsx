@@ -58,6 +58,6 @@ test('Add a passkey registers one and goes home', async () => {
   routes['POST /api/v1/auth/passkeys/register/finish'] = () => json(201, { id: 'p', name: 'x', created_at: '2026-01-01T00:00:00Z', last_used_at: null, backup_eligible: false, backup_state: false })
   vi.stubGlobal('navigator', { credentials: { create: vi.fn(async () => ({ toJSON: () => ({ id: 'cred' }) })) } })
   view()
-  fireEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add a Passkey' }))
   expect(await screen.findByText('home page')).toBeInTheDocument()
 })

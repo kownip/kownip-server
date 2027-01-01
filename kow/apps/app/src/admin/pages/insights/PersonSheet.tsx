@@ -34,20 +34,20 @@ export function PersonSheet({ userId, filters, all, historyTo, onClose }: {
       <div className="ins-sheet">
         <div className="ins-sheet-actions">
           <Link className="btn" to={userPath(userId)}>Account</Link>
-          <Link className="btn" to={historyTo}>Play history</Link>
-          {query.data?.user.live && <Pill tone="positive">Watching now</Pill>}
+          <Link className="btn" to={historyTo}>Play History</Link>
+          {query.data?.user.live && <Pill tone="positive">Watching Now</Pill>}
         </div>
         <TabBody query={query} what="this person's figures" all={all}>
           {({ user, summary, series, top_titles, clients, range }) => (
             <>
               <Kpis about={summary.last_seen_at ? `Last seen ${when(summary.last_seen_at, now)}. A play is a viewing that finished or lasted at least 30 seconds.` : 'A play is a viewing that finished or lasted at least 30 seconds.'}>
                 <Tile label="Plays" value={count(summary.plays)} note={`${plural(summary.sessions, 'session', 'sessions')} · ${plural(summary.titles, 'title', 'titles')}`} />
-                <Tile label="Watch time" value={formatDuration(summary.watch_ms)} />
+                <Tile label="Watch Time" value={formatDuration(summary.watch_ms)} />
                 <Tile label="Finished" value={formatShare(summary.completed_pct / 100)} note={`${count(summary.completed)} of ${plural(summary.plays, 'play', 'plays')}`} />
-                <Tile label="Not transcoded" value={formatShare(summary.direct_pct / 100)} note="The video was sent as it is" />
+                <Tile label="Not Transcoded" value={formatShare(summary.direct_pct / 100)} note="The video was sent as it is" />
               </Kpis>
               <PlaysOverTime series={series} range={range} all={all} what={user.name} empty={`${user.name} played nothing in this range.`} />
-              <Card title="Watched most" about="The movies and shows with the most watch time, top 10.">
+              <Card title="Watched Most" about="The movies and shows with the most watch time, top 10.">
                 <BarList
                   label={`Titles ${user.name} watched most`}
                   ordered
@@ -61,7 +61,7 @@ export function PersonSheet({ userId, filters, all, historyTo, onClose }: {
                   empty={`${user.name} played no movie or show in this range.`}
                 />
               </Card>
-              <Card title="Clients used" about="The apps and devices their sessions came from, most sessions first, up to 20.">
+              <Card title="Clients Used" about="The apps and devices their sessions came from, most sessions first, up to 20.">
                 <BarList
                   label={`Clients ${user.name} used`}
                   items={clients.map((c) => ({

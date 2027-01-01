@@ -162,6 +162,15 @@ the task needs), not the whole tree. Project `CLAUDE.md` files are normally just
 - Fixtures under `tests/fixtures/` were produced by the Go server (the oracle
   at `go-final`). Do not regenerate them from Rust.
 
+## Rules and what enforces them
+
+When the owner corrects you, fix the mistake and add a row here. A rule with nothing in the second column is checked by nobody,
+so when it is broken again, build its check in the same change.
+
+| Rule | What enforces it |
+|---|---|
+| **Each title is in Title Case:** the name of a setting, a page, a section, a row or collection, a field, a column, a job, a button, a choice ("Sign in to Other Apps"). Notes, errors, messages and what a key does are sentences. Never change a name that a person gave, or the title of a film or series. Decision 41. | Web app: the lint rule `kow/title-case` (`npm run lint` in `kow/`, `npx eslint --fix` writes it). Server: `assert_title_case` in `crates/platform/src/title_case.rs`, in the tests of the settings, the preferences, the admin pages, the rows of Home and Discover, and in `Registry::register` for the scheduled jobs. A new list of titles gets the same one-line test. |
+
 ## Work queue
 
 `TODO.md` and `docs/backlog.md` (flow in the git notes). `docs/design-rules.md` keeps the API

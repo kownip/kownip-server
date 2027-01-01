@@ -11,7 +11,7 @@ import { makeWatchParty, makeMember, makeRoom } from '../testing'
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-const entry = (o: object = {}) => ({ id: 'r1', name: 'Movie night', host: { id: 'u1', name: 'Alex' }, member_count: 2, members: [], join: 'open', full: false, item: { id: 'm1', title: 'Dune', kind: 'movie' }, ...o })
+const entry = (o: object = {}) => ({ id: 'r1', name: 'Movie Night', host: { id: 'u1', name: 'Alex' }, member_count: 2, members: [], join: 'open', full: false, item: { id: 'm1', title: 'Dune', kind: 'movie' }, ...o })
 
 function mount(watchParty: WatchParty | null, o: { path?: string; rooms?: unknown[]; libraries?: unknown[]; admin?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -55,11 +55,11 @@ const room = (me: 'host' | 'guest', extra: Partial<WatchParty> = {}) => makeWatc
 test('not in a room: the page offers Create room and Join with a code, lists the rooms as tiles, and a locked one asks for its code', async () => {
   const session = mount(null, { rooms: [entry(), entry({ id: 'r2', name: 'Locked room', join: 'locked', item: undefined })] })
   expect(screen.getByRole('heading', { level: 1, name: 'Watch Party' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Create room' })).toBeTruthy()
-  expect(screen.getByRole('textbox', { name: 'Join with a code' })).toBeTruthy()
-  expect(await screen.findByText('Movie night')).toBeTruthy()
-  expect(screen.getByText('No title yet')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: /^Join Movie night/ }))
+  expect(screen.getByRole('button', { name: 'Create Room' })).toBeTruthy()
+  expect(screen.getByRole('textbox', { name: 'Join With a Code' })).toBeTruthy()
+  expect(await screen.findByText('Movie Night')).toBeTruthy()
+  expect(screen.getByText('No Title Yet')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Join Movie Night/ }))
   expect(session.enter).toHaveBeenCalledWith({ id: 'r1' })
   fireEvent.click(screen.getByRole('button', { name: /^Join Locked room/ }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Code for Locked room' }), { target: { value: ' ab12 ' } })
@@ -71,10 +71,10 @@ test('not in a room: with no rooms the page says so in one block; ?do=create ope
   mount(null, { path: '/watch-party?do=create' })
   expect(await screen.findByText('No rooms to join right now.')).toBeTruthy()
   expect(screen.getByText('Rooms that people on this server open, or invite you to, show here.')).toBeTruthy()
-  expect(screen.getByRole('textbox', { name: 'Room name (optional)' })).toBeTruthy()
+  expect(screen.getByRole('textbox', { name: 'Room Name (optional)' })).toBeTruthy()
   cleanup()
   mount(null, { path: '/watch-party?do=join' })
-  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Join with a code' }))
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Join With a Code' }))
 })
 
 const openSettings = () => fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
@@ -94,9 +94,9 @@ test('in a room the rail shows the people; Room settings swaps it for the settin
   openSettings()
   expect(screen.getByRole('region', { name: 'Members' })).toBeTruthy()
   // One Leave Room button stays at the foot of the rail in both. Its dialog offers End room to the host.
-  expect(screen.queryByRole('button', { name: 'End room' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'End Room' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Leave Room' }))
-  expect(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'End room' })).toBeTruthy()
+  expect(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'End Room' })).toBeTruthy()
 })
 
 test('Room Settings, host: Room, Playback and Device tabs, the code, the rules, and Leave Room', async () => {
@@ -128,7 +128,7 @@ test('Room Settings, member: only the device settings, no tabs and no host setti
   expect(screen.queryByText('Who Controls Playback')).toBeNull()
   expect(screen.queryByText('CODE99')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Leave Room' }))
-  expect(within(screen.getByRole('alertdialog')).queryByRole('button', { name: 'End room' })).toBeNull()
+  expect(within(screen.getByRole('alertdialog')).queryByRole('button', { name: 'End Room' })).toBeNull()
 })
 
 test('people: one row for each person, you marked, no free seats, an Invite button that opens the drawer; only the host has actions', async () => {
@@ -136,13 +136,13 @@ test('people: one row for each person, you marked, no free seats, an Invite butt
   const seats = screen.getByRole('region', { name: 'Members' })
   expect(within(seats).getByText('Alex (you)')).toBeTruthy()
   expect(within(seats).getByText('Host')).toBeTruthy()
-  expect(within(seats).getByText('Catching up')).toBeTruthy()
+  expect(within(seats).getByText('Catching Up')).toBeTruthy()
   expect(within(seats).getByText('Offline')).toBeTruthy()
   expect(within(seats).queryByText('Free')).toBeNull()
-  expect(within(seats).getByRole('button', { name: /^Sam, Catching up\. Actions/ })).toBeTruthy()
+  expect(within(seats).getByRole('button', { name: /^Sam, Catching Up\. Actions/ })).toBeTruthy()
   expect(within(seats).queryByRole('button', { name: /^Alex/ })).toBeNull() // not an action on yourself
   fireEvent.click(within(seats).getByRole('button', { name: 'Invite' }))
-  expect(await screen.findByRole('textbox', { name: 'Find people to invite' })).toBeTruthy()
+  expect(await screen.findByRole('textbox', { name: 'Find People to Invite' })).toBeTruthy()
   cleanup()
   mount(room('guest'))
   expect(within(screen.getByRole('region', { name: 'Members' })).queryByRole('button', { name: /Actions/ })).toBeNull()
@@ -186,7 +186,7 @@ test('a room with no title says who picks one, and a host with no library reads 
 
 test('outside a room a person with no library can still make a room and join one', async () => {
   mount(null, { admin: false, libraries: [], rooms: [entry()] })
-  expect(screen.getByRole('button', { name: 'Create room' })).toBeEnabled()
-  expect(screen.getByRole('textbox', { name: 'Join with a code' })).toBeEnabled()
-  expect(await screen.findByRole('button', { name: /^Join Movie night/ })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Create Room' })).toBeEnabled()
+  expect(screen.getByRole('textbox', { name: 'Join With a Code' })).toBeEnabled()
+  expect(await screen.findByRole('button', { name: /^Join Movie Night/ })).toBeEnabled()
 })

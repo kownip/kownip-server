@@ -115,6 +115,9 @@ impl Reason {
 /// A page as `discover_pages` stores it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Page {
+    /// [`PAGE_VERSION`] when it was made. The first pages had none.
+    #[serde(default)]
+    version: u32,
     rows: Vec<Row>,
     /// By `titles_metadata` id. A title that fits no taste has none.
     matches: BTreeMap<String, Match>,
@@ -123,6 +126,10 @@ struct Page {
     /// Whether every list it needed was there.
     complete: bool,
 }
+
+/// Goes up when a stored page must be made again, such as when the rows get
+/// other titles.
+const PAGE_VERSION: u32 = 1;
 
 /// Who a page is for.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -216,8 +223,9 @@ impl Discover {
         let Some(row) = row else { return Ok(None) };
         let (at, page): (i64, String) = (row.get("built_at")?, row.get("page")?);
         // A page of another version of kownip is made again.
-        Ok(serde_json::from_str(&page)
+        Ok(serde_json::from_str::<Page>(&page)
             .ok()
+            .filter(|page| page.version == PAGE_VERSION)
             .map(|page| (page, Timestamp(at))))
     }
 

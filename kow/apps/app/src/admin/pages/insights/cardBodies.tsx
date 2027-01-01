@@ -8,10 +8,10 @@ const PLAYS = [{ id: 'plays', name: 'Plays', color: 'accent' }] as const
 
 /** How long after being added a title was first played, by the five names moss sends. */
 const FIRST_PLAY_NAME: Record<string, string> = {
-  day: 'Within 1 day',
-  week: 'Within 7 days',
-  month: 'Within 30 days',
-  longer: 'Later than 30 days',
+  day: 'Within 1 Day',
+  week: 'Within 7 Days',
+  month: 'Within 30 Days',
+  longer: 'Later Than 30 Days',
   never: 'Not played in this range',
 }
 
@@ -22,7 +22,7 @@ export function ViewingTimeBody({ data }: { data: Pick<InsightsPlayback, 'by_hou
   return (
     <div className="ins-split">
       <ColumnChart
-        label="Plays by hour of the day"
+        label="Plays By Hour of the Day"
         category="Hour"
         series={[...PLAYS]}
         columns={data.by_hour.map((n, h) => ({ key: HOURS[h]!, label: HOURS[h]!, long: hourSpan(h), values: [n] }))}
@@ -31,7 +31,7 @@ export function ViewingTimeBody({ data }: { data: Pick<InsightsPlayback, 'by_hou
         empty="No plays started in this range."
       />
       <ColumnChart
-        label="Plays by day of the week"
+        label="Plays By Day of the Week"
         category="Day"
         series={[...PLAYS]}
         columns={data.by_weekday.map((n, d) => ({ key: WEEKDAYS[d]!, label: WEEKDAYS_SHORT[d]!, long: WEEKDAYS[d]!, values: [n] }))}
@@ -48,7 +48,7 @@ export function FirstPlayBody({ items }: { items: InsightsCount[] }) {
   const total = items.reduce((sum, i) => sum + i.count, 0)
   return (
     <BarList
-      label="Titles added by time to first play"
+      label="Titles Added By Time to First Play"
       max={total}
       items={items.map((i) => ({
         key: i.name,
@@ -65,7 +65,7 @@ export function FirstPlayBody({ items }: { items: InsightsCount[] }) {
 export function RatingsBody({ items }: { items: InsightsCount[] }) {
   return (
     <BarList
-      label="Plays by content rating"
+      label="Plays By Content Rating"
       ordered
       items={items.map((i) => ({ key: i.name, name: i.name, value: i.count, display: playsText(i.count) }))}
       empty="Nobody played a title in this range."
@@ -77,7 +77,7 @@ export function RatingsBody({ items }: { items: InsightsCount[] }) {
 export function DecadesBody({ items }: { items: InsightsCount[] }) {
   return (
     <BarList
-      label="Plays by release decade"
+      label="Plays By Release Decade"
       items={items.map((i) => ({ key: i.name, name: i.name, value: i.count, display: playsText(i.count) }))}
       empty="Nobody played a title with a release year in this range."
     />
@@ -88,7 +88,7 @@ export function DecadesBody({ items }: { items: InsightsCount[] }) {
 export function GenresBody({ items }: { items: InsightsCount[] }) {
   return (
     <BarList
-      label="Plays by genre"
+      label="Plays By Genre"
       ordered
       items={items.map((g) => ({ key: g.name, name: g.name, value: g.count, display: playsText(g.count) }))}
       empty="Nobody played a title with a genre in this range."
@@ -100,7 +100,7 @@ export function GenresBody({ items }: { items: InsightsCount[] }) {
 export function CoverageBody({ items }: { items: InsightsLibrary['coverage'] }) {
   return (
     <BarList
-      label="Share of each library played"
+      label="Share of Each Library Played"
       max={1}
       items={items.map((l) => {
         const share = l.titles > 0 ? l.played / l.titles : 0

@@ -36,7 +36,7 @@ export function RestartPrompt() {
       </p>
       <div className="restart-actions">
         {!busy && <button type="button" className="btn" onClick={() => setLater(signature)}>Later</button>}
-        {canRestart && <button type="button" className="btn primary" disabled={busy} onClick={run}>{busy ? 'Restarting…' : 'Restart now'}</button>}
+        {canRestart && <button type="button" className="btn primary" disabled={busy} onClick={run}>{busy ? 'Restarting…' : 'Restart Now'}</button>}
       </div>
     </div>
   )

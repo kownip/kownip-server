@@ -42,7 +42,7 @@ async function open(who) {
 /** Opens `title` from search as `page`'s user: the hit in "In your library", its details dialog, Open. */
 async function openFromSearch(page, title, slug) {
   await page.goto(app(`/search?q=${encodeURIComponent(title)}`))
-  const hit = page.getByRole('region', { name: 'In your library' }).getByRole('button', { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i') }).first()
+  const hit = page.getByRole('region', { name: 'In Your Library' }).getByRole('button', { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i') }).first()
   await hit.waitFor({ timeout: 20_000 })
   await hit.click()
   const open = page.getByRole('dialog').getByRole('link', { name: 'Open', exact: true })
@@ -121,7 +121,7 @@ try {
     await admin.waitForLoadState('networkidle').catch(() => {})
     await sleep(1500)
     const aria = await evidence(admin, label)
-    check(label, expectText.test(aria), `${route}: ${expectText} ${expectText.test(aria) ? 'found' : 'NOT found'} in the page`)
+    check(label, expectText.test(aria), `${route}: ${expectText} ${expectText.test(aria) ? 'found' : 'Not Found'} in the page`)
   }
 
   // 2. A non-admin user sees the three films in the library.
@@ -139,7 +139,7 @@ try {
     const page = viewer
     const slug = q.replace(/\W+/g, '-')
     await page.goto(app(`/search?q=${encodeURIComponent(q)}`))
-    const hit = page.getByRole('region', { name: 'In your library' }).getByRole('button', { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first()
+    const hit = page.getByRole('region', { name: 'In Your Library' }).getByRole('button', { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first()
     await hit.waitFor({ timeout: 20_000 })
     await hit.click()
     // Since late 2026-12 a search hit opens a details dialog; its Open button goes to the title page.

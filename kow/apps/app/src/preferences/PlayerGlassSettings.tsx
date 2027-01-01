@@ -19,7 +19,7 @@ const useGlass = () => {
 export function LiquidGlassControl() {
   const { settings, limit, solid } = useGlass()
   return (
-    <Switch label="Liquid glass" checked={settings.on && limit !== 'unsupported'} disabled={solid || limit === 'unsupported'}
+    <Switch label="Liquid Glass" checked={settings.on && limit !== 'unsupported'} disabled={solid || limit === 'unsupported'}
       onChange={(on) => { setPlayerGlass({ on }); if (on) retryGlass() }} />
   )
 }
@@ -27,7 +27,7 @@ export function LiquidGlassControl() {
 /** Why the player does not show the glass, or what the switch takes away. */
 export function LiquidGlassNote() {
   const { settings, limit, solid } = useGlass()
-  const says = solid ? 'Reduce transparency is on, so the buttons are solid.'
+  const says = solid ? 'Reduce Transparency is on, so the buttons are solid.'
     : limit === 'unsupported' ? 'This browser cannot draw liquid glass, so the player shows its plain buttons.'
       : !settings.on ? 'The plain buttons take only the transparency from the settings below.'
         : limit === 'slow' ? 'Liquid glass was too slow on this device, so the player shows its plain buttons. Turn it off and on to try again.'
@@ -40,9 +40,9 @@ export function GlassPresetControl() {
   const { settings, solid } = useGlass()
   return (
     <div className="pf-glass-presets">
-      <Segmented label="Glass preset" options={PRESETS.map((p) => p.name)} value={presetOf(settings) ?? ''} disabled={solid}
+      <Segmented label="Glass Preset" options={PRESETS.map((p) => p.name)} value={presetOf(settings) ?? ''} disabled={solid}
         onChange={(name) => setPlayerGlass(PRESETS.find((p) => p.name === name)!.look)} />
-      <button type="button" className="btn" disabled={solid || sameLook(settings, BALANCED)} onClick={() => setPlayerGlass(BALANCED)}>Reset to default</button>
+      <button type="button" className="btn" disabled={solid || sameLook(settings, BALANCED)} onClick={() => setPlayerGlass(BALANCED)}>Reset to Default</button>
     </div>
   )
 }
@@ -102,7 +102,7 @@ export function PlayerGlassPreview() {
           <DemoButton><SkipBackIcon /></DemoButton><DemoButton big><PlayIcon /></DemoButton><DemoButton><SkipForwardIcon /></DemoButton>
         </div>
         <div className="pf-glass-foot">
-          <DemoButton text="1×" /><DemoButton><VolumeIcon /></DemoButton><i /><DemoButton text="Next episode" /><DemoButton><SettingsIcon /></DemoButton><DemoButton><FullscreenIcon /></DemoButton>
+          <DemoButton text="1×" /><DemoButton><VolumeIcon /></DemoButton><i /><DemoButton text="Next Episode" /><DemoButton><SettingsIcon /></DemoButton><DemoButton><FullscreenIcon /></DemoButton>
         </div>
       </div>
     </PreviewStage>

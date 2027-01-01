@@ -87,12 +87,12 @@ function RetryingTasks({ jobId, active }: { jobId: string; active: boolean }) {
   const items = tasks.data.items.filter((task) => task.attempts > 0 && !!task.last_error)
   if (items.length === 0) return null
   return (
-    <PageSection title="Retrying tasks">
+    <PageSection title="Retrying Tasks">
       <ul className="failed-list task-list">
         {items.map((task) => (
           <li key={task.id}>
             <span className="mono">{task.label ?? task.key}</span>
-            <span className="m">Last error: {task.last_error}</span>
+            <span className="m">Last Error: {task.last_error}</span>
             <span className="task-meta">
               {taskKindName(task.kind)} · {task.attempts} of {task.max_attempts} attempts
               {task.run_after && ` · next attempt ${when(task.run_after, new Date())}`}
@@ -131,7 +131,7 @@ function Log({ jobId, running }: { jobId: string; running: boolean }) {
       <ol
         ref={list}
         className="job-log"
-        aria-label="Job log"
+        aria-label="Job Log"
         onScroll={() => {
           const el = list.current
           if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
@@ -179,9 +179,9 @@ function JobResult({ job }: { job: JobRow['job'] }) {
     const found = result as components['schemas']['SegmentsJobResult']
     return (
       <div className="stats">
-        <Stat label="Files checked" value={found.files} />
-        <Stat label="With segments" value={found.with_segments} />
-        <Stat label="Segments found" value={found.segments} />
+        <Stat label="Files Checked" value={found.files} />
+        <Stat label="With Segments" value={found.with_segments} />
+        <Stat label="Segments Found" value={found.segments} />
       </div>
     )
   }
@@ -216,7 +216,7 @@ function JobResult({ job }: { job: JobRow['job'] }) {
         <Stat label="Searched" value={result.searched} />
         <Stat label="Grabbed" value={result.grabbed} />
         {result.held > 0 && <Stat label="Waiting" value={result.held} />}
-        <Stat label="Not found" value={result.nothing_found} />
+        <Stat label="Not Found" value={result.nothing_found} />
         <Stat label="Failed" value={result.failed} />
       </div>
     )
@@ -267,7 +267,7 @@ export function JobPage() {
   const notFound = jobQ.isError && jobQ.error instanceof ApiError && jobQ.error.status === 404
   const failed = jobQ.isError && !notFound
   const loading = jobQ.isPending
-  const title = notFound ? 'Job not found' : row ? jobTitle(row) : 'Job'
+  const title = notFound ? 'Job Not Found' : row ? jobTitle(row) : 'Job'
 
   function openTaskLog(task: RunningTask) {
     setTaskLog(task)
@@ -299,12 +299,12 @@ export function JobPage() {
           <div className="job-heading-actions">
             {job.state === 'queued' && job.priority !== 'requested' && (
               <button type="button" className="btn" disabled={promote.isPending} onClick={() => promote.mutate(job.id)}>
-                {promote.isPending ? 'Moving…' : 'Run now'}
+                {promote.isPending ? 'Moving…' : 'Run Now'}
               </button>
             )}
             {running && (
               <button type="button" className="btn" disabled={cancel.isPending} onClick={() => cancel.mutate(job.id)}>
-                {cancel.isPending ? 'Canceling…' : 'Cancel job'}
+                {cancel.isPending ? 'Canceling…' : 'Cancel Job'}
               </button>
             )}
             <JobReportActions jobId={job.id} />
@@ -317,7 +317,7 @@ export function JobPage() {
       {notFound ? (
         <p className="empty">
           <span>There is no job with this id. kownip prunes finished jobs after a while.</span>
-          <Link className="btn" to="/jobs">Back to jobs</Link>
+          <Link className="btn" to="/jobs">Back to Jobs</Link>
         </p>
       ) : loading && !failed ? (
         <p className="drawer-note" role="status">Loading…</p>
@@ -335,31 +335,31 @@ export function JobPage() {
                   </p>
                 )
               ) : <JobResult job={job} />}
-              <div className="stats job-task-stats" role="group" aria-label="Task counts">
-                <Stat label="Total tasks" value={job.tasks.total} />
+              <div className="stats job-task-stats" role="group" aria-label="Task Counts">
+                <Stat label="Total Tasks" value={job.tasks.total} />
                 <Stat label="Done" value={job.tasks.done} />
                 <Stat label="Failed" value={job.tasks.failed} />
                 <Stat label="Left" value={Math.max(0, job.tasks.total - job.tasks.done - job.tasks.failed)} />
               </div>
             </Surface>
             <Surface as="section" variant="data" className="job-facts">
-              <h2>Job details</h2>
+              <h2>Job Details</h2>
               <dl className="facts">
                 <div><dt>Kind</dt><dd>{KIND_WORD[job.kind]}</dd></div>
                 <div><dt>Priority</dt><dd>{PRIORITY_LABEL[job.priority] ?? job.priority}</dd></div>
                 <div>
-                  <dt>Created by</dt>
+                  <dt>Created By</dt>
                   <dd className={job.created_by ? 'mono' : undefined}>{job.created_by ?? <ServerName />}</dd>
                 </div>
                 <div><dt>Created</dt><dd>{when(job.created_at, now)}</dd></div>
                 <div>
                   <dt>Library</dt>
-                  <dd>{library ? <AppLink to={libraryPath(library.id)}>{library.name}</AppLink> : job.kind === 'reindex' ? 'All libraries' : jobTarget(job, undefined)}</dd>
+                  <dd>{library ? <AppLink to={libraryPath(library.id)}>{library.name}</AppLink> : job.kind === 'reindex' ? 'All Libraries' : jobTarget(job, undefined)}</dd>
                 </div>
-                {library && <div><dt>Root path</dt><dd className="mono">{library.root_path}</dd></div>}
+                {library && <div><dt>Root Path</dt><dd className="mono">{library.root_path}</dd></div>}
                 <div><dt>{job.started_at ? 'Started' : 'Queued'}</dt><dd>{when(jobStart(job), now)}</dd></div>
                 {job.finished_at && <div><dt>Finished</dt><dd>{when(job.finished_at, now)}</dd></div>}
-                <div><dt>Job id</dt><dd className="mono">{job.id}</dd></div>
+                <div><dt>Job ID</dt><dd className="mono">{job.id}</dd></div>
               </dl>
             </Surface>
           </div>
@@ -376,7 +376,7 @@ export function JobPage() {
           )}
 
           {job.tasks.failed > 0 && (
-            <PageSection title="Failed tasks">
+            <PageSection title="Failed Tasks">
               <FailedTasks jobId={job.id} count={job.tasks.failed} active={active} />
             </PageSection>
           )}
@@ -385,7 +385,7 @@ export function JobPage() {
           {active && job.result && <PageSection title="Result"><JobResult job={job} /></PageSection>}
 
           {job.result && isScanResult(job.result) && job.result.failed.length > 0 && (
-            <PageSection title="Failed files">
+            <PageSection title="Failed Files">
               <ul className="failed-list">
                 {job.result.failed.map((file) => (
                   <li key={file.path}>
@@ -414,7 +414,7 @@ export function JobPage() {
           )}
 
           {active && (
-            <PageSection title="Running now">
+            <PageSection title="Running Now">
               {queue.isPending ? (
                 <p className="drawer-note" role="status">Checking what is running…</p>
               ) : queue.isError && !queue.data ? (
@@ -422,7 +422,7 @@ export function JobPage() {
               ) : runningTasks.length === 0 ? (
                 <p className="drawer-note">
                   {job.state === 'queued' ? 'Waiting for a free worker.' : 'No task of this job is running at this moment.'}
-                  {' '}<Link to={ACTIVITY_PATH}>See all activity</Link>
+                  {' '}<Link to={ACTIVITY_PATH}>See All Activity</Link>
                 </p>
               ) : (
                 <RunningTaskList tasks={runningTasks} selectedId={showStoredLog ? undefined : taskLog?.id} onLog={openTaskLog} />
@@ -440,23 +440,23 @@ export function JobPage() {
                   setStoredLog(!showStoredLog)
                 }}
               >
-                {showStoredLog ? 'View live log' : 'View job log'}
+                {showStoredLog ? 'View Live Log' : 'View Job Log'}
               </button>
             )}
             {showStoredLog ? (
-              <PageSection title="Job log">
+              <PageSection title="Job Log">
                 <Log jobId={job.id} running={active} />
               </PageSection>
             ) : (
               <LiveLogPanel
                 flat
                 key={`${job.id}:${taskLog?.id ?? ''}`}
-                title="Live task log"
+                title="Live Task Log"
                 target={logTarget}
                 scope={{
-                  label: taskLog ? runningWords(taskLog).title : 'All tasks in this job',
+                  label: taskLog ? runningWords(taskLog).title : 'All Tasks in This Job',
                   onShowAll: taskLog ? () => setTaskLog(undefined) : undefined,
-                  showAllLabel: 'Show job task logs',
+                  showAllLabel: 'Show Job Task Logs',
                 }}
               />
             )}

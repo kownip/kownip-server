@@ -106,7 +106,7 @@ export function SegmentsEditor({ file, versions, foot, onAdvanced, onDone }: {
     onDone()
   }
 
-  const state = draft.mode === 'none' ? 'No skip button' : draft.mode === 'hand' ? 'Set by you' : shown ? 'Found by kownip' : 'Nothing found'
+  const state = draft.mode === 'none' ? 'No skip button' : draft.mode === 'hand' ? 'Set By You' : shown ? 'Found By kownip' : 'Nothing found'
   const add = () => edit({ mode: 'hand', ...(saved[kind].start !== '' ? { start: saved[kind].start, end: saved[kind].end } : firstTimes(kind, duration)) })
   // Whole-file window, so a time typed outside the part that shows can still be stepped.
   const whole = { start_ms: 0, len_ms: duration }
@@ -120,18 +120,18 @@ export function SegmentsEditor({ file, versions, foot, onAdvanced, onDone }: {
   )
 
   return (
-    <form ref={form} id={formId} className="sge" aria-label="Change times" onSubmit={(e) => { e.preventDefault(); void save() }}>
+    <form ref={form} id={formId} className="sge" aria-label="Change Times" onSubmit={(e) => { e.preventDefault(); void save() }}>
       <div className="sge-head">
-        <Tabs label="What to change" tabs={KINDS.map((k) => ({ id: k, label: KIND_LABEL[k] }))} value={kind} onChange={(v) => setKind(v as EditKind)} />
+        <Tabs label="What to Change" tabs={KINDS.map((k) => ({ id: k, label: KIND_LABEL[k] }))} value={kind} onChange={(v) => setKind(v as EditKind)} />
         <span className="sge-state" data-kind={kind} data-state={draft.mode === 'hand' ? 'hand' : undefined}>{state}</span>
       </div>
       <div className="sge-panel" role="tabpanel" id={tabPanelId(kind)} data-kind={kind}>
         {several ? (
-          <p className="sge-says">This episode has more than one part here. <button type="button" className="sge-link" onClick={onAdvanced}>Edit them in the Library settings</button></p>
+          <p className="sge-says">This episode has more than one part here. <button type="button" className="sge-link" onClick={onAdvanced}>Edit Them in the Library Settings</button></p>
         ) : draft.mode === 'none' ? (
           <div className="sge-empty" data-material="well">
             <p>Players show no skip button for the {noun}.</p>
-            <button type="button" className="btn" onClick={add}>{kind === 'intro' ? 'Add an intro' : 'Add credits'}</button>
+            <button type="button" className="btn" onClick={add}>{kind === 'intro' ? 'Add an Intro' : 'Add Credits'}</button>
           </div>
         ) : (
           <>
@@ -141,20 +141,20 @@ export function SegmentsEditor({ file, versions, foot, onAdvanced, onDone }: {
             {draft.start === '' && draft.end === '' ? (
               <div className="sge-empty" data-material="well">
                 <p>{saved[kind].mode === 'auto' ? `kownip has not found ${kind === 'intro' ? 'an intro' : 'credits'} in this episode.` : 'kownip decides the times when you save.'}</p>
-                <button type="button" className="btn" onClick={add}>{kind === 'intro' ? 'Add an intro' : 'Add credits'}</button>
+                <button type="button" className="btn" onClick={add}>{kind === 'intro' ? 'Add an Intro' : 'Add Credits'}</button>
               </div>
             ) : (
-              <div className="sge-times">{card('start', 'Start', '0:00')}{card('end', 'End', 'End of video')}</div>
+              <div className="sge-times">{card('start', 'Start', '0:00')}{card('end', 'End', 'End of Video')}</div>
             )}
             {mine && <p className="sge-error" id={`${formId}-error`} role="alert">{mine.message}</p>}
             {found.length > 0 && (
-              <section className="sge-found" aria-label="What kownip found">
-                <h3>What kownip found</h3>
+              <section className="sge-found" aria-label="What kownip Found">
+                <h3>What kownip Found</h3>
                 <ul>
                   {found.map((c, i) => (
                     <li key={i}>
                       <span><b>{clockOf(c.start_ms)} to {c.end_ms === null ? 'the end' : clockOf(c.end_ms)}</b><small>{SOURCE_LABEL[c.source]}, {confidenceText(c.confidence)} sure</small></span>
-                      {same(c) ? <span className="sge-used">In use</span>
+                      {same(c) ? <span className="sge-used">In Use</span>
                         : <button type="button" className="btn sgd-small" aria-label={`Use ${SOURCE_LABEL[c.source]}`} onClick={() => edit(fromRange({ start: c.start_ms, end: c.end_ms ?? duration }))}>Use</button>}
                     </li>
                   ))}
@@ -164,14 +164,14 @@ export function SegmentsEditor({ file, versions, foot, onAdvanced, onDone }: {
           </>
         )}
       </div>
-      {versions > 1 && <p className="sge-says">This episode has {versions} versions. These times are for the one that plays. <button type="button" className="sge-link" onClick={onAdvanced}>See every version</button></p>}
+      {versions > 1 && <p className="sge-says">This episode has {versions} versions. These times are for the one that plays. <button type="button" className="sge-link" onClick={onAdvanced}>See Every Version</button></p>}
       {foot && createPortal(
         <>
           {!several && (
             <span className="drawer-foot-start sge-foot-start">
-              {draft.mode !== 'none' && <button type="button" className="btn" onClick={() => edit({ mode: 'none' })}>{kind === 'intro' ? 'No intro here' : 'No credits here'}</button>}
+              {draft.mode !== 'none' && <button type="button" className="btn" onClick={() => edit({ mode: 'none' })}>{kind === 'intro' ? 'No Intro Here' : 'No Credits Here'}</button>}
               {draft.mode !== 'auto' && (
-                <button type="button" className="btn" onClick={() => edit(saved[kind].mode === 'auto' ? saved[kind] : { mode: 'auto', start: '', end: '' })}><ResetIcon />Back to automatic</button>
+                <button type="button" className="btn" onClick={() => edit(saved[kind].mode === 'auto' ? saved[kind] : { mode: 'auto', start: '', end: '' })}><ResetIcon />Back to Automatic</button>
               )}
             </span>
           )}

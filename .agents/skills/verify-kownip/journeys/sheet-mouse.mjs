@@ -63,7 +63,7 @@ export default async function sheetMouse({ open, api, app, expect, step, evidenc
   step('sm-search: the details sheet of a search hit, and its Open link')
   const card = async () => {
     await page.goto(app('/search?q=apothecary'))
-    await page.getByRole('region', { name: 'In your library', exact: true }).getByRole('button').first().click()
+    await page.getByRole('region', { name: 'In Your Library', exact: true }).getByRole('button').first().click()
   }
   await card()
   await expect(sheet.getByRole('link', { name: 'Open', exact: true })).toBeVisible()
@@ -91,12 +91,12 @@ export default async function sheetMouse({ open, api, app, expect, step, evidenc
 
   step('sm-title: a title page in a sheet')
   await page.goto(app('/'))
-  await page.locator('.hm-shelf').filter({ hasNot: page.getByRole('heading', { name: 'Continue watching' }) }).locator('.hm-open').first().click()
+  await page.locator('.hm-shelf').filter({ hasNot: page.getByRole('heading', { name: 'Continue Watching' }) }).locator('.hm-open').first().click()
   await expect(page.locator('.td-sheet-page')).toBeVisible()
   await pressAll('sm-title')
   await dragAway()
 
-  step('sm-admin: Add user')
+  step('sm-admin: Add User')
   await narrow('admin')
   await page.goto(app('/admin/users'))
   await page.getByRole('button', { name: /add user/i }).first().click()

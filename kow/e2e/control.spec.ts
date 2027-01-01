@@ -11,7 +11,7 @@ test('host-only: the setting reaches the room, the guest is locked out, the host
   await press(host.page, 'Play')
   await host.page.waitForTimeout(4000)
 
-  await setControl(host.page, 'Host only')
+  await setControl(host.page, 'Host Only')
   // The host's own settings show it, and the room told the guest.
   await openRoomSettings(host.page)
   await host.page.getByRole('button', { name: 'Playback', exact: true }).click()
@@ -47,7 +47,7 @@ test('everyone: the guest can pause the room after the host hands controls back'
   await roomOfTwo(host, guest, movie)
   await press(host.page, 'Play')
   await host.page.waitForTimeout(4000)
-  await setControl(host.page, 'Host only')
+  await setControl(host.page, 'Host Only')
   await expect.poll(async () => { await reveal(guest.page); return guest.page.locator(MID).first().isDisabled() }).toBe(true)
   await setControl(host.page, 'Everyone')
   await expect.poll(async () => { await reveal(guest.page); return guest.page.locator(MID).first().isDisabled() }).toBe(false)

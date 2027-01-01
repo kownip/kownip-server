@@ -87,8 +87,8 @@ test('the metrics token is a write-only secret in the Server section', async () 
   const server = (await screen.findByRole('heading', { name: 'Server' })).closest('section')!
   expect(within(server).getByText('Metrics Token')).toBeTruthy()
   expect(within(server).getByText(help)).toBeTruthy()
-  expect(within(server).getByText('Not set')).toBeTruthy()
-  fireEvent.click(within(server).getByRole('button', { name: 'Add token' }))
+  expect(within(server).getByText('Not Set')).toBeTruthy()
+  fireEvent.click(within(server).getByRole('button', { name: 'Add Token' }))
   const field = within(server).getByPlaceholderText('Paste your token') as HTMLInputElement
   expect(field.type).toBe('password')
   fireEvent.change(field, { target: { value: ' scrape-token ' } })
@@ -136,7 +136,7 @@ test('the report says why each GPU cannot be used', async () => {
     probe.backends[3],
   ] })
   fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
-  const report = await screen.findByRole('list', { name: 'Encoders tried' })
+  const report = await screen.findByRole('list', { name: 'Encoders Tried' })
   const rows = within(report).getAllByRole('listitem').map((r) => r.textContent)
   expect(rows[0]).toBe('GPU/dev/dri/renderD129kownip has no encoder for this GPUno backend is for GPU vendor 0x1af4')
   expect(rows[1]).toBe('vaapi/dev/dri/renderD128no permission to use the device')
@@ -149,7 +149,7 @@ test('a server that still waits for ffmpeg says so, and the page shows the repor
   expect(await screen.findByText(/still waiting for ffmpeg/)).toBeTruthy()
   expect(screen.queryByText(/Transcoding is off/)).toBeNull()
   hardware = { ...probe, waiting: false }
-  expect(await screen.findByRole('list', { name: 'Encoders tried' }, { timeout: 10_000 })).toBeTruthy()
+  expect(await screen.findByRole('list', { name: 'Encoders Tried' }, { timeout: 10_000 })).toBeTruthy()
 }, 15_000)
 
 test('an encoder that is not tested yet is not called unusable', async () => {
@@ -160,7 +160,7 @@ test('an encoder that is not tested yet is not called unusable', async () => {
   expect(screen.queryByText(/No hardware encoder is usable/)).toBeNull()
   // The setting is vaapi: no advice against it before there is an answer.
   fireEvent.mouseEnter(screen.getByRole('heading', { name: 'Hardware Acceleration' }))
-  expect(screen.queryByText('Not usable here')).toBeNull()
+  expect(screen.queryByText('Not Usable Here')).toBeNull()
   hardware = probe
   expect(await screen.findByText(/New streams encode with vaapi/, {}, { timeout: 10_000 })).toBeTruthy()
   expect(screen.queryByText(/^Still testing/)).toBeNull()
@@ -170,8 +170,8 @@ test('two GPUs with one backend are listed apart, and the first is in use', asyn
   const gpu = (device: string) => ({ ...probe.backends[1], device })
   hwMount({ enabled: true, active: 'vaapi', backends: [gpu('/dev/dri/renderD128'), gpu('/dev/dri/renderD129'), probe.backends[3]] })
   fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
-  const rows = within(await screen.findByRole('list', { name: 'Encoders tried' })).getAllByRole('listitem')
-  expect(rows.map((r) => !!within(r).queryByText('In use'))).toEqual([true, false, false])
+  const rows = within(await screen.findByRole('list', { name: 'Encoders Tried' })).getAllByRole('listitem')
+  expect(rows.map((r) => !!within(r).queryByText('In Use'))).toEqual([true, false, false])
   expect(screen.getByText(/One hardware encoder is usable on this machine: vaapi/)).toBeTruthy()
 })
 
@@ -198,7 +198,7 @@ test('the notice points at a faster encoder when a slower one is chosen', async 
   fireEvent.click(await screen.findByRole('tab', { name: 'Transcoding' }))
   await screen.findByText(/New streams encode with/)
   fireEvent.mouseEnter(screen.getByRole('heading', { name: 'Hardware Acceleration' }))
-  expect(await screen.findByText('A faster encoder is available')).toBeTruthy()
+  expect(await screen.findByText('A Faster Encoder Is Available')).toBeTruthy()
 })
 
 const providerItems = (provider = 'tmdb', tmdb: Record<string, unknown> = {}) => [
@@ -216,9 +216,9 @@ test('the TMDB key is the one that comes with moss, or your own', async () => {
   }, '/library/settings/metadata')
   await screen.findByRole('tab', { name: 'Metadata', selected: true })
   expect(screen.getByText('Default')).toBeTruthy()
-  expect((screen.getByRole('radio', { name: 'Use provided' }) as HTMLInputElement).checked).toBe(true)
+  expect((screen.getByRole('radio', { name: 'Use Provided' }) as HTMLInputElement).checked).toBe(true)
   expect(screen.queryByPlaceholderText('Paste your key')).toBeNull()
-  fireEvent.click(screen.getByRole('radio', { name: 'Bring your own' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Bring Your Own' }))
   const field = screen.getByPlaceholderText('Paste your key') as HTMLInputElement
   expect(field.type).toBe('password')
   fireEvent.change(field, { target: { value: ' my-tmdb-key ' } })
@@ -271,7 +271,7 @@ test('Settings has the Diagnostics and API tabs, which show without settings of 
   fireEvent.click(await screen.findByRole('tab', { name: 'API' }))
   expect(await screen.findByRole('link', { name: 'YAML' })).toBeTruthy()
   fireEvent.click(screen.getByRole('tab', { name: 'Diagnostics' }))
-  expect(await screen.findByRole('radiogroup', { name: 'Log level' })).toBeTruthy()
+  expect(await screen.findByRole('radiogroup', { name: 'Log Level' })).toBeTruthy()
 })
 
 test.each([['/developer', 'API'], ['/developer?area=diagnostics', 'Diagnostics']])('an old link to %s opens the %s tab of Settings', async (path, tab) => {
@@ -310,8 +310,8 @@ test('the limit on video conversions shows what Automatic comes to, and takes no
   expect((row.getByRole('radio', { name: 'Automatic (2)' }) as HTMLInputElement).checked).toBe(true)
   expect(row.queryByRole('textbox')).toBeNull()
 
-  fireEvent.click(row.getByRole('radio', { name: 'No limit' }))
-  await waitFor(() => expect((row.getByRole('radio', { name: 'No limit' }) as HTMLInputElement).checked).toBe(true))
+  fireEvent.click(row.getByRole('radio', { name: 'No Limit' }))
+  await waitFor(() => expect((row.getByRole('radio', { name: 'No Limit' }) as HTMLInputElement).checked).toBe(true))
 
   fireEvent.click(row.getByRole('radio', { name: 'Number' }))
   const field = await row.findByRole('textbox') as HTMLInputElement

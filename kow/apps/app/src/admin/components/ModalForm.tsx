@@ -39,7 +39,7 @@ export function FormGroup({ title, lead, error, fold, columns = 2, children }: {
   return (
     <div role="group" aria-label={title} className="mform-group" data-folded={fold.open ? undefined : ''}>
       <div className="mform-title">
-        <FoldToggle open={fold.open} label={`${fold.open ? 'Hide' : 'Show'} ${title.toLowerCase()}`} onToggle={fold.onToggle}>{title}</FoldToggle>
+        <FoldToggle open={fold.open} label={`${fold.open ? 'Hide' : 'Show'} ${title}`} onToggle={fold.onToggle}>{title}</FoldToggle>
       </div>
       <Collapse open={fold.open}><div className="mform-fold">{body}</div></Collapse>
     </div>

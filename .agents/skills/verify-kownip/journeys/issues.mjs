@@ -32,8 +32,8 @@ export default async function issues({ page, open, app, expect, step, evidence, 
   /** Opens Report a problem from `trigger`'s menu, picks `problem`, writes `note`, sends, and returns moss's answer. */
   const report = async (label, openMenu, problem, note) => {
     await openMenu()
-    await page.getByRole('menuitem', { name: 'Report a problem', exact: true }).click()
-    const dialog = page.getByRole('alertdialog', { name: 'Report a problem' })
+    await page.getByRole('menuitem', { name: 'Report a Problem', exact: true }).click()
+    const dialog = page.getByRole('alertdialog', { name: 'Report a Problem' })
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Send' })).toBeDisabled() // nothing picked yet
     await dialog.getByRole('radio', { name: problem }).click()
@@ -51,28 +51,28 @@ export default async function issues({ page, open, app, expect, step, evidence, 
     sent.push(body.answer.id)
     return body
   }
-  const titleMore = () => page.getByRole('button', { name: phone ? 'More' : 'More actions' }).first().click()
+  const titleMore = () => page.getByRole('button', { name: phone ? 'More' : 'More Actions' }).first().click()
 
   step('iss-movie: a viewer reports wrong subtitles on a film from its More menu')
   await page.goto(app(`/title/${movieId}`))
   await expect(page.getByRole('heading', { name: MOVIE }).first()).toBeVisible()
-  let body = await report('iss-movie', titleMore, /The subtitles are wrong or missing/, 'The English subtitles are in Spanish.')
-  expect(body.request).toMatchObject({ item_id: movieId, client: { message: 'The subtitles are wrong or missing' } })
+  let body = await report('iss-movie', titleMore, /The Subtitles Are Wrong or Missing/, 'The English subtitles are in Spanish.')
+  expect(body.request).toMatchObject({ item_id: movieId, client: { message: 'The Subtitles Are Wrong or Missing' } })
   expect(body.request.request_id).toBeUndefined()
 
   step('iss-series: a viewer reports missing episodes on a series')
   await page.goto(app(`/title/${seriesId}`))
   await expect(page.getByRole('heading', { name: SERIES }).first()).toBeVisible()
-  body = await report('iss-series', titleMore, /Episodes are missing/, 'Season 2 is not here.')
-  expect(body.request).toMatchObject({ item_id: seriesId, client: { message: 'Episodes are missing' } })
+  body = await report('iss-series', titleMore, /Episodes Are Missing/, 'Season 2 is not here.')
+  expect(body.request).toMatchObject({ item_id: seriesId, client: { message: 'Episodes Are Missing' } })
 
   if (!phone) {
     step('iss-episode: a viewer reports a bad picture on an episode from its row menu')
     const kebab = page.getByRole('button', { name: /^Actions for / }).first()
     await expect(kebab).toBeVisible()
-    body = await report('iss-episode', () => kebab.click(), /The picture or sound is bad/, 'The picture stutters at the start.')
+    body = await report('iss-episode', () => kebab.click(), /The Picture or Sound Is Bad/, 'The picture stutters at the start.')
     expect(body.request.item_id).not.toBe(seriesId)
-    expect(body.request.client.message).toBe('The picture or sound is bad')
+    expect(body.request.client.message).toBe('The Picture or Sound Is Bad')
   }
 
   step('iss-player: a film whose file is broken fails in the player, and Report problem sends it')
@@ -90,24 +90,24 @@ export default async function issues({ page, open, app, expect, step, evidence, 
     await page.goto(app(`/watch/${movieId}?title=${encodeURIComponent(MOVIE)}`))
     await expect(page.getByRole('heading', { name: "Can't play this" })).toBeVisible({ timeout: 60_000 })
     await evidence(page, 'iss-player.failed')
-    const toggle = page.getByRole('button', { name: 'Technical details' })
+    const toggle = page.getByRole('button', { name: 'Technical Details' })
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect(page.locator('.pl-error-details')).toContainText('HLS.js') // the panel has no role of its own
     await page.waitForTimeout(300) // the chevron turns (--dur-base) before the shot
     await evidence(page, 'iss-player.details')
-    await page.getByRole('button', { name: 'Report problem' }).click()
+    await page.getByRole('button', { name: 'Report Problem' }).click()
     const details = page.getByRole('alertdialog', { name: "Can't play this" })
     await expect(details).toBeVisible()
-    await details.getByRole('button', { name: 'View report' }).click()
-    const reportView = page.getByRole('alertdialog', { name: 'Error report' })
+    await details.getByRole('button', { name: 'View Report' }).click()
+    const reportView = page.getByRole('alertdialog', { name: 'Error Report' })
     await expect(reportView.locator('pre')).toContainText(`item: ${movieId}`)
     await expect(reportView.locator('pre')).toContainText('## What kownip knows')
     await evidence(page, 'iss-player.report')
     await reportView.getByRole('button', { name: 'Back' }).click()
-    await details.getByRole('button', { name: 'Send to admin' }).click()
-    const send = page.getByRole('alertdialog', { name: 'Send to admin' })
+    await details.getByRole('button', { name: 'Send to Admin' }).click()
+    const send = page.getByRole('alertdialog', { name: 'Send to Admin' })
     await send.getByRole('textbox', { name: /Note/ }).fill('It fails at once.')
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/api/v1/issues') && r.request().method() === 'POST'),
@@ -133,7 +133,7 @@ export default async function issues({ page, open, app, expect, step, evidence, 
   saveJson('iss-admin.list', list)
   for (const id of sent) expect(list.items.map((i) => i.id)).toContain(id)
   const movieIssue = list.items.find((i) => i.id === sent[0])
-  expect(movieIssue).toMatchObject({ item_id: movieId, code: 'client_error', title: `${MOVIE} (2020): The subtitles are wrong or missing` })
+  expect(movieIssue).toMatchObject({ item_id: movieId, code: 'client_error', title: `${MOVIE} (2020): The Subtitles Are Wrong or Missing` })
   await expect(desk.getByText(movieIssue.title)).toBeVisible()
   await evidence(desk, 'iss-admin.list')
   await desk.getByText(movieIssue.title).click()

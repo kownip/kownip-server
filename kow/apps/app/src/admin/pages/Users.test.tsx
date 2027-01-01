@@ -136,7 +136,7 @@ function renderUsers() {
 
 const table = () => screen.getByRole('table', { name: 'Users' })
 const rowOf = (name: string) => within(table()).getByText(name).closest('tr')!
-const toolbar = () => screen.getByRole('toolbar', { name: 'User actions' })
+const toolbar = () => screen.getByRole('toolbar', { name: 'User Actions' })
 const openRowMenu = (name: string) => {
   fireEvent.click(within(rowOf(name)).getByRole('button', { name: `Actions for ${name}` }))
 }
@@ -145,18 +145,18 @@ test('adding a user checks the username before asking the server, then shows it 
   renderUsers()
   await screen.findByText('Linus')
 
-  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Add user' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Add user' })
-  const form = within(dialog).getByRole('form', { name: 'Add user' })
+  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Add User' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add User' })
+  const form = within(dialog).getByRole('form', { name: 'Add User' })
   fireEvent.change(within(form).getByLabelText('Username'), { target: { value: 'Bad Name' } })
-  fireEvent.change(within(form).getByLabelText('Display name'), { target: { value: 'Someone' } })
+  fireEvent.change(within(form).getByLabelText('Display Name'), { target: { value: 'Someone' } })
   fireEvent.change(within(form).getByLabelText('Password'), { target: { value: 'correct horse battery' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add user' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add User' }))
   expect((await within(form).findByRole('alert')).textContent).toBe('This username has a character that is not allowed.')
   expect(within(form).getAllByText(/3 to 32 characters/)).toHaveLength(1) // the hint, not the message too
 
   fireEvent.change(within(form).getByLabelText('Username'), { target: { value: 'linus' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add user' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add User' }))
   const taken = await within(form).findByText('That username is taken.')
   expect(within(form).getByLabelText('Username').getAttribute('aria-describedby')).toContain(taken.id)
 })
@@ -164,10 +164,10 @@ test('adding a user checks the username before asking the server, then shows it 
 test('an empty Add user form names every field that is missing at once', async () => {
   renderUsers()
   await screen.findByText('Linus')
-  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Add user' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Add user' })
+  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Add User' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add User' })
   const alerts = () => within(dialog).queryAllByRole('alert').map((a) => a.textContent)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add user' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add User' }))
   expect(alerts()).toEqual(['Type a username.', 'Type a display name.', 'Type a password.'])
   // A changed field loses its own message only.
   fireEvent.change(within(dialog).getByLabelText('Username'), { target: { value: 'newbie' } })
@@ -195,10 +195,10 @@ test('Reset password in the row menu opens a small dialog in place and sends onl
   renderUsers()
   await screen.findByText('Guest')
   openRowMenu('Guest')
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Reset password' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Reset Password' }))
   const dialog = await screen.findByRole('dialog', { name: 'Reset password for Guest' })
-  fireEvent.change(within(dialog).getByLabelText('New password'), { target: { value: 'correct horse battery' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Reset password' }))
+  fireEvent.change(within(dialog).getByLabelText('New Password'), { target: { value: 'correct horse battery' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Reset Password' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reset password for Guest' })).toBeNull())
   expect(fetch).toHaveBeenCalledWith(
     '/api/v1/admin/users/u-guest',
@@ -212,22 +212,22 @@ test('adding a user lets the admin choose libraries from the Library access tab,
   renderUsers()
   await screen.findByText('Linus')
 
-  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Add user' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Add user' })
-  const form = within(dialog).getByRole('form', { name: 'Add user' })
-  const nav = within(dialog).getByRole('tablist', { name: 'User settings' })
+  fireEvent.click(within(toolbar()).getByRole('button', { name: 'Add User' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add User' })
+  const form = within(dialog).getByRole('form', { name: 'Add User' })
+  const nav = within(dialog).getByRole('tablist', { name: 'User Settings' })
   expect(within(nav).queryByRole('tab', { name: 'Sign-in' })).toBeNull()
 
   fireEvent.change(within(form).getByLabelText('Username'), { target: { value: 'family' } })
-  fireEvent.change(within(form).getByLabelText('Display name'), { target: { value: 'Family' } })
+  fireEvent.change(within(form).getByLabelText('Display Name'), { target: { value: 'Family' } })
   fireEvent.change(within(form).getByLabelText('Password'), { target: { value: 'correct horse battery' } })
 
-  fireEvent.click(within(nav).getByRole('tab', { name: 'Library access' }))
-  const panel = within(dialog).getByRole('tabpanel', { name: 'Library access' })
-  fireEvent.click(await within(panel).findByRole('button', { name: 'Allow all' }))
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add user' }))
+  fireEvent.click(within(nav).getByRole('tab', { name: 'Library Access' }))
+  const panel = within(dialog).getByRole('tabpanel', { name: 'Library Access' })
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Allow All' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add User' }))
 
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add user' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add User' })).toBeNull())
   expect(fetch).toHaveBeenCalledWith(
     '/api/v1/admin/users/u-family/libraries',
     expect.objectContaining({ method: 'PUT', body: JSON.stringify({ library_ids: ['movies', 'shows'] }) }),
@@ -241,10 +241,10 @@ test('removing your own admin access asks first and names the consequence', asyn
   await screen.findByText('Linus')
 
   openRowMenu('Ada Lovelace')
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove admin' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Remove Admin' }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Remove your own admin access?' })
   expect(dialog.textContent).toMatch(/until another admin restores access/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove admin' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Admin' }))
 
   await waitFor(() => expect(within(rowOf('Ada Lovelace')).queryByText('Admin')).toBeNull())
 })
@@ -256,7 +256,7 @@ const waiting = (user_id: string, display_name: string) => ({
 test('Refuse asks first, then deletes the account', async () => {
   approvals = [waiting('u-kim', 'Kim')]
   renderUsers()
-  const panel = await screen.findByRole('region', { name: 'Accounts waiting for approval' })
+  const panel = await screen.findByRole('region', { name: 'Accounts Waiting for Approval' })
   fireEvent.click(within(panel).getByRole('button', { name: 'Refuse Kim' }))
   const ask = (await screen.findByText('Refuse Kim?')).closest('[role="alertdialog"]') as HTMLElement
   expect(fetch).not.toHaveBeenCalledWith('/api/v1/admin/sign-in-approvals/u-kim', expect.anything())
@@ -270,7 +270,7 @@ test('Refuse that needs a recent sign-in asks "Confirm it\'s you", then deletes 
   const check = withRecentSignInCheck(fakeServer(), (_method, path) => path.startsWith('/api/v1/admin/sign-in-approvals/'))
   vi.stubGlobal('fetch', check.fetch)
   renderUsers()
-  const panel = await screen.findByRole('region', { name: 'Accounts waiting for approval' })
+  const panel = await screen.findByRole('region', { name: 'Accounts Waiting for Approval' })
   fireEvent.click(within(panel).getByRole('button', { name: 'Refuse Kim' }))
   const ask = (await screen.findByText('Refuse Kim?')).closest('[role="alertdialog"]') as HTMLElement
   fireEvent.click(within(ask).getByRole('button', { name: 'Refuse' }))

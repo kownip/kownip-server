@@ -845,7 +845,7 @@ pub fn start_timer(
 ) -> tokio::task::JoinHandle<()> {
     schedules.register(
         SCHEDULE_ID,
-        "Write .strm files",
+        "Write .strm Files",
         &moss_platform::schedule::Schedule::Every(EVERY),
         true,
     );

@@ -8,7 +8,7 @@ export function PosterSize() {
   const [size, setSize] = useStored(CARD_SIZE)
   return (
     <Segmented
-      label="Poster size"
+      label="Poster Size"
       options={CARD_SIZES.map((s) => LABELS[s])}
       value={LABELS[size]}
       onChange={(v) => setSize(CARD_SIZES.find((s) => LABELS[s] === v)!)}

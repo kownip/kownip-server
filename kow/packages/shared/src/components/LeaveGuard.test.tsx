@@ -38,7 +38,7 @@ it('asks before another page opens, and Keep editing stays', () => {
   expect(navigation.go('#/admin/jobs')).toBe(false)
   expect(question()).toBeInTheDocument()
   expect(screen.getByText(/The layout is not saved\./)).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }))
   expect(question()).not.toBeInTheDocument()
   expect(onDiscard).not.toHaveBeenCalled()
   expect(screen.getByRole('status')).toHaveTextContent('/admin/dashboard')

@@ -21,7 +21,7 @@ export function ActivityCard() {
         {size && (
           <div className="ac-slots">
             <span>{size.text}</span>
-            <Meter label="Tasks at once" value={size.used} max={size.capacity} text={size.text} />
+            <Meter label="Tasks at Once" value={size.used} max={size.capacity} text={size.text} />
           </div>
         )}
         {data && onHold(data).map((work) => <p key={work.id} className="ac-note">{work.name}: {holdText(work.hold)}</p>)}

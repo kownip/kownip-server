@@ -62,8 +62,8 @@ export function SegmentsDialog({ series, episode, onClose }: {
   const toTimes = () => setEditing(false)
   if (episode && editing && file.data && duration) {
     return (
-      <TitleDialog title="Change times" description={name} className="sgd-wide" onClose={toTimes}
-        back={{ label: 'Back to intro and credits', onBack: toTimes }} footer={<div className="sge-foot" ref={setFoot} />}>
+      <TitleDialog title="Change Times" description={name} className="sgd-wide" onClose={toTimes}
+        back={{ label: 'Back to Intro and Credits', onBack: toTimes }} footer={<div className="sge-foot" ref={setFoot} />}>
         <SegmentsEditor file={{ ...file.data, duration_ms: duration }} versions={episode.fileCount} foot={foot} onDone={toTimes}
           onAdvanced={() => open(episode.fileCount > 1 ? PATHS.item(episode.id, name) : PATHS.file(episode.fileId, { series: series.id, label: name }))} />
       </TitleDialog>
@@ -92,7 +92,7 @@ function EpisodeTimes({ fileId, onEdit }: { fileId: string; onEdit: () => void }
   const times = (kind: SegmentKind) => segments.filter((s) => s.kind === kind)
     .map((s) => `${clockOf(s.start_ms)} to ${s.end_ms === null ? 'the end' : clockOf(s.end_ms)}`).join(', ')
   return (
-    <section className="sgd-part" aria-label="Times in this episode">
+    <section className="sgd-part" aria-label="Times in This Episode">
       {/* The list under the bar says the same in words. */}
       <div className="sgd-bar" aria-hidden="true">
         {timelineBlocks(segments, duration).map((b, i) => <i key={i} data-kind={b.kind} style={{ left: `${b.left}%`, width: `${b.width}%` }} />)}
@@ -108,7 +108,7 @@ function EpisodeTimes({ fileId, onEdit }: { fileId: string; onEdit: () => void }
             ))}
           </dl>
         )}
-        <button type="button" className="btn sgd-small" disabled={!duration} title={duration ? undefined : 'kownip does not know the length of this video yet.'} onClick={onEdit}><PencilIcon />{kinds.length === 0 ? 'Set times' : 'Change times'}</button>
+        <button type="button" className="btn sgd-small" disabled={!duration} title={duration ? undefined : 'kownip does not know the length of this video yet.'} onClick={onEdit}><PencilIcon />{kinds.length === 0 ? 'Set Times' : 'Change Times'}</button>
       </div>
     </section>
   )
@@ -122,7 +122,7 @@ function SeriesTimes({ id, onOpen }: { id: string; onOpen: () => void }) {
   const videos = series.data.episodes
   const having = (kind: SegmentKind) => videos.filter((v) => v.segments.some((s) => s.kind === kind)).length
   return (
-    <section className="sgd-part" aria-label="Times in this series">
+    <section className="sgd-part" aria-label="Times in This Series">
       <div className="sgd-under">
         {videos.length === 0 ? <p className="sgd-empty">There are no videos to check yet.</p> : (
           <dl className="sgd-times">
@@ -131,7 +131,7 @@ function SeriesTimes({ id, onOpen }: { id: string; onOpen: () => void }) {
             ))}
           </dl>
         )}
-        <button type="button" className="btn sgd-small" onClick={onOpen}>See every episode</button>
+        <button type="button" className="btn sgd-small" onClick={onOpen}>See Every Episode</button>
       </div>
     </section>
   )
@@ -158,7 +158,7 @@ function Check({ series, episode, onOpenJob }: { series: { id: string; library_i
     </button>
   )
   return (
-    <section className="sgd-part" aria-label="Check again">
+    <section className="sgd-part" aria-label="Check Again">
       <h3>Wrong or missing?</h3>
       <p className="sgd-about">
         {special ? 'kownip cannot find these in a special. You can set the times by hand, or check the regular seasons.'
@@ -167,8 +167,8 @@ function Check({ series, episode, onOpenJob }: { series: { id: string; library_i
         {' '}Times set by hand stay as they are.
       </p>
       <div className="sgd-acts">
-        {ofEpisode && button(ofEpisode, 'Check this episode', true)}
-        {button(ofSeries, 'Check the entire series', !ofEpisode)}
+        {ofEpisode && button(ofEpisode, 'Check This Episode', true)}
+        {button(ofSeries, 'Check the Entire Series', !ofEpisode)}
       </div>
       {job && (
         <div className="sgd-job" data-material="well">
@@ -176,7 +176,7 @@ function Check({ series, episode, onOpenJob }: { series: { id: string; library_i
             {job.subject && <b>{job.subject}</b>}
             <span>{checkText(job, detect.handedOver)}</span>
           </div>
-          <button type="button" className="btn sgd-small" onClick={() => onOpenJob(job.id)}>Open job</button>
+          <button type="button" className="btn sgd-small" onClick={() => onOpenJob(job.id)}>Open Job</button>
           {active && <div className="sgd-progress" aria-hidden="true"><i style={{ width: `${job.tasks.total > 0 ? (job.tasks.done / job.tasks.total) * 100 : 0}%` }} /></div>}
         </div>
       )}
@@ -184,7 +184,7 @@ function Check({ series, episode, onOpenJob }: { series: { id: string; library_i
   )
 }
 
-const AUTO_LABEL: Record<SeriesRule, string> = { library: 'Same as library', include: 'Always', exclude: 'Never' }
+const AUTO_LABEL: Record<SeriesRule, string> = { library: 'Same As Library', include: 'Always', exclude: 'Never' }
 
 /** Whether kownip checks the series by itself: as its library says, always, or never. It saves at once. */
 function AutomaticCheck({ series }: { series: { id: string; title: string } }) {
@@ -193,7 +193,7 @@ function AutomaticCheck({ series }: { series: { id: string; title: string } }) {
   const showError = useErrorToast()
   const saved = ruleOf(scope.data?.series.find((s) => s.series_id === series.id)?.include)
   return (
-    <section className="sgd-part sgd-auto" aria-label="Automatic checks">
+    <section className="sgd-part sgd-auto" aria-label="Automatic Checks">
       <h3>Check {series.title} automatically?</h3>
       {scope.isError ? <p className="tdf-note" role="alert">The setting could not be loaded.</p> : (
         <Segmented

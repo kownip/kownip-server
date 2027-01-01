@@ -1,6 +1,6 @@
 /* The logic of the import and export dialogs with no screen: what a person can choose for each item of a file, and the
    request those choices make. moss reads the file and translates it (`readRuleFile`). */
-import { ApiError, describeError } from '@kow/shared'
+import { ApiError, describeError, titleCase } from '@kow/shared'
 import type { SizeLimits } from '../api/queries/qualities'
 import type { RuleFileFormat, RuleFileKind, RuleFileQuality, RuleFileReading, RuleImportInput } from '../api/queries/ruleFiles'
 import { limitText } from './acquisitionModel'
@@ -69,7 +69,7 @@ export interface Choices {
 /** What a person can pick for a format, the first one being what happens with no pick. Empty: there is no choice. */
 export function formatChoices(kind: RuleFileKind, format: RuleFileFormat): { value: FormatChoice; label: string }[] {
   if (format.state === 'clash') {
-    const here = { value: 'here', label: 'Use the one here' } as const
+    const here = { value: 'here', label: 'Use the One Here' } as const
     const add = { value: 'add', label: `Add as “${format.free_name}”` } as const
     // The scores of a preset are made for its own formats, so it brings them.
     return format.guide_id ? [add, here] : [here, add]
@@ -77,8 +77,8 @@ export function formatChoices(kind: RuleFileKind, format: RuleFileFormat): { val
   // A profile brings the formats it scores, so a new one is left out only when its meaning changes.
   if (format.state === 'new' && (kind === 'custom-formats' || format.needs_choice)) {
     return [
-      { value: 'add', label: format.needs_choice ? 'Add as translated' : 'Add' },
-      { value: 'skip', label: 'Leave out' },
+      { value: 'add', label: format.needs_choice ? 'Add As Translated' : 'Add' },
+      { value: 'skip', label: 'Leave Out' },
     ]
   }
   return []
@@ -162,8 +162,8 @@ export function qualityChanges(q: RuleFileQuality): { label: string; from: strin
 /** The button that stores the choices: "Add 2 custom formats". */
 export function saveLabel(body: Required<RuleImportInput>): string {
   if (body.qualities.length > 0) return 'Save'
-  if (body.profiles.length > 0) return `Add ${plural(body.profiles.length, 'quality-profiles')}`
-  return `Add ${plural(body.formats.length, 'custom-formats')}`
+  if (body.profiles.length > 0) return titleCase(`Add ${plural(body.profiles.length, 'quality-profiles')}`)
+  return titleCase(`Add ${plural(body.formats.length, 'custom-formats')}`)
 }
 
 /** What was stored, for the toast. */

@@ -13,7 +13,7 @@ export function CalendarGate({ children }: { children: ReactNode }) {
     <CalendarFrame>
       <EmptyState className="cal-off" title="Calendar is off" icon={<CalendarIcon />} action={<>
         <button type="button" className="btn primary" onClick={() => setOn(true)}>Turn on Calendar</button>
-        <button type="button" className="btn" onClick={() => void navigate('/')}>Back to home</button>
+        <button type="button" className="btn" onClick={() => void navigate('/')}>Back to Home</button>
       </>}>
         You turned off the calendar in Preferences. Turn it on to see when the next episodes of your series air.
       </EmptyState>

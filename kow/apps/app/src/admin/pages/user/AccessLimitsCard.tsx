@@ -7,7 +7,7 @@ export function AccessLimitsCard() {
     <Card title="Limits">
       <p className="acc-text">
         kownip has no limits for one user on streams, quality or downloads. Playback limits are set for the whole server in{' '}
-        <Link to={`${PLAYBACK_SETTINGS}/transcoding`}>Playback settings</Link>.
+        <Link to={`${PLAYBACK_SETTINGS}/transcoding`}>Playback Settings</Link>.
       </p>
     </Card>
   )

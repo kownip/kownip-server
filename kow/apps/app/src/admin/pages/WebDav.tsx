@@ -47,12 +47,12 @@ export function WebDav() {
             <div className="oa-fact">
               <dt>Address</dt>
               <dd className="oa-url">
-                <code className="mono" aria-label="WebDAV address">{breakAtSlashes(url)}</code>
-                <CopyButton value={url} label="Copy address" />
+                <code className="mono" aria-label="WebDAV Address">{breakAtSlashes(url)}</code>
+                <CopyButton value={url} label="Copy Address" />
               </dd>
             </div>
-            <div className="oa-fact"><dt>User name</dt><dd>Anything</dd></div>
-            <div className="oa-fact"><dt>Password</dt><dd>An access key's secret. <Link to={ACCESS_KEYS_PATH}>Make an access key</Link></dd></div>
+            <div className="oa-fact"><dt>User Name</dt><dd>Anything</dd></div>
+            <div className="oa-fact"><dt>Password</dt><dd>An access key's secret. <Link to={ACCESS_KEYS_PATH}>Make an Access Key</Link></dd></div>
           </dl>
           {acquisition && (
             <p className="oa-note">

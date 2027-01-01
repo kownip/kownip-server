@@ -74,9 +74,9 @@ export function addedText({ setUp }: AddedLibraries, severalAsked: boolean): str
 }
 
 const PROBLEM: Record<NewLibrarySetUp['failed'][number], string> = {
-  metadata: 'Kownip could not turn off the metadata lookup. Turn it off in Edit library, under Metadata.',
+  metadata: 'Kownip could not turn off the metadata lookup. Turn it off in Edit Library, under Metadata.',
   segments: 'Kownip could not turn off the detection of intros and outros. Turn it off in the Library settings, under Segments.',
-  schedule: 'Kownip could not set the scan schedule, so it is “Manual only”. Set it in Edit library, under General.',
+  schedule: 'Kownip could not set the scan schedule, so it is “Manual Only”. Set it in Edit Library, under General.',
   scan: 'Kownip could not start the scan. Start it from the menu of the library.',
 }
 
@@ -89,7 +89,7 @@ export function problemsOf({ results, setUp }: AddedLibraries): { path: string; 
   }))
   const unfinished = setUp.filter((s) => s.failed.length > 0).map(({ library, failed }) => {
     const notScanned = failed.includes('metadata') || failed.includes('segments')
-      ? ['The library was added but not scanned, and its schedule is “Manual only”. After the change, set the schedule and start a scan.']
+      ? ['The library was added but not scanned, and its schedule is “Manual Only”. After the change, set the schedule and start a scan.']
       : []
     return { path: library.root_path, name: library.name, text: [...failed.map((f) => PROBLEM[f]), ...notScanned].join(' ') }
   })

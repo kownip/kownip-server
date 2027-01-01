@@ -44,7 +44,7 @@ function AccountCard({ account: a, role, shares, onRetry, retrying, onEdit }: {
 
       {off ? (
         <p className="dlr-server-off">
-          This account or the downloader is switched off. <button type="button" className="btn text dlr-inline" onClick={onEdit}>Open its settings</button>
+          This account or the downloader is switched off. <button type="button" className="btn text dlr-inline" onClick={onEdit}>Open Its Settings</button>
         </p>
       ) : (
         <>
@@ -89,7 +89,7 @@ function AccountCard({ account: a, role, shares, onRetry, retrying, onEdit }: {
           <p>{a.error}</p>
           <div className="dlr-server-error-row">
             {a.error_at && <span className="dlr-faint">{when(a.error_at)}</span>}
-            <button type="button" className="btn" disabled={retrying} onClick={onRetry}>Try again</button>
+            <button type="button" className="btn" disabled={retrying} onClick={onRetry}>Try Again</button>
           </div>
         </div>
       )}

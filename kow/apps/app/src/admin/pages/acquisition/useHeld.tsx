@@ -44,7 +44,7 @@ function RemoveHeld({ held, onClose }: { held: HeldRelease; onClose: () => void 
       onCancel={onClose}
     >
       <p>kownip does not download it when the wait is over.</p>
-      <Switch label="Add the release to the blocklist" checked={block} onChange={setBlock} />
+      <Switch label="Add the Release to the Blocklist" checked={block} onChange={setBlock} />
       <p>{block ? blocked : 'A later search can find it again.'}</p>
       {remove.isError && <p className="form-error" role="alert">{describeError(remove.error, "Couldn't remove the release.").message}</p>}
     </ConfirmDialog>

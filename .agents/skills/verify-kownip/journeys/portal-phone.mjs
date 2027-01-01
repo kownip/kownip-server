@@ -62,12 +62,12 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
   const dialog = (name) => page.getByRole('dialog', { name })
 
   await at('/admin/security/keys', UPRIGHT)
-  await expect(page.getByRole('button', { name: 'New access key' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New Access Key' }).first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   for (const name of ['Jellyfin in the living room', 'Old player']) {
     if (await page.getByText(name, { exact: true }).count()) continue
-    await page.getByRole('button', { name: 'New access key' }).first().click()
-    const form = dialog('New access key')
+    await page.getByRole('button', { name: 'New Access Key' }).first().click()
+    const form = dialog('New Access Key')
     await form.getByLabel('Name').fill(name)
     await form.getByLabel('User').selectOption({ index: 1 })
     if (name === 'Old player') {
@@ -76,7 +76,7 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
       await expect(form.getByLabel('Name')).toHaveValue(name)
       await evidence(page, 'pp-turn-key')
     }
-    await form.getByRole('button', { name: 'Make key' }).click()
+    await form.getByRole('button', { name: 'Make Key' }).click()
     await page.getByRole('button', { name: 'Close' }).last().click()
     await settled()
   }
@@ -89,20 +89,20 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
 
   step('pp-turn-provider: Add sign-in provider keeps its text')
   await at('/admin/security/signin', UPRIGHT)
-  await page.getByRole('button', { name: 'Add provider' }).click()
-  await dialog('Add sign-in provider').getByLabel('Issuer URL').fill('https://id.example.com')
+  await page.getByRole('button', { name: 'Add Provider' }).click()
+  await dialog('Add Sign-in Provider').getByLabel('Issuer URL').fill('https://id.example.com')
   await page.setViewportSize(SIDEWAYS)
   await settled()
-  await expect(dialog('Add sign-in provider').getByLabel('Issuer URL')).toHaveValue('https://id.example.com')
+  await expect(dialog('Add Sign-in Provider').getByLabel('Issuer URL')).toHaveValue('https://id.example.com')
   await evidence(page, 'pp-turn-provider-sideways')
   await page.setViewportSize(UPRIGHT)
   await settled()
-  await expect(dialog('Add sign-in provider').getByLabel('Issuer URL')).toHaveValue('https://id.example.com')
+  await expect(dialog('Add Sign-in Provider').getByLabel('Issuer URL')).toHaveValue('https://id.example.com')
 
   step('pp-choices: the choices for new accounts are whole')
   for (const size of [UPRIGHT, SMALL]) {
     await page.setViewportSize(size)
-    const choices = dialog('Add sign-in provider').getByRole('radiogroup', { name: 'New accounts' })
+    const choices = dialog('Add Sign-in Provider').getByRole('radiogroup', { name: 'New Accounts' })
     await choices.scrollIntoViewIfNeeded()
     await settled()
     expect(await choices.locator('.kow-choice-label').evaluateAll((all) => all.filter((l) => l.scrollWidth > l.clientWidth).length)).toBe(0)
@@ -122,7 +122,7 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
   step('pp-turn-sections: a dialog in sections keeps its text')
   await at('/admin/library', UPRIGHT)
   await page.getByRole('button', { name: 'Actions for Films' }).click()
-  await page.getByRole('menuitem', { name: 'Edit library' }).click()
+  await page.getByRole('menuitem', { name: 'Edit Library' }).click()
   const edit = page.getByRole('dialog', { name: /Edit/ })
   await edit.getByLabel('Name').first().fill('Films on the shelf')
   await settled()
@@ -147,7 +147,7 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
   }
   const wide = await open('admin', { viewport: { width: 1400, height: 900 } })
   await wide.goto(app('/admin/download/clients'))
-  await expect(wide.getByRole('tablist', { name: 'Downloads pages' })).toBeVisible()
+  await expect(wide.getByRole('tablist', { name: 'Downloads Pages' })).toBeVisible()
   await expect(wide.getByRole('tablist', { name: 'Queue pages' })).toHaveCount(0)
   await evidence(wide, 'pp-pages-1400')
 
@@ -204,7 +204,7 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
 
   step('pp-sentence: the full stop follows its link')
   await at('/admin/security/signin', UPRIGHT)
-  const link = page.getByRole('link', { name: 'Set the public URL' })
+  const link = page.getByRole('link', { name: 'Set the Public URL' })
   await expect(link).toBeVisible()
   expect(await link.evaluate((a) => {
     const stop = document.createRange()
@@ -235,7 +235,7 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
   await at('/admin/dashboard', UPRIGHT)
   await page.goto(app('/admin/library'))
   await page.getByRole('button', { name: 'Actions for Films' }).click()
-  await page.getByRole('menuitem', { name: 'Edit library' }).click()
+  await page.getByRole('menuitem', { name: 'Edit Library' }).click()
   await settled()
   await page.goBack()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -247,12 +247,12 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
   step('pp-back-player: Back closes the settings of the player, and the player stays')
   await at(`/title/${movie.id}`, SIDEWAYS)
   await page.getByRole('button', { name: /^(Play|Resume|Continue|Watch again)/ }).first().click()
-  const settings = page.getByRole('button', { name: 'Playback settings' })
+  const settings = page.getByRole('button', { name: 'Playback Settings' })
   await expect(page.locator('.pl[data-mode="full"]')).toBeVisible()
   await expect(async () => {
     if (!await settings.isVisible()) await page.locator('.pl').tap({ position: { x: 400, y: 120 } })
     await settings.click({ timeout: 1500 })
-    await expect(page.getByRole('dialog', { name: 'Playback settings' })).toBeVisible({ timeout: 1500 })
+    await expect(page.getByRole('dialog', { name: 'Playback Settings' })).toBeVisible({ timeout: 1500 })
   }).toPass({ timeout: 30_000 })
   await settled()
   await evidence(page, 'pp-back-player-open')
@@ -261,18 +261,18 @@ export default async function portalPhone({ page: viewer, open, app, api, expect
   await page.locator('.pl video').evaluate((v) => { v.pause(); v.currentTime = 11 })
   await expect.poll(place).toBeGreaterThanOrEqual(11_000)
   await page.goBack()
-  await expect(page.getByRole('dialog', { name: 'Playback settings' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Playback Settings' })).toHaveCount(0)
   await expect(page.locator('.pl[data-mode="full"]')).toBeVisible()
   await expect.poll(place).toBeGreaterThanOrEqual(11_000)
   await evidence(page, 'pp-back-player-closed')
 
   step('pp-turn-party: the Watch Party panel of the player keeps a typed code when the phone turns, and Back closes it')
   const party = page.getByRole('button', { name: /^Watch Party/ })
-  const typed = page.getByRole('textbox', { name: 'Join with a code' })
+  const typed = page.getByRole('textbox', { name: 'Join With a Code' })
   await expect(async () => {
     if (!await party.isVisible()) await page.locator('.pl').tap({ position: { x: 400, y: 120 } })
     await party.click({ timeout: 1500 })
-    await page.getByRole('button', { name: 'Join with code' }).click({ timeout: 1500 })
+    await page.getByRole('button', { name: 'Join With Code' }).click({ timeout: 1500 })
   }).toPass({ timeout: 30_000 })
   await typed.fill('ABC123')
   await page.setViewportSize(UPRIGHT)

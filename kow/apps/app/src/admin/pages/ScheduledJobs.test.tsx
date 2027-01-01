@@ -33,9 +33,9 @@ beforeEach(() => {
   localStorage.clear()
   calls = []
   schedules = [
-    server('metadata.sweep', 'Stored title data sweep', '24h0m0s', 86400, { setting: 'KOWNIP_METADATA_SWEEP_SCHEDULE' }),
-    server('db.backup', 'Database snapshot', '24h0m0s', 86400, { setting: 'KOWNIP_JOBS_SNAPSHOT_SCHEDULE' }),
-    server('downloads.refresh', 'Download queue refresh', '1m0s', 60),
+    server('metadata.sweep', 'Stored Title Data Sweep', '24h0m0s', 86400, { setting: 'KOWNIP_METADATA_SWEEP_SCHEDULE' }),
+    server('db.backup', 'Database Snapshot', '24h0m0s', 86400, { setting: 'KOWNIP_JOBS_SNAPSHOT_SCHEDULE' }),
+    server('downloads.refresh', 'Download Queue Refresh', '1m0s', 60),
     server('scan.a', 'Scan Films', '6h0m0s', 21600, { scope: 'library', library_id: 'a' }),
   ]
   patchSettings = (body) => {
@@ -82,75 +82,75 @@ const changeButton = (label: string) => within(rowOf(label)).getByRole('button',
 
 test('a day is read as "Every day", not as "24h"', async () => {
   renderScheduled()
-  await screen.findByText('Stored title data sweep')
-  expect(within(rowOf('Stored title data sweep')).getByText('Every day')).toBeInTheDocument()
-  expect(within(rowOf('Download queue refresh')).getByText('Every minute')).toBeInTheDocument()
+  await screen.findByText('Stored Title Data Sweep')
+  expect(within(rowOf('Stored Title Data Sweep')).getByText('Every Day')).toBeInTheDocument()
+  expect(within(rowOf('Download Queue Refresh')).getByText('Every Minute')).toBeInTheDocument()
   expect(screen.queryByText('24h')).toBeNull()
 })
 
 test('a job whose schedule is a setting shows its interval as a button; a fixed one is plain text', async () => {
   renderScheduled()
-  await screen.findByText('Stored title data sweep')
-  expect(changeButton('Stored title data sweep')).toHaveTextContent('Every day')
-  expect(changeButton('Database snapshot')).toHaveTextContent('Every day')
-  expect(changeButton('Scan Films')).toHaveTextContent('Every 6 hours')
-  const fixed = rowOf('Download queue refresh')
+  await screen.findByText('Stored Title Data Sweep')
+  expect(changeButton('Stored Title Data Sweep')).toHaveTextContent('Every Day')
+  expect(changeButton('Database Snapshot')).toHaveTextContent('Every Day')
+  expect(changeButton('Scan Films')).toHaveTextContent('Every 6 Hours')
+  const fixed = rowOf('Download Queue Refresh')
   expect(within(fixed).queryByRole('button', { name: /Change the schedule/ })).toBeNull()
-  expect(within(fixed).getByText('Every minute').tagName).toBe('SPAN')
+  expect(within(fixed).getByText('Every Minute').tagName).toBe('SPAN')
 })
 
 test('changing a schedule saves the same setting as the settings page, and the row shows the new interval and next run', async () => {
   renderScheduled()
-  await screen.findByText('Stored title data sweep')
-  fireEvent.click(changeButton('Stored title data sweep'))
-  const dialog = await screen.findByRole('dialog', { name: 'Change schedule' })
+  await screen.findByText('Stored Title Data Sweep')
+  fireEvent.click(changeButton('Stored Title Data Sweep'))
+  const dialog = await screen.findByRole('dialog', { name: 'Change Schedule' })
   expect(within(dialog).getByText(/“Stored Title Data Sweep Schedule”/)).toBeInTheDocument()
   expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.click(within(dialog).getByRole('button', { name: /^Schedule of Stored title data sweep:/ }))
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Every day at 3:00 AM' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Schedule of Stored Title Data Sweep:/ }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Every Day at 3:00 AM' }))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(sent('PATCH /api/v1/admin/config')).toHaveLength(1))
   expect(sent('PATCH /api/v1/admin/config')[0]!.body).toEqual({ KOWNIP_METADATA_SWEEP_SCHEDULE: '0 3 * * *' })
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change schedule' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change Schedule' })).toBeNull())
   // The list is read again, so the row shows what moss now says.
-  expect(await within(rowOf('Stored title data sweep')).findByText('Every day at 3:00 AM')).toBeInTheDocument()
-  expect(within(rowOf('Stored title data sweep')).getByText(/^(Today|Yesterday|Tomorrow|\w{3} \d+,) .*\d:\d\d/)).toBeInTheDocument()
+  expect(await within(rowOf('Stored Title Data Sweep')).findByText('Every Day at 3:00 AM')).toBeInTheDocument()
+  expect(within(rowOf('Stored Title Data Sweep')).getByText(/^(Today|Yesterday|Tomorrow|\w{3} \d+,) .*\d:\d\d/)).toBeInTheDocument()
 })
 
 test('the database snapshot cannot be set to manual here', async () => {
   renderScheduled()
-  await screen.findByText('Database snapshot')
-  fireEvent.click(changeButton('Database snapshot'))
-  const dialog = await screen.findByRole('dialog', { name: 'Change schedule' })
-  fireEvent.click(within(dialog).getByRole('button', { name: /^Schedule of Database snapshot:/ }))
-  expect(screen.getByRole('menuitemradio', { name: 'Every hour' })).toBeInTheDocument()
-  expect(screen.queryByRole('menuitemradio', { name: 'Manual only' })).toBeNull()
+  await screen.findByText('Database Snapshot')
+  fireEvent.click(changeButton('Database Snapshot'))
+  const dialog = await screen.findByRole('dialog', { name: 'Change Schedule' })
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Schedule of Database Snapshot:/ }))
+  expect(screen.getByRole('menuitemradio', { name: 'Every Hour' })).toBeInTheDocument()
+  expect(screen.queryByRole('menuitemradio', { name: 'Manual Only' })).toBeNull()
 })
 
 test("a library scan changes the library's own schedule, and may be set to manual", async () => {
   renderScheduled()
   await screen.findByText('Scan Films')
   fireEvent.click(changeButton('Scan Films'))
-  const dialog = await screen.findByRole('dialog', { name: 'Change schedule' })
+  const dialog = await screen.findByRole('dialog', { name: 'Change Schedule' })
   expect(within(dialog).getByText(/This library keeps its own schedule/)).toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole('button', { name: /^Schedule of Scan Films:/ }))
-  expect(screen.getByRole('menuitemradio', { name: 'Manual only' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Every 12 hours' }))
+  expect(screen.getByRole('menuitemradio', { name: 'Manual Only' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Every 12 Hours' }))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(sent('PATCH /api/v1/libraries/a')).toHaveLength(1))
   expect(sent('PATCH /api/v1/libraries/a')[0]!.body).toEqual({ scan_schedule: '12h' })
   expect(sent('PATCH /api/v1/admin/config')).toHaveLength(0)
-  expect(await within(rowOf('Scan Films')).findByText('Every 12 hours')).toBeInTheDocument()
+  expect(await within(rowOf('Scan Films')).findByText('Every 12 Hours')).toBeInTheDocument()
 })
 
 test('the RSS sync asks for minutes: it saves a number, and a refusal stays in the dialog', async () => {
-  schedules.push(server('wanted.rss', 'RSS sync', '15m0s', 900, { setting: RSS_SETTING.key }))
+  schedules.push(server('wanted.rss', 'RSS Sync', '15m0s', 900, { setting: RSS_SETTING.key }))
   const accept = patchSettings
   patchSettings = () => json({ error: { code: 'invalid_value', message: 'x', details: { key: RSS_SETTING.key, reason: 'must be 0 (off) or at least 10' } } }, 400)
   renderScheduled()
-  await screen.findByText('RSS sync')
-  fireEvent.click(changeButton('RSS sync'))
-  const dialog = await screen.findByRole('dialog', { name: 'Change schedule' })
+  await screen.findByText('RSS Sync')
+  fireEvent.click(changeButton('RSS Sync'))
+  const dialog = await screen.findByRole('dialog', { name: 'Change Schedule' })
   const field = within(dialog).getByLabelText('RSS Sync Interval (minutes)')
   expect(field).toHaveValue('15')
   fireEvent.change(field, { target: { value: '5' } })
@@ -160,21 +160,21 @@ test('the RSS sync asks for minutes: it saves a number, and a refusal stays in t
   patchSettings = accept
   fireEvent.change(field, { target: { value: '30' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change schedule' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change Schedule' })).toBeNull())
   expect(sent('PATCH /api/v1/admin/config').map((c) => c.body)).toEqual([{ [RSS_SETTING.key]: 5 }, { [RSS_SETTING.key]: 30 }])
 })
 
 test('a refusal shows on the row, and the dialog closes', async () => {
   patchSettings = () => refuse(400, 'invalid_setting', 'no')
   renderScheduled()
-  await screen.findByText('Stored title data sweep')
-  fireEvent.click(changeButton('Stored title data sweep'))
-  const dialog = await screen.findByRole('dialog', { name: 'Change schedule' })
-  fireEvent.click(within(dialog).getByRole('button', { name: /^Schedule of Stored title data sweep:/ }))
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Every 6 hours' }))
+  await screen.findByText('Stored Title Data Sweep')
+  fireEvent.click(changeButton('Stored Title Data Sweep'))
+  const dialog = await screen.findByRole('dialog', { name: 'Change Schedule' })
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Schedule of Stored Title Data Sweep:/ }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Every 6 Hours' }))
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
-  expect(await within(rowOf('Stored title data sweep')).findByRole('alert')).toHaveTextContent('kownip does not allow changing this setting.')
-  expect(screen.queryByRole('dialog', { name: 'Change schedule' })).toBeNull()
+  expect(await within(rowOf('Stored Title Data Sweep')).findByRole('alert')).toHaveTextContent('kownip does not allow changing this setting.')
+  expect(screen.queryByRole('dialog', { name: 'Change Schedule' })).toBeNull()
   // Nothing changed on the row.
-  expect(within(rowOf('Stored title data sweep')).getByText('Every day')).toBeInTheDocument()
+  expect(within(rowOf('Stored Title Data Sweep')).getByText('Every Day')).toBeInTheDocument()
 })

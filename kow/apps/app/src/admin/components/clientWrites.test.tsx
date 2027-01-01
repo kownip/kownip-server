@@ -7,7 +7,7 @@ test('a folder moss can read is just readable', () => {
 })
 
 test("an unreadable folder of an external client points at the client's Path mappings", () => {
-  expect(folderNote(false, false)).toBe('kownip cannot read it; map the folder in Path mappings')
+  expect(folderNote(false, false)).toBe('kownip cannot read it; map the folder in Path Mappings')
 })
 
 test('an unreadable folder of a built-in engine is a disk problem, not a mapping', () => {

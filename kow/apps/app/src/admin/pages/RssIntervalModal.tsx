@@ -30,7 +30,7 @@ function IntervalForm({ setting, label, onClose }: { setting: ServerSetting; lab
   }
   return (
     <Drawer
-      title="Change schedule"
+      title="Change Schedule"
       description={label}
       onClose={onClose}
       unsaved={text.trim() !== stored && !patch.isPending}

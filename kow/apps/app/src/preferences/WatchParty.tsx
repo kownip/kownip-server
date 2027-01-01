@@ -32,7 +32,7 @@ export function WatchPartySwitch() {
     <>
       <Switch label="Watch Party" checked={on} disabled={!user} onChange={change} />
       {asking && room && (
-        <ConfirmDialog layer="page" title="Turn off Watch Party?" confirmLabel="Leave and turn off" tone="danger"
+        <ConfirmDialog layer="page" title="Turn off Watch Party?" confirmLabel="Leave and Turn Off" tone="danger"
           onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); if (user) turnOff(user) }}>
           You leave the room {room.name}.{heir && <> You are the host. {heir.name} becomes the host when you leave.</>}
         </ConfirmDialog>

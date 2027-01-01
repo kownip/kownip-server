@@ -37,20 +37,20 @@ export function StorageFacts({ usenet: u }: { usenet: UsenetSnapshot }) {
     <div className="dlr-storage">
       <dl className="dlr-facts">
         <div>
-          <dt>In memory</dt>
-          <dd><InUse used={used} capacity={capacity} label="Article cache in use, memory" /></dd>
+          <dt>In Memory</dt>
+          <dd><InUse used={used} capacity={capacity} label="Article Cache in Use, Memory" /></dd>
         </div>
         <div>
-          <dt>On disk</dt>
+          <dt>On Disk</dt>
           <dd>
             {disk.state === 'on'
-              ? <InUse used={disk.used_bytes} capacity={disk.capacity_bytes} label="Article cache in use, disk" />
+              ? <InUse used={disk.used_bytes} capacity={disk.capacity_bytes} label="Article Cache in Use, Disk" />
               : <span className="dlr-faint">Off</span>}
             {trouble && <span className="dlr-sub tone-warning">{trouble}</span>}
           </dd>
         </div>
         <div className="dlr-fact-wide">
-          <dt>Found in the cache</dt>
+          <dt>Found in the Cache</dt>
           <dd>
             {rateNow == null ? <span className="dlr-faint">No reads yet</span> : `${rateNow}%`}
             {rateNow != null && <span className="dlr-sub">{count(hits)} found · {count(misses)} not</span>}
@@ -58,7 +58,7 @@ export function StorageFacts({ usenet: u }: { usenet: UsenetSnapshot }) {
         </div>
         {u.mode === 'download' && (
           <div className="dlr-fact-wide">
-            <dt>Working folder</dt>
+            <dt>Working Folder</dt>
             <dd><code className="dlr-path">{u.working_folder}</code></dd>
           </div>
         )}

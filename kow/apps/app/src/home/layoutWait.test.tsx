@@ -53,8 +53,8 @@ test('a slow answer for the layout shows rows with no names and no banner, then 
   nothing()
   moss.release()
   await pass(50)
-  expect(screen.getByRole('heading', { name: 'Just added' })).toBeInTheDocument()
-  expect(screen.queryByText('Continue watching')).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Just Added' })).toBeInTheDocument()
+  expect(screen.queryByText('Continue Watching')).toBeNull()
   expect(document.querySelector('.hero')).toBeNull()
 })
 
@@ -67,6 +67,6 @@ test('a fast answer shows no blocks for the layout at any time', async () => {
   moss.release()
   await pass(1000)
   watch.disconnect()
-  expect(screen.getByRole('heading', { name: 'Just added' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Just Added' })).toBeInTheDocument()
   expect(Math.max(...seen)).toBe(0)
 })

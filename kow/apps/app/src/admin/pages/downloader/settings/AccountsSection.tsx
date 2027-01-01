@@ -47,7 +47,7 @@ function AccountList({ client, live, onEdit }: { client: Downloader; live: reado
           />
         ))}
         <li>
-          <button type="button" className="dlr-set-add" onClick={() => onEdit('new')}><AddIcon />Add account</button>
+          <button type="button" className="dlr-set-add" onClick={() => onEdit('new')}><AddIcon />Add Account</button>
         </li>
       </ul>
       <InFooter><DrawerCancel>Close</DrawerCancel></InFooter>
@@ -147,7 +147,7 @@ function AccountEditor({ client, account, onBack }: { client: Downloader; accoun
     // A removal is a save of the list without the account. It asks when it leaves files without a Usenet provider.
     removal.save({ ...downloaderInput(client), accounts: withoutAccount(client, account.id) })
   }
-  const title = account ? `Edit ${account.name}` : 'Add an account'
+  const title = account ? `Edit ${account.name}` : 'Add an Account'
   // On a phone the footer holds Test, Cancel and Save on one row; Remove goes under the fields.
   const phone = usePhoneLayout()
   const removeButton = account && (

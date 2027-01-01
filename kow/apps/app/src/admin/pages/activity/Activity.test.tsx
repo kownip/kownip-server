@@ -87,9 +87,9 @@ test('a busy server: the state, the running work with its progress, the kinds of
   open(busy)
   expect(await screen.findByText('3 tasks running, 46 waiting. One kind of work is on hold.')).toBeInTheDocument()
 
-  const running = await region('Running now')
-  expect(within(running).getByRole('meter', { name: 'Tasks at once' })).toHaveAttribute('aria-valuetext', '3 of 4 at once')
-  const rows = within(within(running).getByRole('list', { name: 'Running now' })).getAllByRole('listitem')
+  const running = await region('Running Now')
+  expect(within(running).getByRole('meter', { name: 'Tasks at Once' })).toHaveAttribute('aria-valuetext', '3 of 4 at once')
+  const rows = within(within(running).getByRole('list', { name: 'Running Now' })).getAllByRole('listitem')
   expect(rows).toHaveLength(3)
   expect(rows[0]).toHaveTextContent('Scanning Anime')
   expect(rows[0]).toHaveTextContent('Frieren · S01E03 · a person asked for this')
@@ -97,11 +97,11 @@ test('a busy server: the state, the running work with its progress, the kinds of
   expect(within(rows[0]!).getByRole('link', { name: 'Scanning Anime' })).toHaveAttribute('href', '/admin/jobs/j-scan')
   expect(rows[1]).toHaveTextContent('Getting details for Severance')
   expect(rows[1]).toHaveTextContent(/Cast, seasons and episodesRunning for \d+ s$/)
-  expect(rows[2]).toHaveTextContent('Checking a new download')
+  expect(rows[2]).toHaveTextContent('Checking a New Download')
   expect(rows[2]).toHaveTextContent('Dune: Part Two · are all parts still on Usenet')
   expect(within(rows[2]!).getByRole('link')).toHaveAttribute('href', '/admin/tasks/t3')
 
-  const kinds = within(await region('By kind of work')).getAllByRole('row').map((row) => row.textContent)
+  const kinds = within(await region('By Kind of Work')).getAllByRole('row').map((row) => row.textContent)
   expect(kinds).toEqual([
     'WorkRunningWaitingStatus',
     'Library files1 running, up to 428 waitingWorking',
@@ -112,10 +112,10 @@ test('a busy server: the state, the running work with its progress, the kinds of
     'Searches and upkeep0 running0 waitingNothing to do',
   ])
 
-  const next = within(await region('Up next'))
+  const next = within(await region('Up Next'))
   expect(next.getByText('46 waiting')).toBeInTheDocument()
   expect(next.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-    'Scan MoviesAsked for', 'Details for AndorAutomatic', 'Clean up old job historyWhen idle',
+    'Scan MoviesAsked for', 'Details for AndorAutomatic', 'Clean up old job historyWhen Idle',
   ])
 })
 
@@ -128,7 +128,7 @@ test('the page prints no code of moss', async () => {
 
 test('the chart has the finished work by kind, marks the failures and reads as a table', async () => {
   open(busy)
-  const card = within(await region('Finished in the last 24 hours'))
+  const card = within(await region('Finished in the Last 24 Hours'))
   expect(await card.findByText(/46 tasks finished/)).toBeInTheDocument()
   expect(card.getByRole('link', { name: '3 failed' })).toHaveAttribute('href', '/admin/jobs?show=failed')
   const legend = within(card.getByRole('list', { name: 'Legend' })).getAllByRole('listitem').map((li) => li.textContent)
@@ -143,37 +143,37 @@ test('the chart has the finished work by kind, marks the failures and reads as a
 test('an idle server says so, shows the next timers and asks for no log', async () => {
   const { asked } = open(idle, { answers: {
     '/api/v1/admin/schedules': () => json({ items: [
-      { id: 'b', label: 'Log cleanup', next_run: '2026-01-03T00:00:00Z', last_run: null, schedule: '24h0m0s', cadence_s: 86400, scope: 'server', runs_as_task: true },
+      { id: 'b', label: 'Log Cleanup', next_run: '2026-01-03T00:00:00Z', last_run: null, schedule: '24h0m0s', cadence_s: 86400, scope: 'server', runs_as_task: true },
       { id: 'a', label: 'Scan Movies', next_run: '2026-01-02T00:00:00Z', last_run: null, schedule: '24h0m0s', cadence_s: 86400, scope: 'library', runs_as_task: true },
       { id: 'c', label: 'Never', next_run: null, last_run: null, schedule: 'manual', cadence_s: null, scope: 'server', runs_as_task: true },
     ] }),
   } })
   expect(await screen.findByText('Nothing is running or waiting.')).toBeInTheDocument()
-  expect(await region('Running now')).toHaveTextContent('kownip starts work by itself')
-  const timers = await screen.findByRole('list', { name: 'Next timers' })
-  expect(within(timers).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['Scan Movies', 'Log cleanup'])
+  expect(await region('Running Now')).toHaveTextContent('kownip starts work by itself')
+  const timers = await screen.findByRole('list', { name: 'Next Timers' })
+  expect(within(timers).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['Scan Movies', 'Log Cleanup'])
   expect(screen.getByText('No task finished in the last 24 hours.')).toBeInTheDocument()
-  expect(within(await region('By kind of work')).getAllByText('Nothing to do')).toHaveLength(6)
+  expect(within(await region('By Kind of Work')).getAllByText('Nothing to do')).toHaveLength(6)
   expect(asked().some((url) => url.includes('/logs/stream'))).toBe(false)
 })
 
 test('all waiting work on hold: the page says what it waits for', async () => {
   open({ ...idle, work: work({ intros: { state: 'on_hold', waiting: 12, held: 12, hold: { reason: 'transcoding' } } }) })
   expect(await screen.findByText('Nothing is running, 12 tasks waiting. One kind of work is on hold.')).toBeInTheDocument()
-  expect(await region('By kind of work')).toHaveTextContent('On hold while a stream is transcoded')
-  expect(await region('Up next')).toHaveTextContent('All waiting work is on hold, or waits to try again.')
+  expect(await region('By Kind of Work')).toHaveTextContent('On hold while a stream is transcoded')
+  expect(await region('Up Next')).toHaveTextContent('All waiting work is on hold, or waits to try again.')
 })
 
 test('while it loads the page has its cards, and an error can be retried', async () => {
   let fail = true
   let answer!: (response: Response) => void
   open(() => (fail ? new Promise<Response>((resolve) => { answer = resolve }) : json(idle)))
-  expect(await region('Running now')).toBeInTheDocument()
+  expect(await region('Running Now')).toBeInTheDocument()
   expect(screen.queryByText('Nothing is running')).toBeNull()
   await waitFor(() => expect(answer).toBeTypeOf('function'))
   answer(json({ error: { code: 'internal', message: 'broken' } }, 500))
   expect(await screen.findByText("Couldn't load the activity")).toBeInTheDocument()
-  expect(screen.queryByRole('region', { name: 'Running now' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Running Now' })).toBeNull()
   fail = false
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByText('Nothing is running')).toBeInTheDocument()
@@ -191,8 +191,8 @@ describe('Downloads', () => {
     open(idle, { acquisition: true, answers: { '/api/v1/admin/download-queue': () => json({ items }) } })
     const card = within(await region('Downloads'))
     expect(await card.findByText('1 · 2.0 GB left')).toBeInTheDocument()
-    expect(card.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Downloading1 · 2.0 GB left', 'Waiting to import1', 'Needs attention1'])
-    expect(card.getByRole('link', { name: 'Open queue' })).toHaveAttribute('href', '/admin/download')
+    expect(card.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Downloading1 · 2.0 GB left', 'Waiting to Import1', 'Needs Attention1'])
+    expect(card.getByRole('link', { name: 'Open Queue' })).toHaveAttribute('href', '/admin/download')
   })
 
   test('without acquisition there is no card, and moss is not asked', async () => {
@@ -205,14 +205,14 @@ describe('Downloads', () => {
 
 test('the live log is folded; its stream opens with it and closes with it', async () => {
   const { asked } = open(idle)
-  const log = within(await region('Live log'))
-  const toggle = log.getByRole('button', { name: /Live log/ })
+  const log = within(await region('Live Log'))
+  const toggle = log.getByRole('button', { name: /Live Log/ })
   expect(toggle).toHaveAttribute('aria-expanded', 'false')
   fireEvent.click(toggle)
   await waitFor(() => expect(asked()).toContain('/api/v1/admin/queue/logs/stream'))
-  expect(log.getByRole('button', { name: 'Lowest level: Info and up' })).toBeInTheDocument()
+  expect(log.getByRole('button', { name: 'Lowest Level: Info and up' })).toBeInTheDocument()
   fireEvent.click(toggle)
-  expect(log.queryByRole('button', { name: /^Lowest level/ })).toBeNull()
+  expect(log.queryByRole('button', { name: /^Lowest Level/ })).toBeNull()
 })
 
 describe('the words', () => {

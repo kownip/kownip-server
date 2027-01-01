@@ -22,7 +22,7 @@ export function AccountFields({ form, set, errorOf, passwordSaved, self, priorit
   return (
     <>
       <div className="mform-wide">
-        <Field label="Account name" hint="Shown in the account list, the warnings and the jobs. Empty uses the host." error={errorOf('name')}>
+        <Field label="Account Name" hint="Shown in the account list, the warnings and the jobs. Empty uses the host." error={errorOf('name')}>
           <input value={form.name} maxLength={100} placeholder={form.host.trim() || 'Provider'} autoComplete="off" onChange={(e) => set({ name: e.target.value })} />
         </Field>
       </div>
@@ -32,7 +32,7 @@ export function AccountFields({ form, set, errorOf, passwordSaved, self, priorit
       <Field label="Port" error={errorOf('port')}>
         <input type="number" min={1} max={65535} value={form.port} onChange={(e) => set({ port: e.target.value })} />
       </Field>
-      <Field label="User name" error={errorOf('username')}>
+      <Field label="User Name" error={errorOf('username')}>
         <input value={form.username} autoComplete="off" {...plain} onChange={(e) => set({ username: e.target.value })} />
       </Field>
       <Field label="Password" error={errorOf('password')}>

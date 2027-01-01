@@ -57,7 +57,7 @@ export function scopeGroups(scope: Scope, servers: Server[], libs: Library[], pi
   const server = servers.find((s) => s.id === scope)
   if (scope === 'pinned') return { title: 'Pinned', groups: [{ libs: libs.filter((l) => pins.includes(l.id)).sort(byName) }] }
   if (server) return { title: server.name, groups: [{ libs: libs.filter(() => serverOf() === server.id).sort(byName) }] }
-  return { title: 'All libraries', groups: servers.map((s) => ({ server: s, libs: libs.filter(() => serverOf() === s.id).sort(byName) })) }
+  return { title: 'All Libraries', groups: servers.map((s) => ({ server: s, libs: libs.filter(() => serverOf() === s.id).sort(byName) })) }
 }
 
 /** What a library counts: movies, or series for a shows library. */

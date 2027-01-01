@@ -34,14 +34,14 @@ const SOURCES = [
   ['workprint', 'Workprint'], ['cam', 'CAM'], ['unknown', 'Unknown'],
 ] as const
 const MODIFIERS = [['none', 'None'], ['remux', 'Remux'], ['br-disk', 'Blu-ray disc image'], ['dvd-r', 'DVD-R'], ['raw-hd', 'Raw HD']] as const
-const RELEASE_TYPES = [['single_episode', 'Single episode'], ['multi_episode', 'Several episodes'], ['season_pack', 'Season pack']] as const
+const RELEASE_TYPES = [['single_episode', 'Single Episode'], ['multi_episode', 'Several Episodes'], ['season_pack', 'Season Pack']] as const
 
 const choices = (list: readonly (readonly [string, string])[]) => list.map(([value, label]) => ({ value, label }))
 
 /** Every condition type, in the order the picker lists them. */
 export const TYPES: TypeInfo[] = [
-  { type: 'title', label: 'Release title', entry: 'pattern', field: 'Pattern', placeholder: 'for example \\bHDR10\\b' },
-  { type: 'group', label: 'Release group', entry: 'pattern', field: 'Pattern', placeholder: 'for example ^(group1|group2)$' },
+  { type: 'title', label: 'Release Title', entry: 'pattern', field: 'Pattern', placeholder: 'for example \\bHDR10\\b' },
+  { type: 'group', label: 'Release Group', entry: 'pattern', field: 'Pattern', placeholder: 'for example ^(group1|group2)$' },
   { type: 'edition', label: 'Edition', entry: 'pattern', field: 'Pattern', placeholder: "for example director'?s cut" },
   { type: 'language', label: 'Language', entry: 'choice', field: 'Language', choices: LANGUAGE_CHOICES.map((name) => ({ value: name, label: name })),
     hint: 'Original is the original language of the title. A release that names no language counts as one in that language.' },
@@ -50,8 +50,8 @@ export const TYPES: TypeInfo[] = [
   { type: 'modifier', label: 'Modifier', entry: 'choice', field: 'Modifier', choices: choices(MODIFIERS) },
   { type: 'size', label: 'Size', entry: 'range', field: 'Size', unit: 'GB' },
   { type: 'year', label: 'Year', entry: 'range', field: 'Year' },
-  { type: 'indexer_flag', label: 'Indexer flag', entry: 'text', field: 'Flag', placeholder: 'for example freeleech' },
-  { type: 'release_type', label: 'Release type', entry: 'choice', field: 'Type', choices: choices(RELEASE_TYPES) },
+  { type: 'indexer_flag', label: 'Indexer Flag', entry: 'text', field: 'Flag', placeholder: 'for example freeleech' },
+  { type: 'release_type', label: 'Release Type', entry: 'choice', field: 'Type', choices: choices(RELEASE_TYPES) },
 ]
 
 export const typeInfo = (type: ConditionType): TypeInfo => TYPES.find((t) => t.type === type)!

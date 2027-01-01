@@ -335,10 +335,10 @@ export function SideRail({ groups, exit, primary, morePath, open, onToggle }: Pi
       <button
         type="button"
         className="side-rail-toggle"
-        aria-label="Collapse sidebar"
+        aria-label="Collapse Sidebar"
         aria-expanded={open}
         aria-controls="main-nav"
-        data-rail-tip="Expand sidebar"
+        data-rail-tip="Expand Sidebar"
         onClick={onToggle}
       >
         <CollapseIcon />

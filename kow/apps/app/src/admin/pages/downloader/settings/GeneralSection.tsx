@@ -35,7 +35,7 @@ export function GeneralSection({ client }: { client: Downloader }) {
   )
   return (
     <>
-      <form id={f.formId} className="mform" onSubmit={f.submit} noValidate aria-label="General settings">
+      <form id={f.formId} className="mform" onSubmit={f.submit} noValidate aria-label="General Settings">
         <FormGroup title="Downloader">
           <div className="mform-wide">
             <Field label="Name" error={f.errorOf('name')}>
@@ -49,11 +49,11 @@ export function GeneralSection({ client }: { client: Downloader }) {
         {hasControls(client) && (
           <FormGroup title="Speed" lead="Limit how fast this downloader downloads. Playback and health checks are never limited.">
             <ToggleList>
-              <ToggleRow label="Limit the download speed" checked={f.form.limited} onChange={(limited) => f.set({ limited })} />
+              <ToggleRow label="Limit the Download Speed" checked={f.form.limited} onChange={(limited) => f.set({ limited })} />
             </ToggleList>
-            <Field label="Speed limit" hint={`In MB/s. Use ${MIN_LIMIT_MB} or more.`} error={f.errorOf('mb')}>
+            <Field label="Speed Limit" hint={`In MB/s. Use ${MIN_LIMIT_MB} or more.`} error={f.errorOf('mb')}>
               <input type="number" inputMode="decimal" min={MIN_LIMIT_MB} step={0.1} value={f.form.limited ? f.form.mb : ''} disabled={!f.form.limited}
-                placeholder="No limit" onChange={(e) => f.set({ mb: e.target.value })} />
+                placeholder="No Limit" onChange={(e) => f.set({ mb: e.target.value })} />
             </Field>
           </FormGroup>
         )}
