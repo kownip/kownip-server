@@ -380,14 +380,17 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-details-panel .drawer-body { container-type: inline-size; scrollbar-width: none; }
 .td-details-panel .drawer-body::-webkit-scrollbar { display: none; }
 .td-hero { --hero-btn-h: 48px; --hero-radius: 13px; position: relative; overflow: clip; display: flex; align-items: flex-end; height: var(--td-hero-h); margin: 0 calc(-1 * var(--td-pad)) 8px; }
-/* As on the phone: the still lags the scroll and dims (phone/backdropScroll.css, on the compositor, where the browser runs
-   scroll-driven animations; elsewhere it stays put). The modal's body is the scroller. */
+/* The still dims with the scroll, and with a mouse it also lags it (phone/backdropScroll.css, on the compositor, where the
+   browser runs scroll-driven animations; elsewhere it stays as it is). The modal's body is the scroller. */
 .td-hero-img { --bd-h: 420px; }
 /* In the details modals the lag and dim end after the first 180px of scroll, so opening a fold lower down (which can move
    the scroll position) never touches the hero. */
 .td-details-panel .td-hero-img { --bd-h: 180px; }
 @supports (animation-timeline: scroll()) {
-  .td-hero-img { will-change: transform, opacity; animation: bd-lag linear both, bd-dim linear both; animation-timeline: scroll(nearest), scroll(nearest); animation-range: 0 var(--bd-h), 0 calc(var(--bd-h) / 2); }
+  .td-hero-img { will-change: opacity; animation: bd-dim linear both; animation-timeline: scroll(nearest); animation-range: 0 calc(var(--bd-h) / 2); }
+  @media (hover: hover) and (pointer: fine) {
+    .td-hero-img { will-change: transform, opacity; animation: bd-lag linear both, bd-dim linear both; animation-timeline: scroll(nearest), scroll(nearest); animation-range: 0 var(--bd-h), 0 calc(var(--bd-h) / 2); }
+  }
 }
 /* The fade and the shade belong to the hero's box, which stays put; only the still inside it moves. Were they on the still,
    they would slide down with it and the hero's bottom edge would cut the still where it is still solid. */
@@ -532,7 +535,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 
 /* ---- ultrawide (21:9 and wider): no hero card. As on Home (HomePage.css), the art is the page's backdrop: it runs
    from edge to edge of the window, and the season chips and the first episodes sit over its foot, where it fades
-   into the ground. As the page scrolls, the art lags it and dims, as the phone's backdrop does
+   into the ground. As the page scrolls, the art lags it and dims, as on Home
    (phone/backdropScroll.css). The layers are Home's: a soft enlarged copy of the art over the whole width, the sharp
    art on the right, fading in from its left edge, and a scrim on the text side. The art has Home's size: it starts at the
    window's top edge, behind the header bar (--td-above is how far the hero sits below that edge), ends a gap above the
@@ -582,7 +585,7 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
     mask-image: linear-gradient(90deg, transparent, #000 40%), linear-gradient(transparent 78%, rgba(0, 0, 0, 0.5) 88%, #000 96%);
     mask-composite: intersect;
   }
-  /* The scroll effect of the phone's backdrop, run by the browser in step with the window's scroll: the art lags (0.4 of
+  /* The scroll effect of a backdrop, run by the browser in step with the window's scroll: the art lags (0.4 of
      the scroll, over a window's height of scroll) and dims to half over the first half of it. The fill's mask stays put,
      so the fade keeps its place under the chips. The art layers carry it, as on Home: the fill has its own fade-in.
      Without support for scroll-driven animations the art scrolls with the page. */
@@ -609,15 +612,15 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 
 /* The header: the backdrop across the top (about half the screen, under the top bar), blending into the ground, with
    the clear art centred near its foot; then the centred facts, genres and actions, then the overview. The backdrop
-   lags and dims on scroll (--bd-y, --bd-o from phone/backdropScroll.ts), as Home's hero does. */
+   dims on scroll (phone/backdropScroll), as Home's hero does. */
 .td-ph { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: calc(-1 * (var(--phone-bar-h) + env(safe-area-inset-top, 0px) + 8px)) calc(-1 * var(--gap)) 20px; }
 .td-ph-top { position: relative; display: grid; align-items: end; justify-items: center; height: 48svh; min-height: 300px; overflow: clip; }
 .td-ph-art { position: absolute; inset: 0; overflow: clip; }
-.td-ph-back { position: absolute; inset: 0; background-size: cover !important; background-position: center top !important; transform: translate3d(0, var(--bd-y, 0px), 0); opacity: var(--bd-o, 1); }
+.td-ph-back { position: absolute; inset: 0; background-size: cover !important; background-position: center top !important; opacity: var(--bd-o, 1); }
 /* Run by the browser in step with the scroll where it can (phone/backdropScroll.css); the script is the fallback. */
 .td-ph-back { --bd-h: max(300px, 48svh); }
 @supports (animation-timeline: scroll()) {
-  .td-ph-back { will-change: transform, opacity; animation: bd-lag linear both, bd-dim linear both; animation-timeline: scroll(nearest), scroll(nearest); animation-range: 0 var(--bd-h), 0 calc(var(--bd-h) / 2); }
+  .td-ph-back { will-change: opacity; animation: bd-dim linear both; animation-timeline: scroll(nearest); animation-range: 0 calc(var(--bd-h) / 2); }
 }
 .td-ph-shade { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--ground) 50%, transparent) 0%, transparent 22%, transparent 45%, color-mix(in srgb, var(--ground) 60%, transparent) 72%, var(--ground) 100%); }
 /* The opening card's poster while the backdrop loads: soft and dimmed (it is small, and only a stand-in), over-sized so

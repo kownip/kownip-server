@@ -1506,7 +1506,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
   "860px and below" the rail bar. A tablet is a touch screen with no pointer that hovers, at least 761px wide and 600px high:
   an iPad with a trackpad has the wide layout.
 - **On a tablet** the phone layout uses the room: a bottom sheet is a panel in the middle, `--sheet-w` wide (`Drawer.css`; a panel whose content
-  arrives late sets `--sheet-h: 100%`), poster grids fill the width with as many columns as fit, and the tab bar is as wide as
+  arrives late sets `--sheet-h: 100%`), but a title and an episode are pages of the whole screen; poster grids fill the width with as many columns as fit, and the tab bar is as wide as
   its tabs. Preferences, Layout, Bottom bar can spread it over the width (`BOTTOM_BAR`, on this device).
 
 - **Top of the page**: there is no top bar. A round glass Back button (`PhoneTopBar`) floats at the top left on a title, a library,
@@ -1540,7 +1540,8 @@ At 760px and below, and on a touch tablet held either way, every client page has
 - **Home hero** (`home/PhoneHero.tsx`): as tall as the smaller of 66% of the screen and 1.6 times its width, under
   the top bar. The backdrop runs 40% further down behind the first shelf and fades into the ground. One track holds the
   previous, the current and the next page, each complete (backdrop, clear art, facts, buttons); it follows the finger
-  and slides as one piece, so nothing fades, mounts again or waits for data during a swipe or an auto-advance. Each page
+  and slides as one piece, so nothing fades, mounts again or waits for data during a swipe or an auto-advance. On scroll the backdrop dims to half and moves with the page
+  (`phone/backdropScroll.css`: no lag on a touch screen, or it comes to rest after the page). Each page
   reads its own details (`home/heroReady.ts`): the title text and the buttons show at once, the backdrop, the clear art
   and the overview fill in where they are. The copy sits at the bottom left and takes at most 40% of the hero: the
   clear art in a box at most 60% of the width (280px) and 72px tall (`object-fit: contain`; the title text in the same
@@ -1548,24 +1549,41 @@ At 760px and below, and on a touch tablet held either way, every client page has
   Play or Resume (40px, as wide as its label) and the round Details and More actions, 8px apart. Pages change by
   swiping (`home/heroSwipe.ts`: a quarter of the width or a fast flick turns the page; a rubber band at the ends) and
   turn by themselves every 8 seconds on the same track (paused while a finger is down, off under reduced motion, where
-  a turn is instant). A bar per page shows where you are. No arrows. A tap on the overview opens all of it (up to 45% of the screen and never under the top bar, then it scrolls); while it is open, a blurred and darkened copy of the picture fades in over it, so the text reads at 4.5:1 or more on any picture. A tap on the picture or on empty space of the current page opens its title (the name link stretches over the page; the overview, Play, Details and the name keep their own action; off while the track is dragged or turns). A poster tap opens its title at once.
-- **Title page as a sheet** (`title/TitleSheet.tsx`): `#/title/:id` is a near full-height bottom sheet (`Drawer
+  a turn is instant). A bar per page shows where you are. No arrows. A tap on the overview opens all of it (up to 45% of the screen and never under the top bar, then it scrolls); while it is open, a blurred and darkened copy of the picture fades in over it, so the text reads at 4.5:1 or more on any picture. A tap on the picture or on empty space of the current page opens its title (the name link stretches over the page; the clear art is pressed in a little, also by a quick tap; the overview, Play, Details and the name keep their own action; off while the track is dragged or turns). A poster tap opens its title at once.
+- **Title page on a phone** (`title/TitleSheet.tsx`): `#/title/:id` is a near full-height bottom sheet (`Drawer
   variant="bottom" head="float"`) over the page it was opened from. That page keeps rendering underneath
   (App.tsx renders the routes at the background location: the last page that was not a title in this visit), so
   closing finds it at its scroll position. A direct load or a reload has Home underneath. The sheet covers the top bar
   and the tab strip; its only chrome is a round X at the top left over the picture. It closes by the X, a swipe down
   from the top of the content, the backdrop, Escape and Back. A poster grows into the sheet's picture (a view
   transition; the sheet does not slide in as well) and shrinks back on close (the card takes the name in the same
-  update). The backdrop's scroll effect follows the sheet's body (`scroll(nearest)`; the script fallback listens to
+  update). The dimming of the backdrop follows the sheet's body (`scroll(nearest)`; the script fallback listens to
   the body). Behind the content a colour wash: the backdrop drawn small, blurred, scaled up and dimmed, fixed to the
   sheet; the sharp picture fades into it with a mask over its lower part. Inside, no hero: a header (the picture, the
   clear art, facts, the Play row and the labelled actions, the overview cut to three lines), then the season chips and
-  the episodes. An episode opens a tall bottom sheet (`EpisodeSheet`) over it, with every action of the wide screen's
-  episode menu (`episodeMenu`). A host's Play still goes through `useRoomPlay`.
+  the episodes. The clear art has a box of 260 x 110px. A host's Play still goes through `useRoomPlay`.
+- **Title page on a tablet**: the same component with `page`: a page of the whole screen (`Drawer variant="page"`) that slides in from the
+  right over the page it was opened from, with a round Back at the top left. Nothing grows into it: Home, the title and the episode move as
+  one row. Upright it is one column: the picture is 55% of the window's height, the words start at 60% of it, centred, and the clear art has
+  a box of 420 x 140px. On its side the picture is 82% of the height, and the words stand at its left. The page keeps 96px free at its foot,
+  so the bug button covers no episode. A title that opens from a title's page lies over it (`titles` in `App.tsx`), and Back leads to the
+  first. A title stays what it was opened as (sheet, page or wide page) until it closes, also when the window is made narrow.
+- **Episode page** (`EpisodeSheet` in `title/detail/PhoneEpisode.tsx`): on a phone and on a tablet an episode is a page of the whole screen
+  over its title, in one column of at most 760px: the still over the full width, which melts into the page, with the place, the title and the
+  date on its foot; Play; the round actions (From start when part watched, Set Watched, Subtitles, More with every action of
+  `episodeMenu`); the whole overview; the cast; the file, folded; the links. There is no previous or next. An episode that is not on the
+  server has the page too, in grey, with the series' backdrop when it has no still, and with its search as round actions. Its address is
+  `#/title/<id>?episode=<episode>`, and a link to that opens it over its title. Coming back from the player shows the title alone.
+- **Pages** (`Drawer variant="page"`, `packages/shared/src/gesture/pagePull.ts`): the page below stays drawn and is seen while the page
+  moves. Back, Escape, browser Back and a swipe to the right close it, one page at a time. The page follows the finger and closes past a
+  third of the width or after a flick. A swipe to the left opens the page that was just left, as browser Forward does. From 32px at the
+  edge of the screen every sideways swipe is the page's; elsewhere only a clear one, and none that starts on something that moves sideways
+  itself (a row that scrolls, a field, or an element with `data-sideways`: the episode rows and Home's hero). When the browser takes the
+  touch for its own Back, the page springs back, and a step that the browser showed itself (`hasUAVisualTransition`) moves nothing again.
 - **Title not found:** the full page keeps the app frame. In the sheet it is the text alone, under the sheet's own X: a frame there would
   be a second top bar and tab bar. The text also names the other reason, a library that the account cannot open.
 - **"N seasons"** (`seasonsText` in `title/detail/model.ts`) never counts Specials. The title page and the search card both use it.
-- **Labelled actions** (`title/LabelledActions.tsx`, the title header and the episode sheet): the Play row (Play or
+- **Labelled actions** (`title/LabelledActions.tsx`, the title header and the episode's page): the Play row (Play or
   Resume across the width; for Resume a round Play from beginning beside it, as tall), then round 44px actions in equal
   columns, each with a short muted label under it (Watchlist, Watched, Subtitles, Audio, More). 16px above the Play
   row and above the icon row, 6px between an icon and its label, 24px under the icon row.
@@ -1619,7 +1637,7 @@ At 760px and below, and on a touch tablet held either way, every client page has
   the episodes again, and the new row says "Added just now" for this session. In the table view (administrators), the season chips
   show "held of aired" with a small bar, and a check when the season is complete, and the count reads "18 of 24 in the
   library · 2 on the way" (unaired episodes are not counted). Phone: the row has a status line and a bar, and a ring on the still while it
-  downloads or imports; the episode sheet (and a film's header) has the status pill across the width (Search now or Approve
+  downloads or imports; the episode's page (and a film's header) has the status pill across the width (Search now or Approve
   when an administrator must act), then the labelled actions (Pause, Other release, Cancel, Downloads, More) and a two-line
   summary. The pill and the summary open the status in a bottom sheet on top (`title/EpisodeStatus.tsx`, the content of the
   wide screen's status dialog): the stages, the release, then the actions.
@@ -1648,8 +1666,9 @@ At 760px and below, and on a touch tablet held either way, every client page has
   (`webkitEnterFullscreen`), which shows the stream's WebVTT track while kow's own subtitle layer is hidden (no reload).
 - On a touch screen a tap on the player's picture shows or hides its controls; it does not play or pause.
 - On a phone or touch tablet the keyboard help button is not drawn.
-- **Continue watching on a phone**: a card of an episode brings in one drawer, the episode's. The title's drawer is put under it, unseen
-  (`title/askedEpisode.ts`). A swipe down closes the episode, and a second one closes the title. A card of a movie opens the title's drawer.
+- **Continue watching on a phone or a tablet**: a card of an episode opens its title first, and then the episode's page comes in over it by itself, as soon
+  as the title stands (`title/askedEpisode.ts`). It does not wait for data: until the episodes are there, it shows what the card knows, and
+  its Play works. A swipe to the right closes the episode, and then the title is where it was. A card of a movie opens the title.
 - **Search page**: no List/Cards switch (always the list, the saved choice stays for wide screens), compact rows, and
   Advanced as a gear at the end of the search field that opens a bottom sheet (a dot while a filter is set).
 - **Admin portal at phone width**: the app's own chrome: the floating Back (`packages/shared/src/shell/PhoneTopBar.tsx`) and the app's tab bar with More current. On the rail bar without the phone layout (a narrow window with a mouse): the tab bar is Dashboard, Library, Requests, Downloads and More

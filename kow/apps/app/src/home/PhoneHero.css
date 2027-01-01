@@ -14,11 +14,12 @@
 .ph-hero[data-wrapping] .ph-page[data-wrap] { visibility: visible; }
 
 /* The backdrop frame covers the hero and stays put. It fades into the ground over its lower part with a mask, so no edge
-   shows wherever the hero ends. Only the picture inside moves with the scroll: it lags and dims (phone/backdropScroll). */
+   shows wherever the hero ends. Only the picture inside dims with the scroll (phone/backdropScroll): it moves with
+   the page, so it also stops with the page. */
 .ph-art { position: absolute; z-index: -1; inset: 0; overflow: clip; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 100%); mask-image: linear-gradient(180deg, #000 45%, transparent 100%); }
-.ph-pic { position: absolute; inset: 0; background-size: cover; background-position: center top; transform: translate3d(0, var(--bd-y, 0px), 0); opacity: var(--bd-o, 1); --bd-h: var(--hero-h, 66svh); }
+.ph-pic { position: absolute; inset: 0; background-size: cover; background-position: center top; opacity: var(--bd-o, 1); --bd-h: var(--hero-h, 66svh); }
 @supports (animation-timeline: scroll()) {
-  .ph-pic { will-change: transform, opacity; animation: bd-lag linear both, bd-dim linear both; animation-timeline: scroll(nearest), scroll(nearest); animation-range: 0 var(--bd-h), 0 calc(var(--bd-h) / 2); }
+  .ph-pic { will-change: opacity; animation: bd-dim linear both; animation-timeline: scroll(nearest); animation-range: 0 calc(var(--bd-h) / 2); }
 }
 /* While the overview is open, a blurred and darkened copy of the picture fades in over it, so the text is easy to read on
    any picture. The blur never changes and is drawn on a copy at an eighth of the size: only opacity moves. The copy is a

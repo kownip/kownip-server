@@ -97,7 +97,7 @@ layout. Do not write another spring, and do not add a library for one.
 |---|---|---|
 | `travel` | 0.42 s, 0.88 | A thing that makes room for another one (the widgets of the Dashboard), or the mark of the open tab that goes to another (`LineTabs`, `FolderTabs`) |
 | `settle` | 0.36 s, 0.8 | A thing that was let go |
-| `sheet` | 0.45 s, 0.95 | A bottom sheet that comes, goes or is let go. It does not pass its place |
+| `sheet` | 0.45 s, 0.95 | A bottom sheet or a page that comes, goes or is let go. It does not pass its place |
 | `bouncy` | 0.4 s, 0.55 | A small thing that shows a choice: the glass of an icon `Segmented`, the icon of a button that changed its state. It passes its place by about an eighth of the way |
 
 `glide(el, { from, speed, spring, frame })` lets an element glide to its place. To interrupt it, give what `glideAt(el)` says to the
@@ -109,6 +109,20 @@ next `glide`: it goes on from where it is, as fast as it moves. Under reduced mo
 the backdrop, Escape and Cancel (`DrawerCancel`) slide it out too. The dim of the page is bound to the sheet's place. A sheet under another one
 steps back to 0.94 of its size. The script writes `translate` and `opacity` on the two elements, not a custom property: a custom
 property makes the browser restyle all that is in the sheet on each step.
+
+## Pages on a touch screen
+
+A title on a tablet, and an episode on every touch screen, is a page of the whole screen (`Drawer variant="page"`). `sheetMotion.ts` moves it
+sideways with the same spring (`SPRING.sheet`): in from the right, out to the right, and with the finger in both directions
+(`gesture/pagePull.ts`). The dim of the page below is bound to its place. What opens from a card comes in two steps: the title, and then the
+episode, as soon as the title stands. Under reduced motion a page fades in and out, and it still follows a finger. A Back that the browser showed
+itself moves nothing again.
+
+## Backdrops
+
+The picture at the top of Home and of a title dims to half while it scrolls away (`apps/app/src/phone/backdropScroll.css`). With a mouse it also lags
+the page by 0.4 of the scroll. On a touch screen it does not: a finger can stop a fast scroll at once, and a lagging picture comes to rest after
+the page.
 
 ## Menus and dropdowns
 

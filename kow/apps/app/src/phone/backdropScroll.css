@@ -1,9 +1,10 @@
-/* The phone backdrop's scroll effect, run by the browser where it can (scroll-driven animations): the layer lags the
-   page (0.4 of the scroll, up to the backdrop's height --bd-h) and dims to half over the first half of that height.
-   It runs on the compositor, in step with the scroll. Without support, phone/backdropScroll.ts sets --bd-y and --bd-o
-   from a scroll listener instead. Reduced motion turns every animation off (base.css), so the layer stays put. */
+/* A backdrop's scroll effect, run by the browser where it can (scroll-driven animations), on the compositor, in step with the
+   scroll. Everywhere the layer dims to half over the first half of the backdrop's height (--bd-h). With a mouse it also lags the
+   page (0.4 of the scroll, up to --bd-h). On a touch screen it does not: a finger can stop a fast scroll at once, and a picture
+   with a speed of its own came to rest after the page (it dragged or stuttered). Without support, phone/backdropScroll.ts sets
+   --bd-o from a scroll listener instead. Reduced motion turns every animation off (base.css). */
 @keyframes bd-lag { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, calc(var(--bd-h) * 0.4), 0); } }
 @keyframes bd-dim { from { opacity: 1; } to { opacity: 0.5; } }
-/* Use: give the layer --bd-h (the backdrop's height), then inside @supports (animation-timeline: scroll()):
-   will-change: transform, opacity; animation: bd-lag linear both, bd-dim linear both;
-   animation-timeline: scroll(nearest), scroll(nearest); animation-range: 0 var(--bd-h), 0 calc(var(--bd-h) / 2); */
+/* Use: give the layer --bd-h, then inside @supports (animation-timeline: scroll()):
+   will-change: opacity; animation: bd-dim linear both; animation-timeline: scroll(nearest); animation-range: 0 calc(var(--bd-h) / 2);
+   and where there is a mouse, the same with bd-lag before it: animation-range: 0 var(--bd-h), 0 calc(var(--bd-h) / 2); */

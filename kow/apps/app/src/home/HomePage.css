@@ -442,12 +442,12 @@ html[data-reduced-motion] .hm-disc { scale: none !important; }
   /* The backdrop blends into the ground with no edge: a soft dark band at the top for the status bar and the top bar,
      then clear, then a long fade to the ground over the lower 45% (the extension behind the first shelf ends in it). */
   .hm:not(.hm--embedded) .hm-main .hero .hero-scrim { background: linear-gradient(180deg, color-mix(in srgb, var(--ground) 50%, transparent) 0%, transparent 14%, transparent 40%, color-mix(in srgb, var(--ground) 35%, transparent) 55%, color-mix(in srgb, var(--ground) 70%, transparent) 72%, color-mix(in srgb, var(--ground) 92%, transparent) 88%, var(--ground) 100%); }
-  /* The scroll effect (phone/backdropScroll.ts): only the backdrop layer moves (it lags) and dims. */
-  .hm:not(.hm--embedded) .hm-main > .hero > .hero-fill { transform: translate3d(0, var(--bd-y, 0px), 0); opacity: var(--bd-o, 1); }
+  /* The scroll effect (phone/backdropScroll.ts): only the backdrop layer dims. */
+  .hm:not(.hm--embedded) .hm-main > .hero > .hero-fill { opacity: var(--bd-o, 1); }
   /* Run by the browser in step with the scroll where it can (phone/backdropScroll.css); the script is the fallback. */
   .hm:not(.hm--embedded) .hm-main > .hero > .hero-fill { --bd-h: min(66svh, 160vw); }
   @supports (animation-timeline: scroll()) {
-    .hm:not(.hm--embedded) .hm-main > .hero > .hero-fill { will-change: transform, opacity; animation: bd-lag linear both, bd-dim linear both; animation-timeline: scroll(nearest), scroll(nearest); animation-range: 0 var(--bd-h), 0 calc(var(--bd-h) / 2); }
+    .hm:not(.hm--embedded) .hm-main > .hero > .hero-fill { will-change: opacity; animation: bd-dim linear both; animation-timeline: scroll(nearest); animation-range: 0 calc(var(--bd-h) / 2); }
   }
   .hm:not(.hm--embedded) .hm-main .hero .hero-sliding { animation: none; --reduced-animation: none; }
   /* Pages change by swiping, not by arrows. */

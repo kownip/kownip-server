@@ -558,7 +558,7 @@ a 44px glass circle with the initials right on the glass in `--text`, and no nam
 - `--phone-bar-h`: `52px`, the row of the phone's floating Back button (`PhoneTopBar.css`), without the top safe area.
 - `--phone-tabs-h`: `70px`, the room the phone's floating tab bar takes at the bottom (the 60px bar and its 10px
   margin), without the bottom safe area. Pages pad their foot by it; the mini player sits above it.
-- `--sheet-w`: `720px`, the width of a bottom sheet on a touch tablet, where it is a panel in the middle (`Drawer.css`).
+- `--sheet-w`: `720px`, the width of a bottom sheet on a touch tablet, where it is a panel in the middle (`Drawer.css`). A title and an episode are pages there (`Drawer variant="page"`), which do not use it.
 - `--fs-input-touch`: `16px`, the smallest text in a field on a touch screen (`base.css` applies it under `(hover: none) and (pointer: coarse)`). iOS Safari zooms the whole page into a focused field with smaller text. Do not block zoom in the viewport meta instead.
 - `--fs-display`: `clamp(34px, 3vw, 44px)`, the sign-in title. The one size above `--fs-title`.
 - `--radius-art`: 28px, the sign-in picture panel. `--inset-art`: 12px, its gap from the window edge.
