@@ -239,7 +239,7 @@ test('390 px: a show is one page; a season swaps the episodes; the episode\'s pa
   await scroller.evaluate((el) => el.scrollTo(0, 120))
   const scrollBefore = await scroller.evaluate((el) => el.scrollTop)
   let sheet = await openEpisode()
-  expect(await sheet.boundingBox(), 'an episode is a page of the whole screen').toEqual({ x: 0, y: 0, ...page.viewportSize()! })
+  await expect.poll(() => sheet.boundingBox(), 'an episode is a page of the whole screen').toEqual({ x: 0, y: 0, ...page.viewportSize()! })
   // The still runs to the top edge, with a round Back over its top left corner.
   const x = (await sheet.locator('.drawer-head--float').getByRole('button', { name: 'Back' }).boundingBox())!
   const still = (await sheet.locator('.td-sheet-still').boundingBox())!

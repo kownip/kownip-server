@@ -234,7 +234,8 @@ html[data-reduced-motion] .td-disc { scale: none !important; }
 .td-pick:focus-visible:where([data-input-mode="keyboard"] *)::after { outline: 2px solid var(--text); outline-offset: 6px; }
 .td-pick b { display: block; font-weight: 600; }
 /* An episode's title opens its details: it underlines on hover, and only the words take the click. */
-.td-ep .td-title { width: fit-content; max-width: 100%; text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 4px; transition: text-decoration-color var(--dur-fast) var(--ease-soft); }
+/* Over the row's own press area (.td-pick::after), so that the name gets its click. */
+.td-ep .td-title { position: relative; z-index: 1; width: fit-content; max-width: 100%; text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 4px; transition: text-decoration-color var(--dur-fast) var(--ease-soft); }
 .td-ep .td-title:hover { text-decoration-color: color-mix(in srgb, var(--text) 60%, transparent); }
 .td-eyebrow { display: none; margin: 0 0 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
 .td-ep.is-sel .td-eyebrow { display: block; }

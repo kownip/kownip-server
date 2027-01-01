@@ -135,7 +135,7 @@ export default async function phoneDrawers({ open, api, app, expect, step, evide
   step('pd-tabs: the page comes in from the side of its tab')
   await page.goto(app('/'))
   await page.waitForTimeout(1200)
-  for (const [name, sign] of [['Library', 1], ['Home', -1], ['Calendar', 1], ['Watch Party', 1], ['Library', -1]]) {
+  for (const [name, sign] of [['Library', 1], ['Home', -1], ['Calendar', 1], ['Search', -1], ['Library', -1]]) {
     const shift = await film(() => {
       const el = document.querySelector('.canvas > .page') ?? document.querySelector('main')
       const s = el && getComputedStyle(el)
