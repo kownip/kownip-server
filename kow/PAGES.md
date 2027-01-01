@@ -1385,6 +1385,16 @@ administrator too (never `all=true`): the portal's Requests page has everybody's
 - **Live**: the event stream makes the list old when a request, what others asked for (`asked`) or a library changes. The page does not poll.
 - **Without acquisition** there is no way in, and the route opens Home.
 
+## Discover
+
+`#/discover` (`discover/DiscoverPage.tsx`): one `PosterStrip` for each thing the person likes to watch, named by genre
+with the titles that led to it under the name, then "Popular on <service>". moss makes the rows
+(`GET /api/v1/discover`); the page does not sort or filter them. A title in a library opens its page, any other its
+`RequestCard`, which says how close the title is to what the person watches ("87% match", and the titles that lead to
+it) when moss gives a `match`; the posters do not. While moss makes the first page there is one line of text, and the query asks again; later the old rows
+stay while new ones are made. A page with service rows must credit TMDB and JustWatch. On a phone it is on More, and a
+person can put it in the bottom bar. `#/discover/:id` is another page: a request card over search.
+
 ## The Watch Party widget
 
 `WatchPartyWidget` sits in the Shell `actions` slot (and the Home top bar). Not in a room it lists rooms (a locked room asks for

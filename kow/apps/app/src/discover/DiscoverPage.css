@@ -1,0 +1,12 @@
+/* Discover: rows of posters, one under the other, each under its name and the titles that led to it. */
+.dv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+.dv-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.dv-head { display: grid; gap: 2px; }
+.dv-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+.dv-head p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.dv .poster-strip .poster-card { width: 150px; }
+
+@media (--phone) {
+  .dv { gap: 26px; }
+  .dv .poster-strip .poster-card { width: 118px; }
+}

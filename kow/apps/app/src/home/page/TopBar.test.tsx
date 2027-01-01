@@ -68,7 +68,7 @@ const names = () => within(screen.getByRole('toolbar', { name: 'Main' })).getAll
 
 test('Calendar is right of Search and opens the calendar; it is gone while the calendar is off', () => {
   mount()
-  expect(names()).toEqual(['Home', 'Browse libraries', 'Search', 'Calendar'])
+  expect(names()).toEqual(['Home', 'Browse libraries', 'Discover', 'Search', 'Calendar'])
   const calendar = screen.getByRole('button', { name: 'Calendar' })
   // The arrow keys go over it as over the others.
   act(() => screen.getByRole('button', { name: 'Search' }).focus())
@@ -77,7 +77,7 @@ test('Calendar is right of Search and opens the calendar; it is gone while the c
   fireEvent.click(calendar)
   expect(screen.getByTestId('where')).toHaveTextContent('/calendar')
   act(() => writeStored(CALENDAR_ENABLED, false))
-  expect(names()).toEqual(['Home', 'Browse libraries', 'Search'])
+  expect(names()).toEqual(['Home', 'Browse libraries', 'Discover', 'Search'])
 })
 
 test('on a page that no item stands for, no item is current and Home goes to Home', () => {

@@ -38,7 +38,7 @@ pub const TIER_OTHER: i64 = 3;
 /// The part of the catalog the caller may see. It is the one access predicate
 /// of a search, applied in SQL before LIMIT so pages and cursors never count
 /// hidden rows.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Scope {
     /// Every library.
     pub all: bool,

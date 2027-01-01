@@ -1,0 +1,548 @@
+//! The Discover page over the TMDB stand-in: what a user's history makes of it,
+//! and what each user may see.
+
+use std::sync::Arc;
+use std::time::Duration as StdDuration;
+
+use axum::body::Body;
+use http_body_util::BodyExt as _;
+use kownip_mocks::tmdb::{Server, Title};
+use moss_catalog::{Library, TitleMetadata, KIND_MOVIES, KIND_SHOWS, OWNER_SERIES};
+use moss_jobs::tasks::{self, JobState, Scheduler};
+use moss_platform::timestamp::{Timestamp, DAY, HOUR};
+use moss_platform::{api, identity};
+use serde_json::Value;
+use tokio_util::sync::CancellationToken;
+use tower::ServiceExt as _;
+
+use crate::discover::Discover;
+use crate::online::{Online, OnlinePolicy, OnlineStore};
+use crate::tests::{new_env, Env};
+use crate::{Handler, Titles};
+
+/// The user sees the libraries named here; an administrator sees all.
+struct Sees(Vec<String>);
+
+#[async_trait::async_trait]
+impl identity::Access for Sees {
+    async fn libraries(&self, _user: &str) -> Result<Vec<String>, identity::Error> {
+        Ok(self.0.clone())
+    }
+}
+
+struct Setup {
+    env: Env,
+    stub: Server,
+    shows: Library,
+    films: Library,
+    /// The scheduler of the last router.
+    scheduler: tokio::sync::Mutex<Option<Arc<Scheduler>>>,
+}
+
+/// What the server lets a user look for.
+#[derive(Clone, Copy, PartialEq)]
+enum Lets {
+    /// Titles that no library holds can be requested.
+    Requests,
+    /// As `Requests`, but only for administrators.
+    RequestsForAdmins,
+    /// Acquisition is off.
+    LibrariesOnly,
+}
+
+fn listed(id: i64, kind: &str, title: &str, genres: &[&str], language: &str) -> Title {
+    Title {
+        id,
+        kind: kind.to_string(),
+        title: title.to_string(),
+        original_title: title.to_string(),
+        language: language.to_string(),
+        date: "2026-10-01".to_string(),
+        genres: genres.iter().map(|g| g.to_string()).collect(),
+        popularity: 1000.0 - id as f64,
+        ..Title::default()
+    }
+}
+
+const ANIME: &[&str] = &["Animation", "Action & Adventure"];
+const SPACE: &[&str] = &["Sci-Fi & Fantasy", "Mystery"];
+
+/// TMDB has 30 adventure anime (1 to 30), 30 mysteries in space (101 to 130) and
+/// 10 comedy films (201 to 210).
+fn catalogue() -> Vec<Title> {
+    let mut titles = Vec::new();
+    for i in 1..=30 {
+        titles.push(listed(i, "tv", &format!("Anime {i}"), ANIME, "ja"));
+        titles.push(listed(100 + i, "tv", &format!("Space {i}"), SPACE, "en"));
+    }
+    for i in 1..=10 {
+        titles.push(listed(
+            200 + i,
+            "movie",
+            &format!("Comedy {i}"),
+            &["Comedy"],
+            "en",
+        ));
+    }
+    titles
+}
+
+impl Setup {
+    async fn new() -> Setup {
+        let env = new_env().await;
+        let shows = env.library("Shows", KIND_SHOWS).await;
+        let films = env.library("Films", KIND_MOVIES).await;
+        for user in ["ann", "bob", "admin"] {
+            env.db
+                .query(
+                    "INSERT INTO users (id, username, display_name, created_at, updated_at) \
+                     VALUES (?, ?, ?, 1, 1)",
+                )
+                .bind(user)
+                .bind(user)
+                .bind(user)
+                .execute(env.db.db())
+                .await
+                .expect("user");
+        }
+        Setup {
+            stub: Server::start(catalogue()).await,
+            env,
+            shows,
+            films,
+            scheduler: tokio::sync::Mutex::new(None),
+        }
+    }
+
+    /// Puts a series of the catalogue in the library, and answers its id.
+    async fn series(&self, id: i64) -> String {
+        let title = catalogue()
+            .into_iter()
+            .find(|t| t.id == id)
+            .expect("a title of the catalogue");
+        let (series, _) = self
+            .env
+            .series(&self.shows, &title.title, 2026, &["One"])
+            .await;
+        let row = self.row(&title, "series").await;
+        self.env.link(OWNER_SERIES, &series.id, &row).await;
+        series.id
+    }
+
+    async fn row(&self, title: &Title, kind: &str) -> String {
+        self.env
+            .title_row(TitleMetadata {
+                kind: kind.to_string(),
+                provider: "tmdb".to_string(),
+                provider_id: title.id.to_string(),
+                title: title.title.clone(),
+                original_language: title.language.clone(),
+                genres: title.genres.clone(),
+                detailed: true,
+                fetched_at: Timestamp::now(),
+                ..TitleMetadata::default()
+            })
+            .await
+    }
+
+    /// `user` played `minutes` of an episode, `days` ago.
+    async fn played(&self, user: &str, series: &str, minutes: i64, days: i64) {
+        let at = Timestamp::now().sub(days * DAY).0;
+        self.env
+            .db
+            .query(
+                "INSERT INTO playback_history (session_id, user_id, owner_kind, owner_id, \
+                 series_id, library_id, file_id, client_name, mode, transcode_reason, \
+                 video_codec, video_width, video_height, duration_ms, started_at, last_seen_at, \
+                 start_position_ms, end_position_ms, watch_ms, bytes) \
+                 VALUES (?, ?, 'episode', ?, ?, 'l', 'f', '', 'direct', '', '', 0, 0, 0, ?, ?, \
+                 0, 0, ?, 0)",
+            )
+            .bind(format!("{user}-{series}-{days}-{minutes}"))
+            .bind(user)
+            .bind(format!("{series}-{days}"))
+            .bind(series)
+            .bind(at)
+            .bind(at)
+            .bind(minutes * 60_000)
+            .execute(self.env.db.db())
+            .await
+            .expect("history");
+    }
+
+    /// Pages from `client`, made by a scheduler that replaces the last one, as
+    /// after a restart of the server.
+    async fn discover(&self, client: moss_metadata::tmdb::Client) -> Arc<Discover> {
+        let mut running = self.scheduler.lock().await;
+        if let Some(last) = running.take() {
+            last.close().await;
+        }
+        let db = self.env.db.db().clone();
+        let scheduler = Arc::new(Scheduler::new(
+            Arc::new(tasks::Store::new(db.clone())),
+            tasks::Options::default(),
+        ));
+        let store = Arc::clone(&self.env.store) as Arc<dyn OnlineStore>;
+        let client = Arc::new(client);
+        let discover = Arc::new(Discover::new(db, store, client, Arc::clone(&scheduler)));
+        discover.register().expect("register");
+        let runs = Arc::clone(&scheduler);
+        tokio::spawn(async move { runs.run(CancellationToken::new()).await });
+        *running = Some(scheduler);
+        discover
+    }
+
+    async fn router(&self, lets: Lets, sees: &[&Library]) -> axum::routing::Router {
+        let client = moss_metadata::tmdb::new_client("stub", self.stub.url()).expect("client");
+        let store = Arc::clone(&self.env.store) as Arc<dyn OnlineStore>;
+        let sees = Sees(sees.iter().map(|library| library.id.clone()).collect());
+        let mut handler = Handler::new(Arc::clone(&self.env.index))
+            .with_access(Some(Arc::new(sees)))
+            .with_titles(Arc::clone(&self.env.store) as Arc<dyn Titles>)
+            .with_discover(self.discover(client).await);
+        if lets != Lets::LibrariesOnly {
+            let users_allowed = lets == Lets::Requests;
+            handler = handler.with_online(Arc::new(Online::new(
+                Arc::clone(&self.env.index),
+                store,
+                Vec::new(),
+                Some(Box::new(move || OnlinePolicy {
+                    users_allowed,
+                    per_minute: 0,
+                })),
+            )));
+        }
+        let mut mux = api::Mux::new();
+        Arc::new(handler).routes(&mut mux);
+        moss_catalog::testing::with_users(mux.router())
+    }
+}
+
+async fn get(router: &axum::routing::Router, user: &str) -> Value {
+    let mut request = ::http::Request::builder()
+        .uri("/api/v1/discover")
+        .header("X-User", user);
+    if user == "admin" {
+        request = request.header("X-Admin", "1");
+    }
+    let answer = router
+        .clone()
+        .oneshot(request.body(Body::empty()).expect("request"))
+        .await
+        .expect("answer");
+    let status = answer.status().as_u16();
+    let body = answer.into_body().collect().await.expect("body").to_bytes();
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+    serde_json::from_slice(&body).expect("json")
+}
+
+/// Asks until the page is made.
+async fn page(router: &axum::routing::Router, user: &str) -> Value {
+    for _ in 0..600 {
+        let answer = get(router, user).await;
+        if answer["status"] != "building" {
+            return answer;
+        }
+        tokio::time::sleep(StdDuration::from_millis(25)).await;
+    }
+    panic!("the page is never made");
+}
+
+fn row_titles(page: &Value, kind: &str) -> Vec<String> {
+    let rows = page["rows"].as_array().expect("rows");
+    rows.iter()
+        .filter(|row| row["kind"] == kind)
+        .map(|row| row["title"].as_str().expect("title").to_string())
+        .collect()
+}
+
+fn items(page: &Value, row: &str) -> Vec<String> {
+    let rows = page["rows"].as_array().expect("rows");
+    let Some(row) = rows.iter().find(|r| r["title"] == row) else {
+        panic!("no row {row} in {:?}", row_titles(page, "taste"));
+    };
+    row["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["title"].as_str().expect("title").to_string())
+        .collect()
+}
+
+/// Ann watches much anime and a little science fiction: both get a row, each of
+/// its own titles and none she has seen. Bob has watched nothing, and gets what
+/// is popular.
+#[tokio::test]
+async fn each_taste_of_a_user_gets_a_row() {
+    let s = Setup::new().await;
+    for id in 1..=6 {
+        let series = s.series(id).await;
+        for day in 1..=5 {
+            s.played("ann", &series, 20, day).await;
+        }
+    }
+    for id in [101, 102] {
+        let series = s.series(id).await;
+        s.played("ann", &series, 40, 2).await;
+    }
+    let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
+
+    let first = get(&router, "ann").await;
+    assert_eq!(first["status"], "building");
+    assert_eq!(first["rows"], serde_json::json!([]));
+
+    let ann = page(&router, "ann").await;
+    assert_eq!(ann["status"], "ready");
+    let tastes = row_titles(&ann, "taste");
+    assert_eq!(tastes[0], "Adventure anime");
+    assert!(tastes.contains(&"Mystery series".to_string()), "{tastes:?}");
+
+    let anime = items(&ann, "Adventure anime");
+    assert_eq!(anime.len(), 20);
+    assert!(anime.iter().all(|title| title.starts_with("Anime ")));
+    for seen in 1..=6 {
+        assert!(!anime.contains(&format!("Anime {seen}")), "{anime:?}");
+    }
+    assert!(items(&ann, "Mystery series")
+        .iter()
+        .all(|title| title.starts_with("Space ")));
+    let because = ann["rows"][0]["because"].as_array().expect("because");
+    assert_eq!(because.len(), 3);
+
+    let mut all: Vec<String> = tastes.iter().flat_map(|row| items(&ann, row)).collect();
+    let shown = all.len();
+    all.sort();
+    all.dedup();
+    assert_eq!(all.len(), shown, "a title is in two rows of tastes");
+
+    // A match names what Ann watched, and is the same in every row.
+    let mut matches = std::collections::HashMap::new();
+    for item in ann["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .flat_map(|row| {
+            let items = row["items"].as_array().expect("items");
+            items.iter().filter(|item| !item["match"].is_null())
+        })
+    {
+        let (title, fit) = (item["title"].to_string(), &item["match"]);
+        let percent = fit["percent"].as_i64().expect("percent");
+        assert!((50..=99).contains(&percent), "{title}: {percent}");
+        for name in fit["because"].as_array().expect("because") {
+            let name = name.as_str().expect("name");
+            let seen = (1..=6).map(|i| format!("Anime {i}"));
+            let mut seen = seen.chain(["Space 1".to_string(), "Space 2".to_string()]);
+            assert!(seen.any(|title| title == name), "{title}: {name}");
+        }
+        let known = matches.insert(title.clone(), percent);
+        assert!(known.is_none_or(|known| known == percent), "{title}");
+    }
+    assert!(!matches.is_empty());
+
+    let bob = page(&router, "bob").await;
+    assert!(row_titles(&bob, "taste").is_empty());
+    assert!(!bob.to_string().contains("\"match\""));
+    assert_eq!(
+        row_titles(&bob, "service"),
+        ["Popular on Netflix", "Popular on Apple TV"],
+        "a service without titles has no row"
+    );
+    // Series and films by turns.
+    let netflix = items(&bob, "Popular on Netflix");
+    assert_eq!(netflix[..2], ["Anime 1", "Comedy 1"]);
+}
+
+/// Opening an episode is not watching it; neither is a history of someone else.
+#[tokio::test]
+async fn only_what_the_user_watched_counts() {
+    let s = Setup::new().await;
+    for id in 1..=3 {
+        let series = s.series(id).await;
+        s.played("ann", &series, 1, 1).await;
+        s.played("bob", &series, 20, 1).await;
+    }
+    let router = s.router(Lets::Requests, &[&s.shows]).await;
+    assert!(row_titles(&page(&router, "ann").await, "taste").is_empty());
+    assert_eq!(
+        row_titles(&page(&router, "bob").await, "taste"),
+        ["Adventure anime"]
+    );
+}
+
+/// Without acquisition a title that no library holds cannot be had, so the page
+/// shows only what the user's libraries hold. The same for a user who may not
+/// look for other titles.
+#[tokio::test]
+async fn a_page_keeps_to_the_libraries_when_nothing_can_be_requested() {
+    let s = Setup::new().await;
+    for id in 1..=12 {
+        let series = s.series(id).await;
+        if id <= 3 {
+            s.played("ann", &series, 20, 1).await;
+            s.played("admin", &series, 20, 1).await;
+        }
+    }
+    let all_held = |page: &Value| {
+        let rows = page["rows"].as_array().expect("rows").clone();
+        assert!(!rows.is_empty());
+        rows.iter()
+            .flat_map(|row| row["items"].as_array().expect("items").clone())
+            .all(|item| item["library_id"] == s.shows.id.as_str())
+    };
+    let router = s.router(Lets::LibrariesOnly, &[&s.shows]).await;
+    let ann = page(&router, "ann").await;
+    assert_eq!(items(&ann, "Adventure anime").len(), 9);
+    assert!(all_held(&ann));
+
+    // The same server with acquisition on: the stored page is made again.
+    let router = s.router(Lets::RequestsForAdmins, &[&s.shows]).await;
+    assert!(all_held(&page(&router, "ann").await));
+    assert!(!all_held(&page(&router, "admin").await));
+}
+
+/// A library the user cannot see gives no title away as held, and losing access
+/// to one changes a stored page at once.
+#[tokio::test]
+async fn a_page_follows_the_access_of_the_user() {
+    let s = Setup::new().await;
+    for id in 1..=12 {
+        let series = s.series(id).await;
+        if id <= 3 {
+            s.played("ann", &series, 20, 1).await;
+        }
+    }
+    let sees = s.router(Lets::LibrariesOnly, &[&s.shows]).await;
+    assert_eq!(items(&page(&sees, "ann").await, "Adventure anime").len(), 9);
+    let blind = s.router(Lets::LibrariesOnly, &[&s.films]).await;
+    assert_eq!(get(&blind, "ann").await["rows"], serde_json::json!([]));
+}
+
+/// The lists are shared and kept, and a page is made again once it is old.
+#[tokio::test]
+async fn lists_are_asked_once_and_old_pages_made_again() {
+    let s = Setup::new().await;
+    for id in 1..=3 {
+        let series = s.series(id).await;
+        s.played("ann", &series, 20, 1).await;
+        s.played("bob", &series, 20, 1).await;
+    }
+    let router = s.router(Lets::Requests, &[&s.shows]).await;
+    page(&router, "ann").await;
+    let calls = || s.stub.calls("/tv/1/recommendations") + s.stub.calls("/discover/*");
+    let asked = calls();
+    assert!(asked > 0);
+    page(&router, "bob").await;
+    assert_eq!(calls(), asked, "the second user needs no other lists");
+    assert_eq!(get(&router, "ann").await["status"], "ready");
+
+    let age = |hours: i64| {
+        let at = Timestamp::now().sub(hours * HOUR).0;
+        s.env
+            .db
+            .query("UPDATE discover_pages SET built_at = ?")
+            .bind(at)
+            .execute(s.env.db.db())
+    };
+    // An hour old, and nothing played since.
+    age(1).await.expect("age");
+    assert_eq!(get(&router, "ann").await["status"], "ready");
+    // Something played since: the old page is answered while a new one is made.
+    let series = s.series(104).await;
+    s.played("ann", &series, 20, 0).await;
+    let old = get(&router, "ann").await;
+    assert_eq!(old["status"], "building");
+    assert!(!old["rows"].as_array().expect("rows").is_empty());
+    assert_ne!(page(&router, "ann").await["built_at"], old["built_at"]);
+    // A day old.
+    age(25).await.expect("age");
+    assert_eq!(get(&router, "bob").await["status"], "building");
+}
+
+/// A title marked watched without playing it here counts a little, and is not
+/// suggested.
+#[tokio::test]
+async fn a_title_marked_watched_counts_and_is_left_out() {
+    let s = Setup::new().await;
+    for id in 1..=3 {
+        let series = s.series(id).await;
+        s.env
+            .db
+            .query(
+                "INSERT INTO watch_progress (user_id, owner_kind, owner_id, position_ms, \
+                 duration_ms, watched, updated_at) \
+                 SELECT 'ann', 'episode', id, 0, 0, TRUE, ? FROM episodes WHERE series_id = ?",
+            )
+            .bind(Timestamp::now().0)
+            .bind(series)
+            .execute(s.env.db.db())
+            .await
+            .expect("progress");
+    }
+    let router = s.router(Lets::Requests, &[&s.shows]).await;
+    let anime = items(&page(&router, "ann").await, "Adventure anime");
+    assert!(!anime.iter().any(|t| t == "Anime 1" || t == "Anime 2"));
+}
+
+/// Without TMDB the page is made of what the libraries hold.
+#[tokio::test]
+async fn a_server_without_tmdb_suggests_from_its_libraries() {
+    let s = Setup::new().await;
+    for id in 1..=12 {
+        let series = s.series(id).await;
+        if id <= 3 {
+            s.played("ann", &series, 20, 1).await;
+        }
+    }
+    let client = moss_metadata::tmdb::new_client("", s.stub.url()).expect("client");
+    let handler = Handler::new(Arc::clone(&s.env.index)).with_discover(s.discover(client).await);
+    let mut mux = api::Mux::new();
+    Arc::new(handler).routes(&mut mux);
+    let router = moss_catalog::testing::with_users(mux.router());
+    let ann = page(&router, "ann").await;
+    assert_eq!(items(&ann, "Adventure anime").len(), 9);
+    assert!(row_titles(&ann, "service").is_empty());
+    assert_eq!(s.stub.calls("/*"), 0);
+}
+
+/// The page is made by a job of the scheduler, one for each user. A page that
+/// is made leaves no job behind; one that cannot be made does, for the admin,
+/// and is not tried again at once.
+#[tokio::test]
+async fn a_page_is_made_by_a_job() {
+    let s = Setup::new().await;
+    for id in 1..=3 {
+        let series = s.series(id).await;
+        s.played("ann", &series, 20, 1).await;
+    }
+    let router = s.router(Lets::Requests, &[&s.shows]).await;
+    let scheduler = s.scheduler.lock().await.clone().expect("scheduler");
+    let store = scheduler.store();
+
+    get(&router, "ann").await;
+    let job = store.active_job(super::JOB, "ann").await.expect("jobs");
+    let job = job.expect("a job for the page");
+    assert_eq!(job.priority, tasks::Priority::Requested, "she waits for it");
+    assert_eq!(get(&router, "ann").await["status"], "building");
+    let same = store.active_job(super::JOB, "ann").await.expect("jobs");
+    assert_eq!(same.map(|job| job.id), Some(job.id.clone()));
+    scheduler.until_job_done(&job.id).await;
+    assert_eq!(get(&router, "ann").await["status"], "ready");
+    assert!(store
+        .latest_job(super::JOB, "ann")
+        .await
+        .expect("jobs")
+        .is_none());
+
+    // A user who is gone: their page cannot be stored.
+    get(&router, "gone").await;
+    let job = store.latest_job(super::JOB, "gone").await.expect("jobs");
+    let job = job.expect("a job for the page");
+    scheduler.until_job_done(&job.id).await;
+    let failed = store
+        .get_job(&job.id)
+        .await
+        .expect("the failed job is kept");
+    assert!(failed.tasks_failed > 0 || failed.state == JobState::Failed);
+    assert_eq!(get(&router, "gone").await["status"], "failed");
+}

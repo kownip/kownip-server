@@ -56,7 +56,7 @@ export const isRequested = (data: RequestList | undefined, metadataId: string) =
 
 /** `hits` with "Requested" in the line of a title somebody asked for, in place of moss's "Not in your libraries".
     One call serves the whole list. */
-export function useMarkRequested(hits: SearchHit[]): SearchHit[] {
+export function useMarkRequested<T extends SearchHit>(hits: T[]): T[] {
   const acquisition = useAcquisition()
   const { data } = useQuery({ ...myRequestsQuery(), enabled: acquisition && hits.some((h) => h.discovery) })
   return hits.map((h) => (h.discovery && isRequested(data, h.id) ? { ...h, subtitle: [h.year, 'Requested'].filter(Boolean).join(' · ') } : h))

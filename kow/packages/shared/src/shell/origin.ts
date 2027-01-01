@@ -16,6 +16,7 @@ const inside = (pathname: string) => pathname.startsWith('/preferences') || path
 function nameOf(path: string) {
   const pathname = path.split('?')[0]!
   if (pathname === '/') return 'Home'
+  if (pathname === '/discover') return 'Discover'
   if (pathname.startsWith('/search') || pathname.startsWith('/discover/')) return 'Search'
   if (pathname === '/library') return 'Browse'
   if (pathname.startsWith('/library/')) return 'Library'

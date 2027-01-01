@@ -22,7 +22,7 @@ export const KIND_WORD: Record<Job['kind'], string> = {
   'tasks.prune': 'Job history cleanup', 'metadata.sweep': 'Title data cleanup', 'logs.purge': 'Log cleanup',
   'db.backup': 'Database snapshot', 'usenet.layouts': 'Usenet post list check', 'downloads.refresh': 'Download queue refresh',
   'downloads.held': 'Waiting release check', 'requests.sweep': 'Request search sweep',
-  reread: 'Read files again',
+  reread: 'Read files again', discover: 'Discover page',
 }
 
 /** Every state a job presents as. */
@@ -101,6 +101,7 @@ export const FILTER_LABEL: Record<JobFilter, string> = {
   'downloads.held': 'Waiting release checks',
   'requests.sweep': 'Request search sweeps',
   reread: 'Files read again',
+  discover: 'Discover pages',
   running: 'Running',
   queued: 'Queued',
   paused: 'Paused',
@@ -241,6 +242,7 @@ export const KIND_ABOUT: Record<Job['kind'], string> = {
   'downloads.held': 'Downloads the best waiting release of each item when its delay is over',
   'requests.sweep': 'Searches again for wanted requests not searched recently',
   reread: 'Reads files again for details that an older version of kownip did not read',
+  discover: 'Picks titles for one user\'s Discover page from what they watched',
 }
 
 const parts = (...p: (string | false | undefined)[]) => p.filter(Boolean).join(' · ')

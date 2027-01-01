@@ -89,7 +89,7 @@ test('G then 3 navigates to the third rail item while the account menu is open',
   fireEvent.keyDown(document.body, { key: 'g' })
   expect(await screen.findByRole('menu', { name: 'Account' })).toBeInTheDocument()
   fireEvent.keyDown(document.body, { key: '3' })
-  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/library'))
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/discover'))
   vi.restoreAllMocks()
 })
 

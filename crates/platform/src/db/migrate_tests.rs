@@ -107,6 +107,10 @@ const FROZEN: &[(&str, &str)] = &[
         "0022_double_episodes",
         "e9a672959ba4be0b43887c7fca449a14d5d44d08b599a000d535e7144ea2b2c2",
     ),
+    (
+        "0023_discover",
+        "f59edeb3bd9665e024a95aee1fee5c48c4c1fb96ed592ece47e52de916f6b320",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;

@@ -91,7 +91,15 @@ impl World {
     }
 
     pub(super) async fn build_with(extra: impl FnOnce(&mut moss_config::Config)) -> World {
-        let tmdb = tmdb::Server::start(Vec::new()).await;
+        World::build_over(Vec::new(), extra).await
+    }
+
+    /// A world whose TMDB knows `titles` only; none is the built-in ones.
+    pub(super) async fn build_over(
+        titles: Vec<tmdb::Title>,
+        extra: impl FnOnce(&mut moss_config::Config),
+    ) -> World {
+        let tmdb = tmdb::Server::start(titles).await;
         let (url, tvdb) = (tmdb.url().to_string(), tmdb.tvdb_url());
         let mut engine = ProbeAnything::new(rich_info);
         engine.transcode = serde_json::from_value(json!({"hwaccel": "qsv", "hw_backends": [

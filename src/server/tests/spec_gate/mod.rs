@@ -26,6 +26,7 @@ mod access;
 mod accounts;
 mod acquisition;
 mod device_signin;
+mod discover;
 mod events;
 mod exports;
 mod external;
@@ -98,6 +99,7 @@ areas! {
     device_sign_in: device_signin::run,
     device_sign_in_address: device_signin::verification_url,
     download_clients: acquisition::download_clients,
+    discover: discover::run,
     event_stream: events::run,
     exports: exports::run,
     first_setup: accounts::first_setup,

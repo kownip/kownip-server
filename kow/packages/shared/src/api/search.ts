@@ -53,6 +53,11 @@ export const searchOnline = ({ q, kinds, year }: { q: string; kinds?: ('movie' |
     ? api.get('/api/v1/search/online', { query: { q: searchText(q), kind: kinds, year: year || undefined } })
     : Promise.resolve({ items: [], providers: [] })
 
+export type DiscoverAnswer = ApiAnswer<'get', '/api/v1/discover'>
+
+/** The person's Discover page: rows of titles like what they watch, then what is popular on streaming services. */
+export const getDiscover = () => api.get('/api/v1/discover')
+
 export const getTitleMetadata = (id: string) => api.get('/api/v1/metadata/{id}', { path: { id } })
 
 /** A film's or series' stored record with what its provider says now: a backdrop, the cast and crew, the ids and the

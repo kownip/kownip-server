@@ -1,0 +1,146 @@
+//! `GET /api/v1/discover`.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::response::Response;
+use http::StatusCode;
+use moss_platform::api::{self, Failure};
+use moss_platform::identity::{self, CurrentUser};
+use serde::Serialize;
+
+use super::build::SHORTEST_ROW;
+use super::{reader, Match, RowKind, Work};
+use crate::http::HitJson;
+use crate::{Handler, Scope};
+
+/// A lower match is not answered: it is no reason to watch a title.
+const LEAST_MATCH: i64 = 50;
+
+/// How the page stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Status {
+    Ready,
+    Building,
+    Failed,
+}
+
+#[derive(Debug, Serialize)]
+struct RowJson {
+    id: String,
+    kind: RowKind,
+    title: String,
+    because: Vec<String>,
+    items: Vec<ItemJson>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ItemJson {
+    #[serde(flatten)]
+    hit: HitJson,
+    #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
+    fit: Option<Match>,
+}
+
+#[derive(Debug, Serialize)]
+struct DiscoverJson {
+    status: Status,
+    built_at: Option<String>,
+    rows: Vec<RowJson>,
+}
+
+/// Answers the stored page of the caller, and has it made when there is none or
+/// it is old.
+pub(crate) async fn discover(
+    State(h): State<Arc<Handler>>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Response, Failure> {
+    let Some(discover) = &h.discover else {
+        return Err(api::no_endpoint().into());
+    };
+    let (all, libraries) = identity::visible_libraries(Some(&user), h.access.as_deref())
+        .await
+        .map_err(Failure::Internal)?;
+    let scope = Scope { all, libraries };
+    // As in search: a title no library holds is shown where it can be
+    // requested, to those who may look for one.
+    let beyond_libraries = h
+        .online
+        .as_ref()
+        .is_some_and(|online| online.policy_for(&user).is_ok());
+    let reader = reader(&user, scope.clone(), beyond_libraries);
+
+    let stored = discover.stored(&user.id).await.map_err(Failure::internal)?;
+    let old = match &stored {
+        Some((page, at)) => discover
+            .is_old(&reader, page, *at)
+            .await
+            .map_err(Failure::internal)?,
+        None => true,
+    };
+    let status = if old {
+        let started = discover.start(&reader, user.shown_name(), stored.is_none());
+        match started.await.map_err(Failure::internal)? {
+            Work::Running => Status::Building,
+            Work::Failed => Status::Failed,
+        }
+    } else {
+        Status::Ready
+    };
+    let Some((mut page, at)) = stored else {
+        let none = DiscoverJson {
+            status,
+            built_at: None,
+            rows: Vec::new(),
+        };
+        return Ok(api::write_json(StatusCode::OK, &none));
+    };
+
+    let mut ids: Vec<String> = Vec::new();
+    let mut asked = HashSet::new();
+    for id in page.rows.iter().flat_map(|row| &row.titles) {
+        if asked.insert(id) {
+            ids.push(id.clone());
+        }
+    }
+    let mut found = h
+        .index
+        .hits_by_title(&ids, &scope)
+        .await
+        .map_err(Failure::internal)?;
+    found.retain(|(_, hit)| beyond_libraries || !hit.discovery);
+    let (ids, hits): (Vec<_>, Vec<_>) = found.into_iter().unzip();
+    let items: HashMap<String, ItemJson> = ids
+        .into_iter()
+        .zip(h.hits_json(&user.id, &hits).await?)
+        .map(|(id, hit)| {
+            let fit = page.matches.remove(&id);
+            let fit = fit.filter(|fit| fit.percent >= LEAST_MATCH);
+            (id, ItemJson { hit, fit })
+        })
+        .collect();
+    let rows = page
+        .rows
+        .into_iter()
+        .map(|row| RowJson {
+            items: row
+                .titles
+                .iter()
+                .filter_map(|id| items.get(id).cloned())
+                .collect(),
+            id: row.id,
+            kind: row.kind,
+            title: row.title,
+            because: row.because,
+        })
+        .filter(|row| row.items.len() >= SHORTEST_ROW)
+        .collect();
+    let page = DiscoverJson {
+        status,
+        built_at: Some(at.rfc3339()),
+        rows,
+    };
+    Ok(api::write_json(StatusCode::OK, &page))
+}

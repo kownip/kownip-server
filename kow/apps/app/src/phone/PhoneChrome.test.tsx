@@ -119,11 +119,11 @@ const rows = () => screen.getAllByRole('region').filter((group) => group.classLi
 test('More has the groups of Profile in the native apps, and no row that does not apply to the person or the server', async () => {
   mount('/more', signedInMore)
   await screen.findByRole('button', { name: 'Sign Out' })
-  expect(rows()).toEqual([['Pages', ['Watch Party']], ['Your Things', ['Sign in a Device']], ['Settings', ['Preferences', 'About']], ['Account', ['Sign Out']]])
+  expect(rows()).toEqual([['Pages', ['Discover', 'Watch Party']], ['Your Things', ['Sign in a Device']], ['Settings', ['Preferences', 'About']], ['Account', ['Sign Out']]])
   act(() => writeStored<BarPage[]>(BAR_PAGES, ['watchParty']))
-  expect(rows()[0]).toEqual(['Pages', ['Library', 'Search', 'Calendar']])
-  // With Watch Party off and the other three in the bar there is no page left, and no empty group.
-  act(() => { writeStored<BarPage[]>(BAR_PAGES, ['library', 'search']); writeStored(CALENDAR_ENABLED, false) })
+  expect(rows()[0]).toEqual(['Pages', ['Library', 'Search', 'Discover', 'Calendar']])
+  // With Watch Party and the calendar off and the other three in the bar there is no page left, and no empty group.
+  act(() => { writeStored<BarPage[]>(BAR_PAGES, ['library', 'search', 'discover']); writeStored(CALENDAR_ENABLED, false) })
   act(() => setWatchPartyEnabled('u2', false))
   expect(rows().map(([name]) => name)).toEqual(['Your Things', 'Settings', 'Account'])
   cleanup()

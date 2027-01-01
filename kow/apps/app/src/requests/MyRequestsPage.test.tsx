@@ -185,7 +185,7 @@ test('without acquisition the page opens Home, and neither the account menu nor 
   fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
   expect(await screen.findByRole('menuitem', { name: /Preferences/ })).toBeInTheDocument()
   expect(menuGroups()).toEqual([['Search', 'Browse'], ['Preferences'], ['Sign Out']])
-  expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Library', '-', 'Preferences'])
+  expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Discover', 'Library', '-', 'Preferences'])
   cleanup()
   phone = true
   mount('/more')
@@ -212,7 +212,7 @@ test.each([['a member', false, '/library'], ['an administrator', true, '/library
 test.each([['a member', false], ['an administrator', true]])('the side rail of %s lists My Requests under Library, and it is the current item on its page', async (_who, admin) => {
   moss({ admin })
   mount('/library')
-  await waitFor(() => expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Library', 'My Requests', '-', 'Preferences', ...(admin ? ['Server Settings'] : [])]))
+  await waitFor(() => expect(rail()).toEqual(['Back to Home', '-', 'Search', 'Discover', 'Library', 'My Requests', '-', 'Preferences', ...(admin ? ['Server Settings'] : [])]))
   const nav = within(document.getElementById('main-nav')!)
   expect(nav.getByRole('link', { name: 'My Requests' })).not.toHaveAttribute('aria-current')
   fireEvent.click(nav.getByRole('link', { name: 'My Requests' }))
