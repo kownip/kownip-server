@@ -9,7 +9,9 @@ export type BadgeCorner = NonNullable<Schemas['BadgesPreference']['corner']>
 export type BadgeLook = NonNullable<Schemas['BadgesPreference']['look']>
 
 /** The badges on posters, as the person set them. `show` holds the badges that are on, in their order. */
-export interface BadgeSettings { enabled: boolean; show: BadgeId[]; corner: BadgeCorner; look: BadgeLook }
+export interface BadgeSettings { enabled: boolean; show: BadgeId[]; corner: BadgeCorner; look: BadgeLook; ratingIn: Partial<Record<BadgePlace, boolean>> }
+/** Where the star rating has a switch of its own. Every other poster goes by `show`. */
+export type BadgePlace = keyof NonNullable<Schemas['BadgesPreference']['ratingIn']>
 
 /** Every badge, in the order the settings list those that are off. */
 export const BADGES: readonly { id: BadgeId; name: string; about: string }[] = [
@@ -18,7 +20,7 @@ export const BADGES: readonly { id: BadgeId; name: string; about: string }[] = [
   { id: 'new', name: 'New', about: 'Added in the last 14 days, and you have not started it.' },
   { id: 'hdr', name: 'HDR', about: 'Dolby Vision (DV), HDR10+, HDR10 or HLG.' },
   { id: 'audio', name: 'Sound', about: 'Dolby Atmos, 7.1 or 5.1.' },
-  { id: 'rating', name: 'Star Rating', about: 'The score of the title, from the service that your server uses.' },
+  { id: 'rating', name: 'Star Rating', about: 'The score of the title, from the service that your server uses. Discover and Home have their own switch below.' },
   { id: 'content_rating', name: 'Age Rating', about: 'For example PG-13 or TV-MA.' },
   { id: 'status', name: 'Series Status', about: 'Whether a series goes on or has ended.' },
   { id: 'multi_audio', name: 'Several Languages', about: 'The title has sound in two or more languages.' },
@@ -27,7 +29,19 @@ const IDS = BADGES.map((badge) => badge.id)
 export const CORNERS: readonly BadgeCorner[] = ['top-left', 'top-right', 'bottom-left']
 export const LOOKS: readonly BadgeLook[] = ['dark', 'light', 'accent']
 
-export const DEFAULT_BADGES: BadgeSettings = { enabled: true, show: ['resolution', 'unwatched', 'new'], corner: 'top-right', look: 'dark' }
+export const DEFAULT_BADGES: BadgeSettings = { enabled: true, show: ['resolution', 'unwatched', 'new'], corner: 'top-right', look: 'dark', ratingIn: {} }
+
+/** Whether the star rating shows in `place`. In Discover it does until the person turns it off: there they choose something new
+    (decision 19). On Home it goes by the other posters until they set it. */
+export const ratingShows = ({ show, ratingIn }: BadgeSettings, place?: BadgePlace): boolean =>
+  (place && ratingIn[place]) ?? (place === 'discover' || show.includes('rating'))
+
+/** The settings as they are in `place`. A rating that only shows there comes first. */
+export function settingsIn(settings: BadgeSettings, place?: BadgePlace): BadgeSettings {
+  const on = ratingShows(settings, place)
+  if (on === settings.show.includes('rating')) return settings
+  return { ...settings, show: on ? ['rating', ...settings.show] : settings.show.filter((id) => id !== 'rating') }
+}
 
 /** The badges in `raw` that this client knows, each one once. Not a list: undefined. */
 export const parseShow = (raw: unknown): BadgeId[] | undefined => (Array.isArray(raw) ? [...new Set(raw)].filter((id): id is BadgeId => IDS.includes(id as BadgeId)) : undefined)
@@ -40,7 +54,9 @@ export function parseBadges(raw: unknown): Partial<BadgeSettings> | undefined {
   const show = parseShow(raw.show)
   const corner = CORNERS.find((one) => one === raw.corner)
   const look = LOOKS.find((one) => one === raw.look)
-  return { ...(typeof raw.enabled === 'boolean' && { enabled: raw.enabled }), ...(show && { show }), ...(corner && { corner }), ...(look && { look }) }
+  const places = isRecord(raw.ratingIn) ? raw.ratingIn : undefined
+  const ratingIn = places && Object.fromEntries((['discover', 'home'] as const).flatMap((place) => (typeof places[place] === 'boolean' ? [[place, places[place]]] : [])))
+  return { ...(typeof raw.enabled === 'boolean' && { enabled: raw.enabled }), ...(show && { show }), ...(corner && { corner }), ...(look && { look }), ...(ratingIn && { ratingIn }) }
 }
 
 /** What the person chose about the badges, as this browser last knew it. moss holds it for the user (`preferences/follow/docs.ts`).

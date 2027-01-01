@@ -177,7 +177,7 @@ test('the settings of the device are never sent, and no other key is written', a
   await followers.at(-1)!.idle()
   // Only the device layer changed, so nothing moss holds changed.
   expect(moss.puts()).toEqual([])
-  for (const request of moss.requests) expect(['appearance', 'browse', 'swipe-actions', 'recent-searches', 'subtitle-style', 'admin-portal', 'calendar', 'home', 'badges']).toContain(request.key)
+  for (const request of moss.requests) expect(['appearance', 'browse', 'swipe-actions', 'recent-searches', 'subtitle-style', 'admin-portal', 'calendar', 'home', 'badges', 'discover']).toContain(request.key)
 })
 
 test('a value moss refuses keeps the local value, is logged, and does not stop later saves', async () => {

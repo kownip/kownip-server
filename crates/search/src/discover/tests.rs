@@ -228,8 +228,14 @@ fn routes(handler: &Arc<Handler>) -> axum::routing::Router {
 }
 
 async fn get(router: &axum::routing::Router, user: &str) -> Value {
+    let (status, body) = ask(router, user, "").await;
+    assert_eq!(status, 200, "{body}");
+    body
+}
+
+async fn ask(router: &axum::routing::Router, user: &str, query: &str) -> (u16, Value) {
     let mut request = ::http::Request::builder()
-        .uri("/api/v1/discover")
+        .uri(format!("/api/v1/discover{query}"))
         .header("X-User", user);
     if user == "admin" {
         request = request.header("X-Admin", "1");
@@ -241,14 +247,18 @@ async fn get(router: &axum::routing::Router, user: &str) -> Value {
         .expect("answer");
     let status = answer.status().as_u16();
     let body = answer.into_body().collect().await.expect("body").to_bytes();
-    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
-    serde_json::from_slice(&body).expect("json")
+    (status, serde_json::from_slice(&body).expect("json"))
 }
 
 /// Asks until the page is made.
 async fn page(router: &axum::routing::Router, user: &str) -> Value {
+    page_of(router, user, "").await
+}
+
+async fn page_of(router: &axum::routing::Router, user: &str, query: &str) -> Value {
     for _ in 0..600 {
-        let answer = get(router, user).await;
+        let (status, answer) = ask(router, user, query).await;
+        assert_eq!(status, 200, "{answer}");
         if answer["status"] != "building" {
             return answer;
         }
@@ -360,6 +370,97 @@ async fn each_taste_of_a_user_gets_a_row() {
     // Series and films by turns.
     let netflix = items(&bob, "Popular on Netflix");
     assert_eq!(netflix[..2], ["Anime 1", "Comedy 1"]);
+}
+
+/// A page of a type has a row for each genre, those the user watches first, and
+/// nothing of another type. A language and an era narrow it.
+#[tokio::test]
+async fn a_topic_has_its_genres() {
+    let s = Setup::new().await;
+    for id in 1..=3 {
+        let series = s.series(id).await;
+        s.played("ann", &series, 20, 1).await;
+    }
+    let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
+    let anime = page_of(&router, "ann", "?type=anime").await;
+    assert_eq!(row_titles(&anime, "genre"), ["Action & Adventure"]);
+    assert!(items(&anime, "Action & Adventure")
+        .iter()
+        .all(|title| title.starts_with("Anime ")));
+    assert_eq!(
+        anime["rows"][0]["because"].as_array().map(Vec::len),
+        Some(3)
+    );
+    assert!(row_titles(&anime, "service").is_empty());
+    assert_eq!(anime["languages"], serde_json::json!([]));
+
+    let series = page_of(&router, "ann", "?type=series").await;
+    let genres = row_titles(&series, "genre");
+    assert!(!genres.is_empty());
+    for genre in &genres {
+        assert!(items(&series, genre)
+            .iter()
+            .all(|t| t.starts_with("Space ")));
+    }
+    let english = page_of(&router, "ann", "?type=series&language=en").await;
+    assert_eq!(row_titles(&english, "genre"), genres);
+    for none in ["?type=series&language=fr", "?type=films&era=before-1980"] {
+        let none = page_of(&router, "ann", none).await;
+        assert_eq!(none["status"], "ready");
+        assert_eq!(none["rows"], serde_json::json!([]));
+    }
+    // Each is a page of its own.
+    assert!(!row_titles(&page(&router, "ann").await, "taste").is_empty());
+
+    for bad in [
+        "?type=books",
+        "?language=fr",
+        "?type=anime&language=ja",
+        "?type=films&era=1800s",
+    ] {
+        let (status, answer) = ask(&router, "ann", bad).await;
+        assert_eq!(
+            (status, &answer["error"]["code"]),
+            (400, &"invalid_kind".into()),
+            "{bad}"
+        );
+    }
+}
+
+/// Each tile has its pictures and its rating, and each row names its best rated
+/// title. What TMDB says of a title is asked once for all users.
+#[tokio::test]
+async fn a_title_has_what_its_tile_shows() {
+    let s = Setup::new().await;
+    let router = s.router(Lets::Requests, &[&s.shows, &s.films]).await;
+    let ann = page(&router, "ann").await;
+    let row = &ann["rows"][0];
+    assert_eq!(row["title"], "Popular on Netflix");
+    let of = |title: &str| {
+        let items = row["items"].as_array().expect("items");
+        let item = items.iter().find(|item| item["title"] == title);
+        item.expect("item").clone()
+    };
+    let (series, film) = (of("Anime 1"), of("Comedy 1"));
+    // The stand-in gives every series 8.0 and every film 7.5.
+    assert_eq!(
+        series["showcase"]["rating"],
+        serde_json::json!({"source": "tmdb", "value": 8.0, "votes": 200})
+    );
+    assert_eq!(film["showcase"]["rating"]["value"], 7.5);
+    assert_eq!(row["best"], series["id"], "the first of the best rated");
+    assert_eq!(film["showcase"]["runtime_s"], 7200);
+    let url = |name: &str| film["showcase"][name].as_str().expect(name).to_string();
+    assert!(url("backdrop_url").ends_with("/w780/backdrop-movie-201.png"));
+    assert!(
+        url("logo_url").ends_with("/logo-movie-201.png"),
+        "an SVG is asked for as PNG"
+    );
+
+    let asked = s.stub.calls("/movie/201");
+    assert_eq!(asked, 1);
+    page(&router, "bob").await;
+    assert_eq!(s.stub.calls("/movie/201"), asked);
 }
 
 /// Opening an episode is not watching it; neither is a history of someone else.
@@ -614,7 +715,9 @@ async fn pages_are_made_before_anyone_opens_them() {
         assert_eq!(get(&router, user).await["status"], "ready", "{user}");
     }
     let made = || async {
-        let rows = db.query("SELECT user_id, built_at FROM discover_pages ORDER BY user_id");
+        let rows = db.query(
+            "SELECT user_id, built_at FROM discover_pages WHERE topic = '' ORDER BY user_id",
+        );
         let rows = rows.fetch_all(db).await.expect("pages");
         let page = |row: &moss_platform::db::Row| {
             let user: String = row.get("user_id").expect("user");

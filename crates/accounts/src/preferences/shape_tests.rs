@@ -262,6 +262,8 @@ fn cases() -> Vec<Case> {
             good: vec![
                 json!({"version": 1}),
                 json!({"version": 1, "enabled": false, "show": [], "corner": "top-left", "look": "light"}),
+                json!({"version": 1, "ratingIn": {}}),
+                json!({"version": 1, "ratingIn": {"discover": false, "home": true}}),
                 json!({"version": 1, "show": [
                     "new", "unwatched", "status", "content_rating", "rating", "multi_audio", "audio",
                     "hdr", "resolution"
@@ -280,7 +282,32 @@ fn cases() -> Vec<Case> {
                 json!({"version": 1, "corner": "bottom-right"}),
                 json!({"version": 1, "look": "glass"}),
                 json!({"version": 1, "size": "large"}),
+                json!({"version": 1, "ratingIn": {"discover": "yes"}}),
+                json!({"version": 1, "ratingIn": {"library": true}}),
+                json!({"version": 1, "ratingIn": true}),
                 json!({"version": 2, "look": "dark"}),
+            ],
+        },
+        Case {
+            key: "discover",
+            good: vec![
+                json!({"version": 1}),
+                json!({"version": 1, "pinned": []}),
+                json!({"version": 1, "pinned": [
+                    {"type": "films", "era": "before-1980"},
+                    {"type": "series", "language": "fr", "era": "2010s", "genre": "Noir"},
+                ]}),
+            ],
+            bad: vec![
+                json!({"version": 1, "pinned": "films"}),
+                json!({"version": 1, "pinned": ["films"]}),
+                json!({"version": 1, "pinned": [{"language": "fr"}]}),
+                json!({"version": 1, "pinned": [{"type": "books"}]}),
+                json!({"version": 1, "pinned": [{"type": "films", "era": "1800s"}]}),
+                json!({"version": 1, "pinned": [{"type": "films", "language": "French"}]}),
+                json!({"version": 1, "pinned": [{"type": "films", "genre": " "}]}),
+                json!({"version": 1, "pinned": [{"type": "anime"}, {"type": "anime"}]}),
+                json!({"version": 1, "pins": []}),
             ],
         },
         Case {

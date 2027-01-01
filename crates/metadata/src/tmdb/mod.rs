@@ -8,6 +8,7 @@ mod credits;
 pub mod limiter;
 mod lists;
 mod movie;
+mod showcase;
 mod tv;
 
 #[cfg(test)]
@@ -28,6 +29,7 @@ use moss_platform::timestamp::{Duration, Timestamp};
 pub(crate) use client::query_escape;
 pub use client::ImageConfig;
 pub use lists::{Filter, Listed};
+pub use showcase::Showcase;
 
 #[derive(Deserialize)]
 struct MixedSearchResponse {

@@ -1,66 +1,109 @@
-// `#/discover`: a row of titles for each thing the person likes to watch, then what is popular on streaming services. moss makes the
-// rows (GET /api/v1/discover). A title in a library opens its page; any other opens its request card.
+// `#/discover`: a band of titles for each thing the person likes to watch, then what is popular on streaming services. A topic
+// (`?type=series&language=fr`) has a band for each of its genres instead. moss makes the rows (GET /api/v1/discover). A tile
+// opens the title's details over the page, so that closing them leads back to the same place.
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { DiscoverIcon, EmptyState, ErrorPanel, PosterStrip, searchHitPath, useAcquisition, type DiscoverAnswer, type PosterItem } from '@kow/shared'
-import { BadgeNames, PosterBadges } from '../badges/PosterBadges'
+import { useSearchParams } from 'react-router'
+import { Chips, ChevronIcon, DiscoverIcon, EmptyState, ErrorPanel, Menu, PinIcon, tabPanelId, useAcquisition, type DiscoverAnswer, type DiscoverTopic, type MenuEntry } from '@kow/shared'
 import { discoverQuery, waiting } from '../queries/discover'
 import { RequestCard } from '../search/RequestCard'
-import { useMarkRequested } from '../search/requests'
 import { Frame } from '../search/SearchPages'
-import { becauseText } from './because'
+import { Band, BandSkeleton, type Item } from './Band'
+import { MAX_PINS, TYPES, parseTopic, topicKey, topicName } from './topics'
+import { usePins } from './usePins'
+import { useWidth } from './useWidth'
 import './DiscoverPage.css'
 
-type Row = DiscoverAnswer['rows'][number]
-type Item = Row['items'][number]
+/** From this width of the page on, two bands stand beside each other: on an ultrawide window, where every page is zoomed. */
+const TWO_COLUMNS = 1560
+const COLUMN_GAP = 28
+const FOR_YOU = 'for-you'
 
-/** `requested`: somebody asked for the title. Most titles here are in no library, so a card says only what differs from that. */
-function card(hit: Item, requested: boolean, onOpen: (hit: Item) => void): PosterItem {
-  const base = { id: `${hit.kind}:${hit.id}`, title: hit.title, posterUrl: hit.poster_url }
-  if (hit.discovery) return { ...base, detail: requested ? hit.subtitle : hit.year ? String(hit.year) : '', onOpen: () => onOpen(hit) }
-  const facts = { ...hit.badges, content_rating: hit.content_rating }
-  return {
-    ...base, detail: [hit.year, 'In Library'].filter(Boolean).join(' · '), href: searchHitPath(hit),
-    ...(hit.badges ? { badges: <PosterBadges facts={facts} />, badgeNames: <BadgeNames facts={facts} /> } : {}),
-  }
+/** One choice of a topic as a button with a menu: what is chosen, or that all are. */
+function Choice({ label, all, chosen, options, onChoose }: {
+  label: string; all: string; chosen: string | undefined; options: { id: string; name: string }[]; onChoose: (id: string | undefined) => void
+}) {
+  const items: MenuEntry[] = [
+    { label: all, checked: !chosen, onSelect: () => onChoose(undefined) },
+    'separator',
+    ...options.map(({ id, name }) => ({ label: name, key: id, checked: id === chosen, onSelect: () => onChoose(id) })),
+  ]
+  const name = options.find((option) => option.id === chosen)?.name ?? chosen ?? all
+  return <Menu label={label} alignStart selection="single" items={items} triggerClassName="btn" triggerLabel={`${label}: ${name}`}>{name}<ChevronIcon /></Menu>
 }
 
-function DiscoverRow({ row, onOpen }: { row: Row; onOpen: (hit: Item) => void }) {
-  const hits = useMarkRequested(row.items)
+function Filters({ topic, page, onChange }: { topic: DiscoverTopic; page: DiscoverAnswer | undefined; onChange: (topic: DiscoverTopic) => void }) {
+  const { pins, known, toggle } = usePins()
+  const pinned = pins.some((pin) => topicKey(pin) === topicKey(topic))
+  const languages = page?.languages ?? []
+  const genres = (page?.rows ?? []).map((row) => ({ id: row.title, name: row.title }))
   return (
-    <section className="dv-row" aria-labelledby={`dv-${row.id}`}>
-      <div className="dv-head">
-        <h2 id={`dv-${row.id}`}>{row.title}</h2>
-        {row.because.length > 0 && <p>{becauseText(row.because)}</p>}
-      </div>
-      <PosterStrip label={row.title} items={hits.map((hit, i) => card(hit, hit !== row.items[i], onOpen))} />
-    </section>
+    <div className="dv-filters">
+      {languages.length > 0 && (
+        <Choice label="Language" all="Any Language" chosen={topic.language} options={languages.map(({ code, name }) => ({ id: code, name }))}
+          onChoose={(language) => onChange({ ...topic, language })} />
+      )}
+      <Choice label="Years" all="Any Year" chosen={topic.era} options={page?.eras ?? []} onChoose={(era) => onChange({ ...topic, era: era as DiscoverTopic['era'] })} />
+      <Choice label="Genre" all="All Genres" chosen={topic.genre} options={genres} onChoose={(genre) => onChange({ ...topic, genre })} />
+      <button type="button" className="btn" aria-pressed={pinned} disabled={!known || (!pinned && pins.length >= MAX_PINS)} onClick={() => toggle(topic)}>
+        <PinIcon />{pinned ? 'Pinned' : 'Pin'}
+      </button>
+    </div>
   )
 }
 
 export function DiscoverPage() {
-  const page = useQuery(discoverQuery())
+  const [params, setParams] = useSearchParams()
+  const topic = parseTopic(Object.fromEntries(params))
+  const page = useQuery(discoverQuery(topic))
   const acquisition = useAcquisition()
+  const { pins } = usePins()
   const [open, setOpen] = useState<Item | null>(null)
-  const rows = page.data?.rows ?? []
+  const [box, width] = useWidth(1200)
+
+  const show = (next: DiscoverTopic | undefined) => setParams(Object.fromEntries(Object.entries(next ?? {}).filter(([, value]) => value)))
+  const tabs = [
+    { id: FOR_YOU, label: 'For You', topic: undefined },
+    ...pins.map((pin) => ({ id: topicKey(pin), label: topicName(pin), topic: pin })),
+    ...TYPES.map(({ type, name }) => ({ id: type, label: name, topic: { type } })),
+  ]
+  const pin = topic && pins.find((one) => topicKey(one) === topicKey(topic))
+  const tab = pin ? topicKey(pin) : topic?.type ?? FOR_YOU
+
+  const columns = width >= TWO_COLUMNS ? 2 : 1
+  const bandWidth = (width - (columns - 1) * COLUMN_GAP) / columns
+  const all = page.data?.rows ?? []
+  // The chosen genre is first, and the others stay under it.
+  const rows = [...all.filter((row) => row.title === topic?.genre), ...all.filter((row) => row.title !== topic?.genre)]
   const services = rows.some((row) => row.kind === 'service')
+  const loading = page.isPending || waiting(page.data)
   return (
     <Frame title="Discover">
-      <div className="dv sr-wide">
-        {page.isError && !page.data && <ErrorPanel error={page.error} title="Couldn't load Discover" onRetry={() => void page.refetch()} />}
-        {(page.isPending || waiting(page.data)) && <p className="sr-hint" role="status">Looking for titles you may like…</p>}
-        {page.data?.status === 'failed' && rows.length === 0 && (
-          <EmptyState icon={<DiscoverIcon />}>kownip could not make your suggestions. Open this page again in a few minutes.</EmptyState>
-        )}
-        {page.data?.status === 'ready' && rows.length === 0 && (
-          <EmptyState icon={<DiscoverIcon />}>
-            {acquisition ? 'Watch a few films or series, and titles like them show here.' : 'Watch a few films or series, and titles like them from your libraries show here.'}
-          </EmptyState>
-        )}
-        {rows.map((row) => <DiscoverRow key={row.id} row={row} onOpen={setOpen} />)}
-        {services && <p className="sr-hint">Popularity from TMDB. What each service has comes from JustWatch.</p>}
+      <div className="dv sr-wide" ref={box}>
+        <Chips label="Discover" tabs={tabs} value={tab} onChange={(id) => show(tabs.find((one) => one.id === id)?.topic)} />
+        {topic && <Filters topic={topic} page={page.data} onChange={show} />}
+        <div className="dv" role="tabpanel" id={tabPanelId(tab)} aria-labelledby={`tab-${tab}`}>
+          {page.isError && !page.data && <ErrorPanel error={page.error} title="Couldn't load Discover" onRetry={() => void page.refetch()} />}
+          {loading && <p className="sr-hint" role="status">{topic ? `Looking for ${topicName({ ...topic, genre: undefined })}…` : 'Looking for titles you may like…'}</p>}
+          {loading && <BandSkeleton width={bandWidth} />}
+          {page.data?.status === 'failed' && rows.length === 0 && (
+            <EmptyState icon={<DiscoverIcon />}>kownip could not make your suggestions. Open this page again in a few minutes.</EmptyState>
+          )}
+          {page.data?.status === 'ready' && rows.length === 0 && (
+            <EmptyState icon={<DiscoverIcon />}>
+              {topic ? 'There are not enough titles of this kind. Choose another language or other years.'
+                : acquisition ? 'Watch a few films or series, and titles like them show here.' : 'Watch a few films or series, and titles like them from your libraries show here.'}
+            </EmptyState>
+          )}
+          {rows.length > 0 && (
+            <div className="dv-rows" data-columns={columns}>
+              {rows.map((row) => <Band key={row.id} row={row} width={bandWidth} seed={page.data?.built_at ?? ''} onOpen={setOpen} />)}
+            </div>
+          )}
+          {services && <p className="sr-hint">Popularity from TMDB. What each service has comes from JustWatch.</p>}
+        </div>
       </div>
-      {open && <RequestCard key={open.id} hit={open} match={open.match} onClose={() => setOpen(null)} />}
+      {open && <RequestCard key={open.id} hit={open} match={open.match} libraryItem={!open.discovery} onClose={() => setOpen(null)} />}
     </Frame>
   )
 }

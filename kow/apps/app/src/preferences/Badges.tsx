@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ChevronIcon, PosterArt, Segmented, Switch } from '@kow/shared'
-import { BADGES, DEFAULT_BADGES, badgesOf, type BadgeCorner, type BadgeFacts, type BadgeId, type BadgeLook } from '../badges/model'
+import { BADGES, DEFAULT_BADGES, badgesOf, ratingShows, type BadgePlace, type BadgeCorner, type BadgeFacts, type BadgeId, type BadgeLook } from '../badges/model'
 import { PosterBadges } from '../badges/PosterBadges'
 import { useBadgeSettings } from '../badges/settings'
 import { DrawnArt } from './preview/DrawnArt'
@@ -72,7 +72,11 @@ function BadgeList() {
 
   const toggle = (id: BadgeId, on: boolean) => {
     pressed.current = { id, control: '[role="switch"]' }
-    change({ show: order.filter((other) => (other === id ? on : show.includes(other))) })
+    change({
+      show: order.filter((other) => (other === id ? on : show.includes(other))),
+      // Home keeps what it shows: it has a switch of its own.
+      ...(id === 'rating' && { ratingIn: { ...settings.ratingIn, home: ratingShows(settings, 'home') } }),
+    })
     setNews('')
   }
   const move = (id: BadgeId, step: 1 | -1) => {
@@ -114,6 +118,24 @@ function BadgeList() {
   )
 }
 
+const PLACES: readonly { place: BadgePlace; name: string; about: string }[] = [
+  { place: 'discover', name: 'Star Rating in Discover', about: 'On the titles that Discover suggests.' },
+  { place: 'home', name: 'Star Rating on Home', about: 'On the rows of Home.' },
+]
+/** The star rating helps to choose something new, so the places where a person chooses have their own switch. */
+function RatingPlaces() {
+  const { settings, known, change } = useBadgeSettings()
+  return (
+    <ul className="bdg-list" aria-label="Star Rating By Page">
+      {PLACES.map(({ place, name, about }) => (
+        <li key={place}>
+          <Switch label={name} hint={about} checked={ratingShows(settings, place)} disabled={!known || !settings.enabled} onChange={(on) => change({ ratingIn: { ...settings.ratingIn, [place]: on } })} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 const CORNER_NAMES: Record<BadgeCorner, string> = { 'top-left': 'Top Left', 'top-right': 'Top Right', 'bottom-left': 'Bottom Left' }
 function BadgePlace() {
   const { settings, known, change } = useBadgeSettings()
@@ -136,6 +158,7 @@ export function BadgesDesign() {
         <div className="bdg-controls">
           <p className="pf-help">Move the most important badge to the top. A small poster shows only the first badges that fit.</p>
           <div className="bdg-choices"><BadgeList /></div>
+          <RatingPlaces />
           <div className="pf-fld"><span className="pf-fld-label" aria-hidden="true">Position</span><BadgePlace /></div>
           <div className="pf-fld"><span className="pf-fld-label" aria-hidden="true">Style</span><BadgeStyle /></div>
           <BadgesReset />

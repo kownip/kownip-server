@@ -48,7 +48,9 @@ const SHAPES: Record<string, Record<string, (v: unknown) => boolean>> = {
     show: (v) => Array.isArray(v) && new Set(v).size === v.length && v.every((id) => BADGES.includes(id as string)),
     corner: (v) => v === 'top-left' || v === 'top-right' || v === 'bottom-left',
     look: (v) => v === 'dark' || v === 'light' || v === 'accent',
+    ratingIn: (v) => !!v && Object.entries(v).every(([place, on]) => (place === 'discover' || place === 'home') && typeof on === 'boolean'),
   },
+  discover: { pinned: (v) => Array.isArray(v) && v.length <= 20 },
   calendar: {
     enabled: (v) => typeof v === 'boolean',
     view: (v) => v === 'month' || v === 'week' || v === 'list',

@@ -1,5 +1,6 @@
 import { SCHEME, applyScheme, clearStored, normalizeLayers, normalizeOverrides, readStored, writeStored, RECENT_MAX, RECENT_SEARCHES, SUBTITLE_STYLE, type StoredKey, type components } from '@kow/shared'
 import { BADGE_CHOICES } from '../../badges/model'
+import { DISCOVER_CHOICES } from '../../discover/topics'
 import { CARD_SIZE } from '../../cardSize'
 import { DASHBOARD, PREFS, SETTINGS_ADVANCED, isRefresh, parseDashboard } from '../../portalPrefs'
 import { CALENDAR_ENABLED, CALENDAR_SPECIALS, CALENDAR_VIEW, CALENDAR_WEEK_START, HOME_LAYOUT, PINS, SEARCH_VIEW } from '../../storageKeys'
@@ -122,7 +123,10 @@ const home = followDoc<Schemas['HomePreference']>('home', { version: 1 }, [oneKe
 /** The badges on posters. */
 const badges = followDoc<Schemas['BadgesPreference']>('badges', { version: 1 }, [oneKey(BADGE_CHOICES)], { exact: true })
 
+/** What the person pinned on Discover. */
+const discover = followDoc<Schemas['DiscoverPreference']>('discover', { version: 1 }, [oneKey(DISCOVER_CHOICES)], { exact: true })
+
 /** Every document whose settings live in localStorage too. The documents that the client reads from moss on demand
     (`playback`, the language keys, the item and series keys) are not here, and the keyboard flags of `appearance` come
     through `help/helpButton.ts`. */
-export const FOLLOWED: readonly FollowedDoc[] = [appearance, browse, swipeActions, recentSearches, subtitleStyle, adminPortal, calendar, home, badges]
+export const FOLLOWED: readonly FollowedDoc[] = [appearance, browse, swipeActions, recentSearches, subtitleStyle, adminPortal, calendar, home, badges, discover]

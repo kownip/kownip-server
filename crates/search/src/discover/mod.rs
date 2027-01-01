@@ -15,6 +15,7 @@ mod build;
 mod http;
 mod lists;
 mod taste;
+mod topic;
 
 #[cfg(test)]
 mod tests;
@@ -24,19 +25,21 @@ use std::sync::{Arc, Mutex};
 
 use moss_jobs::tasks::{self, JobSpec, Kind, NewTask, Priority, Scheduler, Task, TaskFailure};
 use moss_jobs::timer::{First, Timer, When};
-use moss_metadata::tmdb;
+use moss_metadata::tmdb::{self, Showcase};
 use moss_platform::db::Db;
 use moss_platform::identity;
 use moss_platform::timestamp::{Duration, Timestamp, DAY, HOUR, MINUTE};
 use serde::{Deserialize, Serialize};
 use tokio::sync::OnceCell;
 
+use self::topic::Topic;
 use super::online::OnlineStore;
 use super::{Result, Scope};
 
 pub(crate) use http::discover;
 
-/// The scheduler job that makes a page; its key is the user id.
+/// The scheduler job that makes a page; its key is the user id, and the topic of
+/// a page that has one.
 pub const JOB: &str = "discover";
 /// The one task of that job, with the same key.
 pub const KIND: &str = "discover.page";
@@ -72,6 +75,8 @@ enum RowKind {
     Taste,
     /// It is popular on a streaming service.
     Service,
+    /// It is a genre of the page's topic.
+    Genre,
 }
 
 /// One row of a stored page.
@@ -121,6 +126,9 @@ struct Page {
     rows: Vec<Row>,
     /// By `titles_metadata` id. A title that fits no taste has none.
     matches: BTreeMap<String, Match>,
+    /// What the tiles show, by `titles_metadata` id. A title without a TMDB id
+    /// has none.
+    showcases: BTreeMap<String, Showcase>,
     /// Whether it may hold titles that no library has.
     beyond_libraries: bool,
     /// Whether every list it needed was there.
@@ -129,16 +137,34 @@ struct Page {
 
 /// Goes up when a stored page must be made again, such as when the rows get
 /// other titles.
-const PAGE_VERSION: u32 = 1;
+const PAGE_VERSION: u32 = 2;
 
 /// Who a page is for.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Reader {
     user_id: String,
+    /// What the page is of. None: of everything.
+    #[serde(default)]
+    topic: Option<Topic>,
     /// The libraries they see.
     scope: Scope,
     /// Whether they may see titles that no library holds.
     beyond_libraries: bool,
+}
+
+impl Reader {
+    /// The topic as the database has it.
+    fn topic_id(&self) -> String {
+        self.topic.as_ref().map_or_else(String::new, Topic::id)
+    }
+
+    /// The key of the job that makes the page.
+    fn key(&self) -> String {
+        match &self.topic {
+            None => self.user_id.clone(),
+            Some(topic) => format!("{}/{}", self.user_id, topic.id()),
+        }
+    }
 }
 
 /// How making a user's page goes, when it is not done.
@@ -154,7 +180,7 @@ pub struct Discover {
     store: Arc<dyn OnlineStore>,
     tmdb: Arc<tmdb::Client>,
     scheduler: Arc<Scheduler>,
-    /// When making a user's page last failed.
+    /// When making a page last failed, by [`Reader::key`].
     failed: Mutex<HashMap<String, Timestamp>>,
     /// TMDB's genre ids by name, when the metadata is not in English.
     genre_ids: OnceCell<HashMap<String, i64>>,
@@ -212,12 +238,13 @@ impl Discover {
             .collect()
     }
 
-    /// The stored page of a user, and when it was made.
-    async fn stored(&self, user_id: &str) -> Result<Option<(Page, Timestamp)>> {
+    /// The stored page of a reader, and when it was made.
+    async fn stored(&self, reader: &Reader) -> Result<Option<(Page, Timestamp)>> {
         let row = self
             .db
-            .query("SELECT built_at, page FROM discover_pages WHERE user_id = ?")
-            .bind(user_id)
+            .query("SELECT built_at, page FROM discover_pages WHERE user_id = ? AND topic = ?")
+            .bind(reader.user_id.as_str())
+            .bind(reader.topic_id())
             .fetch_optional(&self.db)
             .await?;
         let Some(row) = row else { return Ok(None) };
@@ -229,15 +256,16 @@ impl Discover {
             .map(|page| (page, Timestamp(at))))
     }
 
-    async fn save(&self, user_id: &str, page: &Page, now: Timestamp) -> Result<()> {
+    async fn save(&self, reader: &Reader, page: &Page, now: Timestamp) -> Result<()> {
         let text = serde_json::to_string(page).map_err(|e| super::context("store a page", e))?;
         self.db
             .query(
-                "INSERT INTO discover_pages (user_id, built_at, page) VALUES (?, ?, ?) \
-                 ON CONFLICT (user_id) DO UPDATE SET \
+                "INSERT INTO discover_pages (user_id, topic, built_at, page) VALUES (?, ?, ?, ?) \
+                 ON CONFLICT (user_id, topic) DO UPDATE SET \
                  built_at = excluded.built_at, page = excluded.page",
             )
-            .bind(user_id)
+            .bind(reader.user_id.as_str())
+            .bind(reader.topic_id())
             .bind(now.0)
             .bind(text)
             .execute(&self.db)
@@ -255,7 +283,9 @@ impl Discover {
         {
             return Ok(true);
         }
-        if !older_than(AFTER_PLAY) {
+        // A topic has the same genres whatever the user plays next, so its page
+        // waits for the day.
+        if reader.topic.is_some() || !older_than(AFTER_PLAY) {
             return Ok(false);
         }
         let played = self
@@ -292,13 +322,13 @@ impl Discover {
     /// moment ago. Answers how it goes. `name` is the user's, for the jobs
     /// page; a user who `waits` has no page to look at meanwhile.
     async fn start(&self, reader: &Reader, name: &str, waits: bool) -> Result<Work> {
-        let user_id = reader.user_id.as_str();
-        let failed = self.failed().get(user_id).copied();
+        let key = reader.key();
+        let failed = self.failed().get(&key).copied();
         if failed.is_some_and(|at| at > Timestamp::now().sub(RETRY)) {
             return Ok(Work::Failed);
         }
         let failure = |e: tasks::Error| super::context("start a page", e);
-        let active = self.scheduler.store().active_job(JOB, user_id).await;
+        let active = self.scheduler.store().active_job(JOB, &key).await;
         if active.map_err(failure)?.is_some() {
             return Ok(Work::Running);
         }
@@ -310,8 +340,11 @@ impl Discover {
             .start_timed(
                 &JobSpec {
                     kind: JOB.to_string(),
-                    key: user_id.to_string(),
-                    subject: Some(name.to_string()),
+                    subject: Some(match &reader.topic {
+                        None => name.to_string(),
+                        Some(topic) => format!("{name}, {}", topic.name()),
+                    }),
+                    key: key.clone(),
                     priority: if waits {
                         Priority::Requested
                     } else {
@@ -322,7 +355,7 @@ impl Discover {
                 },
                 vec![NewTask {
                     payload: Some(payload),
-                    ..NewTask::new(KIND, user_id)
+                    ..NewTask::new(KIND, &key)
                 }],
             )
             .await
@@ -332,7 +365,7 @@ impl Discover {
 
     /// Has the page of `reader` made when there is none or it is old.
     async fn refresh(&self, reader: &Reader, name: &str) -> Result<()> {
-        let old = match self.stored(&reader.user_id).await? {
+        let old = match self.stored(reader).await? {
             Some((page, at)) => self.is_old(reader, &page, at).await?,
             None => true,
         };
@@ -363,11 +396,11 @@ impl Discover {
         let mut failed = self.failed();
         match made {
             Ok(()) => {
-                failed.remove(&reader.user_id);
+                failed.remove(&reader.key());
                 Ok(())
             }
             Err(e) => {
-                failed.insert(reader.user_id, Timestamp::now());
+                failed.insert(reader.key(), Timestamp::now());
                 Err(TaskFailure::plain(format!("cannot make the page: {e}")))
             }
         }
@@ -378,7 +411,7 @@ impl Discover {
         // the next page.
         let now = Timestamp::now();
         let page = self.build(reader, now).await?;
-        self.save(&reader.user_id, &page, now).await?;
+        self.save(reader, &page, now).await?;
         self.drop_old_lists(now).await
     }
 }

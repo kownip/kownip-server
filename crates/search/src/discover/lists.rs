@@ -1,17 +1,23 @@
-//! TMDB's lists, kept in `discover_lists` so that pages and users share them.
+//! TMDB's lists, and what it says of each title on a page, kept in
+//! `discover_lists` so that pages and users share them.
 
 use std::collections::HashMap;
+use std::future::Future;
 
 use futures_util::stream::{self, StreamExt as _};
-use moss_metadata::tmdb::{Filter, Listed};
+use moss_metadata::tmdb::{Filter, Listed, Showcase};
 use moss_metadata::Kind;
 use moss_platform::timestamp::{Duration, Timestamp, DAY};
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 
 use super::{Discover, LIST_KEPT};
 use crate::Result;
 
 /// The lists asked for at the same time.
 const TOGETHER: usize = 8;
+/// How long what TMDB says of a title is used.
+const SHOWCASE_AGE: Duration = Duration(7 * DAY.0);
 
 /// One list of TMDB.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +39,7 @@ impl Ask {
         match self {
             Ask::Like(kind, id) => format!("like/{}/{id}", name(kind)),
             Ask::Popular(kind, f) => format!(
-                "popular/{}/g{:?}/x{:?}/k{:?}/l{}/s{}/r{}/v{}/p{}",
+                "popular/{}/g{:?}/x{:?}/k{:?}/l{}/s{}/r{}/v{}/p{}{}{}",
                 name(kind),
                 f.genres,
                 f.without_genres,
@@ -43,6 +49,8 @@ impl Ask {
                 !f.since.is_empty(),
                 f.min_votes,
                 f.page,
+                f.from,
+                f.until,
             ),
         }
     }
@@ -92,6 +100,58 @@ impl Discover {
         ask: &Ask,
         now: Timestamp,
     ) -> Result<(Option<Vec<Listed>>, bool)> {
+        self.kept(key, ask.max_age(), now, async {
+            match ask {
+                Ask::Like(kind, id) => self.tmdb.recommendations(*kind, *id).await,
+                Ask::Popular(kind, filter) => self.tmdb.popular(*kind, filter).await,
+            }
+        })
+        .await
+    }
+
+    /// What the tiles of `titles` show, by title (whether it is a series, and
+    /// its TMDB id), and whether TMDB answered for all of them.
+    pub(super) async fn showcases(
+        &self,
+        titles: Vec<(bool, i64)>,
+        now: Timestamp,
+    ) -> Result<(HashMap<(bool, i64), Showcase>, bool)> {
+        let mut answers = stream::iter(titles)
+            .map(|(series, id)| async move {
+                let (kind, name) = if series {
+                    (Kind::Series, "tv")
+                } else {
+                    (Kind::Movie, "movie")
+                };
+                let key = format!("showcase/{name}/{id}");
+                let asked = self.tmdb.showcase(kind, id);
+                (
+                    (series, id),
+                    self.kept(&key, SHOWCASE_AGE, now, asked).await,
+                )
+            })
+            .buffer_unordered(TOGETHER);
+        let (mut found, mut complete) = (HashMap::new(), true);
+        while let Some((title, answer)) = answers.next().await {
+            let (showcase, current) = answer?;
+            complete &= current;
+            if let Some(showcase) = showcase {
+                found.insert(title, showcase);
+            }
+        }
+        Ok((found, complete))
+    }
+
+    /// The stored answer `key` while it is younger than `max_age`, else the one
+    /// that `asked` gets, which is stored. Also whether it is as new as it
+    /// should be.
+    async fn kept<T: Default + Serialize + DeserializeOwned>(
+        &self,
+        key: &str,
+        max_age: Duration,
+        now: Timestamp,
+        asked: impl Future<Output = moss_metadata::Result<T>>,
+    ) -> Result<(Option<T>, bool)> {
         let row = self
             .db
             .query("SELECT fetched_at, items FROM discover_lists WHERE list_key = ?")
@@ -101,26 +161,22 @@ impl Discover {
         let mut stored = None;
         if let Some(row) = row {
             let (at, items): (i64, String) = (row.get("fetched_at")?, row.get("items")?);
-            stored = serde_json::from_str::<Vec<Listed>>(&items).ok();
-            if stored.is_some() && at > now.sub(ask.max_age()).0 {
+            stored = serde_json::from_str::<T>(&items).ok();
+            if stored.is_some() && at > now.sub(max_age).0 {
                 return Ok((stored, true));
             }
         }
-        let answer = match ask {
-            Ask::Like(kind, id) => self.tmdb.recommendations(*kind, *id).await,
-            Ask::Popular(kind, filter) => self.tmdb.popular(*kind, filter).await,
-        };
-        let items = match answer {
-            Ok(items) => items,
+        let answer = match asked.await {
+            Ok(answer) => answer,
             Err(e) if e.is_not_configured() => return Ok((None, true)),
             // TMDB no longer has the title.
-            Err(moss_metadata::Error::NotFound(_)) => Vec::new(),
+            Err(moss_metadata::Error::NotFound(_)) => T::default(),
             Err(e) => {
                 tracing::warn!(list = key, error = %e, "search: cannot fetch a TMDB list");
                 return Ok((stored, false));
             }
         };
-        let text = serde_json::to_string(&items).map_err(|e| crate::context("store a list", e))?;
+        let text = serde_json::to_string(&answer).map_err(|e| crate::context("store a list", e))?;
         self.db
             .query(
                 "INSERT INTO discover_lists (list_key, fetched_at, items) VALUES (?, ?, ?) \
@@ -132,13 +188,19 @@ impl Discover {
             .bind(text)
             .execute(&self.db)
             .await?;
-        Ok((Some(items), true))
+        Ok((Some(answer), true))
     }
 
     /// Deletes the lists nothing has asked for lately.
     pub(super) async fn drop_old_lists(&self, now: Timestamp) -> Result<()> {
         self.db
             .query("DELETE FROM discover_lists WHERE fetched_at < ?")
+            .bind(now.sub(LIST_KEPT).0)
+            .execute(&self.db)
+            .await?;
+        // Nobody has opened the page of this topic in that time.
+        self.db
+            .query("DELETE FROM discover_pages WHERE built_at < ?")
             .bind(now.sub(LIST_KEPT).0)
             .execute(&self.db)
             .await?;

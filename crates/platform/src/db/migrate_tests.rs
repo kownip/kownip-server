@@ -111,6 +111,10 @@ const FROZEN: &[(&str, &str)] = &[
         "0023_discover",
         "f418b0cbadaa2c917b63fb7dbc81fc9468408b17d2004d0336203298ed317be7",
     ),
+    (
+        "0024_discover_topics",
+        "fddff62ac83bd4658135c50246ca547b25075b91c17f7c7228a6b6a9a638e079",
+    ),
 ];
 
 type Migrations = Vec<(&'static str, &'static str)>;
@@ -233,6 +237,48 @@ async fn a_pending_migration_runs_on_a_database_with_rows() {
         .unwrap();
     assert_eq!(recorded.len(), all.len());
     assert!(plan_with(db, &all).await.unwrap().pending.is_empty());
+}
+
+/// `0024_discover_topics` keeps the page each user has as the one of everything,
+/// and lets them have others.
+#[tokio::test]
+async fn the_discover_pages_get_a_topic() {
+    let test = dbtest::open_empty_db().await;
+    let db = test.db();
+    let at = |version: &str| MIGRATIONS.iter().position(|(v, _)| *v == version).unwrap();
+    let topics = at("0024_discover_topics");
+    migrate_with(db, &MIGRATIONS[..topics]).await.unwrap();
+    exec(
+        db,
+        "INSERT INTO users (id, username, display_name, is_admin, created_at, updated_at) VALUES ('ann', 'ann', 'Ann', FALSE, 1, 1)",
+    )
+    .await;
+    exec(
+        db,
+        "INSERT INTO discover_pages (user_id, built_at, page) VALUES ('ann', 7, '{}')",
+    )
+    .await;
+    migrate_with(db, MIGRATIONS).await.unwrap();
+    exec(
+        db,
+        "INSERT INTO discover_pages (user_id, topic, built_at, page) VALUES ('ann', 'films', 8, '{}')",
+    )
+    .await;
+    let rows = db
+        .fetch_all(
+            "SELECT topic, built_at FROM discover_pages WHERE user_id = 'ann' ORDER BY topic",
+        )
+        .await
+        .unwrap();
+    let pages: Vec<(String, i64)> = rows
+        .iter()
+        .map(|row| (row.get("topic").unwrap(), row.get("built_at").unwrap()))
+        .collect();
+    assert_eq!(pages, [(String::new(), 7), ("films".to_string(), 8)]);
+    // They still go with their user.
+    exec(db, "DELETE FROM users WHERE id = 'ann'").await;
+    let left = db.fetch_all("SELECT 1 FROM discover_pages").await.unwrap();
+    assert!(left.is_empty());
 }
 
 /// `0004_watch_together` renames the Lounge tables and columns of a server

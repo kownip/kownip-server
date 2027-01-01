@@ -1,0 +1,18 @@
+/* The card over a tile that a mouse rests on. */
+.dv-peek-layer { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: var(--scrim-stage); animation: dv-peek-dim var(--dur-base) var(--ease-out); --reduced-animation: var(--reduced-fade); }
+.dv-peek { position: absolute; overflow: hidden; border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-float); animation: dv-peek-in var(--dur-base) var(--ease-out); }
+@keyframes dv-peek-dim { from { opacity: 0; } }
+@keyframes dv-peek-in { from { transform: scale(0.94); } }
+.dv-peek-art { position: relative; aspect-ratio: 16 / 9; background: var(--raised); }
+.dv-peek-art > img:first-child { display: block; width: 100%; height: 100%; object-fit: cover; }
+.dv-peek-art::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, var(--surface)); }
+.dv-peek-art > .dv-peek-logo, .dv-peek-art > b { position: absolute; z-index: 1; left: 18px; bottom: 12px; max-width: 62%; }
+.dv-peek-art > .dv-peek-logo { max-height: 42%; object-fit: contain; object-position: left bottom; }
+.dv-peek-art > b { font-size: var(--fs-lg); line-height: 1.2; }
+.dv-peek-body { display: grid; gap: 8px; padding: 8px 18px 18px; }
+.dv-peek-body p { margin: 0; }
+.dv-peek-score { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: var(--fs-sm); }
+.dv-peek-score strong { color: var(--text); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+.dv-peek-score[data-best] :is(strong, span:nth-of-type(1)) { color: var(--gold); }
+.dv-peek-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; font-size: var(--fs-md); line-height: 1.45; }
+.dv-peek-facts { color: var(--muted); font-size: var(--fs-sm); }

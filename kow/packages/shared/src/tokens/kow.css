@@ -129,6 +129,8 @@
   --glass-edge-hover: rgba(255, 255, 255, 0.34);    /* the filled edge of glass that can be clicked */
   --stage-well: rgba(255, 255, 255, 0.04);
   --stage-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --gold: #f6d57a;                     /* the best rated title of a Discover band: its score and the glow around it */
+  --gold-light: conic-gradient(#a87a2c33, #f3dfa0 9%, #fff6d8 12%, #e6c878 16%, #a87a2c55 30%, #a87a2c33 50%, #ead08a 59%, #fff6d8 62%, #c9983f 67%, #a87a2c55 80%, #a87a2c33); /* the light that goes round its edge */
   --scrim-stage: rgba(0, 0, 0, 0.4);
   --scrim: rgba(0, 0, 0, 0.78);       /* the dim behind a drawer or a dialog: the page stays a shape, not a distraction */
   --shadow-float: 0 24px 64px rgba(0, 0, 0, 0.6);  /* a panel floating over the scrim */
@@ -172,6 +174,7 @@
   --ease-elastic: cubic-bezier(0.32, 1.4, 0.5, 1);   /* lively scale: icon growth, press release */
   --ease-press: cubic-bezier(0.34, 1.8, 0.5, 1);     /* a pressed button springs back past its size: brand, tabs, profile */
   --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.9%, 1.077 22.7%, 1.121 25.5%, 1.149 28.5%, 1.159 31.8%, 1.15 35.2%, 1.043 49%, 1.002 56.7%, 0.992 64.6%, 0.998 80%, 1); /* true spring with several settles; sparing use */
+  --ease-turn: linear;                                 /* a light that goes round and round: the best title of a Discover band */
   --dur-fast: 150ms;   /* colour, opacity, hover */
   --dur-stagger: 30ms; /* the delay between items of a row that unfolds one by one (the title actions) */
   --dur-base: 220ms;   /* small movement, tips, toggles */
@@ -182,6 +185,7 @@
   --dur-wash: 900ms;   /* a colour change across the whole screen: the backdrop moving to a new scheme */
   --dur-loop: 1100ms;  /* one turn of a loading indicator, which loops while something is awaited (with --ease-in-out) */
   --dur-loop-slow: 1800ms; /* one pass of a slow sweep across a bar that fills (with --ease-in-out) */
+  --dur-shimmer: 7s;   /* one turn of the light around the best title of a Discover band */
   --dur-instant: 70ms;     /* an answer to a press, before anything else moves */
   --stagger-step: 120ms;   /* the delay between rows of a loading list that pulse one after another */
   /* Reduced motion (styles/base.css): the one time of every change, and the animations that can replace a component's own. */

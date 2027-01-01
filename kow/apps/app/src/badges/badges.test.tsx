@@ -6,7 +6,7 @@ import { PosterGrid, writeStored } from '@kow/shared'
 import { markedWatched, watchChanged } from '../changed'
 import { LAYOUT } from '../preferences/plan'
 import { TabSection } from '../preferences/PreferenceTabs'
-import { BADGE_CHOICES, DEFAULT_BADGES, badgesOf, parseBadges, parseFacts, type BadgeFacts, type BadgeSettings } from './model'
+import { BADGE_CHOICES, DEFAULT_BADGES, badgesOf, parseBadges, parseFacts, settingsIn, type BadgeFacts, type BadgeSettings } from './model'
 import { BadgeNames, PosterBadges } from './PosterBadges'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
@@ -82,7 +82,8 @@ test('the preview draws a film and a series with the badges of the real cards, a
   }
   expect(screen.getByText('The poster of a film: 4K, new, 8.4 on TMDB. The poster of a series: 1080p, 12 unwatched episodes, new, 7.9 on TMDB.')).toBeInTheDocument()
   // Only what the person chose is kept: the switch above the badges has its default.
-  expect(saved()).toEqual({ show: ['resolution', 'unwatched', 'new', 'rating'], corner: 'bottom-left', look: 'light' })
+// Home has a switch of its own, and stays as it was.
+  expect(saved()).toEqual({ ratingIn: { home: false }, show: ['resolution', 'unwatched', 'new', 'rating'], corner: 'bottom-left', look: 'light' })
   // The two other settings of the group are not built.
   expect(screen.getByRole('switch', { name: 'Watched and Progress Overlay' })).toBeDisabled()
 })
@@ -171,4 +172,15 @@ test('a mark reads the lists on show again at once; a save of the player does no
   markedWatched(client)
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
   stop()
+})
+
+test('the star rating has its own switch in Discover and on Home', () => {
+  const shows = (settings: BadgeSettings, place?: 'discover' | 'home') => settingsIn(settings, place).show.includes('rating')
+  // On in Discover until the person turns it off; Home goes by the other posters until they set it.
+  expect([shows(DEFAULT_BADGES), shows(DEFAULT_BADGES, 'discover'), shows(DEFAULT_BADGES, 'home')]).toEqual([false, true, false])
+  expect(shows(all, 'home')).toBe(true)
+  const own = { ...all, ratingIn: { discover: false, home: false } }
+  expect([shows(own), shows(own, 'discover'), shows(own, 'home')]).toEqual([true, false, false])
+  expect(settingsIn(DEFAULT_BADGES, 'discover').show[0]).toBe('rating')
+  expect(parseBadges({ ratingIn: { discover: false, home: 'yes', library: true } })).toEqual({ ratingIn: { discover: false } })
 })

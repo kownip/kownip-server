@@ -9,6 +9,7 @@ use moss_platform::timestamp::{Timestamp, DAY};
 
 use super::lists::Ask;
 use super::taste::{self, Profile, Taste, Traits, World, ANIMATION};
+use super::topic::Topic;
 use super::{Discover, Match, Page, Reader, Reason, Row, RowKind};
 use crate::online::store_results;
 use crate::provider::online_result;
@@ -35,8 +36,11 @@ const WATCHED_MS: i64 = 5 * 60 * 1000;
 /// seen, but the mark says nothing about when or how much of it.
 const ONLY_MARKED: f64 = 0.3;
 /// The fewest votes and the lowest quality of a title no library holds.
-const LEAST_VOTES: i64 = 50;
+pub(super) const LEAST_VOTES: i64 = 50;
 const LEAST_QUALITY: f64 = 6.3;
+/// The fewest votes when someone looks at one language: fewer people voted on
+/// what is good in it.
+const LEAST_VOTES_IN_LANGUAGE: i64 = 3;
 /// A film is on a service's row this long after its release, and a series this
 /// long after its last episode. Without it the rows fill with the same old
 /// titles on every service.
@@ -218,15 +222,30 @@ fn days_before(now: Timestamp, days: i64) -> String {
     now.sub(days * DAY).rfc3339().chars().take(10).collect()
 }
 
+/// What a list of TMDB says of a title.
+fn of_listed(item: &Listed, quality: f64) -> Traits {
+    Traits {
+        year: item.date.get(..4).and_then(|year| year.parse().ok()),
+        ..Traits::of_ids(item.series, &item.genres, &item.language, quality)
+    }
+}
+
 /// The lists of popular titles that fit a taste, of series and of films,
-/// whichever its watched titles are, and of `language` besides all languages.
-fn popular(taste: Taste, language: Option<&str>, series: bool, films: bool) -> Vec<Ask> {
+/// whichever its watched titles are. Without a topic that has a language, those
+/// of `language` besides all languages.
+fn popular(
+    taste: Taste,
+    topic: Option<&Topic>,
+    language: Option<&str>,
+    series: bool,
+    films: bool,
+) -> Vec<Ask> {
     let mut asks = Vec::new();
     for is_series in [(series, true), (films, false)]
         .into_iter()
         .filter_map(|(wanted, is_series)| wanted.then_some(is_series))
     {
-        for filter in filters(taste, is_series) {
+        for filter in filters(taste, topic, is_series) {
             if let (Some(language), true) = (language, filter.language.is_empty()) {
                 let language = language.to_string();
                 asks.push((
@@ -252,15 +271,29 @@ fn popular(taste: Taste, language: Option<&str>, series: bool, films: bool) -> V
         .collect()
 }
 
+/// The fewest votes of a title on a page of `topic` that no library holds.
+fn least_votes(topic: Option<&Topic>) -> i64 {
+    match topic.and_then(Topic::language) {
+        Some(_) => LEAST_VOTES_IN_LANGUAGE,
+        None => LEAST_VOTES,
+    }
+}
+
 /// What to ask TMDB for a taste: one filter for each of its genre ids, or its
 /// keywords where TMDB has no such genre. Keywords are less exact.
-fn filters(taste: Taste, series: bool) -> Vec<Filter> {
+fn filters(taste: Taste, topic: Option<&Topic>, series: bool) -> Vec<Filter> {
     let genre = taste.of();
     let mut base = Filter {
-        min_votes: LEAST_VOTES,
+        min_votes: least_votes(topic),
         page: 1,
         ..Filter::default()
     };
+    if let Some(language) = topic.and_then(Topic::language) {
+        base.language = language.tmdb();
+    }
+    if let Some(era) = topic.and_then(Topic::era) {
+        (base.from, base.until) = era.days();
+    }
     match taste.world {
         World::Anime => {
             base.genres.push(ANIMATION);
@@ -314,13 +347,17 @@ fn by_turns<T>(a: Vec<T>, b: Vec<T>) -> Vec<T> {
 }
 
 impl Discover {
-    /// Makes the page of `reader`.
+    /// Makes the page of `reader`: of everything, rows of their tastes and then
+    /// of the services; of one topic, a row for each of its genres, and those the
+    /// user watches come first.
     pub(super) async fn build(&self, reader: &Reader, now: Timestamp) -> Result<Page> {
         let held = self.held(reader).await?;
+        let topic = reader.topic.as_ref();
 
         let mut keys: Vec<&Key> = held
             .iter()
             .filter(|(_, title)| title.played.is_some() || title.marked.is_some())
+            .filter(|(_, title)| title.traits.is_of(topic))
             .map(|(key, _)| key)
             .collect();
         keys.sort();
@@ -337,7 +374,15 @@ impl Discover {
                 (title.traits.clone(), weight)
             })
             .collect();
-        let tastes = taste::tastes(&watched, TASTE_ROWS);
+        let tastes = match topic {
+            None => taste::tastes(&watched, TASTE_ROWS),
+            Some(topic) => {
+                let mut tastes = taste::tastes(&watched, taste::GENRES.len());
+                let others = taste::other_genres(topic.world, &tastes);
+                tastes.extend(others.into_iter().map(|taste| (taste, Vec::new())));
+                tastes
+            }
+        };
 
         // Every list of the page, asked for together.
         let mut asks: Vec<Ask> = Vec::new();
@@ -345,12 +390,15 @@ impl Discover {
         for (taste, members) in tastes {
             let profile = Profile::new(&watched, &members);
             let is_series = |i: &usize| held[keys[*i]].series;
-            let lists = popular(
-                taste,
-                profile.foreign_language(),
-                members.iter().any(is_series),
-                members.iter().any(|i| !is_series(i)),
-            );
+            let (series, films) = match topic {
+                None => (
+                    members.iter().any(is_series),
+                    members.iter().any(|i| !is_series(i)),
+                ),
+                Some(topic) => topic.world.kinds(),
+            };
+            let more_of = profile.foreign_language();
+            let lists = popular(taste, topic, more_of, series, films);
             let popular = lists.iter().map(Ask::key).collect();
             asks.extend(lists);
             asks.extend(members.iter().take(LED_BY).filter_map(|&i| like(keys[i])));
@@ -361,7 +409,9 @@ impl Discover {
                 popular,
             });
         }
-        for (_, _, ids) in SERVICES {
+        // What the services have is of every topic.
+        let services = if topic.is_none() { SERVICES } else { &[] };
+        for (_, _, ids) in services {
             asks.extend(ids.iter().flat_map(|&id| on_service(id, now)));
         }
         let (lists, mut complete) = self.lists(asks, now).await?;
@@ -393,8 +443,14 @@ impl Discover {
             }
             rows.push(Row {
                 id: taste.id(),
-                kind: RowKind::Taste,
-                title: taste.title(),
+                kind: match topic {
+                    None => RowKind::Taste,
+                    Some(_) => RowKind::Genre,
+                },
+                title: match topic {
+                    None => taste.title(),
+                    Some(_) => taste.heading().to_string(),
+                },
                 because: members
                     .iter()
                     .map(|&i| &held[keys[i]])
@@ -405,7 +461,7 @@ impl Discover {
                 titles: self.ids_of(titles, &mut ids, now).await?,
             });
         }
-        for (id, name, providers) in SERVICES {
+        for (id, name, providers) in services {
             let list = |kind: usize| -> Vec<&Listed> {
                 providers
                     .iter()
@@ -433,9 +489,7 @@ impl Discover {
                                 quality,
                                 ..title.traits.clone()
                             },
-                            None => {
-                                Traits::of_ids(item.series, &item.genres, &item.language, quality)
-                            }
+                            None => of_listed(item, quality),
                         }
                     });
                     Some((key, source))
@@ -497,10 +551,25 @@ impl Discover {
                 matches.insert(id.clone(), Match { percent, because });
             }
         }
+        let on_tmdb = ids.keys().filter_map(|key| match key {
+            Key::Tmdb(series, id) => Some((*series, *id)),
+            Key::Stored(_) => None,
+        });
+        let (mut found, all_there) = self.showcases(on_tmdb.collect(), now).await?;
+        complete &= all_there;
+        let mut showcases = BTreeMap::new();
+        for (key, id) in ids {
+            if let Key::Tmdb(series, tmdb_id) = key {
+                if let Some(showcase) = found.remove(&(series, tmdb_id)) {
+                    showcases.insert(id, showcase);
+                }
+            }
+        }
         Ok(Page {
             version: super::PAGE_VERSION,
             rows,
             matches,
+            showcases,
             beyond_libraries: reader.beyond_libraries,
             complete,
         })
@@ -518,7 +587,7 @@ impl Discover {
                 .db
                 .query(&format!(
                     "SELECT o.id, o.library_id, t.id, t.title, t.genres, t.keywords, \
-                     t.original_language, \
+                     t.original_language, t.year, \
                      COALESCE(x.external_id, CASE WHEN t.provider = 'tmdb' THEN t.provider_id END), \
                      COALESCE(d.searchable, 0) \
                      FROM {table} o \
@@ -535,7 +604,7 @@ impl Discover {
                 let library: String = row.get_index(1)?;
                 let metadata_id: String = row.get_index(2)?;
                 let language: Option<String> = row.get_index(6)?;
-                let tmdb: Option<String> = row.get_index(7)?;
+                let tmdb: Option<String> = row.get_index(8)?;
                 let key = match tmdb.and_then(|id| id.parse().ok()) {
                     Some(id) => Key::Tmdb(series, id),
                     None => Key::Stored(metadata_id.clone()),
@@ -543,19 +612,22 @@ impl Discover {
                 let owned = (series, owner);
                 let played = played.get(&owned).copied();
                 let marked = marked.get(&owned).copied();
-                let visible = row.get_index::<i64>(8)? == 1
+                let visible = row.get_index::<i64>(9)? == 1
                     && (reader.scope.all || reader.scope.libraries.contains(&library));
                 let title = Held {
                     metadata_id,
                     title: row.get_index(3)?,
                     libraries: vec![library],
-                    traits: Traits::of_names(
-                        series,
-                        &names(row.get_index(4)?),
-                        &names(row.get_index(5)?),
-                        &language.unwrap_or_default(),
-                        genre_ids,
-                    ),
+                    traits: Traits {
+                        year: row.get_index(7)?,
+                        ..Traits::of_names(
+                            series,
+                            &names(row.get_index(4)?),
+                            &names(row.get_index(5)?),
+                            &language.unwrap_or_default(),
+                            genre_ids,
+                        )
+                    },
                     visible,
                     series,
                     played: played.filter(|p| p.enough).map(|p| (p.parts, p.last)),
@@ -783,6 +855,7 @@ fn pick<'a>(
     used: &HashSet<Key>,
 ) -> Vec<(Key, Candidate<'a>)> {
     let taste = scorer.taste;
+    let topic = reader.topic.as_ref();
     let mut candidates: HashMap<Key, Candidate<'a>> = held
         .iter()
         .filter(|(_, title)| title.visible)
@@ -803,11 +876,11 @@ fn pick<'a>(
                 candidate.traits.genres.insert(taste.genre);
             }
         } else if reader.beyond_libraries
-            && item.votes >= LEAST_VOTES
+            && item.votes >= least_votes(topic)
             && quality >= LEAST_QUALITY
             && !item.poster_path.is_empty()
         {
-            let mut traits = Traits::of_ids(item.series, &item.genres, &item.language, quality);
+            let mut traits = of_listed(item, quality);
             if by_keyword {
                 traits.genres.insert(taste.genre);
             }
@@ -831,6 +904,7 @@ fn pick<'a>(
         .into_iter()
         .filter(|(key, candidate)| {
             candidate.traits.fits(taste)
+                && candidate.traits.is_of(topic)
                 && !used.contains(key)
                 && !held.get(key).is_some_and(|title| title.known)
         })

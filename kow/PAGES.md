@@ -1289,7 +1289,7 @@ fixed tip beside the list (`RailTip.tsx`, `data-rail-tip` on the item), because 
 - Badges on posters (`apps/app/src/badges/`): a card that draws a movie or a series from a list of moss gives `PosterBadges` the title's
   `badges` and `content_rating`, last in the poster's frame, and puts `BadgeNames` in its link or button after the title
   (`badges` and `badgeNames` of a `PosterItem`). The user chooses which badges, their order, corner and look
-  (`BADGE_SETTINGS`). There is no badge on a wide card (Continue watching), on an online search hit, or on an admin list.
+  (`BADGE_SETTINGS`). The star rating has a switch of its own for Discover and for Home: give `place`. There is no badge on a wide card (Continue watching), on an online search hit, or on an admin list.
   - A poster has two lines of badges at most, sized by its own width (`@container`). What does not fit is not drawn, so the
     order is what matters. The badges are flat: no blur and no shadow, because a library draws hundreds of them.
   - The bottom right corner is not offered: the ⋯ menu is there. A new thing on a poster goes to a free place and moves the badges in
@@ -1389,13 +1389,24 @@ administrator too (never `all=true`): the portal's Requests page has everybody's
 
 ## Discover
 
-`#/discover` (`discover/DiscoverPage.tsx`): one `PosterStrip` for each thing the person likes to watch, named by genre
-with the titles that led to it under the name, then "Popular on <service>". moss makes the rows
-(`GET /api/v1/discover`); the page does not sort or filter them. A title in a library opens its page, any other its
-`RequestCard`, which says how close the title is to what the person watches ("87% match", and the titles that lead to
-it) when moss gives a `match`; the posters do not. While moss makes the first page there is one line of text, and the query asks again; later the old rows
-stay while new ones are made. A page with service rows must credit TMDB and JustWatch. On a phone it is on More, and a
-person can put it in the bottom bar. `#/discover/:id` is another page: a request card over search.
+`#/discover` (`discover/DiscoverPage.tsx`): one band of tiles (`Band.tsx`) for each row that moss makes. For You has what the
+person likes to watch and then what is popular on streaming services. Anime, Series, Films and Cartoons have a band for each
+genre, and a person can narrow them by language and years ("French Series", "Films Before 1980"). A chosen genre comes first and
+the others stay under it. The address has the topic (`?type=series&language=fr&genre=Noir`). Pin makes a tab of it
+(`topics.ts`, the `discover` preference on moss).
+
+- **Tiles:** the patterns are in `patterns.ts`, made by `scripts/dev/discover-tiles.py`, and `tiling.test.ts` checks them: no
+  straight line cuts a band and no four corners meet. There is one set for phone, tablet and desktop, chosen by the width of the
+  band and not of the window. On an ultrawide window two bands stand beside each other.
+- **Who gets a large tile:** four of the five largest go to the best rated titles, and one to a title of the lower half.
+- **The best rated title** of a band (`best`, from moss) has a golden shimmer, on a tile that is neither the largest nor small.
+- **A wide tile** has the wide picture with the logo, a tall one the poster. A tag says Requested or In Library.
+- A mouse that rests on a tile shows a card (`Peek.tsx`). It takes no click: a click opens the title's details (`RequestCard`)
+  over the page, for a title of a library too, and closing them leads back to the same place.
+- While moss makes a page there is a line of text over empty tiles, and the query asks again; later the old rows stay while new
+  ones are made. A page with service rows must credit TMDB and JustWatch.
+- On a phone it is on More, and a person can put it in the bottom bar. `#/discover/:id` is another page: a request card over search.
+- The star rating is on here until the person turns it off (Badges has a switch for Discover and one for Home).
 
 ## The Watch Party widget
 

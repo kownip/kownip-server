@@ -3,15 +3,18 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use axum::extract::State;
+use axum::extract::{Request, State};
 use axum::response::Response;
 use http::StatusCode;
-use moss_platform::api::{self, Failure};
+use moss_metadata::tmdb::Showcase;
+use moss_platform::api::{self, Failure, Query as QueryString};
 use moss_platform::identity::{self, CurrentUser};
 use serde::Serialize;
 
-use super::build::SHORTEST_ROW;
-use super::{Reader, Reason, RowKind, Work};
+use super::build::{LEAST_VOTES, SHORTEST_ROW};
+use super::taste::World;
+use super::topic::{languages, Era, Language, Topic, ERAS};
+use super::{taste, Reader, Reason, RowKind, Work};
 use crate::http::HitJson;
 use crate::{Handler, Scope};
 
@@ -33,6 +36,8 @@ struct RowJson {
     kind: RowKind,
     title: String,
     because: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    best: Option<String>,
     items: Vec<ItemJson>,
 }
 
@@ -42,6 +47,70 @@ struct ItemJson {
     hit: HitJson,
     #[serde(rename = "match", skip_serializing_if = "Option::is_none")]
     fit: Option<MatchJson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    showcase: Option<ShowcaseJson>,
+    /// What decides which title of a row is the best.
+    #[serde(skip)]
+    quality: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct RatingJson {
+    source: &'static str,
+    value: f64,
+    votes: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct ShowcaseJson {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rating: Option<RatingJson>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    poster_url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    backdrop_url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    logo_url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    tagline: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    overview: String,
+    genres: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    runtime_s: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seasons: Option<i64>,
+}
+
+impl From<Showcase> for ShowcaseJson {
+    fn from(of: Showcase) -> Self {
+        let known = |n: i64| (n > 0).then_some(n);
+        ShowcaseJson {
+            // A few votes say little.
+            rating: (of.votes >= LEAST_VOTES).then_some(RatingJson {
+                source: "tmdb",
+                value: of.vote_average,
+                votes: of.votes,
+            }),
+            poster_url: of.poster_url,
+            backdrop_url: of.backdrop_url,
+            logo_url: of.logo_url,
+            tagline: of.tagline,
+            overview: of.overview,
+            genres: of.genres,
+            runtime_s: known(of.runtime_s),
+            seasons: known(of.seasons),
+        }
+    }
+}
+
+/// The id of the best rated item. Each counts as if 200 more people had given
+/// it a middling vote, so a few high votes do not win.
+fn best(items: &[ItemJson]) -> Option<String> {
+    let rated = items.iter().filter_map(|item| Some((item.quality?, item)));
+    // The first of equals: the title nearest what the user watches.
+    let (_, item) = rated.rev().max_by(|(a, _), (b, _)| a.total_cmp(b))?;
+    Some(item.hit.id.clone())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -54,6 +123,8 @@ struct MatchJson {
 struct DiscoverJson {
     status: Status,
     built_at: Option<String>,
+    languages: Vec<&'static Language>,
+    eras: &'static [Era],
     rows: Vec<RowJson>,
 }
 
@@ -67,6 +138,7 @@ impl Handler {
         let online = self.online.as_ref();
         Ok(Reader {
             user_id: user.id.clone(),
+            topic: None,
             scope: Scope { all, libraries },
             beyond_libraries: online.is_some_and(|online| online.policy_for(user).is_ok()),
         })
@@ -87,18 +159,55 @@ impl Handler {
             }
         };
         for user in users {
-            let reader = match self.reader(&user).await {
+            let mut reader = match self.reader(&user).await {
                 Ok(reader) => reader,
                 Err(error) => {
                     tracing::warn!(user = %user.id, %error, "discover: cannot read what a user sees");
                     continue;
                 }
             };
-            if let Err(error) = discover.refresh(&reader, user.shown_name()).await {
-                tracing::warn!(user = %user.id, %error, "discover: cannot start a page");
+            // Of one language or era, a page is made when someone opens it.
+            let topics = World::ALL.map(|world| Some(Topic::of(world)));
+            for topic in std::iter::once(None).chain(topics) {
+                reader.topic = topic;
+                if let Err(error) = discover.refresh(&reader, user.shown_name()).await {
+                    tracing::warn!(user = %user.id, %error, "discover: cannot start a page");
+                }
             }
         }
     }
+}
+
+/// The topic that `request` asks for.
+fn topic(request: &Request) -> Result<Option<Topic>, Failure> {
+    let values = QueryString::parse(request.uri().query().unwrap_or_default())?;
+    let given = |name: &str| values.get(name).filter(|value| !value.is_empty());
+    let refused = |field: &'static str, allowed: Vec<&'static str>| {
+        let message = format!("{field} must be one of {}", allowed.join(", "));
+        api::Invalid::new(field, api::Expected::OneOf, api::Got::Unknown)
+            .allowed(allowed)
+            .error(api::codes::INVALID_KIND, message)
+    };
+    let world = match given("type") {
+        Some(name) => World::ALL.into_iter().find(|world| world.id() == name),
+        None if given("language").is_none() && given("era").is_none() => return Ok(None),
+        None => None,
+    };
+    let Some(world) = world else {
+        return Err(refused("type", World::ALL.map(World::id).to_vec()).into());
+    };
+    let mut topic = Topic::of(world);
+    if let Some(code) = given("language") {
+        let codes = || languages(world).iter().map(|l| l.code).collect();
+        let in_it = topic.in_language(code);
+        topic = in_it.ok_or_else(|| refused("language", codes()))?;
+    }
+    if let Some(id) = given("era") {
+        let ids = || ERAS.iter().map(|era| era.id).collect();
+        let in_it = topic.in_era(id);
+        topic = in_it.ok_or_else(|| refused("era", ids()))?;
+    }
+    Ok(Some(topic))
 }
 
 /// Answers the stored page of the caller, and has it made when there is none or
@@ -106,14 +215,18 @@ impl Handler {
 pub(crate) async fn discover(
     State(h): State<Arc<Handler>>,
     CurrentUser(user): CurrentUser,
+    request: Request,
 ) -> Result<Response, Failure> {
+    let topic = topic(&request)?;
+    let languages = topic.as_ref().map_or_else(Vec::new, |t| languages(t.world));
     let Some(discover) = &h.discover else {
         return Err(api::no_endpoint().into());
     };
-    let reader = h.reader(&user).await.map_err(Failure::Internal)?;
+    let mut reader = h.reader(&user).await.map_err(Failure::Internal)?;
+    reader.topic = topic;
     let (scope, beyond_libraries) = (reader.scope.clone(), reader.beyond_libraries);
 
-    let stored = discover.stored(&user.id).await.map_err(Failure::internal)?;
+    let stored = discover.stored(&reader).await.map_err(Failure::internal)?;
     let old = match &stored {
         Some((page, at)) => discover
             .is_old(&reader, page, *at)
@@ -134,6 +247,8 @@ pub(crate) async fn discover(
         let none = DiscoverJson {
             status,
             built_at: None,
+            languages,
+            eras: ERAS,
             rows: Vec::new(),
         };
         return Ok(api::write_json(StatusCode::OK, &none));
@@ -163,22 +278,32 @@ pub(crate) async fn discover(
                 percent: fit.percent,
                 because: Reason::names(fit.because, &scope),
             });
-            (id, ItemJson { hit, fit })
+            let showcase = page.showcases.remove(&id).map(ShowcaseJson::from);
+            let rating = showcase.as_ref().and_then(|of| of.rating.as_ref());
+            let quality = rating.map(|rating| taste::quality(rating.value, rating.votes));
+            let item = ItemJson {
+                hit,
+                fit,
+                showcase,
+                quality,
+            };
+            (id, item)
         })
         .collect();
     let rows: Vec<RowJson> = page
         .rows
         .into_iter()
-        .map(|row| RowJson {
-            items: row
-                .titles
-                .iter()
-                .filter_map(|id| items.get(id).cloned())
-                .collect(),
-            id: row.id,
-            kind: row.kind,
-            title: row.title,
-            because: Reason::names(row.because, &scope),
+        .map(|row| {
+            let titles = row.titles.iter();
+            let items: Vec<ItemJson> = titles.filter_map(|id| items.get(id).cloned()).collect();
+            RowJson {
+                best: best(&items),
+                items,
+                id: row.id,
+                kind: row.kind,
+                title: row.title,
+                because: Reason::names(row.because, &scope),
+            }
         })
         .filter(|row| row.items.len() >= SHORTEST_ROW)
         .collect();
@@ -190,6 +315,8 @@ pub(crate) async fn discover(
     let page = DiscoverJson {
         status,
         built_at: Some(at.rfc3339()),
+        languages,
+        eras: ERAS,
         rows,
     };
     Ok(api::write_json(StatusCode::OK, &page))
