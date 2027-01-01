@@ -97,8 +97,10 @@ test('a guest who dismisses the notice never holds up the host', async ({ peer, 
   await expect(banner).toContainText(otherMovie.title)
   await banner.getByRole('button', { name: 'Dismiss' }).click()
   await expect(banner).toHaveCount(0)
-  await guest.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Watch Party/ }).click()
-  await expect(guest.page.getByRole('main').getByRole('button', { name: 'Join', exact: true }), 'the room keeps a Join button').toBeVisible()
+  // Watch Party has no tab until the person gives it one: it is on More, whose tab says that they are in a room.
+  await guest.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'More, in a Watch Party room' }).click()
+  await guest.page.getByRole('main').getByRole('button', { name: 'Watch Party', exact: true }).click()
+  await expect(guest.page.getByRole('main').getByRole('button', { name: `Join ${otherMovie.title}`, exact: true }), 'the room keeps a Join button').toBeVisible()
 
   await host.page.goto(appUrl(`/watch/${otherMovie.id}`))
   await waitForPlayer(host.page)

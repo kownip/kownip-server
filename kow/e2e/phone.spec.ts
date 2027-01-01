@@ -1,5 +1,5 @@
-// The phone layout at 390 px (touch emulated): the top bar, the tab bar, More, Watch Party, the Home hero and rows, the
-// Library tab, a show's page with its episode sheet, the player's tap, and the admin portal's tab bar and More.
+// The phone layout at 390 px (touch emulated): the tab bar, Search, More, Watch Party, the Home hero and rows, the
+// Library tab, a show's page with its episode sheet, the player's tap, and the admin portal in the app's tab bar.
 import { expect, test } from './fixtures'
 import { appUrl, leaveCurrentRoom, waitForPlayer } from './support/watchParty'
 import { ADMIN, servers } from './support/env'
@@ -32,6 +32,9 @@ async function swipeDown(page: Page, on: Locator) {
   await swipe(page, box.x + box.width / 2, box.y + 10, box.x + box.width / 2, box.y + 10 + 500)
 }
 
+/** Waits until nothing in the sheet moves any more (it slides in from the bottom edge). */
+const slidIn = (sheet: Locator) => sheet.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))).then(() => undefined))
+
 const noSideways = async (page: Page) => {
   const o = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: innerWidth }))
   expect(o.scroll, 'the page is wider than the screen').toBeLessThanOrEqual(o.width)
@@ -39,10 +42,15 @@ const noSideways = async (page: Page) => {
 
 const fontPx = (field: Locator) => field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
 
-test('390 px: the tab bar goes to Library and More, and the top bar search opens, clears and closes', async ({ peer }) => {
+/** The bottom bar with the pages it has until the person chooses others (Preferences, Layout, Bottom bar). */
+const TABS = ['Home', 'Library', 'Search', 'Calendar', 'More']
+const tabNames = (page: Page) => page.getByRole('navigation', { name: 'Main' }).locator('.side-rail-list > li:visible > a')
+
+test('390 px: the tab bar goes to Library, More and Search; the Search tab puts the cursor in the one field, which searches and clears', async ({ peer }) => {
   const { page } = await peer({ phone: true })
   await page.goto(appUrl('/'))
   const tabs = page.getByRole('navigation', { name: 'Main' })
+  await expect(tabNames(page)).toHaveText(TABS, { useInnerText: true })
   await expect(tabs.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
   await noSideways(page)
 
@@ -53,94 +61,87 @@ test('390 px: the tab bar goes to Library and More, and the top bar search opens
 
   await tabs.getByRole('link', { name: 'More' }).tap()
   await expect(page).toHaveURL(/#\/more$/)
-  await expect(page.getByRole('heading', { name: 'More' })).toBeVisible()
+  await expect(tabs.getByRole('link', { name: 'More' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('button', { name: 'Preferences' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'System' })).toHaveCount(0) // not an admin
   await noSideways(page)
 
-  const bar = page.getByRole('banner')
-  await bar.getByRole('button', { name: 'Search' }).tap()
+  await tabs.getByRole('link', { name: 'Search' }).tap()
   await expect(page).toHaveURL(/#\/search$/)
-  const field = bar.getByRole('searchbox', { name: 'Search' })
+  await expect(tabs.getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page')
+  const field = page.getByRole('searchbox', { name: 'Search' })
   await expect(field).toBeFocused()
   expect(await fontPx(field), 'iOS zooms into a field under 16px').toBeGreaterThanOrEqual(16)
-  await expect(page.locator('.sr-field')).toBeHidden() // one field on the Search page
+  await expect(page.locator('input[type="search"]')).toHaveCount(1) // one field: the one that opened the keyboard is gone
   await field.fill('farm')
   await field.press('Enter')
   await expect(page).toHaveURL(/#\/search\?q=farm$/)
+  await noSideways(page)
   await field.tap()
-  await bar.getByRole('button', { name: 'Clear search' }).tap()
+  await page.getByRole('button', { name: 'Clear search' }).tap()
   await expect(field).toHaveValue('')
   await expect(field).toBeFocused()
-  await bar.getByRole('button', { name: 'Close search' }).tap()
-  await expect(page).toHaveURL(/#\/more$/)
-  await expect(bar.getByRole('link', { name: 'kownip home' })).toBeVisible()
-  // A tap outside the empty field is a cancel too.
-  await bar.getByRole('button', { name: 'Search' }).tap()
   await expect(page).toHaveURL(/#\/search$/)
-  await page.locator('main').tap({ position: { x: 20, y: 300 } })
+  await tabs.getByRole('link', { name: 'More' }).tap()
   await expect(page).toHaveURL(/#\/more$/)
 })
 
-test('390 px: Sign out on More returns to the sign-in page', async ({ peer }) => {
+test('390 px: Sign out on More asks first, then returns to the sign-in page', async ({ peer }) => {
   const { page } = await peer({ phone: true })
   await page.goto(appUrl('/more'))
-  await page.getByRole('button', { name: 'Sign out' }).tap()
+  const ask = page.getByRole('alertdialog', { name: 'Sign out?' })
+  await page.getByRole('main').getByRole('button', { name: 'Sign out' }).tap()
+  await ask.getByRole('button', { name: 'Cancel' }).tap()
+  await expect(ask).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/more$/)
+  await page.getByRole('main').getByRole('button', { name: 'Sign out' }).tap()
+  await ask.getByRole('button', { name: 'Sign out' }).tap()
   await expect(page.getByRole('heading', { name: /^Sign in/ })).toBeVisible()
 })
 
-test('390 px: the Watch Party drawer closes by its X and by a swipe; a member is back in their room by itself after a reload', async ({ peer }) => {
+test('390 px: Watch Party opens from More and goes back to it; a member is back in their room by itself after a reload', async ({ peer }) => {
   const { page, context } = await peer({ phone: true })
-  await page.goto(appUrl('/'))
-  const button = page.getByRole('banner').getByRole('button', { name: 'Watch Party', exact: true })
-  await expect(button).toBeVisible()
-
-  await button.tap()
-  const sheet = page.getByRole('dialog', { name: 'Watch Party' })
-  await expect(sheet).toBeVisible()
-  await page.waitForTimeout(600) // the sheet has slid in
-  const close = sheet.locator('.drawer-head').getByRole('button', { name: 'Close' })
-  const first = sheet.locator('.drawer-body > *').first()
-  const [x, c] = [(await close.boundingBox())!, (await first.boundingBox())!]
-  expect(x.y + x.height, 'the X sits above the content').toBeLessThanOrEqual(c.y + 1)
-  const code = sheet.getByRole('textbox', { name: 'Join with a code' })
-  expect(await fontPx(code)).toBeGreaterThanOrEqual(16)
-  await expect(sheet.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0)
-  await close.tap()
-  await expect(sheet).toHaveCount(0)
-  await button.tap()
-  await expect(sheet).toBeVisible()
-  await page.waitForTimeout(600)
-  await swipeDown(page, sheet.locator('.drawer-grab'))
-  await expect(sheet).toHaveCount(0)
+  await page.goto(appUrl('/more'))
+  const tabs = page.getByRole('navigation', { name: 'Main' })
+  const row = page.getByRole('main').getByRole('button', { name: 'Watch Party', exact: true })
+  await row.tap()
+  await expect(page).toHaveURL(/#\/watch-party$/)
+  await expect(page.getByRole('heading', { name: 'Watch Party', level: 1 })).toBeVisible()
+  await expect(tabs.getByRole('link', { name: 'More' })).toHaveAttribute('aria-current', 'page') // it has no tab of its own
+  await page.getByRole('button', { name: 'Join with code' }).tap()
+  expect(await fontPx(page.getByRole('textbox', { name: 'Join with a code' })), 'iOS zooms into a field under 16px').toBeGreaterThanOrEqual(16)
+  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0)
+  await noSideways(page)
+  await page.getByRole('banner').getByRole('button', { name: 'Back' }).tap()
+  await expect(page).toHaveURL(/#\/more$/)
 
   // A room this person is in (made elsewhere): after a reload the page is in it by itself, with no Resume step.
   const made = await context.request.post(`${servers().appUrl}/api/v1/watch-party/rooms`, { data: { name: 'Phone room' } })
   expect(made.ok()).toBeTruthy()
+  await page.goto(appUrl('/'))
   await page.reload()
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'More, in a Watch Party room' })).toBeVisible()
+  await expect(tabs.getByRole('link', { name: 'More, in a Watch Party room' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0)
+  await page.screenshot({ path: '/tmp/kow-phone-shots/home-in-room-390.png' })
 
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^More/ }).tap()
-  await page.getByRole('main').getByRole('button', { name: 'Watch Party', exact: true }).tap()
+  await tabs.getByRole('link', { name: /^More/ }).tap()
+  await row.tap()
   await expect(page).toHaveURL(/#\/watch-party$/)
-  await expect(page.getByRole('heading', { name: 'Phone room', level: 1 })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Now playing' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Members' }).locator('.wp-member')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'End room' })).toBeVisible()
+  // The room's name with Settings at the right end of its row.
+  const name = page.getByRole('heading', { name: 'Phone room', level: 1 })
+  await expect(name).toBeVisible()
+  const settings = page.getByRole('main').getByRole('button', { name: 'Settings' })
+  const [n, g] = [(await name.boundingBox())!, (await settings.boundingBox())!]
+  expect(g.y < n.y + n.height && g.y + g.height > n.y && g.x >= n.x + n.width - 1, "Settings is on the name's row, after it").toBe(true)
   await noSideways(page)
   await page.screenshot({ path: '/tmp/kow-phone-shots/watch-party-page-in-room-host-390.png' })
-  // The drawer in the room: the room's name in the header, Settings on its right.
-  await page.getByRole('banner').getByRole('button', { name: /^Watch Party, / }).tap()
-  const inRoom = page.getByRole('dialog', { name: 'Phone room' })
-  await expect(inRoom.locator('.drawer-head').getByRole('button', { name: 'Settings' })).toBeVisible()
-  await page.waitForTimeout(600)
-  await page.screenshot({ path: '/tmp/kow-phone-shots/watch-party-drawer-in-room-390.png' })
-  // Home with the pill in a room.
-  await inRoom.locator('.drawer-head').getByRole('button', { name: 'Close' }).tap()
-  await page.goto(appUrl('/'))
-  await page.waitForTimeout(1500)
-  await page.screenshot({ path: '/tmp/kow-phone-shots/home-in-room-pill-390.png' })
+  await expect(page.getByRole('region', { name: 'Queue' })).toBeVisible()
+  await settings.tap()
+  await expect(page).toHaveURL(/#\/watch-party\/settings$/)
+  await page.getByRole('button', { name: 'Leave Room' }).tap()
+  await expect(page.getByRole('alertdialog', { name: 'Leave or end the room?' }).getByRole('button', { name: 'End room' })).toBeVisible()
 })
 
 test('390 px: the hero swipes to the next page, a row swipe is not a tap, and a poster tap opens its title', async ({ browser }) => {
@@ -184,8 +185,9 @@ test('390 px: Library tab → a library → a poster opens its title', async ({ 
   await page.context().close()
 })
 
-/** A series the admin can see with two seasons or more, found through the API. */
-async function twoSeasonShow(page: Page): Promise<string> {
+/** A series the admin can see with two seasons or more, found through the API. `plays`: its files are on the disk. The suite's
+    copy of the data has no download clients, so a file that streams from one (it has a `health`) cannot play. */
+async function twoSeasonShow(page: Page, { plays = false } = {}): Promise<string> {
   const api = page.context().request
   const libs = (await (await api.get(`${servers().appUrl}/api/v1/libraries`)).json()) as { items: { id: string }[] }
   for (const lib of libs.items) {
@@ -193,15 +195,18 @@ async function twoSeasonShow(page: Page): Promise<string> {
     for (const t of titles.items ?? []) {
       if (t.kind !== 'series') continue
       const s = (await (await api.get(`${servers().appUrl}/api/v1/series/${t.id}`)).json()) as { seasons?: { number: number }[] }
-      if ((s.seasons ?? []).filter((x) => x.number > 0).length >= 2) return t.id
+      if ((s.seasons ?? []).filter((x) => x.number > 0).length < 2) continue
+      if (!plays) return t.id
+      const files = (await (await api.get(`${servers().appUrl}/api/v1/admin/series/${t.id}/files`)).json()) as { items: { health: object | null }[] }
+      if (files.items.length && files.items.every((f) => f.health === null)) return t.id
     }
   }
-  throw new Error('The data has no series with two seasons.')
+  throw new Error(`The data has no series with two seasons${plays ? ' and all its files on the disk' : ''}.`)
 }
 
 test('390 px: a show is one page; a season swaps the episodes; the episode sheet is tall, swipes away, and plays; a tap on the picture only toggles the controls', async ({ browser }) => {
   const page = await adminPhone(browser)
-  const id = await twoSeasonShow(page)
+  const id = await twoSeasonShow(page, { plays: true })
   await page.goto(appUrl(`/title/${id}`))
   await expect(page.locator('.td-ph')).toBeVisible()
   await expect(page.locator('.td .hero')).toHaveCount(0)
@@ -214,7 +219,8 @@ test('390 px: a show is one page; a season swaps the episodes; the episode sheet
   await noSideways(page)
 
   const before = await list.locator('.td-pep b').first().textContent()
-  const otherName = (await list.locator('.td-chip[aria-pressed="false"]').first().textContent())!
+  // An administrator's chip also names its counts: "Season 2, 3 of 10".
+  const otherName = (await list.locator('.td-chip[aria-pressed="false"]').first().getAttribute('aria-label'))!
   const other = list.getByRole('button', { name: otherName, exact: true })
   await other.tap()
   await expect(other).toHaveAttribute('aria-pressed', 'true')
@@ -233,16 +239,18 @@ test('390 px: a show is one page; a season swaps the episodes; the episode sheet
   await scroller.evaluate((el) => el.scrollTo(0, 120))
   const scrollBefore = await scroller.evaluate((el) => el.scrollTop)
   let sheet = await openSheet()
+  const top = (await sheet.boundingBox())!.y
+  expect(top, 'the sheet opens just under the top').toBeLessThanOrEqual(16 + 12)
+  // The still runs to the sheet's top edge, with the round X over its top left corner.
+  const x = (await sheet.locator('.drawer-head--float').getByRole('button', { name: 'Close' }).boundingBox())!
+  const still = (await sheet.locator('.td-sheet-still').boundingBox())!
+  expect(Math.abs(still.y - top), 'the still starts at the top of the sheet').toBeLessThanOrEqual(1)
+  expect(x.y >= still.y && x.y + x.height <= still.y + still.height && x.x + x.width < 390 / 2, 'the X is over the still, at its left').toBe(true)
   // The page behind the sheet does not scroll: not by a swipe on the backdrop, nor by one on the sheet.
   await swipe(page, 195, 20, 195, 10)
   await swipe(page, 195, 600, 195, 300)
   await expect(sheet).toBeVisible()
-  const top = (await sheet.boundingBox())!.y
-  expect(top, 'the sheet opens just under the top').toBeLessThanOrEqual(16 + 12)
-  const x = (await sheet.locator('.drawer-head').getByRole('button', { name: 'Close' }).boundingBox())!
-  const still = (await sheet.locator('.td-sheet-still').boundingBox())!
-  expect(x.y + x.height, 'the X sits above the still').toBeLessThanOrEqual(still.y + 1)
-  await swipeDown(page, sheet.locator('.drawer-head'))
+  await swipeDown(page, sheet.locator('.drawer-grab'))
   await expect(sheet).toHaveCount(0)
   expect(await scroller.evaluate((el) => el.scrollTop), 'the title sheet is where it was').toBe(scrollBefore)
 
@@ -267,56 +275,51 @@ test('390 px: a show is one page; a season swaps the episodes; the episode sheet
   await page.context().close()
 })
 
-test('390 px: admin has the shared top bar (Downloads on the right), Dashboard and More tabs, and a middle tab for a page opened from More', async ({ browser }) => {
+test('390 px: admin has the app\'s tab bar with More current and no top bar; Back goes to the System list, whose rows open the pages', async ({ browser }) => {
   const page = await adminPhone(browser)
   await page.goto(appUrl('/admin/dashboard'))
   const nav = page.getByRole('navigation', { name: 'Main' })
-  await expect(nav.locator('.side-rail-list > li:visible > a')).toHaveText(['Dashboard', 'More'], { useInnerText: true })
+  await expect(tabNames(page)).toHaveText(TABS, { useInnerText: true })
+  await expect(nav.getByRole('link', { name: 'More' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('header.topbar')).toBeHidden()
   const bar = page.locator('header.ph-bar')
-  await expect(bar.getByRole('button', { name: 'Downloads' })).toBeVisible()
-  await expect(bar.getByRole('button', { name: /^Watch Party/ })).toHaveCount(0)
-  await bar.getByRole('button', { name: 'Downloads' }).tap()
-  const sheet = page.getByRole('dialog', { name: 'Downloads' })
-  await expect(sheet).toBeVisible()
-  await sheet.getByRole('button', { name: 'Close' }).tap()
-  await expect(sheet).toHaveCount(0)
-  await nav.getByRole('link', { name: 'More' }).tap()
-  await expect(page.getByRole('heading', { name: 'More' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
-  await page.getByRole('button', { name: 'Users' }).tap()
+  await expect(bar.getByRole('button')).toHaveCount(1) // Back alone
+  await bar.getByRole('button', { name: 'Back to System' }).tap()
+  await expect(page).toHaveURL(/#\/more\/system$/)
+  await expect(page.getByRole('heading', { name: 'System' })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: 'Users' }).tap()
   await expect(page).toHaveURL(/#\/admin\/users$/)
-  // The page opened from More is now the middle tab, current; Dashboard keeps it.
-  await expect(nav.locator('.side-rail-list > li:visible > a')).toHaveText(['Dashboard', 'Users', 'More'], { useInnerText: true })
-  await expect(nav.getByRole('link', { name: 'Users' })).toHaveAttribute('aria-current', 'page')
-  await nav.getByRole('link', { name: 'Dashboard' }).tap()
-  await expect(page).toHaveURL(/#\/admin\/dashboard$/)
-  await expect(nav.locator('.side-rail-list > li:visible > a')).toHaveText(['Dashboard', 'Users', 'More'], { useInnerText: true })
-  await bar.getByRole('link', { name: 'kownip home' }).tap()
+  // The page opened from the list adds no tab.
+  await expect(tabNames(page)).toHaveText(TABS, { useInnerText: true })
+  await expect(nav.getByRole('link', { name: 'More' })).toHaveAttribute('aria-current', 'page')
+  await nav.getByRole('link', { name: 'Home' }).tap()
   await expect(page).toHaveURL(/#\/$/)
   await page.context().close()
 })
 
-test('800 px: the admin rail is as on main (Dashboard, Library, Requests, Download, More); a page from More adds no tab', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 800, height: 900 }, hasTouch: true })
+test('800 px with a mouse: the admin rail is a bottom bar with Dashboard, Library, Requests, Downloads and More under the wide header; a page from More adds no tab', async ({ browser }) => {
+  // No touch: a touch screen of this size is a tablet, which has the phone layout.
+  const context = await browser.newContext({ viewport: { width: 800, height: 900 } })
   expect((await context.request.post(`${servers().appUrl}/api/v1/auth/login`, { data: ADMIN })).ok(), 'admin sign-in').toBeTruthy()
   const page = await context.newPage()
   await page.goto(appUrl('/admin/dashboard'))
-  const nav = page.getByRole('navigation', { name: 'Main' })
-  const main = ['Dashboard', 'Library', 'Requests', 'Download', 'More']
-  await expect(nav.locator('.side-rail-list > li:visible > a')).toHaveText(main, { useInnerText: true })
+  const nav = page.getByRole('navigation', { name: 'Main' }).and(page.locator('.side-rail'))
+  const links = nav.locator('.side-rail-list > li:visible > a')
+  const main = ['Dashboard', 'Library', 'Requests', 'Downloads', 'More']
+  await expect(links).toHaveText(main, { useInnerText: true })
   await expect(page.locator('header.ph-bar')).toHaveCount(0)
   await expect(page.locator('header.topbar')).toBeVisible()
-  await nav.getByRole('link', { name: 'More' }).tap()
-  await page.getByRole('button', { name: 'Jobs' }).tap()
+  await nav.getByRole('link', { name: 'More' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Jobs' }).click()
   await expect(page).toHaveURL(/#\/admin\/jobs$/)
-  await expect(nav.locator('.side-rail-list > li:visible > a')).toHaveText(main, { useInnerText: true })
+  await expect(links).toHaveText(main, { useInnerText: true })
   await expect(nav.getByRole('link', { name: 'More' })).toHaveAttribute('aria-current', 'page')
   await context.close()
 })
 
 test('390 px: on admin pages with settings, the settings button is on the title row at the far right of the content', async ({ browser }) => {
   const page = await adminPhone(browser)
-  for (const [path, name] of [['/admin/download', 'Download settings'], ['/admin/requests', 'Requests settings'], ['/admin/library', 'Library settings'], ['/admin/releases', 'Releases settings']] as const) {
+  for (const [path, name] of [['/admin/download', 'Downloads settings'], ['/admin/requests', 'Requests settings'], ['/admin/library', 'Library settings'], ['/admin/requests/profiles', 'Requests settings']] as const) {
     await page.goto(appUrl(path))
     const gear = page.getByRole('button', { name, exact: true })
     await expect(gear).toBeVisible()
@@ -362,48 +365,43 @@ test('390 px: no admin page has more than one settings control in its header', a
   await page.context().close()
 })
 
-test('390 px: admin Library rows are compact and open their details in a sheet; an empty page centres its message', async ({ browser }) => {
+test('390 px: admin Library rows are compact and open their details in a sheet', async ({ browser }) => {
   const page = await adminPhone(browser)
   await page.goto(appUrl('/admin/library'))
-  const row = page.locator('.library-card-toggle').first()
+  const row = page.locator('.library-card-header').first()
   await expect(row).toBeVisible()
-  expect((await row.boundingBox())!.height, 'a row is at most 64px').toBeLessThanOrEqual(64)
+  const [r, m] = [(await row.boundingBox())!, (await row.getByRole('button', { name: /^Actions for/ }).boundingBox())!]
+  expect(r.height, 'a row is at most 64px').toBeLessThanOrEqual(64)
+  expect(Math.abs(m.y + m.height / 2 - (r.y + r.height / 2)), 'the menu is in the middle of the row').toBeLessThanOrEqual(2)
   await expect(page.locator('.library-card-path:visible')).toHaveCount(0)
   await row.tap()
   await expect(page.locator('.library-sheet')).toBeVisible()
   await page.keyboard.press('Escape')
   const tools = await page.locator('.kow-page-title, .toolbar-tools').first().locator('button:visible').count()
   expect(tools).toBeLessThanOrEqual(4)
-
-  await page.goto(appUrl('/admin/requests'))
-  const empty = page.locator('.acq-empty, .live-none, p.empty').first()
-  if (await empty.count()) {
-    const e = (await empty.boundingBox())!
-    const header = (await page.locator('header.ph-bar').boundingBox())!
-    const tabs = (await page.locator('.side-rail').boundingBox())!
-    const mid = (header.y + header.height + tabs.y) / 2
-    expect(Math.abs(e.y + e.height / 2 - mid), 'the message is near the middle of the free screen').toBeLessThanOrEqual((tabs.y - header.y - header.height) * 0.1)
-    expect(await page.evaluate(() => document.querySelector('.canvas')!.scrollHeight <= document.querySelector('.canvas')!.clientHeight + 1)).toBe(true)
-  }
   await page.context().close()
 })
 
-test('390 px: the Watch Party panel in the player is the shared bottom drawer, over the player', async ({ peer, movie }) => {
+test('390 px: the Watch Party panel in the player is the shared bottom drawer, over the player; its X and a swipe close it', async ({ peer, movie }) => {
   const { page, context } = await peer({ phone: true })
   const made = await context.request.post(`${servers().appUrl}/api/v1/watch-party/rooms`, { data: { name: 'Player room' } })
   expect(made.ok()).toBeTruthy()
+  await page.goto(appUrl('/'))
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'More, in a Watch Party room' })).toBeVisible()
   await page.goto(appUrl(`/title/${movie.id}`))
-  await expect(page.getByRole('banner').getByRole('button', { name: /^Watch Party, 1 member/ })).toBeVisible()
   await page.locator('.td-sheet-page').getByRole('button', { name: /^Play/ }).first().tap() // the title is a sheet over Home
   await waitForPlayer(page)
   await expect(page.locator('.pl[data-mode="full"]')).toBeVisible()
   // A tap on the picture brings the controls up; then the Watch Party button.
   const watchParty = page.locator('.pl .wp-btn--player')
-  await expect.poll(async () => {
-    if (await page.locator('.pl[data-up]').count() === 0) await page.locator('.pl-video').tap()
-    return page.locator('.pl[data-up]').count()
-  }).toBe(1)
-  await watchParty.tap()
+  const openPanel = async () => {
+    await expect.poll(async () => {
+      if (await page.locator('.pl[data-up]').count() === 0) await page.locator('.pl-video').tap()
+      return page.locator('.pl[data-up]').count()
+    }).toBe(1)
+    await watchParty.tap()
+  }
+  await openPanel()
   const sheet = page.getByRole('dialog', { name: 'Player room' })
   await expect(sheet).toBeVisible()
   await expect(sheet.locator('.drawer.drawer-bottom')).toHaveCount(1)
@@ -413,9 +411,17 @@ test('390 px: the Watch Party panel in the player is the shared bottom drawer, o
   await page.waitForTimeout(600)
   const hit = await page.evaluate(() => { const d = document.querySelector('.drawer-bottom')!.getBoundingClientRect(); return document.elementFromPoint(d.x + d.width / 2, d.y + 40)?.closest('.drawer-bottom') !== null })
   expect(hit, 'the drawer is over the player').toBe(true)
+  const [x, c] = [(await sheet.locator('.drawer-head').getByRole('button', { name: 'Close' }).boundingBox())!, (await sheet.locator('.drawer-body > *').first().boundingBox())!]
+  expect(x.y + x.height, 'the X sits above the content').toBeLessThanOrEqual(c.y + 1)
   await page.screenshot({ path: '/tmp/kow-phone-shots/player-watch-party-drawer-390.png' })
   await sheet.locator('.drawer-head').getByRole('button', { name: 'Close' }).tap()
   await expect(sheet).toHaveCount(0)
+  await openPanel()
+  await expect(sheet).toBeVisible()
+  await slidIn(sheet)
+  await swipeDown(page, sheet.locator('.drawer-head'))
+  await expect(sheet).toHaveCount(0)
+  await expect(page.locator('.pl[data-mode="full"]'), 'the player stays').toBeVisible()
 })
 
 test('390 px: the hero is one track: during a drag both pages show their buttons, the snap removes none, and the clear art fits its box', async ({ browser }) => {
@@ -486,20 +492,22 @@ test('390 px: a title opens as a sheet over Home: no top bar or tab strip, X and
   const page = await adminPhone(browser)
   await page.goto(appUrl('/'))
   await expect(page.locator('.hm-main > .hero')).toBeVisible()
-  await page.evaluate(() => window.scrollTo(0, 300))
+  // A poster of a shelf. (A Continue watching card opens the episode's drawer over the title's.)
+  const card = page.locator('.hm-shelf').filter({ hasNot: page.getByRole('heading', { name: 'Continue watching' }) }).locator('.hm-open').first()
+  await card.evaluate((el) => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 200))
   await page.waitForTimeout(300)
   const scrolled = await page.evaluate(() => window.scrollY)
-  const card = page.locator('.hm-shelf .hm-open').first()
   await card.tap()
   const sheet = page.locator('.td-sheet-page')
   await expect(sheet).toBeVisible()
   await expect(page).toHaveURL(/#\/title\//)
   const titleRoute = page.url().replace(/^.*#/, '')
   await expect(page.locator('.hm-main > .hero')).toHaveCount(1) // Home stays underneath
-  await page.waitForTimeout(700)
-  expect(await chromeCovered(page), 'the top bar and the tab strip are under the sheet').toBe(true)
+  // While the poster grows into the sheet (a view transition), the browser finds no element but the root at any point.
+  await expect.poll(() => chromeCovered(page), 'the top bar and the tab strip are under the sheet').toBe(true)
   await expect(sheet.locator('.drawer-head--float').getByRole('button', { name: 'Close' })).toBeVisible()
-  await expect(sheet.locator('.drawer-grab, .drawer-head--sheet')).toHaveCount(0)
+  await expect(sheet.locator('.drawer-head--sheet')).toHaveCount(0) // no title row: the X and the grab pill lie over the picture
+  await expect(sheet.locator('.drawer-grab')).toHaveCount(1)
   await page.screenshot({ path: '/tmp/kow-phone-shots/title-sheet-top-390.png' })
   await sheet.locator('.drawer-body').evaluate((el) => el.scrollTo(0, 400))
   await page.waitForTimeout(300)
@@ -516,8 +524,6 @@ test('390 px: a title opens as a sheet over Home: no top bar or tab strip, X and
   await expect(sheet).toBeVisible()
   expect(await page.evaluate(() => -parseFloat(document.body.style.top || '0')), 'the tap did not scroll Home').toBe(before)
   await page.waitForTimeout(700)
-  // A Continue watching card opens a series at its episode: go to the top of the content first.
-  await sheet.locator('.drawer-body').evaluate((el) => el.scrollTo(0, 0))
   await swipeDown(page, sheet.locator('.td-ph-top'))
   await expect(sheet).toHaveCount(0)
   await page.waitForTimeout(500)
@@ -553,7 +559,7 @@ test('390 px: the episode drawer opens over the title sheet and closes back to i
   await expect(episode).toBeVisible()
   await page.waitForTimeout(700)
   await page.screenshot({ path: '/tmp/kow-phone-shots/episode-drawer-390.png' })
-  await episode.locator('.drawer-head').getByRole('button', { name: 'Close' }).tap()
+  await episode.locator('.drawer-head--float').getByRole('button', { name: 'Close' }).tap()
   await expect(episode).toHaveCount(0)
   await expect(sheet).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-scroll-locked')), 'the title sheet still holds the lock').toBe(true)
@@ -585,7 +591,7 @@ async function mockRequests(page: Page, rows: ReturnType<typeof fakeRequest>[]) 
   })
 }
 
-test('390 px: the Requests sections fit the width; an in-progress row has its stage and actions on one line', async ({ browser }) => {
+test('390 px: the Requests sections fit the width; an in-progress row has its stage and then its actions under the name', async ({ browser }) => {
   const page = await adminPhone(browser)
   await mockRequests(page, [
     fakeRequest('Arcane', { kind: 'episode', season: 2, episodes: [1, 2, 3] }),
@@ -608,7 +614,10 @@ test('390 px: the Requests sections fit the width; an in-progress row has its st
   const row = page.locator('.rq-row', { hasText: 'Past Lives' })
   const stage = (await row.locator('.rq-row-state').boundingBox())!
   const search = (await row.getByRole('button', { name: /^Search now/ }).boundingBox())!
-  expect(Math.abs(stage.y + stage.height / 2 - (search.y + search.height / 2)), 'the stage and Search now on one line').toBeLessThanOrEqual(4)
+  const name = (await row.locator('.rq-row-main').boundingBox())!
+  expect(stage.y, 'the stage is under the name').toBeGreaterThanOrEqual(name.y + name.height - 1)
+  expect(search.y, 'Search now is under the stage').toBeGreaterThanOrEqual(stage.y + stage.height - 1)
+  expect(Math.max(Math.abs(stage.x - name.x), Math.abs(search.x - name.x)), 'all three start on one line').toBeLessThanOrEqual(1)
   expect(search.x + search.width).toBeLessThanOrEqual(390)
 
   const closed = (await page.locator('.rq-closed-head').boundingBox())!
@@ -638,18 +647,18 @@ test('390 px: Requests with none centres its message in the free space, and the 
   const m = await page.evaluate(() => {
     const box = document.querySelector('.kow-empty')!
     const text = box.querySelector('.kow-empty-text')!.getBoundingClientRect()
-    const tabs = document.querySelector('.ph-rail, nav[aria-label="Main"]')?.getBoundingClientRect()
+    const tabs = document.querySelector('.ph-rail > .side-rail')!.getBoundingClientRect()
     const above = box.getBoundingClientRect().top
-    return { centre: text.top + text.height / 2, top: above, bottom: tabs ? tabs.top : innerHeight, scroll: document.documentElement.scrollHeight, height: innerHeight }
+    return { centre: text.top + text.height / 2, top: above, bottom: tabs.top, scroll: document.querySelector('.canvas')!.scrollHeight, height: document.querySelector('.canvas')!.clientHeight }
   })
   const free = m.bottom - m.top
   expect(Math.abs(m.centre - (m.top + free / 2)), 'the message sits in the middle of the free space').toBeLessThanOrEqual(free * 0.1)
-  expect(m.scroll, 'the page does not scroll').toBeLessThanOrEqual(m.height)
+  expect(m.scroll, 'the page does not scroll').toBeLessThanOrEqual(m.height + 1)
   await page.screenshot({ path: '/tmp/kow-phone-shots/empty-requests-390.png' })
   await page.context().close()
 })
 
-test('390 px: the host taps a member for Make host and Remove from room; Room settings is a grouped list with no Members', async ({ peer }) => {
+test('390 px: the host taps a member for Make host and Remove from room; Room Settings is a list of sections with no Members, and a value menu saves', async ({ peer }) => {
   const host = await peer({ phone: true })
   const guest = await peer()
   const made = await host.context.request.post(`${servers().appUrl}/api/v1/watch-party/rooms`, { data: { name: 'Phone room' } })
@@ -657,35 +666,42 @@ test('390 px: the host taps a member for Make host and Remove from room; Room se
   const { code } = (await made.json()) as { code: string }
   await guest.page.goto(appUrl(`/watch-party/${code}`))
   await guest.page.getByRole('button', { name: 'Join room' }).click()
-  await host.page.goto(appUrl('/'))
-  const pill = host.page.getByRole('banner').getByRole('button', { name: /^Watch Party, 2 members/ })
-  await expect(pill).toBeVisible()
-  await pill.tap()
-  const drawer = host.page.getByRole('dialog', { name: 'Phone room' })
-  await expect(drawer).toBeVisible()
-  await host.page.waitForTimeout(600)
-  await drawer.getByRole('button', { name: new RegExp(`^${guest.user.username}.*Actions$`) }).tap()
-  const menu = host.page.getByRole('menu', { name: new RegExp(`Actions for ${guest.user.username}`) })
+  const { page } = host
+  await page.goto(appUrl('/watch-party'))
+  await expect(page.getByRole('heading', { name: 'Phone room', level: 1 })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Members' }).locator('.wp-member')).toHaveCount(2)
+  await page.getByRole('button', { name: new RegExp(`^${guest.user.username}.*Actions$`) }).tap()
+  const menu = page.getByRole('menu', { name: new RegExp(`Actions for ${guest.user.username}`) })
   await expect(menu.getByRole('menuitem', { name: 'Make host' })).toBeVisible()
   await expect(menu.getByRole('menuitem', { name: 'Remove from room' })).toBeVisible()
-  await host.page.screenshot({ path: '/tmp/kow-phone-shots/watch-party-member-menu-390.png' })
-  await host.page.keyboard.press('Escape')
-  await drawer.locator('.drawer-head').getByRole('button', { name: 'Settings' }).tap()
-  const settings = host.page.getByRole('dialog', { name: 'Room Settings' })
-  await expect(settings).toBeVisible()
-  await expect(settings.getByRole('list', { name: /members/i })).toHaveCount(0)
-  for (const group of ['Playback', 'Joining', 'Waiting']) await expect(settings.getByRole('region', { name: group })).toBeVisible()
-  // Rows are 48 to 52 px; groups are 24 px apart.
-  const row = (await settings.locator('.kow-srow').first().boundingBox())!
+  await page.screenshot({ path: '/tmp/kow-phone-shots/watch-party-member-menu-390.png' })
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  const main = page.getByRole('main')
+  await main.getByRole('button', { name: 'Settings' }).tap()
+  await expect(page.getByRole('heading', { name: 'Room Settings', level: 1 })).toBeVisible()
+  await expect(main.locator('.kow-more-row')).toHaveText(['Room', 'Playback', 'Device', 'Leave Room'])
+  await expect(page.getByRole('list', { name: /members/i })).toHaveCount(0)
+  await page.screenshot({ path: '/tmp/kow-phone-shots/watch-party-settings-390.png' })
+  // Each section is a page of its own, with Back to the list.
+  await main.getByRole('button', { name: 'Playback' }).tap()
+  await expect(page.getByRole('heading', { name: 'Playback', level: 1 })).toBeVisible()
+  await expect(main.getByRole('region', { name: 'Waiting' })).toBeVisible()
+  await page.getByRole('banner').getByRole('button', { name: 'Back' }).tap()
+  await expect(page).toHaveURL(/#\/watch-party\/settings$/)
+  await main.getByRole('button', { name: 'Room', exact: true }).tap()
+  const joining = main.getByRole('region', { name: 'Joining' })
+  await expect(joining).toBeVisible()
+  // A row is 48 to 52 px.
+  const row = (await joining.locator('.kow-srow').first().boundingBox())!
   expect(row.height).toBeGreaterThanOrEqual(48)
   expect(row.height).toBeLessThanOrEqual(52)
-  await host.page.waitForTimeout(400)
-  await host.page.screenshot({ path: '/tmp/kow-phone-shots/watch-party-settings-390.png' })
   // The value menu saves: Who Can Join → Closed.
-  await settings.getByRole('button', { name: 'Who Can Join: Open' }).tap()
-  await host.page.getByRole('menuitemradio', { name: 'Closed' }).tap()
-  await expect(settings.getByRole('button', { name: 'Who Can Join: Closed' })).toBeVisible()
-  await expect(settings.getByRole('region', { name: 'Joining' })).toContainText('People need the code or an invite.')
+  await joining.getByRole('button', { name: 'Who Can Join: Open' }).tap()
+  await page.getByRole('menuitemradio', { name: 'Closed' }).tap()
+  await expect(joining.getByRole('button', { name: 'Who Can Join: Closed' })).toBeVisible()
+  await expect(joining).toContainText('People need the code or an invite.')
 })
 
 test('390 px: screenshots of the hero (wide, no clear art), a movie title sheet, and admin Library rows', async ({ browser }) => {
@@ -697,21 +713,24 @@ test('390 px: screenshots of the hero (wide, no clear art), a movie title sheet,
   await page.waitForTimeout(800)
   await page.screenshot({ path: '/tmp/kow-phone-shots/hero-wide-720.png' })
   await page.setViewportSize({ width: 390, height: 844 })
-  // No clear art: the title text sits in the same box.
-  const noLogo = /\/api\/v1\/(movies|series)\/[^/?]+$/
-  await page.route(noLogo, async (route) => {
+  // No clear art: the title text sits in the same box. The hero reads the art from the title, or from the title's Continue
+  // watching entry. A new phone: this one has saved what its Home showed, the clear art with it.
+  const plain = await adminPhone(browser)
+  const noLogo = /\/api\/v1\/((movies|series)\/[^/?]+$|continue-watching(\?|$))/
+  await plain.route(noLogo, async (route) => {
     const res = await route.fetch()
-    const body = (await res.json()) as Record<string, unknown>
-    await route.fulfill({ response: res, json: { ...body, logo_url: null } })
+    const body = (await res.json()) as { logo_url?: string; items?: { logo_url?: string }[] }
+    for (const title of [body, ...(body.items ?? [])]) delete title.logo_url
+    await route.fulfill({ response: res, json: body })
   })
-  await page.reload()
-  await expect(page.locator('.ph-page[data-current] .ph-name-text')).toBeVisible({ timeout: 15_000 })
-  const box = (await page.locator('.ph-page[data-current] .ph-name-box').boundingBox())!
+  await plain.goto(appUrl('/'))
+  await expect(plain.locator('.ph-page[data-current] .ph-name-text')).toBeVisible({ timeout: 15_000 })
+  const box = (await plain.locator('.ph-page[data-current] .ph-name-box').boundingBox())!
   expect(box.width).toBeLessThanOrEqual(Math.min(390 * 0.6, 280) + 1)
   expect(box.height).toBeLessThanOrEqual(73)
-  await page.waitForTimeout(800)
-  await page.screenshot({ path: '/tmp/kow-phone-shots/hero-no-logo-390.png' })
-  await page.unroute(noLogo)
+  await plain.waitForTimeout(800)
+  await plain.screenshot({ path: '/tmp/kow-phone-shots/hero-no-logo-390.png' })
+  await plain.context().close()
   // A movie in the sheet: the labelled actions.
   const libs = (await (await page.context().request.get(`${servers().appUrl}/api/v1/libraries`)).json()) as { items: { id: string }[] }
   let movieId = ''
@@ -729,7 +748,7 @@ test('390 px: screenshots of the hero (wide, no clear art), a movie title sheet,
     await page.screenshot({ path: '/tmp/kow-phone-shots/title-movie-labelled-actions-390.png' })
   }
   await page.goto(appUrl('/admin/library'))
-  await expect(page.locator('.library-card-toggle').first()).toBeVisible()
+  await expect(page.locator('.library-card-header').first()).toBeVisible()
   await page.waitForTimeout(500)
   await page.screenshot({ path: '/tmp/kow-phone-shots/admin-library-rows-390.png' })
   await page.context().close()

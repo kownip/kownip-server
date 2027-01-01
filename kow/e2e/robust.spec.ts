@@ -19,6 +19,7 @@ test('sign-out ends the room on this tab: another user who signs in sees no room
   await reveal(host.page)
   await host.page.getByRole('button', { name: 'Account menu' }).click()
   await host.page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await host.page.getByRole('alertdialog', { name: 'Sign out?' }).getByRole('button', { name: 'Sign out' }).click()
   await host.page.getByLabel('Username').fill(other!.username)
   await host.page.getByLabel('Password').fill(other!.password)
   await host.page.getByRole('button', { name: 'Sign in', exact: true }).click()
